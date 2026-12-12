@@ -29,7 +29,7 @@ services:
 
   pgbouncer:
     # Production-той адил transaction mode — withTenant()/SET LOCAL дүрмийг local-д шалгана.
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
     environment:
       DB_HOST: postgres
       DB_USER: ${PG_USER:-gps}
@@ -111,7 +111,7 @@ services:
   # ---------- storage: S3 (production сонголт ADR 0007-оор) ----------
   s3:
     profiles: [storage, all]
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
     command: ["server", "-s3", "-dir=/data", "-ip.bind=0.0.0.0"]
     volumes: [s3_data:/data]
     ports: ["127.0.0.1:8333:8333"]
@@ -120,7 +120,7 @@ services:
   # ---------- tools: UI, mail, ажиглалт ----------
   kafka-ui:
     profiles: [tools, all]
-    image: ghcr.io/kafbat/kafka-ui:latest
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9093
@@ -129,14 +129,14 @@ services:
 
   mailpit:
     profiles: [tools, all]
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
     mem_limit: 128m
 
   otel-lgtm:
     # Grafana + Prometheus + Loki + Tempo нэг контейнерт; OTLP 4317/4318.
     profiles: [tools, all]
-    image: grafana/otel-lgtm:latest
+    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
     ports: ["127.0.0.1:3001:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
     mem_limit: 1g
 
