@@ -1,0 +1,41 @@
+# Гэрээний шалгалт (docs/11 «Contract»): lint, fixture, эвдрэл, codegen.
+name: schemas
+
+on:
+  pull_request:
+    paths:
+      - 'schemas/**'
+      - 'Makefile'
+      - '.github/workflows/schemas.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'schemas/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schemas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  schemas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Lint (buf, fixture, OpenAPI)
+        run: make schemas-lint
+
+      - name: Эвдэх өөрчлөлт (PR-ийн суурь салбартай)
+        env:
+          BASE: origin/${{ github.base_ref || 'main' }}
+        run: make schemas-breaking BASE="$BASE"
+
+      - name: Codegen (Java, TypeScript)
+        run: make schemas-gen

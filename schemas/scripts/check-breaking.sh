@@ -17,7 +17,7 @@ fi
 
 against="$(mktemp -d)"
 trap 'rm -rf "$against"' EXIT
-git archive "$BASE" schemas | tar -x -C "$against"
+git -C "$(git rev-parse --show-toplevel)" archive "$BASE" schemas | tar -x -C "$against"
 
 run() { docker run --rm -u "$(id -u):$(id -g)" -e XDG_CACHE_HOME=/tmp/.cache \
   -v "$PWD:/workspace" -v "$against/schemas:/against:ro" -w /workspace "$@"; }

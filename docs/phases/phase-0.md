@@ -14,7 +14,7 @@
 
 ## Инженерийн суурь
 - [ ] Monorepo, CI/CD, GitOps, модуль бүрийн `CLAUDE.md`, `.mcp.json`, skill-үүд (`docs/08-dev-tooling.md`)
-- [ ] `schemas/`: Protobuf телеметр + OpenAPI ноорог (багуудын гэрээ)
+- [x] `schemas/`: Protobuf телеметр + OpenAPI ноорог (багуудын гэрээ)
 - [ ] Төхөөрөмжийн симулятор: Teltonika, GT06, Wialon IPS; 100k холболт; хар хайрцаг хоослох шуургиан
 - [ ] Прототип: gateway → Kafka → stream → ClickHouse/Valkey → Centrifugo → туршилтын газрын зураг
 
