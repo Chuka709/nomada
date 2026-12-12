@@ -49,6 +49,6 @@
 - [ ] Төрийн/даатгалын системд заавал дамжуулах үүрэг, протокол (EGTS гэх мэт) байгаа эсэх
 
 ## Local орчин ба объект сан (2026-11-13)
-- [ ] `infra/local/compose.yaml`-ийг жинхэнэ компьютер (Windows 11 + WSL2, 16/32 GB) дээр асааж шалгах; image-ийг digest-ээр бэхлэх
+- [x] `infra/local/compose.yaml`-ийг жинхэнэ компьютер (Windows 11 + WSL2, 16/32 GB) дээр асааж шалгах; image-ийг digest-ээр бэхлэх
 - [ ] `scripts/dev/seed.sh`, `simulate.sh`, `test-int.sh`; onboarding ≤ 30 мин (`docs/17`)
 - [ ] ADR 0007: дата төвөөс S3 + Object Lock үйлчилгээ асуух; Ceph RGW / SeaweedFS / RustFS-ийг Object Lock, pgBackRest, ClickHouse BACKUP-аар турших
