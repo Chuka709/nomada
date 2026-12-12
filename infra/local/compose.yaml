@@ -43,14 +43,14 @@ services:
     mem_limit: 64m
 
   valkey:
-    image: valkey/valkey:8
+    image: valkey/valkey:8.1.12@sha256:834e588e42f3fbed0a43899ce655e5426b5315752170c8f9d80056ec6b3f0c5f
     command: ["valkey-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports: ["127.0.0.1:6379:6379"]
     mem_limit: 320m
     healthcheck: { <<: *hc, test: ["CMD", "valkey-cli", "ping"] }
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4
+    image: quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     command: ["start-dev", "--import-realm", "--http-port=8180"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
