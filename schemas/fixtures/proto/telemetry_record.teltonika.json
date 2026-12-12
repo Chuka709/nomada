@@ -1,0 +1,28 @@
+{
+  "tenantId": "0193a6f2-3c1e-7a4b-9d2e-5f8a1b2c3d4e",
+  "unitId": "0193a6f2-4d2f-7b5c-8e3f-6a9b2c3d4e5f",
+  "packetId": "0193b0c1-7e8f-7a90-b1c2-d3e4f5a6b7c8",
+  "recordIndex": 0,
+  "protocol": "teltonika",
+  "deviceTime": "2026-12-13T02:15:00Z",
+  "serverTime": "2026-12-13T02:15:01.234Z",
+  "deviceTimeStatus": "DEVICE_TIME_STATUS_OK",
+  "position": {
+    "latitude": 47.918873,
+    "longitude": 106.917701,
+    "altitudeM": 1350,
+    "speedKmh": 42,
+    "courseDeg": 87,
+    "satellites": 11,
+    "hdop": 0.9,
+    "valid": true
+  },
+  "ignition": true,
+  "params": {
+    "io_239": { "int64Value": "1" },
+    "io_66": { "int64Value": "13840" },
+    "can_fuel_level": { "doubleValue": 63.5 },
+    "io_78": { "bytesValue": "AAAAAAAAAAA=" }
+  },
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}

@@ -29,3 +29,6 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+
+# Codegen гарц (schemas/buf.gen.yaml)
+schemas/gen/

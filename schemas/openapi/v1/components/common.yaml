@@ -1,0 +1,226 @@
+# Бүх нөөцөд нийтлэг гэрээ (docs/16 «Гэрээ, формат»).
+components:
+  parameters:
+    After:
+      name: after
+      in: query
+      description: Өмнөх хариуны `next_cursor`. Хуудаслалт нь зөвхөн cursor-оор (OFFSET байхгүй).
+      schema:
+        type: string
+        maxLength: 512
+    Limit:
+      name: limit
+      in: query
+      description: Хуудасны мөрийн тоо.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 100
+    Fields:
+      name: fields
+      in: query
+      description: Буцаах талбарууд, таслалаар (`id,name,plate_number`). Хоосон бол бүгд.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+    GroupId:
+      name: group_id
+      in: query
+      description: Энэ бүлгийн (дэд бүлгүүдийг оруулаад) машинууд.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    UnitIdPath:
+      name: unit_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    From:
+      name: from
+      in: query
+      required: true
+      description: Хугацааны эхлэл (UTC, багтана).
+      schema:
+        type: string
+        format: date-time
+    To:
+      name: to
+      in: query
+      required: true
+      description: Хугацааны төгсгөл (UTC, багтахгүй). `from`-оос ≤ 31 хоног.
+      schema:
+        type: string
+        format: date-time
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Бичих хүсэлт бүрт заавал. Ижил түлхүүрээр 24 цагийн дотор давтан илгээвэл
+        анхны хариуг буцаана, үйлдэл давхардахгүй. Ижил түлхүүр, өөр body бол `422`.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+
+  headers:
+    RateLimitLimit:
+      description: Цонхонд зөвшөөрөгдөх хүсэлтийн тоо.
+      schema:
+        type: integer
+    RateLimitRemaining:
+      description: Цонхонд үлдсэн хүсэлт.
+      schema:
+        type: integer
+    RateLimitReset:
+      description: Цонх шинэчлэгдэх хүртэлх секунд.
+      schema:
+        type: integer
+    RetryAfter:
+      description: Дахин оролдох хүртэлх секунд.
+      schema:
+        type: integer
+
+  responses:
+    BadRequest:
+      description: Хүсэлт буруу (параметр, body-ийн шалгалт).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Нэвтрэлт байхгүй эсвэл хүчингүй.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Scope эсвэл unit бүлгийн эрх хүрэлцэхгүй.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: |
+        Олдсонгүй. Өөр tenant-ийн, эсвэл түлхүүрт зөвшөөрөгдөөгүй нөөцөд мөн `404`
+        буцаана (байгаа эсэхийг задруулахгүй).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Давхардсан `external_id` эсвэл хувилбарын зөрчил.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: Утга зөв форматтай ч дүрэм зөрчсөн (жишээ нь хугацаа 31 хоногоос урт).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Хурдны хязгаар хэтэрсэн.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      examples:
+        - 0193a6f2-4d2f-7b5c-8e3f-6a9b2c3d4e5f
+    ExternalId:
+      type:
+        - string
+        - 'null'
+      maxLength: 128
+      description: Харилцагчийн өөрийн систем дэх код (ERP гэх мэт). Tenant дотор давтагдахгүй.
+    Timestamp:
+      type: string
+      format: date-time
+      description: ISO 8601, UTC (`Z`).
+      examples:
+        - '2026-12-13T02:15:00Z'
+    NextCursor:
+      type:
+        - string
+        - 'null'
+      description: Дараагийн хуудас. `null` бол сүүлийн хуудас.
+    LatLon:
+      type: object
+      description: WGS84.
+      required:
+        - lat
+        - lon
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required:
+        - type
+        - title
+        - status
+        - code
+        - trace_id
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          examples:
+            - https://docs.nomada.example/errors/range-too-long
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          description: Тогтвортой, машинаар уншигдах код (`range_too_long`, `unit_not_found`).
+        trace_id:
+          type: string
+          description: Дэмжлэгт хандахдаа энэ дугаарыг өгнө.
+        errors:
+          type: array
+          description: Талбар тус бүрийн шалгалтын алдаа.
+          items:
+            type: object
+            required:
+              - field
+              - code
+            properties:
+              field:
+                type: string
+                examples:
+                  - geometry.coordinates
+              code:
+                type: string
+              message:
+                type: string

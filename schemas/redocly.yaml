@@ -1,0 +1,13 @@
+# OpenAPI lint: `make schemas-lint`.
+apis:
+  v1:
+    root: openapi/v1/openapi.yaml
+extends:
+  - recommended-strict
+rules:
+  # Бүх endpoint security-тэй байх ёстой.
+  security-defined: error
+  # Ноорог: production домэйн тодорхойгүй.
+  no-server-example.com: off
+  # snake_case query параметр (docs/16) — kebab-case шаардахгүй.
+  paths-kebab-case: off

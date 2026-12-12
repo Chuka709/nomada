@@ -1,0 +1,11 @@
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  # FILE: талбар, enum утга устгах, дугаар/төрөл/нэр солихыг хориглоно.
+  # Зөвшөөрөгдөх цорын ганц өөрчлөлт нь шинэ талбар/мессеж нэмэх (docs/12).
+  use:
+    - FILE

@@ -29,13 +29,18 @@ for a in "$@"; do
 done
 
 # docs/02, docs/12, docs/15, docs/16-д нэрлэсэн topic-ууд. Түлхүүр = unit_id; prod-д 64–128 partition (docs/15).
-# Device registry-ийн compacted topic (docs/02) нэр хараахан тодорхойлогдоогүй тул энд ороогүй.
+# Мессежийн схем: schemas/proto (topic бүрийн түлхүүр, message нь .proto файлын толгойд).
 KAFKA_PARTITIONS="${KAFKA_PARTITIONS:-64}"
 TOPICS=(
   "raw.packets"          # түүхий пакет (docs/02)
   "telemetry.decoded"    # decode хийсэн телеметр (docs/02)
   "raw.undecoded"        # decode хийгдээгүй пакет — DLQ (docs/12)
   "integration.events"   # outbox → webhook dispatcher (docs/16)
+  "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)
+)
+# Topic-ийн нэмэлт тохиргоо
+declare -A TOPIC_CONFIG=(
+  [device.registry]="--config cleanup.policy=compact"
 )
 
 echo "GPS local seed"
@@ -47,7 +52,7 @@ ok "PostgreSQL ажиллаж байна"
 if service_running kafka; then
   kt(){ compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"; }
   for t in "${TOPICS[@]}"; do
-    kt --create --if-not-exists --topic "$t" --partitions "$KAFKA_PARTITIONS" --replication-factor 1 2>&1 \
+    kt --create --if-not-exists --topic "$t" --partitions "$KAFKA_PARTITIONS" --replication-factor 1 ${TOPIC_CONFIG[$t]:-} 2>&1 \
       | grep -v "could collide" || true
   done
   # CLI хүсэлтийг хүлээн аваад буцдаг; 1 broker олон partition-ийг удаан үүсгэдэг тул бүгд харагдтал хүлээнэ.

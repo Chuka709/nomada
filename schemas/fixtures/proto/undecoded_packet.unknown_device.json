@@ -1,0 +1,18 @@
+{
+  "raw": {
+    "packetId": "0193b0c1-7e8f-7a90-b1c2-d3e4f5a6b7d9",
+    "deviceIdentifier": "356307042441013",
+    "protocol": "teltonika",
+    "transport": "TRANSPORT_TCP",
+    "payload": "AA8zNTYzMDcwNDI0NDEwMTM=",
+    "receivedAt": "2026-12-13T02:15:01.234Z",
+    "gatewayInstance": "gateway-teltonika-0",
+    "site": "dc1",
+    "remoteAddress": "10.20.30.40:51234",
+    "traceId": "4bf92f3577b34da6a3ce929d0e0e4737"
+  },
+  "reason": "UNDECODED_REASON_UNKNOWN_DEVICE",
+  "detail": "device_identifier 356307042441013 not in registry",
+  "decoderVersion": "teltonika/6.9.1",
+  "failedAt": "2026-12-13T02:15:01.240Z"
+}

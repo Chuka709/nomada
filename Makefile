@@ -1,7 +1,16 @@
 # Local хөгжүүлэлтийн командууд. Дэлгэрэнгүй: docs/17-local-development.md
 COMPOSE = docker compose -f infra/local/compose.yaml
 
-.PHONY: dev-up dev-up-telemetry dev-up-all dev-down dev-reset dev-ps dev-logs dev-seed dev-sim dev-doctor test-int
+# Гэрээний хэрэгслүүд (schemas/). Хувилбарыг digest-ээр бэхэлсэн.
+export BUF_IMAGE     = bufbuild/buf:1.76.0@sha256:d81ef436d89faaffda2f5241ebccc9e4a5a9c3aed626a2dab1a54086b01487ed
+export REDOCLY_IMAGE = redocly/cli:2.87.0@sha256:7c66f62d9416d49a348f50abfe573328a679ab725d5d64187bc8a0c61bc24f67
+export OASDIFF_IMAGE = tufin/oasdiff:v1.42.0@sha256:e40b7fc48900e9d25da18a3dfe0d81b6df2ffa15f3e118b93ee75292ce3b7f6e
+SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_HOME=/tmp/.cache \
+              -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
+              -v $(CURDIR)/schemas:/workspace -w /workspace
+
+.PHONY: dev-up dev-up-telemetry dev-up-all dev-down dev-reset dev-ps dev-logs dev-seed dev-sim dev-doctor test-int \
+        schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
 	$(COMPOSE) up -d --wait
@@ -36,3 +45,15 @@ dev-doctor:        ## Орчныг шалгах: WSL, санах ой, порт,
 
 test-int:          ## Integration тест (Testcontainers — compose-оос тусдаа)
 	./scripts/dev/test-int.sh
+
+schemas-lint:      ## Гэрээ: buf lint/format, fixture, OpenAPI lint
+	$(SCHEMAS_RUN) $(BUF_IMAGE) lint
+	$(SCHEMAS_RUN) $(BUF_IMAGE) format -d --exit-code
+	./schemas/scripts/check-proto-fixtures.sh
+	$(SCHEMAS_RUN) $(REDOCLY_IMAGE) lint
+
+schemas-breaking:  ## Гэрээний эвдрэл: BASE=origin/main-тэй харьцуулна
+	./schemas/scripts/check-breaking.sh $${BASE:-origin/main}
+
+schemas-gen:       ## Codegen → schemas/gen/ (Java, TypeScript)
+	$(SCHEMAS_RUN) $(BUF_IMAGE) generate
