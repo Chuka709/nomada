@@ -1,0 +1,10 @@
+{
+  "realm": "gps",
+  "enabled": true,
+  "registrationAllowed": false,
+  "clients": [
+    { "clientId": "gps-web", "publicClient": true, "standardFlowEnabled": true,
+      "redirectUris": ["http://localhost:3000/*"], "webOrigins": ["http://localhost:3000"],
+      "attributes": { "pkce.code.challenge.method": "S256" } }
+  ]
+}

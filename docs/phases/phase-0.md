@@ -1,0 +1,54 @@
+# Шат 0 — Суурь ба баталгаажуулалт
+
+## Шийдвэр ба гэрээ
+- [ ] 5 жилийн TCO: өөрсдөө бүтээх vs Wialon Local / Navixy On-Premise
+- [ ] Хуульчийн дүгнэлт: гадаад дахь шифрлэсэн нөөц, жолоочийн хувь хүний мэдээлэл → `docs/06-backup-dr.md` (A/B/C хувилбар)
+- [ ] Үндэсний дата төвтэй гэрээ: VM (dedicated host, NVMe, overcommit-гүй), нөөцлөлт, DBA SLA (ClickHouse/Kafka хамрах эсэх)
+- [ ] DC2-ийг сонгох, 7 хоногийн latency хэмжилт (RTT < 2 мс)
+- [ ] Операторуудтай хувийн APN, IP блок, домэйн
+- [ ] ADR 0001–0005-ыг батлах
+
+## Судалгаа
+- [ ] Суурилуулсан төхөөрөмжийн загвар, тоо, давтамж → протоколын тэргүүлэх дараалал
+- [ ] Загвар бүрээс жинхэнэ hex пакет → `fixtures/<protocol>/`
+
+## Инженерийн суурь
+- [ ] Monorepo, CI/CD, GitOps, модуль бүрийн `CLAUDE.md`, `.mcp.json`, skill-үүд (`docs/08-dev-tooling.md`)
+- [ ] `schemas/`: Protobuf телеметр + OpenAPI ноорог (багуудын гэрээ)
+- [ ] Төхөөрөмжийн симулятор: Teltonika, GT06, Wialon IPS; 100k холболт; хар хайрцаг хоослох шуургиан
+- [ ] Прототип: gateway → Kafka → stream → ClickHouse/Valkey → Centrifugo → туршилтын газрын зураг
+
+## Гарц шалгуур
+- [ ] 100k хиймэл төхөөрөмж, 10 сек давтамж, 24 цаг, 0 алдагдал, p99 < 2 сек
+- [ ] Reconnect шуургианыг даасан
+- [ ] DC1 → DC2 шилжилт < 30 мин
+- [ ] Анхны сэргээх туршилт амжилттай
+
+## Нягтлалтаар нэмэгдсэн
+- [ ] Гадны хамаарлууд: SMS gateway, FCM/APNs гарах зам, SMTP, geocoding/tile/routing self-host (`docs/13`)
+- [ ] Хууль: үйлчилгээний нөхцөл, DPA, тусгай зөвшөөрлийн шаардлага байгаа эсэх
+- [ ] Орчнууд (local compose, ci, staging), CI pipeline, feature flag, hook-ууд (`docs/11`)
+- [ ] DLQ, schema registry + `buf breaking`, канар төхөөрөмж, trace id (`docs/12`)
+- [ ] Төхөөрөмжийн лаборатори, загвар бүрийн тохиргооны профайл (домэйн + нөөц сервер)
+- [ ] Прототипт chaos тест: broker, primary сан унагах
+- [ ] Операторын NAT timeout-ыг хэмжиж Teltonika профайл (ping, backup server = DC2, TLS) тогтоох
+- [ ] Жолоочийн зөвшөөрлийн маягт (гадагш дамжуулалтыг оруулах эсэх) — хуульч
+
+## Код, найдвартай байдал, хамгаалалт, хурд (2026-11-13)
+- [ ] CI-д заавал: Error Prone + NullAway, ArchUnit, typescript-eslint strict, RLS шалгах скрипт (`docs/14`)
+- [ ] `withTenant()` + PgBouncer transaction mode-ийн прототип; tenant дамжихгүйг тестээр батлах (`docs/15`)
+- [ ] Хурдны төсвийн метрикүүдийг прототипт суулгах; Kafka producer, ClickHouse codec/багцын хэмжилт
+- [ ] Gateway: epoll, ZGC, idle шалгалтын хоёр хувилбарыг 100k холболтод харьцуулах
+- [ ] Газрын зураг: MapLibre symbol layer vs deck.gl — 20k/100k хөдөлгөөнт цэгээр хэмжиж ADR бичих
+- [ ] Image гарын үсэг (Cosign, түлхүүр Vault-д) + Kyverno policy; дотоод proxy registry
+- [ ] Эвдрэлийн үеийн зан төлөвийн хүснэгтийг (`docs/12`) chaos тестээр нэг нэгээр шалгах
+
+## Интеграц (2026-11-13)
+- [ ] ADR 0006 батлах; `schemas/`-д public `/v1` OpenAPI-ийн ноорог (нөөцийн каталог, `docs/16`)
+- [ ] Анхны харилцагчдаас: ямар системтэй (ERP/TMS/BI/өөр GPS платформ) холбох хэрэгцээтэйг асуух
+- [ ] Төрийн/даатгалын системд заавал дамжуулах үүрэг, протокол (EGTS гэх мэт) байгаа эсэх
+
+## Local орчин ба объект сан (2026-11-13)
+- [ ] `infra/local/compose.yaml`-ийг жинхэнэ компьютер (Windows 11 + WSL2, 16/32 GB) дээр асааж шалгах; image-ийг digest-ээр бэхлэх
+- [ ] `scripts/dev/seed.sh`, `simulate.sh`, `test-int.sh`; onboarding ≤ 30 мин (`docs/17`)
+- [ ] ADR 0007: дата төвөөс S3 + Object Lock үйлчилгээ асуух; Ceph RGW / SeaweedFS / RustFS-ийг Object Lock, pgBackRest, ClickHouse BACKUP-аар турших

@@ -1,0 +1,11 @@
+<!-- Зөвхөн local: нэг асуулга 1 GB, 2 thread-ээс хэтрэхгүй — хүнд асуулгыг эрт илрүүлнэ. -->
+<clickhouse>
+    <profiles>
+        <default>
+            <max_memory_usage>1000000000</max_memory_usage>
+            <max_threads>2</max_threads>
+            <max_execution_time>30</max_execution_time>
+            <async_insert>0</async_insert>
+        </default>
+    </profiles>
+</clickhouse>

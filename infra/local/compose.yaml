@@ -1,0 +1,147 @@
+# Local хөгжүүлэлтийн орчин — зөвхөн хиймэл өгөгдөл. Дэлгэрэнгүй: docs/17-local-development.md
+# Ажиллуулах: репогийн үндсээс `make dev-up` (суурь) эсвэл `make dev-up-all` (бүгд).
+# Бүх порт зөвхөн 127.0.0.1-д нээгдэнэ (LAN-аас хандахгүй).
+# Нууц үгнүүд нь зөвхөн local-д зориулсан анхдагч утга; production-д хэзээ ч ашиглахгүй.
+# Image-ийн хувилбарыг шат 0-д digest-ээр бэхэлнэ (docs/05 нийлүүлэлтийн гинж).
+
+name: gps-local
+
+x-healthcheck: &hc
+  interval: 5s
+  timeout: 5s
+  retries: 30
+
+services:
+  # ---------- Суурь (профайлгүй, үргэлж асна) ----------
+  postgres:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: ${PG_USER:-gps}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-gps_local}
+      POSTGRES_DB: ${PG_DB:-gps}
+    command: >
+      postgres -c shared_buffers=256MB -c max_connections=100
+               -c log_min_duration_statement=200 -c shared_preload_libraries=pg_stat_statements
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pg_data:/var/lib/postgresql/data]
+    mem_limit: 1g
+    healthcheck: { <<: *hc, test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-gps}"] }
+
+  pgbouncer:
+    # Production-той адил transaction mode — withTenant()/SET LOCAL дүрмийг local-д шалгана.
+    image: edoburu/pgbouncer:latest
+    environment:
+      DB_HOST: postgres
+      DB_USER: ${PG_USER:-gps}
+      DB_PASSWORD: ${PG_PASSWORD:-gps_local}
+      DB_NAME: ${PG_DB:-gps}
+      POOL_MODE: transaction
+      MAX_PREPARED_STATEMENTS: "200"
+      AUTH_TYPE: scram-sha-256
+    ports: ["127.0.0.1:6432:5432"]
+    depends_on: { postgres: { condition: service_healthy } }
+    mem_limit: 64m
+
+  valkey:
+    image: valkey/valkey:8
+    command: ["valkey-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["127.0.0.1:6379:6379"]
+    mem_limit: 320m
+    healthcheck: { <<: *hc, test: ["CMD", "valkey-cli", "ping"] }
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin_local
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx512m"
+    volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
+    ports: ["127.0.0.1:8180:8180"]
+    mem_limit: 900m
+
+  # ---------- telemetry: Kafka, ClickHouse, Centrifugo ----------
+  kafka:
+    profiles: [telemetry, all]
+    image: apache/kafka:4.2.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9091
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: CONTROLLER://localhost:9091,HOST://0.0.0.0:9092,DOCKER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9092,DOCKER://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,DOCKER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topic-ийг scripts/dev/topics.sh үүсгэнэ (prod-той адил)
+      KAFKA_LOG_RETENTION_HOURS: 24
+      KAFKA_HEAP_OPTS: "-Xms384m -Xmx384m"
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: [kafka_data:/var/lib/kafka/data]
+    mem_limit: 768m
+
+  clickhouse:
+    profiles: [telemetry, all]
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: ${CH_USER:-gps}
+      CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-gps_local}
+      CLICKHOUSE_DB: gps
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+    volumes:
+      - ch_data:/var/lib/clickhouse
+      - ./clickhouse/config.d:/etc/clickhouse-server/config.d:ro
+      - ./clickhouse/users.d:/etc/clickhouse-server/users.d:ro
+    ports: ["127.0.0.1:8123:8123", "127.0.0.1:9009:9000"]
+    mem_limit: 2500m
+    healthcheck: { <<: *hc, test: ["CMD", "clickhouse-client", "--user", "${CH_USER:-gps}", "--password", "${CH_PASSWORD:-gps_local}", "-q", "SELECT 1"] }
+
+  centrifugo:
+    profiles: [telemetry, all]
+    image: centrifugo/centrifugo:v6
+    command: ["centrifugo", "--config", "/centrifugo/config.json"]
+    volumes: ["./centrifugo:/centrifugo:ro"]
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 256m
+
+  # ---------- storage: S3 (production сонголт ADR 0007-оор) ----------
+  s3:
+    profiles: [storage, all]
+    image: chrislusf/seaweedfs:latest
+    command: ["server", "-s3", "-dir=/data", "-ip.bind=0.0.0.0"]
+    volumes: [s3_data:/data]
+    ports: ["127.0.0.1:8333:8333"]
+    mem_limit: 512m
+
+  # ---------- tools: UI, mail, ажиглалт ----------
+  kafka-ui:
+    profiles: [tools, all]
+    image: ghcr.io/kafbat/kafka-ui:latest
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9093
+    ports: ["127.0.0.1:8081:8080"]
+    mem_limit: 512m
+
+  mailpit:
+    profiles: [tools, all]
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+    mem_limit: 128m
+
+  otel-lgtm:
+    # Grafana + Prometheus + Loki + Tempo нэг контейнерт; OTLP 4317/4318.
+    profiles: [tools, all]
+    image: grafana/otel-lgtm:latest
+    ports: ["127.0.0.1:3001:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    mem_limit: 1g
+
+volumes:
+  pg_data:
+  kafka_data:
+  ch_data:
+  s3_data:

@@ -1,0 +1,17 @@
+{
+  "model": "opus",
+  "env": {
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "6"
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env*)",
+      "Read(./**/secrets/**)",
+      "Bash(kubectl * --context=prod*)",
+      "Bash(docker compose * down -v*)",
+      "Bash(docker volume rm*)",
+      "Bash(docker system prune*)"
+    ]
+  }
+}

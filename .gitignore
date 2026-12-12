@@ -1,0 +1,31 @@
+# Нууц, орчны тохиргоо (commit хийхгүй)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+**/secrets/
+.mcp.json
+.claude/settings.local.json
+
+# Local өгөгдөл, лог
+*.log
+.data/
+volumes/
+
+# Хамаарал, build
+node_modules/
+dist/
+build/
+target/
+.gradle/
+.next/
+coverage/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

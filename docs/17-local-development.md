@@ -1,0 +1,116 @@
+# Local хөгжүүлэлтийн орчин (хөгжүүлэгчийн компьютер)
+
+Зорилго: хөгжүүлэгч болон Claude Code agent нэг командаар production-той **ижил бүтэцтэй** (гэхдээ жижиг) орчин асаагаад, хиймэл өгөгдлөөр бүх модулийг ажиллуулж, тестлэх. Орчнуудын жагсаалт: `docs/11-engineering-practices.md`.
+
+## Зарчим
+1. **Сангууд контейнерт, код шууд компьютер дээр.** PostgreSQL, Kafka, ClickHouse зэргийг Docker Compose-оор; gateway (Java), stream (Java), API (NestJS), вэб (Next.js)-ийг WSL/Linux дотор шууд ажиллуулна. Hot reload хурдан, debugger шууд холбогдоно.
+2. **Production-той ижил хувилбар, ижил тохиргооны хэв маяг.** PostgreSQL 17 + PostGIS, PgBouncer **transaction mode**, Kafka KRaft, ClickHouse — нэг major хувилбар. Ялгаа нь зөвхөн хэмжээ (1 node, RF=1, санах ойн хязгаар).
+3. **Зөвхөн хиймэл өгөгдөл.** Production-ийн dump-ийг local руу хэзээ ч татахгүй (жолоочийн байршил = хувь хүний мэдээлэл).
+4. **Профайлаар хэсэгчлэн асаана** — бүгдийг үргэлж асаах шаардлагагүй, санах ой хэмнэнэ.
+5. **Нэг тушаал:** `make dev-up` → `make dev-seed` → `make dev-sim`. Шинэ хөгжүүлэгч 30 минутад ажиллаж эхлэх ёстой.
+6. Портуудыг зөвхөн `127.0.0.1`-д нээнэ — кафе, оффисын сүлжээнээс local сан руу хандах боломжгүй.
+
+## Файлууд
+| Файл | Агуулга |
+|---|---|
+| `infra/local/compose.yaml` | Бүх сервис, профайл, санах ойн хязгаар |
+| `infra/local/clickhouse/` | ClickHouse-ийг ~2 GB-д багтаах тохиргоо, dev профайл |
+| `infra/local/centrifugo/`, `infra/local/keycloak/` | Local тохиргоо, realm импорт |
+| `Makefile` | `dev-up`, `dev-up-telemetry`, `dev-up-all`, `dev-down`, `dev-reset`, `dev-seed`, `dev-sim`, `dev-doctor`, `test-int` |
+| `scripts/dev/doctor.sh` | Орчныг шалгах (WSL, кодын байршил, санах ой, порт) |
+| `scripts/dev/seed.sh`, `simulate.sh`, `test-int.sh` | Шат 0-д бичнэ (доорх жагсаалт) |
+
+## Профайл ба санах ой
+| Команд | Асах сервис | Ойролцоо RAM | Хэзээ |
+|---|---|---|---|
+| `make dev-up` | PostgreSQL, PgBouncer, Valkey, Keycloak | ~2.5 GB | API, вэб, админ, тариф, логистик |
+| `make dev-up-telemetry` | + Kafka, ClickHouse, Centrifugo | ~6 GB | Gateway, stream, газрын зураг, тайлан |
+| `make dev-up-all` | + S3, Kafka UI, Mailpit, Grafana LGTM | ~8–9 GB | Бүрэн шалгалт, ажиглалт |
+
+Санах ойн тоо нь контейнерийн `mem_limit`-ийн нийлбэр (дээд хязгаар). Үүн дээр компьютер дээрх код нэмэгдэнэ: gateway + stream (JVM) ~1 GB, NestJS ~0.5 GB, Next.js dev ~1–2 GB, IDE, хөтөч, Claude Code.
+
+## Компьютерийн шаардлага
+| | Хамгийн бага | Санал болгох |
+|---|---|---|
+| RAM | 16 GB (зөвхөн `dev-up` эсвэл `dev-up-telemetry`) | **32 GB** |
+| CPU | 4 цөм | 8+ цөм |
+| Диск | 50 GB сул, SSD | 100 GB+ сул, NVMe |
+| OS | Windows 11 + WSL2, macOS, Linux | Windows 11 (22H2+) + WSL2 Ubuntu 24.04, эсвэл Linux |
+
+## Windows + WSL2 тохиргоо (гол орчин)
+1. WSL2 + Ubuntu 24.04 суулгана; `wsl --update`-ээр шинэчилнэ.
+2. **Кодыг WSL-ийн файлын системд clone хийнэ** (`~/projects/gps`), Windows диск (`C:\`, `F:\` → `/mnt/c`, `/mnt/f`) дээр **биш**. Windows дискнээс bind mount хийхэд гүйцэтгэл эрс буурдаг тул Docker өөрөө Linux файлын системд хадгалахыг зөвлөдөг. `make dev-doctor` үүнийг шалгана.
+3. Засварлагч: VS Code + «WSL» өргөтгөл (эсвэл JetBrains Gateway). Claude Code-ийг WSL дотор ажиллуулна.
+4. `%USERPROFILE%\.wslconfig`:
+   ```ini
+   [wsl2]
+   memory=16GB          # 32 GB компьютерт; 16 GB компьютерт 10GB
+   processors=6
+   swap=4GB
+   networkingMode=mirrored
+
+   [experimental]
+   autoMemoryReclaim=gradual
+   sparseVhd=true
+   hostAddressLoopback=true
+   ```
+   Өөрчилсний дараа `wsl --shutdown`.
+   - `networkingMode=mirrored` (Windows 11 22H2+) нь WSL-ийг Windows-той ижил IP-тэй болгодог тул **утсан дээрх Expo апп** local API, Metro сервер рүү LAN-аар холбогдоно. Ажиллахгүй бол `npx expo start --tunnel`.
+5. Docker: **Docker Desktop** (WSL2 backend) эсвэл WSL дотор шууд **Docker Engine** (`apt install docker-ce`). Docker Desktop нь 250-аас цөөн ажилтантай, жилийн орлого 10 сая ам.доллараас бага компанид үнэгүй; давбал төлбөртэй. Docker Engine нь Apache 2.0 тул үргэлж үнэгүй.
+6. Хэрэгслүүдийг WSL дотор: JDK 21 (Temurin, SDKMAN), Node.js LTS + pnpm (corepack), `buf`, `clickhouse-client` (сонголтоор).
+
+macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: Docker Engine, нэмэлт тохиргоогүй.
+
+## Сервисүүд ба портууд
+| Сервис | Порт (127.0.0.1) | Тайлбар |
+|---|---|---|
+| PostgreSQL 17 + PostGIS | 5432 | Migration, админ хэрэгсэл шууд холбогдоно |
+| PgBouncer (transaction) | 6432 | **API зөвхөн үүгээр холбогдоно** — production-той адил `SET LOCAL` дүрмийг шалгана |
+| Valkey 8 | 6379 | Сүүлийн төлөв, кэш |
+| Keycloak 26 | 8180 | `gps` realm автоматаар импортлогдоно |
+| Kafka 4 (KRaft, 1 node) | 9092 | Topic автоматаар үүсэхгүй — `seed.sh` prod-той ижил нэр, partition-оор үүсгэнэ |
+| ClickHouse 25.8 | 8123 (HTTP), 9009 (native) | 2 GB хязгаартай; асуулга 1 GB, 30 сек |
+| Centrifugo v6 | 8000 | WebSocket |
+| S3 (SeaweedFS) | 8333 | Зөвхөн S3 API. Production сонголт: ADR 0007 |
+| Kafka UI | 8081 | Topic, мессеж харах |
+| Mailpit | 8025 (UI), 1025 (SMTP) | И-мэйлийг гадагш илгээхгүй баривчилна |
+| Grafana LGTM | 3001 (Grafana), 4317/4318 (OTLP) | Local trace, лог, метрик |
+| Next.js (компьютер дээр) | 3000 | |
+| Gateway (компьютер дээр) | 5027 (Teltonika), бусад протокол | Симулятор энд холбогдоно |
+
+## Өгөгдөл ба симулятор
+- `make dev-seed`: PostgreSQL migration → ClickHouse migration → Kafka topic → хиймэл өгөгдөл: 3 tenant (жижиг/дунд/логистик), tenant бүрт 20–200 машин, бүлэг, геозон, жолооч, үүрэг бүрийн хэрэглэгч (`admin@demo.local` гэх мэт), тариф.
+- `make dev-sim N=200`: `fixtures/`-ийн жинхэнэ hex пакет + бэлэн трек (Улаанбаатар, хот хоорондын зам)-ээр N төхөөрөмжийг gateway рүү TCP-ээр илгээнэ. Горимууд: хэвийн, сүлжээ тасрах → хар хайрцаг хоослох, хоцорсон мессеж, буруу пакет.
+- Хоёр хоногийн өмнөх түүхтэй өгөгдөл (тайлан тестлэхэд) — `seed.sh --history=7d`.
+- `make dev-reset` бүх local өгөгдлийг устгаж дахин дүүргэнэ.
+
+## Тест ба local орчин
+- **Integration тест нь compose-ийг ашиглахгүй** — Testcontainers өөрийн тусгаарлагдсан контейнерийг асаана (CI-д адил ажиллана). Тест удаан болохоос сэргийлж «singleton» хэв маяг: нэг тестийн ажиллагаанд контейнер нэг удаа асаж, бүх тестийн класс хуваалцана.
+- Local дээр л контейнерийг дахин ашиглах (`testcontainers.reuse.enable=true` + `withReuse(true)`) — CI-д хэзээ ч.
+- Тест бүр өөрийн schema/tenant/topic нэр (санамсаргүй дагавартай) ашиглаж, хоорондоо нөлөөлөхгүй.
+
+## Claude Code ба agent-ууд
+- Agent орчныг `make dev-up*`-ээр асаана; `docker compose down -v`-ийг зөвхөн хүн шийднэ (settings.json-д хориглосон).
+- MCP (ClickHouse, PostgreSQL) зөвхөн **local эсвэл staging**-д, зөвхөн уншихаар. Production холболтын мэдээлэл local компьютер дээр байхгүй.
+- Worktree-д ажиллаж буй хэд хэдэн agent нэг local орчныг хуваалцана; тест нь Testcontainers-оор тусгаарлагдсан тул зөрчилдөхгүй.
+- Том лог, контейнерийн гаралтыг `log-analyst` (haiku) уншина — үндсэн session-д биш.
+
+## Бодит төхөөрөмжөөр турших
+Local компьютер интернэтээс хандах боломжгүй (тэгэх ч ёсгүй). Бодит Teltonika/GT06 төхөөрөмжийг **staging gateway** руу (хувийн APN эсвэл тусгай туршилтын IP) холбож, staging-ийн Kafka-аас local stream-ийг уншуулахгүй — staging дээр шалгана. Local-д зөвхөн симулятор + `fixtures/`.
+
+## Түгээмэл асуудал
+| Шинж тэмдэг | Шалтгаан | Засвар |
+|---|---|---|
+| Бүх зүйл маш удаан, `pnpm install` хэдэн минут | Код `/mnt/c` дээр | WSL `~/` руу clone хийх |
+| Контейнер 137 кодтой унасан | Санах ой дутсан (OOM) | `.wslconfig` `memory` нэмэх эсвэл жижиг профайл |
+| Утас Expo/API руу холбогдохгүй | WSL NAT горим | `networkingMode=mirrored` эсвэл `--tunnel` |
+| Kafka-д компьютерээс холбогдохгүй | Listener буруу | `localhost:9092` (компьютер), `kafka:9093` (контейнер) |
+| ClickHouse «Memory limit exceeded» | Local хязгаар | Асуулгаа шүүх (энэ нь production-д ч удаан болохыг илтгэнэ) |
+| WSL-ийн диск дүүрсэн | Docker image, volume хуримтлагдсан | `docker system prune`, `sparseVhd=true` |
+
+## Шат 0-д хийх
+- [ ] `seed.sh`, `simulate.sh`, `test-int.sh` бичих; `doctor.sh`-ийг өргөтгөх
+- [ ] Image бүрийн хувилбарыг digest-ээр бэхлэх (`latest`-ийг арилгах), Renovate-ээр шинэчлэх
+- [ ] Шинэ хөгжүүлэгчийн onboarding-ийг цаг хэмжиж турших (зорилт ≤ 30 мин)
+- [ ] 16 GB компьютер дээр `dev-up-telemetry` + 200 машины симулятор тогтвортой ажиллахыг шалгах
+- [ ] (Сонголтоор) Dev Container тодорхойлолт — компьютер бүр дээр хэрэгсэл суулгахгүй байх хувилбар

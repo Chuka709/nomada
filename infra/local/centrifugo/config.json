@@ -1,0 +1,9 @@
+{
+  "_comment": "Зөвхөн local. Production-д нууц түлхүүрийг Vault-аас авна.",
+  "client": {
+    "token": { "hmac_secret_key": "local_only_change_me" },
+    "allowed_origins": ["http://localhost:3000"]
+  },
+  "http_api": { "key": "local_api_key" },
+  "admin": { "enabled": true, "password": "admin_local", "secret": "local_admin_secret" }
+}
