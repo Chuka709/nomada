@@ -79,6 +79,7 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topic-ийг scripts/dev/topics.sh үүсгэнэ (prod-той адил)
       KAFKA_LOG_RETENTION_HOURS: 24
+      KAFKA_LOG_DIRS: /var/lib/kafka/data      # анхдагч нь /tmp/kafka-logs — kafka_data volume ашиглагдахгүй байсан
       KAFKA_HEAP_OPTS: "-Xms384m -Xmx384m"
     ports: ["127.0.0.1:9092:9092"]
     volumes: [kafka_data:/var/lib/kafka/data]
@@ -95,7 +96,8 @@ services:
     volumes:
       - ch_data:/var/lib/clickhouse
       - ./clickhouse/config.d:/etc/clickhouse-server/config.d:ro
-      - ./clickhouse/users.d:/etc/clickhouse-server/users.d:ro
+      # Файлаар mount хийнэ: entrypoint CLICKHOUSE_USER-ийн тохиргоог users.d/-д бичдэг тул хавтас бичигдэх ёстой.
+      - ./clickhouse/users.d/dev-profile.xml:/etc/clickhouse-server/users.d/dev-profile.xml:ro
     ports: ["127.0.0.1:8123:8123", "127.0.0.1:9009:9000"]
     mem_limit: 2500m
     healthcheck: { <<: *hc, test: ["CMD", "clickhouse-client", "--user", "${CH_USER:-gps}", "--password", "${CH_PASSWORD:-gps_local}", "-q", "SELECT 1"] }

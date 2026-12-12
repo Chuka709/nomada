@@ -45,9 +45,21 @@ ok "PostgreSQL ажиллаж байна"
 
 # 1. Kafka topic
 if service_running kafka; then
+  kt(){ compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"; }
   for t in "${TOPICS[@]}"; do
-    compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
-      --create --if-not-exists --topic "$t" --partitions "$KAFKA_PARTITIONS" --replication-factor 1 >/dev/null
+    kt --create --if-not-exists --topic "$t" --partitions "$KAFKA_PARTITIONS" --replication-factor 1 2>&1 \
+      | grep -v "could collide" || true
+  done
+  # CLI хүсэлтийг хүлээн аваад буцдаг; 1 broker олон partition-ийг удаан үүсгэдэг тул бүгд харагдтал хүлээнэ.
+  info "Topic бэлэн болохыг хүлээж байна (${#TOPICS[@]} × ${KAFKA_PARTITIONS} partition, ≤ ${KAFKA_TOPIC_WAIT:-300} сек)"
+  deadline=$((SECONDS + ${KAFKA_TOPIC_WAIT:-300}))
+  while :; do
+    existing="$(kt --list 2>/dev/null || true)"
+    missing=()
+    for t in "${TOPICS[@]}"; do grep -qx "$t" <<<"$existing" || missing+=("$t"); done
+    [ ${#missing[@]} -eq 0 ] && break
+    [ "$SECONDS" -ge "$deadline" ] && die "Kafka topic үүссэнгүй: ${missing[*]} — 'make dev-logs' шалгана уу"
+    sleep 5
   done
   ok "Kafka topic: ${TOPICS[*]} (${KAFKA_PARTITIONS} partition, RF=1)"
 else
