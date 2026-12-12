@@ -79,7 +79,8 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 | Gateway (компьютер дээр) | 5027 (Teltonika), бусад протокол | Симулятор энд холбогдоно |
 
 ## Өгөгдөл ба симулятор
-- `make dev-seed`: PostgreSQL migration → ClickHouse migration → Kafka topic → хиймэл өгөгдөл: 3 tenant (жижиг/дунд/логистик), tenant бүрт 20–200 машин, бүлэг, геозон, жолооч, үүрэг бүрийн хэрэглэгч (`admin@demo.local` гэх мэт), тариф.
+- `make dev-seed`: Kafka topic → PostgreSQL migration → ClickHouse migration → хиймэл өгөгдөл: 3 tenant (жижиг/дунд/логистик), tenant бүрт 20–200 машин, бүлэг, геозон, жолооч, үүрэг бүрийн хэрэглэгч (`admin@demo.local` гэх мэт), тариф.
+- Migration: `db/{postgres,clickhouse}/migrations/` (dbmate, цэвэр SQL, файл бүр `-- migrate:up` / `-- migrate:down`). Командууд: `make db-migrate`, `db-status`, `db-rollback DB=pg`, `db-new DB=pg NAME=…`, `db-check` (RLS бүтэц + tenant тусгаарлалтын тест). Дэлгэрэнгүй: `db/README.md`.
 - `make dev-sim N=200`: `fixtures/`-ийн жинхэнэ hex пакет + бэлэн трек (Улаанбаатар, хот хоорондын зам)-ээр N төхөөрөмжийг gateway рүү TCP-ээр илгээнэ. Горимууд: хэвийн, сүлжээ тасрах → хар хайрцаг хоослох, хоцорсон мессеж, буруу пакет.
 - Хоёр хоногийн өмнөх түүхтэй өгөгдөл (тайлан тестлэхэд) — `seed.sh --history=7d`.
 - `make dev-reset` бүх local өгөгдлийг устгаж дахин дүүргэнэ.

@@ -10,7 +10,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
 .PHONY: dev-up dev-up-telemetry dev-up-all dev-down dev-reset dev-ps dev-logs dev-seed dev-sim dev-doctor test-int \
-        schemas-lint schemas-breaking schemas-gen
+        db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
 	$(COMPOSE) up -d --wait
@@ -45,6 +45,23 @@ dev-doctor:        ## Орчныг шалгах: WSL, санах ой, порт,
 
 test-int:          ## Integration тест (Testcontainers — compose-оос тусдаа)
 	./scripts/dev/test-int.sh
+
+db-migrate:        ## PostgreSQL + ClickHouse migration (dbmate)
+	./scripts/dev/db-migrate.sh all up
+
+db-rollback:       ## Сүүлийн migration-ыг буцаах: DB=pg|ch (заавал)
+	@test -n "$(DB)" || { echo "DB=pg эсвэл DB=ch заана уу"; exit 2; }
+	./scripts/dev/db-migrate.sh $(DB) down
+
+db-status:         ## Migration-ийн төлөв
+	./scripts/dev/db-migrate.sh all status
+
+db-new:            ## Шинэ migration: DB=pg|ch NAME=add_drivers
+	@test -n "$(DB)" -a -n "$(NAME)" || { echo "DB=pg|ch NAME=<нэр> заана уу"; exit 2; }
+	./scripts/dev/db-migrate.sh $(DB) new $(NAME)
+
+db-check:          ## RLS бүтэц + tenant тусгаарлалтын тест
+	./scripts/dev/db-check.sh
 
 schemas-lint:      ## Гэрээ: buf lint/format, fixture, OpenAPI lint
 	$(SCHEMAS_RUN) $(BUF_IMAGE) lint

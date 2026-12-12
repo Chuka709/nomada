@@ -1,0 +1,55 @@
+# Сангийн migration (docs/14 «SQL ба migration»): хэрэгжүүлэх, RLS бүтэц, tenant тусгаарлалт,
+# бүгдийг буцааж дахин хэрэгжүүлэх (down алхам бүр ажилладгийг батална).
+name: db
+
+on:
+  pull_request:
+    paths:
+      - 'db/**'
+      - 'scripts/dev/db-*.sh'
+      - 'scripts/dev/lib.sh'
+      - 'infra/local/compose.yaml'
+      - 'infra/local/clickhouse/**'
+      - '.github/workflows/db.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'db/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: PostgreSQL, ClickHouse асаах (local compose-той ижил image)
+        run: docker compose -f infra/local/compose.yaml --profile telemetry up -d --wait postgres clickhouse
+
+      - name: Migration
+        run: make db-migrate
+
+      - name: RLS бүтэц + tenant тусгаарлалт
+        run: make db-check
+
+      - name: Бүгдийг буцааж, дахин хэрэгжүүлэх
+        run: |
+          for db in pg ch; do
+            dir=$([ "$db" = pg ] && echo postgres || echo clickhouse)
+            n=$(ls db/$dir/migrations/*.sql | wc -l)
+            for _ in $(seq "$n"); do ./scripts/dev/db-migrate.sh "$db" down; done
+          done
+          make db-migrate db-check
+
+      - name: Лог (алдаа гарвал)
+        if: failure()
+        run: docker compose -f infra/local/compose.yaml --profile telemetry logs --tail=200 postgres clickhouse

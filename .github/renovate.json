@@ -15,6 +15,15 @@
         "export \\w+_IMAGE\\s*=\\s*(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "scripts/dev-ийн image анхдагч утга (DBMATE_IMAGE гэх мэт)",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/dev/[^/]+\\.sh$/"],
+      "matchStrings": [
+        "\\w+_IMAGE:-(?<depName>[^:\\s}]+):(?<currentValue>[^@\\s}]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [

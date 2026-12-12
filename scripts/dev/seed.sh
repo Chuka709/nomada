@@ -3,16 +3,14 @@
 #
 # Алхмууд (docs/17):
 #   1. Kafka topic        — prod-той ижил нэр, partition-оор (KAFKA_AUTO_CREATE_TOPICS_ENABLE=false)
-#   2. PostgreSQL migration
-#   3. ClickHouse migration
+#   2. PostgreSQL migration — db/postgres/migrations (scripts/dev/db-migrate.sh, dbmate)
+#   3. ClickHouse migration — db/clickhouse/migrations
 #   4. Хиймэл өгөгдөл     — 3 tenant (жижиг/дунд/логистик), tenant бүрт 20–200 машин, бүлэг, геозон,
 #                           жолооч, үүрэг бүрийн хэрэглэгч (admin@demo.local …), тариф; --history=7d
-# Kafka topic нь сангийн схемээс хамаарахгүй тул эхэлж үүсгэнэ — migration бичигдээгүй ч телеметрийн зам дээр ажиллаж болно.
+# Kafka topic нь сангийн схемээс хамаарахгүй тул эхэлж үүсгэнэ.
 #
 # Модулийн гэрээ (модуль үүсэхэд энэ нэрээр командыг нэмнэ, скрипт автоматаар олно):
-#   api/package.json  "db:migrate" — PostgreSQL migration (5432-оор шууд, PgBouncer-оор биш)
 #   api/package.json  "db:seed"    — хиймэл өгөгдөл; `--history=<N>d` аргументыг хүлээн авна
-#   ClickHouse migration-ийн эзэн модуль, хэрэгсэл шийдэгдээгүй — шийдсэний дараа 3-р алхамд холбоно.
 #
 # Хэрэглээ: ./scripts/dev/seed.sh [--history=7d]
 set -euo pipefail
@@ -71,26 +69,26 @@ else
   warn "Kafka асаагүй (telemetry профайл) — topic алгаслаа. Хэрэгтэй бол 'make dev-up-telemetry' хийгээд дахин ажиллуулна"
 fi
 
-# 2. PostgreSQL migration
-has_script(){ [ -f "$ROOT/$1/package.json" ] && grep -q "\"$2\"[[:space:]]*:" "$ROOT/$1/package.json"; }
-if ! has_script api db:migrate; then
-  if [ -d "$ROOT/api" ]; then
-    not_yet "PostgreSQL migration: api/package.json-д \"db:migrate\" скрипт алга" "энэ файлын толгой дахь гэрээ"
-  else
-    not_yet "PostgreSQL migration: api/ (NestJS) модуль хараахан үүсээгүй" "docs/phases/phase-0.md («Инженерийн суурь»), CLAUDE.md («Repo бүтэц»)"
-  fi
-  echo "  Үлдсэн алхмууд хийгдсэнгүй: ClickHouse migration, хиймэл өгөгдөл${HISTORY:+ (--history=$HISTORY)}."
-  exit "$EXIT_NOT_YET"
-fi
-info "PostgreSQL migration (api: db:migrate)"
-DATABASE_URL="postgresql://${PG_USER:-gps}:${PG_PASSWORD:-gps_local}@127.0.0.1:5432/${PG_DB:-gps}" \
-  pnpm --dir "$ROOT/api" run db:migrate
+# 2. PostgreSQL migration (db/postgres/migrations, dbmate)
+"$ROOT/scripts/dev/db-migrate.sh" pg up
 ok "PostgreSQL migration"
 
-# 3. ClickHouse migration
-not_yet "ClickHouse migration: эзэн модуль, хэрэгсэл шийдэгдээгүй" "docs/adr/0001-clickhouse-telemetry.md, .claude/skills/clickhouse-schema-change"
-echo "  Үлдсэн алхам хийгдсэнгүй: хиймэл өгөгдөл${HISTORY:+ (--history=$HISTORY)}."
-exit "$EXIT_NOT_YET"
+# 3. ClickHouse migration (db/clickhouse/migrations, dbmate)
+if service_running clickhouse; then
+  "$ROOT/scripts/dev/db-migrate.sh" ch up
+  ok "ClickHouse migration"
+else
+  warn "ClickHouse асаагүй (telemetry профайл) — migration алгаслаа"
+fi
 
-# 4. Хиймэл өгөгдөл — 3-р алхам холбогдсоны дараа идэвхжинэ:
-#   pnpm --dir "$ROOT/api" run db:seed ${HISTORY:+-- --history=$HISTORY}
+# 4. Хиймэл өгөгдөл — api/ модуль үүсэхэд холбоно:
+has_script(){ [ -f "$ROOT/$1/package.json" ] && grep -q "\"$2\"[[:space:]]*:" "$ROOT/$1/package.json"; }
+if ! has_script api db:seed; then
+  not_yet "Хиймэл өгөгдөл${HISTORY:+ (--history=$HISTORY)}: api/package.json-д \"db:seed\" скрипт алга" \
+          "энэ файлын толгой дахь гэрээ, docs/17 («Өгөгдөл ба симулятор»)"
+  exit "$EXIT_NOT_YET"
+fi
+info "Хиймэл өгөгдөл (api: db:seed)"
+DATABASE_URL="postgresql://${PG_USER:-gps}:${PG_PASSWORD:-gps_local}@127.0.0.1:5432/${PG_DB:-gps}" \
+  pnpm --dir "$ROOT/api" run db:seed ${HISTORY:+-- --history=$HISTORY}
+ok "Хиймэл өгөгдөл"
