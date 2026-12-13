@@ -39,6 +39,9 @@ final class DeviceResolver implements ConnectionManager.Resolver {
       reject(channel, uniqueId, UndecodedReason.UNDECODED_REASON_INACTIVE_DEVICE);
       return null;
     }
+    if (channel != null) {
+      channel.attr(REJECTION).set(null); // олон IMEI-ээс аль нэг нь танигдсан
+    }
     // model: registry-д одоохондоо байхгүй — Traccar null-ийг «тодорхойгүй загвар» гэж үзнэ.
     return new DeviceSession(device.internalId(), uniqueId, null, protocol, channel, remote);
   }

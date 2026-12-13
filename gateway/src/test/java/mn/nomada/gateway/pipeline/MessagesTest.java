@@ -18,6 +18,8 @@ import mn.nomada.gateway.Main;
 import mn.nomada.schemas.telemetry.v1.DeviceTimeStatus;
 import mn.nomada.schemas.telemetry.v1.ParamValue;
 import org.junit.jupiter.api.Test;
+import org.traccar.model.CellTower;
+import org.traccar.model.Network;
 import org.traccar.model.Position;
 
 class MessagesTest {
@@ -95,6 +97,18 @@ class MessagesTest {
     outdated.setOutdated(true);
     outdated.set("io1", 0);
     assertFalse(messages.record(raw, 0, outdated).hasPosition(), "байршилгүй бичлэг");
+  }
+
+  @Test
+  void networkIsKeptInParams() {
+    Position position = new Position("teltonika");
+    position.setNetwork(new Network(CellTower.from(428, 99, 1234, 56789L)));
+    Messages messages = Teltonika.messages();
+    Frame frame = new Frame(new byte[] {1}, Instant.now(), 0, "p", "t".repeat(32), "1.2.3.4:5");
+    var record =
+        messages.record(messages.raw(frame, "teltonika", Teltonika.IMEI, null), 0, position);
+    String network = record.getParamsOrThrow(Messages.NETWORK_PARAM).getStringValue();
+    assertTrue(network.contains("56789") && network.contains("428"), network);
   }
 
   @Test

@@ -10,6 +10,8 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandler;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
+import io.netty.handler.codec.DecoderException;
+import io.netty.util.AttributeKey;
 import io.netty.util.ReferenceCountUtil;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -55,6 +57,12 @@ import org.traccar.session.DeviceSession;
 public final class FrameGate extends ChannelDuplexHandler {
 
   private static final Logger LOG = LoggerFactory.getLogger(FrameGate.class);
+
+  /**
+   * Graceful shutdown: {@code true} бол хүлээгдэж буй ACK-ийг дуусгасны дараа уншихыг дахин
+   * асаахгүй (шинэ фрейм авахгүй).
+   */
+  public static final AttributeKey<Boolean> DRAINING = AttributeKey.valueOf("nomada.draining");
 
   private final ProtocolSpec spec;
   private final DeviceRegistry registry;
@@ -186,7 +194,8 @@ public final class FrameGate extends ChannelDuplexHandler {
         return List.of();
       }
       if (rejection != null) {
-        // Traccar татгалзсан хариугаа (Teltonika: 0) бичсэн — түүнийг илгээгээд хаана.
+        // Traccar татгалзсан хариугаа (Teltonika: 0) бичсэн — түүнийг илгээгээд хаана. Өмнө нь өөр
+        // IMEI-ээр нэвтэрсэн холболт бол shim сессийг цэвэрлэсэн (тэр төхөөрөмжид хамааруулахгүй).
         pending.closeAfter = true;
         RawPacket raw = messages.raw(pending.frame, spec.getName(), rejection.identifier(), null);
         return List.of(undecoded(raw, rejection.reason(), "device.registry"));
@@ -251,8 +260,13 @@ public final class FrameGate extends ChannelDuplexHandler {
     stats.undecoded.increment();
     return new Out(
         Topics.RAW_UNDECODED,
-        raw.getDeviceIdentifier(),
+        undecodedKey(raw),
         messages.undecoded(raw, reason, detail).toByteArray());
+  }
+
+  /** Төхөөрөмж тодорхойгүй (нэвтрэлтээс өмнөх) пакетыг нэг partition-д овоолохгүй. */
+  static String undecodedKey(RawPacket raw) {
+    return raw.getDeviceIdentifier().isEmpty() ? raw.getPacketId() : raw.getDeviceIdentifier();
   }
 
   private void publish(ChannelHandlerContext ctx, Pending pending, List<Out> outs) {
@@ -332,7 +346,10 @@ public final class FrameGate extends ChannelDuplexHandler {
     if (wrote) {
       ctx.flush();
     }
-    if (queue.isEmpty() && !closed && !ctx.channel().config().isAutoRead()) {
+    if (queue.isEmpty()
+        && !closed
+        && !ctx.channel().config().isAutoRead()
+        && !Boolean.TRUE.equals(ctx.channel().attr(DRAINING).get())) {
       ctx.channel().config().setAutoRead(true);
     }
   }
@@ -395,9 +412,51 @@ public final class FrameGate extends ChannelDuplexHandler {
 
   @Override
   public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-    // Frame decoder-ийн алдаа (хэт урт фрейм г.м.): ACK өгөөгүй тул төхөөрөмж дахин илгээнэ.
-    LOG.debug("{}: {}", ctx.channel().remoteAddress(), cause.toString());
+    if (cause instanceof DecoderException && !closed) {
+      recordFramingError(ctx, cause);
+    } else {
+      LOG.debug("{}: {}", ctx.channel().remoteAddress(), cause.toString());
+    }
     ctx.close();
+  }
+
+  /**
+   * Frame decoder-ийн алдаа (хэт урт, сөрөг урт г.м.): фреймийн хил тодорхойгүй тул байтыг салгаж
+   * авах боломжгүй. ACK өгөхгүй (төхөөрөмж дахин илгээнэ); болсон явдлыг raw.undecoded-д (хоосон
+   * payload, PARSE_ERROR) тэмдэглэнэ — Kafka-гийн баталгааг хүлээхгүй, холболтыг шууд хаана.
+   */
+  private void recordFramingError(ChannelHandlerContext ctx, Throwable cause) {
+    Channel channel = ctx.channel();
+    DeviceSession session = channel.attr(ConnectionManager.SESSION).get();
+    String identifier = session != null ? session.getUniqueId() : "";
+    LOG.warn("{} ({}): фреймийн алдаа — {}", channel.remoteAddress(), identifier, cause.toString());
+    Instant now = Instant.now();
+    Frame frame =
+        new Frame(
+            new byte[0],
+            now,
+            System.nanoTime(),
+            Ids.uuidV7(now.toEpochMilli()).toString(),
+            Ids.traceId(),
+            address(channel.remoteAddress()));
+    RawPacket raw =
+        messages.raw(
+            frame,
+            spec.getName(),
+            identifier,
+            identifier.isEmpty() ? null : registry.find(identifier));
+    Out out =
+        undecoded(raw, UndecodedReason.UNDECODED_REASON_PARSE_ERROR, "фрейм: " + describe(cause));
+    try {
+      sink.send(out.topic(), out.key(), out.value())
+          .whenComplete((ignored, error) -> {
+            if (error != null) {
+              LOG.warn("raw.undecoded-д фреймийн алдааг бичиж чадсангүй: {}", error.toString());
+            }
+          });
+    } catch (RuntimeException e) {
+      LOG.warn("raw.undecoded-д фреймийн алдааг бичиж чадсангүй: {}", e.toString());
+    }
   }
 
   private static String describe(Throwable error) {

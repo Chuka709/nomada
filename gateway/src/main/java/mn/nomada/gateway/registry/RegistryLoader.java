@@ -31,6 +31,7 @@ public final class RegistryLoader implements AutoCloseable {
 
   private static final Logger LOG = LoggerFactory.getLogger(RegistryLoader.class);
   private static final Duration POLL = Duration.ofMillis(500);
+  private static final Duration RETRY = Duration.ofSeconds(5);
 
   private final KafkaConsumer<String, byte[]> consumer;
   private final DeviceRegistry registry;
@@ -79,8 +80,23 @@ public final class RegistryLoader implements AutoCloseable {
       consumer.seekToBeginning(partitions);
       Map<TopicPartition, Long> end = consumer.endOffsets(partitions);
       while (!Thread.currentThread().isInterrupted()) {
-        for (ConsumerRecord<String, byte[]> record : consumer.poll(POLL)) {
-          apply(record);
+        try {
+          for (ConsumerRecord<String, byte[]> record : consumer.poll(POLL)) {
+            apply(record);
+          }
+        } catch (WakeupException e) {
+          throw e;
+        } catch (RuntimeException e) {
+          if (caughtUp.getCount() > 0) {
+            throw e; // эхний ачаалал — start() алдаа өгнө
+          }
+          // Ажиллаж байх үед: одоогийн бүртгэлээр үргэлжилж, дахин оролдоно.
+          LOG.error(
+              "device.registry-ийн шинэчлэлийг уншиж чадсангүй — {}-ийн дараа дахин", RETRY, e);
+          if (!pause()) {
+            break;
+          }
+          continue;
         }
         if (caughtUp.getCount() > 0 && reached(end)) {
           LOG.info("device.registry: {} төхөөрөмж ачааллаа", registry.size());
@@ -95,6 +111,16 @@ public final class RegistryLoader implements AutoCloseable {
     } finally {
       caughtUp.countDown();
       consumer.close(CloseOptions.timeout(Duration.ofSeconds(5)));
+    }
+  }
+
+  private static boolean pause() {
+    try {
+      Thread.sleep(RETRY.toMillis());
+      return true;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
     }
   }
 

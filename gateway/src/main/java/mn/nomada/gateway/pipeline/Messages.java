@@ -1,5 +1,7 @@
 package mn.nomada.gateway.pipeline;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Timestamp;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +18,7 @@ import mn.nomada.schemas.telemetry.v1.Transport;
 import mn.nomada.schemas.telemetry.v1.UndecodedPacket;
 import mn.nomada.schemas.telemetry.v1.UndecodedReason;
 import org.jspecify.annotations.Nullable;
+import org.traccar.model.Network;
 import org.traccar.model.Position;
 
 /** Traccar-ийн {@link Position} → Protobuf гэрээ (schemas/proto/nomada/telemetry/v1). */
@@ -29,6 +32,13 @@ public final class Messages {
 
   private static final double KNOTS_TO_KMH = 1.852;
   private static final int MAX_DETAIL_BYTES = 1024;
+
+  /**
+   * Traccar-ийн {@link Network} (cell tower, Wi-Fi) атрибут биш тусдаа талбарт — params-д JSON-оор.
+   */
+  static final String NETWORK_PARAM = "network";
+
+  private static final ObjectMapper JSON = new ObjectMapper();
 
   private final String site;
   private final String gatewayInstance;
@@ -123,6 +133,11 @@ public final class Messages {
         record.putParams(attribute.getKey(), value);
       }
     }
+    Network network = position.getNetwork();
+    if (network != null) {
+      record.putParams(
+          NETWORK_PARAM, ParamValue.newBuilder().setStringValue(json(network)).build());
+    }
     return record.build();
   }
 
@@ -163,6 +178,14 @@ public final class Messages {
       param.setStringValue(value.toString());
     }
     return param.build();
+  }
+
+  private static String json(Network network) {
+    try {
+      return JSON.writeValueAsString(network);
+    } catch (JsonProcessingException e) {
+      return "{\"error\":\"" + e.getOriginalMessage() + "\"}";
+    }
   }
 
   static Timestamp timestamp(Instant instant) {

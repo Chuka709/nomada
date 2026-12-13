@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.kafka.RecordSink;
+import mn.nomada.gateway.pipeline.FrameGate;
 import mn.nomada.gateway.pipeline.Messages;
 import mn.nomada.gateway.pipeline.ProtocolPipeline;
 import mn.nomada.gateway.protocol.ProtocolSpec;
@@ -108,6 +109,15 @@ public final class GatewayServer implements AutoCloseable {
    */
   public void shutdown(Duration timeout) throws InterruptedException {
     servers.close().await(5, TimeUnit.SECONDS);
+    // Шинэ фрейм авахгүй: хүлээгдэж буй ACK дууссаны дараа ч уншихыг асаахгүй (FrameGate.DRAINING).
+    for (Channel client : clients) {
+      client
+          .eventLoop()
+          .execute(() -> {
+            client.attr(FrameGate.DRAINING).set(true);
+            client.config().setAutoRead(false);
+          });
+    }
     long deadline = System.nanoTime() + timeout.toNanos();
     while (stats.inFlight.get() > 0 && System.nanoTime() < deadline) {
       Thread.sleep(20);

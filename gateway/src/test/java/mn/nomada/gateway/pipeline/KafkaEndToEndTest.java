@@ -92,7 +92,8 @@ class KafkaEndToEndTest {
     loader.start(Duration.ofSeconds(60));
     assertEquals(2, registry.size());
     sink = new KafkaRecordSink(bootstrap, "gateway-test");
-    sink.warmUp(Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
+    sink.warmUp(
+        Duration.ofSeconds(30), Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
     server =
         new GatewayServer(registry, sink, Teltonika.messages(), STATS, GatewayServer.DEFAULT_IDLE);
     port = server.bind(new TeltonikaSpec(), "127.0.0.1", 0);

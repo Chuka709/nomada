@@ -302,6 +302,50 @@ class FrameGateTest {
     assertEquals(0, stats.inFlight.get());
   }
 
+  @Test
+  void secondLoginWithUnknownImeiIsNotAttributedToFirstDevice() throws Exception {
+    login();
+    send(Teltonika.login("356307042441099"));
+    complete();
+    assertArrayEquals(new byte[] {0}, reply());
+    assertFalse(channel.isActive());
+    assertTrue(sink.topic(Topics.RAW_PACKETS).isEmpty(), "өмнөх төхөөрөмжийн нэрээр бичихгүй");
+    UndecodedPacket undecoded = undecoded(0);
+    assertEquals(UndecodedReason.UNDECODED_REASON_UNKNOWN_DEVICE, undecoded.getReason());
+    assertEquals("356307042441099", undecoded.getRaw().getDeviceIdentifier());
+    assertEquals("", undecoded.getRaw().getUnitId());
+  }
+
+  @Test
+  void undecodedWithoutDeviceIsKeyedByPacketId() throws Exception {
+    send(Teltonika.vectors().get(0));
+    complete();
+    FakeSink.Sent sent = sink.topic(Topics.RAW_UNDECODED).get(0);
+    assertEquals(UndecodedPacket.parseFrom(sent.value()).getRaw().getPacketId(), sent.key());
+  }
+
+  @Test
+  void framingErrorIsRecordedAndCloses() throws Exception {
+    login();
+    // Өгөгдлийн урт сөрөг (бит 31) — frame decoder алдаа өгнө.
+    send(new byte[] {0, 0, 0, 0, (byte) 0x80, 0, 0, 0, 8, 1, 0, 0});
+    assertFalse(channel.isActive());
+    assertNull(reply());
+    UndecodedPacket undecoded = undecoded(0);
+    assertEquals(UndecodedReason.UNDECODED_REASON_PARSE_ERROR, undecoded.getReason());
+    assertEquals(Teltonika.IMEI, undecoded.getRaw().getDeviceIdentifier());
+  }
+
+  @Test
+  void drainingKeepsReadingOff() throws Exception {
+    login();
+    channel.attr(FrameGate.DRAINING).set(true);
+    send(Teltonika.vectors().get(1));
+    complete();
+    assertArrayEquals(ack(Teltonika.recordCount(Teltonika.vectors().get(1))), reply());
+    assertFalse(channel.config().isAutoRead(), "унтрах үед шинэ фрейм уншихгүй");
+  }
+
   private UndecodedPacket undecoded(int index) throws InvalidProtocolBufferException {
     return UndecodedPacket.parseFrom(sink.topic(Topics.RAW_UNDECODED).get(index).value());
   }

@@ -13,7 +13,7 @@ make dev-sim N=200                          # симулятор → gateway (50
 build/install/gateway/bin/gateway run --help
 build/install/gateway/bin/gateway register --count=1000 [--imei-base=…] [--inactive|--delete]   # зөвхөн local dev
 ```
-Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй → Kafka-гийн баталгааг хүлээж буй фреймийн ACK-ийг дуусгана (`--shutdown-timeout`) → хаана.
+Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн холболтоос шинэ фрейм уншихгүй → Kafka-гийн баталгааг хүлээж буй фреймийн ACK-ийг дуусгана (`--shutdown-timeout`) → хаана.
 
 ## Бүтэц
 | Зам | Юу |
@@ -23,7 +23,7 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй → Kafka-гийн 
 | `traccar/` модуль | Error Prone/NullAway/-Werror-гүй (upstream код). `LICENSE.txt`, `NOTICE` jar-ын META-INF-д. |
 | `src/main/java/mn/nomada/gateway` | Манай код (Error Prone + NullAway `-Werror`). |
 | `pipeline/FrameGate` | **Гол handler.** Decoder-ийн бичсэн ACK-ийг барьж, фреймийн Kafka бичлэг бүгд баталгаажсаны дараа фреймийн дарааллаар явуулна; хүлээх үед `autoRead=false`. Kafka алдаа → ACK-гүй хаана (төхөөрөмж дахин илгээнэ). |
-| `pipeline/Messages` | Traccar `Position` → `TelemetryRecord` (хурд knot → км/ц, бүх атрибут `params`-д), `RawPacket`, `UndecodedPacket`. |
+| `pipeline/Messages` | Traccar `Position` → `TelemetryRecord` (хурд knot → км/ц, бүх атрибут `params`-д, cell tower/Wi-Fi нь `params["network"]` JSON), `RawPacket`, `UndecodedPacket`. |
 | `protocol/*Spec` | Протокол бүрийн тохиргоо: frame decoder, Traccar decoder, CRC шалгалт (Traccar Teltonika-гийн CRC-г шалгадаггүй), keepalive. |
 | `registry/` | `device.registry` (compacted)-ийг эхнээс уншиж санах ойд; порт нээхээс өмнө дуусна. |
 | Protobuf | `../schemas/proto`-оос build бүрд (`build/generated`, commit хийхгүй). protoc = `protobuf` хувилбар (`buf.gen.yaml`-тэй хамт шинэчил). |
@@ -36,6 +36,8 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй → Kafka-гийн 
 | Бүртгэлгүй / идэвхгүй IMEI | `raw.undecoded` (UNKNOWN/INACTIVE_DEVICE, түлхүүр IMEI) | Traccar-ийн татгалзал (`0`), дараа нь хаана |
 | Холболтын дунд идэвхгүй болсон, нэвтрэлтгүй өгөгдөл | `raw.undecoded` | ACK-гүй хаана |
 | CRC буруу / decode алдаа | `raw.undecoded` (CRC_MISMATCH / PARSE_ERROR) | ACK-гүй хаана |
+| Нэвтэрсэн холболт дээр бүртгэлгүй өөр IMEI | `raw.undecoded` (шинэ IMEI-ээр); өмнөх сесс цэвэрлэгдэнэ | Traccar-ийн татгалзал, дараа нь хаана |
+| Фреймийн хил эвдэрсэн (хэт урт, сөрөг урт) | `raw.undecoded` (PARSE_ERROR, хоосон payload — байтыг салгах боломжгүй) | ACK-гүй шууд хаана |
 
 ACK алдагдвал (холболт тасарсан) төхөөрөмж дахин илгээнэ → Kafka-д давхардал үүсч болно; dedupe нь stream-д (docs/12). Traccar зарим Teltonika загварыг зөвхөн төхөөрөмжийн тохиргоотой (`decoder.extended`, загвар) задалдаг — registry-д загвар/тохиргоо одоохондоо алга, ийм пакет PARSE_ERROR болно.
 

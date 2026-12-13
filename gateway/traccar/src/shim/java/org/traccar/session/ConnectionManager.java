@@ -52,6 +52,10 @@ public class ConnectionManager {
         return session;
       }
     }
+    // Шинэ (танигдаагүй) IMEI-ээр нэвтрэх гэсэн: өмнөх сессийн төхөөрөмжид хамааруулахгүй.
+    if (channel != null) {
+      channel.attr(SESSION).set(null);
+    }
     return null;
   }
 

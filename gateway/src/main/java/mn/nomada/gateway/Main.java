@@ -5,14 +5,19 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
 import mn.nomada.gateway.pipeline.Messages;
 import mn.nomada.gateway.protocol.TeltonikaSpec;
@@ -23,6 +28,7 @@ import mn.nomada.schemas.device.v1.DeviceRegistryEntry;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.slf4j.Logger;
@@ -84,7 +90,8 @@ public final class Main implements Runnable {
 
     @Option(
         names = "--registry-timeout",
-        description = "device.registry-г уншиж дуусах хугацаа (анхдагч: ${DEFAULT-VALUE})")
+        description =
+            "Эхлэхэд Kafka, device.registry-г хүлээх дээд хугацаа (анхдагч: ${DEFAULT-VALUE})")
     Duration registryTimeout = Duration.ofSeconds(60);
 
     @Option(
@@ -105,7 +112,8 @@ public final class Main implements Runnable {
       RegistryLoader loader = new RegistryLoader(kafka, registry);
       loader.start(registryTimeout);
       KafkaRecordSink sink = new KafkaRecordSink(kafka, "gateway-" + name);
-      sink.warmUp(Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
+      sink.warmUp(
+          registryTimeout, Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
       GatewayServer server =
           new GatewayServer(registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle);
       server.bind(new TeltonikaSpec(), host, teltonikaPort);
@@ -202,6 +210,7 @@ public final class Main implements Runnable {
       props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, "15000");
       props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, "15000");
       long version = System.currentTimeMillis();
+      List<Future<RecordMetadata>> sends = new ArrayList<>(count);
       try (KafkaProducer<String, byte[]> producer =
           new KafkaProducer<>(props, new StringSerializer(), new ByteArraySerializer())) {
         for (int i = 0; i < count; i++) {
@@ -221,9 +230,26 @@ public final class Main implements Runnable {
                               .setSeconds(Instant.now().getEpochSecond()))
                       .build()
                       .toByteArray();
-          producer.send(new ProducerRecord<>(Topics.DEVICE_REGISTRY, imei, value));
+          sends.add(producer.send(new ProducerRecord<>(Topics.DEVICE_REGISTRY, imei, value)));
         }
         producer.flush();
+      }
+      int failed = 0;
+      Throwable first = null;
+      for (Future<RecordMetadata> send : sends) {
+        try {
+          send.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException | TimeoutException e) {
+          failed++;
+          if (first == null) {
+            first = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
+          }
+        }
+      }
+      if (first != null) {
+        System.err.printf(
+            Locale.ROOT, "device.registry: %d/%d бичиж чадсангүй — %s%n", failed, count, first);
+        return 1;
       }
       System.out.printf(
           Locale.ROOT,

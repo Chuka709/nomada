@@ -40,9 +40,19 @@ public final class KafkaRecordSink implements RecordSink {
   }
 
   /** Metadata-г урьдчилан татаж, анхны send() event loop-ийг блоклохоос сэргийлнэ. */
-  public void warmUp(String... topics) {
+  public void warmUp(Duration timeout, String... topics) {
+    long deadline = System.nanoTime() + timeout.toNanos();
     for (String topic : topics) {
-      producer.partitionsFor(topic);
+      while (true) {
+        try {
+          producer.partitionsFor(topic); // оролдлого бүр max.block.ms (1 с) хүртэл
+          break;
+        } catch (org.apache.kafka.common.errors.TimeoutException e) {
+          if (System.nanoTime() - deadline > 0) {
+            throw e;
+          }
+        }
+      }
     }
   }
 
