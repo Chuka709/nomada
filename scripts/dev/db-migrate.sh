@@ -40,10 +40,19 @@ BEGIN
 END
 \$\$;
 ALTER ROLE gps_api LOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT PASSWORD '$pw';
--- PG16+: grant-ийн сонголтыг тодорхой (хуучин INHERIT grant-ийг ч шинэчилнэ). API зөвхөн gps_app-ийн гишүүн.
+-- PG16+: grant-ийн сонголтыг тодорхой (хуучин INHERIT grant-ийг ч шинэчилнэ). ADR-0008:
+-- gps_app-ийн эрх зөвхөн SET LOCAL ROLE-оор; set_config-ийг gps_session-ээр (өвлөж) дуудна.
 GRANT gps_app TO gps_api WITH INHERIT FALSE, SET TRUE;
+GRANT gps_session TO gps_api WITH INHERIT TRUE, SET FALSE;
 SQL
   ok "Local API login: gps_api (NOINHERIT, gps_app-ийн гишүүн)"
+}
+
+# ADR-0008: session-ий хаалт (superuser; production-д DBA гараар). Migration 20261213000500 үүнийг шалгана.
+ensure_session_lockdown() {
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 \
+    < "$ROOT/db/postgres/bootstrap/session_lockdown.sql"
+  ok "Session-ий хаалт (ADR-0008, db/postgres/bootstrap)"
 }
 
 run() { # $1 = pg|ch
@@ -61,7 +70,8 @@ run() { # $1 = pg|ch
   service_running "$svc" || die "$svc асаагүй — 'make dev-up-telemetry'"
   info "$dir: dbmate $cmd"
   case "$cmd" in
-    up)     dbmate "$dir" "$url" up
+    up)     if [[ "$1" == pg ]]; then ensure_session_lockdown; fi
+            dbmate "$dir" "$url" up
             if [[ "$1" == pg ]]; then ensure_local_app_login; fi ;;
     down)   dbmate "$dir" "$url" rollback ;;
     status) dbmate "$dir" "$url" status ;;

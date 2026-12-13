@@ -26,6 +26,12 @@ CI (`.github/workflows/db.yml`) migration → `db-check` → бүгдийг бу
 - **Role:** `gps_app` (апп) нь хүснэгтийн эзэн биш, `BYPASSRLS` биш. `gps_relay` нь зөвхөн
   `outbox`-ийг tenant-аас үл хамааран уншина (тусдаа policy). Хоёулаа `NOLOGIN` — LOGIN, нууц үгийг
   орчин бүр тусад нь (Vault) өгнө.
+- **Session-ий төлөв (ADR-0008):** `TEMPORARY`, `set_config()`, plpgsql USAGE (`DO`), session advisory lock,
+  large object функц, `topology`/`tiger` schema-ийн эрх PUBLIC-ээс хураагдсан. `set_config`-ийг зөвхөн `gps_session` (NOLOGIN) дуудна. Эрхийг
+  `postgres/bootstrap/session_lockdown.sql` (superuser, migration-аас өмнө) өгнө; migration `…000500` зөвхөн шалгана.
+  API-ийн login: `GRANT gps_app … WITH INHERIT FALSE, SET TRUE`, `GRANT gps_session … WITH INHERIT TRUE, SET FALSE`
+  (local: `scripts/dev/db-migrate.sh`). Тест/скриптэд tenant-ийг `SET LOCAL ROLE gps_app`-аас **өмнө** тавина.
+  `SET`/`RESET` командыг эрх хаадаггүй — тэдгээрийг `withTenant()`-ийн parser хаана.
 - **Tenant context:** апп transaction бүрт `set_config('app.tenant_id', $1, true)` (= `SET LOCAL`).
   Тавиагүй бол `app.current_tenant_id()` = NULL → ямар ч мөр харагдахгүй.
 - **tenant_id-тэй хүснэгт бүр:** `ENABLE` + `FORCE ROW LEVEL SECURITY`; `gps_app`-д

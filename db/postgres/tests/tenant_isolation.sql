@@ -48,8 +48,18 @@ SELECT pg_temp.expect_error(
   $$INSERT INTO units (tenant_id, name) VALUES ('a0000000-0000-7000-8000-000000000001', 'x')$$,
   '42501', 'tenant тавиагүй → бичиж чадахгүй');
 
+-- ===== gps_app session-ий төлөвийг өөрчилж чадахгүй (ADR-0008) =====
+SELECT pg_temp.expect_error(
+  $$SELECT set_config('app.tenant_id', 'a0000000-0000-7000-8000-000000000001', true)$$,
+  '42501', 'gps_app set_config дуудаж чадахгүй');
+SELECT pg_temp.expect_error($$CREATE TEMP TABLE leak (x int)$$, '42501', 'gps_app TEMP хүснэгт үүсгэж чадахгүй');
+SELECT pg_temp.expect_error($$DO 'BEGIN NULL; END'$$, '42501', 'gps_app DO (plpgsql) ажиллуулж чадахгүй');
+
 -- ===== tenant A =====
+-- Tenant-ийг role солихоос өмнө тавина (API-д login нь gps_session-ээр тавьдагтай адил, ADR-0008).
+RESET ROLE;
 SELECT set_config('app.tenant_id', 'a0000000-0000-7000-8000-000000000001', true);
+SET LOCAL ROLE gps_app;
 SELECT pg_temp.expect_eq((SELECT count(*) FROM units), 1, 'A зөвхөн өөрийн unit-ийг харна');
 SELECT pg_temp.expect_eq((SELECT count(*) FROM tenants), 1, 'A зөвхөн өөрийн tenant мөрийг харна');
 SELECT pg_temp.expect_eq(
@@ -98,14 +108,15 @@ SELECT pg_temp.expect_error(
 RESET ROLE;
 INSERT INTO outbox (tenant_id, topic, message_key)
   VALUES ('b0000000-0000-7000-8000-000000000001', 'device.registry', '356307042441013');
-SET LOCAL ROLE gps_relay;
 SELECT set_config('app.tenant_id', '', true);
+SET LOCAL ROLE gps_relay;
 SELECT pg_temp.expect_eq((SELECT count(*) FROM outbox), 2, 'relay бүх tenant-ийн outbox-ийг уншина');
 WITH p AS (UPDATE outbox SET published_at = now() RETURNING 1)
 SELECT pg_temp.expect_eq((SELECT count(*) FROM p), 2, 'relay published_at тавина');
 SELECT pg_temp.expect_error($$UPDATE outbox SET topic = 'integration.events'$$, '42501',
   'relay outbox-ийн агуулгыг өөрчлөхгүй');
 SELECT pg_temp.expect_error($$SELECT count(*) FROM units$$, '42501', 'relay units-ийг уншихгүй');
+SELECT pg_temp.expect_error($$SELECT set_config('app.tenant_id', '', true)$$, '42501', 'relay set_config дуудаж чадахгүй');
 
 ROLLBACK;
 \echo 'tenant_isolation: бүх шалгалт давлаа'

@@ -18,6 +18,8 @@
 
 Нөөцийн хадгаламжийн хэмжээ (20k машин, 2 жил): ClickHouse-ийн нэг бүрэн хуулбар \~2–4 TB + incremental-ууд, PostgreSQL < 0.5 TB, архив \~0.2 TB. Нэг нөөцийн байршилд **\~10–15 TB** ашиглахуйц зай төлөвлөнө.
 
+PostgreSQL-ийг logical dump-аас (`pg_dump`/`pg_restore`) шинэ санд сэргээсний дараа session-ий хаалтыг дахин хэрэгжүүлнэ: `db/postgres/bootstrap/session_lockdown.sql` (superuser; ADR-0008) — dump нь сангийн TEMP эрхийг (`--create`-гүй үед) хадгалдаггүй. Мартвал API эхлэхгүй (fail closed). pgBackRest-ийн физик сэргээлтэд хамааралгүй.
+
 ### Ослын хувилбар ба сэргээх арга
 
 | Осол | RPO | RTO | Хэрхэн сэргээх |
