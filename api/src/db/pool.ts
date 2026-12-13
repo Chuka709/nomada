@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Pool } from 'pg';
 
 export interface PoolConfig {
@@ -7,8 +8,10 @@ export interface PoolConfig {
   applicationName: string;
 }
 
+const logger = new Logger('Database');
+
 // PgBouncer transaction mode-д: startup `options` (search_path, role …) дамжихгүй тул тохиргоог
-// withTenant() transaction бүрт тавина. node-postgres нэргүй prepared statement ашигладаг — аюулгүй.
+// withTenant() transaction бүрт тавина. withTenant нь extended protocol-оор (нэргүй prepared statement) асууна.
 export function createPool(cfg: PoolConfig): Pool {
   const pool = new Pool({
     connectionString: cfg.connectionString,
@@ -18,6 +21,9 @@ export function createPool(cfg: PoolConfig): Pool {
     application_name: cfg.applicationName,
   });
   // Сул холболтын алдаа (сервер тасалсан г.м.) процессыг унагахгүй; дараагийн connect дахин холбогдоно.
-  pool.on('error', () => undefined);
+  // Холболтын мөр, нууц үгийг биш — зөвхөн код, мессежийг бичнэ.
+  pool.on('error', (err: Error & { code?: string }) => {
+    logger.warn(`Сул холболтын алдаа: ${err.code ?? 'unknown'} ${err.message}`);
+  });
   return pool;
 }

@@ -13,6 +13,9 @@ const EnvSchema = z.object({
   DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).default(5_000),
   // docs/15: API асуулга 5 сек.
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(600_000).default(5_000),
+  DB_LOCK_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(2_000),
+  // fn гадны I/O хүлээж PgBouncer-ийн server холболтыг барихаас сэргийлнэ.
+  DB_IDLE_IN_TX_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(10_000),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
 });

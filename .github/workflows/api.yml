@@ -46,6 +46,8 @@ jobs:
           cache-dependency-path: api/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+      - name: Хамаарлын эмзэг байдал (docs/05)
+        run: pnpm audit --prod --audit-level high
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build
