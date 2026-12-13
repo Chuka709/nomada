@@ -1,0 +1,23 @@
+import { defineConfig } from 'vitest/config';
+
+// unit — Docker-гүй, хурдан. int — Testcontainers (docs/17 «Тест ба local орчин»):
+// контейнерийг globalSetup нэг удаа асааж, бүх тестийн файл хуваалцана.
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        test: { name: 'unit', include: ['test/unit/**/*.test.ts'], environment: 'node' },
+      },
+      {
+        test: {
+          name: 'int',
+          include: ['test/int/**/*.int.test.ts'],
+          environment: 'node',
+          globalSetup: ['test/int/global-setup.ts'],
+          testTimeout: 30_000,
+          hookTimeout: 180_000,
+        },
+      },
+    ],
+  },
+});

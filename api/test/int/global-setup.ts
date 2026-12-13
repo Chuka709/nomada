@@ -1,0 +1,116 @@
+// Integration тестийн орчин (docs/17 «Тест ба local орчин»): compose-ийг ашиглахгүй, өөрийн контейнер.
+//   postgis      — compose-той ижил image (digest)
+//   dbmate       — scripts/dev/db-migrate.sh-тэй ижил image → db/postgres/migrations
+//   pgbouncer    — transaction mode, DEFAULT_POOL_SIZE=1: бүх transaction НЭГ backend холболтыг
+//                  хуваалцана → tenant context дамжвал тест шууд илрүүлнэ.
+// Апп `gps_api` (LOGIN, gps_app-ийн гишүүн, superuser биш) хэрэглэгчээр холбогдоно — production-той адил.
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Client } from 'pg';
+import { GenericContainer, Network, Wait, type StartedNetwork, type StartedTestContainer } from 'testcontainers';
+import type { TestProject } from 'vitest/node';
+
+declare module 'vitest' {
+  export interface ProvidedContext {
+    /** 5432 шууд, migration-ий эзэн (superuser `gps`) — seed.sh-тэй адил. */
+    ownerUrl: string;
+    /** PgBouncer (transaction mode), `gps_api`. */
+    appUrl: string;
+  }
+}
+
+const REPO = resolve(__dirname, '../../..');
+
+function imageFrom(file: string, re: RegExp): string {
+  const m = re.exec(readFileSync(resolve(REPO, file), 'utf8'));
+  if (!m?.[1]) throw new Error(`Image олдсонгүй: ${file} ${String(re)}`);
+  return m[1];
+}
+
+const PG_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(postgis\/postgis:\S+)/);
+const PGBOUNCER_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(edoburu\/pgbouncer:\S+)/);
+const DBMATE_IMAGE = imageFrom('scripts/dev/db-migrate.sh', /DBMATE_IMAGE:-([^}]+)\}/);
+
+const OWNER_PW = 'gps_test';
+const APP_PW = 'gps_api_test';
+
+export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  const started: StartedTestContainer[] = [];
+  let network: StartedNetwork | undefined;
+  const teardown = async (): Promise<void> => {
+    for (const c of started.reverse()) await c.stop();
+    await network?.stop();
+  };
+
+  try {
+    network = await new Network().start();
+
+    const pg = await new GenericContainer(PG_IMAGE)
+      .withNetwork(network)
+      .withNetworkAliases('postgres')
+      .withEnvironment({ POSTGRES_USER: 'gps', POSTGRES_PASSWORD: OWNER_PW, POSTGRES_DB: 'gps' })
+      .withExposedPorts(5432)
+      .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
+      .withStartupTimeout(120_000)
+      .start();
+    started.push(pg);
+    const ownerUrl = `postgresql://gps:${OWNER_PW}@${pg.getHost()}:${String(pg.getMappedPort(5432))}/gps`;
+
+    const migrationsDir = resolve(REPO, 'db/postgres/migrations');
+    const migrate = await new GenericContainer(DBMATE_IMAGE)
+      .withNetwork(network)
+      .withBindMounts([{ source: migrationsDir, target: '/db/migrations', mode: 'ro' }])
+      .withCommand([
+        '--url', `postgres://gps:${OWNER_PW}@postgres:5432/gps?sslmode=disable`,
+        '--migrations-dir', '/db/migrations', '--no-dump-schema', '--wait', '--wait-timeout', '60s', 'up',
+      ])
+      .withWaitStrategy(Wait.forOneShotStartup())
+      .withStartupTimeout(120_000)
+      .start();
+    started.push(migrate);
+
+    const owner = new Client({ connectionString: ownerUrl });
+    await owner.connect();
+    try {
+      // dbmate-ийн гарах кодоос үл хамааран: бүх migration хэрэгжсэн эсэхийг баталгаажуулна.
+      const expected = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).length;
+      const { rows } = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM schema_migrations');
+      if (rows[0]?.n !== expected) {
+        throw new Error(`Migration дутуу: ${String(rows[0]?.n)}/${String(expected)}`);
+      }
+      // LOGIN-ийг орчин бүр өгнө (20261213000100_base.sql); энд тестийн апп хэрэглэгч.
+      await owner.query(
+        `CREATE ROLE gps_api LOGIN PASSWORD '${APP_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE IN ROLE gps_app`,
+      );
+    } finally {
+      await owner.end();
+    }
+
+    const bouncer = await new GenericContainer(PGBOUNCER_IMAGE)
+      .withNetwork(network)
+      .withEnvironment({
+        DB_HOST: 'postgres',
+        DB_USER: 'gps_api',
+        DB_PASSWORD: APP_PW,
+        DB_NAME: 'gps',
+        POOL_MODE: 'transaction',
+        MAX_PREPARED_STATEMENTS: '200',
+        AUTH_TYPE: 'scram-sha-256',
+        DEFAULT_POOL_SIZE: '1',
+      })
+      .withExposedPorts(5432)
+      .withWaitStrategy(Wait.forListeningPorts())
+      .start();
+    started.push(bouncer);
+
+    project.provide('ownerUrl', ownerUrl);
+    project.provide(
+      'appUrl',
+      `postgresql://gps_api:${APP_PW}@${bouncer.getHost()}:${String(bouncer.getMappedPort(5432))}/gps`,
+    );
+  } catch (err) {
+    await teardown();
+    throw err;
+  }
+  return teardown;
+}

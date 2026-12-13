@@ -1,0 +1,7 @@
+# pnpm-ийн тохиргоо (pnpm ≥ 10 энд хадгална). Нийлүүлэлтийн гинж (docs/05):
+# суулгах скриптийг зөвхөн жагсаасан багцад зөвшөөрнө.
+allowBuilds:
+  esbuild: true         # tsx, vitest — платформын binary-г шалгадаг
+  cpu-features: false   # ssh2-ийн заавал биш native нэмэлт (testcontainers → docker-modem)
+  ssh2: false
+  protobufjs: false
