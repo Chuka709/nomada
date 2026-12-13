@@ -1,0 +1,282 @@
+package mn.nomada.gateway;
+
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import mn.nomada.gateway.kafka.KafkaRecordSink;
+import mn.nomada.gateway.pipeline.Messages;
+import mn.nomada.gateway.protocol.TeltonikaSpec;
+import mn.nomada.gateway.registry.DeviceRegistry;
+import mn.nomada.gateway.registry.RegistryLoader;
+import mn.nomada.gateway.server.GatewayServer;
+import mn.nomada.schemas.device.v1.DeviceRegistryEntry;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.ITypeConverter;
+import picocli.CommandLine.Option;
+
+/** Gateway: {@code run} (сервер) ба {@code register} (dev: симуляторын IMEI-г бүртгэх). */
+@Command(
+    name = "gateway",
+    mixinStandardHelpOptions = true,
+    subcommands = {Main.Run.class, Main.Register.class},
+    description = "Nomada gateway (M08): төхөөрөмж → decode → Kafka (acks=all) → ACK.")
+public final class Main implements Runnable {
+
+  private static final Logger LOG = LoggerFactory.getLogger(Main.class);
+
+  /**
+   * raw.undecoded-ийн decoder_version: gateway/traccar/upstream.txt-ийн commit (тест тулгана).
+   * Decoder засагдсаны дараа ямар пакетыг дахин боловсруулахыг үүгээр шийднэ.
+   */
+  public static final String DECODER_VERSION = "traccar-d49e5f2";
+
+  public static void main(String[] args) {
+    System.exit(
+        new CommandLine(new Main())
+            .registerConverter(Duration.class, new DurationConverter())
+            .execute(args));
+  }
+
+  @Override
+  public void run() {
+    CommandLine.usage(this, System.err);
+  }
+
+  @Command(name = "run", mixinStandardHelpOptions = true, description = "Gateway-г ажиллуулна.")
+  static final class Run implements Callable<Integer> {
+    @Option(names = "--kafka", description = "Kafka bootstrap (анхдагч: ${DEFAULT-VALUE})")
+    String kafka = "localhost:9092";
+
+    @Option(names = "--host", description = "Сонсох хаяг (анхдагч: ${DEFAULT-VALUE})")
+    String host = "0.0.0.0";
+
+    @Option(names = "--teltonika-port", description = "Teltonika порт (анхдагч: ${DEFAULT-VALUE})")
+    int teltonikaPort = new TeltonikaSpec().defaultPort();
+
+    @Option(
+        names = "--site",
+        description = "dc1 | dc2 — DC хоорондын dedupe (анхдагч: ${DEFAULT-VALUE})")
+    String site = "dc1";
+
+    @Option(names = "--instance", description = "Pod/instance нэр (анхдагч: hostname)")
+    String instance = "";
+
+    @Option(names = "--idle", description = "Чимээгүй холболтыг хаах (анхдагч: ${DEFAULT-VALUE})")
+    Duration idle = GatewayServer.DEFAULT_IDLE;
+
+    @Option(
+        names = "--registry-timeout",
+        description = "device.registry-г уншиж дуусах хугацаа (анхдагч: ${DEFAULT-VALUE})")
+    Duration registryTimeout = Duration.ofSeconds(60);
+
+    @Option(
+        names = "--shutdown-timeout",
+        description = "Унтрахдаа Kafka-гийн баталгааг хүлээх (анхдагч: ${DEFAULT-VALUE})")
+    Duration shutdownTimeout = Duration.ofSeconds(30);
+
+    @Option(
+        names = "--stats",
+        description = "Тоолуурыг логт бичих давтамж (анхдагч: ${DEFAULT-VALUE})")
+    Duration statsInterval = Duration.ofSeconds(10);
+
+    @Override
+    public Integer call() throws Exception {
+      String name = instance.isEmpty() ? hostname() : instance;
+      DeviceRegistry registry = new DeviceRegistry();
+      Stats stats = new Stats();
+      RegistryLoader loader = new RegistryLoader(kafka, registry);
+      loader.start(registryTimeout);
+      KafkaRecordSink sink = new KafkaRecordSink(kafka, "gateway-" + name);
+      sink.warmUp(Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
+      GatewayServer server =
+          new GatewayServer(registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle);
+      server.bind(new TeltonikaSpec(), host, teltonikaPort);
+
+      ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
+      ticker.scheduleAtFixedRate(
+          () -> {
+            try {
+              LOG.info("{} {}", stats.snapshot(), sink.latencySummary());
+            } catch (RuntimeException e) {
+              // Алдаа scheduleAtFixedRate-ийг чимээгүй зогсоохгүй байх.
+              LOG.warn("тоолуурын лог", e);
+            }
+          },
+          statsInterval.toMillis(),
+          statsInterval.toMillis(),
+          TimeUnit.MILLISECONDS);
+
+      CountDownLatch stopped = new CountDownLatch(1);
+      Runtime.getRuntime()
+          .addShutdownHook(
+              new Thread(
+                  () -> {
+                    LOG.info(
+                        "Унтарч байна: шинэ холболт хүлээхгүй, хүлээгдэж буй ACK-ийг дуусгана");
+                    try {
+                      server.shutdown(shutdownTimeout);
+                      sink.close();
+                      loader.close();
+                    } catch (InterruptedException e) {
+                      Thread.currentThread().interrupt();
+                    } finally {
+                      ticker.shutdownNow();
+                      LOG.info("{} {}", stats.snapshot(), sink.latencySummary());
+                      stopped.countDown();
+                    }
+                  },
+                  "shutdown"));
+      LOG.info("Gateway {} бэлэн (site={}, бүртгэл={})", name, site, registry.size());
+      stopped.await();
+      return 0;
+    }
+
+    private static String hostname() {
+      try {
+        return InetAddress.getLocalHost().getHostName();
+      } catch (UnknownHostException e) {
+        return "gateway-" + Ids.shortRandom();
+      }
+    }
+  }
+
+  /**
+   * Local dev: симуляторын IMEI-уудыг ({@code --imei-base}, тоо) {@code device.registry}-д
+   * бүртгэнэ. Production-д бүртгэлийг API outbox-оор бичнэ (docs/02) — энэ команд түүнийг орлохгүй.
+   */
+  @Command(
+      name = "register",
+      mixinStandardHelpOptions = true,
+      description = "Симуляторын IMEI-уудыг device.registry-д бүртгэнэ (зөвхөн local dev).")
+  static final class Register implements Callable<Integer> {
+    @Option(names = "--kafka", description = "Kafka bootstrap (анхдагч: ${DEFAULT-VALUE})")
+    String kafka = "localhost:9092";
+
+    @Option(names = "--count", required = true, description = "Төхөөрөмжийн тоо")
+    int count;
+
+    @Option(
+        names = "--imei-base",
+        description = "Симуляторын --imei-base-тэй ижил (анхдагч: ${DEFAULT-VALUE})")
+    long imeiBase = 100_000_000L;
+
+    @Option(names = "--protocol", description = "Протокол (анхдагч: ${DEFAULT-VALUE})")
+    String protocol = "teltonika";
+
+    @Option(
+        names = "--tenant",
+        description = "Tenant UUID (анхдагч: ${DEFAULT-VALUE} — local туршилтын)")
+    String tenant = "00000000-0000-7000-8000-000000000001";
+
+    @Option(names = "--inactive", description = "Идэвхгүй гэж бүртгэнэ")
+    boolean inactive;
+
+    @Option(names = "--delete", description = "Tombstone (бүртгэлээс хасна)")
+    boolean delete;
+
+    @Override
+    public Integer call() throws Exception {
+      Properties props = new Properties();
+      props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka);
+      props.put(ProducerConfig.ACKS_CONFIG, "all");
+      props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");
+      props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, "30000");
+      props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, "15000");
+      props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, "15000");
+      long version = System.currentTimeMillis();
+      try (KafkaProducer<String, byte[]> producer =
+          new KafkaProducer<>(props, new StringSerializer(), new ByteArraySerializer())) {
+        for (int i = 0; i < count; i++) {
+          String imei = imei(imeiBase, i);
+          byte[] value =
+              delete
+                  ? null
+                  : DeviceRegistryEntry.newBuilder()
+                      .setDeviceIdentifier(imei)
+                      .setTenantId(tenant)
+                      .setUnitId(unitId(imei).toString())
+                      .setProtocol(protocol)
+                      .setActive(!inactive)
+                      .setVersion(version)
+                      .setUpdatedAt(
+                          com.google.protobuf.Timestamp.newBuilder()
+                              .setSeconds(Instant.now().getEpochSecond()))
+                      .build()
+                      .toByteArray();
+          producer.send(new ProducerRecord<>(Topics.DEVICE_REGISTRY, imei, value));
+        }
+        producer.flush();
+      }
+      System.out.printf(
+          Locale.ROOT,
+          "device.registry: %d төхөөрөмж %s (IMEI %s …)%n",
+          count,
+          delete ? "хасав" : inactive ? "идэвхгүй" : "идэвхтэй",
+          imei(imeiBase, 0));
+      return 0;
+    }
+  }
+
+  /** Симуляторын {@code Imei.of}-той ижил: «00» + 12 оронтой serial + Luhn. */
+  public static String imei(long base, int index) {
+    String body = "00" + String.format(Locale.ROOT, "%012d", base + index);
+    int sum = 0;
+    for (int i = 0; i < body.length(); i++) {
+      int d = body.charAt(body.length() - 1 - i) - '0';
+      if (i % 2 == 0) {
+        d *= 2;
+        if (d > 9) {
+          d -= 9;
+        }
+      }
+      sum += d;
+    }
+    return body + (10 - sum % 10) % 10;
+  }
+
+  /** IMEI-ээс тогтмол unit_id (дахин бүртгэхэд өөрчлөгдөхгүй). */
+  static UUID unitId(String imei) {
+    return UUID.nameUUIDFromBytes(("nomada-dev-unit:" + imei).getBytes(StandardCharsets.UTF_8));
+  }
+
+  static final class DurationConverter implements ITypeConverter<Duration> {
+    @Override
+    public Duration convert(String value) {
+      String v = value.trim().toLowerCase(Locale.ROOT);
+      int split = 0;
+      while (split < v.length() && Character.isDigit(v.charAt(split))) {
+        split++;
+      }
+      if (split == 0 || split == v.length()) {
+        throw new CommandLine.TypeConversionException("Хугацаа: 500ms, 10s, 5m — '" + value + "'");
+      }
+      long n = Long.parseLong(v.substring(0, split));
+      return switch (v.substring(split)) {
+        case "ms" -> Duration.ofMillis(n);
+        case "s" -> Duration.ofSeconds(n);
+        case "m" -> Duration.ofMinutes(n);
+        case "h" -> Duration.ofHours(n);
+        default ->
+            throw new CommandLine.TypeConversionException("Нэгж: ms, s, m, h — '" + value + "'");
+      };
+    }
+  }
+}

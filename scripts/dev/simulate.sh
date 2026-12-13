@@ -3,7 +3,8 @@
 #
 # N хиймэл төхөөрөмжийг (бэлэн трек: Улаанбаатар, хот хоорондын зам) gateway рүү TCP-ээр холбож,
 # тогтмол давтамжаар бичлэг илгээнэ; ACK-ийн хугацаа, алдагдлыг хэмжээд эцэст нь JSON тайлан хэвлэнэ.
-# Gateway (gateway/) хараахан алга бол туршилтын sink-ийг асааж түүн рүү илгээнэ.
+# Gateway (make dev-gateway) сонсохгүй байвал: gateway-ийн дэмждэг протоколд (GATEWAY_PROTOCOLS) алдаа,
+# бусад протоколд туршилтын sink-ийг асааж түүн рүү илгээнэ.
 #
 # Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon|h02|gps103|ruptela] [--mode=normal] [--host=127.0.0.1]
 #           [--port=протоколынх] [--sink] [симуляторын бусад --сонголт]
@@ -17,6 +18,8 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
+# gateway/-д хэрэгжсэн протоколууд — бусдад gateway гартал sink ашиглана.
+GATEWAY_PROTOCOLS=" teltonika "
 N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika; FORCE_SINK=0; NO_SINK=0
 PASS=()
 for a in "$@"; do
@@ -105,8 +108,8 @@ if port_open "$HOST" "$PORT"; then
   ok "Gateway $HOST:$PORT сонсож байна"
 elif [ "$NO_SINK" = 1 ]; then
   die "--no-sink: $HOST:$PORT дээр gateway сонсохгүй байна"
-elif [ -d "$ROOT/gateway" ] && [ "$FORCE_SINK" = 0 ]; then
-  not_yet "Gateway $HOST:$PORT дээр сонсохгүй байна — gateway/-ийг асаана уу"
+elif [ -d "$ROOT/gateway" ] && [ "$FORCE_SINK" = 0 ] && [[ "$GATEWAY_PROTOCOLS" == *" $PROTOCOL "* ]]; then
+  not_yet "Gateway $HOST:$PORT дээр сонсохгүй байна — 'make dev-gateway REGISTER=$N'-ээр асаана уу (эсвэл --sink)"
   exit "$EXIT_NOT_YET"
 else
   [[ "$HOST" == 127.* || "$HOST" == localhost ]] || die "Gateway $HOST:$PORT хариу өгөхгүй байна"

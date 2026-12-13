@@ -1,0 +1,12 @@
+Nomada gateway — Traccar decoders
+
+This module contains source files copied without modification from Traccar
+(https://github.com/traccar/traccar), Copyright Anton Tananaev and contributors,
+licensed under the Apache License, Version 2.0 (see LICENSE.txt in this directory).
+The exact commit and file list are recorded in upstream.txt; the copies live in
+src/upstream/java and keep their original license headers.
+
+Files under src/shim/java are written for Nomada. They replace Traccar server
+classes (configuration, sessions, storage) with minimal implementations that keep
+the same class names and method signatures, so the copied decoders compile
+unchanged.

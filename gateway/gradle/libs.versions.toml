@@ -1,0 +1,48 @@
+# Хувилбарыг яг бэхэлнэ; Renovate шинэчилнэ (.github/renovate.json).
+[versions]
+netty = "4.2.22.Final"
+# Kafka брокертэй (infra/local/compose.yaml: apache/kafka:4.2.0) ижил.
+kafka = "4.2.0"
+# schemas/buf.gen.yaml-ийн buf.build/protocolbuffers/java:v36.2-тэй таарна — хамт шинэчилнэ.
+protobuf = "4.36.2"
+picocli = "4.7.7"
+hdrhistogram = "2.2.2"
+slf4j = "2.0.20"
+jspecify = "1.0.1"
+junit = "6.1.3"
+testcontainers = "2.0.2"
+errorprone = "2.53.0"
+nullaway = "0.14.4"
+google-java-format = "2.0.0"
+# Traccar-ийн decoder-уудын хамаарал (gateway/traccar/upstream.txt-ийн commit-ийн build.gradle).
+commons-codec = "1.23.0"
+jackson = "2.20.1"
+jakarta-inject = "2.0.1"
+
+[libraries]
+netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
+netty-handler = { module = "io.netty:netty-handler" }
+netty-epoll = { module = "io.netty:netty-transport-native-epoll" }
+kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
+picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
+hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka", version.ref = "testcontainers" }
+testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+commons-codec = { module = "commons-codec:commons-codec", version.ref = "commons-codec" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+jakarta-inject = { module = "jakarta.inject:jakarta.inject-api", version.ref = "jakarta-inject" }
+
+[plugins]
+errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
+spotless = { id = "com.diffplug.spotless", version = "8.12.0" }
+protobuf = { id = "com.google.protobuf", version = "0.9.5" }
