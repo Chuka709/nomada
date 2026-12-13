@@ -164,10 +164,13 @@ class FrameGateTest {
           sent.stream().filter(x -> x.topic().equals(Topics.RAW_UNDECODED)).toList();
       if (!undecoded.isEmpty()) {
         // Traccar зарим жишээг зөвхөн төхөөрөмжийн тохиргоотой (decoder.extended, загвар) задалдаг;
-        // анхдагч тохиргоонд Traccar ч ACK өгөхгүй. Ийм пакет хаягдахгүй, raw.undecoded-д очно.
+        // анхдагч тохиргоонд задрахгүй. ADR-0009: raw.undecoded-д бичигдсэний дараа бичлэгийн тоог
+        // ACK хийнэ (төхөөрөмж гацахгүй), raw хадгалагдсан тул decoder засагдвал дахин
+        // боловсруулна.
         UndecodedPacket packet = UndecodedPacket.parseFrom(undecoded.get(0).value());
         assertEquals(UndecodedReason.UNDECODED_REASON_PARSE_ERROR, packet.getReason(), name);
-        assertNull(reply(), name);
+        assertArrayEquals(ack(Teltonika.recordCount(frame)), reply(), name);
+        assertTrue(channel.isActive(), name);
         parseErrors++;
         continue;
       }

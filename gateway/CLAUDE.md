@@ -1,6 +1,6 @@
 # gateway — төхөөрөмжийн gateway (M08, Шат 0)
 
-Java 21 + Netty. Төхөөрөмжийн TCP холболтыг хүлээн авч, Traccar-ийн decoder-оор задлаад Kafka руу (`acks=all`) бичнэ; **зөвхөн Kafka баталгаажуулсны дараа** төхөөрөмжид ACK буцаана (дүрэм №2, ADR-0003). Одоогоор **Teltonika** (TCP, codec 8/8E/16/12/13, порт 5027); бусад протокол дараагийн PR-уудад.
+Java 21 + Netty. Төхөөрөмжийн TCP холболтыг хүлээн авч, Traccar-ийн decoder-оор задлаад Kafka руу (`acks=all`) бичнэ; **зөвхөн Kafka баталгаажуулсны дараа** төхөөрөмжид ACK буцаана (дүрэм №2, ADR-0003). Протокол (TCP): **Teltonika** (codec 8/8E/16/12/13, порт 5027), **GT06** (5023), **Wialon IPS** 1.1/2.0 (5039); H02, GPS103, Ruptela дараагийн PR-д. Порт бүрийг `--<протокол>-port=0`-ээр унтраана.
 
 ## Командууд
 ```bash
@@ -35,20 +35,32 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн �
 | Нэвтрэлт (бүртгэлтэй) / keepalive `0xFF` | — | Шууд (дарааллаараа) |
 | Бүртгэлгүй / идэвхгүй IMEI | `raw.undecoded` (UNKNOWN/INACTIVE_DEVICE, түлхүүр IMEI) | Traccar-ийн татгалзал (`0`), дараа нь хаана |
 | Холболтын дунд идэвхгүй болсон, нэвтрэлтгүй өгөгдөл | `raw.undecoded` | ACK-гүй хаана |
-| CRC буруу / decode алдаа | `raw.undecoded` (CRC_MISMATCH / PARSE_ERROR) | ACK-гүй хаана |
+| CRC буруу | `raw.undecoded` (CRC_MISMATCH) | ACK-гүй хаана |
+| CRC зөв, Traccar decode алдаа (ADR-0009) | `raw.undecoded` (PARSE_ERROR, «… (ACK)») | бүртгэлтэй идэвхтэй төхөөрөмжид `ProtocolSpec.parseErrorAck` (Teltonika бичлэгийн тоо, GT06 протокол+serial, Wialon `#AD#-1`/`#AB#n`), холболт үлдэнэ; бусад тохиолдолд ACK-гүй хаана |
+| Traccar зарим/бүх бичлэгийг алгассан (`ProtocolSpec.expectedRecords`, одоогоор Wialon) | raw.packets + задарсан бичлэг + `raw.undecoded` (PARSE_ERROR, «k/n бичлэг задарсангүй») | Traccar-ийн хариу; хариу бичээгүй бол `unparsedReply` (Wialon `#AD#-1`) |
 | Нэвтэрсэн холболт дээр бүртгэлгүй өөр IMEI | `raw.undecoded` (шинэ IMEI-ээр); өмнөх сесс цэвэрлэгдэнэ | Traccar-ийн татгалзал, дараа нь хаана |
 | Фреймийн хил эвдэрсэн (хэт урт, сөрөг урт) | `raw.undecoded` (PARSE_ERROR, хоосон payload — байтыг салгах боломжгүй) | ACK-гүй шууд хаана |
+
+## Протокол бүрийн онцлог
+| Протокол | Фрейм | Бүрэн бүтэн байдал (манай, Traccar шалгадаггүй) | Төхөөрөмжид хариу |
+|---|---|---|---|
+| Teltonika | 2 байт урт (нэвтрэлт) / `00000000` + 4 байт урт + … + CRC | CRC-16/IBM өгөгдлийн хэсэгт | Нэвтрэлт `01`/`00`; өгөгдөл: бичлэгийн тоо (4 байт) |
+| GT06 | `7878` (1 байт урт) / `7979` (2 байт), `0D0A`-аар төгсөнө | CRC-ITU (X-25) фреймийн бодит хилээр (уртын талбарыг буруу тоолдог төхөөрөмжийг Traccar шиг зөвшөөрнө). Нэвтрэлтийг (0x01) шалгахгүй — Traccar-ийн бодит жишээнд CRC-гүй богино нэвтрэлт бий, IMEI-г registry шалгана | Нэвтрэлт, heartbeat (0x13), байршил (0x12) г.м. — Traccar-ийн бичдэг бүхэн, Kafka-гийн дараа |
+| Wialon IPS | Мөр (`\r\n`, `LineBasedFrameDecoder`) | 2.0 (нэвтрэлт `#L#2.0;…`-ээс холболт дээр тогтооно): `#D# #SD# #B#`-ийн CRC-16/ARC — эх байтаар (CP1251 г.м. UTF-8 биш параметр). `#L#`-ийн CRC-г шалгахгүй (Traccar-ийн жишээ таардаггүй). 1.1-д CRC алга | `#AL#1`, `#AD#1`, `#AB#n`, `#AP#`. Бүртгэлгүй төхөөрөмжид Traccar хариу өгдөггүй (холболтыг хаана) |
+
+Wialon 2.0: Traccar CRC-г `#B#`-д бичлэг гэж тоолж `#AB#`-д нэгээр илүү тоо буцаадаг тул `WialonSpec.decoderInput` CRC-г шалгасны дараа decoder-т CRC-гүй мөр өгнө (raw.packets-д эх мөр). Traccar Wialon-ий `name:1:value` параметрийг double болгодог.
 
 ACK алдагдвал (холболт тасарсан) төхөөрөмж дахин илгээнэ → Kafka-д давхардал үүсч болно; dedupe нь stream-д (docs/12). Traccar зарим Teltonika загварыг зөвхөн төхөөрөмжийн тохиргоотой (`decoder.extended`, загвар) задалдаг — registry-д загвар/тохиргоо одоохондоо алга, ийм пакет PARSE_ERROR болно.
 
 ## Шинэ протокол нэмэх
 1. `traccar/upstream.txt`-д decoder (ба frame decoder)-ийг нэмээд `traccar/sync.sh`; compile алдаанаас хамаарлыг нэмнэ, серверийн анги бол `src/shim`-д орлуулагч.
 2. `protocol/<Нэр>Spec` (порт = docs/17-ийн хүснэгт, CRC шалгалт, keepalive) → `Main`-д bind.
-3. Тест: Traccar-ийн бодит пакет (`src/test/resources/<протокол>/`), `FrameGateTest`-ийн загвараар ACK-ийн дараалал, CRC, бүртгэлгүй төхөөрөмж.
-4. `scripts/dev/simulate.sh`-ийн `GATEWAY_PROTOCOLS`-д нэмж, `gateway-e2e.sh`-ээр шалгана.
+3. Тест: Traccar-ийн бодит пакет (`src/test/resources/<протокол>/traccar-vectors.txt`, симуляторынхтай ижил), `GateHarness` + `Gt06GateTest`/`WialonGateTest`-ийн загвараар: ACK Kafka-гийн дараа, CRC, бүртгэлгүй төхөөрөмж, бодит жишээний ангилал.
+4. `scripts/dev/simulate.sh`-ийн `GATEWAY_PROTOCOLS`, `gateway-e2e.sh`-ийн портын хүснэгт, CI-д нэмж `./scripts/dev/gateway-e2e.sh 1000 --protocol=<нэр>`-ээр шалгана.
 
 ## Хэмжилт (local, 16 цөм WSL2: симулятор + gateway + Kafka 1 брокер нэг машин дээр)
 - 1000 төхөөрөмж × 1 сек: алдагдалгүй; Kafka-д нэмэгдсэн тоо = ACK авсан тоо. Gateway-ийн ACK (уншсанаас ACK бичих хүртэл) тогтвортой үед p50 ≈ 4–5 мс, p99 ≈ 8–13 мс.
 - 10,000 төхөөрөмж × 1 сек (~10k фрейм/сек, 60 сек): 573,800 бичлэг алдагдалгүй. p50 ≈ 5 мс; 5 секундийн интервалын p99 12–600 мс-ийн хооронд хэлбэлзэнэ — Kafka producer-ийн `request-latency-max` ACK-ийн max-тай давхцаж байгаа тул local брокерийн (Docker/WSL диск) саатал; staging-д тусад нь хэмжинэ.
 - Хүйтэн эхлэл: gateway асаад эхний секундүүдэд олон төхөөрөмж зэрэг ирэхэд ACK 1–4 сек (JIT + producer-ийн анхны бэлтгэл); 10 төхөөрөмжөөр «дулаацуулсны» дараа 1000 төхөөрөмж p99 8.6 мс.
 - blackbox (1000, 10 сек тасралт), storm, malformed (5%): алдагдалгүй; эвдэрсэн пакетыг нэг ч хүлээн аваагүй, бүгд `raw.undecoded`-д.
+- GT06, Wialon (1000 × 1 сек): алдагдалгүй, Kafka-д нэмэгдсэн = ACK авсан; Wialon blackbox (8 сек тасралт, `#B#`) алдагдалгүй; malformed 5% — хоёуланд нь хүлээн авсан 0.

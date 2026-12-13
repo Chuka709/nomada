@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -159,7 +160,7 @@ public final class FrameGate extends ChannelDuplexHandler {
     stats.inFlight.incrementAndGet();
 
     DeviceSession before = channel.attr(ConnectionManager.SESSION).get();
-    String integrity = spec.checkIntegrity(pending.frame.payload());
+    String integrity = spec.checkIntegrity(channel, pending.frame.payload());
     if (integrity != null) {
       buf.release();
       publish(
@@ -171,8 +172,9 @@ public final class FrameGate extends ChannelDuplexHandler {
     channel.attr(DeviceResolver.REJECTION).set(null);
     decoding = pending;
     try {
-      // Traccar-ийн decoder NetworkMessage хүлээнэ; буферыг decoder өөрөө чөлөөлнө.
-      ctx.fireChannelRead(new NetworkMessage(buf, channel.remoteAddress()));
+      // Traccar-ийн decoder NetworkMessage хүлээнэ; буферыг decoder (эсвэл decoderInput) чөлөөлнө.
+      ctx.fireChannelRead(
+          new NetworkMessage(spec.decoderInput(channel, buf), channel.remoteAddress()));
     } finally {
       decoding = null;
     }
@@ -186,8 +188,7 @@ public final class FrameGate extends ChannelDuplexHandler {
     byte[] payload = pending.frame.payload();
     Throwable error = pending.error;
     if (error != null) {
-      return reject(
-          pending, session, UndecodedReason.UNDECODED_REASON_PARSE_ERROR, describe(error));
+      return parseError(channel, pending, session, error);
     }
     if (session == null) {
       if (spec.isKeepalive(payload)) {
@@ -242,7 +243,49 @@ public final class FrameGate extends ChannelDuplexHandler {
               UndecodedReason.UNDECODED_REASON_INVALID_VALUE,
               invalid + " бичлэгийн координат хүрээнээс гадуур"));
     }
+    int expected = spec.expectedRecords(channel, payload);
+    if (expected > pending.positions.size()) {
+      // Traccar зарим бичлэгийг алгассан (бүтэц буруу): raw хадгалагдсан тул тэмдэглээд ACK өгнө.
+      outs.add(
+          undecoded(
+              raw,
+              UndecodedReason.UNDECODED_REASON_PARSE_ERROR,
+              (expected - pending.positions.size()) + "/" + expected + " бичлэг задарсангүй"));
+      if (pending.writes.isEmpty()) {
+        Object reply = spec.unparsedReply(channel, payload);
+        if (reply != null) {
+          pending.writes.add(new Held(reply, channel.newPromise()));
+        }
+      }
+    }
     return outs;
+  }
+
+  /**
+   * CRC зөв, decoder exception (ADR-0009): бүртгэлтэй идэвхтэй төхөөрөмж ба протокол хариу үүсгэж
+   * чадвал raw.undecoded-д бичигдсэний дараа «хүлээн авлаа» гэж хариулж, холболтыг үлдээнэ.
+   */
+  private List<Out> parseError(
+      Channel channel, Pending pending, @Nullable DeviceSession session, Throwable error) {
+    RegisteredDevice device = session != null ? registry.find(session.getUniqueId()) : null;
+    Object ack =
+        device != null && device.active()
+            ? spec.parseErrorAck(channel, pending.frame.payload())
+            : null;
+    if (ack == null) {
+      return reject(
+          pending, session, UndecodedReason.UNDECODED_REASON_PARSE_ERROR, describe(error));
+    }
+    for (Held held : pending.writes) { // decoder exception-оос өмнө бичсэн хариу найдваргүй
+      ReferenceCountUtil.release(held.msg());
+      held.promise().tryFailure(new IllegalStateException("decoder алдаа — хариуг орлуулсан"));
+    }
+    pending.writes.clear();
+    pending.writes.add(new Held(ack, channel.newPromise()));
+    String identifier = Objects.requireNonNull(session).getUniqueId();
+    RawPacket raw = messages.raw(pending.frame, spec.getName(), identifier, device);
+    return List.of(
+        undecoded(raw, UndecodedReason.UNDECODED_REASON_PARSE_ERROR, describe(error) + " (ACK)"));
   }
 
   /** ACK-гүйгээр (decoder-ийн бичсэнийг хаяж) raw.undecoded-д бичээд холболтыг хаана. */

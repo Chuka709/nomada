@@ -1,5 +1,7 @@
 package mn.nomada.gateway.protocol;
 
+import io.netty.buffer.Unpooled;
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import java.nio.ByteBuffer;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +19,9 @@ public final class TeltonikaSpec implements ProtocolSpec {
 
   private static final int HEADER = 8;
   private static final int CRC = 4;
+  private static final int CODEC_8 = 0x08;
+  private static final int CODEC_8E = 0x8E;
+  private static final int CODEC_16 = 0x10;
 
   @Override
   public String getName() {
@@ -39,7 +44,7 @@ public final class TeltonikaSpec implements ProtocolSpec {
   }
 
   @Override
-  public @Nullable String checkIntegrity(byte[] frame) {
+  public @Nullable String checkIntegrity(Channel channel, byte[] frame) {
     if (isKeepalive(frame) || isLogin(frame)) {
       return null;
     }
@@ -56,6 +61,19 @@ public final class TeltonikaSpec implements ProtocolSpec {
     return expected == actual
         ? null
         : String.format("CRC 0x%04x ≠ тооцсон 0x%04x", expected & 0xFFFF_FFFFL, actual);
+  }
+
+  @Override
+  public @Nullable Object parseErrorAck(Channel channel, byte[] frame) {
+    if (isKeepalive(frame) || isLogin(frame) || frame.length < HEADER + 2 + CRC) {
+      return null;
+    }
+    int codec = frame[HEADER] & 0xFF;
+    if (codec != CODEC_8 && codec != CODEC_8E && codec != CODEC_16) {
+      return null; // 12/13/14 — командын хариу, ACK-гүй
+    }
+    // Өгөгдлийн пакетын ACK: 4 байт бичлэгийн тоо (Traccar-тай ижил).
+    return Unpooled.copyInt(frame[HEADER + 1] & 0xFF);
   }
 
   @Override

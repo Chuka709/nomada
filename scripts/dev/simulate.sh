@@ -19,7 +19,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 # gateway/-д хэрэгжсэн протоколууд — бусдад gateway гартал sink ашиглана.
-GATEWAY_PROTOCOLS=" teltonika "
+GATEWAY_PROTOCOLS=" teltonika gt06 wialon "
 N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika; FORCE_SINK=0; NO_SINK=0
 PASS=()
 for a in "$@"; do

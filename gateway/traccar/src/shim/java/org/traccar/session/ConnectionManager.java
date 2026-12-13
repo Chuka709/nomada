@@ -34,6 +34,11 @@ public class ConnectionManager {
       SocketAddress remoteAddress,
       String... uniqueIds) {
     DeviceSession current = channel != null ? channel.attr(SESSION).get() : null;
+    // Decoder заримдаа байхгүй талбарыг (Wialon: «imei#D#» биш «#D#») null-оор дамжуулна.
+    uniqueIds =
+        java.util.Arrays.stream(uniqueIds)
+            .filter(id -> id != null && !id.isEmpty())
+            .toArray(String[]::new);
     if (uniqueIds.length == 0) {
       return current;
     }
