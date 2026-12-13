@@ -123,6 +123,37 @@ class Gt06GateTest {
     assertEquals(1, gate.topic(Topics.TELEMETRY_DECODED).size());
   }
 
+  /** ADR-0009: CRC зөв, Traccar задалж чадахгүй → raw.undecoded-ийн дараа ACK, холболт үлдэнэ. */
+  @Test
+  void undecodableFrameIsAcknowledgedAfterKafka() throws Exception {
+    loggedIn();
+    byte[] location = locationVectors().get(0).clone();
+    for (int i = 11; i < 15; i++) {
+      location[i] = (byte) 0xFF; // өргөрөг хүрээнээс гадуур — Traccar exception шиднэ
+    }
+    int crc = Gt06Spec.crcItu(location, 2, location.length - 6);
+    location[location.length - 4] = (byte) (crc >> 8);
+    location[location.length - 3] = (byte) crc;
+    gate.send(location);
+    assertNull(gate.reply(), "ACK raw.undecoded Kafka-д бичигдсэний дараа");
+    gate.complete();
+    byte[] reply = gate.reply();
+    assertNotNull(reply);
+    assertEquals(0x12, reply[3]);
+    assertEquals(location[location.length - 6], reply[4], "serial буцна");
+    assertEquals(location[location.length - 5], reply[5]);
+    int replyCrc = Gt06Spec.crcItu(reply, 2, reply.length - 6);
+    assertEquals(replyCrc >> 8 & 0xFF, reply[reply.length - 4] & 0xFF);
+    assertEquals(replyCrc & 0xFF, reply[reply.length - 3] & 0xFF);
+    assertEquals(UndecodedReason.UNDECODED_REASON_PARSE_ERROR, gate.undecoded(0).getReason());
+    assertTrue(gate.topic(Topics.TELEMETRY_DECODED).isEmpty());
+    assertTrue(gate.channel.isActive(), "төхөөрөмж гацахгүй — холболт үлдэнэ");
+    // Дараагийн зөв пакет хэвийн.
+    gate.send(heartbeat());
+    gate.complete();
+    assertEquals(1, gate.topic(Topics.TELEMETRY_DECODED).size());
+  }
+
   @Test
   void unknownDeviceGetsNoLoginReply() throws Exception {
     gate.send(login("356307042441099"));

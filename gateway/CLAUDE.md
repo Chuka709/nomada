@@ -35,7 +35,8 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн �
 | Нэвтрэлт (бүртгэлтэй) / keepalive `0xFF` | — | Шууд (дарааллаараа) |
 | Бүртгэлгүй / идэвхгүй IMEI | `raw.undecoded` (UNKNOWN/INACTIVE_DEVICE, түлхүүр IMEI) | Traccar-ийн татгалзал (`0`), дараа нь хаана |
 | Холболтын дунд идэвхгүй болсон, нэвтрэлтгүй өгөгдөл | `raw.undecoded` | ACK-гүй хаана |
-| CRC буруу / decode алдаа | `raw.undecoded` (CRC_MISMATCH / PARSE_ERROR) | ACK-гүй хаана |
+| CRC буруу | `raw.undecoded` (CRC_MISMATCH) | ACK-гүй хаана |
+| CRC зөв, Traccar decode алдаа (ADR-0009) | `raw.undecoded` (PARSE_ERROR, «… (ACK)») | бүртгэлтэй идэвхтэй төхөөрөмжид `ProtocolSpec.parseErrorAck` (Teltonika бичлэгийн тоо, GT06 протокол+serial, Wialon `#AD#-1`/`#AB#n`), холболт үлдэнэ; бусад тохиолдолд ACK-гүй хаана |
 | Traccar зарим/бүх бичлэгийг алгассан (`ProtocolSpec.expectedRecords`, одоогоор Wialon) | raw.packets + задарсан бичлэг + `raw.undecoded` (PARSE_ERROR, «k/n бичлэг задарсангүй») | Traccar-ийн хариу; хариу бичээгүй бол `unparsedReply` (Wialon `#AD#-1`) |
 | Нэвтэрсэн холболт дээр бүртгэлгүй өөр IMEI | `raw.undecoded` (шинэ IMEI-ээр); өмнөх сесс цэвэрлэгдэнэ | Traccar-ийн татгалзал, дараа нь хаана |
 | Фреймийн хил эвдэрсэн (хэт урт, сөрөг урт) | `raw.undecoded` (PARSE_ERROR, хоосон payload — байтыг салгах боломжгүй) | ACK-гүй шууд хаана |

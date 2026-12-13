@@ -1,5 +1,7 @@
 package mn.nomada.gateway.protocol;
 
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import java.util.Locale;
@@ -19,6 +21,7 @@ public final class Gt06Spec implements ProtocolSpec {
   private static final int TAIL = 2; // 0D 0A
   private static final int CRC = 2;
   private static final int LOGIN = 0x01;
+  private static final int SERIAL = 2;
 
   @Override
   public String getName() {
@@ -78,6 +81,30 @@ public final class Gt06Spec implements ProtocolSpec {
         expected,
         computed,
         declared == actual ? "" : " (уртын талбар " + declared + " ≠ " + actual + ")");
+  }
+
+  @Override
+  public @Nullable Object parseErrorAck(Channel channel, byte[] frame) {
+    boolean extended = frame.length > 2 && frame[0] == 0x79;
+    int lengthBytes = extended ? 2 : 1;
+    if (frame.length < 2 + lengthBytes + 1 + SERIAL + CRC + TAIL
+        || (frame[2 + lengthBytes] & 0xFF) == LOGIN) {
+      return null; // нэвтрэлт задрахгүй бол сесс байхгүй — ACK-гүй хаана
+    }
+    // Traccar-ийн sendResponse-тэй ижил: толгой, урт 5, протокол, serial, CRC-ITU, 0D0A.
+    int type = frame[2 + lengthBytes] & 0xFF;
+    int serialAt = frame.length - TAIL - CRC - SERIAL;
+    ByteBuf reply = Unpooled.buffer(2 + lengthBytes + 5 + TAIL);
+    if (extended) {
+      reply.writeShort(0x7979).writeShort(5);
+    } else {
+      reply.writeShort(0x7878).writeByte(5);
+    }
+    reply.writeByte(type).writeBytes(frame, serialAt, SERIAL);
+    byte[] body = new byte[reply.writerIndex() - 2];
+    reply.getBytes(2, body);
+    reply.writeShort(crcItu(body, 0, body.length)).writeByte('\r').writeByte('\n');
+    return reply;
   }
 
   @Override

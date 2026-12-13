@@ -63,6 +63,15 @@ public interface ProtocolSpec extends Protocol {
     return null;
   }
 
+  /**
+   * CRC зөв боловч Traccar decoder exception шидсэн фреймд төхөөрөмжид илгээх «хүлээн авлаа» хариу
+   * (ADR-0009). Raw нь raw.undecoded-д {@code acks=all}-аар бичигдсэний дараа явна; ингэснээр
+   * төхөөрөмжийн хар хайрцаг тэр пакет дээр гацахгүй. {@code null}: хариугүй — ACK-гүй хаана.
+   */
+  default @Nullable Object parseErrorAck(Channel channel, byte[] frame) {
+    return null;
+  }
+
   /** Өгөгдөлгүй амьд байх дохио (raw.packets-д бичихгүй). */
   boolean isKeepalive(byte[] frame);
 }

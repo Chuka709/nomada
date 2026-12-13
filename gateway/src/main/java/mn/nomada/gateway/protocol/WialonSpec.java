@@ -161,6 +161,19 @@ public final class WialonSpec implements ProtocolSpec {
         : null;
   }
 
+  @Override
+  public @Nullable Object parseErrorAck(Channel channel, byte[] frame) {
+    Line line = parse(new String(frame, StandardCharsets.ISO_8859_1));
+    if (line == null) {
+      return null;
+    }
+    return switch (line.type()) {
+      case "D", "SD" -> "#A" + line.type() + "#-1\r\n";
+      case "B" -> "#AB#" + Math.max(expectedRecords(channel, frame), 0) + "\r\n";
+      default -> null;
+    };
+  }
+
   /** CRC-16/ARC (IBM): poly 0xA001 reflected, init 0, UTF-8 байтаар. */
   public static int crc16Arc(String text) {
     byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
