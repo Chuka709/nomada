@@ -15,9 +15,13 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
   import хийхийг ESLint хориглоно. withTenant transaction бүрт `role=gps_app`, `app.tenant_id`, timeout-уудыг
   `set_config(…, true)`-ээр тавина — энгийн `SET` хэзээ ч бүү.
 - `tx.query` нэг дуудлагад **нэг statement** (extended protocol); `SET`/`RESET`/`BEGIN`/`COMMIT`/`DISCARD`/
-  `PREPARE`/`LISTEN`/`DO`/`CALL`, `set_config`, session advisory lock-ийг татгалзана. COMMIT-ийн өмнө
-  role/tenant өөрчлөгдсөн бол ROLLBACK. fn дотор гадны I/O хийхгүй (`idle_in_transaction_session_timeout`).
-- Апп санд **NOINHERIT, superuser биш, gps_app-ийн гишүүн** login-оор (local: `gps_api`, `db-migrate.sh pg up`
+  `PREPARE`/`DECLARE`/`FETCH`/`LISTEN`/`DO`/`CALL`, `set_config`, динамик SQL функц (`query_to_xml…`, `ts_stat`,
+  `ts_rewrite`), `U&"…"` identifier, session advisory lock-ийг татгалзана. COMMIT-ийн өмнө role/tenant
+  өөрчлөгдсөн, TEMP хүснэгт эсвэл holdable cursor үүссэн бол ROLLBACK. TEMP хүснэгт хэрэглэхгүй (staging-д CTE).
+  fn дотор гадны I/O хийхгүй (`idle_in_transaction_session_timeout`).
+- SQL текстийг string залгаж үүсгэхгүй (template `${}`, `+`, `join`) — утгыг зөвхөн `$1, $2`-оор (ESLint).
+  SQLi нь нэг statement дотор tenant context-ийг сольж болзошгүй.
+- Апп санд **NOINHERIT, superuser биш, зөвхөн gps_app-ийн гишүүн** (`WITH INHERIT FALSE, SET TRUE`) login-оор (local: `gps_api`, `db-migrate.sh pg up`
   үүсгэнэ) PgBouncer-оор холбогдоно. Эзэн/superuser-ээр холбогдвол апп эхлэхгүй (`src/db/login-role.ts`).
   Seed л эзэн role-оор (5432) ажиллана.
 - Асуулгад `tenant_id` шүүлтүүрийг бас бич (docs/15). Хуудаслалт keyset.
