@@ -1,14 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { loadEnv } from '../../src/config/env';
 import {
   assertAllowedStatement,
   ForbiddenStatementError,
+  initStatementParser,
   InvalidTenantIdError,
   parseTenantId,
 } from '../../src/db/with-tenant';
 
+const CR_BYPASS =
+  "-- x\rDO E'BEGIN EXECUTE ''SET LOCAL app.tenant_id = ''''b0000000-0000-7000-8000-000000000002'''''' \\x3b END \\x2f\\x2a\nselect \\x2a\\x2f'";
+
 describe('assertAllowedStatement', () => {
+  beforeAll(async () => {
+    await initStatementParser();
+  });
   it.each([
+    'SELECT /* x */ 1',
+    "SELECT ';' AS semi, '/*' AS c",
+    'SELECT 1 -- a; b',
+    "SELECT * FROM units WHERE name LIKE '/*%'",
+    'SELECT 1 AS lo_cation',
+    'INSERT INTO units (tenant_id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    'WITH d AS (DELETE FROM units WHERE id = $1 RETURNING id) SELECT count(*) FROM d',
+    'TABLE units',
     'SELECT * FROM units WHERE tenant_id = $1',
     'UPDATE units SET name = $2 WHERE tenant_id = $1 AND id = $3',
     'WITH x AS (SELECT 1) SELECT * FROM x',
@@ -39,14 +54,23 @@ describe('assertAllowedStatement', () => {
     'FETCH NEXT FROM c',
     "SELECT * FROM query_to_xml_and_xmlschema('select 1', true, false, '')",
     "SELECT ts_rewrite('a'::tsquery, 'select 1')",
-    'SELECT u&"x"()',
-    // security-auditor PR #8 №1: denylist-ийг тойрсон замууд
+    'SELECT U&"set\\005fconfig"(\'a\', \'b\', true)',
+    'SELECT pg_catalog . "set_config"(\'a\', \'b\', true)',
+    "SELECT * FROM set_config('a', 'b', true)",
+    "SELECT database_to_xml(true, true, '')",
+    "SELECT cursor_to_xml('c', 1, true, true, '')",
+    'SELECT name INTO TEMP t FROM units',
+    'SELECT name INTO t FROM units',
+    'EXPLAIN ANALYZE SELECT 1',
+    'SELECT 1\0; SET ROLE x',
+    'SELECT dblink_exec(\'x\')',
+    // security-auditor / critical-reviewer PR #8: regex шүүлтүүрийг тойрсон замууд
+    CR_BYPASS,
     ";SET LOCAL app.tenant_id = 'x'",
     "/* /* */ */ SET LOCAL app.tenant_id = 'x'",
     ';RESET ROLE',
     ';DO $$ BEGIN END $$',
     'SELECT 1; SELECT 2',
-    'SELECT /* x */ 1',
     '-- x\rSET ROLE gps_api',
     'LISTEN ch',
     'PREPARE p AS SELECT 1',
