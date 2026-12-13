@@ -1,0 +1,8 @@
+<!-- Контейнерийн сүлжээнд сонсох. Image-ийн entrypoint үүнийг config.d-д өөрөө бичдэг ч
+     манай config.d зөвхөн уншихаар mount хийгддэг тул энд тодорхой заана. Host-оос хандахыг
+     compose-ийн 127.0.0.1 port mapping хязгаарлана. -->
+<clickhouse>
+    <listen_host>::</listen_host>
+    <listen_host>0.0.0.0</listen_host>
+    <listen_try>1</listen_try>
+</clickhouse>

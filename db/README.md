@@ -1,0 +1,54 @@
+# db/ — сангийн migration
+
+| Сан | Хавтас | Хэрэгсэл |
+|---|---|---|
+| PostgreSQL 17 + PostGIS | `postgres/migrations/` | dbmate (docker image), цэвэр SQL |
+| ClickHouse | `clickhouse/migrations/` | dbmate |
+
+Файл бүр `-- migrate:up` ба `-- migrate:down` хэсэгтэй — буцаах алхамгүй migration-ыг хүлээж авахгүй.
+ORM migration ашиглахгүй: RLS (`FORCE`, `USING` + `WITH CHECK`, `(select fn())`) гараар бичсэн SQL шаарддаг.
+API-ийн төрлийг (Drizzle гэх мэт) сангаас уншиж үүсгэнэ.
+
+## Командууд
+
+```bash
+make db-migrate                    # бүх шинэ migration (pg + ch)
+make db-status
+make db-rollback DB=pg             # сүүлийн нэгийг буцаах
+make db-new DB=pg NAME=add_drivers # загвар үүсгэх
+make db-check                      # RLS бүтэц + tenant тусгаарлалтын тест
+```
+
+CI (`.github/workflows/db.yml`) migration → `db-check` → бүгдийг буцаах → дахин хэрэгжүүлэх → `db-check`.
+
+## PostgreSQL-ийн дүрэм
+
+- **Role:** `gps_app` (апп) нь хүснэгтийн эзэн биш, `BYPASSRLS` биш. `gps_relay` нь зөвхөн
+  `outbox`-ийг tenant-аас үл хамааран уншина (тусдаа policy). Хоёулаа `NOLOGIN` — LOGIN, нууц үгийг
+  орчин бүр тусад нь (Vault) өгнө.
+- **Tenant context:** апп transaction бүрт `set_config('app.tenant_id', $1, true)` (= `SET LOCAL`).
+  Тавиагүй бол `app.current_tenant_id()` = NULL → ямар ч мөр харагдахгүй.
+- **tenant_id-тэй хүснэгт бүр:** `ENABLE` + `FORCE ROW LEVEL SECURITY`; `gps_app`-д
+  `USING` + `WITH CHECK` нь `(SELECT app.current_tenant_id())`; `tenant_id`-аар эхэлсэн индекс;
+  `UNIQUE (tenant_id, id)`.
+- **Хүснэгт хоорондын FK** нь `(tenant_id, …)` нийлмэл — өөр tenant-ийн мөрийг заах боломжгүй.
+- `checks/rls.sql` дээрхийг `information_schema`/`pg_catalog`-аас шалгана; `tests/*.sql` нь
+  `gps_app`/`gps_relay` role-оор жинхэнэ RLS-ийн эсрэг ажиллаж ROLLBACK хийнэ.
+- Expand → migrate → contract (docs/14). Том хүснэгтэд `CREATE INDEX CONCURRENTLY` + `lock_timeout`
+  (dbmate-д тухайн файлыг `-- migrate:up transaction:false` болгоно).
+
+## ClickHouse-ийн дүрэм
+
+- ADR 0001: `ORDER BY (tenant_id, unit_id, device_time)`, сараар partition, TTL.
+- Codec, багц insert: docs/15 «ClickHouse». Шинэ багана `DEFAULT`-тай.
+- Нэг файлд нэг statement (ClickHouse-ийн драйвер олон statement дэмжихгүй).
+- Production: `Replicated*MergeTree` + `ON CLUSTER` — кластерын топологи шийдэгдэхэд ADR-аар.
+  Local нэг node.
+
+## Хараахан хийгдээгүй (дараагийн migration)
+
+- Хэрэглэгч, үүрэг, эрх (RBAC + unit/бүлгийн ACL, docs/07).
+- `tenants.unit_limit`-ийг сангийн түвшинд шалгах (зэрэгцээ үүсгэлтэд, docs/07).
+- `devices` өөрчлөгдөхөд `device.registry` outbox мессеж (апп эсвэл trigger).
+- Аялал, үйл явдал, өдрийн нэгтгэл (ClickHouse, stream processor-той хамт).
+- ClickHouse row policy (ADR 0005) — API давхаргын шүүлтүүрийн нэмэлт хамгаалалт.

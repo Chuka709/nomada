@@ -45,6 +45,7 @@ api/        TS/NestJS — tenant, эрх, тариф, логистик, тайл
 web/        Next.js — мониторинг, админ панел
 mobile/     Expo — жолооч, суурилуулагч, менежер
 schemas/    Protobuf (телеметр) + OpenAPI — бүх модулийн гэрээ
+db/         PostgreSQL + ClickHouse migration (dbmate, цэвэр SQL), RLS шалгалт
 infra/      Helm, Argo CD, Terraform/Ansible
 fixtures/   Төхөөрөмжийн жинхэнэ hex пакет (протокол бүрээр)
 docs/       Энэ баримтууд
