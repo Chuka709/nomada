@@ -10,7 +10,7 @@ import { withTenant } from '../../src/db/with-tenant';
 import { buildSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
 
-const opts = { appRole: 'gps_app', statementTimeoutMs: 60_000 };
+const opts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
 const seed = buildSeed();
 const seedTenantIds = seed.map((t) => t.tenant.id);
 

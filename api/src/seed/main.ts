@@ -35,7 +35,12 @@ async function main(): Promise<void> {
     applicationName: 'nomada-seed',
   });
   try {
-    const summaries = await runSeed(pool, { appRole: env.DB_APP_ROLE, statementTimeoutMs: 60_000 });
+    const summaries = await runSeed(pool, {
+      appRole: env.DB_APP_ROLE,
+      statementTimeoutMs: 60_000,
+      lockTimeoutMs: 10_000,
+      idleInTxTimeoutMs: 60_000,
+    });
     for (const s of summaries) {
       console.log(
         `  [OK]   ${s.name} (${s.tenantId}): ${String(s.units)} машин, ${String(s.devices)} төхөөрөмж, ` +
