@@ -1,5 +1,7 @@
 // withTenant() + PgBouncer transaction mode + RLS — tenant тусгаарлалт (ADR 0005: CI-д заавал).
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createPool } from '../../src/db/pool';
@@ -208,9 +210,58 @@ describe('сангийн түвшний хаалт (ADR-0008)', () => {
 
   it('login (gps_api) ба gps_app TEMP хүснэгт үүсгэж чадахгүй', async () => {
     await expect(app.query('CREATE TEMP TABLE cr_login (x int)')).rejects.toMatchObject({ code: '42501' });
-    await expect(attempt('CREATE TEMP TABLE cr_app AS SELECT name FROM units')).rejects.toMatchObject({
-      code: '42501',
-    });
+    // SELECT … INTO TEMP нь allowlist-ийг давдаг — сан өөрөө татгалзана.
+    await expect(attempt('SELECT name INTO TEMP cr_app FROM units')).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('gps_app session advisory lock, large object функц дуудаж чадахгүй', async () => {
+    const c = await owner.connect();
+    try {
+      for (const sql of ['SELECT pg_try_advisory_lock(1)', 'SELECT lo_create(0)', 'SELECT pg_advisory_lock(1)']) {
+        await c.query('BEGIN');
+        await c.query('SET LOCAL ROLE gps_app');
+        await expect(c.query(sql), sql).rejects.toMatchObject({ code: '42501' });
+        await c.query('ROLLBACK');
+      }
+    } finally {
+      c.release();
+    }
+  });
+
+  const MIGRATION = readFileSync(
+    resolve(__dirname, '../../../db/postgres/migrations/20261213000500_session_state_lockdown.sql'),
+    'utf8',
+  );
+  const migrationUp = MIGRATION.slice(MIGRATION.indexOf('-- migrate:up'), MIGRATION.indexOf('-- migrate:down'));
+
+  it.each([
+    'GRANT TEMPORARY ON DATABASE gps TO PUBLIC',
+    'GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO PUBLIC',
+    'GRANT EXECUTE ON FUNCTION pg_catalog.lo_open(oid, integer) TO PUBLIC',
+    'ALTER ROLE gps_session LOGIN',
+  ])('хаалтгүй санд migration зогсоно: %s', async (breakIt) => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(migrationUp); // хаалттай үед давна
+      await c.query(breakIt);
+      await expect(c.query(migrationUp)).rejects.toThrow(/ADR-0008/);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+  });
+
+  it('bootstrap дахин ажиллуулахад аюулгүй (idempotent)', async () => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(readFileSync(resolve(__dirname, '../../../db/postgres/bootstrap/session_lockdown.sql'), 'utf8'));
+      await c.query(migrationUp);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
   });
 
   it('PostGIS функц хаалтын дор ажиллана (геозон үүсгэх)', async () => {
@@ -326,6 +377,24 @@ describe('assertSafeLoginRole — boot-ийн шалгалт (security-auditor �
       await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(/TEMP/);
     } finally {
       await owner.query('REVOKE TEMPORARY ON DATABASE gps FROM gps_api');
+    }
+  });
+
+  it('gps_session LOGIN-тэй бол татгалзана (security-auditor PR #8 №3)', async () => {
+    await owner.query('ALTER ROLE gps_session LOGIN');
+    try {
+      await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(/gps_session алга эсвэл LOGIN/);
+    } finally {
+      await owner.query('ALTER ROLE gps_session NOLOGIN');
+    }
+  });
+
+  it('login gps_session руу SET ROLE хийж чадвал татгалзана (security-auditor PR #8 №3)', async () => {
+    await owner.query('GRANT gps_session TO gps_api WITH SET TRUE');
+    try {
+      await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(/gps_session руу SET ROLE/);
+    } finally {
+      await owner.query('GRANT gps_session TO gps_api WITH SET FALSE');
     }
   });
 

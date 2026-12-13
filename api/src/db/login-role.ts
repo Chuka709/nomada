@@ -7,7 +7,7 @@ import type { Pool } from 'pg';
 //   app role (gps_app): superuser биш, BYPASSRLS биш, хүснэгтийн эзэн биш, set_config ба TEMP эрхгүй
 // Зөрвөл boot зогсоно. Seed (src/seed) нь эзэн role-оор ажилладаг тул үүнийг дууддаггүй.
 
-/** set_config-ийг дуудах ганц role (ADR-0008, migration 20261213000500). */
+/** set_config-ийг дуудах ганц role (ADR-0008, db/postgres/bootstrap/session_lockdown.sql). */
 export const SESSION_ROLE = 'gps_session';
 const SET_CONFIG = 'pg_catalog.set_config(text, text, boolean)';
 
@@ -28,6 +28,8 @@ interface RoleInfo {
   login_set_config: boolean;
   app_temp: boolean;
   app_set_config: boolean;
+  session_ok: boolean;
+  session_set: boolean;
 }
 
 const OWNED = (role: string): string => `(SELECT count(*)::int FROM pg_catalog.pg_class c
@@ -41,10 +43,17 @@ const LOGIN_SQL = `SELECT l.rolname AS login, l.rolsuper, l.rolbypassrls, ${OWNE
             a.oid IS NOT NULL AND pg_has_role(l.oid, a.oid, 'MEMBER') AS is_member,
             a.oid IS NOT NULL AND pg_has_role(l.oid, a.oid, 'SET') AS can_set,
             a.oid IS NOT NULL AND pg_has_role(l.oid, a.oid, 'USAGE') AS inherits,
+            -- NOT IN (гишүүн байж болох role-ууд): аль нэг нь байхгүй ч NULL болж тоо 0-д унахгүй.
             (SELECT count(*)::int FROM pg_catalog.pg_auth_members m
-              WHERE m.member = l.oid AND m.roleid IS DISTINCT FROM a.oid
-                AND m.roleid <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = '${SESSION_ROLE}')
+              WHERE m.member = l.oid
+                AND m.roleid NOT IN (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname IN ($1, '${SESSION_ROLE}'))
             ) AS other_memberships,
+            EXISTS (SELECT FROM pg_catalog.pg_roles s
+                     WHERE s.rolname = '${SESSION_ROLE}' AND NOT s.rolcanlogin AND NOT s.rolsuper AND NOT s.rolbypassrls
+                       AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members sm WHERE sm.member = s.oid)
+            ) AS session_ok,
+            EXISTS (SELECT FROM pg_catalog.pg_roles s
+                     WHERE s.rolname = '${SESSION_ROLE}' AND pg_has_role(l.oid, s.oid, 'SET')) AS session_set,
             has_database_privilege(l.oid, current_database(), 'TEMP') AS login_temp,
             has_function_privilege(l.oid, '${SET_CONFIG}', 'EXECUTE') AS login_set_config,
             a.oid IS NOT NULL AND has_database_privilege(a.oid, current_database(), 'TEMP') AS app_temp,
@@ -69,12 +78,14 @@ export async function assertSafeLoginRole(pool: Pool, appRole: string): Promise<
     if (r.app_owned > 0) problems.push(`${appRole} ${String(r.app_owned)} хүснэгтийн эзэн`);
     if (!r.is_member || !r.can_set) problems.push(`login ${appRole} руу SET ROLE хийж чадахгүй`);
     if (r.inherits && !r.rolsuper) problems.push(`login ${appRole}-ийн эрхийг өвлөсөн (INHERIT FALSE болгоно уу)`);
-    if (r.app_set_config) problems.push(`${appRole} set_config дуудах эрхтэй (ADR-0008 migration)`);
-    if (r.app_temp) problems.push(`${appRole} TEMP эрхтэй (ADR-0008 migration)`);
+    if (r.app_set_config) problems.push(`${appRole} set_config дуудах эрхтэй (ADR-0008 bootstrap)`);
+    if (r.app_temp) problems.push(`${appRole} TEMP эрхтэй (ADR-0008 bootstrap)`);
   }
   if (r.other_memberships > 0) problems.push(`login ${String(r.other_memberships)} өөр role-ийн гишүүн`);
-  if (r.login_temp && !r.rolsuper) problems.push('login TEMP эрхтэй (ADR-0008 migration)');
+  if (r.login_temp && !r.rolsuper) problems.push('login TEMP эрхтэй (ADR-0008 bootstrap)');
   if (!r.login_set_config) problems.push(`login set_config дуудаж чадахгүй (${SESSION_ROLE}-ийг INHERIT TRUE-ээр өгнө үү)`);
+  if (!r.session_ok) problems.push(`${SESSION_ROLE} алга эсвэл LOGIN/SUPERUSER/BYPASSRLS/өөр role-ийн гишүүн (ADR-0008)`);
+  if (r.session_set && !r.rolsuper) problems.push(`login ${SESSION_ROLE} руу SET ROLE хийж чадна (SET FALSE болгоно уу)`);
   if (problems.length > 0) {
     throw new Error(
       `Санд холбогдох login '${r.login}' аюултай: ${problems.join(', ')}. ` +

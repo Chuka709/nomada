@@ -56,6 +56,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
     started.push(pg);
     const ownerUrl = `postgresql://gps:${OWNER_PW}@${pg.getHost()}:${String(pg.getMappedPort(5432))}/gps`;
 
+    // ADR-0008: session-ий хаалт migration-аас өмнө (superuser; scripts/dev/db-migrate.sh-тэй адил).
+    const boot = new Client({ connectionString: ownerUrl });
+    await boot.connect();
+    try {
+      await boot.query(readFileSync(resolve(REPO, 'db/postgres/bootstrap/session_lockdown.sql'), 'utf8'));
+    } finally {
+      await boot.end();
+    }
+
     const migrationsDir = resolve(REPO, 'db/postgres/migrations');
     const migrate = await new GenericContainer(DBMATE_IMAGE)
       .withNetwork(network)

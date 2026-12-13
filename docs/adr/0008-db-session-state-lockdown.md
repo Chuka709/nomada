@@ -6,56 +6,72 @@
 ## Нөхцөл
 ADR-0005-ын дагуу tenant тусгаарлалт нь RLS + `app.current_tenant_id()` дээр тулгуурладаг. API нь PgBouncer
 transaction mode-оор холбогдож, `withTenant()` transaction бүрт `set_config('role'|'app.tenant_id', …, true)`
-тавьдаг (`api/src/db/with-tenant.ts`). PR #5-ын хоёр бие даасан review (security-auditor, critical-reviewer)
-дараах замыг баталгаажуулсан:
+тавьдаг (`api/src/db/with-tenant.ts`). PR #5, #8-ийн review (security-auditor, critical-reviewer) дараах замыг
+баталгаажуулсан:
 
 1. **Tenant context-ийг солих.** `gps_app` нь PUBLIC-ээр `set_config()`-ийг дуудаж чадна. Динамик SQL функц
-   (`query_to_xml('select ' || 'set_con' || 'fig(…)')`) эсвэл `U&"…"` identifier-ээр нэг statement дотор
-   tenant-ийг сольж-уншиж-буцааж болно; `set_config(…, false)` нь session-д үлдэж PgBouncer-оор дараагийн
-   клиент рүү дамжина. Үүнд SQLi эсвэл хөгжүүлэгчийн алдаа хангалттай.
+   (`query_to_xml('select ' || 'set_con' || 'fig(…)')`), `U&"…"` identifier, `UPDATE pg_settings`-ээр нэг
+   statement дотор tenant-ийг сольж-уншиж-буцааж болно. Үүнд SQLi эсвэл хөгжүүлэгчийн алдаа хангалттай.
 2. **Session-д үлдэх объект.** `gps_app` нь PUBLIC-ээр `TEMPORARY` эрхтэй. TEMP хүснэгт (жинхэнэ хүснэгтийг
-   сүүдэрлэж ч чадна) ба WITH HOLD cursor COMMIT-ийн дараа backend дээр үлдэж, дараагийн tenant-д харагдана.
-
-PR #5 эдгээрийг апп-ын түвшинд (текстэн шүүлтүүр, transaction-ий эхэнд/төгсгөлд шалгах, `RESET ALL`) хаасан.
-Гэвч текстэн шүүлтүүр бол баталгаа биш: PostgreSQL-д SQL текстийг гүйцэтгэх шинэ зам (функц, extension)
-гарвал дахин нээгдэнэ.
+   сүүдэрлэж ч чадна), WITH HOLD cursor, session advisory lock COMMIT-ийн дараа backend дээр үлдэж дараагийн
+   tenant-д нөлөөлнө. Large object-д RLS байхгүй — бүх tenant нэг `gps_app` тул хооронд нь харагдана.
 
 ## Шийдвэр
-Сангийн түвшинд, migration-оор (`db/postgres/migrations/20261213000500_session_state_lockdown.sql`):
+Хоёр давхаргаар хаана.
 
-1. `REVOKE TEMPORARY ON DATABASE <сан> FROM PUBLIC` — апп-ын role-ууд TEMP объект үүсгэж чадахгүй.
-2. `REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC` — `gps_app`
-   (`withTenant()`-ийн дотор ажилладаг role) тохиргоог огт өөрчилж чадахгүй.
-3. Шинэ `gps_session` role (NOLOGIN, өөр эрхгүй): зөвхөн `set_config`-ийг дуудах эрхтэй. API-ийн login
-   (`gps_api`) нь:
-   - `gps_app`-ийн гишүүн **`WITH INHERIT FALSE, SET TRUE`** — эрх нь зөвхөн `SET LOCAL ROLE`-оор идэвхжинэ;
-   - `gps_session`-ий гишүүн **`WITH INHERIT TRUE, SET FALSE`** — `withTenant()` role солихоос өмнө (login
-     байхдаа) `set_config`-ийг дуудна. Нэг SELECT доторх бүх функцийн эрхийг executor эхлэхэд шалгадаг тул
-     `set_config('role', 'gps_app')`-ийн дараах `set_config`-ууд login-ийн эрхээр ажиллана.
-4. API эхлэхдээ (`api/src/db/login-role.ts`) шалгана: `gps_app` нь `set_config`, `TEMP` эрхгүй; login нь TEMP
-   эрхгүй, зөвхөн `gps_app` + `gps_session`-ийн гишүүн. Зөрвөл апп эхлэхгүй.
-5. Апп-ын түвшний хамгаалалт (PR #5) хэвээр — давхар хамгаалалт.
+**A. Сангийн түвшин** — `db/postgres/bootstrap/session_lockdown.sql` (superuser, idempotent, сан бүрт):
+1. `REVOKE TEMPORARY ON DATABASE <сан> FROM PUBLIC`.
+2. `REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC`; зөвхөн шинэ
+   `gps_session` (NOLOGIN, өөр эрх, гишүүнчлэлгүй) дуудна. `UPDATE pg_settings` мөн 42501 болно.
+3. Session advisory lock (`pg_advisory_lock*`, `pg_try_advisory_lock*`), large object (`lo_*`, `loread`,
+   `lowrite`) функцийн EXECUTE-ийг PUBLIC-ээс хураана. Transaction-ий (`*_xact_*`) lock хэвээр.
 
-Production-д энэ migration-ыг **superuser** (DBA) хэрэгжүүлнэ: `pg_catalog`-ийн функцийн эрхийг зөвхөн superuser
-өөрчилнө; migration эрх хүрэлцэхгүй бол алдаа өгч зогсоно (чимээгүй алгасахгүй). PostgreSQL нь Үндэсний
-дата төвийн VM дээр Patroni-оор, DBA дэмжлэгтэй (`docs/04`) тул superuser хандалт бий.
+API-ийн login (`gps_api`): `gps_app`-ийн гишүүн **`WITH INHERIT FALSE, SET TRUE`** (эрх нь зөвхөн
+`SET LOCAL ROLE`-оор), `gps_session`-ий гишүүн **`WITH INHERIT TRUE, SET FALSE`** (`withTenant()` role солихоос
+өмнө, login байхдаа `set_config`-ийг дуудна; нэг SELECT доторх функцийн эрхийг executor эхлэхэд шалгадаг тул
+дараагийн `set_config`-ууд ч login-ий эрхээр ажилладаг — PG 17-д баталсан).
+
+Migration `20261213000500_session_state_lockdown.sql` эрхийг **өөрчлөхгүй, зөвхөн шалгана**: хаалт хийгдээгүй бол
+алдаа өгч, дараагийн migration-ыг зогсооно. Тиймээс migration-ыг эзэн (superuser биш) role-оор ажиллуулна —
+хүснэгтийн эзэмшил superuser руу шилжихгүй. API эхлэхдээ (`api/src/db/login-role.ts`) мөн шалгана: `gps_app` нь
+`set_config`/TEMP эрхгүй; login TEMP эрхгүй, `set_config`-ийг дуудаж чадна, `gps_session` руу SET ROLE хийж
+чадахгүй, зөвхөн `gps_app` + `gps_session`-ий гишүүн; `gps_session` NOLOGIN, гишүүнчлэлгүй. Зөрвөл апп эхлэхгүй.
+
+**B. Апп-ын түвшин** — `withTenant()`: statement зөвхөн `SELECT/INSERT/UPDATE/DELETE/WITH/VALUES`-ээр эхэлнэ
+(allowlist), `;`, `/*` хориотой; эхэнд ба COMMIT-ийн өмнө context, TEMP, holdable cursor-ийг шалгана.
+
+### Хязгаар (заавал унших)
+Функцийн эрх `SET`/`RESET`/`SET ROLE`/`DO` **командыг хаадаггүй**: `gps_app` нь `SET LOCAL app.tenant_id = …`
+ажиллуулж чадна; `RESET ROLE` хийвэл login (`gps_session`-ий эрхтэй) болно. Эдгээрийг зөвхөн B (allowlist) хаана.
+Өөрөөр хэлбэл SQL текстийг эхнээс нь удирдаж чадах халдагчаас хамгаалах нь апп-ын давхаргаас хамаарна; сангийн
+давхарга нь SELECT/DML дотор гүйцэтгэгдэх замуудыг (динамик SQL, `pg_settings`, TEMP, lock, large object) хаана.
+Бүрэн сангийн баталгаа хэрэгтэй бол дараагийн алхам: `app.tenant_id`-г PGC_SUSET болгох жижиг extension
+(`GRANT SET ON PARAMETER`) + SECURITY DEFINER «нэг удаа тавих» функц — тэгвэл login-д `gps_session` хэрэггүй.
 
 ## Хувилбарууд (татгалзсан шалтгаантай)
-- **Зөвхөн апп-ын текстэн шүүлтүүр (PR #5 хэвээр).** Баталгаа биш — шинэ гүйцэтгэх зам гарвал нээгдэнэ.
+- **Зөвхөн апп-ын шүүлтүүр.** Баталгаа биш — denylist нь `;` болон nested comment-оор тойрогдсон (PR #8 review).
+- **Эрхийг migration дотор өгөх.** Production-д migration superuser шаардаж, эсвэл бүх migration superuser-ээр
+  ажиллаж хүснэгтийн эзэмшил зөрнө; non-superuser зам CI-д шалгагдахгүй. Bootstrap + шалгах migration-ыг сонгов.
 - **Tenant бүрт тусдаа DB role (`SET ROLE tenant_<id>`).** GUC-гүй, хамгийн бат. Гэвч 20k+ unit-д олон жижиг
   tenant, role-ын удирдлага, pooler-ийн тохиргоо хүнд; ADR-0005-ын «нэг сан, tenant_id» загварыг өөрчилнө.
-- **`app.tenant_id`-г SECURITY DEFINER функцээр тавьж, гарын үсэг (HMAC)-аар шалгах.** Нууц түлхүүрийг санд
-  хадгалах, эргүүлэх асуудал; set_config-ийн эрхийг хураах нь энгийн бөгөөд хангалттай.
-- **PgBouncer session mode + `server_reset_query = DISCARD ALL`.** Session-ий үлдэгдлийг цэвэрлэнэ, гэхдээ
-  холболтын тоо 20k+ unit-ийн ачаалалд хүрэлцэхгүй (docs/15), transaction доторх context солилтыг хаахгүй.
+- **`app.tenant_id`-г HMAC-аар шалгах.** Нууц түлхүүрийг санд хадгалах, эргүүлэх асуудал.
+- **PgBouncer session mode + `DISCARD ALL`.** Холболтын тоо 20k+ unit-ийн ачаалалд хүрэлцэхгүй (docs/15),
+  transaction доторх context солилтыг хаахгүй.
 
 ## Үр дагавар
-- Апп-ын login бүрт (production-д Vault) `gps_app`, `gps_session` гишүүнчлэлийг дээрх сонголтоор өгнө;
-  local/CI-д `scripts/dev/db-migrate.sh pg up` өгдөг. Буруу бол апп эхлэхгүй (fail closed).
-- `set_config`, TEMP хэрэгтэй бусад хэрэгсэл: superuser/эзэн хэвээр ажиллана (dbmate, seed, `make db-check`).
-  Superuser биш role-оор logical dump (`pg_dump` нь `set_config` дууддаг) хийх бол тэр role-д `gps_session`
-  өгнө. Физик нөөцлөлт (pgBackRest, `docs/06`)-д нөлөөгүй.
-- TEMP хүснэгт апп-д ашиглагдахгүй — staging-д CTE эсвэл байнгын хүснэгт (`tenant_id` + RLS)-ийг ашиглана.
-- Шинэ гүйцэтгэх зам (extension, функц) нэмэх бүрт `gps_app`-ийн EXECUTE эрхийг хянана.
-- Migration буцаах алхамтай (эрхийг PUBLIC-д буцааж, `gps_session`-ийг устгана); CI (`db.yml`) бүгдийг
-  буцааж дахин хэрэгжүүлж шалгадаг.
+- **DBA runbook:** шинэ сан бүрт (мөн PostgreSQL major upgrade, `pg_dump`-аас сэргээсний дараа) migration-аас өмнө
+  `psql -X -v ON_ERROR_STOP=1 -d <сан> -f db/postgres/bootstrap/session_lockdown.sql`-ийг superuser-ээр.
+  Local/CI-д `scripts/dev/db-migrate.sh pg up`, `api/test/int/global-setup.ts` автоматаар ажиллуулна.
+- Апп-ын login бүрт (production-д Vault) `gps_app`, `gps_session` гишүүнчлэлийг дээрх сонголтоор өгнө. Буруу бол
+  апп эхлэхгүй (fail closed).
+- **Logical dump:** `pg_dump` функцийн ACL-ийг хадгалдаг, харин сангийн TEMP эрхийг зөвхөн `--create`-тэй үед
+  бичдэг; сэргээхэд `gps_session` урьдчилан байх ёстой. Сэргээсний дараа bootstrap-ийг дахин ажиллуулна (мартвал
+  boot-ийн шалгалт барина). Физик нөөцлөлт (pgBackRest, `docs/06`)-д нөлөөгүй.
+- `set_config`, TEMP, large object хэрэгтэй хэрэгсэл superuser/эзэн хэвээр (dbmate, seed, `make db-check`).
+  Superuser биш role-оор logical dump хийх бол тэр role-д `gps_session` өгнө.
+- TEMP хүснэгт апп-д ашиглагдахгүй — staging-д CTE эсвэл байнгын хүснэгт (`tenant_id` + RLS).
+- Migration-ий `down` юу ч хийхгүй: эрхийг буцаах нь (урьдын ACL-ийг мэдэхгүй тул) DBA-ийн гарын ажил —
+  тухайн cluster-ийн өмнөх төлөвөөр (`GRANT TEMPORARY ON DATABASE <сан> TO PUBLIC` гэх мэт).
+- **Хянасан, хаагаагүй:** PostGIS-ийн PUBLIC plpgsql функцүүд (`addgeometrycolumn`, `populate_geometry_columns`,
+  …) динамик SQL ажиллуулдаг ч `quote_ident` хэрэглэж, DDL-д эзэмшил шаарддаг — ашиглах зам олдоогүй. `pg_notify`
+  нээлттэй (LISTEN хийх хэрэглэгч байхгүй). Шинэ extension, функц нэмэх бүрт `gps_app`-ийн EXECUTE эрхийг хянана.

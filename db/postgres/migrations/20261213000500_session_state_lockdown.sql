@@ -1,37 +1,43 @@
--- Апп-ын role-оос session-ий төлөвийг өөрчлөх эрхийг хураана (ADR-0008).
+-- ADR-0008: session-ий төлөвийн хаалт хийгдсэн эсэхийг ШАЛГАНА (эрхийг өөрчлөхгүй).
 --
---   * TEMP объект (хүснэгт нь жинхэнэ хүснэгтийг сүүдэрлэнэ) COMMIT-ийн дараа backend дээр үлдэж, PgBouncer
---     transaction mode-оор дараагийн tenant-д харагддаг → TEMPORARY-г PUBLIC-ээс хураана.
---   * set_config()-оор withTenant()-ийн дотроос app.tenant_id / role-ыг сольж болдог → EXECUTE-ийг PUBLIC-ээс
---     хураана. Зөвхөн gps_session (NOLOGIN, өөр эрхгүй) дуудна. API-ийн login:
---       GRANT gps_app     TO <login> WITH INHERIT FALSE, SET TRUE;   -- эрх зөвхөн SET LOCAL ROLE-оор
---       GRANT gps_session TO <login> WITH INHERIT TRUE,  SET FALSE;  -- set_config-ийг login байхдаа дуудна
---     (local/CI: scripts/dev/db-migrate.sh; production: Vault). API эхлэхдээ шалгана (api/src/db/login-role.ts).
---
--- SUPERUSER шаардлагатай (pg_catalog-ийн функцийн эрх). Эрх хүрэлцэхгүй бол алдаа өгч зогсоно.
+-- Эрхийг db/postgres/bootstrap/session_lockdown.sql (superuser, DBA) өгдөг. Энэ migration нь хаалтгүй санд
+-- цааш migration хийхээс (мөн API-г ажиллуулахаас) сэргийлнэ: хийгдээгүй бол алдаа өгч зогсоно. Эзэн
+-- (superuser биш) role-оор ажиллана. API нь эхлэхдээ ч шалгадаг (api/src/db/login-role.ts).
 
 -- migrate:up
 DO $$
+DECLARE
+  problems text[] := '{}';
+  leaked text;
 BEGIN
-  IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
-    RAISE EXCEPTION 'ADR-0008: энэ migration-ыг superuser хэрэгжүүлнэ (одоо: %)', current_user;
+  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles
+                  WHERE rolname = 'gps_session' AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls) THEN
+    problems := problems || 'gps_session role алга эсвэл LOGIN/SUPERUSER/BYPASSRLS'::text;
   END IF;
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_session') THEN
-    CREATE ROLE gps_session NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
+  IF has_database_privilege('public', current_database(), 'TEMP') THEN
+    problems := problems || 'PUBLIC TEMP эрхтэй'::text;
   END IF;
-  EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+  IF has_function_privilege('public', 'pg_catalog.set_config(text, text, boolean)', 'EXECUTE') THEN
+    problems := problems || 'PUBLIC set_config дуудах эрхтэй'::text;
+  END IF;
+  SELECT string_agg(p.oid::regprocedure::text, ', ') INTO leaked
+    FROM pg_catalog.pg_proc p
+   WHERE p.pronamespace = 'pg_catalog'::regnamespace
+     AND (p.proname IN ('pg_advisory_lock', 'pg_advisory_lock_shared',
+                        'pg_try_advisory_lock', 'pg_try_advisory_lock_shared', 'loread', 'lowrite')
+          OR p.proname LIKE 'lo\_%')
+     AND has_function_privilege('public', p.oid, 'EXECUTE');
+  IF leaked IS NOT NULL THEN
+    problems := problems || ('PUBLIC дуудах эрхтэй: ' || leaked);
+  END IF;
+
+  IF cardinality(problems) > 0 THEN
+    RAISE EXCEPTION 'ADR-0008: session-ий хаалт хийгдээгүй (%). DBA superuser-ээр ажиллуулна: psql -X -v ON_ERROR_STOP=1 -d % -f db/postgres/bootstrap/session_lockdown.sql',
+      array_to_string(problems, '; '), current_database();
+  END IF;
 END
 $$;
-
-REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO gps_session;
 
 -- migrate:down
-DO $$
-BEGIN
-  EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database());
-END
-$$;
-GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO PUBLIC;
-REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM gps_session;
-DROP ROLE IF EXISTS gps_session;
+-- Шалгалт л тул буцаах зүйлгүй. Эрхийг буцаах нь (хуучин ACL-ийг мэдэхгүй тул) DBA-ийн гарын ажил — ADR-0008.
+SELECT 1;
