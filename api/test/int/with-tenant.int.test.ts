@@ -124,10 +124,9 @@ describe('withTenant — PgBouncer transaction mode-д context дамжихгү�
   });
 });
 
-describe('withTenant — fn доторх кодоос context-ийг хамгаалах (security-auditor №1, №2)', () => {
-  const attempt = (sql: string, values?: unknown[]) =>
-    withTenant(app, A, async (tx) => tx.query(sql, values), opts);
+const attempt = (sql: string, values?: unknown[]) => withTenant(app, A, async (tx) => tx.query(sql, values), opts);
 
+describe('withTenant — fn доторх кодоос context-ийг хамгаалах (security-auditor №1, №2)', () => {
   it.each([
     'RESET ROLE',
     'reset role',
@@ -156,7 +155,9 @@ describe('withTenant — fn доторх кодоос context-ийг хамга�
     await expect(attempt('SELECT 1; SELECT 2')).rejects.toMatchObject({ code: '42601' });
   });
 
-  it('шүүлтүүрийг тойрсон өөрчлөлтийг (U&-identifier) COMMIT-ийн өмнө илрүүлж, үр дүнг буцаахгүй', async () => {
+  // Өмнө нь COMMIT-ийн өмнөх шалгалт барьдаг байсан; одоо U& нь шүүлтүүрийн түвшинд хаагдана.
+  // COMMIT-ийн өмнөх шалгалтыг «session-д үлдэх объект» тестүүд (CREATE TEMP — текстээр хаагдаагүй) шалгана.
+  it('U&-identifier-ээр set_config-ийг нууж бичсэн оролдлого fn-ий үр дүнг буцаахгүй', async () => {
     await expect(
       withTenant(
         app,
@@ -167,7 +168,7 @@ describe('withTenant — fn доторх кодоос context-ийг хамга�
         },
         opts,
       ),
-    ).rejects.toBeInstanceOf(TenantContextViolationError);
+    ).rejects.toBeInstanceOf(ForbiddenStatementError);
   });
 
   it('lock_timeout, idle_in_transaction_session_timeout тавигдана', async () => {
@@ -185,7 +186,77 @@ describe('withTenant — fn доторх кодоос context-ийг хамга�
   });
 });
 
+describe('withTenant — session-д үлдэх объект (critical-reviewer №1, №2)', () => {
+  const tempCount = async (): Promise<number> =>
+    withTenant(
+      app,
+      B,
+      async (tx) =>
+        (
+          await tx.query<{ n: number }>(
+            'SELECT count(*)::int AS n FROM pg_class WHERE relnamespace = pg_my_temp_schema()',
+          )
+        )[0]?.n ?? -1,
+      opts,
+    );
+
+  it.each([
+    'CREATE TEMP TABLE cr_stage AS SELECT name FROM units',
+    'SELECT name INTO TEMP cr_stage2 FROM units',
+    'CREATE TEMP TABLE units (LIKE public.units)',
+  ])('TEMP объект commit хийгдэхгүй, дараагийн tenant-д үлдэхгүй: %s', async (sql) => {
+    await expect(attempt(sql)).rejects.toBeInstanceOf(TenantContextViolationError);
+    expect(await tempCount()).toBe(0);
+  });
+
+  it.each(["DECLARE c CURSOR WITH HOLD FOR SELECT name FROM units", 'FETCH ALL FROM c', 'CLOSE ALL', 'MOVE c'])(
+    'cursor-ийг татгалзана: %s',
+    async (sql) => {
+      await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
+    },
+  );
+
+  it.each([
+    "SELECT query_to_xml('select ' || 'set_con' || 'fig(1,2,3)', true, false, '')",
+    "SELECT ts_stat('select 1')",
+    `SELECT U&"query\\005fto\\005fxml"('select 1', true, false, '')`,
+    `SELECT U&"set\\005fconfig"('app.tenant_id', 'x', false)`,
+  ])('динамик SQL, U&-identifier-ийг татгалзана: %s', async (sql) => {
+    await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
+  });
+
+  it('backend дээр өмнө нь үлдсэн TEMP хүснэгт (shadow) байвал fn ажиллахгүй, цэвэрлэгдэнэ', async () => {
+    // withTenant-аас гадуур (lint-ээр хориотой зам) gps_api-ээр үүсгэсэн shadow хүснэгт — pool_size=1 тул ижил backend.
+    await app.query('CREATE TEMP TABLE units (id uuid, tenant_id uuid, name text)');
+    let ran = false;
+    await expect(
+      withTenant(app, A, async (tx) => { ran = true; return tx.query('SELECT 1'); }, opts),
+    ).rejects.toBeInstanceOf(TenantContextViolationError);
+    expect(ran).toBe(false);
+    expect(await tempCount()).toBe(0);
+    expect(await withTenant(app, A, countUnits, opts)).toBe(2);
+  });
+});
+
 describe('assertSafeLoginRole — boot-ийн шалгалт (security-auditor №1)', () => {
+  it('app role өөрөө BYPASSRLS бол татгалзана (critical-reviewer №3)', async () => {
+    await owner.query('CREATE ROLE cr_bypass NOLOGIN BYPASSRLS');
+    try {
+      await expect(assertSafeLoginRole(app, 'cr_bypass')).rejects.toThrow(/BYPASSRLS/);
+    } finally {
+      await owner.query('DROP ROLE cr_bypass');
+    }
+  });
+
+  it('login нь app role-оос өөр role-ийн гишүүн бол татгалзана (critical-reviewer №3)', async () => {
+    await owner.query('CREATE ROLE cr_extra NOLOGIN; GRANT cr_extra TO gps_api');
+    try {
+      await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(/өөр role/);
+    } finally {
+      await owner.query('REVOKE cr_extra FROM gps_api; DROP ROLE cr_extra');
+    }
+  });
+
   it('NOINHERIT, superuser биш, хүснэгтийн эзэн биш gps_api-г зөвшөөрнө', async () => {
     await expect(assertSafeLoginRole(app, 'gps_app')).resolves.toBeUndefined();
   });
