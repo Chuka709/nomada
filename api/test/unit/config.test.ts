@@ -15,6 +15,9 @@ describe('assertAllowedStatement', () => {
     "INSERT INTO units (tenant_id, name) VALUES ($1, 'reset role')",
     "SELECT current_setting('app.tenant_id', true)",
     'SELECT pg_try_advisory_xact_lock(1)',
+    '-- тайлбар\n  (SELECT 1)',
+    'VALUES (1)',
+    'DELETE FROM units WHERE tenant_id = $1 AND id = $2',
   ])('зөвшөөрнө: %s', (sql) => {
     expect(() => {
       assertAllowedStatement(sql);
@@ -37,6 +40,22 @@ describe('assertAllowedStatement', () => {
     "SELECT * FROM query_to_xml_and_xmlschema('select 1', true, false, '')",
     "SELECT ts_rewrite('a'::tsquery, 'select 1')",
     'SELECT u&"x"()',
+    // security-auditor PR #8 №1: denylist-ийг тойрсон замууд
+    ";SET LOCAL app.tenant_id = 'x'",
+    "/* /* */ */ SET LOCAL app.tenant_id = 'x'",
+    ';RESET ROLE',
+    ';DO $$ BEGIN END $$',
+    'SELECT 1; SELECT 2',
+    'SELECT /* x */ 1',
+    '-- x\rSET ROLE gps_api',
+    'LISTEN ch',
+    'PREPARE p AS SELECT 1',
+    'MERGE INTO units USING x ON true WHEN MATCHED THEN DELETE',
+    '',
+    'SELECT pg_try_advisory_lock(1)',
+    'SELECT pg_advisory_unlock_all()',
+    'SELECT lo_create(0)',
+    'SELECT loread(0, 1)',
   ])('татгалзана: %s', (sql) => {
     expect(() => {
       assertAllowedStatement(sql);
