@@ -1,64 +1,101 @@
 #!/usr/bin/env bash
-# make dev-sim [N=200] — төхөөрөмжийн симулятор. Дэлгэрэнгүй: docs/17-local-development.md, docs/phases/phase-0.md.
+# make dev-sim [N=200] — төхөөрөмжийн симулятор. Дэлгэрэнгүй: docs/17-local-development.md, tools/simulator/CLAUDE.md.
 #
-# Зорилго (docs/17): fixtures/-ийн жинхэнэ hex пакет + бэлэн трек (Улаанбаатар, хот хоорондын зам)-ээр
-# N төхөөрөмжийг local gateway рүү TCP-ээр илгээнэ.
-# Горим: normal | blackbox (сүлжээ тасрах → хар хайрцаг хоослох) | late (хоцорсон мессеж) | malformed (буруу пакет).
-# Шат 0-ийн шаардлага: Teltonika, GT06, Wialon IPS; 100k холболт; хар хайрцаг хоослох шуурга.
+# N хиймэл төхөөрөмжийг (бэлэн трек: Улаанбаатар, хот хоорондын зам) gateway рүү TCP-ээр холбож,
+# тогтмол давтамжаар бичлэг илгээнэ; ACK-ийн хугацаа, алдагдлыг хэмжээд эцэст нь JSON тайлан хэвлэнэ.
+# Gateway (gateway/) хараахан алга бол туршилтын sink-ийг асааж түүн рүү илгээнэ.
 #
-# Энэ скрипт зөвхөн урьдчилсан нөхцөлийг шалгаж, симуляторыг ажиллуулна. Симулятор өөрөө хараахан бичигдээгүй;
-# repo бүтцэд (CLAUDE.md) байршил нь тодорхойлогдоогүй — шийдсэний дараа доорх SIM_CMD-ийг холбоно.
-#
-# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--mode=normal] [--host=127.0.0.1] [--port=5027]
+# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--mode=normal] [--host=127.0.0.1] [--port=5027] [симуляторын бусад --сонголт]
+#   жишээ: ./scripts/dev/simulate.sh 1000 --duration=2m --interval=5s --codec=8e
+#   бүх сонголт: tools/simulator/build/install/simulator/bin/simulator run --help
+# Гарах код: 0 алдагдалгүй, 2 алдагдалтай, 1 алдаа, 3 хараахан хийгдээгүй.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 N=200; MODE=normal; HOST=127.0.0.1; PORT=5027   # 5027 = Teltonika (docs/17 портын хүснэгт)
+PASS=()
 for a in "$@"; do
   case "$a" in
     --mode=*) MODE="${a#--mode=}";;
     --host=*) HOST="${a#--host=}";;
     --port=*) PORT="${a#--port=}";;
-    -h|--help) sed -n '2,14p' "$0"; exit 0;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0;;
+    --*) PASS+=("$a");;
     ''|*[!0-9]*) die "Танигдаагүй аргумент: $a (--help)";;
     *) N="$a";;
   esac
 done
 [[ "$N" =~ ^[1-9][0-9]*$ ]] && [ "$N" -le 100000 ] || die "N нь 1–100000 байх ёстой: '$N'"
-case "$MODE" in normal|blackbox|late|malformed) ;; *) die "Горим буруу: '$MODE' (normal|blackbox|late|malformed)";; esac
+case "$MODE" in
+  normal) ;;
+  blackbox|late|malformed|storm)
+    not_yet "Горим '$MODE' хараахан хэрэгжээгүй (одоогоор normal)" "tools/simulator/CLAUDE.md («Хязгаар»)"
+    exit "$EXIT_NOT_YET";;
+  *) die "Горим буруу: '$MODE' (normal|blackbox|late|malformed|storm)";;
+esac
 
 echo "GPS симулятор: N=$N, горим=$MODE, gateway=$HOST:$PORT"
-MISSING=0
+SIM_DIR="$ROOT/tools/simulator"
+SIM_BIN="$SIM_DIR/build/install/simulator/bin/simulator"
 
-# fixtures/<protocol>/ — жинхэнэ hex пакет (docs/phases/phase-0.md «Судалгаа»)
+# JDK 21 (gateway-тэй ижил)
+command -v java >/dev/null || die "java олдсонгүй — JDK 21 суулгана уу (make dev-doctor)"
+JAVA_MAJOR="$(java -version 2>&1 | awk -F'"' '/version/ {print $2; exit}' | cut -d. -f1)"
+[ "${JAVA_MAJOR:-0}" -ge 21 ] 2>/dev/null || die "JDK 21+ хэрэгтэй (одоо: ${JAVA_MAJOR:-тодорхойгүй})"
+ok "JDK $JAVA_MAJOR"
+
+info "Симуляторыг build хийж байна (tools/simulator, анх удаа ~1 мин)..."
+"$SIM_DIR/gradlew" -q -p "$SIM_DIR" installDist </dev/null
+ok "Симулятор: ${SIM_BIN#"$ROOT"/}"
+
+# fixtures/ — жинхэнэ hex пакет (хүн бодит төхөөрөмжөөс авна; agent өөрчлөхгүй)
 if [ -d "$ROOT/fixtures" ] && [ -n "$(find "$ROOT/fixtures" -type f 2>/dev/null | head -1)" ]; then
   ok "fixtures/: $(find "$ROOT/fixtures" -mindepth 1 -maxdepth 1 -type d -printf '%f ' 2>/dev/null)"
 else
-  not_yet "fixtures/: төхөөрөмжийн жинхэнэ hex пакет алга" "docs/phases/phase-0.md («Загвар бүрээс жинхэнэ hex пакет → fixtures/<protocol>/»)"
-  MISSING=1
+  warn "fixtures/ хоосон — синтетик бичлэг (encoder нь Traccar-ийн бодит пакетаар тестлэгдсэн)"
 fi
+
+# Файлын тодорхойлогч: холболт бүрд 1 (sink ч мөн адил тусдаа процесс)
+NEED_FD=$((N + 1024))
+CUR_FD="$(ulimit -n)"
+if [ "$CUR_FD" != unlimited ] && [ "$CUR_FD" -lt "$NEED_FD" ]; then
+  ulimit -n "$NEED_FD" 2>/dev/null || ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
+  CUR_FD="$(ulimit -n)"
+  [ "$CUR_FD" = unlimited ] || [ "$CUR_FD" -ge "$NEED_FD" ] \
+    || die "ulimit -n = $CUR_FD < $NEED_FD. /etc/security/limits.conf-д nofile нэмэх эсвэл N-ийг багасгана уу"
+fi
+
+# Нэг эх IP-ээс нэг порт руу ~28k холболт — loopback-д олон эх хаяг (127.0.0.2…) хуваарилна
+if [ "$N" -gt 25000 ] && [[ "$HOST" == 127.* ]] && ! printf '%s\n' ${PASS[@]+"${PASS[@]}"} | grep -q '^--source-ips='; then
+  # (bash < 4.4: хоосон массивыг set -u-д ${PASS[@]+…} хэлбэрээр задална)
+  IPS=""; for i in $(seq 2 $(( (N + 24999) / 25000 + 1 ))); do IPS="${IPS:+$IPS,}127.0.0.$i"; done
+  PASS+=("--source-ips=$IPS")
+  info "Эх хаягууд: $IPS"
+fi
+
+SINK_PID=""
+# EXIT trap нь `set -e`-ийн дор ажилладаг — sink-ийн 143 (SIGTERM) симуляторын гарах кодыг дарахгүй байх ёстой.
+cleanup(){ if [ -n "$SINK_PID" ]; then kill "$SINK_PID" 2>/dev/null || true; wait "$SINK_PID" 2>/dev/null || true; fi; }
+trap cleanup EXIT
 
 # Gateway (Java) компьютер дээр шууд ажиллана (docs/17 «Зарчим» 1)
 if port_open "$HOST" "$PORT"; then
   ok "Gateway $HOST:$PORT сонсож байна"
-else
-  if [ -d "$ROOT/gateway" ]; then
-    not_yet "Gateway $HOST:$PORT дээр сонсохгүй байна — gateway/-ийг асаана уу"
-  else
-    not_yet "Gateway: gateway/ (Java + Netty) модуль хараахан үүсээгүй" "docs/adr/0003-java-gateway-traccar-decoders.md"
-  fi
-  MISSING=1
-fi
-
-# Симулятор
-SIM_CMD=""   # симулятор бичигдсэний дараа: жишээ нь "$ROOT/<байршил>/run" --count "$N" --mode "$MODE" ...
-if [ -z "$SIM_CMD" ]; then
-  not_yet "Симулятор хэрэгжээгүй (Teltonika, GT06, Wialon IPS; 100k холболт; шуурга)" "docs/phases/phase-0.md («Инженерийн суурь»)"
-  MISSING=1
-fi
-
-if [ "$MISSING" -ne 0 ]; then
-  echo "  Дээрх дутууг гүйцээсний дараа 'make dev-sim N=$N' ажиллана."
+elif [ -d "$ROOT/gateway" ]; then
+  not_yet "Gateway $HOST:$PORT дээр сонсохгүй байна — gateway/-ийг асаана уу"
   exit "$EXIT_NOT_YET"
+else
+  [[ "$HOST" == 127.* || "$HOST" == localhost ]] || die "Gateway $HOST:$PORT хариу өгөхгүй байна"
+  SINK_LOG="${TMPDIR:-/tmp}/nomada-sink.$$.log"
+  "$SIM_BIN" sink --host="$HOST" --port="$PORT" >"$SINK_LOG" 2>&1 &
+  SINK_PID=$!
+  for _ in $(seq 1 100); do port_open "$HOST" "$PORT" && break; sleep 0.1; done
+  port_open "$HOST" "$PORT" || die "Sink асахгүй байна — $SINK_LOG"
+  warn "gateway/ хараахан алга — туршилтын sink-ийг асаалаа (ACK-ийг Kafka-гүйгээр шууд өгнө; лог: $SINK_LOG)"
 fi
-exec $SIM_CMD
+
+set +e
+"$SIM_BIN" run --host="$HOST" --port="$PORT" --count="$N" ${PASS[@]+"${PASS[@]}"}
+STATUS=$?
+set -e
+exit "$STATUS"

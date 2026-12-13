@@ -1,0 +1,55 @@
+# tools/simulator (Java 21 + Netty): Error Prone + NullAway, Spotless, тест, sink-ийн эсрэг smoke (docs/17).
+name: simulator
+
+on:
+  pull_request:
+    paths:
+      - 'tools/simulator/**'
+      - 'scripts/dev/simulate.sh'
+      - 'scripts/dev/lib.sh'
+      - '.github/workflows/simulator.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/simulator/**'
+      - 'scripts/dev/simulate.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: tools/simulator
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Wrapper jar-ийн checksum-ыг шалгаж, Gradle кэш тохируулна.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Check (compile -Werror, Error Prone + NullAway, Spotless, тест)
+        run: ./gradlew --no-daemon check installDist
+
+      - name: Smoke — 1000 төхөөрөмж, 20 сек, sink-ийн эсрэг, алдагдалгүй байх
+        working-directory: .
+        run: ./scripts/dev/simulate.sh 1000 --port=15027 --duration=20s --interval=1s --report=/tmp/sim-report.json
+
+      - name: Тайлан
+        if: always()
+        working-directory: .
+        run: cat /tmp/sim-report.json || true

@@ -37,8 +37,8 @@ dev-logs:
 dev-seed:          ## Migration + Kafka topic + хиймэл tenant/unit/хэрэглэгч
 	./scripts/dev/seed.sh
 
-dev-sim:           ## Төхөөрөмжийн симулятор (N=200 машин, fixtures-ээс)
-	./scripts/dev/simulate.sh $${N:-200}
+dev-sim:           ## Төхөөрөмжийн симулятор (N=200; ARGS="--duration=2m --codec=8e" гэх мэт)
+	./scripts/dev/simulate.sh $${N:-200} $(ARGS)
 
 dev-doctor:        ## Орчныг шалгах: WSL, санах ой, порт, файлын байршил
 	./scripts/dev/doctor.sh
