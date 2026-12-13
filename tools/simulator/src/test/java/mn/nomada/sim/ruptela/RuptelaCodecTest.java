@@ -71,6 +71,29 @@ class RuptelaCodecTest {
     assertEquals(List.of(3, 29, 1, 4, 8, 1, 1, 2, 2, 5), counts);
   }
 
+  /** Хамгийн том багц (IO-той бичлэг) Traccar-ийн 1024 байтын фреймд багтана. */
+  @Test
+  void fullBatchFitsTraccarFrameLimit() {
+    Fix big =
+        new Fix(
+            1_765_000_000_000L,
+            -89.9,
+            -179.9,
+            9999,
+            359,
+            250,
+            30,
+            true,
+            65_535,
+            4_000_000_000L,
+            31);
+    ByteBuf out = Unpooled.buffer();
+    RuptelaCodec.writeRecords(
+        out, "356307042441013", java.util.Collections.nCopies(RuptelaProtocol.MAX_BATCH, big));
+    org.junit.jupiter.api.Assertions.assertTrue(
+        out.readableBytes() <= RuptelaCodec.MAX_FRAME, "фрейм " + out.readableBytes());
+  }
+
   @Test
   void serverAckIsTheTraccarResponse() {
     ByteBuf ack = Unpooled.buffer();

@@ -57,6 +57,10 @@ abstract class TextSinkHandler extends ByteToMessageDecoder {
       }
       scanned = 0;
       int length = end - in.readerIndex() + (keepTerminator ? 1 : 0);
+      if (length > maxMessage) {
+        reject(ctx, in); // төгсгөлтэйгөө нэг read-д ирсэн ч хязгаар хүчинтэй
+        return;
+      }
       String message = in.readCharSequence(length, StandardCharsets.US_ASCII).toString().strip();
       if (!keepTerminator) {
         in.skipBytes(1);

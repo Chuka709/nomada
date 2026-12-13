@@ -27,8 +27,11 @@ public final class RuptelaCodec {
   /** урт u16 + CRC u16. */
   public static final int FRAME_OVERHEAD = 4;
 
-  /** Фреймийн дээд урт (sink-ийн хязгаар): урт талбар u16. */
-  public static final int MAX_FRAME = 0xFFFF + FRAME_OVERHEAD;
+  /**
+   * Фреймийн дээд урт (урт ба CRC-тэй): Traccar-ийн {@code BaseProtocol.MAX_FRAME_LENGTH}. Үүнээс
+   * урт фреймийг gateway {@code TooLongFrameException}-ээр хаядаг тул sink ч татгалзана.
+   */
+  public static final int MAX_FRAME = 1024;
 
   /** IO id: асаалт (DIN), GSM дохио, тэжээлийн хүчдэл (мВ), одометр (м). */
   static final int IO_IGNITION = 5;

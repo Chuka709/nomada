@@ -11,8 +11,11 @@ import mn.nomada.sim.proto.Protocol;
  * баталгаажуулна (тоогүй — нэг пакет замд байх тул сүүлд илгээсэн пакетын бичлэгийг тооцно).
  */
 public final class RuptelaProtocol implements Protocol {
-  /** Бичлэг ~35 байт (IO-той) — 30 нь урт талбарын хязгаараас хол, FM төхөөрөмжийн багцад ойр. */
-  static final int MAX_BATCH = 30;
+  /**
+   * Бичлэг 39 байт (IO-той), толгой 11 + урт/CRC 4: 25 бичлэг = 990 байт нь Traccar-ийн фреймийн
+   * дээд хэмжээ {@link RuptelaCodec#MAX_FRAME} (1024)-д багтана.
+   */
+  static final int MAX_BATCH = 25;
 
   @Override
   public String name() {

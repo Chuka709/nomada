@@ -135,6 +135,10 @@ class ModesTest {
     Report r = runAgainstSink(name, Duration.ofSeconds(3), sc);
     assertTrue(r.malformedSent() >= 10, r.toJson());
     assertTrue(r.disconnects() >= r.malformedSent() / 2, r.toJson());
+    // Хариугүй протоколд (GT06, H02, GPS103) probe timeout ч холболтыг хаадаг — sink өөрөө
+    // татгалзсаныг (хаасныг) тусад нь шалгана, эс бөгөөс sink-ийн шалгалт эвдэрсэн ч тест ногоон.
+    assertEquals(0, r.malformedUnanswered(), r.toJson());
+    assertEquals(r.malformedSent(), r.malformedRejected(), r.toJson());
   }
 
   /** CRC шалгадаггүй «gateway» (Wialon: бүгдэд #AD#1) — симулятор үүнийг илрүүлэх ёстой. */

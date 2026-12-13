@@ -35,8 +35,17 @@ final class RuptelaSinkHandler extends ByteToMessageDecoder {
 
   @Override
   protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
-    int total;
-    while ((total = RuptelaCodec.frameLength(in)) > 0) {
+    while (true) {
+      if (in.readableBytes() >= 2
+          && in.getUnsignedShort(in.readerIndex()) + RuptelaCodec.FRAME_OVERHEAD
+              > RuptelaCodec.MAX_FRAME) {
+        reject(ctx, in); // Traccar-ийн gateway ч энэ фреймийг хаяна — бүтэн ирэхийг хүлээхгүй
+        return;
+      }
+      int total = RuptelaCodec.frameLength(in);
+      if (total < 0) {
+        return;
+      }
       RuptelaCodec.Packet p;
       try {
         p = RuptelaCodec.readPacket(in.readSlice(total));
@@ -47,9 +56,7 @@ final class RuptelaSinkHandler extends ByteToMessageDecoder {
           throw new MalformedPacketException("Ruptela: нэг холболтод өөр IMEI");
         }
       } catch (MalformedPacketException e) {
-        stats.malformed.increment();
-        in.skipBytes(in.readableBytes());
-        ctx.close();
+        reject(ctx, in);
         return;
       }
       if (imei < 0) {
@@ -62,6 +69,12 @@ final class RuptelaSinkHandler extends ByteToMessageDecoder {
       RuptelaCodec.writeAck(ack, true);
       ctx.writeAndFlush(ack);
     }
+  }
+
+  private void reject(ChannelHandlerContext ctx, ByteBuf in) {
+    stats.malformed.increment();
+    in.skipBytes(in.readableBytes());
+    ctx.close();
   }
 
   @Override

@@ -186,7 +186,12 @@ final class Device {
         if (current(ch)) {
           cancelAckTimer();
           loggedIn = true;
-          backoffMs = 0;
+          if (protocol.hasLogin()) {
+            backoffMs = 0;
+          }
+          // Нэвтрэлтгүй протокол (H02, Ruptela): TCP холболт нь «нэвтрэлт» биш — backoff-ыг
+          // анхны хүргэлт (complete) хүртэл хадгална, эс бөгөөс ACK өгдөггүй gateway-д
+          // төхөөрөмж бүр reconnect-min дотор тасралтгүй дахин холбогдоно.
           if (awaitingRejoin) {
             awaitingRejoin = false;
             stats.rejoined.increment();
@@ -305,6 +310,7 @@ final class Device {
 
   private void complete(int count, boolean serverAck) {
     cancelAckTimer();
+    backoffMs = 0;
     stats.acked.add(count);
     if (serverAck) {
       stats.recordAckLatency(System.nanoTime() - sentAtNanos);

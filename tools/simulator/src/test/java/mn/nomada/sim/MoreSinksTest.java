@@ -108,6 +108,37 @@ class MoreSinksTest {
     }
   }
 
+  /** Хэмжээний хязгаарыг төгсгөлтэйгөө нэг read-д ирсэн мессеж ч тойрохгүй. */
+  @Test
+  void textSinkRejectsOverlongMessageEvenWithTerminator() throws Exception {
+    try (SinkServer sink = new SinkServer("127.0.0.1", 0, Protocols.byName("h02"))) {
+      int port = sink.start();
+      try (Socket s = new Socket(InetAddress.getLoopbackAddress(), port)) {
+        s.setSoTimeout(5_000);
+        String loc = H02Codec.Location.of(FIX, IMEI).format();
+        String big = loc.replace("FFFFFBFF#", "FFFFFBFF," + "0".repeat(H02Codec.MAX_MESSAGE) + "#");
+        s.getOutputStream().write(big.getBytes(StandardCharsets.US_ASCII));
+        assertEquals(-1, s.getInputStream().read());
+      }
+      assertEquals(0, sink.stats().records());
+      assertEquals(1, sink.stats().malformed());
+    }
+  }
+
+  /** Traccar-ийн 1024 байтаас урт Ruptela фреймийг бүтэн ирэхийг хүлээлгүй татгалзана. */
+  @Test
+  void ruptelaSinkRejectsFrameLongerThanTraccarLimit() throws Exception {
+    try (SinkServer sink = new SinkServer("127.0.0.1", 0, Protocols.byName("ruptela"))) {
+      int port = sink.start();
+      try (Socket s = new Socket(InetAddress.getLoopbackAddress(), port)) {
+        s.setSoTimeout(5_000);
+        s.getOutputStream().write(new byte[] {0x04, 0x00}); // урт 1024 → фрейм 1028
+        assertEquals(-1, s.getInputStream().read());
+      }
+      assertEquals(1, sink.stats().malformed());
+    }
+  }
+
   private static byte[] frame(List<Fix> fixes) {
     ByteBuf b = Unpooled.buffer();
     RuptelaCodec.writeRecords(b, IMEI, fixes);
