@@ -79,8 +79,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
         throw new Error(`Migration дутуу: ${String(rows[0]?.n)}/${String(expected)}`);
       }
       // LOGIN-ийг орчин бүр өгнө (20261213000100_base.sql); энд тестийн апп хэрэглэгч.
+      // NOINHERIT: gps_app-ийн эрх зөвхөн withTenant()-ийн SET LOCAL ROLE-оор идэвхжинэ;
+      // RESET ROLE хийвэл ямар ч эрхгүй (scripts/dev/db-migrate.sh-ийн local role-той адил).
       await owner.query(
-        `CREATE ROLE gps_api LOGIN PASSWORD '${APP_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE IN ROLE gps_app`,
+        `CREATE ROLE gps_api LOGIN PASSWORD '${APP_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT IN ROLE gps_app`,
       );
     } finally {
       await owner.end();

@@ -1,6 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../../src/config/env';
-import { InvalidTenantIdError, parseTenantId } from '../../src/db/with-tenant';
+import {
+  assertAllowedStatement,
+  ForbiddenStatementError,
+  InvalidTenantIdError,
+  parseTenantId,
+} from '../../src/db/with-tenant';
+
+describe('assertAllowedStatement', () => {
+  it.each([
+    'SELECT * FROM units WHERE tenant_id = $1',
+    'UPDATE units SET name = $2 WHERE tenant_id = $1 AND id = $3',
+    'WITH x AS (SELECT 1) SELECT * FROM x',
+    "INSERT INTO units (tenant_id, name) VALUES ($1, 'reset role')",
+    "SELECT current_setting('app.tenant_id', true)",
+    'SELECT pg_try_advisory_xact_lock(1)',
+  ])('зөвшөөрнө: %s', (sql) => {
+    expect(() => {
+      assertAllowedStatement(sql);
+    }).not.toThrow();
+  });
+  it.each([
+    'RESET ROLE',
+    '\n\t(SET ROLE x)',
+    '/* a */ /* b */ COMMIT',
+    '-- x\nSTART TRANSACTION',
+    'END',
+    'ABORT',
+    'EXECUTE p',
+    'DEALLOCATE ALL',
+    'CALL f()',
+    "SELECT SET_CONFIG('role', 'x', false)",
+    'SELECT pg_advisory_unlock_shared(1)',
+  ])('татгалзана: %s', (sql) => {
+    expect(() => {
+      assertAllowedStatement(sql);
+    }).toThrow(ForbiddenStatementError);
+  });
+});
 
 describe('parseTenantId', () => {
   it('UUID-г жижиг үсгээр буцаана', () => {

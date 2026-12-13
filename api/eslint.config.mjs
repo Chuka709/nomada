@@ -26,13 +26,31 @@ export default tseslint.config(
               message: 'Санд зөвхөн DatabaseService.withTenant()-аар хандана (CLAUDE.md дүрэм 9).',
               allowTypeImports: true,
             },
+            { name: 'pg-pool', message: 'Санд зөвхөн DatabaseService.withTenant()-аар хандана.' },
           ],
+          patterns: [{ group: ['pg/*', 'pg-pool/*'], message: 'Санд зөвхөн withTenant()-аар хандана.' }],
+        },
+      ],
+      // require('pg'), import('pg')-оор тойрохыг хаана (security-auditor №5).
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='require'][arguments.0.value=/^pg(-pool)?($|\\u002F)/]",
+          message: 'Санд зөвхөн withTenant()-аар хандана.',
+        },
+        {
+          selector: "ImportExpression[source.value=/^pg(-pool)?($|\\u002F)/]",
+          message: 'Санд зөвхөн withTenant()-аар хандана.',
+        },
+        {
+          selector: "CallExpression[callee.property.name='get'][arguments.0.name='DB_POOL']",
+          message: 'DB_POOL-ийг DI-аас шууд авахгүй — DatabaseService.withTenant().',
         },
       ],
     },
   },
   {
     files: ['src/db/**', 'src/seed/**', 'test/**'],
-    rules: { '@typescript-eslint/no-restricted-imports': 'off' },
+    rules: { '@typescript-eslint/no-restricted-imports': 'off', 'no-restricted-syntax': 'off' },
   },
 );

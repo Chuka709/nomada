@@ -25,6 +25,8 @@ import type { WithTenantOptions } from './with-tenant';
       useFactory: (env: Env): WithTenantOptions => ({
         appRole: env.DB_APP_ROLE,
         statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+        lockTimeoutMs: env.DB_LOCK_TIMEOUT_MS,
+        idleInTxTimeoutMs: env.DB_IDLE_IN_TX_TIMEOUT_MS,
       }),
     },
     DatabaseService,

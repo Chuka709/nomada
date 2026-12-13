@@ -25,6 +25,26 @@ dbmate() { # $1 = сангийн хавтас, $2 = url, бусад = dbmate а�
     --url "$url" --migrations-dir /db/migrations --no-dump-schema --wait --wait-timeout 60s "$@"
 }
 
+# Local/CI-ийн API login (migration-ийн role-ууд NOLOGIN; LOGIN-ийг орчин бүр өгнө — production-д Vault).
+# NOINHERIT: gps_app-ийн эрх зөвхөн withTenant()-ийн SET LOCAL ROLE-оор идэвхжинэ, RESET ROLE хийвэл эрхгүй.
+# PgBouncer (compose) энэ хэрэглэгчээр холбогдоно. API эхлэхдээ үүнийг шалгана (api/src/db/login-role.ts).
+ensure_local_app_login() {
+  local pw="${APP_PG_PASSWORD:-gps_api_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "APP_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_api') THEN
+    CREATE ROLE gps_api LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_api LOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT PASSWORD '$pw';
+GRANT gps_app TO gps_api;
+SQL
+  ok "Local API login: gps_api (NOINHERIT, gps_app-ийн гишүүн)"
+}
+
 run() { # $1 = pg|ch
   local dir url svc
   case "$1" in
@@ -40,7 +60,8 @@ run() { # $1 = pg|ch
   service_running "$svc" || die "$svc асаагүй — 'make dev-up-telemetry'"
   info "$dir: dbmate $cmd"
   case "$cmd" in
-    up)     dbmate "$dir" "$url" up ;;
+    up)     dbmate "$dir" "$url" up
+            if [[ "$1" == pg ]]; then ensure_local_app_login; fi ;;
     down)   dbmate "$dir" "$url" rollback ;;
     status) dbmate "$dir" "$url" status ;;
     *)      die "Танигдаагүй команд: $cmd" ;;
