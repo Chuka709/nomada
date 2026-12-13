@@ -159,7 +159,7 @@ public final class FrameGate extends ChannelDuplexHandler {
     stats.inFlight.incrementAndGet();
 
     DeviceSession before = channel.attr(ConnectionManager.SESSION).get();
-    String integrity = spec.checkIntegrity(pending.frame.payload());
+    String integrity = spec.checkIntegrity(channel, pending.frame.payload());
     if (integrity != null) {
       buf.release();
       publish(
@@ -171,8 +171,9 @@ public final class FrameGate extends ChannelDuplexHandler {
     channel.attr(DeviceResolver.REJECTION).set(null);
     decoding = pending;
     try {
-      // Traccar-ийн decoder NetworkMessage хүлээнэ; буферыг decoder өөрөө чөлөөлнө.
-      ctx.fireChannelRead(new NetworkMessage(buf, channel.remoteAddress()));
+      // Traccar-ийн decoder NetworkMessage хүлээнэ; буферыг decoder (эсвэл decoderInput) чөлөөлнө.
+      ctx.fireChannelRead(
+          new NetworkMessage(spec.decoderInput(channel, buf), channel.remoteAddress()));
     } finally {
       decoding = null;
     }

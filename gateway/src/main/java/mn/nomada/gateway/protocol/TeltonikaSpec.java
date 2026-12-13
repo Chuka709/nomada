@@ -1,5 +1,6 @@
 package mn.nomada.gateway.protocol;
 
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import java.nio.ByteBuffer;
 import org.jspecify.annotations.Nullable;
@@ -39,7 +40,7 @@ public final class TeltonikaSpec implements ProtocolSpec {
   }
 
   @Override
-  public @Nullable String checkIntegrity(byte[] frame) {
+  public @Nullable String checkIntegrity(Channel channel, byte[] frame) {
     if (isKeepalive(frame) || isLogin(frame)) {
       return null;
     }

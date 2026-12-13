@@ -1,0 +1,144 @@
+package mn.nomada.gateway.protocol;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandler;
+import io.netty.handler.codec.LineBasedFrameDecoder;
+import io.netty.handler.codec.string.StringEncoder;
+import io.netty.util.AttributeKey;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+import org.traccar.BaseProtocol;
+import org.traccar.BaseProtocolDecoder;
+import org.traccar.protocol.WialonProtocolDecoder;
+
+/**
+ * Wialon IPS (TCP, текст, мөр бүр {@code \r\n}). 2.0 хувилбарт {@code #L# #D# #SD# #B#} мессеж
+ * CRC-16/ARC-аар төгсөнө ({@code #X#}-ийн дараах текст + CRC-ийн өмнөх тусгаарлагч, hex).
+ * Хувилбарыг нэвтрэлтээс ({@code #L#2.0;…}) холболт дээр тогтооно; 1.1-д CRC байхгүй.
+ *
+ * <p>Traccar CRC шалгадаггүй бөгөөд {@code #B#}-ийн CRC-г бичлэг гэж тоолж {@code #AB#}-д нэгээр
+ * илүү тоо буцаадаг — тиймээс CRC-г шалгасны дараа decoder-т CRC-гүй мөр өгнө.
+ */
+public final class WialonSpec implements ProtocolSpec {
+
+  /** Холболт 2.0 (CRC-тэй) хувилбараар нэвтэрсэн эсэх. */
+  static final AttributeKey<Boolean> VERSION_2 = AttributeKey.valueOf("nomada.wialon.v2");
+
+  /**
+   * CRC-тэй мессеж. {@code #L#}-д ч CRC байдаг ч шалгахгүй (зөвхөн хасна): өгөгдөлгүй, IMEI-г
+   * registry шалгана, Traccar-ийн бодит нэвтрэлтийн жишээний CRC таардаггүй.
+   */
+  private static final Set<String> WITH_CRC = Set.of("L", "D", "SD", "B");
+
+  private static final Set<String> CHECKED = Set.of("D", "SD", "B");
+  private static final Pattern VERSION = Pattern.compile("\\d+\\.\\d+");
+  private static final Pattern HEX = Pattern.compile("(?:0[xX])?[0-9A-Fa-f]{1,4}");
+
+  @Override
+  public String getName() {
+    return "wialon";
+  }
+
+  @Override
+  public int defaultPort() {
+    return 5039;
+  }
+
+  @Override
+  public ChannelHandler newFrameDecoder() {
+    return new LineBasedFrameDecoder(BaseProtocol.MAX_FRAME_LENGTH_LARGE);
+  }
+
+  @Override
+  public ChannelHandler newEncoder() {
+    return new StringEncoder(StandardCharsets.UTF_8);
+  }
+
+  @Override
+  public BaseProtocolDecoder newProtocolDecoder() {
+    return new WialonProtocolDecoder(this);
+  }
+
+  /** Задалсан мөр: төрөл, агуулга (CRC-тэй), CRC-ийн өмнөх тусгаарлагчийн байрлал. */
+  private record Line(String prefix, String type, String content, int crcAt) {}
+
+  private static @Nullable Line parse(String text) {
+    int start = text.indexOf('#');
+    int typeEnd = start < 0 ? -1 : text.indexOf('#', start + 1);
+    if (typeEnd < 0) {
+      return null;
+    }
+    String type = text.substring(start + 1, typeEnd);
+    String content = text.substring(typeEnd + 1);
+    int crcAt = content.lastIndexOf(type.equals("B") ? '|' : ';');
+    return new Line(text.substring(0, typeEnd + 1), type, content, crcAt);
+  }
+
+  @Override
+  public @Nullable String checkIntegrity(Channel channel, byte[] frame) {
+    Line line = parse(new String(frame, StandardCharsets.UTF_8));
+    if (line == null) {
+      return null; // Traccar-ийн загвартай таарахгүй бол decoder өөрөө алгасна
+    }
+    if (line.type().equals("L")) {
+      String first = line.content().split(";", -1)[0];
+      channel.attr(VERSION_2).set(VERSION.matcher(first).matches() && !first.startsWith("1."));
+    }
+    if (!Boolean.TRUE.equals(channel.attr(VERSION_2).get()) || !CHECKED.contains(line.type())) {
+      return null;
+    }
+    if (line.crcAt() < 0) {
+      return "CRC алга (#" + line.type() + "#)";
+    }
+    String crcText = line.content().substring(line.crcAt() + 1);
+    if (!HEX.matcher(crcText).matches()) {
+      return "CRC hex биш: '" + crcText + "'";
+    }
+    int expected =
+        Integer.parseInt(
+            crcText.startsWith("0x") || crcText.startsWith("0X") ? crcText.substring(2) : crcText,
+            16);
+    int computed = crc16Arc(line.content().substring(0, line.crcAt() + 1));
+    return expected == computed
+        ? null
+        : String.format(Locale.ROOT, "CRC 0x%04X ≠ тооцсон 0x%04X", expected, computed);
+  }
+
+  @Override
+  public Object decoderInput(Channel channel, ByteBuf frame) {
+    String text = frame.toString(StandardCharsets.UTF_8);
+    frame.release();
+    Line line = parse(text);
+    if (line == null
+        || !Boolean.TRUE.equals(channel.attr(VERSION_2).get())
+        || !WITH_CRC.contains(line.type())
+        || line.crcAt() < 0) {
+      return text;
+    }
+    // CRC шалгагдсан — decoder-т CRC-гүй: #B#-д тусгаарлагчтай хамт, бусдад ";"-г үлдээнэ.
+    int end = line.type().equals("B") ? line.crcAt() : line.crcAt() + 1;
+    return line.prefix() + line.content().substring(0, end);
+  }
+
+  @Override
+  public boolean isKeepalive(byte[] frame) {
+    String text = new String(frame, StandardCharsets.US_ASCII);
+    return text.startsWith("#P#");
+  }
+
+  /** CRC-16/ARC (IBM): poly 0xA001 reflected, init 0, UTF-8 байтаар. */
+  public static int crc16Arc(String text) {
+    int crc = 0;
+    for (byte x : text.getBytes(StandardCharsets.UTF_8)) {
+      crc ^= x & 0xFF;
+      for (int bit = 0; bit < 8; bit++) {
+        crc = (crc & 1) != 0 ? (crc >>> 1) ^ 0xA001 : crc >>> 1;
+      }
+    }
+    return crc;
+  }
+}

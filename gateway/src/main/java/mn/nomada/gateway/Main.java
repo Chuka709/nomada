@@ -20,7 +20,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
 import mn.nomada.gateway.pipeline.Messages;
+import mn.nomada.gateway.protocol.Gt06Spec;
+import mn.nomada.gateway.protocol.ProtocolSpec;
 import mn.nomada.gateway.protocol.TeltonikaSpec;
+import mn.nomada.gateway.protocol.WialonSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
 import mn.nomada.gateway.registry.RegistryLoader;
 import mn.nomada.gateway.server.GatewayServer;
@@ -74,8 +77,20 @@ public final class Main implements Runnable {
     @Option(names = "--host", description = "Сонсох хаяг (анхдагч: ${DEFAULT-VALUE})")
     String host = "0.0.0.0";
 
-    @Option(names = "--teltonika-port", description = "Teltonika порт (анхдагч: ${DEFAULT-VALUE})")
+    @Option(
+        names = "--teltonika-port",
+        description = "Teltonika порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
     int teltonikaPort = new TeltonikaSpec().defaultPort();
+
+    @Option(
+        names = "--gt06-port",
+        description = "GT06 порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int gt06Port = new Gt06Spec().defaultPort();
+
+    @Option(
+        names = "--wialon-port",
+        description = "Wialon IPS порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int wialonPort = new WialonSpec().defaultPort();
 
     @Option(
         names = "--site",
@@ -116,7 +131,12 @@ public final class Main implements Runnable {
           registryTimeout, Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
       GatewayServer server =
           new GatewayServer(registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle);
-      server.bind(new TeltonikaSpec(), host, teltonikaPort);
+      bindIfEnabled(server, new TeltonikaSpec(), teltonikaPort);
+      bindIfEnabled(server, new Gt06Spec(), gt06Port);
+      bindIfEnabled(server, new WialonSpec(), wialonPort);
+      if (server.ports().isEmpty()) {
+        throw new IllegalArgumentException("Нэг ч протоколын порт нээгээгүй");
+      }
 
       ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
       ticker.scheduleAtFixedRate(
@@ -155,6 +175,13 @@ public final class Main implements Runnable {
       LOG.info("Gateway {} бэлэн (site={}, бүртгэл={})", name, site, registry.size());
       stopped.await();
       return 0;
+    }
+
+    private void bindIfEnabled(GatewayServer server, ProtocolSpec spec, int port)
+        throws InterruptedException {
+      if (port > 0) {
+        server.bind(spec, host, port);
+      }
     }
 
     private static String hostname() {

@@ -1,5 +1,6 @@
 package mn.nomada.gateway.pipeline;
 
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.kafka.RecordSink;
@@ -49,10 +50,11 @@ public final class ProtocolPipeline {
     decoder.setMediaManager(mediaManager);
     decoder.setCommandsManager(commandsManager);
     FrameGate gate = new FrameGate(spec, registry, sink, messages, stats);
-    pipeline
-        .addLast("frame", spec.newFrameDecoder())
-        .addLast("gate", gate)
-        .addLast("decoder", decoder)
-        .addLast("collect", gate.collector());
+    pipeline.addLast("frame", spec.newFrameDecoder());
+    ChannelHandler encoder = spec.newEncoder();
+    if (encoder != null) {
+      pipeline.addLast("encoder", encoder); // gate-ийн бичсэн хариуг (String г.м.) байт болгоно
+    }
+    pipeline.addLast("gate", gate).addLast("decoder", decoder).addLast("collect", gate.collector());
   }
 }

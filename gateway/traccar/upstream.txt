@@ -10,10 +10,15 @@ org/traccar/config/ConfigSuffix.java
 org/traccar/config/KeyType.java
 org/traccar/config/Keys.java
 org/traccar/handler/network/AcknowledgementHandler.java
+org/traccar/helper/BcdUtil.java
 org/traccar/helper/BitUtil.java
 org/traccar/helper/BufferUtil.java
 org/traccar/helper/Checksum.java
 org/traccar/helper/DataConverter.java
+org/traccar/helper/DateBuilder.java
+org/traccar/helper/Parser.java
+org/traccar/helper/PatternBuilder.java
+org/traccar/helper/StringUtil.java
 org/traccar/helper/UnitsConverter.java
 org/traccar/model/AttributeMap.java
 org/traccar/model/BaseModel.java
@@ -23,5 +28,8 @@ org/traccar/model/Message.java
 org/traccar/model/Network.java
 org/traccar/model/Position.java
 org/traccar/model/WifiAccessPoint.java
+org/traccar/protocol/Gt06FrameDecoder.java
+org/traccar/protocol/Gt06ProtocolDecoder.java
 org/traccar/protocol/TeltonikaFrameDecoder.java
 org/traccar/protocol/TeltonikaProtocolDecoder.java
+org/traccar/protocol/WialonProtocolDecoder.java
