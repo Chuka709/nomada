@@ -14,10 +14,10 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
 - Санд **зөвхөн** `DatabaseService.withTenant(tenantId, fn)`-аар. `pg`-г `src/db/`, `src/seed/`-ээс өөр газар
   import хийхийг ESLint хориглоно. withTenant transaction бүрт `role=gps_app`, `app.tenant_id`, timeout-уудыг
   `set_config(…, true)`-ээр тавина — энгийн `SET` хэзээ ч бүү.
-- `tx.query` нэг дуудлагад **нэг statement** (extended protocol), зөвхөн `SELECT`/`INSERT`/`UPDATE`/`DELETE`/
-  `WITH`/`VALUES`-ээр эхэлнэ (allowlist; DDL, `SET`, `DO`, cursor гэх мэт бүгд татгалзагдана). Текстэд `;`, `/* */`
-  comment бичихгүй (`--` болно). `set_config`, динамик SQL функц (`query_to_xml…`, `ts_stat`, `ts_rewrite`),
-  `U&"…"` identifier, session advisory lock, large object функцийг татгалзана. COMMIT-ийн өмнө role/tenant
+- `tx.query`-ийн текстийг PostgreSQL-ийн parser (`libpg-query`) задлана: яг **нэг** `SELECT` (INTO-гүй) / `INSERT` /
+  `UPDATE` / `DELETE` (CTE, `VALUES`, `TABLE`, `ON CONFLICT` болно). `MERGE`, `EXPLAIN`, DDL, `SET`, `DO`, cursor,
+  `SELECT … INTO` татгалзагдана. Модны аль ч хэсэгт `set_config`, `…_to_xml…`, `ts_stat`, `ts_rewrite`, session
+  advisory lock (`*_xact_*` болно), `lo_*`, `dblink*` функц байвал татгалзана. COMMIT-ийн өмнө role/tenant
   өөрчлөгдсөн, TEMP хүснэгт эсвэл holdable cursor үүссэн бол ROLLBACK. TEMP хүснэгт хэрэглэхгүй (staging-д CTE).
   fn дотор гадны I/O хийхгүй (`idle_in_transaction_session_timeout`).
 - SQL текстийг string залгаж үүсгэхгүй (template `${}`, `+`, `join`) — утгыг зөвхөн `$1, $2`-оор (ESLint).
