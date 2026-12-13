@@ -18,6 +18,16 @@ public final class Stats {
   final LongAdder ackTimeouts = new LongAdder();
   final LongAdder ackMismatches = new LongAdder();
   final LongAdder loginRejected = new LongAdder();
+  final LongAdder late = new LongAdder();
+  final LongAdder malformedSent = new LongAdder();
+  final LongAdder malformedAccepted = new LongAdder();
+  final LongAdder disrupted = new LongAdder();
+
+  /** Тасарсны дараа дахин нэвтэрсэн (gateway нэвтрэлтийг хүлээж авсан) төхөөрөмж. */
+  final LongAdder rejoined = new LongAdder();
+
+  /** Тасарсны дараа дахин нэвтэрч, хар хайрцгаа анх удаа бүрэн хоосолсон төхөөрөмж. */
+  final LongAdder flushed = new LongAdder();
 
   /** Пакет илгээснээс ACK ирэх хүртэл, микросекундээр (1 цаг хүртэл). */
   private final Recorder ackLatency = new Recorder(TimeUnit.HOURS.toMicros(1), 3);

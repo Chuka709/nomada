@@ -8,9 +8,11 @@
 # Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon] [--mode=normal] [--host=127.0.0.1]
 #           [--port=протоколынх] [--sink] [симуляторын бусад --сонголт]
 #   --sink: gateway/ байсан ч туршилтын sink-ийн эсрэг ажиллана (CI)
+#   --mode: normal | blackbox (--at --outage) | storm (--at) | late (--late-by) | malformed; --share=0–1
 #   жишээ: ./scripts/dev/simulate.sh 1000 --protocol=wialon --duration=2m --interval=5s
+#          ./scripts/dev/simulate.sh 5000 --mode=blackbox --duration=2m --at=20s --outage=45s
 #   бүх сонголт: tools/simulator/build/install/simulator/bin/simulator run --help
-# Гарах код: 0 алдагдалгүй, 2 алдагдалтай, 1 алдаа, 3 хараахан хийгдээгүй.
+# Гарах код: 0 алдагдалгүй, 2 алдагдалтай, 1 алдаа, 4 gateway CRC эвдэрсэн пакетыг хүлээж авсан.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
@@ -24,7 +26,7 @@ for a in "$@"; do
     --protocol=*) PROTOCOL="${a#--protocol=}";;
     --sink) FORCE_SINK=1;;
     --count|--count=*|-n) die "Төхөөрөмжийн тоог эхний аргументаар өгнө: simulate.sh $N …";;
-    -h|--help) sed -n '2,13p' "$0"; exit 0;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0;;
     --*) PASS+=("$a");;
     ''|*[!0-9]*) die "Танигдаагүй аргумент: $a (--help)";;
     *) N="$a";;
@@ -32,10 +34,7 @@ for a in "$@"; do
 done
 [[ "$N" =~ ^[1-9][0-9]*$ ]] && [ "$N" -le 100000 ] || die "N нь 1–100000 байх ёстой: '$N'"
 case "$MODE" in
-  normal) ;;
-  blackbox|late|malformed|storm)
-    not_yet "Горим '$MODE' хараахан хэрэгжээгүй (одоогоор normal)" "tools/simulator/CLAUDE.md («Хязгаар»)"
-    exit "$EXIT_NOT_YET";;
+  normal|blackbox|late|malformed|storm) ;;
   *) die "Горим буруу: '$MODE' (normal|blackbox|late|malformed|storm)";;
 esac
 # Анхдагч порт — docs/17 портын хүснэгт (Traccar-ийн дугаарлалттай ижил)
@@ -112,7 +111,7 @@ else
 fi
 
 set +e
-"$SIM_BIN" run --protocol="$PROTOCOL" --host="$HOST" --port="$PORT" --count="$N" ${PASS[@]+"${PASS[@]}"}
+"$SIM_BIN" run --protocol="$PROTOCOL" --mode="$MODE" --host="$HOST" --port="$PORT" --count="$N" ${PASS[@]+"${PASS[@]}"}
 STATUS=$?
 set -e
 exit "$STATUS"

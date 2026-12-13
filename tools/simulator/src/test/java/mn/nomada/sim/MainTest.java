@@ -39,5 +39,21 @@ class MainTest {
     assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("bogus"));
     assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--count=1", "--count=2"));
     assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--codec=12"));
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--mode=chaos"));
+    assertEquals(
+        Main.EXIT_ERROR,
+        Main.commandLine().execute("run", "--mode=blackbox", "--duration=20s", "--outage=30s"));
+  }
+
+  @Test
+  void modeDefaultsShare() {
+    Main.Run run = new Main.Run();
+    run.mode = mn.nomada.sim.client.Scenario.Mode.MALFORMED;
+    assertEquals(0.01, run.scenario().share());
+    run.share = 0.5;
+    assertEquals(0.5, run.scenario().share());
+    run.mode = mn.nomada.sim.client.Scenario.Mode.STORM; // анхдагч --outage=30s storm-д хамаарахгүй
+    assertEquals(Duration.ZERO, run.scenario().outage());
+    assertEquals(0, Main.commandLine().execute("run", "--mode=storm", "--duration=20s", "--help"));
   }
 }
