@@ -23,8 +23,12 @@ import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 //      SELECT … INTO-гүй, set_config / динамик SQL (…_to_xml, ts_stat, ts_rewrite) / session advisory lock /
 //      large object / dblink функцгүй байхыг шаардана.
 //   4. Эхэнд ба COMMIT-ийн өмнө context, TEMP объект, holdable cursor-ийг шалгана; COMMIT-ийн өмнө RESET ALL.
-// Үлдэгдэл эрсдэл: зөвшөөрсөн функц дотор динамик SQL (жишээ нь extension-ий plpgsql функц) — сангийн түвшний
-// хаалт (ADR-0008) хамгаална. tx.query-д SQL текстийг string залгаж үүсгэхийг ESLint хориглоно.
+//   5. Сангийн түвшин (ADR-0008): gps_app set_config, session advisory lock, large object функцийг дуудаж, TEMP
+//      объект үүсгэж, plpgsql (DO) ашиглаж, topology/tiger schema-д хандаж чадахгүй. set_config-ийг login
+//      (gps_session-ээр) SET_CONTEXT_SQL-д дуудна — нэг SELECT доторх функцийн эрхийг executor эхлэхэд, role
+//      солихоос өмнө шалгадаг. SET/RESET командыг функцийн эрх хаадаггүй — тэдгээрийг 3 (parser) хаана.
+// Үлдэгдэл эрсдэл: зөвшөөрсөн функц дотор динамик SQL (жишээ нь extension-ий plpgsql функц) — 5 хязгаарлана.
+// tx.query-д SQL текстийг string залгаж үүсгэхийг ESLint хориглоно.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

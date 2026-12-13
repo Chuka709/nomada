@@ -56,6 +56,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
     started.push(pg);
     const ownerUrl = `postgresql://gps:${OWNER_PW}@${pg.getHost()}:${String(pg.getMappedPort(5432))}/gps`;
 
+    // ADR-0008: session-ий хаалт migration-аас өмнө (superuser; scripts/dev/db-migrate.sh-тэй адил).
+    const boot = new Client({ connectionString: ownerUrl });
+    await boot.connect();
+    try {
+      await boot.query(readFileSync(resolve(REPO, 'db/postgres/bootstrap/session_lockdown.sql'), 'utf8'));
+    } finally {
+      await boot.end();
+    }
+
     const migrationsDir = resolve(REPO, 'db/postgres/migrations');
     const migrate = await new GenericContainer(DBMATE_IMAGE)
       .withNetwork(network)
@@ -78,12 +87,14 @@ export default async function setup(project: TestProject): Promise<() => Promise
       if (rows[0]?.n !== expected) {
         throw new Error(`Migration дутуу: ${String(rows[0]?.n)}/${String(expected)}`);
       }
-      // LOGIN-ийг орчин бүр өгнө (20261213000100_base.sql); энд тестийн апп хэрэглэгч.
-      // NOINHERIT: gps_app-ийн эрх зөвхөн withTenant()-ийн SET LOCAL ROLE-оор идэвхжинэ;
-      // RESET ROLE хийвэл ямар ч эрхгүй (scripts/dev/db-migrate.sh-ийн local role-той адил).
+      // LOGIN-ийг орчин бүр өгнө (20261213000100_base.sql); энд тестийн апп хэрэглэгч — scripts/dev/db-migrate.sh-ийн
+      // local role-той адил (ADR-0008): gps_app-ийн эрх зөвхөн withTenant()-ийн SET LOCAL ROLE-оор идэвхжинэ,
+      // RESET ROLE хийвэл эрхгүй; set_config-ийг gps_session-ээр (өвлөж) дуудна.
       await owner.query(
-        `CREATE ROLE gps_api LOGIN PASSWORD '${APP_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT IN ROLE gps_app`,
+        `CREATE ROLE gps_api LOGIN PASSWORD '${APP_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT`,
       );
+      await owner.query('GRANT gps_app TO gps_api WITH INHERIT FALSE, SET TRUE');
+      await owner.query('GRANT gps_session TO gps_api WITH INHERIT TRUE, SET FALSE');
     } finally {
       await owner.end();
     }
