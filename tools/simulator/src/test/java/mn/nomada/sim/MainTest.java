@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
-import mn.nomada.sim.teltonika.TeltonikaCodec;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
@@ -23,15 +22,22 @@ class MainTest {
   }
 
   @Test
-  void parsesCodec() {
-    assertEquals(TeltonikaCodec.CODEC_8, Main.Run.parseCodec("8"));
-    assertEquals(TeltonikaCodec.CODEC_8E, Main.Run.parseCodec("8E"));
-    assertThrows(IllegalArgumentException.class, () -> Main.Run.parseCodec("12"));
+  void resolvesProtocolAndCodec() {
+    assertEquals("teltonika", Main.Run.resolveProtocol("teltonika", "8").name());
+    assertEquals("teltonika-8e", Main.Run.resolveProtocol("Teltonika", "8E").name());
+    assertEquals("gt06", Main.Run.resolveProtocol("gt06", "8").name());
+    assertEquals(5039, Main.Run.resolveProtocol("wialon", "8").defaultPort());
+    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("gt06", "8e"));
+    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("teltonika", "12"));
+    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("h02", "8"));
   }
 
   @Test
-  void rejectsInvalidOptions() {
-    assertEquals(2, Main.commandLine().execute("run", "--interval=abc"));
-    assertEquals(2, Main.commandLine().execute("bogus"));
+  void invalidInputExitsWithErrorNotLoss() {
+    // 2 = алдагдалтай (EXIT_LOSS); буруу оролт, гүйцэтгэлийн алдаа үүнтэй андуурагдах ёсгүй.
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--interval=abc"));
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("bogus"));
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--count=1", "--count=2"));
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--codec=12"));
   }
 }

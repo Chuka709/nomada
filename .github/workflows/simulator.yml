@@ -13,6 +13,8 @@ on:
     paths:
       - 'tools/simulator/**'
       - 'scripts/dev/simulate.sh'
+      - 'scripts/dev/lib.sh'
+      - '.github/workflows/simulator.yml'
 
 permissions:
   contents: read
@@ -45,11 +47,15 @@ jobs:
       - name: Check (compile -Werror, Error Prone + NullAway, Spotless, тест)
         run: ./gradlew --no-daemon check installDist
 
-      - name: Smoke — 1000 төхөөрөмж, 20 сек, sink-ийн эсрэг, алдагдалгүй байх
+      - name: Smoke — протокол бүрд 1000 төхөөрөмж, 15 сек, sink-ийн эсрэг, алдагдалгүй байх
         working-directory: .
-        run: ./scripts/dev/simulate.sh 1000 --port=15027 --duration=20s --interval=1s --report=/tmp/sim-report.json
+        run: |
+          for p in teltonika gt06 wialon; do
+            ./scripts/dev/simulate.sh 1000 --protocol="$p" --sink --port=15027 --duration=15s --interval=1s \
+              --report="/tmp/sim-report-$p.json"
+          done
 
       - name: Тайлан
         if: always()
         working-directory: .
-        run: cat /tmp/sim-report.json || true
+        run: cat /tmp/sim-report-*.json || true

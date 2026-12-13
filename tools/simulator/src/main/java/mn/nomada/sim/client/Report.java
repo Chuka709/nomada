@@ -9,9 +9,12 @@ import java.util.stream.Collectors;
  *
  * @param buffered төхөөрөмжүүдийн хар хайрцагт ACK-гүй үлдсэн бичлэг (хоослох хугацаанд амжаагүй)
  * @param dropped хар хайрцаг дүүрч хаягдсан бичлэг
+ * @param serverAck {@code false} (GT06) бол {@code acked} нь «TCP-д бичигдсэн» — сервер хүлээн
+ *     авсныг төхөөрөмж мэдэхгүй; бодит алдагдлыг серверийн тоотой тулгаж үзнэ
  */
 public record Report(
     String protocol,
+    boolean serverAck,
     String transport,
     int devices,
     long elapsedMs,
@@ -38,6 +41,7 @@ public record Report(
   public String toJson() {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("protocol", '"' + protocol + '"');
+    m.put("server_ack", serverAck);
     m.put("transport", '"' + transport + '"');
     m.put("devices", devices);
     m.put("elapsed_ms", elapsedMs);

@@ -5,7 +5,7 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.ByteToMessageDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import mn.nomada.sim.teltonika.MalformedPacketException;
+import mn.nomada.sim.proto.MalformedPacketException;
 import mn.nomada.sim.teltonika.TeltonikaCodec;
 
 /**

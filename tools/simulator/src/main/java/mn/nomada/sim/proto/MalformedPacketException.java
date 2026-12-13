@@ -1,4 +1,4 @@
-package mn.nomada.sim.teltonika;
+package mn.nomada.sim.proto;
 
 /** Пакет протоколын бүтцэд нийцэхгүй (урт, CRC, codec, тоо). */
 public final class MalformedPacketException extends RuntimeException {
