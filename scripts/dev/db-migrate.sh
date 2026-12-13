@@ -40,8 +40,10 @@ BEGIN
 END
 \$\$;
 ALTER ROLE gps_api LOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT PASSWORD '$pw';
--- PG16+: grant-ийн сонголтыг тодорхой (хуучин INHERIT grant-ийг ч шинэчилнэ). API зөвхөн gps_app-ийн гишүүн.
+-- PG16+: grant-ийн сонголтыг тодорхой (хуучин INHERIT grant-ийг ч шинэчилнэ). ADR-0008:
+-- gps_app-ийн эрх зөвхөн SET LOCAL ROLE-оор; set_config-ийг gps_session-ээр (өвлөж) дуудна.
 GRANT gps_app TO gps_api WITH INHERIT FALSE, SET TRUE;
+GRANT gps_session TO gps_api WITH INHERIT TRUE, SET FALSE;
 SQL
   ok "Local API login: gps_api (NOINHERIT, gps_app-ийн гишүүн)"
 }

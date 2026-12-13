@@ -21,9 +21,10 @@ import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 //   3. Текстэн шүүлтүүр: session/transaction/cursor удирдах statement, set_config, динамик SQL гүйцэтгэдэг функц
 //      (query_to_xml…, ts_stat, ts_rewrite), U&"…" identifier, session advisory lock.
 //   4. Эхэнд ба COMMIT-ийн өмнө context, TEMP объект, holdable cursor-ийг шалгана; COMMIT-ийн өмнө RESET ALL.
-// Үлдэгдэл эрсдэл: 3 нь текстэн шүүлтүүр. Нэг statement дотор tenant-ийг сольж-уншиж-буцаахыг 4 барихгүй тул
-// 3 нь тэр замыг хаадаг (динамик SQL функц, U&). Сангийн түвшний хаалт (set_config/TEMP-ийн эрхийг PUBLIC-ээс
-// хураах) — тусдаа шийдвэр. tx.query-д SQL текстийг string залгаж үүсгэхийг ESLint хориглоно.
+//   5. Сангийн түвшин (ADR-0008): gps_app set_config-ийг дуудаж, TEMP объект үүсгэж чадахгүй. set_config-ийг
+//      login (gps_session-ээр) SET_CONTEXT_SQL-д дуудна — нэг SELECT доторх функцийн эрхийг executor эхлэхэд,
+//      role солихоос өмнө шалгадаг. 3, 4 нь давхар хамгаалалт болж үлдэнэ.
+// tx.query-д SQL текстийг string залгаж үүсгэхийг ESLint хориглоно.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

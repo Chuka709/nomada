@@ -186,7 +186,57 @@ describe('withTenant — fn доторх кодоос context-ийг хамга�
   });
 });
 
+describe('сангийн түвшний хаалт (ADR-0008)', () => {
+  it('gps_app set_config дуудаж чадахгүй (fn шүүлтүүрийг тойрсон ч)', async () => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SET LOCAL ROLE gps_app');
+      await expect(c.query(`SELECT set_config('app.tenant_id', $1, true)`, [B])).rejects.toMatchObject({
+        code: '42501',
+      });
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+  });
+
+  it('login (gps_api) ба gps_app TEMP хүснэгт үүсгэж чадахгүй', async () => {
+    await expect(app.query('CREATE TEMP TABLE cr_login (x int)')).rejects.toMatchObject({ code: '42501' });
+    await expect(attempt('CREATE TEMP TABLE cr_app AS SELECT name FROM units')).rejects.toMatchObject({
+      code: '42501',
+    });
+  });
+
+  it('PostGIS функц хаалтын дор ажиллана (геозон үүсгэх)', async () => {
+    const n = await withTenant(
+      app,
+      A,
+      async (tx) => {
+        await tx.query(
+          `INSERT INTO geofences (tenant_id, name, kind, geometry, radius_m)
+           VALUES ($1, 'Тест тойрог', 'circle', ST_GeomFromGeoJSON($2), 100)`,
+          [A, JSON.stringify({ type: 'Point', coordinates: [106.9177, 47.9189] })],
+        );
+        return (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM geofences WHERE tenant_id = $1', [A]))[0]
+          ?.n;
+      },
+      opts,
+    );
+    expect(n).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('withTenant — session-д үлдэх объект (critical-reviewer №1, №2)', () => {
+  // ADR-0008-аар TEMP эрх хураагдсан. Апп-ын давхар хамгаалалтыг (эхэнд/COMMIT-ийн өмнө шалгах) шалгахын тулд
+  // энэ блокийн туршид л түр олгоно.
+  beforeAll(async () => {
+    await owner.query('GRANT TEMPORARY ON DATABASE gps TO gps_app, gps_api');
+  });
+  afterAll(async () => {
+    await owner.query('REVOKE TEMPORARY ON DATABASE gps FROM gps_app, gps_api');
+  });
+
   const tempCount = async (): Promise<number> =>
     withTenant(
       app,
@@ -245,6 +295,24 @@ describe('assertSafeLoginRole — boot-ийн шалгалт (security-auditor �
       await expect(assertSafeLoginRole(app, 'cr_bypass')).rejects.toThrow(/BYPASSRLS/);
     } finally {
       await owner.query('DROP ROLE cr_bypass');
+    }
+  });
+
+  it('gps_app set_config дуудах эрхтэй бол татгалзана (ADR-0008)', async () => {
+    await owner.query('GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO gps_app');
+    try {
+      await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(/set_config/);
+    } finally {
+      await owner.query('REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM gps_app');
+    }
+  });
+
+  it('login TEMP эрхтэй бол татгалзана (ADR-0008)', async () => {
+    await owner.query('GRANT TEMPORARY ON DATABASE gps TO gps_api');
+    try {
+      await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(/TEMP/);
+    } finally {
+      await owner.query('REVOKE TEMPORARY ON DATABASE gps FROM gps_api');
     }
   });
 
