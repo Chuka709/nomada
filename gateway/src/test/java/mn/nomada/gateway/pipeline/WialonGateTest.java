@@ -72,6 +72,61 @@ class WialonGateTest {
   }
 
   @Test
+  void unparsedBlackBoxRecordIsFlaggedButAcknowledged() throws Exception {
+    loggedIn();
+    gate.send(blackBox(RECORD, "эвдэрсэн", RECORD));
+    gate.complete();
+    assertEquals("#AB#3\r\n", gate.replyText(), "raw хадгалагдсан — бүгдийг баталгаажуулна");
+    assertEquals(2, gate.topic(Topics.TELEMETRY_DECODED).size());
+    assertEquals(UndecodedReason.UNDECODED_REASON_PARSE_ERROR, gate.undecoded(0).getReason());
+    assertEquals("1/3 бичлэг задарсангүй", gate.undecoded(0).getDetail());
+    assertTrue(gate.channel.isActive());
+  }
+
+  @Test
+  void unparsedDataGetsStructureErrorReplyAfterKafka() throws Exception {
+    loggedIn();
+    gate.send(data("эвдэрсэн;бүтэц"));
+    assertNull(gate.reply());
+    gate.complete();
+    assertEquals("#AD#-1\r\n", gate.replyText());
+    assertEquals(UndecodedReason.UNDECODED_REASON_PARSE_ERROR, gate.undecoded(0).getReason());
+    assertEquals(1, gate.topic(Topics.RAW_PACKETS).size());
+  }
+
+  @Test
+  void crcIsComputedOverRawBytesNotUtf8() throws Exception {
+    loggedIn();
+    // CP1251 «Батарея» — UTF-8 биш байт; CRC эх байтаар.
+    byte[] record =
+        (RECORD.replace("di_light:1:1", "") + "Батарея:3:100 %;")
+            .getBytes(java.nio.charset.Charset.forName("windows-1251"));
+    byte[] prefix = "#D#".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    String crc = String.format(Locale.ROOT, "%04X", crc16Arc(record));
+    byte[] line =
+        java.nio.ByteBuffer.allocate(prefix.length + record.length + 6)
+            .put(prefix)
+            .put(record)
+            .put((crc + "\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+            .array();
+    gate.send(line);
+    gate.complete();
+    assertTrue(gate.topic(Topics.RAW_UNDECODED).isEmpty(), "зөв CRC-тэй пакетыг татгалзахгүй");
+    assertEquals("#AD#1\r\n", gate.replyText());
+  }
+
+  private static int crc16Arc(byte[] bytes) {
+    int crc = 0;
+    for (byte x : bytes) {
+      crc ^= x & 0xFF;
+      for (int bit = 0; bit < 8; bit++) {
+        crc = (crc & 1) != 0 ? (crc >>> 1) ^ 0xA001 : crc >>> 1;
+      }
+    }
+    return crc;
+  }
+
+  @Test
   void crcMismatchIsRecordedAndCloses() throws Exception {
     loggedIn();
     gate.send(data(RECORD).replace("11354", "11355"));

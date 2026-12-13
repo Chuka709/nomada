@@ -243,6 +243,21 @@ public final class FrameGate extends ChannelDuplexHandler {
               UndecodedReason.UNDECODED_REASON_INVALID_VALUE,
               invalid + " бичлэгийн координат хүрээнээс гадуур"));
     }
+    int expected = spec.expectedRecords(channel, payload);
+    if (expected > pending.positions.size()) {
+      // Traccar зарим бичлэгийг алгассан (бүтэц буруу): raw хадгалагдсан тул тэмдэглээд ACK өгнө.
+      outs.add(
+          undecoded(
+              raw,
+              UndecodedReason.UNDECODED_REASON_PARSE_ERROR,
+              (expected - pending.positions.size()) + "/" + expected + " бичлэг задарсангүй"));
+      if (pending.writes.isEmpty()) {
+        Object reply = spec.unparsedReply(channel, payload);
+        if (reply != null) {
+          pending.writes.add(new Held(reply, channel.newPromise()));
+        }
+      }
+    }
     return outs;
   }
 

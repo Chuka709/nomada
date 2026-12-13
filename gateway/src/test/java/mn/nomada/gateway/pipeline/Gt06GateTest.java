@@ -110,6 +110,20 @@ class Gt06GateTest {
   }
 
   @Test
+  void wrongLengthFieldWithValidCrcIsAccepted() throws Exception {
+    loggedIn();
+    byte[] frame = heartbeat();
+    frame[2] = (byte) (frame[2] + 1); // зарим төхөөрөмж уртыг буруу тоолдог
+    int crc = Gt06Spec.crcItu(frame, 2, frame.length - 6);
+    frame[frame.length - 4] = (byte) (crc >> 8);
+    frame[frame.length - 3] = (byte) crc;
+    gate.send(frame);
+    gate.complete();
+    assertTrue(gate.topic(Topics.RAW_UNDECODED).isEmpty());
+    assertEquals(1, gate.topic(Topics.TELEMETRY_DECODED).size());
+  }
+
+  @Test
   void unknownDeviceGetsNoLoginReply() throws Exception {
     gate.send(login("356307042441099"));
     gate.complete();

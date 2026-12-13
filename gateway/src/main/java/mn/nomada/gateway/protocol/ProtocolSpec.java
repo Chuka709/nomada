@@ -47,6 +47,22 @@ public interface ProtocolSpec extends Protocol {
     return frame;
   }
 
+  /**
+   * Фреймд байх ёстой бичлэгийн тоо ({@code -1}: тодорхойгүй). Traccar үүнээс цөөн бичлэг гаргавал
+   * (зарим нь задарсангүй) gateway raw.undecoded-д PARSE_ERROR тэмдэглэнэ.
+   */
+  default int expectedRecords(Channel channel, byte[] frame) {
+    return -1;
+  }
+
+  /**
+   * Traccar нэг ч бичлэг задлаагүй, хариу ч бичээгүй үед төхөөрөмжид илгээх «бүтэц буруу» хариу
+   * ({@code null}: хариугүй). Raw нь Kafka-д хадгалагдсаны дараа явна.
+   */
+  default @Nullable Object unparsedReply(Channel channel, byte[] frame) {
+    return null;
+  }
+
   /** Өгөгдөлгүй амьд байх дохио (raw.packets-д бичихгүй). */
   boolean isKeepalive(byte[] frame);
 }

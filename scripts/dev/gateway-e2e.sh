@@ -47,7 +47,10 @@ for t in raw.packets telemetry.decoded raw.undecoded; do BEFORE[$t]=$(offsets "$
 # Холболт бүрд нэг файлын тодорхойлогч — зөөлөн хязгаарыг хатуу хүртэл өсгөнө.
 ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 port_open 127.0.0.1 "$PORT" && die "$PORT аль хэдийн эзлэгдсэн — өөр gateway/sink ажиллаж байна"
-"$GW_BIN" run --stats=5s >"$OUT_DIR/gateway.log" 2>&1 &
+# Зөвхөн туршиж буй протоколын порт (бусад нь эзлэгдсэн байж болно).
+OTHER_PORTS=()
+for p in teltonika gt06 wialon; do [ "$p" = "$PROTOCOL" ] || OTHER_PORTS+=("--$p-port=0"); done
+"$GW_BIN" run --stats=5s "${OTHER_PORTS[@]}" >"$OUT_DIR/gateway.log" 2>&1 &
 GW_PID=$!
 stop_gateway(){ kill -TERM "$GW_PID" 2>/dev/null && wait "$GW_PID" 2>/dev/null || true; }
 trap stop_gateway EXIT

@@ -80,7 +80,9 @@ public final class WialonSpec implements ProtocolSpec {
 
   @Override
   public @Nullable String checkIntegrity(Channel channel, byte[] frame) {
-    Line line = parse(new String(frame, StandardCharsets.UTF_8));
+    // Бүтцийн тэмдэгтүүд (#, ;, |, hex) ASCII — ISO-8859-1-ээр байт ↔ тэмдэгт 1:1, CRC-г эх
+    // байтаар.
+    Line line = parse(new String(frame, StandardCharsets.ISO_8859_1));
     if (line == null) {
       return null; // Traccar-ийн загвартай таарахгүй бол decoder өөрөө алгасна
     }
@@ -102,7 +104,8 @@ public final class WialonSpec implements ProtocolSpec {
         Integer.parseInt(
             crcText.startsWith("0x") || crcText.startsWith("0X") ? crcText.substring(2) : crcText,
             16);
-    int computed = crc16Arc(line.content().substring(0, line.crcAt() + 1));
+    int bodyStart = line.prefix().length();
+    int computed = crc16Arc(frame, bodyStart, line.crcAt() + 1);
     return expected == computed
         ? null
         : String.format(Locale.ROOT, "CRC 0x%04X ≠ тооцсон 0x%04X", expected, computed);
@@ -130,11 +133,44 @@ public final class WialonSpec implements ProtocolSpec {
     return text.startsWith("#P#");
   }
 
+  @Override
+  public int expectedRecords(Channel channel, byte[] frame) {
+    Line line = parse(new String(frame, StandardCharsets.ISO_8859_1));
+    if (line == null) {
+      return -1;
+    }
+    boolean v2 = Boolean.TRUE.equals(channel.attr(VERSION_2).get());
+    return switch (line.type()) {
+      case "D", "SD" -> 1;
+      case "B" -> {
+        String content =
+            v2 && line.crcAt() >= 0 ? line.content().substring(0, line.crcAt()) : line.content();
+        // Traccar-ийн split("\\|")-тэй ижил: төгсгөлийн хоосон хэсгийг тоолохгүй.
+        yield content.isEmpty() ? 0 : content.split("\\|").length;
+      }
+      default -> -1;
+    };
+  }
+
+  @Override
+  public @Nullable Object unparsedReply(Channel channel, byte[] frame) {
+    Line line = parse(new String(frame, StandardCharsets.ISO_8859_1));
+    // Wialon IPS: «-1» — пакетын бүтэц буруу (төхөөрөмж дахин илгээхгүй; raw Kafka-д хадгалагдсан).
+    return line != null && (line.type().equals("D") || line.type().equals("SD"))
+        ? "#A" + line.type() + "#-1\r\n"
+        : null;
+  }
+
   /** CRC-16/ARC (IBM): poly 0xA001 reflected, init 0, UTF-8 байтаар. */
   public static int crc16Arc(String text) {
+    byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+    return crc16Arc(bytes, 0, bytes.length);
+  }
+
+  static int crc16Arc(byte[] data, int offset, int length) {
     int crc = 0;
-    for (byte x : text.getBytes(StandardCharsets.UTF_8)) {
-      crc ^= x & 0xFF;
+    for (int i = offset; i < offset + length; i++) {
+      crc ^= data[i] & 0xFF;
       for (int bit = 0; bit < 8; bit++) {
         crc = (crc & 1) != 0 ? (crc >>> 1) ^ 0xA001 : crc >>> 1;
       }

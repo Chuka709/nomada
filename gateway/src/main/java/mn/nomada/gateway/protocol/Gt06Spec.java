@@ -2,6 +2,7 @@ package mn.nomada.gateway.protocol;
 
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.traccar.BaseProtocolDecoder;
 import org.traccar.protocol.Gt06FrameDecoder;
@@ -61,18 +62,22 @@ public final class Gt06Spec implements ProtocolSpec {
       // уртын талбар/CRC-гүй богино нэвтрэлт илгээдэг — тэднийг хаахгүй.
       return null;
     }
+    // Урт нь протоколоос CRC-ийн төгсгөл хүртэл. Зарим төхөөрөмж буруу тоолдог (Traccar-ийн frame
+    // decoder 0D0A-аар хайж зөвшөөрдөг) — тиймээс CRC-г фреймийн бодит хилээр шалгана.
     int declared = extended ? u16(frame, 2) : frame[2] & 0xFF;
-    // Урт нь протоколоос CRC-ийн төгсгөл хүртэл.
     int actual = frame.length - 2 - lengthBytes - TAIL;
-    if (declared != actual) {
-      return "уртын талбар " + declared + " ≠ " + actual;
-    }
     int crcIndex = frame.length - TAIL - CRC;
     int expected = u16(frame, crcIndex);
     int computed = crcItu(frame, 2, crcIndex - 2);
-    return expected == computed
-        ? null
-        : String.format("CRC 0x%04x ≠ тооцсон 0x%04x", expected, computed);
+    if (expected == computed) {
+      return null;
+    }
+    return String.format(
+        Locale.ROOT,
+        "CRC 0x%04x ≠ тооцсон 0x%04x%s",
+        expected,
+        computed,
+        declared == actual ? "" : " (уртын талбар " + declared + " ≠ " + actual + ")");
   }
 
   @Override
