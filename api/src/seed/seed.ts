@@ -1,0 +1,84 @@
+import type { Pool } from 'pg';
+import { withTenant, type TenantTx, type WithTenantOptions } from '../db/with-tenant';
+import { buildSeed, type TenantSeed } from './data';
+
+export interface SeedSummary {
+  tenantId: string;
+  name: string;
+  groups: number;
+  units: number;
+  devices: number;
+  geofences: number;
+}
+
+// Tenant-ийн мөрийг эзэн (migration role)-ээр оруулна: gps_app-д tenants-д бичих эрх байхгүй, платформын
+// админы role хараахан алга (db/README «Хараахан хийгдээгүй»). Бусад бүх мөрийг withTenant()-аар — RLS-ийн
+// WITH CHECK дор — оруулна, тиймээс seed өөрөө tenant тусгаарлалтыг давхар шалгана.
+// Бүх INSERT нь ON CONFLICT DO NOTHING, ID тогтмол → дахин ажиллуулахад юу ч өөрчлөгдөхгүй.
+export async function runSeed(ownerPool: Pool, options: WithTenantOptions): Promise<SeedSummary[]> {
+  const seed = buildSeed();
+  const summaries: SeedSummary[] = [];
+  for (const t of seed) {
+    await ownerPool.query(
+      `INSERT INTO tenants (id, name, unit_limit, timezone) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO NOTHING`,
+      [t.tenant.id, t.tenant.name, t.tenant.unitLimit, t.tenant.timezone],
+    );
+    summaries.push(await withTenant(ownerPool, t.tenant.id, (tx) => seedTenant(tx, t), options));
+  }
+  return summaries;
+}
+
+async function seedTenant(tx: TenantTx, t: TenantSeed): Promise<SeedSummary> {
+  const { groups, units, members, devices, geofences } = t;
+  await tx.query(
+    `INSERT INTO unit_groups (id, tenant_id, parent_id, external_id, name)
+     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::text[])
+     ON CONFLICT DO NOTHING`,
+    [groups.map((g) => g.id), groups.map((g) => g.tenantId), groups.map((g) => g.parentId),
+     groups.map((g) => g.externalId), groups.map((g) => g.name)],
+  );
+  await tx.query(
+    `INSERT INTO units (id, tenant_id, external_id, name, plate_number, vin, type, status)
+     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[])
+     ON CONFLICT DO NOTHING`,
+    [units.map((u) => u.id), units.map((u) => u.tenantId), units.map((u) => u.externalId), units.map((u) => u.name),
+     units.map((u) => u.plateNumber), units.map((u) => u.vin), units.map((u) => u.type), units.map((u) => u.status)],
+  );
+  await tx.query(
+    `INSERT INTO unit_group_members (tenant_id, group_id, unit_id)
+     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[])
+     ON CONFLICT DO NOTHING`,
+    [members.map((m) => m.tenantId), members.map((m) => m.groupId), members.map((m) => m.unitId)],
+  );
+  await tx.query(
+    `INSERT INTO devices (id, tenant_id, unit_id, device_identifier, protocol, model, sim_phone, installed_at)
+     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[])
+     ON CONFLICT DO NOTHING`,
+    [devices.map((d) => d.id), devices.map((d) => d.tenantId), devices.map((d) => d.unitId),
+     devices.map((d) => d.deviceIdentifier), devices.map((d) => d.protocol), devices.map((d) => d.model),
+     devices.map((d) => d.simPhone), devices.map((d) => d.installedAt)],
+  );
+  await tx.query(
+    `INSERT INTO geofences (id, tenant_id, external_id, name, kind, geometry, radius_m, width_m, color)
+     SELECT g.id, g.tenant_id, g.external_id, g.name, g.kind, ST_GeomFromGeoJSON(g.geojson), g.radius_m, g.width_m, g.color
+       FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[],
+                   $7::float8[], $8::float8[], $9::text[])
+            AS g (id, tenant_id, external_id, name, kind, geojson, radius_m, width_m, color)
+     ON CONFLICT DO NOTHING`,
+    [geofences.map((g) => g.id), geofences.map((g) => g.tenantId), geofences.map((g) => g.externalId),
+     geofences.map((g) => g.name), geofences.map((g) => g.kind), geofences.map((g) => g.geometry),
+     geofences.map((g) => g.radiusM), geofences.map((g) => g.widthM), geofences.map((g) => g.color)],
+  );
+
+  // Тоолол: RLS-ийн дор, tenant_id шүүлтүүртэй (docs/15).
+  const [row] = await tx.query<{ groups: number; units: number; devices: number; geofences: number }>(
+    `SELECT (SELECT count(*) FROM unit_groups WHERE tenant_id = $1)::int AS groups,
+            (SELECT count(*) FROM units       WHERE tenant_id = $1)::int AS units,
+            (SELECT count(*) FROM devices     WHERE tenant_id = $1 AND removed_at IS NULL)::int AS devices,
+            (SELECT count(*) FROM geofences   WHERE tenant_id = $1)::int AS geofences`,
+    [t.tenant.id],
+  );
+  if (!row) throw new Error('seed: тоолол хоосон');
+  return { tenantId: t.tenant.id, name: t.tenant.name, ...row };
+}
