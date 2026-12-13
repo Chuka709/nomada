@@ -29,7 +29,7 @@ services:
 
   pgbouncer:
     # Production-той адил transaction mode — withTenant()/SET LOCAL дүрмийг local-д шалгана.
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
     environment:
       DB_HOST: postgres
       DB_USER: ${PG_USER:-gps}
@@ -43,14 +43,14 @@ services:
     mem_limit: 64m
 
   valkey:
-    image: valkey/valkey:8
+    image: valkey/valkey:8.1.12@sha256:834e588e42f3fbed0a43899ce655e5426b5315752170c8f9d80056ec6b3f0c5f
     command: ["valkey-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports: ["127.0.0.1:6379:6379"]
     mem_limit: 320m
     healthcheck: { <<: *hc, test: ["CMD", "valkey-cli", "ping"] }
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4
+    image: quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     command: ["start-dev", "--import-realm", "--http-port=8180"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -79,6 +79,7 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topic-ийг scripts/dev/topics.sh үүсгэнэ (prod-той адил)
       KAFKA_LOG_RETENTION_HOURS: 24
+      KAFKA_LOG_DIRS: /var/lib/kafka/data      # анхдагч нь /tmp/kafka-logs — kafka_data volume ашиглагдахгүй байсан
       KAFKA_HEAP_OPTS: "-Xms384m -Xmx384m"
     ports: ["127.0.0.1:9092:9092"]
     volumes: [kafka_data:/var/lib/kafka/data]
@@ -95,7 +96,8 @@ services:
     volumes:
       - ch_data:/var/lib/clickhouse
       - ./clickhouse/config.d:/etc/clickhouse-server/config.d:ro
-      - ./clickhouse/users.d:/etc/clickhouse-server/users.d:ro
+      # Файлаар mount хийнэ: entrypoint CLICKHOUSE_USER-ийн тохиргоог users.d/-д бичдэг тул хавтас бичигдэх ёстой.
+      - ./clickhouse/users.d/dev-profile.xml:/etc/clickhouse-server/users.d/dev-profile.xml:ro
     ports: ["127.0.0.1:8123:8123", "127.0.0.1:9009:9000"]
     mem_limit: 2500m
     healthcheck: { <<: *hc, test: ["CMD", "clickhouse-client", "--user", "${CH_USER:-gps}", "--password", "${CH_PASSWORD:-gps_local}", "-q", "SELECT 1"] }
@@ -111,7 +113,7 @@ services:
   # ---------- storage: S3 (production сонголт ADR 0007-оор) ----------
   s3:
     profiles: [storage, all]
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
     command: ["server", "-s3", "-dir=/data", "-ip.bind=0.0.0.0"]
     volumes: [s3_data:/data]
     ports: ["127.0.0.1:8333:8333"]
@@ -120,7 +122,7 @@ services:
   # ---------- tools: UI, mail, ажиглалт ----------
   kafka-ui:
     profiles: [tools, all]
-    image: ghcr.io/kafbat/kafka-ui:latest
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9093
@@ -129,14 +131,14 @@ services:
 
   mailpit:
     profiles: [tools, all]
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
     mem_limit: 128m
 
   otel-lgtm:
     # Grafana + Prometheus + Loki + Tempo нэг контейнерт; OTLP 4317/4318.
     profiles: [tools, all]
-    image: grafana/otel-lgtm:latest
+    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
     ports: ["127.0.0.1:3001:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
     mem_limit: 1g
 
