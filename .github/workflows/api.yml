@@ -14,6 +14,8 @@ on:
     paths:
       - 'api/**'
       - 'db/postgres/**'
+      - 'scripts/dev/db-migrate.sh'
+      - 'infra/local/compose.yaml'
 
 permissions:
   contents: read

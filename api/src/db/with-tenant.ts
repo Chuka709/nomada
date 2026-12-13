@@ -7,18 +7,23 @@ import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 //   set_config('role', <app role>, true)          = SET LOCAL ROLE gps_app
 //   set_config('app.tenant_id', <uuid>, true)     = SET LOCAL — app.current_tenant_id()-ийн эх сурвалж
 //   set_config(statement_timeout | lock_timeout | idle_in_transaction_session_timeout, …, true)
+//   backend дээр өмнөх transaction-аас үлдсэн TEMP объект, holdable cursor байвал → цэвэрлээд алдаа (fn ажиллахгүй)
 //   … fn(tx) …
-//   role, app.tenant_id өөрчлөгдөөгүйг шалгах → COMMIT  (өөрчлөгдсөн бол ROLLBACK + алдаа)
-// `true` (is_local) тул бүгд transaction дуусахад арилна: PgBouncer transaction mode-д дараагийн
+//   role, app.tenant_id өөрчлөгдөөгүй, TEMP объект/holdable cursor үүсээгүйг шалгах (зөрвөл ROLLBACK + алдаа)
+//   RESET ALL; RESET ROLE; COMMIT   — session түвшинд юу ч үлдээхгүй
+// `true` (is_local) тул тохиргоо transaction дуусахад арилна: PgBouncer transaction mode-д дараагийн
 // клиент рүү дамжихгүй. Энгийн `SET` хориотой.
 //
-// Хамгаалалтын давхарга (security-auditor, PR #5):
-//   1. Апп-ын login нь superuser биш, NOINHERIT gps_app-ийн гишүүн (assertSafeLoginRole, boot-д) —
-//      RESET ROLE хийсэн ч ямар ч эрхгүй. Энэ бол гол баталгаа.
+// Хамгаалалтын давхарга (security-auditor, critical-reviewer — PR #5):
+//   1. Апп-ын login нь superuser биш, NOINHERIT, зөвхөн gps_app-ийн гишүүн (assertSafeLoginRole, boot-д) —
+//      RESET ROLE хийсэн ч ямар ч эрхгүй.
 //   2. tx.query зөвхөн extended protocol — нэг дуудлагад нэг statement.
-//   3. Session/transaction удирдах statement, set_config, session advisory lock-ийг явуулахаас өмнө татгалзана.
-//   4. COMMIT-ийн өмнө role/tenant-ийг дахин уншина — 3-ыг тойрсон өөрчлөлтийг илрүүлж, fn-ий үр дүнг буцаахгүй.
-// 3 нь текстэн шүүлтүүр тул төгс биш; 1, 2, 4 нь сангийн түвшний баталгаа.
+//   3. Текстэн шүүлтүүр: session/transaction/cursor удирдах statement, set_config, динамик SQL гүйцэтгэдэг функц
+//      (query_to_xml…, ts_stat, ts_rewrite), U&"…" identifier, session advisory lock.
+//   4. Эхэнд ба COMMIT-ийн өмнө context, TEMP объект, holdable cursor-ийг шалгана; COMMIT-ийн өмнө RESET ALL.
+// Үлдэгдэл эрсдэл: 3 нь текстэн шүүлтүүр. Нэг statement дотор tenant-ийг сольж-уншиж-буцаахыг 4 барихгүй тул
+// 3 нь тэр замыг хаадаг (динамик SQL функц, U&). Сангийн түвшний хаалт (set_config/TEMP-ийн эрхийг PUBLIC-ээс
+// хураах) — тусдаа шийдвэр. tx.query-д SQL текстийг string залгаж үүсгэхийг ESLint хориглоно.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -50,11 +55,13 @@ export function parseTenantId(value: unknown): string {
   return value.toLowerCase();
 }
 
-// Эхний түлхүүр үгээр: transaction, session-ий тохиргоо, prepared statement, LISTEN, процедур.
+// Эхний түлхүүр үгээр: transaction, session-ий тохиргоо, prepared statement, cursor, LISTEN, процедур.
 const FORBIDDEN_START =
-  /^(set|reset|begin|start|commit|rollback|end|abort|discard|prepare|execute|deallocate|listen|unlisten|do|call|load)\b/i;
-// Хаана ч: тохиргоо өөрчлөх функц, session түвшний advisory lock (transaction дууссаны дараа үлддэг).
-const FORBIDDEN_ANYWHERE = /\bset_config\b|\bpg_advisory_(?:un)?lock(?:_shared)?\b/i;
+  /^(set|reset|begin|start|commit|rollback|end|abort|discard|prepare|execute|deallocate|declare|fetch|move|close|listen|unlisten|do|call|load)\b/i;
+// Хаана ч: тохиргоо өөрчлөх функц; SQL текстийг гүйцэтгэдэг функц (шүүлтүүрийг string залгаж тойрох зам);
+// U&"…" identifier (функцийн нэрийг нууж бичих зам); session түвшний advisory lock (transaction-ий дараа үлддэг).
+const FORBIDDEN_ANYWHERE =
+  /\bset_config\b|\bquery_to_xml\w*|\bts_stat\b|\bts_rewrite\b|\bu&"|\bpg_advisory_(?:un)?lock(?:_shared)?\b/i;
 const LEADING_NOISE = /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\()*/;
 
 export function assertAllowedStatement(text: string): void {
@@ -82,12 +89,23 @@ const extended = (text: string, values: readonly unknown[] = []): ExtendedQuery 
   queryMode: 'extended',
 });
 
+// Session-д transaction-ий дараа үлдэж, дараагийн tenant-д харагдах объект (critical-reviewer №1).
+const LEFTOVERS_SQL = `(SELECT count(*) FROM pg_catalog.pg_cursors WHERE is_holdable)::int AS cursors,
+       (SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = pg_catalog.pg_my_temp_schema())::int AS temps`;
 const SET_CONTEXT_SQL = `SELECT set_config('role', $1, true),
        set_config('app.tenant_id', $2, true),
        set_config('statement_timeout', $3, true),
        set_config('lock_timeout', $4, true),
-       set_config('idle_in_transaction_session_timeout', $5, true)`;
-const READ_CONTEXT_SQL = `SELECT current_user::text AS role, current_setting('app.tenant_id', true) AS tenant`;
+       set_config('idle_in_transaction_session_timeout', $5, true),
+       ${LEFTOVERS_SQL}`;
+const READ_CONTEXT_SQL = `SELECT current_user::text AS role, current_setting('app.tenant_id', true) AS tenant,
+       ${LEFTOVERS_SQL}`;
+
+interface Leftovers {
+  cursors: number;
+  temps: number;
+}
+const hasLeftovers = (row: Leftovers | undefined): boolean => !row || row.cursors > 0 || row.temps > 0;
 
 export async function withTenant<T>(
   pool: Pool,
@@ -112,20 +130,34 @@ export async function withTenant<T>(
   let discard = false;
   try {
     await client.query('BEGIN');
-    await client.query(
-      extended(SET_CONTEXT_SQL, [
-        options.appRole,
-        id,
-        `${options.statementTimeoutMs}ms`,
-        `${options.lockTimeoutMs}ms`,
-        `${options.idleInTxTimeoutMs}ms`,
-      ]),
-    );
+    const before = (
+      await client.query<Leftovers>(
+        extended(SET_CONTEXT_SQL, [
+          options.appRole,
+          id,
+          `${options.statementTimeoutMs}ms`,
+          `${options.lockTimeoutMs}ms`,
+          `${options.idleInTxTimeoutMs}ms`,
+        ]),
+      )
+    ).rows[0];
+    if (hasLeftovers(before)) {
+      // Өмнөх (withTenant-аас гадуурх) ажлын үлдэгдэл энэ backend дээр байна: TEMP хүснэгт нь жинхэнэ хүснэгтийг
+      // сүүдэрлэж болно. Ижил transaction дотор цэвэрлэж COMMIT хийнэ (PgBouncer transaction mode-д transaction-аас
+      // гадуурх statement өөр backend-д очдог), fn-ийг ажиллуулахгүй.
+      open = false;
+      await client.query('CLOSE ALL; DISCARD TEMP; RESET ALL; RESET ROLE; COMMIT');
+      throw new TenantContextViolationError();
+    }
     const result = await fn(tx);
     open = false;
-    const ctx = (await client.query<{ role: string; tenant: string | null }>(extended(READ_CONTEXT_SQL))).rows[0];
-    if (ctx?.role !== options.appRole || ctx.tenant !== id) throw new TenantContextViolationError();
-    await client.query('COMMIT');
+    const ctx = (await client.query<Leftovers & { role: string; tenant: string | null }>(extended(READ_CONTEXT_SQL)))
+      .rows[0];
+    if (ctx?.role !== options.appRole || ctx.tenant !== id || hasLeftovers(ctx)) {
+      throw new TenantContextViolationError();
+    }
+    // Session түвшинд тохиргоо үлдээхгүй (fn шүүлтүүрийг тойрч session SET хийсэн ч) — simple protocol, нэг round trip.
+    await client.query('RESET ALL; RESET ROLE; COMMIT');
     return result;
   } catch (err) {
     open = false;
