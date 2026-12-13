@@ -29,7 +29,12 @@ class MainTest {
     assertEquals(5039, Main.Run.resolveProtocol("wialon", "8").defaultPort());
     assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("gt06", "8e"));
     assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("teltonika", "12"));
-    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("h02", "8"));
+    assertEquals(5013, Main.Run.resolveProtocol("h02", "8").defaultPort());
+    assertEquals("gps103", Main.Run.resolveProtocol("TK103B", "8").name());
+    assertEquals(5001, Main.Run.resolveProtocol("gps103", "8").defaultPort());
+    assertEquals(5046, Main.Run.resolveProtocol("ruptela", "8").defaultPort());
+    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("ruptela", "8e"));
+    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("meitrack", "8"));
   }
 
   @Test

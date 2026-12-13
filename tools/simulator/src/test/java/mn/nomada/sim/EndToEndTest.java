@@ -67,7 +67,8 @@ class EndToEndTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "teltonika-8e", "gt06", "wialon"})
+  @ValueSource(
+      strings = {"teltonika", "teltonika-8e", "gt06", "wialon", "h02", "gps103", "ruptela"})
   void allRecordsReachTheSink(String name) throws Exception {
     Protocol protocol = Protocols.byName(name);
     try (SinkServer sink = new SinkServer("127.0.0.1", 0, protocol)) {
@@ -96,7 +97,7 @@ class EndToEndTest {
    * харуулна.
    */
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "wialon", "gt06"})
+  @ValueSource(strings = {"teltonika", "wialon", "gt06", "h02", "gps103", "ruptela"})
   void survivesGatewayRestartAndFlushesBlackBox(String name) throws Exception {
     Protocol protocol = Protocols.byName(name);
     SinkServer first = new SinkServer("127.0.0.1", 0, protocol);
@@ -130,7 +131,7 @@ class EndToEndTest {
 
   /** TCP-г хүлээж аваад нэвтрэлтэд хариулахгүй gateway: төхөөрөмж тасалж дахин холбогдоно. */
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  @ValueSource(strings = {"teltonika", "gt06", "wialon", "gps103", "ruptela"})
   void reconnectsWhenLoginIsNeverAnswered(String name) throws Exception {
     try (ServerSocket mute = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
       List<Socket> accepted = new CopyOnWriteArrayList<>();

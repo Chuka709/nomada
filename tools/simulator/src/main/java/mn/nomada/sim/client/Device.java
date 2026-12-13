@@ -141,6 +141,10 @@ final class Device {
       ch.close(); // холболт тасралтын өмнө эхэлсэн — сүлжээгүй хугацаанд онлайн байх ёсгүй
       return;
     }
+    if (!protocol.hasLogin()) {
+      events(ch).loginAccepted(); // H02, Ruptela: IMEI пакет бүрд — шууд илгээнэ
+      return;
+    }
     ByteBuf login = ch.alloc().buffer();
     s.writeLogin(login);
     ch.writeAndFlush(login, ch.voidPromise());
@@ -182,7 +186,12 @@ final class Device {
         if (current(ch)) {
           cancelAckTimer();
           loggedIn = true;
-          backoffMs = 0;
+          if (protocol.hasLogin()) {
+            backoffMs = 0;
+          }
+          // Нэвтрэлтгүй протокол (H02, Ruptela): TCP холболт нь «нэвтрэлт» биш — backoff-ыг
+          // анхны хүргэлт (complete) хүртэл хадгална, эс бөгөөс ACK өгдөггүй gateway-д
+          // төхөөрөмж бүр reconnect-min дотор тасралтгүй дахин холбогдоно.
           if (awaitingRejoin) {
             awaitingRejoin = false;
             stats.rejoined.increment();
@@ -301,6 +310,7 @@ final class Device {
 
   private void complete(int count, boolean serverAck) {
     cancelAckTimer();
+    backoffMs = 0;
     stats.acked.add(count);
     if (serverAck) {
       stats.recordAckLatency(System.nanoTime() - sentAtNanos);
@@ -381,9 +391,7 @@ final class Device {
     }
     ByteBuf packet = ch.alloc().buffer();
     s.writeData(packet, copy);
-    // Дунд хэсгийн байт: бүх протоколд өгөгдлийн хэсэг. ASCII-д 0x01-ээр XOR нь шинэ мөр үүсгэхгүй.
-    int i = packet.readerIndex() + packet.readableBytes() / 2;
-    packet.setByte(i, packet.getByte(i) ^ 0x01);
+    s.corrupt(packet);
     probing = true;
     stats.malformedSent.increment();
     ackTimer =

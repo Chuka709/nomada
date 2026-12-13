@@ -71,7 +71,7 @@ class ModesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  @ValueSource(strings = {"teltonika", "gt06", "wialon", "h02", "gps103", "ruptela"})
   void blackBoxOutageIsFlushedAfterReconnect(String name) throws Exception {
     Scenario sc =
         new Scenario(
@@ -106,7 +106,7 @@ class ModesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  @ValueSource(strings = {"teltonika", "gt06", "wialon", "h02", "gps103", "ruptela"})
   void reconnectStormRecovers(String name) throws Exception {
     Scenario sc =
         new Scenario(Scenario.Mode.STORM, Duration.ofSeconds(1), Duration.ZERO, 1.0, Duration.ZERO);
@@ -128,13 +128,17 @@ class ModesTest {
 
   /** Sink эвдэрсэн пакет бүрд холболтыг хаана; бодит бичлэг дахин холбогдоод хүрнэ. */
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  @ValueSource(strings = {"teltonika", "gt06", "wialon", "h02", "gps103", "ruptela"})
   void malformedPacketsAreRejectedWithoutLosingRecords(String name) throws Exception {
     Scenario sc =
         new Scenario(Scenario.Mode.MALFORMED, Duration.ZERO, Duration.ZERO, 0.2, Duration.ZERO);
     Report r = runAgainstSink(name, Duration.ofSeconds(3), sc);
     assertTrue(r.malformedSent() >= 10, r.toJson());
     assertTrue(r.disconnects() >= r.malformedSent() / 2, r.toJson());
+    // Хариугүй протоколд (GT06, H02, GPS103) probe timeout ч холболтыг хаадаг — sink өөрөө
+    // татгалзсаныг (хаасныг) тусад нь шалгана, эс бөгөөс sink-ийн шалгалт эвдэрсэн ч тест ногоон.
+    assertEquals(0, r.malformedUnanswered(), r.toJson());
+    assertEquals(r.malformedSent(), r.malformedRejected(), r.toJson());
   }
 
   /** CRC шалгадаггүй «gateway» (Wialon: бүгдэд #AD#1) — симулятор үүнийг илрүүлэх ёстой. */
