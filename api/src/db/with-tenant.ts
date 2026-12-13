@@ -18,8 +18,9 @@ import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 //   1. Апп-ын login нь superuser биш, NOINHERIT, зөвхөн gps_app-ийн гишүүн (assertSafeLoginRole, boot-д) —
 //      RESET ROLE хийсэн ч ямар ч эрхгүй.
 //   2. tx.query зөвхөн extended protocol — нэг дуудлагад нэг statement.
-//   3. Текстэн шүүлтүүр: session/transaction/cursor удирдах statement, set_config, динамик SQL гүйцэтгэдэг функц
-//      (query_to_xml…, ts_stat, ts_rewrite), U&"…" identifier, session advisory lock.
+//   3. Текстэн шүүлтүүр: зөвхөн SELECT/INSERT/UPDATE/DELETE/WITH/VALUES-ээр эхэлнэ (allowlist); `;`, `/*`,
+//      set_config, динамик SQL гүйцэтгэдэг функц (query_to_xml…, ts_stat, ts_rewrite), U&"…" identifier,
+//      session advisory lock, large object функц хориотой.
 //   4. Эхэнд ба COMMIT-ийн өмнө context, TEMP объект, holdable cursor-ийг шалгана; COMMIT-ийн өмнө RESET ALL.
 // Үлдэгдэл эрсдэл: 3 нь текстэн шүүлтүүр. Нэг statement дотор tenant-ийг сольж-уншиж-буцаахыг 4 барихгүй тул
 // 3 нь тэр замыг хаадаг (динамик SQL функц, U&). Сангийн түвшний хаалт (set_config/TEMP-ийн эрхийг PUBLIC-ээс
@@ -55,18 +56,20 @@ export function parseTenantId(value: unknown): string {
   return value.toLowerCase();
 }
 
-// Эхний түлхүүр үгээр: transaction, session-ий тохиргоо, prepared statement, cursor, LISTEN, процедур.
-const FORBIDDEN_START =
-  /^(set|reset|begin|start|commit|rollback|end|abort|discard|prepare|execute|deallocate|declare|fetch|move|close|listen|unlisten|do|call|load)\b/i;
-// Хаана ч: тохиргоо өөрчлөх функц; SQL текстийг гүйцэтгэдэг функц (шүүлтүүрийг string залгаж тойрох зам);
-// U&"…" identifier (функцийн нэрийг нууж бичих зам); session түвшний advisory lock (transaction-ий дараа үлддэг).
+// ALLOWLIST (security-auditor, PR #8 №1): зөвхөн DML-ээр эхэлнэ. Хориглосон жагсаалт (denylist) тойрогддог байсан:
+// эхэнд `;` (хоосон statement-ийг PostgreSQL алгасдаг), давхар `/* /* */ */` comment (PostgreSQL-д nested).
+const ALLOWED_START = /^(?:select|insert|update|delete|with|values)\b/i;
+// Эхний түлхүүр үгийн өмнө зөвхөн хоосон зай, `--` мөрийн comment, `(`. Ойлгомжгүй бүхнийг татгалзана (fail closed).
+const LEADING_NOISE = /^(?:\s+|--[^\n]*(?:\n|$)|\()*/;
+// Хаана ч: `;` (хоёр дахь statement), `/*` (nested comment-оор нуух), тохиргоо өөрчлөх функц; SQL текстийг гүйцэтгэдэг
+// функц (шүүлтүүрийг string залгаж тойрох зам); U&"…" identifier (нэрийг нууж бичих); session түвшний advisory lock
+// (transaction-ий дараа үлддэг); large object (RLS-гүй, бүх tenant нэг gps_app тул хооронд нь харагдана).
 const FORBIDDEN_ANYWHERE =
-  /\bset_config\b|\bquery_to_xml\w*|\bts_stat\b|\bts_rewrite\b|\bu&"|\bpg_advisory_(?:un)?lock(?:_shared)?\b/i;
-const LEADING_NOISE = /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\()*/;
+  /;|\/\*|\bset_config\b|\bquery_to_xml\w*|\bts_stat\b|\bts_rewrite\b|\bu&"|\bpg_(?:try_)?advisory_(?:un)?lock(?:_shared|_all)?\b|\blo_\w+|\blo(?:read|write)\b/i;
 
 export function assertAllowedStatement(text: string): void {
   const head = text.replace(LEADING_NOISE, '');
-  if (FORBIDDEN_START.test(head) || FORBIDDEN_ANYWHERE.test(text)) throw new ForbiddenStatementError();
+  if (!ALLOWED_START.test(head) || FORBIDDEN_ANYWHERE.test(text)) throw new ForbiddenStatementError();
 }
 
 export interface WithTenantOptions {
