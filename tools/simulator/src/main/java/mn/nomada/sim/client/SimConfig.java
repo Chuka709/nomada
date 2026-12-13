@@ -3,7 +3,7 @@ package mn.nomada.sim.client;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.List;
-import mn.nomada.sim.teltonika.TeltonikaCodec;
+import mn.nomada.sim.proto.Protocol;
 
 /**
  * Симуляцийн тохиргоо.
@@ -13,13 +13,13 @@ import mn.nomada.sim.teltonika.TeltonikaCodec;
  * @param rampPerSecond секундэд шинээр холбогдох төхөөрөмжийн тоо (accept шуургаас сэргийлнэ)
  * @param sourceAddresses эх IP-ууд; нэг IP-ээс нэг порт руу ~28k холболтын хязгаартай
  * @param bufferCapacity төхөөрөмжийн хар хайрцагт багтах бичлэг; дүүрвэл хамгийн хуучнаа хаяна
- * @param maxBatch нэг пакетад орох дээд бичлэг (1–255)
+ * @param maxBatch нэг пакетад орох дээд бичлэг (1–255; протоколын хязгаараас хэтрэхгүй)
  */
 public record SimConfig(
     String host,
     int port,
     int count,
-    int codec,
+    Protocol protocol,
     Duration interval,
     Duration duration,
     Duration drainTimeout,
@@ -38,7 +38,6 @@ public record SimConfig(
     sourceAddresses = List.copyOf(sourceAddresses);
     require(count >= 1 && count <= 1_000_000, "count 1–1000000");
     require(port >= 1 && port <= 65_535, "port 1–65535");
-    require(codec == TeltonikaCodec.CODEC_8 || codec == TeltonikaCodec.CODEC_8E, "codec 8 | 8e");
     require(interval.toMillis() >= 10, "interval ≥ 10ms");
     require(!duration.isNegative() && !drainTimeout.isNegative(), "хугацаа сөрөг биш");
     require(rampPerSecond >= 1, "ramp ≥ 1");

@@ -4,6 +4,7 @@ import io.netty.buffer.ByteBuf;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import mn.nomada.sim.proto.MalformedPacketException;
 import mn.nomada.sim.teltonika.AvlRecord.IoBytes;
 import mn.nomada.sim.teltonika.AvlRecord.IoValue;
 

@@ -16,8 +16,9 @@ import java.util.concurrent.TimeUnit;
 import mn.nomada.sim.client.Report;
 import mn.nomada.sim.client.SimConfig;
 import mn.nomada.sim.client.Simulation;
+import mn.nomada.sim.proto.Protocol;
+import mn.nomada.sim.proto.Protocols;
 import mn.nomada.sim.sink.SinkServer;
-import mn.nomada.sim.teltonika.TeltonikaCodec;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -58,15 +59,23 @@ public final class Main implements Runnable {
     @Option(names = "--host", description = "Gateway хост (анхдагч: ${DEFAULT-VALUE})")
     String host = "127.0.0.1";
 
-    @Option(names = "--port", description = "Teltonika порт (анхдагч: ${DEFAULT-VALUE})")
-    int port = 5027;
+    @Option(
+        names = "--protocol",
+        description = "teltonika | gt06 | wialon (анхдагч: ${DEFAULT-VALUE})")
+    String protocol = "teltonika";
+
+    @Option(
+        names = "--port",
+        description =
+            "Gateway порт (анхдагч: протоколынх — teltonika 5027, gt06 5023, wialon 5039)")
+    int port = 0;
 
     @Option(
         names = {"-n", "--count"},
         description = "Төхөөрөмжийн тоо (анхдагч: ${DEFAULT-VALUE})")
     int count = 200;
 
-    @Option(names = "--codec", description = "8 | 8e (анхдагч: ${DEFAULT-VALUE})")
+    @Option(names = "--codec", description = "Teltonika: 8 | 8e (анхдагч: ${DEFAULT-VALUE})")
     String codec = "8";
 
     @Option(
@@ -149,12 +158,13 @@ public final class Main implements Runnable {
 
     @Override
     public Integer call() throws Exception {
+      Protocol p = resolveProtocol(protocol, codec);
       SimConfig config =
           new SimConfig(
               host,
-              port,
+              port == 0 ? p.defaultPort() : port,
               count,
-              parseCodec(codec),
+              p,
               interval,
               duration,
               drainTimeout,
@@ -214,25 +224,34 @@ public final class Main implements Runnable {
       }
     }
 
-    static int parseCodec(String value) {
-      return switch (value.toLowerCase(Locale.ROOT)) {
-        case "8" -> TeltonikaCodec.CODEC_8;
-        case "8e" -> TeltonikaCodec.CODEC_8E;
-        default -> throw new IllegalArgumentException("--codec: 8 | 8e");
-      };
+    static Protocol resolveProtocol(String name, String codec) {
+      String c = codec.toLowerCase(Locale.ROOT);
+      if (!c.equals("8") && !c.equals("8e")) {
+        throw new IllegalArgumentException("--codec: 8 | 8e");
+      }
+      boolean teltonika = name.equalsIgnoreCase("teltonika");
+      if (!teltonika && c.equals("8e")) {
+        throw new IllegalArgumentException("--codec зөвхөн --protocol=teltonika-д");
+      }
+      return Protocols.byName(teltonika && c.equals("8e") ? "teltonika-8e" : name);
     }
   }
 
   @Command(
       name = "sink",
       mixinStandardHelpOptions = true,
-      description = "Туршилтын сервер: Teltonika пакетыг шалгаж ACK буцаана (gateway биш).")
+      description = "Туршилтын сервер: пакетыг шалгаж протоколын ACK буцаана (gateway биш).")
   static final class Sink implements Callable<Integer> {
     @Option(names = "--host", description = "Сонсох хаяг (анхдагч: ${DEFAULT-VALUE})")
     String host = "127.0.0.1";
 
-    @Option(names = "--port", description = "Порт (анхдагч: ${DEFAULT-VALUE})")
-    int port = 5027;
+    @Option(
+        names = "--protocol",
+        description = "all | teltonika | gt06 | wialon (анхдагч: ${DEFAULT-VALUE})")
+    String protocol = "all";
+
+    @Option(names = "--port", description = "Порт — зөвхөн нэг протоколд (анхдагч: протоколынх)")
+    int port = 0;
 
     @Option(
         names = "--report-every",
@@ -243,13 +262,26 @@ public final class Main implements Runnable {
     @Override
     public Integer call() throws Exception {
       PrintStream log = new PrintStream(System.err, true, StandardCharsets.UTF_8);
-      SinkServer server = new SinkServer(host, port);
-      int bound = server.start();
-      Runtime.getRuntime().addShutdownHook(new Thread(server::close, "sink-shutdown"));
-      log.printf("Sink %s:%d дээр сонсож байна (Ctrl-C — зогсоох)%n", host, bound);
+      boolean all = protocol.equalsIgnoreCase("all");
+      if (all && port != 0) {
+        throw new IllegalArgumentException("--port зөвхөн нэг --protocol-д");
+      }
+      List<SinkServer> servers = new ArrayList<>();
+      Runtime.getRuntime()
+          .addShutdownHook(new Thread(() -> servers.forEach(SinkServer::close), "sink-shutdown"));
+      for (String name : all ? Protocols.NAMES : List.of(protocol)) {
+        Protocol p = Protocols.byName(name);
+        SinkServer server = new SinkServer(host, port == 0 ? p.defaultPort() : port, p);
+        servers.add(server);
+        int bound = server.start();
+        log.printf("Sink (%s) %s:%d дээр сонсож байна%n", p.name(), host, bound);
+      }
+      log.println("Ctrl-C — зогсоох");
       while (!Thread.currentThread().isInterrupted()) {
         Thread.sleep(reportEvery.toMillis());
-        log.println("sink: " + server.stats());
+        for (SinkServer s : servers) {
+          log.println("sink " + s.protocol().name() + ": " + s.stats());
+        }
       }
       return 0;
     }

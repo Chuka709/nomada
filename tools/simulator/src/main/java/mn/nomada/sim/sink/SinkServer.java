@@ -2,6 +2,7 @@ package mn.nomada.sim.sink;
 
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.EventLoopGroup;
@@ -11,11 +12,12 @@ import io.netty.handler.timeout.ReadTimeoutHandler;
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.sim.net.Transport;
+import mn.nomada.sim.proto.Protocol;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Gateway-гүйгээр симуляторыг end-to-end ажиллуулах туршилтын сервер. Teltonika ACK-ийг шууд
- * буцаана.
+ * Gateway-гүйгээр симуляторыг end-to-end ажиллуулах туршилтын сервер (нэг протокол, нэг порт).
+ * Протоколын ACK-ийг шууд буцаана.
  *
  * <p><b>Gateway биш:</b> Kafka-д бичихгүй, ACK-ийг хүлээлгүй өгнө (CLAUDE.md дүрэм 2 нь жинхэнэ
  * gateway-д хамаарна). Зөвхөн симулятор, сүлжээ, OS-ийн хязгаарыг шалгахад.
@@ -23,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 public final class SinkServer implements AutoCloseable {
   private final String host;
   private final int port;
+  private final Protocol protocol;
   private final SinkStats stats = new SinkStats();
   private final EventLoopGroup boss =
       new MultiThreadIoEventLoopGroup(1, Transport.ioHandlerFactory());
@@ -30,13 +33,31 @@ public final class SinkServer implements AutoCloseable {
       new MultiThreadIoEventLoopGroup(0, Transport.ioHandlerFactory());
   private @Nullable Channel server;
 
-  public SinkServer(String host, int port) {
+  public SinkServer(String host, int port, Protocol protocol) {
     this.host = host;
     this.port = port;
+    this.protocol = protocol;
+    newHandler(); // дэмжигдээгүй протоколыг bind хийхээс өмнө илрүүлнэ
   }
 
   public SinkStats stats() {
     return stats;
+  }
+
+  public Protocol protocol() {
+    return protocol;
+  }
+
+  private ChannelHandler newHandler() {
+    String name = protocol.name();
+    if (name.startsWith("teltonika")) {
+      return new TeltonikaSinkHandler(stats); // Codec 8 ба 8E хоёуланг хүлээн авна
+    }
+    return switch (name) {
+      case "gt06" -> new Gt06SinkHandler(stats);
+      case "wialon" -> new WialonSinkHandler(stats);
+      default -> throw new IllegalArgumentException("Sink: протокол дэмжигдээгүй " + name);
+    };
   }
 
   /** Сонсож эхэлнэ; холбогдсон портыг буцаана ({@code port = 0} бол OS сонгоно). */
@@ -54,7 +75,7 @@ public final class SinkServer implements AutoCloseable {
                   protected void initChannel(SocketChannel c) {
                     c.pipeline()
                         .addLast(new ReadTimeoutHandler(5, TimeUnit.MINUTES))
-                        .addLast(new TeltonikaSinkHandler(stats));
+                        .addLast(newHandler());
                   }
                 })
             .bind(host, port)

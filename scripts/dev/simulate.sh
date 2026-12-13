@@ -5,21 +5,23 @@
 # тогтмол давтамжаар бичлэг илгээнэ; ACK-ийн хугацаа, алдагдлыг хэмжээд эцэст нь JSON тайлан хэвлэнэ.
 # Gateway (gateway/) хараахан алга бол туршилтын sink-ийг асааж түүн рүү илгээнэ.
 #
-# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--mode=normal] [--host=127.0.0.1] [--port=5027] [симуляторын бусад --сонголт]
-#   жишээ: ./scripts/dev/simulate.sh 1000 --duration=2m --interval=5s --codec=8e
+# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon] [--mode=normal] [--host=127.0.0.1]
+#           [--port=протоколынх] [симуляторын бусад --сонголт]
+#   жишээ: ./scripts/dev/simulate.sh 1000 --protocol=wialon --duration=2m --interval=5s
 #   бүх сонголт: tools/simulator/build/install/simulator/bin/simulator run --help
 # Гарах код: 0 алдагдалгүй, 2 алдагдалтай, 1 алдаа, 3 хараахан хийгдээгүй.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-N=200; MODE=normal; HOST=127.0.0.1; PORT=5027   # 5027 = Teltonika (docs/17 портын хүснэгт)
+N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika
 PASS=()
 for a in "$@"; do
   case "$a" in
     --mode=*) MODE="${a#--mode=}";;
     --host=*) HOST="${a#--host=}";;
     --port=*) PORT="${a#--port=}";;
-    -h|--help) sed -n '2,11p' "$0"; exit 0;;
+    --protocol=*) PROTOCOL="${a#--protocol=}";;
+    -h|--help) sed -n '2,12p' "$0"; exit 0;;
     --*) PASS+=("$a");;
     ''|*[!0-9]*) die "Танигдаагүй аргумент: $a (--help)";;
     *) N="$a";;
@@ -33,8 +35,15 @@ case "$MODE" in
     exit "$EXIT_NOT_YET";;
   *) die "Горим буруу: '$MODE' (normal|blackbox|late|malformed|storm)";;
 esac
+# Анхдагч порт — docs/17 портын хүснэгт (Traccar-ийн дугаарлалттай ижил)
+case "$PROTOCOL" in
+  teltonika) : "${PORT:=5027}";;
+  gt06)      : "${PORT:=5023}";;
+  wialon)    : "${PORT:=5039}";;
+  *) die "Протокол буруу: '$PROTOCOL' (teltonika|gt06|wialon)";;
+esac
 
-echo "GPS симулятор: N=$N, горим=$MODE, gateway=$HOST:$PORT"
+echo "GPS симулятор: N=$N, протокол=$PROTOCOL, горим=$MODE, gateway=$HOST:$PORT"
 SIM_DIR="$ROOT/tools/simulator"
 SIM_BIN="$SIM_DIR/build/install/simulator/bin/simulator"
 
@@ -87,7 +96,7 @@ elif [ -d "$ROOT/gateway" ]; then
 else
   [[ "$HOST" == 127.* || "$HOST" == localhost ]] || die "Gateway $HOST:$PORT хариу өгөхгүй байна"
   SINK_LOG="${TMPDIR:-/tmp}/nomada-sink.$$.log"
-  "$SIM_BIN" sink --host="$HOST" --port="$PORT" >"$SINK_LOG" 2>&1 &
+  "$SIM_BIN" sink --protocol="$PROTOCOL" --host="$HOST" --port="$PORT" >"$SINK_LOG" 2>&1 &
   SINK_PID=$!
   for _ in $(seq 1 100); do port_open "$HOST" "$PORT" && break; sleep 0.1; done
   port_open "$HOST" "$PORT" || die "Sink асахгүй байна — $SINK_LOG"
@@ -95,7 +104,7 @@ else
 fi
 
 set +e
-"$SIM_BIN" run --host="$HOST" --port="$PORT" --count="$N" ${PASS[@]+"${PASS[@]}"}
+"$SIM_BIN" run --protocol="$PROTOCOL" --host="$HOST" --port="$PORT" --count="$N" ${PASS[@]+"${PASS[@]}"}
 STATUS=$?
 set -e
 exit "$STATUS"

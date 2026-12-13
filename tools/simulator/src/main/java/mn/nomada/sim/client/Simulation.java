@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.sim.net.Transport;
-import mn.nomada.sim.teltonika.TeltonikaCodec;
 import mn.nomada.sim.track.Imei;
 import mn.nomada.sim.track.Route;
 import mn.nomada.sim.track.Routes;
@@ -103,11 +102,14 @@ public final class Simulation {
           config.count(), sources, CONNECTIONS_PER_SOURCE_IP);
     }
     log.printf(
-        "Симулятор: %d төхөөрөмж → %s:%d, Teltonika codec %s, давтамж %s, хугацаа %s, transport=%s%n",
+        "Симулятор: %d төхөөрөмж → %s:%d, протокол %s%s, давтамж %s, хугацаа %s, transport=%s%n",
         config.count(),
         config.host(),
         config.port(),
-        config.codec() == TeltonikaCodec.CODEC_8E ? "8E" : "8",
+        config.protocol().name(),
+        config.protocol().serverAcknowledgesData()
+            ? ""
+            : " (сервер өгөгдлийг баталгаажуулдаггүй — «ACK» = TCP-д бичигдсэн)",
         human(config.interval()),
         config.duration().isZero() ? "зогсоох хүртэл" : human(config.duration()),
         Transport.name());
@@ -178,8 +180,14 @@ public final class Simulation {
 
   private void progress(long startNanos) {
     Histogram h = stats.interval();
+    String latency =
+        config.protocol().serverAcknowledgesData()
+            ? String.format(
+                "ACK p50 %s p99 %s max %s",
+                ms(h.getValueAtPercentile(50)), ms(h.getValueAtPercentile(99)), ms(h.getMaxValue()))
+            : "ACK хугацаа — (сервер баталгаажуулдаггүй)";
     log.printf(
-        "[%5ds] холболт %d/%d | үүссэн %d, ACK %d, буфер %d, хаягдсан %d | ACK p50 %s p99 %s max %s"
+        "[%5ds] холболт %d/%d | үүссэн %d, ACK %d, буфер %d, хаягдсан %d | %s"
             + " | тасралт %d, timeout %d%n",
         TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startNanos),
         stats.connected.sum(),
@@ -188,9 +196,7 @@ public final class Simulation {
         stats.acked.sum(),
         stats.buffered(),
         stats.dropped.sum(),
-        ms(h.getValueAtPercentile(50)),
-        ms(h.getValueAtPercentile(99)),
-        ms(h.getMaxValue()),
+        latency,
         stats.disconnects.sum(),
         stats.ackTimeouts.sum());
   }
@@ -214,7 +220,8 @@ public final class Simulation {
   private Report report(long startNanos) {
     Histogram total = stats.total();
     return new Report(
-        "teltonika",
+        config.protocol().name(),
+        config.protocol().serverAcknowledgesData(),
         Transport.name(),
         config.count(),
         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos),
