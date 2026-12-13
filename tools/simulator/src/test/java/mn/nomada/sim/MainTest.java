@@ -33,8 +33,11 @@ class MainTest {
   }
 
   @Test
-  void rejectsInvalidOptions() {
-    assertEquals(2, Main.commandLine().execute("run", "--interval=abc"));
-    assertEquals(2, Main.commandLine().execute("bogus"));
+  void invalidInputExitsWithErrorNotLoss() {
+    // 2 = алдагдалтай (EXIT_LOSS); буруу оролт, гүйцэтгэлийн алдаа үүнтэй андуурагдах ёсгүй.
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--interval=abc"));
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("bogus"));
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--count=1", "--count=2"));
+    assertEquals(Main.EXIT_ERROR, Main.commandLine().execute("run", "--codec=12"));
   }
 }

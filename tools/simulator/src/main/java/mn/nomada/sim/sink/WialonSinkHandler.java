@@ -20,6 +20,9 @@ final class WialonSinkHandler extends ByteToMessageDecoder {
   private final SinkStats stats;
   private boolean loggedIn;
 
+  /** readerIndex-ээс хойш {@code \n}-гүй гэж аль хэдийн шалгасан байт. */
+  private int scanned;
+
   WialonSinkHandler(SinkStats stats) {
     this.stats = stats;
   }
@@ -40,13 +43,17 @@ final class WialonSinkHandler extends ByteToMessageDecoder {
   @Override
   protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
     while (true) {
-      int eol = in.indexOf(in.readerIndex(), in.writerIndex(), (byte) '\n');
+      // Өмнө нь шалгасан хэсгийг дахин хайхгүй — удаан илгээгч мөр бүрд 64 KiB дахин скан
+      // хийлгэхгүй.
+      int eol = in.indexOf(in.readerIndex() + scanned, in.writerIndex(), (byte) '\n');
       if (eol < 0) {
-        if (in.readableBytes() > MAX_LINE) {
+        scanned = in.readableBytes();
+        if (scanned > MAX_LINE) {
           reject(ctx, in);
         }
         return;
       }
+      scanned = 0;
       String line = in.readCharSequence(eol - in.readerIndex(), StandardCharsets.UTF_8).toString();
       in.skipBytes(1);
       line = line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
@@ -89,6 +96,7 @@ final class WialonSinkHandler extends ByteToMessageDecoder {
   private void reject(ChannelHandlerContext ctx, ByteBuf in) {
     stats.malformed.increment();
     in.skipBytes(in.readableBytes());
+    scanned = 0;
     ctx.close();
   }
 

@@ -144,10 +144,10 @@ public final class Simulation {
       }
     }
 
+    progress(startNanos); // холболтыг хаахаас өмнө — эцсийн мөр бодит төлөвийг харуулна
     running = false;
     channels.close().awaitUninterruptibly(10, TimeUnit.SECONDS);
     group.shutdownGracefully(0, 1, TimeUnit.SECONDS).awaitUninterruptibly(10, TimeUnit.SECONDS);
-    progress(startNanos);
     return report(startNanos);
   }
 

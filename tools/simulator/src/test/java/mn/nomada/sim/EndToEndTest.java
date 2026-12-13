@@ -8,16 +8,19 @@ import io.netty.buffer.Unpooled;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import mn.nomada.sim.client.Report;
 import mn.nomada.sim.client.SimConfig;
 import mn.nomada.sim.client.Simulation;
@@ -121,6 +124,54 @@ class EndToEndTest {
       if (protocol.serverAcknowledgesData()) {
         // Давхардал байж болно (ACK ирэхээс өмнө тасарсан пакет), гэхдээ дутуу байж болохгүй.
         assertTrue(before + second.stats().records() >= r.acked(), r.toJson());
+      }
+    }
+  }
+
+  /** TCP-г хүлээж аваад нэвтрэлтэд хариулахгүй gateway: төхөөрөмж тасалж дахин холбогдоно. */
+  @ParameterizedTest
+  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  void reconnectsWhenLoginIsNeverAnswered(String name) throws Exception {
+    try (ServerSocket mute = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+      List<Socket> accepted = new CopyOnWriteArrayList<>();
+      Thread acceptor =
+          new Thread(() -> {
+            try {
+              while (true) {
+                accepted.add(mute.accept()); // уншихгүй, хариулахгүй
+              }
+            } catch (IOException e) {
+              // ServerSocket хаагдсан
+            }
+          });
+      acceptor.setDaemon(true);
+      acceptor.start();
+      SimConfig c =
+          new SimConfig(
+              "127.0.0.1",
+              mute.getLocalPort(),
+              2,
+              Protocols.byName(name),
+              Duration.ofMillis(100),
+              Duration.ofMillis(1500),
+              Duration.ofMillis(200),
+              1_000,
+              List.of(),
+              10_000,
+              25,
+              Duration.ofMillis(300), // нэвтрэлтийн хариуг ч мөн энэ хугацаанд хүлээнэ
+              Duration.ofMillis(50),
+              Duration.ofMillis(100),
+              100_000_000L,
+              7,
+              Duration.ofSeconds(1));
+      Report r = new Simulation(c, QUIET).run();
+      assertTrue(r.ackTimeouts() >= 4, r.toJson());
+      assertTrue(r.connects() >= 4, r.toJson()); // дахин холбогдсон
+      assertEquals(0, r.acked(), r.toJson());
+      assertTrue(!r.lossless(), r.toJson());
+      for (Socket s : accepted) {
+        s.close();
       }
     }
   }

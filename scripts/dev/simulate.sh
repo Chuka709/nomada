@@ -6,14 +6,15 @@
 # Gateway (gateway/) хараахан алга бол туршилтын sink-ийг асааж түүн рүү илгээнэ.
 #
 # Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon] [--mode=normal] [--host=127.0.0.1]
-#           [--port=протоколынх] [симуляторын бусад --сонголт]
+#           [--port=протоколынх] [--sink] [симуляторын бусад --сонголт]
+#   --sink: gateway/ байсан ч туршилтын sink-ийн эсрэг ажиллана (CI)
 #   жишээ: ./scripts/dev/simulate.sh 1000 --protocol=wialon --duration=2m --interval=5s
 #   бүх сонголт: tools/simulator/build/install/simulator/bin/simulator run --help
 # Гарах код: 0 алдагдалгүй, 2 алдагдалтай, 1 алдаа, 3 хараахан хийгдээгүй.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika
+N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika; FORCE_SINK=0
 PASS=()
 for a in "$@"; do
   case "$a" in
@@ -21,7 +22,9 @@ for a in "$@"; do
     --host=*) HOST="${a#--host=}";;
     --port=*) PORT="${a#--port=}";;
     --protocol=*) PROTOCOL="${a#--protocol=}";;
-    -h|--help) sed -n '2,12p' "$0"; exit 0;;
+    --sink) FORCE_SINK=1;;
+    --count|--count=*|-n) die "Төхөөрөмжийн тоог эхний аргументаар өгнө: simulate.sh $N …";;
+    -h|--help) sed -n '2,13p' "$0"; exit 0;;
     --*) PASS+=("$a");;
     ''|*[!0-9]*) die "Танигдаагүй аргумент: $a (--help)";;
     *) N="$a";;
@@ -75,22 +78,27 @@ if [ "$CUR_FD" != unlimited ] && [ "$CUR_FD" -lt "$NEED_FD" ]; then
 fi
 
 # Нэг эх IP-ээс нэг порт руу ~28k холболт — loopback-д олон эх хаяг (127.0.0.2…) хуваарилна
-if [ "$N" -gt 25000 ] && [[ "$HOST" == 127.* ]] && ! printf '%s\n' ${PASS[@]+"${PASS[@]}"} | grep -q '^--source-ips='; then
+if [ "$N" -gt 25000 ] && [[ "$HOST" == 127.* || "$HOST" == localhost ]] && ! printf '%s\n' ${PASS[@]+"${PASS[@]}"} | grep -q '^--source-ips='; then
   # (bash < 4.4: хоосон массивыг set -u-д ${PASS[@]+…} хэлбэрээр задална)
   IPS=""; for i in $(seq 2 $(( (N + 24999) / 25000 + 1 ))); do IPS="${IPS:+$IPS,}127.0.0.$i"; done
   PASS+=("--source-ips=$IPS")
   info "Эх хаягууд: $IPS"
 fi
 
-SINK_PID=""
+SINK_PID=""; SINK_LOG=""; STATUS=1
 # EXIT trap нь `set -e`-ийн дор ажилладаг — sink-ийн 143 (SIGTERM) симуляторын гарах кодыг дарахгүй байх ёстой.
-cleanup(){ if [ -n "$SINK_PID" ]; then kill "$SINK_PID" 2>/dev/null || true; wait "$SINK_PID" 2>/dev/null || true; fi; }
+# Амжилттай бол sink-ийн логийг устгана; алдаатай бол шинжлэхэд үлдээнэ.
+cleanup(){
+  if [ -n "$SINK_PID" ]; then kill "$SINK_PID" 2>/dev/null || true; wait "$SINK_PID" 2>/dev/null || true; fi
+  if [ "$STATUS" = 0 ] && [ -n "$SINK_LOG" ]; then rm -f "$SINK_LOG"; fi
+}
 trap cleanup EXIT
 
 # Gateway (Java) компьютер дээр шууд ажиллана (docs/17 «Зарчим» 1)
 if port_open "$HOST" "$PORT"; then
+  [ "$FORCE_SINK" = 0 ] || die "--sink: $HOST:$PORT аль хэдийн эзлэгдсэн — өөр --port өгнө үү"
   ok "Gateway $HOST:$PORT сонсож байна"
-elif [ -d "$ROOT/gateway" ]; then
+elif [ -d "$ROOT/gateway" ] && [ "$FORCE_SINK" = 0 ]; then
   not_yet "Gateway $HOST:$PORT дээр сонсохгүй байна — gateway/-ийг асаана уу"
   exit "$EXIT_NOT_YET"
 else
@@ -100,7 +108,7 @@ else
   SINK_PID=$!
   for _ in $(seq 1 100); do port_open "$HOST" "$PORT" && break; sleep 0.1; done
   port_open "$HOST" "$PORT" || die "Sink асахгүй байна — $SINK_LOG"
-  warn "gateway/ хараахан алга — туршилтын sink-ийг асаалаа (ACK-ийг Kafka-гүйгээр шууд өгнө; лог: $SINK_LOG)"
+  warn "Gateway-гүй — туршилтын sink-ийг асаалаа (ACK-ийг Kafka-гүйгээр шууд өгнө; лог: $SINK_LOG)"
 fi
 
 set +e

@@ -13,6 +13,8 @@ on:
     paths:
       - 'tools/simulator/**'
       - 'scripts/dev/simulate.sh'
+      - 'scripts/dev/lib.sh'
+      - '.github/workflows/simulator.yml'
 
 permissions:
   contents: read
@@ -49,7 +51,7 @@ jobs:
         working-directory: .
         run: |
           for p in teltonika gt06 wialon; do
-            ./scripts/dev/simulate.sh 1000 --protocol="$p" --port=15027 --duration=15s --interval=1s \
+            ./scripts/dev/simulate.sh 1000 --protocol="$p" --sink --port=15027 --duration=15s --interval=1s \
               --report="/tmp/sim-report-$p.json"
           done
 

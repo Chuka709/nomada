@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import mn.nomada.sim.client.Report;
 import mn.nomada.sim.client.SimConfig;
 import mn.nomada.sim.client.Simulation;
@@ -29,12 +30,20 @@ import picocli.CommandLine.Option;
 @Command(
     name = "simulator",
     mixinStandardHelpOptions = true,
+    exitCodeOnInvalidInput = Main.EXIT_ERROR,
     subcommands = {Main.Run.class, Main.Sink.class},
     description =
         "GPS төхөөрөмжийн симулятор (Teltonika). Дэлгэрэнгүй: docs/17-local-development.md")
 public final class Main implements Runnable {
   /** Бичлэг алдагдсан (хаягдсан эсвэл хар хайрцагт ACK-гүй үлдсэн). */
   public static final int EXIT_LOSS = 2;
+
+  /**
+   * Буруу аргумент эсвэл гүйцэтгэлийн алдаа. Буруу аргументын picocli-ийн анхдагч 2 нь {@link
+   * #EXIT_LOSS}-тэй давхцах тул команд бүрийн {@code exitCodeOnInvalidInput}-ээр солино;
+   * гүйцэтгэлийн алдаа picocli-д аль хэдийн 1.
+   */
+  public static final int EXIT_ERROR = 1;
 
   public static void main(String[] args) {
     System.exit(commandLine().execute(args));
@@ -54,6 +63,7 @@ public final class Main implements Runnable {
   @Command(
       name = "run",
       mixinStandardHelpOptions = true,
+      exitCodeOnInvalidInput = Main.EXIT_ERROR,
       description = "N төхөөрөмжийг gateway руу холбож тогтмол давтамжаар бичлэг илгээнэ.")
   static final class Run implements Callable<Integer> {
     @Option(names = "--host", description = "Gateway хост (анхдагч: ${DEFAULT-VALUE})")
@@ -181,12 +191,17 @@ public final class Main implements Runnable {
       PrintStream log = new PrintStream(System.err, true, StandardCharsets.UTF_8);
       Simulation sim = new Simulation(config, log);
       CountDownLatch finished = new CountDownLatch(1);
+      AtomicInteger exitCode = new AtomicInteger(EXIT_ERROR);
       Thread hook =
           new Thread(
               () -> {
                 sim.requestStop();
                 try {
-                  finished.await(drainTimeout.toSeconds() + 30, TimeUnit.SECONDS);
+                  if (finished.await(drainTimeout.toSeconds() + 30, TimeUnit.SECONDS)) {
+                    // Ctrl-C: JVM 130-аар гарах байсныг хоосолсны дараах бодит дүнгээр солино —
+                    // simulate.sh, CI тасалсан ч алдагдалгүй/алдагдалтайг ялгана.
+                    Runtime.getRuntime().halt(exitCode.get());
+                  }
                 } catch (InterruptedException e) {
                   Thread.currentThread().interrupt();
                 }
@@ -203,7 +218,8 @@ public final class Main implements Runnable {
                     + r.dropped()
                     + ", ACK-гүй үлдсэн "
                     + r.buffered());
-        return r.lossless() ? 0 : EXIT_LOSS;
+        exitCode.set(r.lossless() ? 0 : EXIT_LOSS);
+        return exitCode.get();
       } finally {
         finished.countDown();
         try {
@@ -240,6 +256,7 @@ public final class Main implements Runnable {
   @Command(
       name = "sink",
       mixinStandardHelpOptions = true,
+      exitCodeOnInvalidInput = Main.EXIT_ERROR,
       description = "Туршилтын сервер: пакетыг шалгаж протоколын ACK буцаана (gateway биш).")
   static final class Sink implements Callable<Integer> {
     @Option(names = "--host", description = "Сонсох хаяг (анхдагч: ${DEFAULT-VALUE})")

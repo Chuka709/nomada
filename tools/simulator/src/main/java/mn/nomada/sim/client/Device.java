@@ -115,6 +115,18 @@ final class Device {
     ByteBuf login = ch.alloc().buffer();
     s.writeLogin(login);
     ch.writeAndFlush(login, ch.voidPromise());
+    // Ачаалалд орсон gateway TCP-г хүлээж аваад нэвтрэлтэд хариулахгүй байж болно — тэр үед
+    // холболтыг тасалж backoff-оор дахин оролдоно (эс бөгөөс төхөөрөмж үүрд «холбогдсон» үлдэнэ).
+    ackTimer =
+        loop.schedule(
+            () -> onLoginTimeout(ch), config.ackTimeout().toMillis(), TimeUnit.MILLISECONDS);
+  }
+
+  private void onLoginTimeout(Channel ch) {
+    if (current(ch) && !loggedIn) {
+      stats.ackTimeouts.increment();
+      ch.close();
+    }
   }
 
   /** Тухайн холболтын үйл явдал; хуучин (хаагдсан) холболтынхыг үл тооно. */
@@ -123,6 +135,7 @@ final class Device {
       @Override
       public void loginAccepted() {
         if (current(ch)) {
+          cancelAckTimer();
           loggedIn = true;
           backoffMs = 0;
           trySend();
@@ -177,7 +190,8 @@ final class Device {
   /** Тогтмол давтамжаар: шинэ бичлэг үүсгээд (үүсгэлт идэвхтэй бол) илгээхийг оролдоно. */
   void tick() {
     if (sim.generating()) {
-      if (buffer.size() >= config.bufferCapacity()) {
+      // requeueInFlight нь багтаамжаас нэг багц хүртэл илүү болгож болно — хамгийн хуучнаас хаяна.
+      while (buffer.size() >= config.bufferCapacity()) {
         buffer.pollFirst();
         stats.dropped.increment();
       }
