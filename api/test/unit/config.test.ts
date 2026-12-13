@@ -32,6 +32,11 @@ describe('assertAllowedStatement', () => {
     'CALL f()',
     "SELECT SET_CONFIG('role', 'x', false)",
     'SELECT pg_advisory_unlock_shared(1)',
+    'DECLARE c CURSOR FOR SELECT 1',
+    'FETCH NEXT FROM c',
+    "SELECT * FROM query_to_xml_and_xmlschema('select 1', true, false, '')",
+    "SELECT ts_rewrite('a'::tsquery, 'select 1')",
+    'SELECT u&"x"()',
   ])('татгалзана: %s', (sql) => {
     expect(() => {
       assertAllowedStatement(sql);
