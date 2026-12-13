@@ -27,6 +27,12 @@ import org.jspecify.annotations.Nullable;
  * үүснэ. Сервер баталгаа өгдөггүй протоколд (GT06) пакет TCP-д бичигдмэгц хүргэгдсэнд тооцно.
  */
 final class Device {
+  /**
+   * Эвдэрсэн пакетын хариуг хүлээх дээд хугацаа. Хариугүй сервер (GT06) дээр бодит бичлэгийг
+   * ack-timeout (20 сек) хүртэл гацаахгүй байх.
+   */
+  static final long PROBE_TIMEOUT_MS = 2_000;
+
   private final Simulation sim;
   private final SimConfig config;
   private final Protocol protocol;
@@ -65,6 +71,9 @@ final class Device {
 
   /** Тасралтын дараа хар хайрцгаа хараахан бүрэн хоослоогүй. */
   private boolean awaitingFlush;
+
+  /** Дахин нэвтрэх мөчид хар хайрцагт байсан, хараахан баталгаажаагүй бичлэг. */
+  private long backlog;
 
   Device(
       Simulation sim,
@@ -177,10 +186,10 @@ final class Device {
           if (awaitingRejoin) {
             awaitingRejoin = false;
             stats.rejoined.increment();
-            if (awaitingFlush && buffer.isEmpty() && inFlight.isEmpty()) {
-              awaitingFlush = false; // хоослох зүйлгүй дахин нэвтэрсэн
-              stats.flushed.increment();
-            }
+            // Хоослох нөөц: дахин нэвтрэх мөчид хар хайрцагт байгаа бичлэг (FIFO тул эхний
+            // backlog ширхэг баталгаа яг тэднийх). Шинэ бичлэг нэмэгдсээр байсан ч хэмжилт зөв.
+            backlog = (long) buffer.size() + inFlight.size();
+            countFlushed(0);
           }
           trySend();
         }
@@ -200,10 +209,16 @@ final class Device {
           return;
         }
         if (probing) {
-          // Gateway эвдэрсэн пакетыг баталгаажуулав — алдаа. Бичлэг алдагдаагүй (хуулбар байсан).
           probing = false;
           cancelAckTimer();
-          stats.malformedAccepted.increment();
+          if (count > 0) {
+            // Gateway эвдэрсэн пакетын бичлэгийг баталгаажуулав — алдаа. Бичлэг алдагдаагүй
+            // (хуулбар байсан).
+            stats.malformedAccepted.increment();
+          } else {
+            // 0 бичлэг баталгаажсан (Teltonika, Wialon #AB#0) — зөв татгалзсан, урсгал зөрөөгүй.
+            stats.malformedRejected.increment();
+          }
           trySend();
           return;
         }
@@ -215,6 +230,7 @@ final class Device {
         if (current(ch)) {
           if (probing) {
             probing = false; // эвдэрсэн пакетад алдааны хариу өгсөн — зөв, татгалзсан
+            stats.malformedRejected.increment();
             cancelAckTimer();
             ch.close();
             return;
@@ -237,7 +253,10 @@ final class Device {
     channel = null;
     session = null;
     loggedIn = false;
-    probing = false; // gateway эвдэрсэн пакетын дараа хаасан — зөв
+    if (probing) {
+      probing = false; // gateway эвдэрсэн пакетын дараа хаасан — зөв
+      stats.malformedRejected.increment();
+    }
     stats.connected.decrement();
     if (sim.running()) { // симулятор өөрөө хааж байгааг тасралтад тооцохгүй
       stats.disconnects.increment();
@@ -254,6 +273,7 @@ final class Device {
       while (buffer.size() >= config.bufferCapacity()) {
         buffer.pollFirst();
         stats.dropped.increment();
+        countFlushed(1); // хамгийн хуучин нь нөөцийнх — хаягдсан нь дахин хоослогдохгүй
       }
       long now = System.currentTimeMillis();
       Scenario sc = config.scenario();
@@ -286,11 +306,20 @@ final class Device {
       stats.recordAckLatency(System.nanoTime() - sentAtNanos);
     }
     inFlight = List.of();
-    if (awaitingFlush && !awaitingRejoin && buffer.isEmpty()) {
+    countFlushed(count);
+    trySend();
+  }
+
+  /** {@code acked} бичлэг баталгаажлаа; дахин нэвтрэх үеийн нөөц дуусвал хоослогдсонд тооцно. */
+  private void countFlushed(int acked) {
+    if (!awaitingFlush || awaitingRejoin) {
+      return;
+    }
+    backlog -= acked;
+    if (backlog <= 0) {
       awaitingFlush = false;
       stats.flushed.increment();
     }
-    trySend();
   }
 
   private void trySend() {
@@ -338,9 +367,11 @@ final class Device {
 
   /**
    * Дараагийн багцын хуулбарыг кодлоод нэг битийг эргүүлнэ (CRC таарахгүй). Бодит бичлэг буферт
-   * хэвээр үлдэнэ. Gateway холболтыг хаах эсвэл алдааны хариу өгөх ёстой; баталгаажуулбал {@code
-   * malformedAccepted}. Хариугүй бол {@code ackTimeout}-ийн дараа төхөөрөмж өөрөө хааж дахин
-   * холбогдоно (хоёртын урсгал зөрсөн байж болно).
+   * хэвээр үлдэнэ. Gateway холболтыг хаах, алдааны хариу эсвэл 0 бичлэгийн баталгаа өгөх ёстой
+   * ({@code malformedRejected}); бичлэгтэй баталгаа бол {@code malformedAccepted}. Хариугүй бол
+   * {@link #PROBE_TIMEOUT_MS} (≤ ack-timeout)-ийн дараа {@code malformedUnanswered} болж, төхөөрөмж
+   * өөрөө хааж дахин холбогдоно (хоёртын урсгал зөрсөн байж болно). GT06 сервер өгөгдөлд
+   * хариулдаггүй тул түүнд «хүлээж авсан» нь төхөөрөмжөөс харагдахгүй — зөвхөн серверийн тоо.
    */
   private void sendMalformed(Channel ch, Protocol.ClientSession s, int n) {
     List<Fix> copy = new ArrayList<>(n);
@@ -360,10 +391,11 @@ final class Device {
             () -> {
               if (current(ch) && probing) {
                 probing = false;
+                stats.malformedUnanswered.increment();
                 ch.close();
               }
             },
-            config.ackTimeout().toMillis(),
+            Math.min(config.ackTimeout().toMillis(), PROBE_TIMEOUT_MS),
             TimeUnit.MILLISECONDS);
     ch.writeAndFlush(packet, ch.voidPromise());
   }

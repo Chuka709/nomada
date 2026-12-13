@@ -20,9 +20,11 @@ import mn.nomada.sim.client.Report;
 import mn.nomada.sim.client.Scenario;
 import mn.nomada.sim.client.SimConfig;
 import mn.nomada.sim.client.Simulation;
+import mn.nomada.sim.proto.MalformedPacketException;
 import mn.nomada.sim.proto.Protocol;
 import mn.nomada.sim.proto.Protocols;
 import mn.nomada.sim.sink.SinkServer;
+import mn.nomada.sim.wialon.WialonCodec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -166,6 +168,69 @@ class ModesTest {
     }
   }
 
+  /**
+   * CRC шалгаж, эвдэрсэнд {@code #AB#0} (0 бичлэг) гэж хариулдаг gateway — зөв татгалзалт;
+   * симулятор үүнийг «хүлээж авсан» гэж андуурах ёсгүй, холболт ч тасрахгүй.
+   */
+  @Test
+  void zeroRecordAckIsRejectionNotAcceptance() throws Exception {
+    try (ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+      Thread t =
+          new Thread(() -> {
+            try {
+              while (true) {
+                Socket s = server.accept();
+                Thread.ofVirtual().start(() -> answerWithCrcCheck(s));
+              }
+            } catch (IOException e) {
+              // ServerSocket хаагдсан
+            }
+          });
+      t.setDaemon(true);
+      t.start();
+      Scenario sc =
+          new Scenario(Scenario.Mode.MALFORMED, Duration.ZERO, Duration.ZERO, 0.3, Duration.ZERO);
+      Report r =
+          new Simulation(
+                  config(
+                      server.getLocalPort(), Protocols.byName("wialon"), Duration.ofSeconds(2), sc),
+                  QUIET)
+              .run();
+      assertTrue(r.malformedSent() > 0, r.toJson());
+      assertEquals(0, r.malformedAccepted(), r.toJson());
+      assertEquals(r.malformedSent(), r.malformedRejected(), r.toJson());
+      assertEquals(0, r.disconnects(), r.toJson());
+      assertTrue(r.lossless(), r.toJson());
+    }
+  }
+
+  private static void answerWithCrcCheck(Socket s) {
+    try (s;
+        BufferedReader in =
+            new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+        OutputStream out = s.getOutputStream()) {
+      String line;
+      while ((line = in.readLine()) != null) {
+        String reply;
+        try {
+          WialonCodec.Message m = WialonCodec.parse(line);
+          reply =
+              switch (m.type()) {
+                case "L" -> "#AL#1";
+                case "B" -> "#AB#" + m.records().size();
+                default -> "#AD#1";
+              };
+        } catch (MalformedPacketException e) {
+          reply = "#AB#0";
+        }
+        out.write((reply + "\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+      }
+    } catch (IOException e) {
+      // симулятор хаасан
+    }
+  }
+
   private static void answerEverything(Socket s) {
     try (s;
         BufferedReader in =
@@ -202,6 +267,16 @@ class ModesTest {
         IllegalArgumentException.class,
         () -> config(5027, Protocols.byName("gt06"), Duration.ofSeconds(30), sc));
     config(5027, Protocols.byName("gt06"), Duration.ZERO, sc); // Ctrl-C хүртэл — зөв
+    // 30 төхөөрөмж / 1000 секундэд = 30 мс ramp: түүнээс өмнө тасалбал ramp-ийг хэмжинэ.
+    Scenario early =
+        new Scenario(Scenario.Mode.STORM, Duration.ofMillis(20), Duration.ZERO, 1, Duration.ZERO);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> config(5027, Protocols.byName("gt06"), Duration.ZERO, early));
+    // Storm нь --outage-ийг үл тооно (Main.Run.scenario() 0 болгоно)
+    Scenario storm =
+        new Scenario(Scenario.Mode.STORM, Duration.ofSeconds(10), Duration.ZERO, 1, Duration.ZERO);
+    config(5027, Protocols.byName("gt06"), Duration.ofSeconds(20), storm);
     assertThrows(
         IllegalArgumentException.class,
         () -> new Scenario(Scenario.Mode.LATE, Duration.ZERO, Duration.ZERO, 2, Duration.ZERO));

@@ -264,8 +264,10 @@ public final class Main implements Runnable {
               "ДҮН: GATEWAY CRC ЭВДЭРСЭН %d ПАКЕТЫГ БАТАЛГААЖУУЛСАН (%d илгээснээс)%n",
               r.malformedAccepted(), r.malformedSent());
         }
+        // 4 нь 2-оос түрүүлнэ: эвдэрсэн пакет хүлээж авах нь gateway-ийн алдаа, алдагдал нь
+        // түүний үр дагавар байж болно (ДҮН мөрөнд хоёулаа хэвлэгдэнэ).
         exitCode.set(
-            !r.lossless() ? EXIT_LOSS : r.malformedAccepted() > 0 ? EXIT_ACCEPTED_MALFORMED : 0);
+            r.malformedAccepted() > 0 ? EXIT_ACCEPTED_MALFORMED : !r.lossless() ? EXIT_LOSS : 0);
         return exitCode.get();
       } finally {
         finished.countDown();

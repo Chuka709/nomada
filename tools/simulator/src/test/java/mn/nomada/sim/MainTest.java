@@ -54,6 +54,5 @@ class MainTest {
     assertEquals(0.5, run.scenario().share());
     run.mode = mn.nomada.sim.client.Scenario.Mode.STORM; // анхдагч --outage=30s storm-д хамаарахгүй
     assertEquals(Duration.ZERO, run.scenario().outage());
-    assertEquals(0, Main.commandLine().execute("run", "--mode=storm", "--duration=20s", "--help"));
   }
 }

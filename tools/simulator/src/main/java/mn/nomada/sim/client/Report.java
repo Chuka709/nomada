@@ -11,7 +11,10 @@ import java.util.stream.Collectors;
  * @param dropped хар хайрцаг дүүрч хаягдсан бичлэг
  * @param serverAck {@code false} (GT06) бол {@code acked} нь «TCP-д бичигдсэн» — сервер хүлээн
  *     авсныг төхөөрөмж мэдэхгүй; бодит алдагдлыг серверийн тоотой тулгаж үзнэ
- * @param malformedAccepted gateway CRC эвдэрсэн пакетыг баталгаажуулсан тоо — 0 байх ёстой
+ * @param malformedAccepted gateway CRC эвдэрсэн пакетын бичлэгийг баталгаажуулсан тоо — 0 байх
+ *     ёстой
+ * @param malformedRejected хаасан, алдааны хариу эсвэл 0 бичлэгийн баталгаа өгсөн (зөв)
+ * @param malformedUnanswered 2 сек хариугүй (GT06-д хэвийн; бусдад gateway юу хийснийг шалгана)
  * @param reconnectMs {@code blackbox}/{@code storm}: сүлжээ сэргэснээс бүх төхөөрөмж дахин
  *     холбогдох хүртэл; хэмжээгүй бол -1
  * @param flushMs {@code blackbox}/{@code storm}: сүлжээ сэргэснээс тасарсан төхөөрөмж бүр дахин
@@ -41,6 +44,8 @@ public record Report(
     long late,
     long malformedSent,
     long malformedAccepted,
+    long malformedRejected,
+    long malformedUnanswered,
     long disrupted,
     long reconnectMs,
     long flushMs) {
@@ -76,6 +81,8 @@ public record Report(
     m.put("late", late);
     m.put("malformed_sent", malformedSent);
     m.put("malformed_accepted", malformedAccepted);
+    m.put("malformed_rejected", malformedRejected);
+    m.put("malformed_unanswered", malformedUnanswered);
     m.put("disrupted", disrupted);
     m.put("reconnect_ms", reconnectMs);
     m.put("flush_ms", flushMs);

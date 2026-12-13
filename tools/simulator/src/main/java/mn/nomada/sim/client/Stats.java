@@ -21,6 +21,8 @@ public final class Stats {
   final LongAdder late = new LongAdder();
   final LongAdder malformedSent = new LongAdder();
   final LongAdder malformedAccepted = new LongAdder();
+  final LongAdder malformedRejected = new LongAdder();
+  final LongAdder malformedUnanswered = new LongAdder();
   final LongAdder disrupted = new LongAdder();
 
   /** Тасарсны дараа дахин нэвтэрсэн (gateway нэвтрэлтийг хүлээж авсан) төхөөрөмж. */

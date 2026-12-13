@@ -94,6 +94,13 @@ public record SimConfig(
             || duration.isZero()
             || duration.compareTo(scenario.at().plus(scenario.outage())) > 0,
         "--at + --outage нь --duration-аас бага байх ёстой (тасралт үүсгэлтийн дотор)");
+    // Ramp дуусаагүй үед тасалбал reconnect_ms/flush_ms нь ramp-ийн хугацааг хэмжинэ.
+    long rampMs = (long) count * 1_000 / rampPerSecond;
+    require(
+        !scenario.mode().disrupts() || scenario.at().toMillis() > rampMs,
+        "--at нь бүх төхөөрөмж холбогдох хугацаанаас ("
+            + rampMs
+            + " мс = count / --ramp) их байх ёстой");
   }
 
   private static void require(boolean ok, String message) {

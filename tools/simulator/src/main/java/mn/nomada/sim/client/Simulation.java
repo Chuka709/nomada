@@ -186,6 +186,9 @@ public final class Simulation {
           outageMs > 0
               ? ", " + human(sc.outage()) + " сүлжээгүй"
               : " — тэр дороо дахин холбогдоно");
+      if (n == 0) {
+        return; // хамрагдах төхөөрөмжгүй — хэмжилт -1 хэвээр
+      }
       for (int i = 0; i < n; i++) {
         Device d = devices.get(i);
         d.loop().execute(() -> d.disrupt(outageMs));
@@ -325,6 +328,8 @@ public final class Simulation {
         stats.late.sum(),
         stats.malformedSent.sum(),
         stats.malformedAccepted.sum(),
+        stats.malformedRejected.sum(),
+        stats.malformedUnanswered.sum(),
         stats.disrupted.sum(),
         disruption.reconnectMs,
         disruption.flushMs);
