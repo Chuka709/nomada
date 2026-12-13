@@ -81,7 +81,9 @@ public final class TeltonikaSpec implements ProtocolSpec {
     return frame.length == 1 && frame[0] == (byte) 0xFF;
   }
 
-  private static boolean isLogin(byte[] frame) {
+  /** Нэвтрэлт: 2 байт урт + IMEI (өгөгдлийн пакет 4 тэг байтаар эхэлнэ). */
+  @Override
+  public boolean isLogin(byte[] frame) {
     return frame.length >= 2 && (frame[0] != 0 || frame[1] != 0);
   }
 }

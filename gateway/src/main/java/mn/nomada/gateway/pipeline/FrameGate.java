@@ -216,7 +216,8 @@ public final class FrameGate extends ChannelDuplexHandler {
           "device.registry (холболтын дунд)");
     }
     boolean login = before == null || !before.getUniqueId().equals(session.getUniqueId());
-    if (spec.isKeepalive(payload) || (login && pending.positions.isEmpty())) {
+    if (spec.isKeepalive(payload)
+        || (login && pending.positions.isEmpty() && spec.isLogin(payload))) {
       return List.of(); // амьд байх дохио эсвэл нэвтрэлт — өгөгдөлгүй
     }
     RawPacket raw = messages.raw(pending.frame, spec.getName(), session.getUniqueId(), device);

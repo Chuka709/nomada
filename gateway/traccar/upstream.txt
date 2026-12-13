@@ -3,6 +3,7 @@
 commit d49e5f2069cd3d8dc2be856e4f1be2575bdf274c
 org/traccar/BaseFrameDecoder.java
 org/traccar/BaseProtocolDecoder.java
+org/traccar/CharacterDelimiterFrameDecoder.java
 org/traccar/ExtendedObjectDecoder.java
 org/traccar/NetworkMessage.java
 org/traccar/config/ConfigKey.java
@@ -28,8 +29,12 @@ org/traccar/model/Message.java
 org/traccar/model/Network.java
 org/traccar/model/Position.java
 org/traccar/model/WifiAccessPoint.java
+org/traccar/protocol/Gps103ProtocolDecoder.java
 org/traccar/protocol/Gt06FrameDecoder.java
 org/traccar/protocol/Gt06ProtocolDecoder.java
+org/traccar/protocol/H02FrameDecoder.java
+org/traccar/protocol/H02ProtocolDecoder.java
+org/traccar/protocol/RuptelaProtocolDecoder.java
 org/traccar/protocol/TeltonikaFrameDecoder.java
 org/traccar/protocol/TeltonikaProtocolDecoder.java
 org/traccar/protocol/WialonProtocolDecoder.java

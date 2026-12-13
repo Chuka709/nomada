@@ -2,7 +2,7 @@
 # Gateway-ийн end-to-end: симулятор → gateway → Kafka. Алдагдал ба Kafka-д бичигдсэнийг шалгана.
 # Kafka асаалттай, topic-ууд үүссэн байх ёстой (make dev-up-telemetry && make dev-seed; CI-д өөрөө).
 #
-# Хэрэглээ: ./scripts/dev/gateway-e2e.sh [N] [--protocol=teltonika|gt06|wialon] [симуляторын --сонголт...]
+# Хэрэглээ: ./scripts/dev/gateway-e2e.sh [N] [--protocol=teltonika|gt06|wialon|h02|gps103|ruptela] [симуляторын --сонголт...]
 #   жишээ: ./scripts/dev/gateway-e2e.sh 1000 --duration=30s --interval=1s
 #          ./scripts/dev/gateway-e2e.sh 1000 --mode=malformed --share=0.05 --duration=15s
 # Шалгалт: симулятор алдагдалгүй (бүх бичлэг ACK авсан); telemetry.decoded-д нэмэгдсэн ≥ ACK авсан
@@ -25,7 +25,14 @@ case "$PROTOCOL" in
   teltonika) PORT=5027;;
   gt06)      PORT=5023;;
   wialon)    PORT=5039;;
-  *) die "Gateway энэ протоколыг дэмждэггүй: '$PROTOCOL' (teltonika|gt06|wialon)";;
+  h02)       PORT=5013;;
+  gps103)    PORT=5001;;
+  ruptela)   PORT=5046;;
+  *) die "Gateway энэ протоколыг дэмждэггүй: '$PROTOCOL' (teltonika|gt06|wialon|h02|gps103|ruptela)";;
+esac
+case "$PROTOCOL ${PASS[*]-}" in
+  h02\ *--mode=malformed*|gps103\ *--mode=malformed*)
+    die "$PROTOCOL-д checksum байхгүй — эвдэрсэн пакетыг ялгах боломжгүй (malformed-ийг алгасна)";;
 esac
 OUT_DIR="${OUT_DIR:-${TMPDIR:-/tmp}/nomada-gateway-e2e}"
 mkdir -p "$OUT_DIR"
@@ -49,7 +56,7 @@ ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 port_open 127.0.0.1 "$PORT" && die "$PORT аль хэдийн эзлэгдсэн — өөр gateway/sink ажиллаж байна"
 # Зөвхөн туршиж буй протоколын порт (бусад нь эзлэгдсэн байж болно).
 OTHER_PORTS=()
-for p in teltonika gt06 wialon; do [ "$p" = "$PROTOCOL" ] || OTHER_PORTS+=("--$p-port=0"); done
+for p in teltonika gt06 wialon h02 gps103 ruptela; do [ "$p" = "$PROTOCOL" ] || OTHER_PORTS+=("--$p-port=0"); done
 "$GW_BIN" run --stats=5s "${OTHER_PORTS[@]}" >"$OUT_DIR/gateway.log" 2>&1 &
 GW_PID=$!
 stop_gateway(){ kill -TERM "$GW_PID" 2>/dev/null && wait "$GW_PID" 2>/dev/null || true; }
@@ -58,6 +65,7 @@ for _ in $(seq 1 300); do port_open 127.0.0.1 "$PORT" && break; sleep 0.2; done
 port_open 127.0.0.1 "$PORT" || { cat "$OUT_DIR/gateway.log"; die "Gateway асахгүй байна"; }
 ok "Gateway асав (лог: $OUT_DIR/gateway.log)"
 
+rm -f "$OUT_DIR/report.json" # өмнөх ажиллагааны тайланг уншихгүй
 set +e
 "$ROOT/scripts/dev/simulate.sh" "$N" --protocol="$PROTOCOL" --no-sink --report="$OUT_DIR/report.json" \
   ${PASS[@]+"${PASS[@]}"}
@@ -71,6 +79,7 @@ declare -A ADDED
 for t in raw.packets telemetry.decoded raw.undecoded; do ADDED[$t]=$(( $(offsets "$t") - BEFORE[$t] )); done
 echo "Kafka-д нэмэгдсэн: raw.packets=${ADDED[raw.packets]} telemetry.decoded=${ADDED[telemetry.decoded]} raw.undecoded=${ADDED[raw.undecoded]}"
 
+[ -s "$OUT_DIR/report.json" ] || die "Симулятор тайлан үүсгэсэнгүй (гарах код $SIM_RC)"
 python3 - "$OUT_DIR/report.json" "$SIM_RC" "${ADDED[telemetry.decoded]}" "${ADDED[raw.undecoded]}" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))

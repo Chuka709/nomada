@@ -72,6 +72,15 @@ public interface ProtocolSpec extends Protocol {
     return null;
   }
 
+  /**
+   * Холболтын анхны (эсвэл IMEI сольсон) фрейм нь тусдаа нэвтрэлт эсэх: тийм бөгөөд бичлэггүй бол
+   * raw.packets-д бичихгүй. Тусдаа нэвтрэлтгүй протокол (H02, Ruptela) {@code false} — эс бөгөөс
+   * бичлэггүй анхны өгөгдлийн фрейм хаягдана (дүрэм №2).
+   */
+  default boolean isLogin(byte[] frame) {
+    return true;
+  }
+
   /** Өгөгдөлгүй амьд байх дохио (raw.packets-д бичихгүй). */
   boolean isKeepalive(byte[] frame);
 }

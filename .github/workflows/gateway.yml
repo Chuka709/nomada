@@ -92,6 +92,10 @@ jobs:
           $e2e 500 --protocol=gt06 --mode=malformed --share=0.05 --duration=10s --interval=500ms
           $e2e 1000 --protocol=wialon --duration=15s --interval=1s
           $e2e 500 --protocol=wialon --mode=malformed --share=0.05 --duration=10s --interval=500ms
+          $e2e 1000 --protocol=h02 --duration=15s --interval=1s
+          $e2e 1000 --protocol=gps103 --duration=15s --interval=1s
+          $e2e 1000 --protocol=ruptela --duration=15s --interval=1s
+          $e2e 500 --protocol=ruptela --mode=malformed --share=0.05 --duration=10s --interval=500ms
 
       - name: Gateway лог
         if: failure()

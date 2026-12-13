@@ -20,8 +20,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
 import mn.nomada.gateway.pipeline.Messages;
+import mn.nomada.gateway.protocol.Gps103Spec;
 import mn.nomada.gateway.protocol.Gt06Spec;
+import mn.nomada.gateway.protocol.H02Spec;
 import mn.nomada.gateway.protocol.ProtocolSpec;
+import mn.nomada.gateway.protocol.RuptelaSpec;
 import mn.nomada.gateway.protocol.TeltonikaSpec;
 import mn.nomada.gateway.protocol.WialonSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
@@ -93,6 +96,21 @@ public final class Main implements Runnable {
     int wialonPort = new WialonSpec().defaultPort();
 
     @Option(
+        names = "--h02-port",
+        description = "H02 порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int h02Port = new H02Spec().defaultPort();
+
+    @Option(
+        names = "--gps103-port",
+        description = "GPS103 (TK103) порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int gps103Port = new Gps103Spec().defaultPort();
+
+    @Option(
+        names = "--ruptela-port",
+        description = "Ruptela порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int ruptelaPort = new RuptelaSpec().defaultPort();
+
+    @Option(
         names = "--site",
         description = "dc1 | dc2 — DC хоорондын dedupe (анхдагч: ${DEFAULT-VALUE})")
     String site = "dc1";
@@ -134,6 +152,9 @@ public final class Main implements Runnable {
       bindIfEnabled(server, new TeltonikaSpec(), teltonikaPort);
       bindIfEnabled(server, new Gt06Spec(), gt06Port);
       bindIfEnabled(server, new WialonSpec(), wialonPort);
+      bindIfEnabled(server, new H02Spec(), h02Port);
+      bindIfEnabled(server, new Gps103Spec(), gps103Port);
+      bindIfEnabled(server, new RuptelaSpec(), ruptelaPort);
       if (server.ports().isEmpty()) {
         throw new IllegalArgumentException("Нэг ч протоколын порт нээгээгүй");
       }
