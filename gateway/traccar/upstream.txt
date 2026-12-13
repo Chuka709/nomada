@@ -1,0 +1,27 @@
+# Traccar-аас өөрчлөлтгүй хуулах файлууд (src/main/java/-аас). sync.sh уншина.
+# Шинэ протокол нэмэхэд: decoder-ийг энд нэмээд ./sync.sh → compile алдаанаас хамаарлыг нэмнэ (эсвэл src/shim).
+commit d49e5f2069cd3d8dc2be856e4f1be2575bdf274c
+org/traccar/BaseFrameDecoder.java
+org/traccar/BaseProtocolDecoder.java
+org/traccar/ExtendedObjectDecoder.java
+org/traccar/NetworkMessage.java
+org/traccar/config/ConfigKey.java
+org/traccar/config/ConfigSuffix.java
+org/traccar/config/KeyType.java
+org/traccar/config/Keys.java
+org/traccar/handler/network/AcknowledgementHandler.java
+org/traccar/helper/BitUtil.java
+org/traccar/helper/BufferUtil.java
+org/traccar/helper/Checksum.java
+org/traccar/helper/DataConverter.java
+org/traccar/helper/UnitsConverter.java
+org/traccar/model/AttributeMap.java
+org/traccar/model/BaseModel.java
+org/traccar/model/CellTower.java
+org/traccar/model/ExtendedModel.java
+org/traccar/model/Message.java
+org/traccar/model/Network.java
+org/traccar/model/Position.java
+org/traccar/model/WifiAccessPoint.java
+org/traccar/protocol/TeltonikaFrameDecoder.java
+org/traccar/protocol/TeltonikaProtocolDecoder.java

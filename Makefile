@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-all dev-down dev-reset dev-ps dev-logs dev-seed dev-sim dev-sim-load dev-doctor test-int \
+.PHONY: dev-up dev-up-telemetry dev-up-all dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-sim dev-sim-load dev-doctor test-int \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -36,6 +36,9 @@ dev-logs:
 
 dev-seed:          ## Migration + Kafka topic + хиймэл tenant/unit/хэрэглэгч
 	./scripts/dev/seed.sh
+
+dev-gateway:       ## Gateway (Kafka хэрэгтэй; REGISTER=N симуляторын IMEI-г бүртгэнэ, ARGS="--site=dc2")
+	./scripts/dev/gateway.sh $(if $(REGISTER),--register=$(REGISTER)) $(ARGS)
 
 dev-sim:           ## Төхөөрөмжийн симулятор (N=200; ARGS="--mode=blackbox --duration=2m" гэх мэт)
 	./scripts/dev/simulate.sh $${N:-200} $(ARGS)
