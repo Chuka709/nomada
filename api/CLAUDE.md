@@ -22,9 +22,15 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
   fn дотор гадны I/O хийхгүй (`idle_in_transaction_session_timeout`).
 - SQL текстийг string залгаж үүсгэхгүй (template `${}`, `+`, `join`) — утгыг зөвхөн `$1, $2`-оор (ESLint).
   SQLi нь нэг statement дотор tenant context-ийг сольж болзошгүй.
-- Апп санд **NOINHERIT, superuser биш, зөвхөн gps_app-ийн гишүүн** (`WITH INHERIT FALSE, SET TRUE`) login-оор (local: `gps_api`, `db-migrate.sh pg up`
-  үүсгэнэ) PgBouncer-оор холбогдоно. Эзэн/superuser-ээр холбогдвол апп эхлэхгүй (`src/db/login-role.ts`).
-  Seed л эзэн role-оор (5432) ажиллана.
+- Апп санд **NOINHERIT, superuser биш** login-оор PgBouncer-оор холбогдоно (local: `gps_api`, `db-migrate.sh pg up`
+  үүсгэнэ). Login зөвхөн хоёр role-ийн гишүүн (ADR-0008): `gps_app` — `WITH INHERIT FALSE, SET TRUE` (эрх нь зөвхөн
+  `SET LOCAL ROLE`-оор), `gps_session` — `WITH INHERIT TRUE, SET FALSE` (`set_config`-ийг role солихоос өмнө дуудна).
+  Өөр role (`pg_monitor` гэх мэт) бүү өг. Буруу бол апп эхлэхгүй (`src/db/login-role.ts`). Seed л эзэн role-оор
+  (5432) ажиллана.
+- Сангийн хаалт (ADR-0008): `gps_app` нь TEMP, `set_config`, plpgsql (`DO`), session advisory lock, `lo_*`,
+  `topology`/`tiger` schema-ийн эрхгүй. Шинэ санд migration-аас өмнө `db/postgres/bootstrap/session_lockdown.sql`
+  (superuser) — local/CI-д `make db-migrate`, `pnpm test:int` автоматаар ажиллуулна. Шинэ extension нэмбэл
+  `gps_app`-ийн EXECUTE/USAGE эрхийг хянана.
 - Асуулгад `tenant_id` шүүлтүүрийг бас бич (docs/15). Хуудаслалт keyset.
 - DI-г `@Inject(TOKEN)`-оор тодорхой бич: `emitDecoratorMetadata` ашиглахгүй (tsx/Vitest SWC-гүй ажиллана).
 - Шинэ endpoint бүрд tenant тусгаарлалтын integration тест (`test/int/`), `/tenant-isolation-review`.
