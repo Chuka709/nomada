@@ -14,7 +14,7 @@ x-healthcheck: &hc
 services:
   # ---------- Суурь (профайлгүй, үргэлж асна) ----------
   postgres:
-    image: postgis/postgis:17-3.5
+    image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
     environment:
       POSTGRES_USER: ${PG_USER:-gps}
       POSTGRES_PASSWORD: ${PG_PASSWORD:-gps_local}
@@ -63,7 +63,7 @@ services:
   # ---------- telemetry: Kafka, ClickHouse, Centrifugo ----------
   kafka:
     profiles: [telemetry, all]
-    image: apache/kafka:4.2.0
+    image: apache/kafka:4.2.0@sha256:9516fb7634bad307d17c33b589fde9023003b0cb761374f500002b980a3149b9
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -87,7 +87,7 @@ services:
 
   clickhouse:
     profiles: [telemetry, all]
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:25.8.33.6@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
     environment:
       CLICKHOUSE_USER: ${CH_USER:-gps}
       CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-gps_local}
@@ -104,7 +104,7 @@ services:
 
   centrifugo:
     profiles: [telemetry, all]
-    image: centrifugo/centrifugo:v6
+    image: centrifugo/centrifugo:v6.10.5@sha256:686da307a34345209a751c78824ac0c1efe61024161f356677e6387398be1d5e
     command: ["centrifugo", "--config", "/centrifugo/config.json"]
     volumes: ["./centrifugo:/centrifugo:ro"]
     ports: ["127.0.0.1:8000:8000"]
