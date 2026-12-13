@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package nomada.telemetry.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nomada/telemetry/v1/raw_packet.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.telemetry.v1";
+
+// Topic: raw.undecoded (DLQ). Түлхүүр: device_identifier (unit_id мэдэгдэхгүй байж болно).
+// Пакетыг хаяхгүй: админд тоо, жишээ харуулж, decoder зассаны дараа дахин
+// боловсруулна (docs/12).
+message UndecodedPacket {
+  // tenant_id, unit_id нь танигдаагүй үед хоосон.
+  RawPacket raw = 1;
+  UndecodedReason reason = 2;
+  // Алдааны мессеж, ≤ 1 KB болгож таслана.
+  string detail = 3;
+  // Decoder-ийн хувилбар (дахин боловсруулах эсэхийг шийдэхэд).
+  string decoder_version = 4;
+  google.protobuf.Timestamp failed_at = 5;
+}
+
+enum UndecodedReason {
+  UNDECODED_REASON_UNSPECIFIED = 0;
+  // Device registry-д байхгүй танигч.
+  UNDECODED_REASON_UNKNOWN_DEVICE = 1;
+  // Registry-д байгаа ч идэвхгүй (төлбөр, цуцлалт).
+  UNDECODED_REASON_INACTIVE_DEVICE = 2;
+  // Протокол танигдсан ч энэ хувилбар/codec дэмжигдээгүй.
+  UNDECODED_REASON_UNSUPPORTED_FORMAT = 3;
+  UNDECODED_REASON_CRC_MISMATCH = 4;
+  UNDECODED_REASON_PARSE_ERROR = 5;
+  // Decode хийгдсэн ч утга нь боломжгүй (координат хүрээнээс гадуур гэх мэт).
+  UNDECODED_REASON_INVALID_VALUE = 6;
+}

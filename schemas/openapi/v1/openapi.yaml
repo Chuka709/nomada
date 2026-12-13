@@ -1,0 +1,768 @@
+openapi: 3.1.1
+info:
+  title: Nomada API
+  version: 1.0.0-draft.1
+  summary: GPS мониторингийн платформын нийтийн REST API (`/v1`).
+  description: |
+    Вэб, мобайл, гадны интеграц бүгд энэ нэг API-г ашиглана (ADR 0006).
+    Гэрээний дэлгэрэнгүй: `docs/16-integration-api.md`.
+
+    **Ноорог.** Шат 0-ийн гэрээ — P1 нөөцүүд. P2/P3 (түлш, жолооч, захиалга,
+    webhook, feed, команд) дараагийн хувилбаруудад нэмэгдэнэ.
+
+    ## Дүрмүүд
+    - JSON, UTF-8, gzip. Цаг ISO 8601 UTC. Нэгж талбарын нэрэнд (`speed_kmh`).
+    - ID нь UUID; нөөц бүр харилцагчийн `external_id`-тай.
+    - Хуудаслалт: `?after=<cursor>`, хариуд `next_cursor` (OFFSET байхгүй), хуудас ≤ 1000.
+    - Алдаа: RFC 9457 `application/problem+json`, тогтвортой `code`, `trace_id`.
+    - Бичих хүсэлтэд `Idempotency-Key` заавал.
+    - Хариу бүрд `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; хэтэрвэл `429` + `Retry-After`.
+    - Нэмэлт өөрчлөлт (шинэ талбар, шинэ enum утга `type`-д) эвдрэл биш — клиент танихгүй талбарыг алгасна.
+    - «Хувийн горим»-ын (ажлын бус цаг) өгөгдөл API-аар гарахгүй.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Nomada-Proprietary
+  contact:
+    name: Nomada API
+servers:
+  - url: https://api.nomada.example/v1
+    description: Production (домэйн тодорхойгүй — ноорог)
+  - url: http://localhost:3000/v1
+    description: Local хөгжүүлэлт
+
+security:
+  - ApiKey: []
+  - OAuth2: []
+
+tags:
+  - name: Units
+    description: Машины бүртгэл.
+  - name: Groups
+    description: Машины бүлэг (шаталсан).
+  - name: States
+    description: Сүүлийн төлөв, бодит хугацаанд ойр.
+  - name: History
+    description: Явсан зам, аялал, зогсоол.
+  - name: Events
+    description: Үйл явдал, анхааруулга.
+  - name: Geofences
+    description: Геозон.
+
+paths:
+  /units:
+    get:
+      tags: [Units]
+      operationId: listUnits
+      summary: Машины жагсаалт
+      security:
+        - ApiKey: []
+        - OAuth2: [units:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/GroupId'
+        - name: updated_since
+          in: query
+          description: Энэ цагаас хойш өөрчлөгдсөн (синк хийхэд).
+          schema:
+            type: string
+            format: date-time
+        - name: external_id
+          in: query
+          schema:
+            type: string
+        - $ref: './components/common.yaml#/components/parameters/Fields'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [Units]
+      operationId: getUnit
+      summary: Нэг машин
+      security:
+        - ApiKey: []
+        - OAuth2: [units:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/Fields'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Unit'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /groups:
+    get:
+      tags: [Groups]
+      operationId: listGroups
+      summary: Бүлгийн жагсаалт
+      security:
+        - ApiKey: []
+        - OAuth2: [units:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupPage'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /groups/{group_id}:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    get:
+      tags: [Groups]
+      operationId: getGroup
+      summary: Нэг бүлэг
+      security:
+        - ApiKey: []
+        - OAuth2: [units:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Group'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /groups/{group_id}/units:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    get:
+      tags: [Groups]
+      operationId: listGroupUnits
+      summary: Бүлгийн машинууд
+      security:
+        - ApiKey: []
+        - OAuth2: [units:read]
+      parameters:
+        - name: recursive
+          in: query
+          description: Дэд бүлгүүдийн машиныг оруулах эсэх.
+          schema:
+            type: boolean
+            default: true
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitPage'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/state:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [States]
+      operationId: getUnitState
+      summary: Машины сүүлийн төлөв
+      security:
+        - ApiKey: []
+        - OAuth2: [states:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/UnitState'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /states:
+    get:
+      tags: [States]
+      operationId: listStates
+      summary: Бүлгийн машинуудын сүүлийн төлөв
+      security:
+        - ApiKey: []
+        - OAuth2: [states:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/GroupId'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatePage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /states/query:
+    post:
+      tags: [States]
+      operationId: queryStates
+      summary: Сонгосон машинуудын сүүлийн төлөв
+      description: Зөвхөн уншина (POST нь урт жагсаалтын тул) — `Idempotency-Key` шаардахгүй.
+      security:
+        - ApiKey: []
+        - OAuth2: [states:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - unit_ids
+              properties:
+                unit_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  uniqueItems: true
+                  items:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: |
+            Зөвшөөрөгдсөн машинуудын төлөв. Олдоогүй эсвэл эрхгүй id-г `missing_ids`-д
+            (tenant-ийн тусгаарлалтыг задруулахгүйгээр) буцаана.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - missing_ids
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/UnitState'
+                  missing_ids:
+                    type: array
+                    items:
+                      $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/track:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [History]
+      operationId: getUnitTrack
+      summary: Явсан зам
+      description: Нэг хүсэлтэд ≤ 31 хоног. Урт хугацаа, олон машинд асинхрон экспорт (P2).
+      security:
+        - ApiKey: []
+        - OAuth2: [tracks:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - name: simplify
+          in: query
+          description: Цэгийг хялбарчлах хүлцэл (метр, Douglas–Peucker). 0 бол бүх цэг.
+          schema:
+            type: number
+            minimum: 0
+            maximum: 500
+            default: 0
+        - name: include_invalid
+          in: query
+          description: '`valid=false` цэгүүдийг оруулах.'
+          schema:
+            type: boolean
+            default: false
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: '`device_time`-аар өсөхөөр эрэмбэлсэн.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackPage'
+            application/geo+json:
+              schema:
+                type: object
+                description: GeoJSON FeatureCollection (LineString + цэгийн properties).
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/trips:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [History]
+      operationId: listUnitTrips
+      summary: Машины аялал, зогсоол
+      security:
+        - ApiKey: []
+        - OAuth2: [trips:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - $ref: '#/components/parameters/TripKind'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /trips:
+    get:
+      tags: [History]
+      operationId: listTrips
+      summary: Бүлгийн аялал, зогсоол
+      security:
+        - ApiKey: []
+        - OAuth2: [trips:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/GroupId'
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - $ref: '#/components/parameters/TripKind'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/events:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [Events]
+      operationId: listUnitEvents
+      summary: Машины үйл явдал
+      security:
+        - ApiKey: []
+        - OAuth2: [events:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - $ref: '#/components/parameters/EventType'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /events:
+    get:
+      tags: [Events]
+      operationId: listEvents
+      summary: Бүлгийн үйл явдал
+      security:
+        - ApiKey: []
+        - OAuth2: [events:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/GroupId'
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - $ref: '#/components/parameters/EventType'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /geofences:
+    get:
+      tags: [Geofences]
+      operationId: listGeofences
+      summary: Геозоны жагсаалт
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      parameters:
+        - name: external_id
+          in: query
+          schema:
+            type: string
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeofencePage'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Geofences]
+      operationId: createGeofence
+      summary: Геозон үүсгэх
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/GeofenceCreate'
+      responses:
+        '201':
+          description: Үүссэн.
+          headers:
+            Location:
+              description: Шинэ геозоны URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Geofence'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /geofences/{geofence_id}:
+    parameters:
+      - name: geofence_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Geofences]
+      operationId: getGeofence
+      summary: Нэг геозон
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Geofence'
+            application/geo+json:
+              schema:
+                type: object
+                description: GeoJSON Feature (geometry + бусад талбар properties-д).
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Geofences]
+      operationId: updateGeofence
+      summary: Геозон засах
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/GeofencePatch'
+      responses:
+        '200':
+          description: Шинэчилсэн геозон.
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Geofence'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: |
+        Харилцагчийн service account-ийн түлхүүр. Scope, зөвшөөрөгдсөн unit бүлэг,
+        IP жагсаалт, дуусах хугацаа түлхүүр дээр тохируулагдана (OAuth2 scope-той ижил нэрс).
+    OAuth2:
+      type: oauth2
+      description: Keycloak (`gps` realm). Вэб/мобайл — authorization code + PKCE; түнш — client credentials.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.nomada.example/realms/gps/protocol/openid-connect/auth
+          tokenUrl: https://auth.nomada.example/realms/gps/protocol/openid-connect/token
+          scopes: &scopes
+            units:read: Машин, бүлгийн бүртгэл
+            states:read: Сүүлийн төлөв
+            tracks:read: Явсан зам
+            trips:read: Аялал, зогсоол
+            events:read: Үйл явдал
+            geofences:read: Геозон унших
+            geofences:write: Геозон үүсгэх, засах
+            drivers:read: Жолоочийн мэдээлэл (хувь хүний мэдээлэл)
+        clientCredentials:
+          tokenUrl: https://auth.nomada.example/realms/gps/protocol/openid-connect/token
+          scopes: *scopes
+
+  parameters:
+    GroupIdPath:
+      name: group_id
+      in: path
+      required: true
+      schema:
+        $ref: './components/common.yaml#/components/schemas/Uuid'
+    TripKind:
+      name: kind
+      in: query
+      description: Хоосон бол аялал, зогсоол хоёулаа.
+      schema:
+        type: string
+        enum:
+          - trip
+          - stop
+    EventType:
+      name: type
+      in: query
+      description: Таслалаар олон төрөл (`geofence.entered,alert.triggered`).
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+
+  schemas:
+    UnitPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/Unit'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    GroupPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/Group'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    StatePage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/UnitState'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    TrackPage:
+      type: object
+      required: [unit_id, data, next_cursor]
+      properties:
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/TrackPoint'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    TripPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/Trip'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    EventPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/Event'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    GeofencePage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/Geofence'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'

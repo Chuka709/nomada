@@ -5,8 +5,30 @@
   "schedule": ["before 9am on monday"],
   "minimumReleaseAge": "7 days",
   "labels": ["dependencies"],
-  "enabledManagers": ["docker-compose"],
+  "enabledManagers": ["docker-compose", "github-actions", "custom.regex"],
+  "customManagers": [
+    {
+      "description": "Makefile-ийн хэрэгслийн image-ууд (BUF_IMAGE гэх мэт)",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": [
+        "export \\w+_IMAGE\\s*=\\s*(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "Гэрээний хэрэгслүүд (buf, redocly, oasdiff) нэг PR-д",
+      "matchManagers": ["custom.regex"],
+      "groupName": "schema tooling"
+    },
+    {
+      "description": "GitHub Actions: commit SHA-аар бэхэлнэ",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true,
+      "groupName": "github actions"
+    },
     {
       "matchManagers": ["docker-compose"],
       "matchUpdateTypes": ["major"],

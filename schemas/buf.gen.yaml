@@ -1,0 +1,15 @@
+# Codegen: `make schemas-gen`. Гарц нь gen/ (commit хийхгүй, CLAUDE.md дүрэм 7).
+# Модуль бүр (gateway, stream, api) өөрийн build-д ижил тохиргоогоор үүсгэнэ.
+# Plugin хувилбарыг Renovate биш гараар шинэчилнэ: runtime сангийн хувилбартай таарах ёстой.
+version: v2
+clean: true
+plugins:
+  # Java: com.google.protobuf:protobuf-java 4.36.x-тэй таарна.
+  - remote: buf.build/protocolbuffers/java:v36.2
+    out: gen/java
+  # TypeScript: @bufbuild/protobuf 2.17.x-тэй таарна.
+  - remote: buf.build/bufbuild/es:v2.17.0
+    out: gen/ts
+    opt:
+      - target=ts
+      - json_types=true

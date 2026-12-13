@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package nomada.telemetry.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nomada/telemetry/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.telemetry.v1";
+
+// Topic: raw.packets. Түлхүүр: unit_id (docs/02, docs/12).
+// Gateway пакетыг decode хийхийн өмнө, ACK буцаахаас өмнө бичнэ.
+// Хадгалах зорилго: decoder засагдсаны дараа дахин боловсруулах (replay).
+message RawPacket {
+  // UUIDv7. Нэг пакет нэг удаа үүснэ; дахин илгээсэн пакет шинэ id авна.
+  string packet_id = 1;
+  // Төхөөрөмжийн танигч (ихэвчлэн IMEI), протоколын login пакетаас.
+  string device_identifier = 2;
+  // Device registry-ээс олдсон. Танигдаагүй төхөөрөмжийн пакет энд орохгүй,
+  // raw.undecoded руу REASON_UNKNOWN_DEVICE-ээр очно.
+  string tenant_id = 3;
+  string unit_id = 4;
+  // Decoder-ийн нэр, жижиг үсгээр: "teltonika", "gt06", "wialon_ips",
+  // "wialon_retranslator", "nomada_json" гэх мэт. Урт сүүлийн (200+)
+  // протоколыг схем өөрчлөхгүйгээр нэмэхийн тулд enum биш.
+  string protocol = 5;
+  Transport transport = 6;
+  // Төхөөрөмжөөс ирсэн байт, өөрчлөлтгүй.
+  bytes payload = 7;
+  // Gateway сокетоос уншсан цаг.
+  google.protobuf.Timestamp received_at = 8;
+  // Pod/instance нэр (оношлогоонд).
+  string gateway_instance = 9;
+  // "dc1" | "dc2". Хоёр DC-д ирсэн өгөгдлийг dedupe хийхэд (docs/12).
+  string site = 10;
+  // Төхөөрөмжийн IP:port (операторын NAT-ын ард байж болно).
+  string remote_address = 11;
+  // W3C trace id (32 hex), бүх дараагийн мессежид дамжина.
+  string trace_id = 12;
+}

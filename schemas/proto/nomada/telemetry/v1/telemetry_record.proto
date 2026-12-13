@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package nomada.telemetry.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nomada/telemetry/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.telemetry.v1";
+
+// Topic: telemetry.decoded. Түлхүүр: unit_id.
+// Нэг RawPacket-аас олон бичлэг гарч болно (Teltonika-гийн AVL багц, хар хайрцгийн
+// хоосолт). Дотоод нэгдсэн загвар — docs/03.
+//
+// Dedupe түлхүүр: (unit_id, device_time, packet hash) — stream processor (docs/12).
+message TelemetryRecord {
+  string tenant_id = 1;
+  string unit_id = 2;
+  // Эх RawPacket.packet_id болон түүн доторх дугаар (0-ээс).
+  string packet_id = 3;
+  uint32 record_index = 4;
+  // RawPacket.protocol-тэй ижил.
+  string protocol = 5;
+
+  // Төхөөрөмжийн хэмжсэн цаг (UTC).
+  google.protobuf.Timestamp device_time = 6;
+  // Gateway хүлээн авсан цаг.
+  google.protobuf.Timestamp server_time = 7;
+  DeviceTimeStatus device_time_status = 8;
+
+  // Байршилгүй бичлэг (зөвхөн IO/мэдрэгч) байж болно.
+  Position position = 9;
+  optional bool ignition = 10;
+
+  // Түүхий параметрүүд, decoder-ийн өгсөн нэрээр: "io_239", "adc1",
+  // "can_fuel_level", "power_voltage" гэх мэт. Хэзээ ч хаяхгүй; мэдрэгчийн
+  // тооцоо, калибрийн backfill эндээс хийгдэнэ.
+  map<string, ParamValue> params = 11;
+
+  string trace_id = 12;
+}
+
+// WGS84. Хэмжих нэгжийг талбарын нэрэнд бичнэ.
+message Position {
+  double latitude = 1;
+  double longitude = 2;
+  optional double altitude_m = 3;
+  optional double speed_kmh = 4;
+  // 0–359, хойд зүгээс цагийн зүүний дагуу.
+  optional uint32 course_deg = 5;
+  optional uint32 satellites = 6;
+  optional double hdop = 7;
+  // Төхөөрөмж GPS fix хүчинтэй гэж мэдээлсэн эсэх. false бол хадгална,
+  // гэхдээ гүйлт, аялалд тооцохгүй (docs/12).
+  bool valid = 8;
+}
+
+// device_time-ийн шалгалтын үр дүн (docs/12: «Төхөөрөмжийн цаг»).
+enum DeviceTimeStatus {
+  DEVICE_TIME_STATUS_UNSPECIFIED = 0;
+  DEVICE_TIME_STATUS_OK = 1;
+  // server_time-аас хэт урагш — server_time-ийг ашиглана.
+  DEVICE_TIME_STATUS_FUTURE = 2;
+  // Хадгалах хугацаанаас хэт хуучин.
+  DEVICE_TIME_STATUS_TOO_OLD = 3;
+  // GPS week rollover-ийн алдааг decoder зассан.
+  DEVICE_TIME_STATUS_ROLLOVER_CORRECTED = 4;
+}

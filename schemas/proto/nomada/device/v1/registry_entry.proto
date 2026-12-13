@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package nomada.device.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.device.v1";
+
+// Topic: device.registry (compacted). Түлхүүр: device_identifier.
+// Эх сурвалж нь PostgreSQL; бизнес API outbox-оор бичиж, gateway бүр
+// дотоод кэшдээ уншина (docs/02).
+// Төхөөрөмж устгахад тухайн түлхүүрт tombstone (null утга) бичнэ.
+message DeviceRegistryEntry {
+  // Ихэвчлэн IMEI.
+  string device_identifier = 1;
+  string tenant_id = 2;
+  string unit_id = 3;
+  // RawPacket.protocol-тэй ижил утгууд. Хоосон бол аль ч порт хүлээн авна.
+  string protocol = 4;
+  // false бол gateway пакетыг raw.undecoded руу (INACTIVE_DEVICE) явуулна.
+  bool active = 5;
+  // Монотон өсөх хувилбар. Gateway хуучин хувилбарыг шинийг дарахыг зөвшөөрөхгүй.
+  int64 version = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}

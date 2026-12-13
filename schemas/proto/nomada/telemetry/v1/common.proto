@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package nomada.telemetry.v1;
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.telemetry.v1";
+
+// Пакет ирсэн тээврийн давхарга.
+enum Transport {
+  TRANSPORT_UNSPECIFIED = 0;
+  TRANSPORT_TCP = 1;
+  TRANSPORT_UDP = 2;
+  TRANSPORT_HTTP = 3;
+  TRANSPORT_MQTT = 4;
+}
+
+// Түүхий параметрийн утга (docs/03: түүхий параметрийг хэзээ ч хаяхгүй).
+// Decoder төхөөрөмжийн өгсөн төрлийг хадгална; хувиргалтыг stream хийнэ.
+message ParamValue {
+  oneof kind {
+    double double_value = 1;
+    int64 int64_value = 2;
+    // int64-д багтахгүй 8 байтын тэмдэггүй утга (жишээ нь Teltonika IO).
+    uint64 uint64_value = 3;
+    bool bool_value = 4;
+    string string_value = 5;
+    // Тайлбарлаагүй байт (iButton, CAN фрейм гэх мэт).
+    bytes bytes_value = 6;
+  }
+}

@@ -1,0 +1,533 @@
+# P1 нөөцүүд (docs/16 «Нөөцийн каталог»). Нэгжийг талбарын нэрэнд бичнэ.
+components:
+  schemas:
+    Unit:
+      type: object
+      required:
+        - id
+        - name
+        - type
+        - active
+        - group_ids
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          maxLength: 200
+        plate_number:
+          type:
+            - string
+            - 'null'
+          description: Улсын дугаар (`1234УБА`).
+        vin:
+          type:
+            - string
+            - 'null'
+          maxLength: 17
+        type:
+          type: string
+          description: Шинэ утга нэмэгдэж болно — танихгүй утгыг `other` гэж үзнэ.
+          enum:
+            - car
+            - truck
+            - bus
+            - special
+            - trailer
+            - motorcycle
+            - other
+        active:
+          type: boolean
+          description: false бол өгөгдөл хүлээн авахгүй (төлбөр, түр зогсоолт).
+        group_ids:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/Uuid'
+        custom_fields:
+          type: object
+          description: Tenant-ийн тодорхойлсон нэмэлт талбарууд.
+          additionalProperties:
+            type:
+              - string
+              - number
+              - boolean
+              - 'null'
+        created_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        updated_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+
+    Group:
+      type: object
+      required:
+        - id
+        - name
+        - unit_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          maxLength: 200
+        parent_id:
+          description: Дээд бүлэг; `null` бол үндсэн түвшин.
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        unit_count:
+          type: integer
+          minimum: 0
+        created_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        updated_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+
+    Position:
+      type: object
+      description: Байршил ба хөдөлгөөн. `valid=false` цэг гүйлтэд тооцогдохгүй.
+      required:
+        - lat
+        - lon
+        - valid
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+        altitude_m:
+          type:
+            - number
+            - 'null'
+        speed_kmh:
+          type:
+            - number
+            - 'null'
+          minimum: 0
+        course_deg:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 359
+        satellites:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        hdop:
+          type:
+            - number
+            - 'null'
+        valid:
+          type: boolean
+
+    SensorValue:
+      type: object
+      required:
+        - value
+        - updated_at
+      properties:
+        name:
+          type: string
+          examples:
+            - Түлшний түвшин
+        value:
+          type:
+            - number
+            - string
+            - boolean
+            - 'null'
+        unit:
+          type:
+            - string
+            - 'null'
+          description: Хэмжих нэгж (`l`, `°C`, `V`, `%`).
+        updated_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+
+    UnitState:
+      type: object
+      description: Машины сүүлийн төлөв (Valkey-ээс).
+      required:
+        - unit_id
+        - connection
+      properties:
+        unit_id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        device_time:
+          description: Сүүлийн мессежийн төхөөрөмжийн цаг. Мессеж ирээгүй бол `null`.
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Timestamp'
+            - type: 'null'
+        server_time:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Timestamp'
+            - type: 'null'
+        position:
+          oneOf:
+            - $ref: '#/components/schemas/Position'
+            - type: 'null'
+        ignition:
+          type:
+            - boolean
+            - 'null'
+        moving:
+          type: boolean
+        address:
+          type:
+            - string
+            - 'null'
+          description: Ойролцоох хаяг (geocoding), байхгүй бол `null`.
+        connection:
+          type: object
+          required:
+            - status
+          properties:
+            status:
+              type: string
+              enum:
+                - online
+                - offline
+                - never_connected
+            last_message_at:
+              oneOf:
+                - $ref: './common.yaml#/components/schemas/Timestamp'
+                - type: 'null'
+        driver_id:
+          description: Оноогдсон жолооч. Дэлгэрэнгүйг `drivers:read` scope-оор (хувь хүний мэдээлэл).
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        sensors:
+          type: object
+          description: Тооцоолсон мэдрэгчийн утгууд, мэдрэгчийн id-аар.
+          additionalProperties:
+            $ref: '#/components/schemas/SensorValue'
+
+    TrackPoint:
+      type: object
+      required:
+        - device_time
+        - server_time
+        - position
+      properties:
+        device_time:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        server_time:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        position:
+          $ref: '#/components/schemas/Position'
+        ignition:
+          type:
+            - boolean
+            - 'null'
+
+    Trip:
+      type: object
+      description: Аялал (`trip`) эсвэл зогсоол (`stop`).
+      required:
+        - id
+        - unit_id
+        - kind
+        - start_at
+        - start_position
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        unit_id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        kind:
+          type: string
+          enum:
+            - trip
+            - stop
+        start_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        end_at:
+          description: Үргэлжилж байгаа бол `null`.
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Timestamp'
+            - type: 'null'
+        start_position:
+          $ref: './common.yaml#/components/schemas/LatLon'
+        end_position:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/LatLon'
+            - type: 'null'
+        start_address:
+          type:
+            - string
+            - 'null'
+        end_address:
+          type:
+            - string
+            - 'null'
+        duration_s:
+          type: integer
+          minimum: 0
+        distance_km:
+          type:
+            - number
+            - 'null'
+          description: Зөвхөн `trip`-д.
+        max_speed_kmh:
+          type:
+            - number
+            - 'null'
+        avg_speed_kmh:
+          type:
+            - number
+            - 'null'
+        driver_id:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Uuid'
+            - type: 'null'
+
+    Event:
+      type: object
+      description: Үйл явдал, анхааруулга. Webhook-ийн event-тэй ижил төрлүүд (docs/16).
+      required:
+        - id
+        - unit_id
+        - type
+        - severity
+        - occurred_at
+        - received_at
+        - late
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        unit_id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        type:
+          type: string
+          description: |
+            Шинэ төрөл нэмэгдэж болно (эвдрэл биш) — танихгүй төрлийг алгасна уу.
+            Одоогийн: `geofence.entered`, `geofence.exited`, `alert.triggered`,
+            `alert.resolved`, `trip.started`, `trip.completed`, `unit.online`,
+            `unit.offline`.
+          examples:
+            - geofence.entered
+        severity:
+          type: string
+          enum:
+            - info
+            - warning
+            - critical
+        occurred_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        received_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        late:
+          type: boolean
+          description: Хар хайрцгаас хоцорч ирсэн өгөгдлөөс үүссэн.
+        position:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/LatLon'
+            - type: 'null'
+        details:
+          type: object
+          description: Төрлөөс хамаарах нэмэлт (`geofence_id`, `rule_id`, `speed_kmh` гэх мэт).
+          additionalProperties: true
+
+    GeofenceGeometry:
+      description: |
+        GeoJSON геометр (WGS84, `[lon, lat]` дараалал).
+        `polygon` → Polygon/MultiPolygon, `circle` → Point + `radius_m`,
+        `corridor` → LineString + `width_m`.
+      oneOf:
+        - type: object
+          title: Polygon
+          required:
+            - type
+            - coordinates
+          properties:
+            type:
+              const: Polygon
+            coordinates:
+              type: array
+              items:
+                type: array
+                minItems: 4
+                items:
+                  $ref: '#/components/schemas/GeoJsonPosition'
+        - type: object
+          title: MultiPolygon
+          required:
+            - type
+            - coordinates
+          properties:
+            type:
+              const: MultiPolygon
+            coordinates:
+              type: array
+              items:
+                type: array
+                items:
+                  type: array
+                  minItems: 4
+                  items:
+                    $ref: '#/components/schemas/GeoJsonPosition'
+        - type: object
+          title: Point
+          required:
+            - type
+            - coordinates
+          properties:
+            type:
+              const: Point
+            coordinates:
+              $ref: '#/components/schemas/GeoJsonPosition'
+        - type: object
+          title: LineString
+          required:
+            - type
+            - coordinates
+          properties:
+            type:
+              const: LineString
+            coordinates:
+              type: array
+              minItems: 2
+              items:
+                $ref: '#/components/schemas/GeoJsonPosition'
+
+    GeoJsonPosition:
+      type: array
+      description: '`[lon, lat]`'
+      minItems: 2
+      maxItems: 2
+      items:
+        type: number
+
+    Geofence:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - geometry
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          maxLength: 200
+        kind:
+          type: string
+          enum:
+            - polygon
+            - circle
+            - corridor
+        geometry:
+          $ref: '#/components/schemas/GeofenceGeometry'
+        radius_m:
+          type:
+            - number
+            - 'null'
+          exclusiveMinimum: 0
+          description: Зөвхөн `circle`-д.
+        width_m:
+          type:
+            - number
+            - 'null'
+          exclusiveMinimum: 0
+          description: Зөвхөн `corridor`-д.
+        color:
+          type:
+            - string
+            - 'null'
+          pattern: '^#[0-9a-fA-F]{6}$'
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        created_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        updated_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+
+    GeofenceCreate:
+      type: object
+      required:
+        - name
+        - kind
+        - geometry
+      properties:
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        kind:
+          type: string
+          enum:
+            - polygon
+            - circle
+            - corridor
+        geometry:
+          $ref: '#/components/schemas/GeofenceGeometry'
+        radius_m:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100000
+        width_m:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 10000
+        color:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        description:
+          type: string
+          maxLength: 2000
+
+    GeofencePatch:
+      type: object
+      description: JSON Merge Patch (RFC 7396) — зөвхөн өөрчлөх талбарууд.
+      minProperties: 1
+      properties:
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        geometry:
+          $ref: '#/components/schemas/GeofenceGeometry'
+        radius_m:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100000
+        width_m:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 10000
+        color:
+          type:
+            - string
+            - 'null'
+          pattern: '^#[0-9a-fA-F]{6}$'
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
