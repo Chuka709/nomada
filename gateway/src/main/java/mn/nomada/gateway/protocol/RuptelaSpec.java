@@ -24,6 +24,7 @@ public final class RuptelaSpec implements ProtocolSpec {
   private static final int COMMAND = LENGTH + 8;
   private static final int RECORDS = 1;
   private static final int EXTENDED_RECORDS = 68;
+  private static final int HEARTBEAT = 16;
 
   /** Traccar-ийн бичлэгийн ACK: урт 2, команд 100, «хүлээн авлаа» 1, CRC. */
   private static final byte[] RECORDS_ACK = {0x00, 0x02, 0x64, 0x01, 0x13, (byte) 0xBC};
@@ -80,8 +81,9 @@ public final class RuptelaSpec implements ProtocolSpec {
         : null;
   }
 
+  /** Heartbeat (команд 16): Traccar хариулна, өгөгдөлгүй — raw.packets-д бичихгүй. */
   @Override
   public boolean isKeepalive(byte[] frame) {
-    return false;
+    return frame.length > COMMAND && (frame[COMMAND] & 0xFF) == HEARTBEAT;
   }
 }

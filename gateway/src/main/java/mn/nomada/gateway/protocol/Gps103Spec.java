@@ -6,6 +6,8 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import io.netty.handler.codec.string.StringEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.traccar.BaseProtocol;
 import org.traccar.BaseProtocolDecoder;
@@ -21,6 +23,8 @@ public final class Gps103Spec implements ProtocolSpec {
 
   /** Traccar-ийн нэвтрэлтийг таних дүрэм ({@code Gps103ProtocolDecoder.decode}). */
   private static final int LOGIN_MAX_LENGTH = 30;
+
+  private static final Pattern IMEI = Pattern.compile("imei:(\\d+)");
 
   @Override
   public String getName() {
@@ -59,6 +63,12 @@ public final class Gps103Spec implements ProtocolSpec {
     String text = frame.toString(StandardCharsets.UTF_8); // Traccar-ийн StringDecoder-тэй ижил
     frame.release();
     return text;
+  }
+
+  @Override
+  public @Nullable String identifier(byte[] frame) {
+    Matcher matcher = IMEI.matcher(new String(frame, StandardCharsets.ISO_8859_1));
+    return matcher.find() ? matcher.group(1) : null;
   }
 
   @Override

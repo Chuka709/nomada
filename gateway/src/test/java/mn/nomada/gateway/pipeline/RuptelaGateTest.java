@@ -95,6 +95,17 @@ class RuptelaGateTest {
     assertTrue(gate.channel.isActive());
   }
 
+  @Test
+  void heartbeatIsAnsweredAndNotStored() throws Exception {
+    ByteBuffer payload = ByteBuffer.allocate(9);
+    payload.putLong(Long.parseLong(Teltonika.IMEI)).put((byte) 16);
+    gate.send(frame(payload.array()));
+    byte[] reply = gate.reply();
+    assertTrue(reply != null && reply[2] == 100 + 16, "heartbeat-ийн хариу шууд");
+    assertTrue(gate.sink.sent.isEmpty(), "heartbeat Kafka-д бичигдэхгүй");
+    assertTrue(gate.channel.isActive());
+  }
+
   /** Traccar-ийн бодит бичлэгийн пакетууд: бүгд Kafka-гийн дараа ACK авна. */
   @Test
   void traccarVectors() throws Exception {

@@ -5,6 +5,7 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import io.netty.handler.codec.string.StringEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
 import org.traccar.BaseProtocolDecoder;
 import org.traccar.protocol.H02FrameDecoder;
@@ -19,6 +20,7 @@ public final class H02Spec implements ProtocolSpec {
 
   private static final int BINARY_SHORT = 32;
   private static final int BINARY_LONG = 45;
+  private static final int ID_BYTES = 5;
 
   @Override
   public String getName() {
@@ -58,6 +60,19 @@ public final class H02Spec implements ProtocolSpec {
               : "хоёртын мессежийн урт " + frame.length;
       default -> "танигдаагүй маркер 0x" + Integer.toHexString(frame[0] & 0xFF);
     };
+  }
+
+  /** Текст: 2 дахь талбар; хоёртын: маркерын дараах 5 байт hex (Traccar-ийн decodeBinary). */
+  @Override
+  public @Nullable String identifier(byte[] frame) {
+    if (frame.length > 0 && frame[0] == '*') {
+      String[] fields = new String(frame, StandardCharsets.US_ASCII).split(",", 3);
+      return fields.length >= 3 && !fields[1].isEmpty() ? fields[1] : null;
+    }
+    if (frame.length == BINARY_SHORT || frame.length == BINARY_LONG) {
+      return HexFormat.of().formatHex(frame, 1, 1 + ID_BYTES);
+    }
+    return null;
   }
 
   /** Тусдаа нэвтрэлтийн фрейм байхгүй: анхны фреймийн өгөгдлийг хаяхгүй. */

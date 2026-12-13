@@ -81,6 +81,15 @@ public interface ProtocolSpec extends Protocol {
     return true;
   }
 
+  /**
+   * Мессеж бүр төхөөрөмжийн id-тай протоколд (H02, GPS103) фреймээс id-г гаргана. Traccar задлаж
+   * чадахгүй үед (GPS fix-гүй г.м.) төхөөрөмжийг хайгаагүй ч бүртгэлтэй бол raw-ийг түүнд
+   * хамааруулж, холболтыг үлдээнэ. {@code null}: тодорхойгүй.
+   */
+  default @Nullable String identifier(byte[] frame) {
+    return null;
+  }
+
   /** Өгөгдөлгүй амьд байх дохио (raw.packets-д бичихгүй). */
   boolean isKeepalive(byte[] frame);
 }

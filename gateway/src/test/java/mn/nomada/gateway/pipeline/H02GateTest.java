@@ -59,6 +59,34 @@ class H02GateTest {
     assertTrue(gate.topic(Topics.TELEMETRY_DECODED).isEmpty());
   }
 
+  /** Fix-гүй анхны мессеж: Traccar задлахгүй ч id бүртгэлтэй — raw хадгалагдаж, холболт үлдэнэ. */
+  @Test
+  void firstFrameWithoutFixKeepsConnection() throws Exception {
+    gate.send("*HQ," + Teltonika.IMEI + ",V1,,V,,N,,E,0.00,0,,FFFFF7FF,f0,a,11a0,c0c6#");
+    gate.complete();
+    assertTrue(gate.channel.isActive());
+    assertEquals(1, gate.topic(Topics.RAW_PACKETS).size());
+    assertTrue(gate.topic(Topics.RAW_UNDECODED).isEmpty());
+    gate.send(location(Teltonika.IMEI));
+    gate.complete();
+    assertEquals(1, gate.topic(Topics.TELEMETRY_DECODED).size());
+  }
+
+  /** Traccar-ийн бодит 45 байт хоёртын мессеж. */
+  @Test
+  void binaryLocation() throws Exception {
+    Teltonika.register(gate.registry, "9180271180", true, 1);
+    byte[] frame =
+        java.util.HexFormat.of()
+            .parseHex(
+                "2491802711800850240512192350143206090249758e000001ffffbbff00bdf0900000000001d60161cc4b9a35");
+    assertEquals("9180271180", new H02Spec().identifier(frame));
+    gate.send(frame);
+    gate.complete();
+    assertEquals(1, gate.topic(Topics.TELEMETRY_DECODED).size());
+    assertTrue(gate.channel.isActive());
+  }
+
   @Test
   void unparsableFirstFrameIsNotDropped() throws Exception {
     gate.send(location(Teltonika.IMEI));
@@ -100,8 +128,9 @@ class H02GateTest {
       if (gate.topic(Topics.TELEMETRY_DECODED).size() > before) {
         decoded++;
       }
-      // Задарсан эсэхээс үл хамааран түүхий мессеж Kafka-д очно (дүрэм №2).
+      // Задарсан эсэхээс үл хамааран түүхий мессеж Kafka-д очно (дүрэм №2), холболт үлдэнэ.
       assertTrue(gate.sink.sent.size() > sent, line);
+      assertTrue(gate.channel.isActive(), line);
     }
     assertTrue(decoded >= total - 2, "decode хийсэн " + decoded + "/" + total);
   }

@@ -201,6 +201,14 @@ public final class FrameGate extends ChannelDuplexHandler {
         RawPacket raw = messages.raw(pending.frame, spec.getName(), rejection.identifier(), null);
         return List.of(undecoded(raw, rejection.reason(), "device.registry"));
       }
+      String identifier = spec.identifier(payload);
+      RegisteredDevice known = identifier != null ? registry.find(identifier) : null;
+      if (identifier != null && known != null && known.active()) {
+        // Traccar төхөөрөмжийг хайхаас өмнө задалж чадсангүй (fix-гүй г.м.) — raw-ийг хадгалж
+        // үлдээнэ.
+        RawPacket raw = messages.raw(pending.frame, spec.getName(), identifier, known);
+        return List.of(new Out(Topics.RAW_PACKETS, known.unitId(), raw.toByteArray()));
+      }
       return reject(
           pending, null, UndecodedReason.UNDECODED_REASON_UNKNOWN_DEVICE, "нэвтрэлтгүй өгөгдөл");
     }
