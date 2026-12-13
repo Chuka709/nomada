@@ -30,7 +30,12 @@ interface RoleInfo {
   app_set_config: boolean;
   session_ok: boolean;
   session_set: boolean;
+  app_plpgsql: boolean;
+  app_schemas: string | null;
 }
+
+// gps_app-д USAGE байж болох schema; бусад (topology, tiger гэх мэт extension-ий) — PUBLIC функц, динамик SQL.
+const APP_SCHEMAS = `'pg_catalog', 'information_schema', 'public', 'app'`;
 
 const OWNED = (role: string): string => `(SELECT count(*)::int FROM pg_catalog.pg_class c
       WHERE c.relowner = ${role}.oid AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
@@ -51,7 +56,14 @@ const LOGIN_SQL = `SELECT l.rolname AS login, l.rolsuper, l.rolbypassrls, ${OWNE
             EXISTS (SELECT FROM pg_catalog.pg_roles s
                      WHERE s.rolname = '${SESSION_ROLE}' AND NOT s.rolcanlogin AND NOT s.rolsuper AND NOT s.rolbypassrls
                        AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members sm WHERE sm.member = s.oid)
+                       -- set_config-оос өөр эрхгүй: объект эзэмшихгүй, хүснэгтийн grant-гүй.
+                       AND NOT EXISTS (SELECT FROM pg_catalog.pg_class c WHERE c.relowner = s.oid)
+                       AND NOT EXISTS (SELECT FROM pg_catalog.pg_class c, aclexplode(c.relacl) x WHERE x.grantee = s.oid)
             ) AS session_ok,
+            a.oid IS NOT NULL AND has_language_privilege(a.oid, 'plpgsql', 'USAGE') AS app_plpgsql,
+            (SELECT string_agg(n.nspname, ', ') FROM pg_catalog.pg_namespace n
+              WHERE a.oid IS NOT NULL AND n.nspname NOT IN (${APP_SCHEMAS}) AND n.nspname !~ '^pg_'
+                AND has_schema_privilege(a.oid, n.oid, 'USAGE')) AS app_schemas,
             EXISTS (SELECT FROM pg_catalog.pg_roles s
                      WHERE s.rolname = '${SESSION_ROLE}' AND pg_has_role(l.oid, s.oid, 'SET')) AS session_set,
             has_database_privilege(l.oid, current_database(), 'TEMP') AS login_temp,
@@ -80,11 +92,15 @@ export async function assertSafeLoginRole(pool: Pool, appRole: string): Promise<
     if (r.inherits && !r.rolsuper) problems.push(`login ${appRole}-ийн эрхийг өвлөсөн (INHERIT FALSE болгоно уу)`);
     if (r.app_set_config) problems.push(`${appRole} set_config дуудах эрхтэй (ADR-0008 bootstrap)`);
     if (r.app_temp) problems.push(`${appRole} TEMP эрхтэй (ADR-0008 bootstrap)`);
+    if (r.app_plpgsql) problems.push(`${appRole} plpgsql USAGE эрхтэй — DO ажиллуулна (ADR-0008 bootstrap)`);
+    if (r.app_schemas) problems.push(`${appRole} schema-д хандана: ${r.app_schemas} (ADR-0008 bootstrap)`);
   }
   if (r.other_memberships > 0) problems.push(`login ${String(r.other_memberships)} өөр role-ийн гишүүн`);
   if (r.login_temp && !r.rolsuper) problems.push('login TEMP эрхтэй (ADR-0008 bootstrap)');
   if (!r.login_set_config) problems.push(`login set_config дуудаж чадахгүй (${SESSION_ROLE}-ийг INHERIT TRUE-ээр өгнө үү)`);
-  if (!r.session_ok) problems.push(`${SESSION_ROLE} алга эсвэл LOGIN/SUPERUSER/BYPASSRLS/өөр role-ийн гишүүн (ADR-0008)`);
+  if (!r.session_ok) {
+    problems.push(`${SESSION_ROLE} алга эсвэл LOGIN/SUPERUSER/BYPASSRLS/өөр role-ийн гишүүн/объект эзэмшдэг (ADR-0008)`);
+  }
   if (r.session_set && !r.rolsuper) problems.push(`login ${SESSION_ROLE} руу SET ROLE хийж чадна (SET FALSE болгоно уу)`);
   if (problems.length > 0) {
     throw new Error(

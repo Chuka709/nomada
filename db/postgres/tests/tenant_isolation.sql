@@ -53,6 +53,7 @@ SELECT pg_temp.expect_error(
   $$SELECT set_config('app.tenant_id', 'a0000000-0000-7000-8000-000000000001', true)$$,
   '42501', 'gps_app set_config дуудаж чадахгүй');
 SELECT pg_temp.expect_error($$CREATE TEMP TABLE leak (x int)$$, '42501', 'gps_app TEMP хүснэгт үүсгэж чадахгүй');
+SELECT pg_temp.expect_error($$DO 'BEGIN NULL; END'$$, '42501', 'gps_app DO (plpgsql) ажиллуулж чадахгүй');
 
 -- ===== tenant A =====
 -- Tenant-ийг role солихоос өмнө тавина (API-д login нь gps_session-ээр тавьдагтай адил, ADR-0008).

@@ -20,15 +20,22 @@ BEGIN
   IF has_function_privilege('public', 'pg_catalog.set_config(text, text, boolean)', 'EXECUTE') THEN
     problems := problems || 'PUBLIC set_config дуудах эрхтэй'::text;
   END IF;
+  IF has_language_privilege('public', 'plpgsql', 'USAGE') THEN
+    problems := problems || 'PUBLIC plpgsql USAGE эрхтэй (DO)'::text;
+  END IF;
   SELECT string_agg(p.oid::regprocedure::text, ', ') INTO leaked
     FROM pg_catalog.pg_proc p
    WHERE p.pronamespace = 'pg_catalog'::regnamespace
-     AND (p.proname IN ('pg_advisory_lock', 'pg_advisory_lock_shared',
-                        'pg_try_advisory_lock', 'pg_try_advisory_lock_shared', 'loread', 'lowrite')
-          OR p.proname LIKE 'lo\_%')
+     AND ((p.proname ~ '^pg_(try_)?advisory_' AND p.proname !~ '_xact_')
+          OR p.proname ~ '^lo_' OR p.proname IN ('loread', 'lowrite'))
      AND has_function_privilege('public', p.oid, 'EXECUTE');
   IF leaked IS NOT NULL THEN
     problems := problems || ('PUBLIC дуудах эрхтэй: ' || leaked);
+  END IF;
+  SELECT string_agg(nspname, ', ') INTO leaked FROM pg_catalog.pg_namespace
+   WHERE nspname IN ('topology', 'tiger', 'tiger_data') AND has_schema_privilege('public', oid, 'USAGE');
+  IF leaked IS NOT NULL THEN
+    problems := problems || ('PUBLIC schema USAGE эрхтэй: ' || leaked);
   END IF;
 
   IF cardinality(problems) > 0 THEN

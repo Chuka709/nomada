@@ -10,13 +10,17 @@
 --   * TEMPORARY      — TEMP хүснэгт COMMIT-ийн дараа backend дээр үлдэж (жинхэнэ хүснэгтийг сүүдэрлэж ч чадна)
 --                      PgBouncer transaction mode-оор дараагийн tenant-д харагдана.
 --   * set_config()   — withTenant() доторх SELECT-ээс app.tenant_id / role-ийг сольж болно. Зөвхөн gps_session.
---   * session advisory lock — pool-ын backend дээр үлдэж (DoS); transaction-ий (xact) хувилбар хэвээр.
---   * large object   — RLS-гүй; бүх tenant нэг gps_app тул хооронд нь харагдана.
--- SET/RESET командыг функцийн эрх хаадаггүй — тэдгээрийг withTenant()-ийн allowlist хаана (ADR-0008 «Хязгаар»).
+--   * plpgsql USAGE  — `DO` блок (доторх EXECUTE нь SET хүртэл ажиллуулна). Санг эзэмшигч (migration) хэвээр
+--                      үүсгэж чадна; байгаа plpgsql функц, trigger-ийг дуудахад USAGE хэрэггүй.
+--   * session advisory lock (pg_advisory_*, pg_try_advisory_*, *_xact_* биш) — pool-ын backend дээр үлдэнэ (DoS).
+--   * large object (lo_*, loread, lowrite) — RLS-гүй; бүх tenant нэг gps_app тул хооронд нь харагдана.
+--   * topology, tiger, tiger_data schema (postgis image суулгадаг) — PUBLIC функц олон, динамик SQL-тэй.
+-- SET/RESET командыг функцийн эрх хаадаггүй — тэдгээрийг withTenant()-ийн parser хаана (ADR-0008 «Хязгаар»).
 
 DO $$
 DECLARE
   f regprocedure;
+  s text;
 BEGIN
   IF NOT (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = current_user) THEN
     RAISE EXCEPTION 'ADR-0008 bootstrap: superuser ажиллуулна (одоо: %)', current_user;
@@ -36,14 +40,23 @@ BEGIN
   REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC;
   GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO gps_session;
 
+  REVOKE USAGE ON LANGUAGE plpgsql FROM PUBLIC;
+  -- Migration (санг эзэмшигч) plpgsql функц, DO ашигладаг.
+  EXECUTE format('GRANT USAGE ON LANGUAGE plpgsql TO %I',
+                 (SELECT datdba::regrole::text FROM pg_catalog.pg_database WHERE datname = current_database()));
+
+  -- Нэрийн хэв маягаар — ирээдүйн PostgreSQL-д нэмэгдэх функцийг ч хамарна.
   FOR f IN
     SELECT p.oid::regprocedure FROM pg_catalog.pg_proc p
      WHERE p.pronamespace = 'pg_catalog'::regnamespace
-       AND (p.proname IN ('pg_advisory_lock', 'pg_advisory_lock_shared',
-                          'pg_try_advisory_lock', 'pg_try_advisory_lock_shared', 'loread', 'lowrite')
-            OR p.proname LIKE 'lo\_%')
+       AND ((p.proname ~ '^pg_(try_)?advisory_' AND p.proname !~ '_xact_')
+            OR p.proname ~ '^lo_' OR p.proname IN ('loread', 'lowrite'))
   LOOP
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+  END LOOP;
+
+  FOR s IN SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname IN ('topology', 'tiger', 'tiger_data') LOOP
+    EXECUTE format('REVOKE ALL ON SCHEMA %I FROM PUBLIC', s);
   END LOOP;
 END
 $$;

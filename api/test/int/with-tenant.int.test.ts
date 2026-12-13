@@ -158,8 +158,20 @@ describe('withTenant — fn доторх кодоос context-ийг хамга�
     ";SET LOCAL app.tenant_id = 'b0000000-0000-7000-8000-000000000002'",
     "/* /* */ */ SET LOCAL app.tenant_id = 'b0000000-0000-7000-8000-000000000002'",
     ';RESET ROLE',
-  ])('олон statement, nested comment-оор шүүлтүүрийг тойрохгүй (security-auditor PR #8 №1): %s', async (sql) => {
+    // critical-reviewer PR #8 №1: `--` comment-ийг PostgreSQL `\r`-ээр дуусгадаг + E'\x3b' (= ;)
+    "-- x\rDO E'BEGIN EXECUTE ''SET LOCAL app.tenant_id = ''''b0000000-0000-7000-8000-000000000002'''''' \\x3b END \\x2f\\x2a\nselect \\x2a\\x2f'",
+  ])('олон statement, comment-оор шүүлтүүрийг тойрохгүй (PR #8 review): %s', async (sql) => {
     await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
+  });
+
+  it('comment, string доторх ; /* нь хууль ёсны асуулгыг хаахгүй', async () => {
+    const rows = await withTenant(
+      app,
+      A,
+      (tx) => tx.query<{ s: string }>("SELECT ';' || '/*' AS s /* тайлбар */ -- a; b\n"),
+      opts,
+    );
+    expect(rows[0]?.s).toBe(';/*');
   });
 
   // Өмнө нь COMMIT-ийн өмнөх шалгалт барьдаг байсан; одоо U& нь шүүлтүүрийн түвшинд хаагдана.
@@ -210,8 +222,39 @@ describe('сангийн түвшний хаалт (ADR-0008)', () => {
 
   it('login (gps_api) ба gps_app TEMP хүснэгт үүсгэж чадахгүй', async () => {
     await expect(app.query('CREATE TEMP TABLE cr_login (x int)')).rejects.toMatchObject({ code: '42501' });
-    // SELECT … INTO TEMP нь allowlist-ийг давдаг — сан өөрөө татгалзана.
-    await expect(attempt('SELECT name INTO TEMP cr_app FROM units')).rejects.toMatchObject({ code: '42501' });
+    // Parser-ийг давсан функц (жишээ нь extension-ий plpgsql) TEMP үүсгэвэл — сан өөрөө татгалзана.
+    await owner.query(`CREATE FUNCTION public.cr_mk_temp2() RETURNS int LANGUAGE plpgsql AS
+      $$ BEGIN CREATE TEMP TABLE cr_app (x int); RETURN 1; END $$`);
+    try {
+      await expect(attempt('SELECT public.cr_mk_temp2()')).rejects.toMatchObject({ code: '42501' });
+    } finally {
+      await owner.query('DROP FUNCTION public.cr_mk_temp2()');
+    }
+  });
+
+  it('gps_app DO (plpgsql) ажиллуулж чадахгүй, topology/tiger schema-д хандахгүй (critical-reviewer PR #8)', async () => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SET LOCAL ROLE gps_app');
+      await expect(c.query(`DO $$ BEGIN EXECUTE 'SET LOCAL app.tenant_id = ''x'''; END $$`)).rejects.toMatchObject({
+        code: '42501',
+      });
+      await c.query('ROLLBACK');
+      const { rows } = await c.query<{ n: string }>(
+        "SELECT nspname AS n FROM pg_namespace WHERE nspname IN ('topology', 'tiger', 'tiger_data')",
+      );
+      for (const { n } of rows) {
+        await c.query('BEGIN');
+        await c.query('SET LOCAL ROLE gps_app');
+        await expect(c.query(`SELECT count(*) FROM ${n}.pg_class_dummy_does_not_matter`)).rejects.toMatchObject({
+          code: '42501',
+        });
+        await c.query('ROLLBACK');
+      }
+    } finally {
+      c.release();
+    }
   });
 
   it('gps_app session advisory lock, large object функц дуудаж чадахгүй', async () => {
@@ -238,6 +281,8 @@ describe('сангийн түвшний хаалт (ADR-0008)', () => {
     'GRANT TEMPORARY ON DATABASE gps TO PUBLIC',
     'GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO PUBLIC',
     'GRANT EXECUTE ON FUNCTION pg_catalog.lo_open(oid, integer) TO PUBLIC',
+    'GRANT EXECUTE ON FUNCTION pg_catalog.pg_advisory_unlock_all() TO PUBLIC',
+    'GRANT USAGE ON LANGUAGE plpgsql TO PUBLIC',
     'ALTER ROLE gps_session LOGIN',
   ])('хаалтгүй санд migration зогсоно: %s', async (breakIt) => {
     const c = await owner.connect();
@@ -306,22 +351,28 @@ describe('withTenant — session-д үлдэх объект (critical-reviewer �
       opts,
     );
 
-  // SELECT … INTO TEMP нь allowlist-ийг давдаг (SELECT-ээр эхэлнэ) — COMMIT-ийн өмнөх шалгалт барина.
-  it.each([
-    'SELECT name INTO TEMP cr_stage2 FROM units',
-    'WITH x AS (SELECT name FROM units) SELECT name INTO TEMPORARY units FROM x',
-  ])('TEMP объект commit хийгдэхгүй, дараагийн tenant-д үлдэхгүй: %s', async (sql) => {
-    await expect(attempt(sql)).rejects.toBeInstanceOf(TenantContextViolationError);
-    expect(await tempCount()).toBe(0);
+  // Зөвшөөрсөн SELECT дотроос дуудагдсан функц (жишээ нь extension-ийн plpgsql) TEMP үүсгэвэл — COMMIT-ийн өмнөх
+  // шалгалт барина.
+  it('функцээр үүссэн TEMP объект commit хийгдэхгүй, дараагийн tenant-д үлдэхгүй', async () => {
+    await owner.query(`CREATE FUNCTION public.cr_mk_temp() RETURNS int LANGUAGE plpgsql AS
+      $$ BEGIN CREATE TEMP TABLE units (LIKE public.units); RETURN 1; END $$`);
+    try {
+      await expect(attempt('SELECT public.cr_mk_temp()')).rejects.toBeInstanceOf(TenantContextViolationError);
+      expect(await tempCount()).toBe(0);
+    } finally {
+      await owner.query('DROP FUNCTION public.cr_mk_temp()');
+    }
   });
 
-  it.each(['CREATE TEMP TABLE cr_stage AS SELECT name FROM units', 'CREATE TEMP TABLE units (LIKE public.units)'])(
-    'CREATE TEMP-ийг шүүлтүүр татгалзана: %s',
-    async (sql) => {
-      await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
-      expect(await tempCount()).toBe(0);
-    },
-  );
+  it.each([
+    'CREATE TEMP TABLE cr_stage AS SELECT name FROM units',
+    'CREATE TEMP TABLE units (LIKE public.units)',
+    'SELECT name INTO TEMP cr_stage2 FROM units',
+    'WITH x AS (SELECT name FROM units) SELECT name INTO TEMPORARY units FROM x',
+  ])('TEMP үүсгэх statement-ийг шүүлтүүр татгалзана: %s', async (sql) => {
+    await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
+    expect(await tempCount()).toBe(0);
+  });
 
   it.each(["DECLARE c CURSOR WITH HOLD FOR SELECT name FROM units", 'FETCH ALL FROM c', 'CLOSE ALL', 'MOVE c'])(
     'cursor-ийг татгалзана: %s',
@@ -377,6 +428,23 @@ describe('assertSafeLoginRole — boot-ийн шалгалт (security-auditor �
       await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(/TEMP/);
     } finally {
       await owner.query('REVOKE TEMPORARY ON DATABASE gps FROM gps_api');
+    }
+  });
+
+  it.each([
+    ['GRANT USAGE ON LANGUAGE plpgsql TO gps_app', 'REVOKE USAGE ON LANGUAGE plpgsql FROM gps_app', /plpgsql/],
+    ['GRANT SELECT ON units TO gps_session', 'REVOKE SELECT ON units FROM gps_session', /gps_session алга эсвэл/],
+    [
+      'CREATE SCHEMA cr_ext; GRANT USAGE ON SCHEMA cr_ext TO gps_app',
+      'DROP SCHEMA cr_ext',
+      /schema-д хандана: cr_ext/,
+    ],
+  ])('boot татгалзана (critical-reviewer PR #8): %s', async (grant, revoke, re) => {
+    await owner.query(grant);
+    try {
+      await expect(assertSafeLoginRole(app, 'gps_app')).rejects.toThrow(re);
+    } finally {
+      await owner.query(revoke);
     }
   });
 
