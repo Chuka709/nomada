@@ -6,6 +6,7 @@ on:
     paths:
       - 'tools/simulator/**'
       - 'scripts/dev/simulate.sh'
+      - 'scripts/dev/sim-load.sh'
       - 'scripts/dev/lib.sh'
       - '.github/workflows/simulator.yml'
   push:
@@ -13,6 +14,7 @@ on:
     paths:
       - 'tools/simulator/**'
       - 'scripts/dev/simulate.sh'
+      - 'scripts/dev/sim-load.sh'
       - 'scripts/dev/lib.sh'
       - '.github/workflows/simulator.yml'
 
@@ -54,6 +56,16 @@ jobs:
             ./scripts/dev/simulate.sh 1000 --protocol="$p" --sink --port=15027 --duration=15s --interval=1s \
               --report="/tmp/sim-report-$p.json"
           done
+
+      - name: Smoke — горим бүр (blackbox, storm, late, malformed), 500 төхөөрөмж, алдагдалгүй байх
+        working-directory: .
+        run: |
+          s=./scripts/dev/simulate.sh
+          common="--sink --port=15027 --interval=500ms"
+          $s 500 --mode=blackbox $common --duration=15s --at=3s --outage=5s --report=/tmp/sim-report-blackbox.json
+          $s 500 --mode=storm $common --protocol=gt06 --duration=10s --at=3s --report=/tmp/sim-report-storm.json
+          $s 500 --mode=late $common --protocol=wialon --duration=8s --report=/tmp/sim-report-late.json
+          $s 500 --mode=malformed --share=0.05 $common --duration=10s --report=/tmp/sim-report-malformed.json
 
       - name: Тайлан
         if: always()

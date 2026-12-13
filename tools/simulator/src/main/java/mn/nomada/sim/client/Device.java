@@ -27,6 +27,12 @@ import org.jspecify.annotations.Nullable;
  * үүснэ. Сервер баталгаа өгдөггүй протоколд (GT06) пакет TCP-д бичигдмэгц хүргэгдсэнд тооцно.
  */
 final class Device {
+  /**
+   * Эвдэрсэн пакетын хариуг хүлээх дээд хугацаа. Хариугүй сервер (GT06) дээр бодит бичлэгийг
+   * ack-timeout (20 сек) хүртэл гацаахгүй байх.
+   */
+  static final long PROBE_TIMEOUT_MS = 2_000;
+
   private final Simulation sim;
   private final SimConfig config;
   private final Protocol protocol;
@@ -53,6 +59,21 @@ final class Device {
   private long sendSeq;
   private @Nullable ScheduledFuture<?> ackTimer;
   private long backoffMs;
+
+  /** {@code blackbox}/{@code storm}: энэ мөч (epoch ms) хүртэл сүлжээгүй — холбогдохгүй. */
+  private long offlineUntilMs;
+
+  /** {@code malformed}: эвдэрсэн пакет илгээгээд серверийн хариуг хүлээж байна. */
+  private boolean probing;
+
+  /** Тасралтын дараа хараахан дахин нэвтрээгүй. */
+  private boolean awaitingRejoin;
+
+  /** Тасралтын дараа хар хайрцгаа хараахан бүрэн хоослоогүй. */
+  private boolean awaitingFlush;
+
+  /** Дахин нэвтрэх мөчид хар хайрцагт байсан, хараахан баталгаажаагүй бичлэг. */
+  private long backlog;
 
   Device(
       Simulation sim,
@@ -91,6 +112,10 @@ final class Device {
     if (!sim.running()) {
       return;
     }
+    if (System.currentTimeMillis() < offlineUntilMs) {
+      scheduleReconnect(); // сүлжээ хараахан сэргээгүй
+      return;
+    }
     Bootstrap b =
         sim.bootstrap()
             .clone(loop)
@@ -112,6 +137,10 @@ final class Device {
     stats.connects.increment();
     stats.connected.increment();
     sim.channels().add(ch);
+    if (System.currentTimeMillis() < offlineUntilMs) {
+      ch.close(); // холболт тасралтын өмнө эхэлсэн — сүлжээгүй хугацаанд онлайн байх ёсгүй
+      return;
+    }
     ByteBuf login = ch.alloc().buffer();
     s.writeLogin(login);
     ch.writeAndFlush(login, ch.voidPromise());
@@ -120,6 +149,22 @@ final class Device {
     ackTimer =
         loop.schedule(
             () -> onLoginTimeout(ch), config.ackTimeout().toMillis(), TimeUnit.MILLISECONDS);
+  }
+
+  /**
+   * Сүлжээний тасралт: холболтыг хааж {@code outageMs} хугацаанд холбогдохгүй. {@code 0} бол
+   * (шуурга) тэр дороо дахин холбогдоно. Үүсгэлт үргэлжилж, бичлэг хар хайрцагт хуримтлагдана.
+   */
+  void disrupt(long outageMs) {
+    stats.disrupted.increment();
+    awaitingRejoin = true;
+    awaitingFlush = true;
+    offlineUntilMs = System.currentTimeMillis() + outageMs;
+    backoffMs = 0;
+    Channel ch = channel;
+    if (ch != null) {
+      ch.close(); // onDisconnected → scheduleReconnect
+    }
   }
 
   private void onLoginTimeout(Channel ch) {
@@ -138,6 +183,14 @@ final class Device {
           cancelAckTimer();
           loggedIn = true;
           backoffMs = 0;
+          if (awaitingRejoin) {
+            awaitingRejoin = false;
+            stats.rejoined.increment();
+            // Хоослох нөөц: дахин нэвтрэх мөчид хар хайрцагт байгаа бичлэг (FIFO тул эхний
+            // backlog ширхэг баталгаа яг тэднийх). Шинэ бичлэг нэмэгдсээр байсан ч хэмжилт зөв.
+            backlog = (long) buffer.size() + inFlight.size();
+            countFlushed(0);
+          }
           trySend();
         }
       }
@@ -152,14 +205,36 @@ final class Device {
 
       @Override
       public void acknowledged(int count) {
-        if (current(ch)) {
-          onAck(ch, count);
+        if (!current(ch)) {
+          return;
         }
+        if (probing) {
+          probing = false;
+          cancelAckTimer();
+          if (count > 0) {
+            // Gateway эвдэрсэн пакетын бичлэгийг баталгаажуулав — алдаа. Бичлэг алдагдаагүй
+            // (хуулбар байсан).
+            stats.malformedAccepted.increment();
+          } else {
+            // 0 бичлэг баталгаажсан (Teltonika, Wialon #AB#0) — зөв татгалзсан, урсгал зөрөөгүй.
+            stats.malformedRejected.increment();
+          }
+          trySend();
+          return;
+        }
+        onAck(ch, count);
       }
 
       @Override
       public void protocolError() {
         if (current(ch)) {
+          if (probing) {
+            probing = false; // эвдэрсэн пакетад алдааны хариу өгсөн — зөв, татгалзсан
+            stats.malformedRejected.increment();
+            cancelAckTimer();
+            ch.close();
+            return;
+          }
           stats.ackMismatches.increment();
           ch.close();
         }
@@ -178,6 +253,10 @@ final class Device {
     channel = null;
     session = null;
     loggedIn = false;
+    if (probing) {
+      probing = false; // gateway эвдэрсэн пакетын дараа хаасан — зөв
+      stats.malformedRejected.increment();
+    }
     stats.connected.decrement();
     if (sim.running()) { // симулятор өөрөө хааж байгааг тасралтад тооцохгүй
       stats.disconnects.increment();
@@ -194,8 +273,16 @@ final class Device {
       while (buffer.size() >= config.bufferCapacity()) {
         buffer.pollFirst();
         stats.dropped.increment();
+        countFlushed(1); // хамгийн хуучин нь нөөцийнх — хаягдсан нь дахин хоослогдохгүй
       }
-      buffer.addLast(nextFix(System.currentTimeMillis()));
+      long now = System.currentTimeMillis();
+      Scenario sc = config.scenario();
+      if (sc.mode() == Scenario.Mode.LATE && random.nextDouble() < sc.share()) {
+        // Хоцорсон мессеж: өнгөрсөн мөчийн байрлал, цагийн тэмдэгтэй.
+        now -= 1 + random.nextLong(sc.lateBy().toMillis());
+        stats.late.increment();
+      }
+      buffer.addLast(nextFix(now));
       stats.generated.increment();
     }
     trySend();
@@ -219,16 +306,39 @@ final class Device {
       stats.recordAckLatency(System.nanoTime() - sentAtNanos);
     }
     inFlight = List.of();
+    countFlushed(count);
     trySend();
+  }
+
+  /** {@code acked} бичлэг баталгаажлаа; дахин нэвтрэх үеийн нөөц дуусвал хоослогдсонд тооцно. */
+  private void countFlushed(int acked) {
+    if (!awaitingFlush || awaitingRejoin) {
+      return;
+    }
+    backlog -= acked;
+    if (backlog <= 0) {
+      awaitingFlush = false;
+      stats.flushed.increment();
+    }
   }
 
   private void trySend() {
     Channel ch = channel;
     Protocol.ClientSession s = session;
-    if (ch == null || s == null || !loggedIn || !inFlight.isEmpty() || buffer.isEmpty()) {
+    if (ch == null
+        || s == null
+        || !loggedIn
+        || probing
+        || !inFlight.isEmpty()
+        || buffer.isEmpty()) {
       return;
     }
     int n = Math.min(buffer.size(), maxBatch);
+    Scenario sc = config.scenario();
+    if (sc.mode() == Scenario.Mode.MALFORMED && random.nextDouble() < sc.share()) {
+      sendMalformed(ch, s, n);
+      return;
+    }
     List<Fix> batch = new ArrayList<>(n);
     for (int i = 0; i < n; i++) {
       batch.add(buffer.removeFirst());
@@ -253,6 +363,41 @@ final class Device {
                     }
                   });
     }
+  }
+
+  /**
+   * Дараагийн багцын хуулбарыг кодлоод нэг битийг эргүүлнэ (CRC таарахгүй). Бодит бичлэг буферт
+   * хэвээр үлдэнэ. Gateway холболтыг хаах, алдааны хариу эсвэл 0 бичлэгийн баталгаа өгөх ёстой
+   * ({@code malformedRejected}); бичлэгтэй баталгаа бол {@code malformedAccepted}. Хариугүй бол
+   * {@link #PROBE_TIMEOUT_MS} (≤ ack-timeout)-ийн дараа {@code malformedUnanswered} болж, төхөөрөмж
+   * өөрөө хааж дахин холбогдоно (хоёртын урсгал зөрсөн байж болно). GT06 сервер өгөгдөлд
+   * хариулдаггүй тул түүнд «хүлээж авсан» нь төхөөрөмжөөс харагдахгүй — зөвхөн серверийн тоо.
+   */
+  private void sendMalformed(Channel ch, Protocol.ClientSession s, int n) {
+    List<Fix> copy = new ArrayList<>(n);
+    var it = buffer.iterator();
+    for (int i = 0; i < n; i++) {
+      copy.add(it.next());
+    }
+    ByteBuf packet = ch.alloc().buffer();
+    s.writeData(packet, copy);
+    // Дунд хэсгийн байт: бүх протоколд өгөгдлийн хэсэг. ASCII-д 0x01-ээр XOR нь шинэ мөр үүсгэхгүй.
+    int i = packet.readerIndex() + packet.readableBytes() / 2;
+    packet.setByte(i, packet.getByte(i) ^ 0x01);
+    probing = true;
+    stats.malformedSent.increment();
+    ackTimer =
+        loop.schedule(
+            () -> {
+              if (current(ch) && probing) {
+                probing = false;
+                stats.malformedUnanswered.increment();
+                ch.close();
+              }
+            },
+            Math.min(config.ackTimeout().toMillis(), PROBE_TIMEOUT_MS),
+            TimeUnit.MILLISECONDS);
+    ch.writeAndFlush(packet, ch.voidPromise());
   }
 
   private void onAckTimeout() {
@@ -285,6 +430,12 @@ final class Device {
     long min = config.reconnectMin().toMillis();
     backoffMs = backoffMs == 0 ? min : Math.min(backoffMs * 2, config.reconnectMax().toMillis());
     long delay = backoffMs / 2 + random.nextLong(backoffMs / 2 + 1); // jitter: шуургыг тараана
+    long offline = offlineUntilMs - System.currentTimeMillis();
+    if (offline > 0) {
+      // Сүлжээ сэргэх мөчид бүгд ойролцоо зэрэг холбогдоно (reconnect-min доторх jitter).
+      backoffMs = 0;
+      delay = offline + random.nextLong(min + 1);
+    }
     loop.schedule(this::connect, delay, TimeUnit.MILLISECONDS);
   }
 

@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import mn.nomada.sim.client.Report;
+import mn.nomada.sim.client.Scenario;
 import mn.nomada.sim.client.SimConfig;
 import mn.nomada.sim.client.Simulation;
 import mn.nomada.sim.proto.Protocol;
@@ -33,7 +34,7 @@ import picocli.CommandLine.Option;
     exitCodeOnInvalidInput = Main.EXIT_ERROR,
     subcommands = {Main.Run.class, Main.Sink.class},
     description =
-        "GPS төхөөрөмжийн симулятор (Teltonika). Дэлгэрэнгүй: docs/17-local-development.md")
+        "GPS төхөөрөмжийн симулятор (Teltonika, GT06, Wialon IPS). Дэлгэрэнгүй: docs/17-local-development.md")
 public final class Main implements Runnable {
   /** Бичлэг алдагдсан (хаягдсан эсвэл хар хайрцагт ACK-гүй үлдсэн). */
   public static final int EXIT_LOSS = 2;
@@ -44,6 +45,12 @@ public final class Main implements Runnable {
    * гүйцэтгэлийн алдаа picocli-д аль хэдийн 1.
    */
   public static final int EXIT_ERROR = 1;
+
+  /**
+   * {@code malformed}: gateway CRC эвдэрсэн пакетыг баталгаажуулсан (3 нь simulate.sh-д
+   * «хийгдээгүй»).
+   */
+  public static final int EXIT_ACCEPTED_MALFORMED = 4;
 
   public static void main(String[] args) {
     System.exit(commandLine().execute(args));
@@ -166,6 +173,39 @@ public final class Main implements Runnable {
         description = "Эцсийн JSON тайланг энэ файлд бичнэ (анхдагч: stdout)")
     @Nullable Path report;
 
+    @Option(
+        names = "--mode",
+        description =
+            "normal | blackbox | storm | late | malformed (анхдагч: ${DEFAULT-VALUE}). Дэлгэрэнгүй:"
+                + " tools/simulator/CLAUDE.md")
+    Scenario.Mode mode = Scenario.Mode.NORMAL;
+
+    @Option(
+        names = "--at",
+        defaultValue = "10s",
+        description = "blackbox/storm: тасралт болох мөч (анхдагч: ${DEFAULT-VALUE})")
+    Duration at = Duration.ofSeconds(10);
+
+    @Option(
+        names = "--outage",
+        defaultValue = "30s",
+        description = "blackbox: сүлжээгүй байх хугацаа (анхдагч: ${DEFAULT-VALUE})")
+    Duration outage = Duration.ofSeconds(30);
+
+    @Option(
+        names = "--share",
+        description =
+            "Хамрагдах хэсэг 0–1: blackbox/storm — төхөөрөмж (1), late — бичлэг (0.1), malformed —"
+                + " пакет (0.01)")
+    @Nullable Double share;
+
+    @Option(
+        names = "--late-by",
+        defaultValue = "1h",
+        description =
+            "late: бичлэгийн цагийг хамгийн ихдээ хэдээр хоцроох (анхдагч: ${DEFAULT-VALUE})")
+    Duration lateBy = Duration.ofHours(1);
+
     @Override
     public Integer call() throws Exception {
       Protocol p = resolveProtocol(protocol, codec);
@@ -187,7 +227,8 @@ public final class Main implements Runnable {
               reconnectMax,
               imeiBase,
               seed,
-              reportEvery);
+              reportEvery,
+              scenario());
       PrintStream log = new PrintStream(System.err, true, StandardCharsets.UTF_8);
       Simulation sim = new Simulation(config, log);
       CountDownLatch finished = new CountDownLatch(1);
@@ -218,7 +259,15 @@ public final class Main implements Runnable {
                     + r.dropped()
                     + ", ACK-гүй үлдсэн "
                     + r.buffered());
-        exitCode.set(r.lossless() ? 0 : EXIT_LOSS);
+        if (r.malformedAccepted() > 0) {
+          log.printf(
+              "ДҮН: GATEWAY CRC ЭВДЭРСЭН %d ПАКЕТЫГ БАТАЛГААЖУУЛСАН (%d илгээснээс)%n",
+              r.malformedAccepted(), r.malformedSent());
+        }
+        // 4 нь 2-оос түрүүлнэ: эвдэрсэн пакет хүлээж авах нь gateway-ийн алдаа, алдагдал нь
+        // түүний үр дагавар байж болно (ДҮН мөрөнд хоёулаа хэвлэгдэнэ).
+        exitCode.set(
+            r.malformedAccepted() > 0 ? EXIT_ACCEPTED_MALFORMED : !r.lossless() ? EXIT_LOSS : 0);
         return exitCode.get();
       } finally {
         finished.countDown();
@@ -238,6 +287,13 @@ public final class Main implements Runnable {
       } else {
         Files.writeString(path, r.toJson() + "\n", StandardCharsets.UTF_8);
       }
+    }
+
+    Scenario scenario() {
+      Double s = share;
+      // --outage зөвхөн blackbox-д; storm тэр дороо дахин холбогдоно.
+      Duration o = mode == Scenario.Mode.BLACKBOX ? outage : Duration.ZERO;
+      return new Scenario(mode, at, o, s == null ? mode.defaultShare : s, lateBy);
     }
 
     static Protocol resolveProtocol(String name, String codec) {

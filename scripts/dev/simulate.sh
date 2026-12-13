@@ -7,14 +7,17 @@
 #
 # Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon] [--mode=normal] [--host=127.0.0.1]
 #           [--port=протоколынх] [--sink] [симуляторын бусад --сонголт]
-#   --sink: gateway/ байсан ч туршилтын sink-ийн эсрэг ажиллана (CI)
+#   --sink: gateway/ байсан ч туршилтын sink-ийн эсрэг ажиллана (CI); --no-sink: sink хэзээ ч асаахгүй
+#           (порт сонсохгүй бол алдаа — gateway-ийн эсрэг хэмжилтэд)
+#   --mode: normal | blackbox (--at --outage) | storm (--at) | late (--late-by) | malformed; --share=0–1
 #   жишээ: ./scripts/dev/simulate.sh 1000 --protocol=wialon --duration=2m --interval=5s
+#          ./scripts/dev/simulate.sh 5000 --mode=blackbox --duration=2m --at=20s --outage=45s
 #   бүх сонголт: tools/simulator/build/install/simulator/bin/simulator run --help
-# Гарах код: 0 алдагдалгүй, 2 алдагдалтай, 1 алдаа, 3 хараахан хийгдээгүй.
+# Гарах код: 0 алдагдалгүй, 2 алдагдалтай, 1 алдаа, 4 gateway CRC эвдэрсэн пакетыг хүлээж авсан.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika; FORCE_SINK=0
+N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika; FORCE_SINK=0; NO_SINK=0
 PASS=()
 for a in "$@"; do
   case "$a" in
@@ -23,19 +26,18 @@ for a in "$@"; do
     --port=*) PORT="${a#--port=}";;
     --protocol=*) PROTOCOL="${a#--protocol=}";;
     --sink) FORCE_SINK=1;;
+    --no-sink) NO_SINK=1;;
     --count|--count=*|-n) die "Төхөөрөмжийн тоог эхний аргументаар өгнө: simulate.sh $N …";;
-    -h|--help) sed -n '2,13p' "$0"; exit 0;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0;;
     --*) PASS+=("$a");;
     ''|*[!0-9]*) die "Танигдаагүй аргумент: $a (--help)";;
     *) N="$a";;
   esac
 done
+[ "$FORCE_SINK$NO_SINK" != 11 ] || die "--sink ба --no-sink хамт өгөх боломжгүй"
 [[ "$N" =~ ^[1-9][0-9]*$ ]] && [ "$N" -le 100000 ] || die "N нь 1–100000 байх ёстой: '$N'"
 case "$MODE" in
-  normal) ;;
-  blackbox|late|malformed|storm)
-    not_yet "Горим '$MODE' хараахан хэрэгжээгүй (одоогоор normal)" "tools/simulator/CLAUDE.md («Хязгаар»)"
-    exit "$EXIT_NOT_YET";;
+  normal|blackbox|late|malformed|storm) ;;
   *) die "Горим буруу: '$MODE' (normal|blackbox|late|malformed|storm)";;
 esac
 # Анхдагч порт — docs/17 портын хүснэгт (Traccar-ийн дугаарлалттай ижил)
@@ -98,6 +100,8 @@ trap cleanup EXIT
 if port_open "$HOST" "$PORT"; then
   [ "$FORCE_SINK" = 0 ] || die "--sink: $HOST:$PORT аль хэдийн эзлэгдсэн — өөр --port өгнө үү"
   ok "Gateway $HOST:$PORT сонсож байна"
+elif [ "$NO_SINK" = 1 ]; then
+  die "--no-sink: $HOST:$PORT дээр gateway сонсохгүй байна"
 elif [ -d "$ROOT/gateway" ] && [ "$FORCE_SINK" = 0 ]; then
   not_yet "Gateway $HOST:$PORT дээр сонсохгүй байна — gateway/-ийг асаана уу"
   exit "$EXIT_NOT_YET"
@@ -112,7 +116,7 @@ else
 fi
 
 set +e
-"$SIM_BIN" run --protocol="$PROTOCOL" --host="$HOST" --port="$PORT" --count="$N" ${PASS[@]+"${PASS[@]}"}
+"$SIM_BIN" run --protocol="$PROTOCOL" --mode="$MODE" --host="$HOST" --port="$PORT" --count="$N" ${PASS[@]+"${PASS[@]}"}
 STATUS=$?
 set -e
 exit "$STATUS"

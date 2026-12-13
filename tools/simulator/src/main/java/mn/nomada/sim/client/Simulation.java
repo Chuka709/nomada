@@ -102,7 +102,8 @@ public final class Simulation {
           config.count(), sources, CONNECTIONS_PER_SOURCE_IP);
     }
     log.printf(
-        "Симулятор: %d төхөөрөмж → %s:%d, протокол %s%s, давтамж %s, хугацаа %s, transport=%s%n",
+        "Симулятор: %d төхөөрөмж → %s:%d, протокол %s%s, горим %s, давтамж %s, хугацаа %s,"
+            + " transport=%s%n",
         config.count(),
         config.host(),
         config.port(),
@@ -110,13 +111,20 @@ public final class Simulation {
         config.protocol().serverAcknowledgesData()
             ? ""
             : " (сервер өгөгдлийг баталгаажуулдаггүй — «ACK» = TCP-д бичигдсэн)",
+        describe(config.scenario()),
         human(config.interval()),
         config.duration().isZero() ? "зогсоох хүртэл" : human(config.duration()),
         Transport.name());
 
     long startNanos = System.nanoTime();
     startMillis = System.currentTimeMillis();
-    start();
+    List<Device> devices = start();
+    Disruption disruption = new Disruption(devices);
+    if (config.scenario().mode().disrupts()) {
+      group
+          .next()
+          .schedule(disruption::begin, config.scenario().at().toMillis(), TimeUnit.MILLISECONDS);
+    }
 
     long reportNanos = config.reportEvery().toNanos();
     long generateUntil =
@@ -148,10 +156,72 @@ public final class Simulation {
     running = false;
     channels.close().awaitUninterruptibly(10, TimeUnit.SECONDS);
     group.shutdownGracefully(0, 1, TimeUnit.SECONDS).awaitUninterruptibly(10, TimeUnit.SECONDS);
-    return report(startNanos);
+    return report(startNanos, disruption);
   }
 
-  private void start() {
+  /**
+   * {@code blackbox}/{@code storm}: {@code share} хэсгийн төхөөрөмжийг нэг зэрэг тасалж, сүлжээ
+   * сэргэснээс хойш бүгд дахин холбогдох, тэр мөч хүртэлх бичлэг бүгд баталгаажих хугацааг хэмжинэ.
+   */
+  private final class Disruption {
+    private final List<Device> devices;
+    private volatile int affected;
+    private volatile long restoredNanos;
+    private volatile long reconnectMs = -1;
+    private volatile long flushMs = -1;
+
+    Disruption(List<Device> devices) {
+      this.devices = devices;
+    }
+
+    void begin() {
+      Scenario sc = config.scenario();
+      int n = (int) Math.round(devices.size() * sc.share());
+      affected = n;
+      long outageMs = sc.outage().toMillis();
+      log.printf(
+          "%s: %d төхөөрөмж тасарлаа%s%n",
+          sc.mode().cliName(),
+          n,
+          outageMs > 0
+              ? ", " + human(sc.outage()) + " сүлжээгүй"
+              : " — тэр дороо дахин холбогдоно");
+      if (n == 0) {
+        return; // хамрагдах төхөөрөмжгүй — хэмжилт -1 хэвээр
+      }
+      for (int i = 0; i < n; i++) {
+        Device d = devices.get(i);
+        d.loop().execute(() -> d.disrupt(outageMs));
+      }
+      group.next().schedule(this::restored, outageMs, TimeUnit.MILLISECONDS);
+    }
+
+    private void restored() {
+      restoredNanos = System.nanoTime();
+      group.next().schedule(this::poll, 20, TimeUnit.MILLISECONDS);
+    }
+
+    private void poll() {
+      long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - restoredNanos);
+      if (reconnectMs < 0 && stats.rejoined.sum() >= affected) {
+        reconnectMs = elapsedMs;
+        log.printf(
+            "%s: тасарсан %d төхөөрөмж бүгд %d мс-д дахин нэвтэрлээ%n",
+            config.scenario().mode().cliName(), affected, reconnectMs);
+      }
+      if (flushMs < 0 && stats.flushed.sum() >= affected) {
+        flushMs = elapsedMs;
+        log.printf(
+            "%s: тасарсан бүх төхөөрөмж хар хайрцгаа %d мс-д хоосоллоо%n",
+            config.scenario().mode().cliName(), flushMs);
+      }
+      if ((reconnectMs < 0 || flushMs < 0) && running) {
+        group.next().schedule(this::poll, 20, TimeUnit.MILLISECONDS);
+      }
+    }
+  }
+
+  private List<Device> start() {
     List<Route> routes = Routes.BUILT_IN;
     List<Device> devices = new ArrayList<>(config.count());
     long intervalMs = config.interval().toMillis();
@@ -176,6 +246,7 @@ public final class Simulation {
           .scheduleAtFixedRate(
               d::tick, connectAtMs + d.randomPhase(intervalMs), intervalMs, TimeUnit.MILLISECONDS);
     }
+    return devices;
   }
 
   private void progress(long startNanos) {
@@ -213,14 +284,29 @@ public final class Simulation {
     return ms % 1_000 == 0 ? ms / 1_000 + "s" : ms + "ms";
   }
 
+  private static String describe(Scenario sc) {
+    int pct = (int) Math.round(sc.share() * 100);
+    return switch (sc.mode()) {
+      case NORMAL -> "normal";
+      case BLACKBOX ->
+          String.format(
+              "blackbox (%s-д %d%% төхөөрөмж %s сүлжээгүй)",
+              human(sc.at()), pct, human(sc.outage()));
+      case STORM -> String.format("storm (%s-д %d%% төхөөрөмж нэг зэрэг)", human(sc.at()), pct);
+      case LATE -> String.format("late (%d%% бичлэг %s хүртэл хоцорсон)", pct, human(sc.lateBy()));
+      case MALFORMED -> String.format("malformed (%d%% пакет CRC эвдэрсэн)", pct);
+    };
+  }
+
   private static String ms(long micros) {
     return String.format("%.1fms", micros / 1000.0);
   }
 
-  private Report report(long startNanos) {
+  private Report report(long startNanos, Disruption disruption) {
     Histogram total = stats.total();
     return new Report(
         config.protocol().name(),
+        config.scenario().mode().cliName(),
         config.protocol().serverAcknowledgesData(),
         Transport.name(),
         config.count(),
@@ -238,6 +324,14 @@ public final class Simulation {
         stats.loginRejected.sum(),
         total.getValueAtPercentile(50),
         total.getValueAtPercentile(99),
-        total.getMaxValue());
+        total.getMaxValue(),
+        stats.late.sum(),
+        stats.malformedSent.sum(),
+        stats.malformedAccepted.sum(),
+        stats.malformedRejected.sum(),
+        stats.malformedUnanswered.sum(),
+        stats.disrupted.sum(),
+        disruption.reconnectMs,
+        disruption.flushMs);
   }
 }

@@ -32,7 +32,48 @@ public record SimConfig(
     Duration reconnectMax,
     long imeiBase,
     long seed,
-    Duration reportEvery) {
+    Duration reportEvery,
+    Scenario scenario) {
+
+  /** {@code normal} горим. */
+  public SimConfig(
+      String host,
+      int port,
+      int count,
+      Protocol protocol,
+      Duration interval,
+      Duration duration,
+      Duration drainTimeout,
+      int rampPerSecond,
+      List<InetAddress> sourceAddresses,
+      int bufferCapacity,
+      int maxBatch,
+      Duration ackTimeout,
+      Duration reconnectMin,
+      Duration reconnectMax,
+      long imeiBase,
+      long seed,
+      Duration reportEvery) {
+    this(
+        host,
+        port,
+        count,
+        protocol,
+        interval,
+        duration,
+        drainTimeout,
+        rampPerSecond,
+        sourceAddresses,
+        bufferCapacity,
+        maxBatch,
+        ackTimeout,
+        reconnectMin,
+        reconnectMax,
+        imeiBase,
+        seed,
+        reportEvery,
+        Scenario.NORMAL);
+  }
 
   public SimConfig {
     sourceAddresses = List.copyOf(sourceAddresses);
@@ -48,6 +89,18 @@ public record SimConfig(
         reconnectMin.toMillis() >= 10 && reconnectMax.compareTo(reconnectMin) >= 0,
         "reconnect-min ≥ 10ms, reconnect-max ≥ reconnect-min");
     require(reportEvery.toMillis() >= 100, "report ≥ 100ms");
+    require(
+        !scenario.mode().disrupts()
+            || duration.isZero()
+            || duration.compareTo(scenario.at().plus(scenario.outage())) > 0,
+        "--at + --outage нь --duration-аас бага байх ёстой (тасралт үүсгэлтийн дотор)");
+    // Ramp дуусаагүй үед тасалбал reconnect_ms/flush_ms нь ramp-ийн хугацааг хэмжинэ.
+    long rampMs = (long) count * 1_000 / rampPerSecond;
+    require(
+        !scenario.mode().disrupts() || scenario.at().toMillis() > rampMs,
+        "--at нь бүх төхөөрөмж холбогдох хугацаанаас ("
+            + rampMs
+            + " мс = count / --ramp) их байх ёстой");
   }
 
   private static void require(boolean ok, String message) {
