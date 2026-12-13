@@ -151,12 +151,17 @@ describe('withTenant — fn доторх кодоос context-ийг хамга�
     await expect(attempt(sql, sql.includes('$1') ? [B] : undefined)).rejects.toBeInstanceOf(ForbiddenStatementError);
   });
 
-  it('олон statement-ийг нэг дуудлагаар явуулахгүй (extended protocol)', async () => {
-    await expect(attempt('SELECT 1; SELECT 2')).rejects.toMatchObject({ code: '42601' });
+  it.each([
+    'SELECT 1; SELECT 2',
+    ";SET LOCAL app.tenant_id = 'b0000000-0000-7000-8000-000000000002'",
+    "/* /* */ */ SET LOCAL app.tenant_id = 'b0000000-0000-7000-8000-000000000002'",
+    ';RESET ROLE',
+  ])('олон statement, nested comment-оор шүүлтүүрийг тойрохгүй (security-auditor PR #8 №1): %s', async (sql) => {
+    await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
   });
 
   // Өмнө нь COMMIT-ийн өмнөх шалгалт барьдаг байсан; одоо U& нь шүүлтүүрийн түвшинд хаагдана.
-  // COMMIT-ийн өмнөх шалгалтыг «session-д үлдэх объект» тестүүд (CREATE TEMP — текстээр хаагдаагүй) шалгана.
+  // COMMIT-ийн өмнөх шалгалтыг «session-д үлдэх объект» тестүүд (SELECT … INTO TEMP — текстээр хаагдаагүй) шалгана.
   it('U&-identifier-ээр set_config-ийг нууж бичсэн оролдлого fn-ий үр дүнг буцаахгүй', async () => {
     await expect(
       withTenant(
@@ -250,14 +255,22 @@ describe('withTenant — session-д үлдэх объект (critical-reviewer �
       opts,
     );
 
+  // SELECT … INTO TEMP нь allowlist-ийг давдаг (SELECT-ээр эхэлнэ) — COMMIT-ийн өмнөх шалгалт барина.
   it.each([
-    'CREATE TEMP TABLE cr_stage AS SELECT name FROM units',
     'SELECT name INTO TEMP cr_stage2 FROM units',
-    'CREATE TEMP TABLE units (LIKE public.units)',
+    'WITH x AS (SELECT name FROM units) SELECT name INTO TEMPORARY units FROM x',
   ])('TEMP объект commit хийгдэхгүй, дараагийн tenant-д үлдэхгүй: %s', async (sql) => {
     await expect(attempt(sql)).rejects.toBeInstanceOf(TenantContextViolationError);
     expect(await tempCount()).toBe(0);
   });
+
+  it.each(['CREATE TEMP TABLE cr_stage AS SELECT name FROM units', 'CREATE TEMP TABLE units (LIKE public.units)'])(
+    'CREATE TEMP-ийг шүүлтүүр татгалзана: %s',
+    async (sql) => {
+      await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
+      expect(await tempCount()).toBe(0);
+    },
+  );
 
   it.each(["DECLARE c CURSOR WITH HOLD FOR SELECT name FROM units", 'FETCH ALL FROM c', 'CLOSE ALL', 'MOVE c'])(
     'cursor-ийг татгалзана: %s',
