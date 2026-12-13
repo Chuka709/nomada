@@ -30,10 +30,12 @@ services:
   pgbouncer:
     # Production-той адил transaction mode — withTenant()/SET LOCAL дүрмийг local-д шалгана.
     image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+    # API-ийн login `gps_api` (NOINHERIT, superuser биш) — scripts/dev/db-migrate.sh `pg up` үүсгэнэ.
+    # Эзэн (`gps`) PgBouncer-оор холбогдохгүй: superuser нь withTenant()-ийн role солилтыг RESET ROLE-оор тойрно.
     environment:
       DB_HOST: postgres
-      DB_USER: ${PG_USER:-gps}
-      DB_PASSWORD: ${PG_PASSWORD:-gps_local}
+      DB_USER: gps_api
+      DB_PASSWORD: ${APP_PG_PASSWORD:-gps_api_local}
       DB_NAME: ${PG_DB:-gps}
       POOL_MODE: transaction
       MAX_PREPARED_STATEMENTS: "200"

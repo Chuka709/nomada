@@ -1,0 +1,25 @@
+{
+  // docs/14 «TypeScript». Decorator metadata ашиглахгүй: DI-г @Inject(TOKEN)-оор тодорхой бичнэ,
+  // тиймээс tsx/Vitest (esbuild) SWC-гүйгээр ажиллана.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "experimentalDecorators": true,
+    "useUnknownInCatchVariables": true,
+    "verbatimModuleSyntax": false,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "outDir": "dist",
+    "rootDir": "."
+  },
+  "include": ["src", "test", "vitest.config.mts"]
+}
