@@ -65,7 +65,7 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 | Сервис | Порт (127.0.0.1) | Тайлбар |
 |---|---|---|
 | PostgreSQL 17 + PostGIS | 5432 | Migration, админ хэрэгсэл шууд холбогдоно |
-| PgBouncer (transaction) | 6432 | **API зөвхөн үүгээр холбогдоно** — production-той адил `SET LOCAL` дүрмийг шалгана |
+| PgBouncer (transaction) | 6432 | **API зөвхөн үүгээр холбогдоно** — production-той адил `SET LOCAL` дүрмийг шалгана. Хэрэглэгч нь `gps_api` (NOINHERIT, superuser биш; `make db-migrate`/`dev-seed` үүсгэнэ) — эзэн `gps` PgBouncer-оор холбогдохгүй |
 | Valkey 8 | 6379 | Сүүлийн төлөв, кэш |
 | Keycloak 26 | 8180 | `gps` realm автоматаар импортлогдоно |
 | Kafka 4 (KRaft, 1 node) | 9092 | Topic автоматаар үүсэхгүй — `seed.sh` prod-той ижил нэр, partition-оор үүсгэнэ |

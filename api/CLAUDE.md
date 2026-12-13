@@ -12,8 +12,14 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
 
 ## Дүрэм
 - Санд **зөвхөн** `DatabaseService.withTenant(tenantId, fn)`-аар. `pg`-г `src/db/`, `src/seed/`-ээс өөр газар
-  import хийхийг ESLint хориглоно. withTenant transaction бүрт `role=gps_app`, `app.tenant_id`,
-  `statement_timeout`-ийг `set_config(…, true)`-ээр тавина — энгийн `SET` хэзээ ч бүү.
+  import хийхийг ESLint хориглоно. withTenant transaction бүрт `role=gps_app`, `app.tenant_id`, timeout-уудыг
+  `set_config(…, true)`-ээр тавина — энгийн `SET` хэзээ ч бүү.
+- `tx.query` нэг дуудлагад **нэг statement** (extended protocol); `SET`/`RESET`/`BEGIN`/`COMMIT`/`DISCARD`/
+  `PREPARE`/`LISTEN`/`DO`/`CALL`, `set_config`, session advisory lock-ийг татгалзана. COMMIT-ийн өмнө
+  role/tenant өөрчлөгдсөн бол ROLLBACK. fn дотор гадны I/O хийхгүй (`idle_in_transaction_session_timeout`).
+- Апп санд **NOINHERIT, superuser биш, gps_app-ийн гишүүн** login-оор (local: `gps_api`, `db-migrate.sh pg up`
+  үүсгэнэ) PgBouncer-оор холбогдоно. Эзэн/superuser-ээр холбогдвол апп эхлэхгүй (`src/db/login-role.ts`).
+  Seed л эзэн role-оор (5432) ажиллана.
 - Асуулгад `tenant_id` шүүлтүүрийг бас бич (docs/15). Хуудаслалт keyset.
 - DI-г `@Inject(TOKEN)`-оор тодорхой бич: `emitDecoratorMetadata` ашиглахгүй (tsx/Vitest SWC-гүй ажиллана).
 - Шинэ endpoint бүрд tenant тусгаарлалтын integration тест (`test/int/`), `/tenant-isolation-review`.
