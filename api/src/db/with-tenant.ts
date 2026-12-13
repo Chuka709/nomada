@@ -1,3 +1,4 @@
+import { loadModule, parseSync } from 'libpg-query';
 import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 
 // Санд хандах ганц хаалга (CLAUDE.md дүрэм 9, docs/14, docs/15 «PostgreSQL + RLS»).
@@ -18,13 +19,12 @@ import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 //   1. Апп-ын login нь superuser биш, NOINHERIT, зөвхөн gps_app-ийн гишүүн (assertSafeLoginRole, boot-д) —
 //      RESET ROLE хийсэн ч ямар ч эрхгүй.
 //   2. tx.query зөвхөн extended protocol — нэг дуудлагад нэг statement.
-//   3. Текстэн шүүлтүүр: зөвхөн SELECT/INSERT/UPDATE/DELETE/WITH/VALUES-ээр эхэлнэ (allowlist); `;`, `/*`,
-//      set_config, динамик SQL гүйцэтгэдэг функц (query_to_xml…, ts_stat, ts_rewrite), U&"…" identifier,
-//      session advisory lock, large object функц хориотой.
+//   3. Statement-ийг PostgreSQL-ийн parser-аар задалж (assertAllowedStatement): яг нэг SELECT/INSERT/UPDATE/DELETE,
+//      SELECT … INTO-гүй, set_config / динамик SQL (…_to_xml, ts_stat, ts_rewrite) / session advisory lock /
+//      large object / dblink функцгүй байхыг шаардана.
 //   4. Эхэнд ба COMMIT-ийн өмнө context, TEMP объект, holdable cursor-ийг шалгана; COMMIT-ийн өмнө RESET ALL.
-// Үлдэгдэл эрсдэл: 3 нь текстэн шүүлтүүр. Нэг statement дотор tenant-ийг сольж-уншиж-буцаахыг 4 барихгүй тул
-// 3 нь тэр замыг хаадаг (динамик SQL функц, U&). Сангийн түвшний хаалт (set_config/TEMP-ийн эрхийг PUBLIC-ээс
-// хураах) — тусдаа шийдвэр. tx.query-д SQL текстийг string залгаж үүсгэхийг ESLint хориглоно.
+// Үлдэгдэл эрсдэл: зөвшөөрсөн функц дотор динамик SQL (жишээ нь extension-ий plpgsql функц) — сангийн түвшний
+// хаалт (ADR-0008) хамгаална. tx.query-д SQL текстийг string залгаж үүсгэхийг ESLint хориглоно.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -37,8 +37,9 @@ export class InvalidTenantIdError extends Error {
 
 /** withTenant-ийн context-ийг өөрчилж болох statement (fn дотор хориотой). */
 export class ForbiddenStatementError extends Error {
-  constructor() {
-    super('withTenant: session/transaction-ийг удирдах statement хориотой');
+  // reason-д SQL текст орохгүй (нууц утга, лог).
+  constructor(reason?: string) {
+    super(`withTenant: зөвхөн нэг SELECT/INSERT/UPDATE/DELETE зөвшөөрөгдөнө${reason ? ` (${reason})` : ''}`);
     this.name = 'ForbiddenStatementError';
   }
 }
@@ -56,20 +57,72 @@ export function parseTenantId(value: unknown): string {
   return value.toLowerCase();
 }
 
-// ALLOWLIST (security-auditor, PR #8 №1): зөвхөн DML-ээр эхэлнэ. Хориглосон жагсаалт (denylist) тойрогддог байсан:
-// эхэнд `;` (хоосон statement-ийг PostgreSQL алгасдаг), давхар `/* /* */ */` comment (PostgreSQL-д nested).
-const ALLOWED_START = /^(?:select|insert|update|delete|with|values)\b/i;
-// Эхний түлхүүр үгийн өмнө зөвхөн хоосон зай, `--` мөрийн comment, `(`. Ойлгомжгүй бүхнийг татгалзана (fail closed).
-const LEADING_NOISE = /^(?:\s+|--[^\n]*(?:\n|$)|\()*/;
-// Хаана ч: `;` (хоёр дахь statement), `/*` (nested comment-оор нуух), тохиргоо өөрчлөх функц; SQL текстийг гүйцэтгэдэг
-// функц (шүүлтүүрийг string залгаж тойрох зам); U&"…" identifier (нэрийг нууж бичих); session түвшний advisory lock
-// (transaction-ий дараа үлддэг); large object (RLS-гүй, бүх tenant нэг gps_app тул хооронд нь харагдана).
-const FORBIDDEN_ANYWHERE =
-  /;|\/\*|\bset_config\b|\bquery_to_xml\w*|\bts_stat\b|\bts_rewrite\b|\bu&"|\bpg_(?:try_)?advisory_(?:un)?lock(?:_shared|_all)?\b|\blo_\w+|\blo(?:read|write)\b/i;
+// Statement-ийг PostgreSQL 17-ийн жинхэнэ parser-аар (libpg_query, WASM) задална — regex-ээр шүүх нь гурван удаа
+// тойрогдсон (эхэнд `;`, nested `/* */`, `--` comment-ийг `\r` дуусгах + E'\x3b' — PR #8 review-ууд).
+// Шаардлага: яг нэг statement; SELECT (INTO-гүй) / INSERT / UPDATE / DELETE; модны аль ч хэсэгт хориотой функц
+// (нэрийг U&"…", "…", schema-аар нуусан ч parser тайлна) эсвэл SELECT … INTO байхгүй. Ойлгомжгүй бүхнийг татгалзана.
+const ALLOWED_STMTS = new Set(['SelectStmt', 'InsertStmt', 'UpdateStmt', 'DeleteStmt']);
+// Тохиргоо өөрчлөх; SQL текстийг гүйцэтгэдэг (query/table/schema/database/cursor_to_xml…, ts_stat, ts_rewrite);
+// session advisory lock (transaction-ий дараа үлддэг; *_xact_* хувилбар зөвшөөрөгдөнө); large object (RLS-гүй);
+// өөр сан руу холбогдох (dblink).
+const FORBIDDEN_FUNC =
+  /^(?:set_config|(?:query|table|schema|database|cursor)_to_xml\w*|ts_stat|ts_rewrite|pg_(?:try_)?advisory_(?:un)?lock\w*|lo_\w+|loread|lowrite|dblink\w*)$/i;
 
+let parserReady: Promise<void> | undefined;
+/** Parser-ийг (WASM) ачаална. withTenant өөрөө дууддаг; boot-д урьдчилж дуудаж болно. */
+export function initStatementParser(): Promise<void> {
+  parserReady ??= loadModule();
+  return parserReady;
+}
+
+// Зөвшөөрсөн текстийн кэш (асуулга давтагддаг) — хязгаартай.
+const allowedCache = new Set<string>();
+const CACHE_MAX = 1000;
+
+function findForbidden(node: unknown): string | undefined {
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const r = findForbidden(n);
+      if (r) return r;
+    }
+    return undefined;
+  }
+  if (node === null || typeof node !== 'object') return undefined;
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'intoClause') return 'SELECT … INTO';
+    if (key === 'FuncCall') {
+      const names = (value as { funcname?: { String?: { sval?: string } }[] }).funcname ?? [];
+      const name = names.at(-1)?.String?.sval ?? '';
+      if (FORBIDDEN_FUNC.test(name)) return `функц ${name}`;
+    }
+    const r = findForbidden(value);
+    if (r) return r;
+  }
+  return undefined;
+}
+
+/** initStatementParser() дуусаагүй бол татгалзана (fail closed). */
 export function assertAllowedStatement(text: string): void {
-  const head = text.replace(LEADING_NOISE, '');
-  if (!ALLOWED_START.test(head) || FORBIDDEN_ANYWHERE.test(text)) throw new ForbiddenStatementError();
+  if (allowedCache.has(text)) return;
+  // NUL: протокол C string тул сан тэр хүртэлх хэсгийг л харна — parser-тай зөрнө.
+  if (text.includes('\0')) throw new ForbiddenStatementError('NUL тэмдэгт');
+  let tree: { stmts?: { stmt?: Record<string, unknown> }[] };
+  try {
+    tree = parseSync(text) as typeof tree;
+  } catch {
+    throw new ForbiddenStatementError('задлаж чадсангүй');
+  }
+  const stmts = tree.stmts ?? [];
+  if (stmts.length !== 1) throw new ForbiddenStatementError('яг нэг statement байх ёстой');
+  const kinds = Object.keys(stmts[0]?.stmt ?? {});
+  const kind = kinds[0];
+  if (kinds.length !== 1 || kind === undefined || !ALLOWED_STMTS.has(kind)) {
+    throw new ForbiddenStatementError(kind ?? 'хоосон');
+  }
+  const bad = findForbidden(stmts[0]?.stmt);
+  if (bad) throw new ForbiddenStatementError(bad);
+  if (allowedCache.size >= CACHE_MAX) allowedCache.clear();
+  allowedCache.add(text);
 }
 
 export interface WithTenantOptions {
@@ -117,6 +170,7 @@ export async function withTenant<T>(
   options: WithTenantOptions,
 ): Promise<T> {
   const id = parseTenantId(tenantId);
+  await initStatementParser();
   const client: PoolClient = await pool.connect();
   let open = true;
   // Transaction дууссаны дараа tx-ийг (жишээ нь хадгалсан closure-оос) ашиглавал алдаа өгнө —

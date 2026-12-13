@@ -156,8 +156,20 @@ describe('withTenant — fn доторх кодоос context-ийг хамга�
     ";SET LOCAL app.tenant_id = 'b0000000-0000-7000-8000-000000000002'",
     "/* /* */ */ SET LOCAL app.tenant_id = 'b0000000-0000-7000-8000-000000000002'",
     ';RESET ROLE',
-  ])('олон statement, nested comment-оор шүүлтүүрийг тойрохгүй (security-auditor PR #8 №1): %s', async (sql) => {
+    // critical-reviewer PR #8 №1: `--` comment-ийг PostgreSQL `\r`-ээр дуусгадаг + E'\x3b' (= ;)
+    "-- x\rDO E'BEGIN EXECUTE ''SET LOCAL app.tenant_id = ''''b0000000-0000-7000-8000-000000000002'''''' \\x3b END \\x2f\\x2a\nselect \\x2a\\x2f'",
+  ])('олон statement, comment-оор шүүлтүүрийг тойрохгүй (PR #8 review): %s', async (sql) => {
     await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
+  });
+
+  it('comment, string доторх ; /* нь хууль ёсны асуулгыг хаахгүй', async () => {
+    const rows = await withTenant(
+      app,
+      A,
+      (tx) => tx.query<{ s: string }>("SELECT ';' || '/*' AS s /* тайлбар */ -- a; b\n"),
+      opts,
+    );
+    expect(rows[0]?.s).toBe(';/*');
   });
 
   // Өмнө нь COMMIT-ийн өмнөх шалгалт барьдаг байсан; одоо U& нь шүүлтүүрийн түвшинд хаагдана.
@@ -205,22 +217,28 @@ describe('withTenant — session-д үлдэх объект (critical-reviewer �
       opts,
     );
 
-  // SELECT … INTO TEMP нь allowlist-ийг давдаг (SELECT-ээр эхэлнэ) — COMMIT-ийн өмнөх шалгалт барина.
-  it.each([
-    'SELECT name INTO TEMP cr_stage2 FROM units',
-    'WITH x AS (SELECT name FROM units) SELECT name INTO TEMPORARY units FROM x',
-  ])('TEMP объект commit хийгдэхгүй, дараагийн tenant-д үлдэхгүй: %s', async (sql) => {
-    await expect(attempt(sql)).rejects.toBeInstanceOf(TenantContextViolationError);
-    expect(await tempCount()).toBe(0);
+  // Зөвшөөрсөн SELECT дотроос дуудагдсан функц (жишээ нь extension-ийн plpgsql) TEMP үүсгэвэл — COMMIT-ийн өмнөх
+  // шалгалт барина.
+  it('функцээр үүссэн TEMP объект commit хийгдэхгүй, дараагийн tenant-д үлдэхгүй', async () => {
+    await owner.query(`CREATE FUNCTION public.cr_mk_temp() RETURNS int LANGUAGE plpgsql AS
+      $$ BEGIN CREATE TEMP TABLE units (LIKE public.units); RETURN 1; END $$`);
+    try {
+      await expect(attempt('SELECT public.cr_mk_temp()')).rejects.toBeInstanceOf(TenantContextViolationError);
+      expect(await tempCount()).toBe(0);
+    } finally {
+      await owner.query('DROP FUNCTION public.cr_mk_temp()');
+    }
   });
 
-  it.each(['CREATE TEMP TABLE cr_stage AS SELECT name FROM units', 'CREATE TEMP TABLE units (LIKE public.units)'])(
-    'CREATE TEMP-ийг шүүлтүүр татгалзана: %s',
-    async (sql) => {
-      await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
-      expect(await tempCount()).toBe(0);
-    },
-  );
+  it.each([
+    'CREATE TEMP TABLE cr_stage AS SELECT name FROM units',
+    'CREATE TEMP TABLE units (LIKE public.units)',
+    'SELECT name INTO TEMP cr_stage2 FROM units',
+    'WITH x AS (SELECT name FROM units) SELECT name INTO TEMPORARY units FROM x',
+  ])('TEMP үүсгэх statement-ийг шүүлтүүр татгалзана: %s', async (sql) => {
+    await expect(attempt(sql)).rejects.toBeInstanceOf(ForbiddenStatementError);
+    expect(await tempCount()).toBe(0);
+  });
 
   it.each(["DECLARE c CURSOR WITH HOLD FOR SELECT name FROM units", 'FETCH ALL FROM c', 'CLOSE ALL', 'MOVE c'])(
     'cursor-ийг татгалзана: %s',
