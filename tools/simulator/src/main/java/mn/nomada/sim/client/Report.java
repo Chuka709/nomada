@@ -1,0 +1,63 @@
+package mn.nomada.sim.client;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * Симуляцийн эцсийн дүн.
+ *
+ * @param buffered төхөөрөмжүүдийн хар хайрцагт ACK-гүй үлдсэн бичлэг (хоослох хугацаанд амжаагүй)
+ * @param dropped хар хайрцаг дүүрч хаягдсан бичлэг
+ */
+public record Report(
+    String protocol,
+    String transport,
+    int devices,
+    long elapsedMs,
+    long generated,
+    long acked,
+    long buffered,
+    long dropped,
+    long packetsSent,
+    long connects,
+    long connectFailures,
+    long disconnects,
+    long ackTimeouts,
+    long ackMismatches,
+    long loginRejected,
+    long ackP50Us,
+    long ackP99Us,
+    long ackMaxUs) {
+
+  /** Үүссэн бүх бичлэг ACK авсан: хаягдаагүй, буферт үлдээгүй. */
+  public boolean lossless() {
+    return generated > 0 && dropped == 0 && buffered == 0 && acked == generated;
+  }
+
+  public String toJson() {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("protocol", '"' + protocol + '"');
+    m.put("transport", '"' + transport + '"');
+    m.put("devices", devices);
+    m.put("elapsed_ms", elapsedMs);
+    m.put("generated", generated);
+    m.put("acked", acked);
+    m.put("buffered", buffered);
+    m.put("dropped", dropped);
+    m.put("lossless", lossless());
+    m.put("packets_sent", packetsSent);
+    m.put("connects", connects);
+    m.put("connect_failures", connectFailures);
+    m.put("disconnects", disconnects);
+    m.put("ack_timeouts", ackTimeouts);
+    m.put("ack_mismatches", ackMismatches);
+    m.put("login_rejected", loginRejected);
+    m.put("ack_p50_us", ackP50Us);
+    m.put("ack_p99_us", ackP99Us);
+    m.put("ack_max_us", ackMaxUs);
+    return m.entrySet().stream()
+        .map(e -> "  \"" + e.getKey() + "\": " + e.getValue())
+        .collect(Collectors.joining(",\n", "{\n", "\n}"));
+  }
+}

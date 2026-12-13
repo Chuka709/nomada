@@ -1,0 +1,286 @@
+package mn.nomada.sim;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import mn.nomada.sim.client.Report;
+import mn.nomada.sim.client.SimConfig;
+import mn.nomada.sim.client.Simulation;
+import mn.nomada.sim.sink.SinkServer;
+import mn.nomada.sim.teltonika.TeltonikaCodec;
+import org.jspecify.annotations.Nullable;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.ITypeConverter;
+import picocli.CommandLine.Option;
+
+/** Төхөөрөмжийн симулятор: {@code run} (төхөөрөмжүүд) ба {@code sink} (туршилтын сервер). */
+@Command(
+    name = "simulator",
+    mixinStandardHelpOptions = true,
+    subcommands = {Main.Run.class, Main.Sink.class},
+    description =
+        "GPS төхөөрөмжийн симулятор (Teltonika). Дэлгэрэнгүй: docs/17-local-development.md")
+public final class Main implements Runnable {
+  /** Бичлэг алдагдсан (хаягдсан эсвэл хар хайрцагт ACK-гүй үлдсэн). */
+  public static final int EXIT_LOSS = 2;
+
+  public static void main(String[] args) {
+    System.exit(commandLine().execute(args));
+  }
+
+  static CommandLine commandLine() {
+    return new CommandLine(new Main())
+        .registerConverter(Duration.class, new DurationConverter())
+        .setCaseInsensitiveEnumValuesAllowed(true);
+  }
+
+  @Override
+  public void run() {
+    CommandLine.usage(this, System.err);
+  }
+
+  @Command(
+      name = "run",
+      mixinStandardHelpOptions = true,
+      description = "N төхөөрөмжийг gateway руу холбож тогтмол давтамжаар бичлэг илгээнэ.")
+  static final class Run implements Callable<Integer> {
+    @Option(names = "--host", description = "Gateway хост (анхдагч: ${DEFAULT-VALUE})")
+    String host = "127.0.0.1";
+
+    @Option(names = "--port", description = "Teltonika порт (анхдагч: ${DEFAULT-VALUE})")
+    int port = 5027;
+
+    @Option(
+        names = {"-n", "--count"},
+        description = "Төхөөрөмжийн тоо (анхдагч: ${DEFAULT-VALUE})")
+    int count = 200;
+
+    @Option(names = "--codec", description = "8 | 8e (анхдагч: ${DEFAULT-VALUE})")
+    String codec = "8";
+
+    @Option(
+        names = "--interval",
+        defaultValue = "10s",
+        description = "Бичлэгийн давтамж (анхдагч: ${DEFAULT-VALUE})")
+    Duration interval = Duration.ofSeconds(10);
+
+    @Option(
+        names = "--duration",
+        defaultValue = "0",
+        description = "Үргэлжлэх хугацаа; 0 = Ctrl-C хүртэл (анхдагч: ${DEFAULT-VALUE})")
+    Duration duration = Duration.ZERO;
+
+    @Option(
+        names = "--drain-timeout",
+        defaultValue = "30s",
+        description = "Хар хайрцаг хоослох дээд хугацаа (анхдагч: ${DEFAULT-VALUE})")
+    Duration drainTimeout = Duration.ofSeconds(30);
+
+    @Option(
+        names = "--ramp",
+        description = "Секундэд шинээр холбогдох төхөөрөмж (анхдагч: ${DEFAULT-VALUE})")
+    int ramp = 2_000;
+
+    @Option(
+        names = "--source-ips",
+        split = ",",
+        description = "Эх IP-ууд (127.0.0.2,127.0.0.3…); IP тутамд ~28k холболт")
+    List<InetAddress> sourceIps = new ArrayList<>();
+
+    @Option(
+        names = "--buffer",
+        description = "Төхөөрөмжийн хар хайрцгийн багтаамж, бичлэг (анхдагч: ${DEFAULT-VALUE})")
+    int buffer = 100_000;
+
+    @Option(
+        names = "--batch",
+        description = "Нэг пакетын дээд бичлэг 1–255 (анхдагч: ${DEFAULT-VALUE})")
+    int batch = 25;
+
+    @Option(
+        names = "--ack-timeout",
+        defaultValue = "20s",
+        description = "ACK хүлээх хугацаа (анхдагч: ${DEFAULT-VALUE})")
+    Duration ackTimeout = Duration.ofSeconds(20);
+
+    @Option(
+        names = "--reconnect-min",
+        defaultValue = "1s",
+        description = "Дахин холбогдох анхны хүлээлт (анхдагч: ${DEFAULT-VALUE})")
+    Duration reconnectMin = Duration.ofSeconds(1);
+
+    @Option(
+        names = "--reconnect-max",
+        defaultValue = "60s",
+        description = "Дахин холбогдох дээд хүлээлт (анхдагч: ${DEFAULT-VALUE})")
+    Duration reconnectMax = Duration.ofSeconds(60);
+
+    @Option(
+        names = "--imei-base",
+        description = "IMEI-ийн эхлэх serial (анхдагч: ${DEFAULT-VALUE})")
+    long imeiBase = 100_000_000L;
+
+    @Option(
+        names = "--seed",
+        description = "Санамсаргүй үүсгэгчийн seed (анхдагч: ${DEFAULT-VALUE})")
+    long seed = 42;
+
+    @Option(
+        names = "--report-every",
+        defaultValue = "5s",
+        description = "Явцын мөрийн давтамж (анхдагч: ${DEFAULT-VALUE})")
+    Duration reportEvery = Duration.ofSeconds(5);
+
+    @Option(
+        names = "--report",
+        description = "Эцсийн JSON тайланг энэ файлд бичнэ (анхдагч: stdout)")
+    @Nullable Path report;
+
+    @Override
+    public Integer call() throws Exception {
+      SimConfig config =
+          new SimConfig(
+              host,
+              port,
+              count,
+              parseCodec(codec),
+              interval,
+              duration,
+              drainTimeout,
+              ramp,
+              sourceIps,
+              buffer,
+              batch,
+              ackTimeout,
+              reconnectMin,
+              reconnectMax,
+              imeiBase,
+              seed,
+              reportEvery);
+      PrintStream log = new PrintStream(System.err, true, StandardCharsets.UTF_8);
+      Simulation sim = new Simulation(config, log);
+      CountDownLatch finished = new CountDownLatch(1);
+      Thread hook =
+          new Thread(
+              () -> {
+                sim.requestStop();
+                try {
+                  finished.await(drainTimeout.toSeconds() + 30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+              },
+              "simulator-shutdown");
+      Runtime.getRuntime().addShutdownHook(hook);
+      try {
+        Report r = sim.run();
+        write(r);
+        log.println(
+            r.lossless()
+                ? "ДҮН: алдагдалгүй — үүссэн бүх бичлэг ACK авсан."
+                : "ДҮН: АЛДАГДАЛТАЙ — хаягдсан "
+                    + r.dropped()
+                    + ", ACK-гүй үлдсэн "
+                    + r.buffered());
+        return r.lossless() ? 0 : EXIT_LOSS;
+      } finally {
+        finished.countDown();
+        try {
+          Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException e) {
+          // JVM аль хэдийн унтарч байна (Ctrl-C) — hook өөрөө дуусна.
+        }
+      }
+    }
+
+    private void write(Report r) throws IOException {
+      Path path = report;
+      if (path == null) {
+        PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+        out.println(r.toJson());
+      } else {
+        Files.writeString(path, r.toJson() + "\n", StandardCharsets.UTF_8);
+      }
+    }
+
+    static int parseCodec(String value) {
+      return switch (value.toLowerCase(Locale.ROOT)) {
+        case "8" -> TeltonikaCodec.CODEC_8;
+        case "8e" -> TeltonikaCodec.CODEC_8E;
+        default -> throw new IllegalArgumentException("--codec: 8 | 8e");
+      };
+    }
+  }
+
+  @Command(
+      name = "sink",
+      mixinStandardHelpOptions = true,
+      description = "Туршилтын сервер: Teltonika пакетыг шалгаж ACK буцаана (gateway биш).")
+  static final class Sink implements Callable<Integer> {
+    @Option(names = "--host", description = "Сонсох хаяг (анхдагч: ${DEFAULT-VALUE})")
+    String host = "127.0.0.1";
+
+    @Option(names = "--port", description = "Порт (анхдагч: ${DEFAULT-VALUE})")
+    int port = 5027;
+
+    @Option(
+        names = "--report-every",
+        defaultValue = "5s",
+        description = "Тоолуурыг хэвлэх давтамж (анхдагч: ${DEFAULT-VALUE})")
+    Duration reportEvery = Duration.ofSeconds(5);
+
+    @Override
+    public Integer call() throws Exception {
+      PrintStream log = new PrintStream(System.err, true, StandardCharsets.UTF_8);
+      SinkServer server = new SinkServer(host, port);
+      int bound = server.start();
+      Runtime.getRuntime().addShutdownHook(new Thread(server::close, "sink-shutdown"));
+      log.printf("Sink %s:%d дээр сонсож байна (Ctrl-C — зогсоох)%n", host, bound);
+      while (!Thread.currentThread().isInterrupted()) {
+        Thread.sleep(reportEvery.toMillis());
+        log.println("sink: " + server.stats());
+      }
+      return 0;
+    }
+  }
+
+  /** {@code 500ms}, {@code 10s}, {@code 5m}, {@code 24h}, {@code 0}. */
+  static final class DurationConverter implements ITypeConverter<Duration> {
+    @Override
+    public Duration convert(String value) {
+      String v = value.trim().toLowerCase(Locale.ROOT);
+      if (v.equals("0")) {
+        return Duration.ZERO;
+      }
+      int split = 0;
+      while (split < v.length() && Character.isDigit(v.charAt(split))) {
+        split++;
+      }
+      if (split == 0 || split == v.length()) {
+        throw new CommandLine.TypeConversionException(
+            "Хугацаа: 500ms, 10s, 5m, 24h эсвэл 0 — '" + value + "'");
+      }
+      long n = Long.parseLong(v.substring(0, split));
+      return switch (v.substring(split)) {
+        case "ms" -> Duration.ofMillis(n);
+        case "s" -> Duration.ofSeconds(n);
+        case "m" -> Duration.ofMinutes(n);
+        case "h" -> Duration.ofHours(n);
+        default ->
+            throw new CommandLine.TypeConversionException(
+                "Хугацааны нэгж: ms, s, m, h — '" + value + "'");
+      };
+    }
+  }
+}

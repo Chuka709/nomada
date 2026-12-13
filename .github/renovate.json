@@ -5,7 +5,7 @@
   "schedule": ["before 9am on monday"],
   "minimumReleaseAge": "7 days",
   "labels": ["dependencies"],
-  "enabledManagers": ["docker-compose", "github-actions", "custom.regex", "npm"],
+  "enabledManagers": ["docker-compose", "github-actions", "custom.regex", "npm", "gradle", "gradle-wrapper"],
   "customManagers": [
     {
       "description": "Makefile-ийн хэрэгслийн image-ууд (BUF_IMAGE гэх мэт)",
@@ -52,6 +52,17 @@
     },
     {
       "matchManagers": ["docker-compose"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "tools/simulator (Gradle): minor/patch-ийг нэг PR-д, major-ыг гараар зөвшөөрнө",
+      "matchManagers": ["gradle", "gradle-wrapper"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "simulator gradle"
+    },
+    {
+      "matchManagers": ["gradle", "gradle-wrapper"],
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
     },
