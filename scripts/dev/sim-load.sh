@@ -2,7 +2,7 @@
 # make dev-sim-load — симуляторын ачааллын шат: протокол бүрд N-ийг өсгөж, sink-ийн эсрэг
 # ажиллуулаад Markdown хүснэгт хэвлэнэ. Дэлгэрэнгүй: tools/simulator/CLAUDE.md («Ачааллын хэмжилт»).
 #
-# Хэрэглээ: ./scripts/dev/sim-load.sh [--steps="1000 5000 10000"] [--protocols="teltonika gt06 wialon"]
+# Хэрэглээ: ./scripts/dev/sim-load.sh [--steps="1000 5000 10000"] [--protocols="teltonika gt06 wialon h02 gps103 ruptela"]
 #           [--duration=60s] [--interval=10s] [--out=build/sim-load.md]
 #   Sink нь gateway биш: энэ хүснэгт симулятор, сүлжээ, OS-ийн хязгаарыг харуулна, gateway-ийн
 #   багтаамжийг биш. Gateway гарсны дараа нэг протоколоор түүний эсрэг ажиллуулна:
@@ -86,7 +86,7 @@ PY
 done
 {
   echo
-  echo "GT06 сервер баталгаа өгдөггүй тул ACK хугацаа «—»; «баталгаажсан» = TCP-д бичигдсэн."
+  echo "GT06, H02, GPS103 сервер баталгаа өгдөггүй тул ACK хугацаа «—»; «баталгаажсан» = TCP-д бичигдсэн."
 } >>"$OUT"
 echo
 cat "$OUT"

@@ -5,7 +5,7 @@
 # тогтмол давтамжаар бичлэг илгээнэ; ACK-ийн хугацаа, алдагдлыг хэмжээд эцэст нь JSON тайлан хэвлэнэ.
 # Gateway (gateway/) хараахан алга бол туршилтын sink-ийг асааж түүн рүү илгээнэ.
 #
-# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon] [--mode=normal] [--host=127.0.0.1]
+# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon|h02|gps103|ruptela] [--mode=normal] [--host=127.0.0.1]
 #           [--port=протоколынх] [--sink] [симуляторын бусад --сонголт]
 #   --sink: gateway/ байсан ч туршилтын sink-ийн эсрэг ажиллана (CI); --no-sink: sink хэзээ ч асаахгүй
 #           (порт сонсохгүй бол алдаа — gateway-ийн эсрэг хэмжилтэд)
@@ -45,7 +45,10 @@ case "$PROTOCOL" in
   teltonika) : "${PORT:=5027}";;
   gt06)      : "${PORT:=5023}";;
   wialon)    : "${PORT:=5039}";;
-  *) die "Протокол буруу: '$PROTOCOL' (teltonika|gt06|wialon)";;
+  h02)       : "${PORT:=5013}";;
+  gps103)    : "${PORT:=5001}";;
+  ruptela)   : "${PORT:=5046}";;
+  *) die "Протокол буруу: '$PROTOCOL' (teltonika|gt06|wialon|h02|gps103|ruptela)";;
 esac
 
 echo "GPS симулятор: N=$N, протокол=$PROTOCOL, горим=$MODE, gateway=$HOST:$PORT"

@@ -34,7 +34,7 @@ import picocli.CommandLine.Option;
     exitCodeOnInvalidInput = Main.EXIT_ERROR,
     subcommands = {Main.Run.class, Main.Sink.class},
     description =
-        "GPS төхөөрөмжийн симулятор (Teltonika, GT06, Wialon IPS). Дэлгэрэнгүй: docs/17-local-development.md")
+        "GPS төхөөрөмжийн симулятор (Teltonika, GT06, Wialon IPS, H02, GPS103, Ruptela). Дэлгэрэнгүй: docs/17-local-development.md")
 public final class Main implements Runnable {
   /** Бичлэг алдагдсан (хаягдсан эсвэл хар хайрцагт ACK-гүй үлдсэн). */
   public static final int EXIT_LOSS = 2;

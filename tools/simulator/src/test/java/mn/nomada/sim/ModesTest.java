@@ -71,7 +71,7 @@ class ModesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  @ValueSource(strings = {"teltonika", "gt06", "wialon", "h02", "gps103", "ruptela"})
   void blackBoxOutageIsFlushedAfterReconnect(String name) throws Exception {
     Scenario sc =
         new Scenario(
@@ -106,7 +106,7 @@ class ModesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  @ValueSource(strings = {"teltonika", "gt06", "wialon", "h02", "gps103", "ruptela"})
   void reconnectStormRecovers(String name) throws Exception {
     Scenario sc =
         new Scenario(Scenario.Mode.STORM, Duration.ofSeconds(1), Duration.ZERO, 1.0, Duration.ZERO);
@@ -128,7 +128,7 @@ class ModesTest {
 
   /** Sink эвдэрсэн пакет бүрд холболтыг хаана; бодит бичлэг дахин холбогдоод хүрнэ. */
   @ParameterizedTest
-  @ValueSource(strings = {"teltonika", "gt06", "wialon"})
+  @ValueSource(strings = {"teltonika", "gt06", "wialon", "h02", "gps103", "ruptela"})
   void malformedPacketsAreRejectedWithoutLosingRecords(String name) throws Exception {
     Scenario sc =
         new Scenario(Scenario.Mode.MALFORMED, Duration.ZERO, Duration.ZERO, 0.2, Duration.ZERO);

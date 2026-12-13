@@ -56,6 +56,9 @@ public final class SinkServer implements AutoCloseable {
     return switch (name) {
       case "gt06" -> new Gt06SinkHandler(stats);
       case "wialon" -> new WialonSinkHandler(stats);
+      case "h02" -> new H02SinkHandler(stats);
+      case "gps103" -> new Gps103SinkHandler(stats);
+      case "ruptela" -> new RuptelaSinkHandler(stats);
       default -> throw new IllegalArgumentException("Sink: протокол дэмжигдээгүй " + name);
     };
   }

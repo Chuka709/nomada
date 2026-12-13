@@ -7,6 +7,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import mn.nomada.sim.proto.Coordinates;
 import mn.nomada.sim.proto.Fix;
 import mn.nomada.sim.proto.MalformedPacketException;
 
@@ -96,11 +97,7 @@ public final class WialonCodec {
 
   /** {@code DDMM.MMMM} (өргөрөг) эсвэл {@code DDDMM.MMMM} (уртраг). */
   static String degreesMinutes(double degrees, int degreeDigits) {
-    long tenThousandths = Math.round(degrees * 60 * 10_000);
-    long deg = tenThousandths / (60 * 10_000);
-    long minutes = tenThousandths % (60 * 10_000);
-    return String.format(
-        Locale.ROOT, "%0" + degreeDigits + "d%02d.%04d", deg, minutes / 10_000, minutes % 10_000);
+    return Coordinates.degreesMinutes(degrees, degreeDigits);
   }
 
   /**

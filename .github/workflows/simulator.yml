@@ -52,7 +52,7 @@ jobs:
       - name: Smoke — протокол бүрд 1000 төхөөрөмж, 15 сек, sink-ийн эсрэг, алдагдалгүй байх
         working-directory: .
         run: |
-          for p in teltonika gt06 wialon; do
+          for p in teltonika gt06 wialon h02 gps103 ruptela; do
             ./scripts/dev/simulate.sh 1000 --protocol="$p" --sink --port=15027 --duration=15s --interval=1s \
               --report="/tmp/sim-report-$p.json"
           done
@@ -66,6 +66,8 @@ jobs:
           $s 500 --mode=storm $common --protocol=gt06 --duration=10s --at=3s --report=/tmp/sim-report-storm.json
           $s 500 --mode=late $common --protocol=wialon --duration=8s --report=/tmp/sim-report-late.json
           $s 500 --mode=malformed --share=0.05 $common --duration=10s --report=/tmp/sim-report-malformed.json
+          $s 500 --mode=blackbox $common --protocol=ruptela --duration=15s --at=3s --outage=5s --report=/tmp/sim-report-blackbox-ruptela.json
+          $s 500 --mode=malformed --share=0.05 $common --protocol=h02 --duration=10s --report=/tmp/sim-report-malformed-h02.json
 
       - name: Тайлан
         if: always()

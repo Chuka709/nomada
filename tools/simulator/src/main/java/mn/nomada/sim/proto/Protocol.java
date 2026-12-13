@@ -20,6 +20,14 @@ public interface Protocol {
   /** Нэг пакетад орох дээд бичлэг. */
   int maxBatch();
 
+  /**
+   * Нэвтрэлтийн мессежтэй эсэх. {@code false} (H02, Ruptela — IMEI пакет бүрд) бол төхөөрөмж
+   * холбогдмогц өгөгдөл илгээж эхэлнэ.
+   */
+  default boolean hasLogin() {
+    return true;
+  }
+
   /** Нэг TCP холболтын төлөв (жишээ нь GT06-ийн serial дугаар). */
   ClientSession newClientSession(String imei);
 
@@ -32,6 +40,32 @@ public interface Protocol {
 
     /** Серверийн хариуг боломжтой хэмжээгээр уншиж {@code events}-д дамжуулна. */
     void decode(ByteBuf in, Events events);
+
+    /**
+     * {@code malformed} горим: кодлогдсон пакетыг сервер татгалзах ёстой болгож эвдэнэ. Анхдагч нь
+     * дунд байтын нэг битийг эргүүлнэ — CRC-тэй протоколд хангалттай (ASCII-д шинэ мөр үүсгэхгүй).
+     * Checksum-гүй текст протокол (H02, GPS103) тоон талбарыг тоо биш болгож дарж бичнэ.
+     */
+    default void corrupt(ByteBuf packet) {
+      int i = packet.readerIndex() + packet.readableBytes() / 2;
+      packet.setByte(i, packet.getByte(i) ^ 0x01);
+    }
+  }
+
+  /**
+   * Checksum-гүй текст пакетыг эвдэх: дунд хэсгээс хойших эхний цифрийг {@code 'x'} болгоно (тоон
+   * талбар — координат, огноо, IMEI — форматаас гарна).
+   */
+  static void corruptFirstDigitAfterMiddle(ByteBuf packet) {
+    int end = packet.writerIndex();
+    for (int i = packet.readerIndex() + packet.readableBytes() / 2; i < end; i++) {
+      byte b = packet.getByte(i);
+      if (b >= '0' && b <= '9') {
+        packet.setByte(i, 'x');
+        return;
+      }
+    }
+    throw new IllegalStateException("эвдэх цифр олдсонгүй");
   }
 
   /** Серверийн хариунаас үүсэх үйл явдал. */
