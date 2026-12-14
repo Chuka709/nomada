@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-all dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-sim dev-sim-load dev-doctor test-int \
+.PHONY: dev-up dev-up-telemetry dev-up-all dev-map dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-sim dev-sim-load dev-doctor test-int \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -21,18 +21,21 @@ dev-up-telemetry:  ## Суурь + Kafka, ClickHouse, Centrifugo (~6 GB)
 dev-up-all:        ## Бүгд, хэрэгслүүдтэй (~8–9 GB)
 	$(COMPOSE) --profile all up -d --wait
 
+dev-map:           ## Газрын зургийн tile сервер :8082 (MAP_DIR=<tiles/, style/, glyphs/-тэй хавтас>)
+	./scripts/dev/map.sh
+
 dev-down:          ## Зогсоох (өгөгдөл хадгалагдана)
-	$(COMPOSE) --profile all down
+	$(COMPOSE) --profile all --profile map down
 
 dev-reset:         ## Бүх local өгөгдлийг устгаж дахин эхлүүлэх
-	$(COMPOSE) --profile all down -v
+	$(COMPOSE) --profile all --profile map down -v
 	$(MAKE) dev-up-telemetry dev-seed
 
 dev-ps:
-	$(COMPOSE) --profile all ps
+	$(COMPOSE) --profile all --profile map ps
 
 dev-logs:
-	$(COMPOSE) --profile all logs -f --tail=100
+	$(COMPOSE) --profile all --profile map logs -f --tail=100
 
 dev-seed:          ## Migration + Kafka topic + хиймэл tenant/unit/хэрэглэгч
 	./scripts/dev/seed.sh

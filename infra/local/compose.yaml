@@ -121,6 +121,28 @@ services:
     ports: ["127.0.0.1:8333:8333"]
     mem_limit: 512m
 
+  # ---------- map: суурь газрын зургийн tile (PMTiles, хэв маяг, фонт) ----------
+  # Өгөгдөл (~550 MB) git-д орохгүй: MAP_DIR нь tiles/, style/, glyphs/-тэй хавтас (`make dev-map`).
+  # `all`-д оруулаагүй: газрын зургийн өгөгдөлгүй компьютер дээр dev-up-all унахгүй.
+  tiles:
+    profiles: [map]
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    volumes:
+      - type: bind
+        source: ${MAP_DIR:-./tiles/MAP_DIR-not-set}
+        target: /srv/map
+        read_only: true
+        bind: { create_host_path: false }
+      - ./tiles/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tiles/map-headers.conf:/etc/nginx/snippets/map-headers.conf:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8082:8080"]
+    mem_limit: 64m
+    healthcheck: { <<: *hc, test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"] }
+
   # ---------- tools: UI, mail, ажиглалт ----------
   kafka-ui:
     profiles: [tools, all]
