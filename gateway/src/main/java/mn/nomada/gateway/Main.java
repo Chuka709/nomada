@@ -20,9 +20,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
 import mn.nomada.gateway.pipeline.Messages;
+import mn.nomada.gateway.protocol.FifotrackSpec;
 import mn.nomada.gateway.protocol.Gps103Spec;
 import mn.nomada.gateway.protocol.Gt06Spec;
 import mn.nomada.gateway.protocol.H02Spec;
+import mn.nomada.gateway.protocol.MeitrackSpec;
 import mn.nomada.gateway.protocol.ProtocolSpec;
 import mn.nomada.gateway.protocol.RuptelaSpec;
 import mn.nomada.gateway.protocol.TeltonikaSpec;
@@ -111,6 +113,16 @@ public final class Main implements Runnable {
     int ruptelaPort = new RuptelaSpec().defaultPort();
 
     @Option(
+        names = "--meitrack-port",
+        description = "Meitrack порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int meitrackPort = new MeitrackSpec().defaultPort();
+
+    @Option(
+        names = "--fifotrack-port",
+        description = "Fifotrack порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int fifotrackPort = new FifotrackSpec().defaultPort();
+
+    @Option(
         names = "--site",
         description = "dc1 | dc2 — DC хоорондын dedupe (анхдагч: ${DEFAULT-VALUE})")
     String site = "dc1";
@@ -155,6 +167,8 @@ public final class Main implements Runnable {
       bindIfEnabled(server, new H02Spec(), h02Port);
       bindIfEnabled(server, new Gps103Spec(), gps103Port);
       bindIfEnabled(server, new RuptelaSpec(), ruptelaPort);
+      bindIfEnabled(server, new MeitrackSpec(), meitrackPort);
+      bindIfEnabled(server, new FifotrackSpec(), fifotrackPort);
       if (server.ports().isEmpty()) {
         throw new IllegalArgumentException("Нэг ч протоколын порт нээгээгүй");
       }

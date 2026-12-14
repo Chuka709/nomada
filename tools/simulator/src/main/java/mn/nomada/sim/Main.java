@@ -34,7 +34,7 @@ import picocli.CommandLine.Option;
     exitCodeOnInvalidInput = Main.EXIT_ERROR,
     subcommands = {Main.Run.class, Main.Sink.class},
     description =
-        "GPS төхөөрөмжийн симулятор (Teltonika, GT06, Wialon IPS, H02, GPS103, Ruptela). Дэлгэрэнгүй: docs/17-local-development.md")
+        "GPS төхөөрөмжийн симулятор (Teltonika, GT06, Wialon IPS, H02, GPS103, Ruptela, Meitrack, Fifotrack). Дэлгэрэнгүй: docs/17-local-development.md")
 public final class Main implements Runnable {
   /** Бичлэг алдагдсан (хаягдсан эсвэл хар хайрцагт ACK-гүй үлдсэн). */
   public static final int EXIT_LOSS = 2;
@@ -78,7 +78,9 @@ public final class Main implements Runnable {
 
     @Option(
         names = "--protocol",
-        description = "teltonika | gt06 | wialon (анхдагч: ${DEFAULT-VALUE})")
+        description =
+            "teltonika | gt06 | wialon | h02 | gps103 | ruptela | meitrack | meitrack-ccc |"
+                + " fifotrack | fifotrack-a03 (анхдагч: ${DEFAULT-VALUE})")
     String protocol = "teltonika";
 
     @Option(

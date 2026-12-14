@@ -29,11 +29,15 @@ org/traccar/model/Message.java
 org/traccar/model/Network.java
 org/traccar/model/Position.java
 org/traccar/model/WifiAccessPoint.java
+org/traccar/protocol/FifotrackFrameDecoder.java
+org/traccar/protocol/FifotrackProtocolDecoder.java
 org/traccar/protocol/Gps103ProtocolDecoder.java
 org/traccar/protocol/Gt06FrameDecoder.java
 org/traccar/protocol/Gt06ProtocolDecoder.java
 org/traccar/protocol/H02FrameDecoder.java
 org/traccar/protocol/H02ProtocolDecoder.java
+org/traccar/protocol/MeitrackFrameDecoder.java
+org/traccar/protocol/MeitrackProtocolDecoder.java
 org/traccar/protocol/RuptelaProtocolDecoder.java
 org/traccar/protocol/TeltonikaFrameDecoder.java
 org/traccar/protocol/TeltonikaProtocolDecoder.java

@@ -34,7 +34,11 @@ class MainTest {
     assertEquals(5001, Main.Run.resolveProtocol("gps103", "8").defaultPort());
     assertEquals(5046, Main.Run.resolveProtocol("ruptela", "8").defaultPort());
     assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("ruptela", "8e"));
-    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("meitrack", "8"));
+    assertEquals(5020, Main.Run.resolveProtocol("meitrack", "8").defaultPort());
+    assertEquals("meitrack-ccc", Main.Run.resolveProtocol("meitrack-ccc", "8").name());
+    assertEquals(5124, Main.Run.resolveProtocol("fifotrack", "8").defaultPort());
+    assertEquals("fifotrack-a03", Main.Run.resolveProtocol("fifotrack-a03", "8").name());
+    assertThrows(IllegalArgumentException.class, () -> Main.Run.resolveProtocol("suntech", "8"));
   }
 
   @Test

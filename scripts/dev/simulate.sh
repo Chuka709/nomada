@@ -6,7 +6,7 @@
 # Gateway (make dev-gateway) сонсохгүй байвал: gateway-ийн дэмждэг протоколд (GATEWAY_PROTOCOLS) алдаа,
 # бусад протоколд туршилтын sink-ийг асааж түүн рүү илгээнэ.
 #
-# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon|h02|gps103|ruptela] [--mode=normal] [--host=127.0.0.1]
+# Хэрэглээ: ./scripts/dev/simulate.sh [N] [--protocol=teltonika|gt06|wialon|h02|gps103|ruptela|meitrack|meitrack-ccc|fifotrack|fifotrack-a03] [--mode=normal] [--host=127.0.0.1]
 #           [--port=протоколынх] [--sink] [симуляторын бусад --сонголт]
 #   --sink: gateway/ байсан ч туршилтын sink-ийн эсрэг ажиллана (CI); --no-sink: sink хэзээ ч асаахгүй
 #           (порт сонсохгүй бол алдаа — gateway-ийн эсрэг хэмжилтэд)
@@ -19,7 +19,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 # gateway/-д хэрэгжсэн протоколууд — бусдад gateway гартал sink ашиглана.
-GATEWAY_PROTOCOLS=" teltonika gt06 wialon h02 gps103 ruptela "
+GATEWAY_PROTOCOLS=" teltonika gt06 wialon h02 gps103 ruptela meitrack meitrack-ccc fifotrack fifotrack-a03 "
 N=200; MODE=normal; HOST=127.0.0.1; PORT=""; PROTOCOL=teltonika; FORCE_SINK=0; NO_SINK=0
 PASS=()
 for a in "$@"; do
@@ -51,7 +51,9 @@ case "$PROTOCOL" in
   h02)       : "${PORT:=5013}";;
   gps103)    : "${PORT:=5001}";;
   ruptela)   : "${PORT:=5046}";;
-  *) die "Протокол буруу: '$PROTOCOL' (teltonika|gt06|wialon|h02|gps103|ruptela)";;
+  meitrack|meitrack-ccc)   : "${PORT:=5020}";;
+  fifotrack|fifotrack-a03) : "${PORT:=5124}";;
+  *) die "Протокол буруу: '$PROTOCOL' (teltonika|gt06|wialon|h02|gps103|ruptela|meitrack|meitrack-ccc|fifotrack|fifotrack-a03)";;
 esac
 
 echo "GPS симулятор: N=$N, протокол=$PROTOCOL, горим=$MODE, gateway=$HOST:$PORT"

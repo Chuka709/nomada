@@ -96,6 +96,12 @@ jobs:
           $e2e 1000 --protocol=gps103 --duration=15s --interval=1s
           $e2e 1000 --protocol=ruptela --duration=15s --interval=1s
           $e2e 500 --protocol=ruptela --mode=malformed --share=0.05 --duration=10s --interval=500ms
+          $e2e 1000 --protocol=meitrack --duration=15s --interval=1s
+          $e2e 1000 --protocol=meitrack-ccc --duration=15s --interval=1s
+          $e2e 500 --protocol=meitrack-ccc --mode=malformed --share=0.05 --duration=10s --interval=500ms
+          $e2e 1000 --protocol=fifotrack --duration=15s --interval=1s
+          $e2e 1000 --protocol=fifotrack-a03 --duration=15s --interval=1s
+          $e2e 500 --protocol=fifotrack-a03 --mode=malformed --share=0.05 --duration=10s --interval=500ms
 
       - name: Gateway лог
         if: failure()

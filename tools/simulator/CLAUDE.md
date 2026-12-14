@@ -23,8 +23,12 @@ build/install/simulator/bin/simulator sink # бүх протокол, анхда
 | `h02` (Sinotrack) | 5013 | байхгүй (ID мессеж бүрд) | `*HQ,…,V1,…#` → **хариугүй** | 1 |
 | `gps103` (TK103/TK103B, `tk103b`) | 5001 | `##,imei:…,A;` → `LOAD` | `imei:…,tracker,…;` → **хариугүй** | 1 |
 | `ruptela` | 5046 | байхгүй (IMEI пакет бүрд) | команд 1 → `64 01` (тоогүй, пакет бүрд) | ≤ 25 (Traccar-ийн 1024 байтын фрейм) |
+| `meitrack` (`meitrack-aaa`) | 5020 | байхгүй (IMEI фрейм бүрд) | `$$…,AAA,…*XX` → **хариугүй** | 1 |
+| `meitrack-ccc` | 5020 | байхгүй | `$$…,CCC,…` (52 байтын бичлэг) → `@@…,CCC,тоо*XX` | ≤ 40 |
+| `fifotrack` (`fifotrack-a01`) | 5124 | байхгүй (IMEI мессеж бүрд) | `$$…,A01,…*XX` → **хариугүй** | 1 |
+| `fifotrack-a03` | 5124 | байхгүй | `$$…,A03,…*XX` → `##…,index,A03,цаг*XX` | 1 |
 
-GT06, H02, GPS103 сервер байршлыг баталгаажуулдаггүй: төхөөрөмж пакетыг TCP-д бичигдмэгц «хүргэгдсэн» гэж үзнэ (тайланд `"server_ack": false`). Замд тасарсан пакетын алдагдлыг зөвхөн серверийн тоо (sink/gateway) харуулна — энэ нь эдгээр протоколын сул тал. H02, GPS103-т checksum байхгүй тул `malformed` нь CRC-ийн оронд тоон талбарын нэг цифрийг `x` болгоно (gateway талбарыг шалгах ёстой).
+GT06, H02, GPS103, Meitrack AAA, Fifotrack A01 сервер байршлыг баталгаажуулдаггүй: төхөөрөмж пакетыг TCP-д бичигдмэгц «хүргэгдсэн» гэж үзнэ (тайланд `"server_ack": false`). Замд тасарсан пакетын алдагдлыг зөвхөн серверийн тоо (sink/gateway) харуулна — энэ нь эдгээр протоколын сул тал. H02, GPS103-т checksum байхгүй тул `malformed` нь CRC-ийн оронд тоон талбарын нэг цифрийг `x` болгоно (gateway талбарыг шалгах ёстой).
 
 Ruptela-гийн CRC-16/KERMIT-ийг Traccar-ийн бодит фрейм бүрээр (payload-ыг хамарна, big-endian) баталсан; Traccar-ийн frame decoder, `default.xml`-ийг энэ commit-д уншаагүй тул портууд нь Traccar-ийн нийтлэг дугаарлалт (H02-ийн бодит төхөөрөмжийн тохиргоонд ч 5013 харагдана).
 
@@ -46,7 +50,7 @@ Ruptela-гийн CRC-16/KERMIT-ийг Traccar-ийн бодит фрейм бү�
 | Багц | Агуулга |
 |---|---|
 | `proto/` | `Protocol` (клиент сесс, серверийн хариуны үйл явдал), `Fix` (протоколоос үл хамаарах бичлэг), `Protocols.byName` |
-| `teltonika/`, `gt06/`, `wialon/`, `h02/`, `gps103/`, `ruptela/` | Encoder+decoder, CRC (16/IBM, ITU/X-25, 16/ARC, 16/KERMIT; H02, GPS103 — checksum-гүй). Тест: Traccar-ийн бодит пакет (Apache 2.0, `src/test/resources/<протокол>/`, commit бэхэлсэн) |
+| `teltonika/`, `gt06/`, `wialon/`, `h02/`, `gps103/`, `ruptela/`, `meitrack/`, `fifotrack/` | Encoder+decoder, CRC (16/IBM, ITU/X-25, 16/ARC, 16/KERMIT; H02, GPS103 — checksum-гүй). Тест: Traccar-ийн бодит пакет (Apache 2.0, `src/test/resources/<протокол>/`, commit бэхэлсэн) |
 | `track/` | Суурилуулсан ойролцоо замууд (УБ хот, УБ–Дархан, УБ–Зуунмод, УБ–нисэх буудал), Luhn-тэй хиймэл IMEI (`00…` — туршилтын муж) |
 | `client/` | `Simulation` (ramp, давтамж, тасралт, хоослох шат, тайлан), `Device` (хар хайрцаг, нэг пакет нэг баталгаа, backoff+jitter, горимууд), `Scenario` |
 | `sink/` | Туршилтын сервер — **gateway биш**: Kafka-д бичихгүй, ACK-ийг шууд өгнө. Протокол бүрд handler |
