@@ -30,7 +30,7 @@ has(){ grep -q "^$1" <<<"$2"; }
 fail=0
 bad(){ printf '  [АЛДАА] %s\n' "$1" >&2; fail=1; }
 
-style="$(curl -sS --max-time 10 -H "Origin: $ORIGIN" "$BASE/style/mongolia.json")" || die "Хэв маяг уншиж чадсангүй ($BASE)"
+style="$(curl -fsS --max-time 10 -H "Origin: $ORIGIN" "$BASE/style/mongolia.json")" || die "Хэв маяг уншиж чадсангүй ($BASE)"
 # Хэв маягийн эх сурвалжаас шалгах файлуудыг авна (pmtiles:// болон geojson замууд).
 mapfile -t paths < <(python3 - "$style" <<'PY'
 import json, sys

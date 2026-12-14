@@ -28,7 +28,7 @@ dev-down:          ## Зогсоох (өгөгдөл хадгалагдана)
 	$(COMPOSE) --profile all --profile map down
 
 dev-reset:         ## Бүх local өгөгдлийг устгаж дахин эхлүүлэх
-	$(COMPOSE) --profile all down -v
+	$(COMPOSE) --profile all --profile map down -v
 	$(MAKE) dev-up-telemetry dev-seed
 
 dev-ps:

@@ -17,8 +17,9 @@
 | `infra/local/clickhouse/` | ClickHouse-ийг ~2 GB-д багтаах тохиргоо, dev профайл |
 | `infra/local/centrifugo/`, `infra/local/keycloak/` | Local тохиргоо, realm импорт |
 | `infra/local/tiles/` | Газрын зургийн tile сервер (nginx): зөвшөөрөгдсөн замууд, CORS, кэш |
-| `Makefile` | `dev-up`, `dev-up-telemetry`, `dev-up-all`, `dev-down`, `dev-reset`, `dev-seed`, `dev-sim`, `dev-doctor`, `test-int` |
+| `Makefile` | `dev-up`, `dev-up-telemetry`, `dev-up-all`, `dev-map`, `dev-down`, `dev-reset`, `dev-seed`, `dev-sim`, `dev-doctor`, `test-int` |
 | `scripts/dev/doctor.sh` | Орчныг шалгах (WSL, кодын байршил, санах ой, порт) |
+| `scripts/dev/map.sh` | Газрын зургийн tile серверийг асааж, хэв маягийн бүх эх сурвалжийг шалгах (`--check`) |
 | `scripts/dev/seed.sh`, `simulate.sh`, `test-int.sh` | Шат 0-д бичнэ (доорх жагсаалт) |
 
 ## Профайл ба санах ой
