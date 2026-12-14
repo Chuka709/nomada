@@ -1,3 +1,4 @@
+import { BUILTIN_ROLES, type BuiltinRole, type Permission } from '../access/builtin-roles';
 import { createRng, int, pick, uuidv7, withLuhn, type Rng } from './rng';
 
 // Хиймэл өгөгдөл (scripts/dev/seed.sh, docs/17 «Өгөгдөл ба симулятор»): 3 tenant — жижиг/дунд/логистик,
@@ -94,6 +95,25 @@ export interface SeedGeofence {
   widthM: number | null;
   color: string;
 }
+export interface SeedRole {
+  id: string;
+  tenantId: string;
+  builtin: BuiltinRole;
+  name: string;
+  permissions: readonly Permission[];
+}
+export interface SeedUser {
+  id: string;
+  tenantId: string;
+  /** Keycloak-ийн хэрэглэгчийн ID (`sub`) — infra/local/keycloak realm-д ижил ID-тай. */
+  idpSubject: string;
+  email: string;
+  displayName: string;
+  roleId: string;
+  unitAccess: 'all' | 'groups';
+  /** unitAccess = 'groups' үед олгосон бүлгүүд (дэд бүлгүүд нь автоматаар). */
+  groupIds: string[];
+}
 export interface TenantSeed {
   profile: TenantProfile;
   tenant: SeedTenant;
@@ -102,6 +122,8 @@ export interface TenantSeed {
   members: SeedMember[];
   devices: SeedDevice[];
   geofences: SeedGeofence[];
+  roles: SeedRole[];
+  users: SeedUser[];
 }
 
 // ID-ийн цагийн хэсэг: тогтмол (2026-01-01) — ID тогтвортой байна.
@@ -241,7 +263,58 @@ export function buildTenantSeed(profile: TenantProfile, tenantIndex: number): Te
     },
   ];
 
-  return { profile, tenant, groups, units, members, devices, geofences };
+  const { roles, users } = buildAccess(profile, tenantIndex, tenantId, groups);
+  return { profile, tenant, groups, units, members, devices, geofences, roles, users };
+}
+
+// Хэрэглэгч, үүрэг: тусдаа PRNG ба ID-ийн цагийн муж — дээрх өгөгдлийн ID (аль хэдийн seed хийгдсэн сан) өөрчлөгдөхгүй.
+// Хэрэглэгч бүр: owner (бүх unit), dispatcher (бүх unit), viewer (зөвхөн эхний бүлэг + дэд бүлэг — ACL шалгахад).
+// Нууц үг энд байхгүй: нэвтрэлт нь Keycloak (local realm).
+function buildAccess(
+  profile: TenantProfile,
+  tenantIndex: number,
+  tenantId: string,
+  groups: readonly SeedGroup[],
+): { roles: SeedRole[]; users: SeedUser[] } {
+  const rng = createRng(`nomada-seed-access-v1:${profile.key}`);
+  let seq = 0;
+  const id = (): string => uuidv7(rng, BASE_MS + tenantIndex * 1_000_000 + 500_000 + seq++);
+  const roles: SeedRole[] = BUILTIN_ROLES.map((r) => ({
+    id: id(),
+    tenantId,
+    builtin: r.key,
+    name: r.name,
+    permissions: r.permissions,
+  }));
+  const role = (key: BuiltinRole): string => {
+    const r = roles.find((x) => x.builtin === key);
+    if (!r) throw new Error(`seed: үүрэг алга: ${key}`);
+    return r.id;
+  };
+  const root = groups[0];
+  if (!root) throw new Error('seed: бүлэг алга');
+  const user = (
+    login: string,
+    displayName: string,
+    roleKey: BuiltinRole,
+    unitAccess: SeedUser['unitAccess'],
+    groupIds: string[],
+  ): SeedUser => ({
+    id: id(),
+    tenantId,
+    idpSubject: id(),
+    email: `${login}@${profile.key}.demo.local`,
+    displayName,
+    roleId: role(roleKey),
+    unitAccess,
+    groupIds,
+  });
+  const users = [
+    user('owner', 'Демо эзэн', 'owner', 'all', []),
+    user('dispatcher', 'Демо диспетчер', 'dispatcher', 'all', []),
+    user('viewer', `Демо харагч (${root.name})`, 'viewer', 'groups', [root.id]),
+  ];
+  return { roles, users };
 }
 
 export function buildSeed(): TenantSeed[] {

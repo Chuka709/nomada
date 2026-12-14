@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BUILTIN_ROLES, PERMISSIONS } from '../../src/access/builtin-roles';
 import { buildSeed } from '../../src/seed/data';
 import { parseSeedArgs } from '../../src/seed/main';
 import { withLuhn } from '../../src/seed/rng';
@@ -28,6 +29,8 @@ describe('buildSeed', () => {
       ...t.units.map((u) => u.id),
       ...t.devices.map((d) => d.id),
       ...t.geofences.map((g) => g.id),
+      ...t.roles.map((r) => r.id),
+      ...t.users.flatMap((u) => [u.id, u.idpSubject]),
     ]);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(UUIDV7);
@@ -74,6 +77,28 @@ describe('buildSeed', () => {
     }
   });
 
+  it('хэрэглэгч ба үүргийг нэмсэн ч өмнөх ID өөрчлөгдөөгүй (seed хийгдсэн сантай нийцнэ)', () => {
+    expect(seed.map((t) => t.tenant.id)).toEqual(PREVIOUS_TENANT_IDS);
+    expect(seed.map((t) => t.geofences.at(-1)?.id)).toEqual(PREVIOUS_LAST_GEOFENCE_IDS);
+  });
+
+  it('tenant бүрт 6 анхны үүрэг, хэрэглэгч: эзэн/диспетчер бүх unit, харагч эхний бүлэг', () => {
+    for (const t of seed) {
+      expect(t.roles.map((r) => r.builtin)).toEqual(BUILTIN_ROLES.map((r) => r.key));
+      const roleIds = new Set(t.roles.map((r) => r.id));
+      const groupIds = new Set(t.groups.map((g) => g.id));
+      for (const r of t.roles) for (const p of r.permissions) expect(PERMISSIONS).toContain(p);
+      expect(t.users.map((u) => u.email)).toEqual(['owner', 'dispatcher', 'viewer'].map((l) => `${l}@${t.profile.key}.demo.local`));
+      for (const u of t.users) {
+        expect(u.tenantId).toBe(t.tenant.id);
+        expect(roleIds.has(u.roleId)).toBe(true);
+        expect(u.email).toBe(u.email.toLowerCase());
+        for (const g of u.groupIds) expect(groupIds.has(g)).toBe(true);
+        expect(u.unitAccess === 'groups').toBe(u.groupIds.length > 0);
+      }
+    }
+  });
+
   it('Luhn: мэдэгдэж буй IMEI', () => {
     expect(withLuhn('49015420323751')).toBe('490154203237518');
   });
@@ -90,3 +115,15 @@ describe('parseSeedArgs (seed.sh-ийн гэрээ)', () => {
     expect(() => parseSeedArgs([a])).toThrow();
   });
 });
+
+// main-ийн (хэрэглэгч нэмэхээс өмнөх) seed-ийн утгууд — local/staging санд аль хэдийн бичигдсэн.
+const PREVIOUS_TENANT_IDS = [
+  '019b76e9-ea40-7ea1-8569-05cf5691a602',
+  '019b76f9-2c80-770c-af2b-08bf1473d029',
+  '019b7708-6ec0-77b0-8667-7fd76beac5e5',
+];
+const PREVIOUS_LAST_GEOFENCE_IDS = [
+  '019b76e9-ea6b-7dfd-b6da-67779efd1d14',
+  '019b76f9-2d23-7134-95e3-82d6c73304e3',
+  '019b7708-704c-7d7a-8e52-bc38545f71a7',
+];

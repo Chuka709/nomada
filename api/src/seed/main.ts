@@ -44,7 +44,7 @@ async function main(): Promise<void> {
     for (const s of summaries) {
       console.log(
         `  [OK]   ${s.name} (${s.tenantId}): ${String(s.units)} машин, ${String(s.devices)} төхөөрөмж, ` +
-          `${String(s.groups)} бүлэг, ${String(s.geofences)} геозон`,
+          `${String(s.groups)} бүлэг, ${String(s.geofences)} геозон, ${String(s.users)} хэрэглэгч`,
       );
     }
   } finally {
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
   }
 
   // Хүснэгт нь хараахан үүсээгүй хэсгүүд (db/README «Хараахан хийгдээгүй»).
-  console.log('  [ХИЙГДЭЭГҮЙ] Хэрэглэгч/үүрэг, жолооч, тариф — хүснэгт нь migration-д хараахан алга');
+  console.log('  [ХИЙГДЭЭГҮЙ] Жолооч, тариф — хүснэгт нь migration-д хараахан алга');
   if (args.historyDays !== null) {
     console.log(
       `  [ХИЙГДЭЭГҮЙ] --history=${String(args.historyDays)}d: телеметрийн түүх (ClickHouse) хараахан бичигдэхгүй`,

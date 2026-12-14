@@ -32,6 +32,8 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
   (superuser) — local/CI-д `make db-migrate`, `pnpm test:int` автоматаар ажиллуулна. Шинэ extension нэмбэл
   `gps_app`-ийн EXECUTE/USAGE эрхийг хянана.
 - Асуулгад `tenant_id` шүүлтүүрийг бас бич (docs/15). Хуудаслалт keyset.
+- Unit-тэй холбоотой асуулга бүр хэрэглэгчийн ACL-ээр: `JOIN app.visible_unit_ids($user)` (сангийн ганц
+  тодорхойлолт, db/README); эрхийг `app.has_permission`. Эрхийн каталог: `src/access/builtin-roles.ts`.
 - DI-г `@Inject(TOKEN)`-оор тодорхой бич: `emitDecoratorMetadata` ашиглахгүй (tsx/Vitest SWC-гүй ажиллана).
 - Шинэ endpoint бүрд tenant тусгаарлалтын integration тест (`test/int/`), `/tenant-isolation-review`.
 - Санг mock хийхгүй (docs/14). Migration энд биш — `db/postgres/migrations` (dbmate).
