@@ -207,7 +207,10 @@ public final class FrameGate extends ChannelDuplexHandler {
         // Traccar төхөөрөмжийг хайхаас өмнө задалж чадсангүй (fix-гүй г.м.) — raw-ийг хадгалж
         // үлдээнэ.
         RawPacket raw = messages.raw(pending.frame, spec.getName(), identifier, known);
-        return List.of(new Out(Topics.RAW_PACKETS, known.unitId(), raw.toByteArray()));
+        List<Out> outs = new ArrayList<>(2);
+        outs.add(new Out(Topics.RAW_PACKETS, known.unitId(), raw.toByteArray()));
+        unparsed(channel, pending, raw, outs);
+        return outs;
       }
       return reject(
           pending, null, UndecodedReason.UNDECODED_REASON_UNKNOWN_DEVICE, "нэвтрэлтгүй өгөгдөл");
@@ -252,22 +255,32 @@ public final class FrameGate extends ChannelDuplexHandler {
               UndecodedReason.UNDECODED_REASON_INVALID_VALUE,
               invalid + " бичлэгийн координат хүрээнээс гадуур"));
     }
+    unparsed(channel, pending, raw, outs);
+    return outs;
+  }
+
+  /**
+   * Traccar зарим/бүх бичлэгийг алгассан (бүтэц буруу, {@link ProtocolSpec#expectedRecords}): raw
+   * хадгалагдсан тул PARSE_ERROR тэмдэглээд Traccar-ийн хариу, эсвэл {@link
+   * ProtocolSpec#unparsedReply}-г өгнө.
+   */
+  private void unparsed(Channel channel, Pending pending, RawPacket raw, List<Out> outs) {
+    byte[] payload = pending.frame.payload();
     int expected = spec.expectedRecords(channel, payload);
-    if (expected > pending.positions.size()) {
-      // Traccar зарим бичлэгийг алгассан (бүтэц буруу): raw хадгалагдсан тул тэмдэглээд ACK өгнө.
-      outs.add(
-          undecoded(
-              raw,
-              UndecodedReason.UNDECODED_REASON_PARSE_ERROR,
-              (expected - pending.positions.size()) + "/" + expected + " бичлэг задарсангүй"));
-      if (pending.writes.isEmpty()) {
-        Object reply = spec.unparsedReply(channel, payload);
-        if (reply != null) {
-          pending.writes.add(new Held(reply, channel.newPromise()));
-        }
+    if (expected <= pending.positions.size()) {
+      return;
+    }
+    outs.add(
+        undecoded(
+            raw,
+            UndecodedReason.UNDECODED_REASON_PARSE_ERROR,
+            (expected - pending.positions.size()) + "/" + expected + " бичлэг задарсангүй"));
+    if (pending.writes.isEmpty()) {
+      Object reply = spec.unparsedReply(channel, payload);
+      if (reply != null) {
+        pending.writes.add(new Held(reply, channel.newPromise()));
       }
     }
-    return outs;
   }
 
   /**

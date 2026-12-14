@@ -53,6 +53,12 @@ public final class SinkServer implements AutoCloseable {
     if (name.startsWith("teltonika")) {
       return new TeltonikaSinkHandler(stats); // Codec 8 ба 8E хоёуланг хүлээн авна
     }
+    if (name.startsWith("meitrack")) {
+      return new MeitrackSinkHandler(stats); // AAA ба CCC
+    }
+    if (name.startsWith("fifotrack")) {
+      return new FifotrackSinkHandler(stats); // A01 ба A03
+    }
     return switch (name) {
       case "gt06" -> new Gt06SinkHandler(stats);
       case "wialon" -> new WialonSinkHandler(stats);

@@ -26,8 +26,10 @@ done
 case "$PROTOCOL" in
   teltonika) PORT=5027;; gt06) PORT=5023;; wialon) PORT=5039;;
   h02) PORT=5013;; gps103) PORT=5001;; ruptela) PORT=5046;;
-  *) die "Протокол: teltonika|gt06|wialon|h02|gps103|ruptela";;
+  meitrack|meitrack-ccc) PORT=5020;; fifotrack|fifotrack-a03) PORT=5124;;
+  *) die "Протокол: teltonika|gt06|wialon|h02|gps103|ruptela|meitrack|meitrack-ccc|fifotrack|fifotrack-a03";;
 esac
+BASE="${PROTOCOL%%-*}" # хувилбар (meitrack-ccc г.м.) — gateway-ийн нэг порт
 OUT_DIR="${OUT_DIR:-${TMPDIR:-/tmp}/nomada-stream-e2e}"
 mkdir -p "$OUT_DIR"
 CATCHUP_SECONDS="${CATCHUP_SECONDS:-180}"
@@ -46,14 +48,14 @@ ch "SELECT quality FROM positions LIMIT 0" >/dev/null 2>&1 \
 
 (cd "$ROOT/gateway" && ./gradlew --quiet installDist) || die "Gateway build амжилтгүй"
 (cd "$ROOT/stream" && ./gradlew --quiet installDist) || die "Stream build амжилтгүй"
-"$GW_BIN" register --count="$N" --protocol="$PROTOCOL" --tenant="$TENANT" >/dev/null \
+"$GW_BIN" register --count="$N" --protocol="$BASE" --tenant="$TENANT" >/dev/null \
   || die "device.registry-д бүртгэж чадсангүй"
 info "Tenant: $TENANT"
 
 ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 port_open 127.0.0.1 "$PORT" && die "$PORT аль хэдийн эзлэгдсэн — өөр gateway ажиллаж байна"
 OTHER_PORTS=()
-for p in teltonika gt06 wialon h02 gps103 ruptela; do [ "$p" = "$PROTOCOL" ] || OTHER_PORTS+=("--$p-port=0"); done
+for p in teltonika gt06 wialon h02 gps103 ruptela meitrack fifotrack; do [ "$p" = "$BASE" ] || OTHER_PORTS+=("--$p-port=0"); done
 
 # Тусдаа consumer group-ууд, эхлэхээс өмнө төгсгөл рүү шилжүүлнэ: өмнөх ажиллагааны (gateway-e2e г.м.)
 # хуримтлалыг боловсруулахгүй, зөвхөн энэ симуляторын бичлэгийг хэмжинэ.

@@ -2,7 +2,7 @@
 # Gateway-ийн end-to-end: симулятор → gateway → Kafka. Алдагдал ба Kafka-д бичигдсэнийг шалгана.
 # Kafka асаалттай, topic-ууд үүссэн байх ёстой (make dev-up-telemetry && make dev-seed; CI-д өөрөө).
 #
-# Хэрэглээ: ./scripts/dev/gateway-e2e.sh [N] [--protocol=teltonika|gt06|wialon|h02|gps103|ruptela] [симуляторын --сонголт...]
+# Хэрэглээ: ./scripts/dev/gateway-e2e.sh [N] [--protocol=teltonika|gt06|wialon|h02|gps103|ruptela|meitrack|meitrack-ccc|fifotrack|fifotrack-a03] [симуляторын --сонголт...]
 #   жишээ: ./scripts/dev/gateway-e2e.sh 1000 --duration=30s --interval=1s
 #          ./scripts/dev/gateway-e2e.sh 1000 --mode=malformed --share=0.05 --duration=15s
 # Шалгалт: симулятор алдагдалгүй (бүх бичлэг ACK авсан); telemetry.decoded-д нэмэгдсэн ≥ ACK авсан
@@ -28,8 +28,11 @@ case "$PROTOCOL" in
   h02)       PORT=5013;;
   gps103)    PORT=5001;;
   ruptela)   PORT=5046;;
-  *) die "Gateway энэ протоколыг дэмждэггүй: '$PROTOCOL' (teltonika|gt06|wialon|h02|gps103|ruptela)";;
+  meitrack|meitrack-ccc)   PORT=5020;;
+  fifotrack|fifotrack-a03) PORT=5124;;
+  *) die "Gateway энэ протоколыг дэмждэггүй: '$PROTOCOL' (teltonika|gt06|wialon|h02|gps103|ruptela|meitrack|meitrack-ccc|fifotrack|fifotrack-a03)";;
 esac
+BASE="${PROTOCOL%%-*}" # хувилбар (meitrack-ccc г.м.) — gateway-ийн нэг порт
 case "$PROTOCOL ${PASS[*]-}" in
   h02\ *--mode=malformed*|gps103\ *--mode=malformed*)
     die "$PROTOCOL-д checksum байхгүй — эвдэрсэн пакетыг ялгах боломжгүй (malformed-ийг алгасна)";;
@@ -46,7 +49,7 @@ offsets(){
 }
 
 (cd "$ROOT/gateway" && ./gradlew --quiet installDist) || die "Gateway build амжилтгүй"
-"$GW_BIN" register --count="$N" --protocol="$PROTOCOL" >/dev/null || die "device.registry-д бүртгэж чадсангүй"
+"$GW_BIN" register --count="$N" --protocol="$BASE" >/dev/null || die "device.registry-д бүртгэж чадсангүй"
 
 declare -A BEFORE
 for t in raw.packets telemetry.decoded raw.undecoded; do BEFORE[$t]=$(offsets "$t"); done
@@ -56,7 +59,7 @@ ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 port_open 127.0.0.1 "$PORT" && die "$PORT аль хэдийн эзлэгдсэн — өөр gateway/sink ажиллаж байна"
 # Зөвхөн туршиж буй протоколын порт (бусад нь эзлэгдсэн байж болно).
 OTHER_PORTS=()
-for p in teltonika gt06 wialon h02 gps103 ruptela; do [ "$p" = "$PROTOCOL" ] || OTHER_PORTS+=("--$p-port=0"); done
+for p in teltonika gt06 wialon h02 gps103 ruptela meitrack fifotrack; do [ "$p" = "$BASE" ] || OTHER_PORTS+=("--$p-port=0"); done
 "$GW_BIN" run --stats=5s "${OTHER_PORTS[@]}" >"$OUT_DIR/gateway.log" 2>&1 &
 GW_PID=$!
 stop_gateway(){ kill -TERM "$GW_PID" 2>/dev/null && wait "$GW_PID" 2>/dev/null || true; }

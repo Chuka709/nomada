@@ -1,6 +1,6 @@
 # gateway — төхөөрөмжийн gateway (M08, Шат 0)
 
-Java 21 + Netty. Төхөөрөмжийн TCP холболтыг хүлээн авч, Traccar-ийн decoder-оор задлаад Kafka руу (`acks=all`) бичнэ; **зөвхөн Kafka баталгаажуулсны дараа** төхөөрөмжид ACK буцаана (дүрэм №2, ADR-0003). Протокол (TCP): **Teltonika** (codec 8/8E/16/12/13, порт 5027), **GT06** (5023), **Wialon IPS** 1.1/2.0 (5039), **H02** (5013), **GPS103**/TK103B (5001), **Ruptela** (5046). Порт бүрийг `--<протокол>-port=0`-ээр унтраана.
+Java 21 + Netty. Төхөөрөмжийн TCP холболтыг хүлээн авч, Traccar-ийн decoder-оор задлаад Kafka руу (`acks=all`) бичнэ; **зөвхөн Kafka баталгаажуулсны дараа** төхөөрөмжид ACK буцаана (дүрэм №2, ADR-0003). Протокол (TCP): **Teltonika** (codec 8/8E/16/12/13, порт 5027), **GT06** (5023), **Wialon IPS** 1.1/2.0 (5039), **H02** (5013), **GPS103**/TK103B (5001), **Ruptela** (5046), **Meitrack** (5020, бүх загвар: AAA текст, CCC/CCE хоёртын), **Fifotrack** (5124). Порт бүрийг `--<протокол>-port=0`-ээр унтраана.
 
 ## Командууд
 ```bash
@@ -36,7 +36,7 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн �
 | Бүртгэлгүй / идэвхгүй IMEI | `raw.undecoded` (UNKNOWN/INACTIVE_DEVICE, түлхүүр IMEI) | Traccar-ийн татгалзал (`0`), дараа нь хаана |
 | Холболтын дунд идэвхгүй болсон, нэвтрэлтгүй өгөгдөл | `raw.undecoded` | ACK-гүй хаана |
 | CRC буруу | `raw.undecoded` (CRC_MISMATCH) | ACK-гүй хаана |
-| CRC зөв, Traccar decode алдаа (ADR-0009) | `raw.undecoded` (PARSE_ERROR, «… (ACK)») | бүртгэлтэй идэвхтэй төхөөрөмжид `ProtocolSpec.parseErrorAck` (Teltonika бичлэгийн тоо, GT06 протокол+serial, Wialon `#AD#-1`/`#AB#n`, Ruptela `0002640113bc`; өгөгдөлд ACK-гүй H02/GPS103 — хоосон, юу ч илгээхгүй), холболт үлдэнэ; бусад тохиолдолд ACK-гүй хаана |
+| CRC зөв, Traccar decode алдаа (ADR-0009) | `raw.undecoded` (PARSE_ERROR, «… (ACK)») | бүртгэлтэй идэвхтэй төхөөрөмжид `ProtocolSpec.parseErrorAck` (Teltonika бичлэгийн тоо, GT06 протокол+serial, Wialon `#AD#-1`/`#AB#n`, Ruptela `0002640113bc`, Meitrack CCC `@@…,CCC,n*XX`, Fifotrack A03 `##…,A03,цаг*XX`; өгөгдөлд ACK-гүй H02/GPS103, Meitrack AAA/CCE, Fifotrack A00/A01 — хоосон, юу ч илгээхгүй), холболт үлдэнэ; бусад тохиолдолд ACK-гүй хаана |
 | Traccar зарим/бүх бичлэгийг алгассан (`ProtocolSpec.expectedRecords`, одоогоор Wialon) | raw.packets + задарсан бичлэг + `raw.undecoded` (PARSE_ERROR, «k/n бичлэг задарсангүй») | Traccar-ийн хариу; хариу бичээгүй бол `unparsedReply` (Wialon `#AD#-1`) |
 | Нэвтэрсэн холболт дээр бүртгэлгүй өөр IMEI | `raw.undecoded` (шинэ IMEI-ээр); өмнөх сесс цэвэрлэгдэнэ | Traccar-ийн татгалзал, дараа нь хаана |
 | Фреймийн хил эвдэрсэн (хэт урт, сөрөг урт) | `raw.undecoded` (PARSE_ERROR, хоосон payload — байтыг салгах боломжгүй) | ACK-гүй шууд хаана |
@@ -49,7 +49,11 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн �
 | H02 | `*…#` текст / 32, 45 байт `$…` хоёртын (`H02FrameDecoder`) | Checksum байхгүй — зөвхөн бүтэц (`*…#`, хоёртын урт). Тусдаа нэвтрэлтгүй (`isLogin` = false). Traccar төхөөрөмжийг хайхаас өмнө задалж чадаагүй (GPS fix-гүй) фреймийг `identifier`-ээр бүртгэлтэй төхөөрөмжид хамааруулж raw.packets-д бичнэ, холболт үлдэнэ | V1-д `*HQ,id,V4,V1,…#`, heartbeat-д `*HQ,id,HTBT#` — Kafka-гийн дараа. Төхөөрөмж дахин илгээдэггүй |
 | GPS103 (TK103B) | `;`, `\n`, `*` тусгаарлагч (`CharacterDelimiterFrameDecoder`, тусгаарлагчийг үлдээнэ) | Checksum байхгүй. Нэвтрэлт = Traccar-ийн дүрэм (`imei:`, ≤ 30 байт); `<imei>;` heartbeat, хоосон мөр — keepalive; `identifier` = `imei:(\d+)` (H02-тэй ижил) | Нэвтрэлт `LOAD` (бүртгэлгүй IMEI-д ч Traccar бичдэг — gateway дараа нь хаана), heartbeat `ON`. Байршилд хариугүй |
 | Ruptela | урт u16 + payload + CRC (`LengthFieldBasedFrameDecoder`) | CRC-16/KERMIT payload-д, big-endian (Traccar-ийн бүх жишээ таарсан). Тусдаа нэвтрэлтгүй — пакет бүр IMEI-тэй | Бичлэг (1/68): `0002640113bc`; таних/heartbeat (15/16) г.м. — Traccar-ийнх. Heartbeat (16) keepalive — Kafka-д бичихгүй. `RuptelaProtocolEncoder`-ийн зөвхөн `encodeContent` shim-д |
+| Meitrack | `$$<flag><урт>,IMEI,команд,…*XX\r\n` (`MeitrackFrameDecoder`, урт = эхний таслалаас `\r\n` хүртэл) | Checksum = `*`-ийг оролцуулсан байтын нийлбэр mod 256 (Traccar-ийн бодит жишээгээр баталсан; гараар зассан цөөн жишээ таардаггүй). Тусдаа нэвтрэлтгүй — фрейм бүр IMEI-тэй. CCE-д бичлэгийн тоог (`expectedRecords`) шалгана | CCC: `@@<flag><урт>,IMEI,CCC,<тоо>*XX` (Traccar-ийнх). AAA, CCE-д Traccar хариулдаггүй (upstream-ийг дагав; бодит T366G-ээр шалгана). Зураг (D00/D03) Шат 0-д идэвхгүй: raw.packets-д бичнэ, төхөөрөмжөөс зураг татахгүй |
+| Fifotrack | `$$<урт>,IMEI,index,команд,…*XX` (`FifotrackFrameDecoder`, `\r\n`-ийг хасна) | Checksum = `*`-ээс өмнөх байтын XOR. Тусдаа нэвтрэлтгүй. Анхны фрейм задрахгүй ч `identifier`-ээр бүртгэлтэй бол A03-д ACK өгнө | A03: `##<урт>,IMEI,index,A03,цаг*XX` (Traccar checksum-ийг нийлбэрээр тооцдог — upstream). A00/A01-д хариугүй. Зураг (D05/D06) Шат 0-д идэвхгүй |
 | Wialon IPS | Мөр (`\r\n`, `LineBasedFrameDecoder`) | 2.0 (нэвтрэлт `#L#2.0;…`-ээс холболт дээр тогтооно): `#D# #SD# #B#`-ийн CRC-16/ARC — эх байтаар (CP1251 г.м. UTF-8 биш параметр). `#L#`-ийн CRC-г шалгахгүй (Traccar-ийн жишээ таардаггүй). 1.1-д CRC алга | `#AL#1`, `#AD#1`, `#AB#n`, `#AP#`. Бүртгэлгүй төхөөрөмжид Traccar хариу өгдөггүй (холболтыг хаана) |
+
+Meitrack CCC: Traccar хариуны уртын талбарыг `27 + n/10` гэж тооцдог тул n ≥ 20 үед бодит уртаас их (40 → 31, бодитоор 28). Upstream-ийнхээр үлдээв (симулятор хариуг `\r\n`-ээр уншина); бодит T366G 20+ бичлэгийн хар хайрцгийг хоослоход хүлээн авах эсэхийг шалгана.
 
 Wialon 2.0: Traccar CRC-г `#B#`-д бичлэг гэж тоолж `#AB#`-д нэгээр илүү тоо буцаадаг тул `WialonSpec.decoderInput` CRC-г шалгасны дараа decoder-т CRC-гүй мөр өгнө (raw.packets-д эх мөр). Traccar Wialon-ий `name:1:value` параметрийг double болгодог.
 
@@ -68,3 +72,4 @@ ACK алдагдвал (холболт тасарсан) төхөөрөмж да
 - blackbox (1000, 10 сек тасралт), storm, malformed (5%): алдагдалгүй; эвдэрсэн пакетыг нэг ч хүлээн аваагүй, бүгд `raw.undecoded`-д.
 - GT06, Wialon (1000 × 1 сек): алдагдалгүй, Kafka-д нэмэгдсэн = ACK авсан; Wialon blackbox (8 сек тасралт, `#B#`) алдагдалгүй; malformed 5% — хоёуланд нь хүлээн авсан 0.
 - H02, GPS103, Ruptela (1000 × 1 сек): алдагдалгүй; Ruptela blackbox (60 сек) 59,686 бичлэг алдагдалгүй, malformed 5% — хүлээн авсан 0. H02/GPS103-д checksum байхгүй тул malformed туршилтгүй (`gateway-e2e.sh` татгалзана): эвдэрсэн цифр нь буруу координат болж орж болзошгүй — stream-ийн шүүлтүүр (хурд/үсрэлт) шаардлагатай.
+- Meitrack (AAA, CCC), Fifotrack (A01, A03) (1000 × 1 сек): алдагдалгүй, Kafka-д нэмэгдсэн = ACK авсан; blackbox (500, 8 сек тасралт) CCC/A03 алдагдалгүй; malformed 5% — хүлээн авсан 0.
