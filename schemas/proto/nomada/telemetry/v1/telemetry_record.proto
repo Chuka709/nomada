@@ -8,7 +8,8 @@ import "nomada/telemetry/v1/common.proto";
 option java_multiple_files = true;
 option java_package = "mn.nomada.schemas.telemetry.v1";
 
-// Topic: telemetry.decoded. Түлхүүр: unit_id.
+// Topic: telemetry.decoded (gateway), telemetry.clean (stream: давхардалгүй, quality тавьсан).
+// Түлхүүр: unit_id.
 // Нэг RawPacket-аас олон бичлэг гарч болно (Teltonika-гийн AVL багц, хар хайрцгийн
 // хоосолт). Дотоод нэгдсэн загвар — docs/03.
 //
@@ -38,6 +39,11 @@ message TelemetryRecord {
   map<string, ParamValue> params = 11;
 
   string trace_id = 12;
+
+  // Байршлын чанарын шалгалт (docs/12 «GPS-ийн чанар»). Gateway тавихгүй (UNSPECIFIED);
+  // stream processor telemetry.clean-д тавина. OK биш цэгийг хадгална, гэхдээ гүйлт,
+  // аялал, сүүлийн байршилд тооцохгүй.
+  PositionQuality quality = 13;
 }
 
 // WGS84. Хэмжих нэгжийг талбарын нэрэнд бичнэ.
@@ -65,4 +71,20 @@ enum DeviceTimeStatus {
   DEVICE_TIME_STATUS_TOO_OLD = 3;
   // GPS week rollover-ийн алдааг decoder зассан.
   DEVICE_TIME_STATUS_ROLLOVER_CORRECTED = 4;
+}
+
+// Stream processor-ийн байршлын шүүлтүүрийн үр дүн.
+enum PositionQuality {
+  POSITION_QUALITY_UNSPECIFIED = 0;
+  POSITION_QUALITY_OK = 1;
+  // Байршилгүй бичлэг (зөвхөн IO/мэдрэгч).
+  POSITION_QUALITY_NO_POSITION = 2;
+  // Төхөөрөмж GPS fix хүчингүй гэж мэдээлсэн (Position.valid = false).
+  POSITION_QUALITY_NO_FIX = 3;
+  // Координат боломжгүй (хүрээнээс гадуур, 0/0, NaN) — checksum-гүй протоколын эвдрэл.
+  POSITION_QUALITY_OUT_OF_RANGE = 4;
+  // Өмнөх хүлээн авсан цэгээс боломжгүй хурдаар үсэрсэн.
+  POSITION_QUALITY_JUMP = 5;
+  // Төхөөрөмжийн мэдээлсэн хурд боломжгүй их.
+  POSITION_QUALITY_SPEED = 6;
 }

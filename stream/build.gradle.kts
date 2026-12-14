@@ -1,0 +1,93 @@
+import net.ltgt.gradle.errorprone.CheckSeverity
+import net.ltgt.gradle.errorprone.errorprone
+
+plugins {
+    application
+    alias(libs.plugins.errorprone)
+    alias(libs.plugins.spotless)
+    alias(libs.plugins.protobuf)
+}
+
+group = "mn.nomada"
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories { mavenCentral() }
+
+// Гэрээ: schemas/proto-оос Java-г build бүрд үүсгэнэ (commit хийхгүй, CLAUDE.md дүрэм 7).
+sourceSets {
+    main {
+        proto { srcDir("../schemas/proto") }
+    }
+}
+
+protobuf {
+    protoc { artifact = libs.protoc.get().toString() }
+}
+
+dependencies {
+    implementation(libs.kafka.clients)
+    implementation(libs.kafka.streams)
+    implementation(libs.protobuf.java)
+    implementation(libs.valkey.java)
+    implementation(libs.jackson.databind)
+    implementation(libs.picocli)
+    implementation(libs.hdrhistogram)
+    implementation(libs.slf4j.api)
+    runtimeOnly(libs.slf4j.simple)
+    compileOnly(libs.jspecify)
+    testCompileOnly(libs.jspecify)
+
+    errorprone(libs.errorprone.core)
+    errorprone(libs.nullaway)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.kafka.streams.test.utils)
+    testImplementation(libs.testcontainers.core)
+    testImplementation(libs.testcontainers.junit)
+    testRuntimeOnly(libs.junit.launcher)
+    testRuntimeOnly(libs.slf4j.simple)
+}
+
+application {
+    mainClass = "mn.nomada.stream.Main"
+    applicationDefaultJvmArgs =
+        listOf(
+            "-XX:+UseZGC",
+            "-Xms512m",
+            "-Xmx512m",
+            // Kafka клиентийн INFO лог (rebalance, config dump) маш их — зөвхөн WARN+.
+            "-Dorg.slf4j.simpleLogger.log.org.apache.kafka=warn",
+        )
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release = 21
+    options.compilerArgs.addAll(listOf("-Xlint:all,-processing,-serial", "-Werror"))
+    options.errorprone {
+        disableWarningsInGeneratedCode = true
+        // protoc-ийн үүсгэсэн код.
+        excludedPaths = ".*/build/generated/.*"
+        check("NullAway", CheckSeverity.ERROR)
+        option("NullAway:AnnotatedPackages", "mn.nomada.stream")
+        option("NullAway:JSpecifyMode", "true")
+    }
+}
+
+tasks.test {
+    useJUnitPlatform()
+    maxHeapSize = "1g"
+    // Valkey-тэй интеграцийн тест Docker шаардана; байхгүй бол алгасна (@Testcontainers(disabledWithoutDocker)).
+    systemProperty("org.slf4j.simpleLogger.defaultLogLevel", "warn")
+}
+
+spotless {
+    java {
+        googleJavaFormat(libs.versions.google.java.format.get())
+        target("src/**/*.java")
+    }
+}

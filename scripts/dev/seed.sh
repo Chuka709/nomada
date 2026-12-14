@@ -32,6 +32,7 @@ KAFKA_PARTITIONS="${KAFKA_PARTITIONS:-64}"
 TOPICS=(
   "raw.packets"          # түүхий пакет (docs/02)
   "telemetry.decoded"    # decode хийсэн телеметр (docs/02)
+  "telemetry.clean"      # stream: давхардалгүй, байршлын чанар тавьсан (stream/CLAUDE.md)
   "raw.undecoded"        # decode хийгдээгүй пакет — DLQ (docs/12)
   "integration.events"   # outbox → webhook dispatcher (docs/16)
   "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)

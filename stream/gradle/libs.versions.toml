@@ -1,0 +1,43 @@
+# Хувилбарыг яг бэхэлнэ; Renovate шинэчилнэ (.github/renovate.json). gateway/-тай нийтлэгийг хамт шинэчилнэ.
+[versions]
+# Kafka брокертэй (infra/local/compose.yaml: apache/kafka:4.2.0) ижил.
+kafka = "4.2.0"
+# schemas/buf.gen.yaml-ийн buf.build/protocolbuffers/java:v36.2-тэй таарна — хамт шинэчилнэ.
+protobuf = "4.36.2"
+valkey = "5.5.0"
+jackson = "2.20.1"
+picocli = "4.7.7"
+hdrhistogram = "2.2.2"
+slf4j = "2.0.20"
+jspecify = "1.0.1"
+junit = "6.1.3"
+testcontainers = "2.0.2"
+errorprone = "2.53.0"
+nullaway = "0.14.4"
+google-java-format = "2.0.0"
+
+[libraries]
+kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+kafka-streams = { module = "org.apache.kafka:kafka-streams", version.ref = "kafka" }
+kafka-streams-test-utils = { module = "org.apache.kafka:kafka-streams-test-utils", version.ref = "kafka" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
+valkey-java = { module = "io.valkey:valkey-java", version.ref = "valkey" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
+hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+testcontainers-core = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
+testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+
+[plugins]
+errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
+spotless = { id = "com.diffplug.spotless", version = "8.12.0" }
+protobuf = { id = "com.google.protobuf", version = "0.9.5" }
