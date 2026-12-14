@@ -9,8 +9,11 @@
 -- Үүрэг, ACL-ийн эх сурвалж нь энэ сан (tenant эзэн API-аар удирдана), Keycloak биш.
 
 -- migrate:up
--- Эрхийн каталог. Шинэ эрх = шинэ migration (ALTER DOMAIN … ADD CONSTRAINT), кодтой хамт өөрчлөгдөнө.
-CREATE DOMAIN app.permission AS text CHECK (VALUE IN (
+-- Эрхийн каталог (api/src/access/builtin-roles.ts-тэй ижил). Шинэ эрх = шинэ migration:
+--   ALTER DOMAIN app.permission DROP CONSTRAINT permission_known;
+--   ALTER DOMAIN app.permission ADD CONSTRAINT permission_known CHECK (VALUE IN (…, 'шинэ'));
+-- (ADD CONSTRAINT ганцаараа хуучин CHECK-тэй AND болж шинэ утгыг хэзээ ч зөвшөөрөхгүй.)
+CREATE DOMAIN app.permission AS text CONSTRAINT permission_known CHECK (VALUE IN (
   'positions.view',   -- одоогийн байршил
   'history.view',     -- түүх, трек
   'reports.view',     -- тайлан

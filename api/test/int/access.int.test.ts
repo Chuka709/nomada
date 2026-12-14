@@ -94,6 +94,22 @@ describe('хэрэглэгч, үүрэг, unit ACL', () => {
     expect(await can(user(t, 'viewer').id, 'positions.view')).toBe(true);
   });
 
+  it('seed дахин ажиллахад кодоос хасагдсан эрхийг анхны үүргээс хасна', async () => {
+    const t = seed[0];
+    const viewerRole = t?.roles.find((r) => r.builtin === 'viewer');
+    if (!t || !viewerRole) throw new Error('seed хоосон');
+    await owner.query(
+      `INSERT INTO role_permissions (tenant_id, role_id, permission) VALUES ($1, $2, 'users.manage')`,
+      [t.tenant.id, viewerRole.id],
+    );
+    await runSeed(owner, opts);
+    const { rows } = await owner.query<{ p: string }>(
+      'SELECT permission::text AS p FROM role_permissions WHERE tenant_id = $1 AND role_id = $2 ORDER BY 1',
+      [t.tenant.id, viewerRole.id],
+    );
+    expect(rows.map((r) => r.p)).toEqual([...viewerRole.permissions].sort());
+  });
+
   it('өөр tenant-ийн хэрэглэгчийн ID, sub-аар юу ч гарахгүй', async () => {
     const [a, b] = seed;
     if (!a || !b) throw new Error('seed хоосон');

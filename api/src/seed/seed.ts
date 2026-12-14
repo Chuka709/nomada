@@ -79,16 +79,25 @@ async function seedTenant(tx: TenantTx, t: TenantSeed): Promise<SeedSummary> {
     [roles.map((r) => r.id), roles.map((r) => r.tenantId), roles.map((r) => r.builtin), roles.map((r) => r.name)],
   );
   const perms = roles.flatMap((r) => r.permissions.map((p) => ({ tenantId: r.tenantId, roleId: r.id, p })));
+  // Анхны үүргийн эрх кодоос (builtin-roles.ts) хасагдсан бол сангаас ч хасна — seed хийсэн сан кодтой нийцнэ.
+  await tx.query(
+    `DELETE FROM role_permissions rp
+      WHERE rp.tenant_id = $1 AND rp.role_id = ANY($2::uuid[])
+        AND NOT EXISTS (SELECT 1 FROM unnest($3::uuid[], $4::text[]) AS k (role_id, permission)
+                         WHERE k.role_id = rp.role_id AND k.permission = rp.permission)`,
+    [t.tenant.id, roles.map((r) => r.id), perms.map((x) => x.roleId), perms.map((x) => x.p)],
+  );
   await tx.query(
     `INSERT INTO role_permissions (tenant_id, role_id, permission)
      SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[])
      ON CONFLICT DO NOTHING`,
     [perms.map((x) => x.tenantId), perms.map((x) => x.roleId), perms.map((x) => x.p)],
   );
+  // ON CONFLICT (id): өөр ID-тай ижил и-мэйл → тодорхой алдаа (23505); чимээгүй алгасаад дараа нь FK-ээр унахгүй.
   await tx.query(
     `INSERT INTO users (id, tenant_id, idp_subject, email, display_name, role_id, unit_access)
      SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[], $6::uuid[], $7::text[])
-     ON CONFLICT DO NOTHING`,
+     ON CONFLICT (id) DO NOTHING`,
     [users.map((u) => u.id), users.map((u) => u.tenantId), users.map((u) => u.idpSubject),
      users.map((u) => u.email), users.map((u) => u.displayName), users.map((u) => u.roleId),
      users.map((u) => u.unitAccess)],

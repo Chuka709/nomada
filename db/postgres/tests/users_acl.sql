@@ -83,6 +83,12 @@ RESET ROLE;
 SELECT set_config('app.tenant_id', 'a1000000-0000-7000-8000-000000000001', true);
 SET LOCAL ROLE gps_app;
 SELECT pg_temp.expect_eq((SELECT count(*) FROM users)::text, '4', 'A зөвхөн өөрийн хэрэглэгчдийг харна');
+SELECT pg_temp.expect_eq((SELECT count(*) FROM roles)::text, '2', 'A зөвхөн өөрийн үүргийг харна');
+SELECT pg_temp.expect_eq((SELECT count(*) FROM role_permissions)::text, '3', 'A зөвхөн өөрийн үүргийн эрхийг харна');
+SELECT pg_temp.expect_eq((SELECT count(*) FROM user_unit_groups)::text, '1', 'A зөвхөн өөрийн бүлгийн эрхийг харна');
+SELECT pg_temp.expect_eq(
+  (SELECT count(*) FROM role_permissions WHERE role_id = 'b1000000-0000-7000-8000-000000000201')::text, '0',
+  'A, B-ийн үүргийн эрхийг id-аар олохгүй');
 SELECT pg_temp.expect_eq(
   (SELECT string_agg(u.name, ',' ORDER BY u.name) FROM app.visible_unit_ids('a1000000-0000-7000-8000-000000000301') v
      JOIN units u ON u.id = v.unit_id),
