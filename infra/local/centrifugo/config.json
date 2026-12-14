@@ -1,8 +1,18 @@
 {
-  "_comment": "Зөвхөн local. Production-д нууц түлхүүрийг Vault-аас авна.",
+  "_comment": "Зөвхөн local. Production-д нууц түлхүүрийг Vault-аас авна. units:<tenant> — stream-ийн бодит цагийн байршил; клиент зөвхөн JWT-д заасан сувагт нэвтэрнэ (allow_* хаалттай). history: дахин холбогдоход сүүлийн 5 мин-ийг нөхөх ба stream-e2e шалгалтад.",
   "client": {
     "token": { "hmac_secret_key": "local_only_change_me" },
     "allowed_origins": ["http://localhost:3000"]
+  },
+  "channel": {
+    "namespaces": [
+      {
+        "name": "units",
+        "history_size": 100,
+        "history_ttl": "300s",
+        "force_recovery": true
+      }
+    ]
   },
   "http_api": { "key": "local_api_key" },
   "admin": { "enabled": true, "password": "admin_local", "secret": "local_admin_secret" }

@@ -23,6 +23,13 @@ public final class Stats {
   public final LongAdder chBatches = new LongAdder();
   public final LongAdder liveUpdated = new LongAdder();
   public final LongAdder liveStale = new LongAdder();
+  public final LongAdder rtPositions = new LongAdder();
+  public final LongAdder rtMessages = new LongAdder();
+  public final LongAdder rtOld = new LongAdder();
+  public final LongAdder rtErrors = new LongAdder();
+
+  /** Gateway хүлээн авснаас Centrifugo-д publish хийх хүртэл, мс (docs/15: publish_latency). */
+  private final Recorder realtimeLatency = new Recorder(MAX_MS, 3);
 
   private final Map<PositionQuality, LongAdder> quality = new EnumMap<>(PositionQuality.class);
 
@@ -70,6 +77,10 @@ public final class Stats {
     processLatency.recordValue(Math.max(0, Math.min(millis, MAX_MS)));
   }
 
+  public void recordRealtimeLatency(long millis) {
+    realtimeLatency.recordValue(Math.max(0, Math.min(millis, MAX_MS)));
+  }
+
   public void recordInsertLatency(long millis) {
     insertLatency.recordValue(Math.max(0, Math.min(millis, MAX_MS)));
   }
@@ -79,6 +90,7 @@ public final class Stats {
     liveTotal.add(live);
     var insert = insertLatency.getIntervalHistogram();
     var process = processLatency.getIntervalHistogram();
+    var realtime = realtimeLatency.getIntervalHistogram();
     StringJoiner q = new StringJoiner(" ");
     quality.forEach((k, v) -> {
       if (v.sum() > 0) {
@@ -89,7 +101,9 @@ public final class Stats {
         Locale.ROOT,
         "dedupe: дамжуулсан=%d давхардал=%d задрахгүй=%d server→stream_мс p99=%d | чанар: %s | clickhouse: мөр=%d"
             + " алгассан=%d багц=%d insert_мс p99=%d | valkey: шинэчилсэн=%d хуучин=%d"
-            + " server→valkey_мс p50=%d p99=%d max=%d (нийт p99=%d max=%d)",
+            + " server→valkey_мс p50=%d p99=%d max=%d (нийт p99=%d max=%d)"
+            + " | centrifugo: байршил=%d мессеж=%d хуучирсан=%d алдаа=%d server→centrifugo_мс"
+            + " p50=%d p99=%d",
         forwarded.sum(),
         duplicates.sum(),
         invalid.sum(),
@@ -105,6 +119,12 @@ public final class Stats {
         live.getValueAtPercentile(99),
         live.getMaxValue(),
         liveTotal.getValueAtPercentile(99),
-        liveTotal.getMaxValue());
+        liveTotal.getMaxValue(),
+        rtPositions.sum(),
+        rtMessages.sum(),
+        rtOld.sum(),
+        rtErrors.sum(),
+        realtime.getValueAtPercentile(50),
+        realtime.getValueAtPercentile(99));
   }
 }
