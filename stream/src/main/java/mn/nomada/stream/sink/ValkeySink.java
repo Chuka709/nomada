@@ -47,12 +47,13 @@ public final class ValkeySink implements BatchingConsumer.Handler {
 
   private final UnifiedJedis valkey;
   private final Stats stats;
-  private String sha;
+
+  /** Эхний багцад ачаална: эхлэхэд Valkey унтарсан байсан ч процесс асна (docs/12). */
+  private @Nullable String sha;
 
   public ValkeySink(UnifiedJedis valkey, Stats stats) {
     this.valkey = valkey;
     this.stats = stats;
-    this.sha = valkey.scriptLoad(SCRIPT);
   }
 
   public static String stateKey(String tenant, String unit) {
@@ -77,13 +78,18 @@ public final class ValkeySink implements BatchingConsumer.Handler {
     if (records.isEmpty()) {
       return;
     }
+    String script = sha;
+    if (script == null) {
+      script = valkey.scriptLoad(SCRIPT);
+      sha = script;
+    }
     List<io.valkey.Response<Object>> responses = new ArrayList<>(records.size());
     try (AbstractPipeline pipeline = valkey.pipelined()) {
       for (TelemetryRecord r : records) {
         boolean good = r.getQuality() == PositionQuality.POSITION_QUALITY_OK;
         responses.add(
             pipeline.evalsha(
-                sha,
+                script,
                 List.of(stateKey(r.getTenantId(), r.getUnitId()), tenantKey(r.getTenantId())),
                 List.of(
                     r.getUnitId(),
@@ -93,17 +99,21 @@ public final class ValkeySink implements BatchingConsumer.Handler {
       }
       pipeline.sync();
     }
-    long now = System.currentTimeMillis();
-    for (int i = 0; i < responses.size(); i++) {
-      Object result;
+    // Эхлээд бүх хариуг уншина: нэг нь алдаатай бол багц бүхэлдээ дахин оролдогдох тул тоолуурт
+    // хагас үр дүн нэмэхгүй.
+    List<Object> results = new ArrayList<>(responses.size());
+    for (io.valkey.Response<Object> response : responses) {
       try {
-        result = responses.get(i).get();
+        results.add(response.get());
       } catch (JedisNoScriptException e) {
-        // Valkey дахин эхэлсэн (script cache хоосон) — ачаалаад багцыг бүхэлд нь дахин.
-        sha = valkey.scriptLoad(SCRIPT);
+        // Valkey дахин эхэлсэн (script cache хоосон) — дараагийн оролдлогод ачаална.
+        sha = null;
         throw e;
       }
-      if (result instanceof Long code) {
+    }
+    long now = System.currentTimeMillis();
+    for (int i = 0; i < results.size(); i++) {
+      if (results.get(i) instanceof Long code) {
         if (code == 1L) {
           stats.liveUpdated.increment();
         } else if (code == 0L) {

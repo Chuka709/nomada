@@ -7,8 +7,8 @@
 #   жишээ: ./scripts/dev/stream-e2e.sh 500 --protocol=h02 --duration=20s --interval=1s
 # Ажиллагаа бүр шинэ tenant UUID-аар бүртгэнэ (бусад өгөгдлөөс ялгаж тоолохын тулд); дараа нь
 # 'make dev-gateway REGISTER=N' анхдагч tenant руу буцаана.
-# Шалгалт: симулятор алдагдалгүй; stream-ийн дамжуулсан + давхардал ≥ ACK авсан бичлэг; ClickHouse-д
-# (FINAL) tenant-ийн мөр = stream-ийн дамжуулсан (ижил секундын өөр бичлэг устахгүй, ADR-0010);
+# Шалгалт: симулятор алдагдалгүй; ClickHouse-д (FINAL) tenant-ийн мөр ≤ ACK авсан бичлэг ба
+# мөр + stream-ийн давхардал ≥ ACK (давхардалгүй бол яг тэнцүү; ижил секундын бичлэг устахгүй, ADR-0010);
 # Valkey-д N unit бүгд сүүлийн байршилтай. Latency-г хэвлэнэ (local Kafka-д найдваргүй — шалгахгүй).
 # Гарах код: 0 амжилттай, 1 алдаа. Тайлан, лог: $OUT_DIR (анхдагч /tmp/nomada-stream-e2e).
 set -euo pipefail
@@ -140,10 +140,14 @@ print(f"valkey: unit={units} байршилтай={with_pos} / {n}")
 errors = []
 if sim_rc != 0 or not r["lossless"]:
     errors.append(f"симулятор алдагдалтай (гарах код {sim_rc})")
-if forwarded + duplicates < r["acked"]:
-    errors.append(f"stream ({forwarded} + {duplicates} давхардал) < ACK авсан бичлэг ({r['acked']}) — алдагдал")
-if rows != forwarded:
-    errors.append(f"ClickHouse-ийн мөр ({rows}) ≠ stream-ийн дамжуулсан ({forwarded})")
+# Stream-ийн тоолуур transaction-оор буцаагддаггүй (EOS abort → дахин боловсруулахад давхар тоологдоно),
+# тиймээс харьцуулалтыг ClickHouse-ийн бодит мөр ба симуляторын тоогоор хийнэ. Давхардалгүй үед яг тэнцүү.
+if rows > r["acked"]:
+    errors.append(f"ClickHouse-ийн мөр ({rows}) > ACK авсан бичлэг ({r['acked']}) — давхардал үлдсэн")
+if rows + duplicates < r["acked"]:
+    errors.append(f"ClickHouse-ийн мөр ({rows}) + давхардал ({duplicates}) < ACK авсан бичлэг ({r['acked']}) — алдагдал")
+if duplicates == 0 and rows != r["acked"]:
+    errors.append(f"давхардалгүй ч ClickHouse-ийн мөр ({rows}) ≠ ACK авсан бичлэг ({r['acked']})")
 if units != n or with_pos != n:
     errors.append(f"Valkey: {units} unit, {with_pos} байршилтай — {n} байх ёстой")
 for e in errors:

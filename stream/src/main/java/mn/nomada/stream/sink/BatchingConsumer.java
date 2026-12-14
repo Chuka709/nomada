@@ -141,6 +141,10 @@ public final class BatchingConsumer implements Runnable {
     return offsets;
   }
 
+  public String name() {
+    return name;
+  }
+
   /** Өөр thread-ээс: дараагийн poll дээр зогсоно (commit хийгээгүй буфер дахин уншигдана). */
   public void stop() {
     running = false;

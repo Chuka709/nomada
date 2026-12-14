@@ -115,6 +115,26 @@ public final class Main implements Runnable {
   @Option(names = "--stats-interval", defaultValue = "PT10S")
   Duration statsInterval = Duration.ofSeconds(10);
 
+  @Option(
+      names = "--max-reported-speed-kmh",
+      defaultValue = "400",
+      description = "Төхөөрөмжийн мэдээлсэн хурдны хязгаар (SPEED)")
+  double maxReportedSpeedKmh = 400;
+
+  private volatile boolean stopping;
+
+  /**
+   * Нэг хэсэг (sink, Kafka Streams) сэргэхгүйгээр зогсвол процессыг бүхэлд нь зогсооно — эс бөгөөс
+   * процесс «эрүүл» харагдаж, тэр хэсгийн өгөгдөл чимээгүй зогсоно. Orchestrator (systemd, k8s)
+   * дахин эхлүүлж, commit хийсэн offset-оос үргэлжлүүлнэ.
+   */
+  private void fail(String reason) {
+    LOG.error(
+        "{} — процессыг зогсооно (дахин эхлүүлэхэд commit хийсэн offset-оос үргэлжилнэ)", reason);
+    // Тусдаа thread: shutdown hook энэ thread-ийг join хийдэг тул энд exit дуудвал гацна.
+    Thread.ofPlatform().name("fail-exit").start(() -> System.exit(2));
+  }
+
   public static void main(String[] args) {
     System.exit(new CommandLine(new Main()).execute(args));
   }
@@ -126,7 +146,7 @@ public final class Main implements Runnable {
     Stats stats = new Stats();
 
     QualityFilter.Config quality =
-        new QualityFilter.Config(maxSpeedKmh, 400, 500, Duration.ofHours(1), 2);
+        new QualityFilter.Config(maxSpeedKmh, maxReportedSpeedKmh, 500, Duration.ofHours(1), 2);
     KafkaStreams streams =
         new KafkaStreams(DedupeTopology.build(dedupeWindow, quality, stats), streamsConfig());
 
@@ -167,7 +187,19 @@ public final class Main implements Runnable {
     CountDownLatch done = new CountDownLatch(1);
     List<Thread> threadsList = new ArrayList<>();
     for (BatchingConsumer sink : sinks) {
-      Thread t = Thread.ofPlatform().name("sink-" + threadsList.size()).start(sink);
+      Thread t =
+          Thread.ofPlatform()
+              .name("sink-" + sink.name())
+              .start(() -> {
+                try {
+                  sink.run();
+                } catch (RuntimeException e) {
+                  LOG.error("{}: sink алдаагаар зогслоо", sink.name(), e);
+                }
+                if (!stopping) {
+                  fail(sink.name() + " sink зогссон");
+                }
+              });
       threadsList.add(t);
     }
     streams.setUncaughtExceptionHandler(e -> {
@@ -175,7 +207,12 @@ public final class Main implements Runnable {
       return org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler
           .StreamThreadExceptionResponse.REPLACE_THREAD;
     });
-    streams.setStateListener((now, before) -> LOG.info("Kafka Streams: {} → {}", before, now));
+    streams.setStateListener((now, before) -> {
+      LOG.info("Kafka Streams: {} → {}", before, now);
+      if (now == KafkaStreams.State.ERROR && !stopping) {
+        fail("Kafka Streams ERROR төлөвт орлоо");
+      }
+    });
     streams.start();
 
     ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
@@ -189,6 +226,7 @@ public final class Main implements Runnable {
     Runtime.getRuntime()
         .addShutdownHook(
             new Thread(() -> {
+              stopping = true;
               LOG.info("Зогсож байна");
               sinks.forEach(BatchingConsumer::stop);
               for (Thread t : threadsList) {

@@ -22,7 +22,10 @@ telemetry.decoded ──► Kafka Streams (exactly-once v2) ──► telemetry.
 
 Sink-ийн consumer нь `read_committed` (EOS-ийн transaction), eager `RangeAssignor` (rebalance-д буферээ хаяж,
 commit хийсэн offset-оос дахин уншина). Алдаа гарвал partition-ыг pause хийж poll-ийг үргэлжлүүлнэ
-(группээс хасагдахгүй), экспоненциал backoff ≤ 30 сек.
+(группээс хасагдахгүй), экспоненциал backoff ≤ 30 сек. Sink thread эсвэл Kafka Streams сэргэхгүйгээр
+зогсвол (`ERROR`) процесс бүхэлдээ гарах код 2-оор зогсоно — orchestrator дахин эхлүүлж, commit хийсэн
+offset-оос үргэлжилнэ (чимээгүй зогссон sink-ээс сэргийлнэ). Valkey эхлэхэд унтарсан байсан ч процесс асна
+(Lua script-ийг эхний багцад ачаална).
 
 ## Dedupe (`dedupe/`)
 - Түлхүүр (`docs/12`): `unit_id | device_time | hash`. Hash = `packet_id`, `record_index`, `server_time`,
@@ -45,7 +48,9 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
 ## Гаралт
 - **ClickHouse** `positions` (`db/clickhouse/migrations`): HTTP JSONEachRow, `--ch-batch` 10000 мөр эсвэл
   `--ch-linger` 1 сек (`docs/15`), timeout 30 сек. `device_time` = тооцооны цаг; итгэлгүй төхөөрөмжийн цагийг
-  `params_int["device_time_raw_ms"]`-д. UUID буруу мөрийг алгасна (`алгассан=`), бүх багцыг унагахгүй.
+  `params_int["device_time_raw_ms"]`-д. UUID буруу мөрийг алгасна (`алгассан=`). ClickHouse өгөгдлийг
+  татгалзвал (HTTP 400) багцыг хоёр хувааж хортой мөрийг тусгаарлан алгасна (лог: unit, packet, index;
+  түүхий нь `raw.packets`-д) — partition түгжигдэхгүй. 5xx, 404 (хүснэгт алга), timeout — бүх багцыг дахин.
 - **Valkey**: `unit_state:{tenant}:<unit>` hash — `pos` (JSON: lat, lon, speed_kmh, course_deg, …, device_time),
   `device_ms`, `seen_ms` (хамгийн сүүлийн server_time, ямар ч бичлэг); `tenant_units:{tenant}` set. `{tenant}`
   hash tag — cluster-д tenant-ийн түлхүүрүүд нэг slot-д. Timeout: холболт 2 сек, socket 5 сек.

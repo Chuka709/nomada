@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Stats;
@@ -58,10 +59,19 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
     this.stats = stats;
   }
 
+  /**
+   * ClickHouse өгөгдлийг татгалзсан (HTTP 400: parse, төрөл, хүрээ) — дахин оролдоход
+   * өөрчлөгдөхгүй.
+   */
+  static final class RejectedException extends IOException {
+    RejectedException(String message) {
+      super(message);
+    }
+  }
+
   @Override
   public void handle(List<ConsumerRecord<String, byte[]>> batch) throws Exception {
-    ByteArrayOutputStream body = new ByteArrayOutputStream(batch.size() * 400);
-    int rows = 0;
+    List<TelemetryRecord> rows = new ArrayList<>(batch.size());
     int skipped = 0;
     for (ConsumerRecord<String, byte[]> record : batch) {
       TelemetryRecord telemetry = parse(record);
@@ -69,18 +79,54 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
         skipped++;
         continue;
       }
-      ClickHouseRows.write(telemetry, body);
-      rows++;
+      rows.add(telemetry);
     }
-    if (rows > 0) {
-      insert(body.toByteArray());
-    }
-    stats.chRows.add(rows);
+    int rejected = rows.isEmpty() ? 0 : insertIsolating(rows);
+    stats.chRows.add(rows.size() - rejected);
     stats.chBatches.increment();
+    skipped += rejected;
     if (skipped > 0) {
       stats.chSkipped.add(skipped);
-      LOG.warn("clickhouse: {} мөр алгаслаа (protobuf эсвэл UUID буруу)", skipped);
+      LOG.warn(
+          "clickhouse: {} мөр алгаслаа (protobuf, UUID буруу эсвэл ClickHouse татгалзсан)",
+          skipped);
     }
+  }
+
+  /**
+   * Багцыг бичнэ. ClickHouse өгөгдлийг татгалзвал (400) хоёр хувааж, татгалзсан мөрийг тусгаарлан
+   * алгасна — нэг хортой мөр partition-ийг түгжихгүй (docs/12). Түүхий пакет {@code raw.packets}-д
+   * үлдэнэ. Сүлжээ, 5xx, timeout, эрх (403/404) — шидэж, бүх багцыг дахин оролдоно.
+   *
+   * @return алгассан мөрийн тоо
+   */
+  private int insertIsolating(List<TelemetryRecord> rows) throws IOException, InterruptedException {
+    try {
+      insert(body(rows));
+      return 0;
+    } catch (RejectedException e) {
+      if (rows.size() == 1) {
+        TelemetryRecord r = rows.get(0);
+        LOG.warn(
+            "clickhouse: мөр татгалзагдлаа (unit={} packet={} index={}): {}",
+            r.getUnitId(),
+            r.getPacketId(),
+            r.getRecordIndex(),
+            e.getMessage());
+        return 1;
+      }
+      int half = rows.size() / 2;
+      return insertIsolating(rows.subList(0, half))
+          + insertIsolating(rows.subList(half, rows.size()));
+    }
+  }
+
+  private static byte[] body(List<TelemetryRecord> rows) throws IOException {
+    ByteArrayOutputStream body = new ByteArrayOutputStream(rows.size() * 400);
+    for (TelemetryRecord r : rows) {
+      ClickHouseRows.write(r, body);
+    }
+    return body.toByteArray();
   }
 
   private void insert(byte[] body) throws IOException, InterruptedException {
@@ -96,11 +142,14 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
     HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
     if (response.statusCode() != 200) {
       String text = response.body();
-      throw new IOException(
+      String message =
           "ClickHouse HTTP "
               + response.statusCode()
               + ": "
-              + text.substring(0, Math.min(text.length(), 500)));
+              + text.substring(0, Math.min(text.length(), 500)).strip();
+      throw response.statusCode() == 400
+          ? new RejectedException(message)
+          : new IOException(message);
     }
     stats.recordInsertLatency((System.nanoTime() - start) / 1_000_000);
   }
