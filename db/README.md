@@ -51,9 +51,18 @@ CI (`.github/workflows/db.yml`) migration → `db-check` → бүгдийг бу
 - Production: `Replicated*MergeTree` + `ON CLUSTER` — кластерын топологи шийдэгдэхэд ADR-аар.
   Local нэг node.
 
+## Хэрэглэгч, үүрэг, ACL (docs/07)
+
+- `roles` + `role_permissions` (эрх нь `app.permission` domain — каталог `api/src/access/builtin-roles.ts`-тэй ижил,
+  integration тест шалгана; шинэ эрх = шинэ migration). Анхны 6 үүргийг tenant бүрт хуулна.
+- `users`: `idp_subject` = Keycloak-ийн `sub`, `(tenant_id, idp_subject)` давтагдашгүй (нэг хүн хэд хэдэн tenant-д
+  тусдаа мөртэй). `unit_access`: `all` эсвэл `groups` (`user_unit_groups` + дэд бүлгүүд).
+- **Харах unit-ийн ганц тодорхойлолт:** `app.visible_unit_ids(user_id)`; эрх: `app.has_permission(user_id, perm)`.
+  SECURITY INVOKER — RLS үйлчилнэ; идэвхгүй хэрэглэгч, өөр tenant-ийн ID → хоосон. API, Centrifugo-гийн токен,
+  тайлан бүгд эднийг ашиглана — ACL-ийг өөр газар дахин бичихгүй.
+
 ## Хараахан хийгдээгүй (дараагийн migration)
 
-- Хэрэглэгч, үүрэг, эрх (RBAC + unit/бүлгийн ACL, docs/07).
 - `tenants.unit_limit`-ийг сангийн түвшинд шалгах (зэрэгцээ үүсгэлтэд, docs/07).
 - `devices` өөрчлөгдөхөд `device.registry` outbox мессеж (апп эсвэл trigger).
 - Аялал, үйл явдал, өдрийн нэгтгэл (ClickHouse, stream processor-той хамт).
