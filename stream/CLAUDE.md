@@ -7,11 +7,12 @@
 
 ```
 telemetry.decoded ──► Kafka Streams (exactly-once v2) ──► telemetry.clean ──┬─► ClickHouse positions (багц)
-   (gateway)          1. dedupe (window store)                              └─► Valkey сүүлийн төлөв
+   (gateway)          1. dedupe (window store)                              ├─► Valkey сүүлийн төлөв
+                                                                            └─► Centrifugo units:<tenant>
                       2. байршлын чанар (KV store)
 ```
 
-Нэг процесст гурван хэсэг (`Main`). Sink бүр **өөрийн consumer group**-тэй: ClickHouse унавал газрын зураг
+Нэг процесст дөрвөн хэсэг (`Main`). Sink бүр **өөрийн consumer group**-тэй: ClickHouse унавал газрын зураг
 (Valkey) зогсохгүй (`docs/12` «Эвдрэлийн үеийн зан төлөв»), Kafka-д хуримтлагдаад сэргэхэд гүйцээнэ.
 
 | Хэсэг | Баталгаа | Idempotent учир |
@@ -19,6 +20,7 @@ telemetry.decoded ──► Kafka Streams (exactly-once v2) ──► telemetry.
 | Dedupe + чанар → `telemetry.clean` | exactly-once (transaction, changelog-той store) | — |
 | ClickHouse sink (`BatchingConsumer` + `ClickHouseSink`) | at-least-once: insert амжилттай бол л commit | `ReplacingMergeTree`, түлхүүр `(tenant, unit, device_time, dedupe_hash)` |
 | Valkey sink (`ValkeySink`) | at-least-once | Lua: `device_time` хадгалснаас шинэ бол л бичнэ |
+| Centrifugo sink (`CentrifugoSink`) | at-least-once, `--realtime-max-age`-ээс хуучныг алгасна | Клиент unit бүрийн `device_time`-аар хуучныг үл тооно |
 
 Sink-ийн consumer нь `read_committed` (EOS-ийн transaction), eager `RangeAssignor` (rebalance-д буферээ хаяж,
 commit хийсэн offset-оос дахин уншина). Алдаа гарвал partition-ыг pause хийж poll-ийг үргэлжлүүлнэ
@@ -54,7 +56,18 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
 - **Valkey**: `unit_state:{tenant}:<unit>` hash — `pos` (JSON: lat, lon, speed_kmh, course_deg, …, device_time),
   `device_ms`, `seen_ms` (хамгийн сүүлийн server_time, ямар ч бичлэг); `tenant_units:{tenant}` set. `{tenant}`
   hash tag — cluster-д tenant-ийн түлхүүрүүд нэг slot-д. Timeout: холболт 2 сек, socket 5 сек.
-- Centrifugo — дараагийн PR.
+- **Centrifugo** (`CentrifugoSink`): tenant бүрийн `units:<tenant_id>` суваг, мессеж `{"positions":[{unit_id, lat, lon, …}]}`
+  (Valkey-ийн `pos`-той ижил талбар + `unit_id`). Зөвхөн чанар OK; багц (`--live-batch`/`--live-linger`) дотор unit
+  бүрийн хамгийн шинэ цэг; tenant-ийн ≤ 500 unit нэг мессежид; бүх tenant нэг HTTP `/api/batch` дуудлагаар
+  (timeout 5 сек, түлхүүр орчны `CENTRIFUGO_API_KEY`). `server_time` нь `--realtime-max-age` (30 сек)-ээс
+  хуучин цэгийг тархаахгүй: Centrifugo унаад сэргэхэд хуримтлалыг дахин цацахгүй — клиент эхний төлөвийг
+  Valkey-ээс авна (docs/12: Centrifugo унавал вэб polling). HTTP алдаа → бүх багцыг дахин; нэг командын алдаа
+  (namespace, суваг) → лог + `алдаа=` тоолуур, дахин оролдохгүй. tenant_id UUID биш бол алгасна (сувгийн нэр).
+  Клиент сувагт зөвхөн JWT-д заасан бол нэвтэрнэ (namespace-д `allow_*` хаалттай, docs/05) — токен олгох нь
+  API-ийн ажил. **Суваг tenant-ийн бүх unit-ийг агуулна:** `units:<tenant>`-ийн токенийг зөвхөн бүх unit-ийг
+  харах эрхтэй хэрэглэгчид олгоно; unit ACL-ээр хязгаарлагдсан хэрэглэгчид бүлгийн суваг хэрэгтэй (docs/02,
+  дараагийн ажил) — эс бөгөөс ACL-ийг тойрно. `--centrifugo-url=` (хоосон) — унтраана. Local тохиргоо: `infra/local/centrifugo/config.json`
+  (`units` namespace, history 100 / 5 мин — дахин холбогдоход нөхөх, e2e шалгалт).
 
 ## Ажиллуулах
 ```bash
@@ -62,7 +75,7 @@ make dev-up-telemetry && make dev-seed     # Kafka topic (telemetry.clean орн
 make dev-gateway REGISTER=200              # өөр терминалд
 make dev-stream                            # ARGS="--threads=4 --guarantee=at_least_once"
 make dev-sim N=200
-./scripts/dev/stream-e2e.sh 500 --protocol=h02 --duration=20s   # бүгдийг нэг командаар
+./scripts/dev/stream-e2e.sh 500 --protocol=h02 --duration=20s   # бүгдийг нэг командаар (Centrifugo-г ч шалгана)
 ```
 Сонголт: `stream/build/install/stream/bin/stream --help`. ClickHouse-ийн нууц үг: орчны `CH_PASSWORD`
 (аргументаар биш). Kafka клиентийн лог WARN+ (`build.gradle.kts`); `STREAM_OPTS=-Dorg.slf4j.simpleLogger.log.org.apache.kafka.streams=info`.
@@ -76,7 +89,7 @@ make dev-sim N=200
   кластер (RF=3, NVMe)-т 100k ачааллын тестээр хэмжинэ (`docs/phases/phase-0.md` гарц шалгуур).
 
 ## Дүрэм
-- Гадагш дуудлага бүр timeout-той (ClickHouse HTTP, Valkey). Нууц үг кодонд, аргументад биш.
+- Гадагш дуудлага бүр timeout-той (ClickHouse HTTP, Valkey, Centrifugo HTTP). Нууц үг кодонд, аргументад биш.
 - Sink idempotent байх ёстой (at-least-once). Шинэ sink нэмэхэд тусдаа consumer group.
 - `quality`, `dedupe_hash`-ийн утгыг өөрчлөх нь гэрээ — schemas, ADR.
 - Тест: `./gradlew check` (TopologyTestDriver; ClickHouse, Valkey — Testcontainers, Docker байхгүй бол алгасна).

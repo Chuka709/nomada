@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stream-ийн end-to-end: симулятор → gateway → Kafka → stream → ClickHouse + Valkey.
-# Kafka, ClickHouse (migration хийсэн), Valkey асаалттай, topic-ууд үүссэн байх ёстой
+# Stream-ийн end-to-end: симулятор → gateway → Kafka → stream → ClickHouse + Valkey + Centrifugo.
+# Kafka, ClickHouse (migration хийсэн), Valkey, Centrifugo асаалттай, topic-ууд үүссэн байх ёстой
 # (make dev-up-telemetry && make dev-seed; CI-д өөрөө).
 #
 # Хэрэглээ: ./scripts/dev/stream-e2e.sh [N] [--protocol=teltonika|...] [симуляторын --сонголт...]
@@ -9,7 +9,8 @@
 # 'make dev-gateway REGISTER=N' анхдагч tenant руу буцаана.
 # Шалгалт: симулятор алдагдалгүй; ClickHouse-д (FINAL) tenant-ийн мөр ≤ ACK авсан бичлэг ба
 # мөр + stream-ийн давхардал ≥ ACK (давхардалгүй бол яг тэнцүү; ижил секундын бичлэг устахгүй, ADR-0010);
-# Valkey-д N unit бүгд сүүлийн байршилтай. Latency-г хэвлэнэ (local Kafka-д найдваргүй — шалгахгүй).
+# Valkey-д N unit бүгд сүүлийн байршилтай; Centrifugo-гийн units:<tenant> сувагт publish хийгдсэн (алдаагүй,
+# history-ийн unit бүр энэ tenant-ийнх). Latency-г хэвлэнэ (local Kafka-д найдваргүй — шалгахгүй).
 # Гарах код: 0 амжилттай, 1 алдаа. Тайлан, лог: $OUT_DIR (анхдагч /tmp/nomada-stream-e2e).
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -38,11 +39,14 @@ GW_BIN="$ROOT/gateway/build/install/gateway/bin/gateway"
 ST_BIN="$ROOT/stream/build/install/stream/bin/stream"
 
 require_docker
-for s in kafka clickhouse valkey; do
+for s in kafka clickhouse valkey centrifugo; do
   service_running "$s" || die "$s асаагүй — 'make dev-up-telemetry && make dev-seed'"
 done
 ch(){ compose exec -T clickhouse clickhouse-client --user "${CH_USER:-gps}" --password "${CH_PASSWORD:-gps_local}" -d gps -q "$1"; }
 vk(){ compose exec -T valkey valkey-cli "$@"; }
+cf(){ # $1 = method, $2 = JSON
+  curl -sf --max-time 10 -X POST "http://127.0.0.1:8000/api/$1" -H "X-API-Key: ${CENTRIFUGO_API_KEY:-local_api_key}" -d "$2"
+}
 ch "SELECT quality FROM positions LIMIT 0" >/dev/null 2>&1 \
   || die "ClickHouse-д positions.quality алга — './scripts/dev/db-migrate.sh ch up'"
 
@@ -68,6 +72,7 @@ reset_group(){ # $1 = group, $2 = topic
 reset_group "$APP_ID" telemetry.decoded
 reset_group "$APP_ID-clickhouse" telemetry.clean
 reset_group "$APP_ID-valkey" telemetry.clean
+reset_group "$APP_ID-centrifugo" telemetry.clean
 
 PIDS=()
 cleanup(){ for p in "${PIDS[@]}"; do kill -TERM "$p" 2>/dev/null && wait "$p" 2>/dev/null || true; done; }
@@ -76,9 +81,9 @@ trap cleanup EXIT
 "$ST_BIN" --application-id="$APP_ID" --state-dir="$OUT_DIR/state" --stats-interval=PT5S ${STREAM_ARGS:-} \
   >"$OUT_DIR/stream.log" 2>&1 &
 ST_PID=$!; PIDS+=("$ST_PID")
-# Stream бэлэн (RUNNING, хоёр sink partition авсан) болсны дараа л gateway — latency-д эхлэлийн хугацаа орохгүй.
+# Stream бэлэн (RUNNING, гурван sink partition авсан) болсны дараа л gateway — latency-д эхлэлийн хугацаа орохгүй.
 for _ in $(seq 1 600); do
-  grep -q '→ RUNNING' "$OUT_DIR/stream.log" && [ "$(grep -c 'partition авлаа' "$OUT_DIR/stream.log")" -ge 2 ] && break
+  grep -q '→ RUNNING' "$OUT_DIR/stream.log" && [ "$(grep -c 'partition авлаа' "$OUT_DIR/stream.log")" -ge 3 ] && break
   kill -0 "$ST_PID" 2>/dev/null || { cat "$OUT_DIR/stream.log"; die "Stream унтарлаа"; }
   sleep 0.5
 done
@@ -98,7 +103,7 @@ set -e
 kill -TERM "$GW_PID" 2>/dev/null && wait "$GW_PID" 2>/dev/null || true
 [ -s "$OUT_DIR/report.json" ] || die "Симулятор тайлан үүсгэсэнгүй (гарах код $SIM_RC)"
 
-# Гүйцсэн = gateway зогссоны дараа гурван consumer group-ийн lag 0 (sink нь бичсэний дараа л commit хийнэ).
+# Гүйцсэн = gateway зогссоны дараа дөрвөн consumer group-ийн lag 0 (sink нь бичсэний дараа л commit хийнэ).
 lag(){ # $1 = group → нийт LAG, offset commit хийгээгүй partition байвал «-»
   compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
     --describe --group "$1" 2>/dev/null \
@@ -107,8 +112,8 @@ lag(){ # $1 = group → нийт LAG, offset commit хийгээгүй partition
 info "Stream гүйцэхийг хүлээж байна (consumer lag = 0, ≤ ${CATCHUP_SECONDS} сек)"
 deadline=$((SECONDS + CATCHUP_SECONDS))
 while :; do
-  LAGS="$(lag "$APP_ID") $(lag "$APP_ID-clickhouse") $(lag "$APP_ID-valkey")"
-  [ "$LAGS" = "0 0 0" ] && break
+  LAGS="$(lag "$APP_ID") $(lag "$APP_ID-clickhouse") $(lag "$APP_ID-valkey") $(lag "$APP_ID-centrifugo")"
+  [ "$LAGS" = "0 0 0 0" ] && break
   [ "$SECONDS" -ge "$deadline" ] && { warn "Хугацаа дууслаа, lag: $LAGS"; break; }
   sleep 2
 done
@@ -123,6 +128,10 @@ for _, u in ipairs(redis.call('SMEMBERS', KEYS[1])) do
 end
 return n" 1 "tenant_units:{$TENANT}" "unit_state:{$TENANT}:")"
 UNITS="$(vk SCARD "tenant_units:{$TENANT}")"
+# Centrifugo: сувгийн history (сүүлийн ≤ 100 publication, 5 мин) ба tenant-ийн unit-ууд.
+cf history "{\"channel\":\"units:$TENANT\",\"limit\":100}" >"$OUT_DIR/centrifugo-history.json" \
+  || die "Centrifugo history-г уншиж чадсангүй"
+vk SMEMBERS "tenant_units:{$TENANT}" >"$OUT_DIR/units.txt"
 cleanup; trap - EXIT
 FINAL_LINE="$(grep -E 'dedupe:' "$OUT_DIR/stream.log" | tail -1)"
 echo "$FINAL_LINE" | sed 's/.*INFO mn.nomada.stream.Main - //'
@@ -130,15 +139,28 @@ FORWARDED="$(sed -n 's/.*дамжуулсан=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE
 DUPLICATES="$(sed -n 's/.*давхардал=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE")"
 [ -n "$FORWARDED" ] && [ -n "$DUPLICATES" ] || die "Stream-ийн статистик олдсонгүй ($OUT_DIR/stream.log)"
 
-python3 - "$OUT_DIR/report.json" "$SIM_RC" "$ROWS" "$RAW_ROWS" "$UNITS" "$WITH_POS" "$N" "$FORWARDED" "$DUPLICATES" "$QUALITY" <<'PY'
+RT_POSITIONS="$(sed -n 's/.*centrifugo: байршил=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE")"
+RT_ERRORS="$(sed -n 's/.*centrifugo:.* алдаа=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE")"
+RT_OLD="$(sed -n 's/.*centrifugo:.* хуучирсан=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE")"
+[ -n "$RT_POSITIONS" ] && [ -n "$RT_ERRORS" ] || die "Centrifugo-гийн статистик олдсонгүй ($OUT_DIR/stream.log)"
+
+python3 - "$OUT_DIR/report.json" "$SIM_RC" "$ROWS" "$RAW_ROWS" "$UNITS" "$WITH_POS" "$N" "$FORWARDED" "$DUPLICATES" "$QUALITY" \
+  "$RT_POSITIONS" "$RT_ERRORS" "$OUT_DIR/centrifugo-history.json" "$OUT_DIR/units.txt" "${RT_OLD:-0}" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
 sim_rc, rows, raw_rows, units, with_pos, n, forwarded, duplicates = (int(x) for x in sys.argv[2:10])
 quality = sys.argv[10]
+rt_positions, rt_errors = int(sys.argv[11]), int(sys.argv[12])
+history = json.load(open(sys.argv[13])).get("result", {}).get("publications", [])
+tenant_units = {l.strip() for l in open(sys.argv[14]) if l.strip()}
+rt_old = int(sys.argv[15])
+seen = [p for pub in history for p in pub.get("data", {}).get("positions", [])]
+seen_units = {p.get("unit_id") for p in seen}
 print(f"симулятор: үүссэн={r['generated']} ACK={r['acked']} алдагдалгүй={r['lossless']}")
 print(f"stream: дамжуулсан={forwarded} давхардал={duplicates}")
 print(f"clickhouse: мөр (FINAL)={rows} (merge-ээс өмнө={raw_rows}) чанар: {quality}")
 print(f"valkey: unit={units} байршилтай={with_pos} / {n}")
+print(f"centrifugo: publish хийсэн байршил={rt_positions} алдаа={rt_errors}; history: {len(history)} мессеж, {len(seen_units)} unit")
 errors = []
 if sim_rc != 0 or not r["lossless"]:
     errors.append(f"симулятор алдагдалтай (гарах код {sim_rc})")
@@ -152,6 +174,16 @@ if duplicates == 0 and rows != r["acked"]:
     errors.append(f"давхардалгүй ч ClickHouse-ийн мөр ({rows}) ≠ ACK авсан бичлэг ({r['acked']})")
 if units != n or with_pos != n:
     errors.append(f"Valkey: {units} unit, {with_pos} байршилтай — {n} байх ёстой")
+if rt_positions == 0 or rt_errors != 0:
+    hint = (f" — {rt_old} цэг --realtime-max-age-ээс хуучирсан: pipeline удаан (Kafka/диск), sink зөв алгассан"
+            if rt_positions == 0 and rt_old > 0 else "")
+    errors.append(f"Centrifugo: байршил={rt_positions}, алдаа={rt_errors} — publish хийгдэх ёстой, алдаагүй{hint}")
+if not history:
+    errors.append("Centrifugo: units:<tenant> сувагт publication алга")
+if not seen_units <= tenant_units:
+    errors.append(f"Centrifugo: өөр tenant-ийн unit сувагт орсон ({len(seen_units - tenant_units)})")
+if any(not (-90 <= p.get("lat", 999) <= 90 and -180 <= p.get("lon", 999) <= 180) for p in seen):
+    errors.append("Centrifugo: координатгүй/буруу байршил")
 for e in errors:
     print("  [АЛДАА]", e)
 sys.exit(1 if errors else 0)

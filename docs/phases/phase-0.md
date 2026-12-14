@@ -19,7 +19,7 @@
 - [ ] Прототип: gateway → Kafka → stream → ClickHouse/Valkey → Centrifugo → туршилтын газрын зураг
   - [x] Gateway: 6 протокол, ACK нь Kafka-д `acks=all` бичигдсэний дараа, ADR-0009 — `gateway/`
   - [x] Stream: dedupe, байршлын чанарын шүүлтүүр (үсрэлт/хурд/хүрээ), ClickHouse `positions`, Valkey сүүлийн төлөв, ADR-0010 — `stream/`
-  - [ ] Centrifugo-д tenant-ийн суваг руу publish
+  - [x] Centrifugo-д tenant-ийн суваг руу publish (`units:<tenant>`, тусдаа consumer group) — `stream/`
   - [ ] Туршилтын газрын зураг (MapLibre, Valkey-с эхний төлөв + Centrifugo)
 
 ## Гарц шалгуур

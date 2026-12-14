@@ -125,6 +125,11 @@ public final class ValkeySink implements BatchingConsumer.Handler {
   }
 
   static String position(TelemetryRecord r) {
+    return positionNode(r).toString();
+  }
+
+  /** Газрын зурагт харуулах талбарууд — Valkey-ийн {@code pos} ба Centrifugo-гийн мессежид ижил. */
+  static ObjectNode positionNode(TelemetryRecord r) {
     var p = r.getPosition();
     ObjectNode node = JSON.createObjectNode();
     node.put("lat", p.getLatitude());
@@ -147,7 +152,7 @@ public final class ValkeySink implements BatchingConsumer.Handler {
     node.put("device_time", Records.effectiveTime(r).toString());
     node.put("server_time", Records.instant(r.getServerTime()).toString());
     node.put("protocol", r.getProtocol());
-    return node.toString();
+    return node;
   }
 
   private static @Nullable TelemetryRecord parse(byte @Nullable [] value) {

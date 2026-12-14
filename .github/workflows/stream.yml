@@ -16,6 +16,7 @@ on:
       - 'scripts/dev/db-migrate.sh'
       - 'scripts/dev/lib.sh'
       - 'infra/local/compose.yaml'
+      - 'infra/local/centrifugo/**'
       - '.github/workflows/stream.yml'
   push:
     branches: [main]
@@ -31,6 +32,7 @@ on:
       - 'scripts/dev/db-migrate.sh'
       - 'scripts/dev/lib.sh'
       - 'infra/local/compose.yaml'
+      - 'infra/local/centrifugo/**'
       - '.github/workflows/stream.yml'
 
 permissions:
@@ -66,7 +68,7 @@ jobs:
       - name: Kafka, ClickHouse, Valkey (infra/local) + topic + ClickHouse migration
         working-directory: .
         run: |
-          docker compose -f infra/local/compose.yaml --profile telemetry up -d --wait kafka clickhouse valkey
+          docker compose -f infra/local/compose.yaml --profile telemetry up -d --wait kafka clickhouse valkey centrifugo
           for t in raw.packets telemetry.decoded telemetry.clean raw.undecoded device.registry; do
             extra=""
             if [ "$t" = device.registry ]; then extra="--config cleanup.policy=compact"; fi

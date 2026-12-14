@@ -3,6 +3,7 @@ package mn.nomada.stream;
 import io.valkey.DefaultJedisClientConfig;
 import io.valkey.HostAndPort;
 import io.valkey.JedisPooled;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import mn.nomada.stream.dedupe.DedupeTopology;
 import mn.nomada.stream.quality.QualityFilter;
 import mn.nomada.stream.sink.BatchingConsumer;
+import mn.nomada.stream.sink.CentrifugoSink;
 import mn.nomada.stream.sink.ClickHouseSink;
 import mn.nomada.stream.sink.ValkeySink;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -39,6 +41,8 @@ import picocli.CommandLine.Option;
  *       telemetry.clean}.
  *   <li>ClickHouse sink (at-least-once, багц): {@code telemetry.clean} → {@code positions}.
  *   <li>Valkey sink (at-least-once, жижиг багц): {@code telemetry.clean} → сүүлийн төлөв.
+ *   <li>Centrifugo sink (жижиг багц): {@code telemetry.clean} → tenant-ийн {@code units:<tenant>}
+ *       суваг.
  * </ol>
  *
  * Sink бүр өөрийн consumer group-тэй тул нэг нь унавал (ClickHouse) нөгөө нь (газрын зураг)
@@ -112,6 +116,18 @@ public final class Main implements Runnable {
   @Option(names = "--live-linger", defaultValue = "PT0.05S")
   Duration liveLinger = Duration.ofMillis(50);
 
+  @Option(
+      names = "--centrifugo-url",
+      defaultValue = "http://localhost:8000",
+      description = "Centrifugo HTTP API; хоосон бол realtime publish унтарна")
+  String centrifugoUrl = "http://localhost:8000";
+
+  @Option(
+      names = "--realtime-max-age",
+      defaultValue = "PT30S",
+      description = "server_time нь үүнээс хуучин цэгийг Centrifugo-д тархаахгүй")
+  Duration realtimeMaxAge = Duration.ofSeconds(30);
+
   @Option(names = "--stats-interval", defaultValue = "PT10S")
   Duration statsInterval = Duration.ofSeconds(10);
 
@@ -183,6 +199,24 @@ public final class Main implements Runnable {
             liveBatch,
             liveLinger,
             new ValkeySink(valkeyClient, stats)));
+    if (!centrifugoUrl.isBlank()) {
+      // Нууц түлхүүрийг орчноос (ps-д харагдахгүй). Production-д Vault.
+      String centrifugoKey = System.getenv().getOrDefault("CENTRIFUGO_API_KEY", "local_api_key");
+      sinks.add(
+          new BatchingConsumer(
+              "centrifugo",
+              consumer(applicationId + "-centrifugo", liveBatch),
+              Topics.TELEMETRY_CLEAN,
+              liveBatch,
+              liveLinger,
+              new CentrifugoSink(
+                  centrifugoUrl,
+                  centrifugoKey,
+                  Duration.ofSeconds(5),
+                  realtimeMaxAge,
+                  Clock.systemUTC(),
+                  stats)));
+    }
 
     CountDownLatch done = new CountDownLatch(1);
     List<Thread> threadsList = new ArrayList<>();
@@ -243,11 +277,12 @@ public final class Main implements Runnable {
               done.countDown();
             }));
     LOG.info(
-        "stream: {} → {} → ClickHouse {} + Valkey {}",
+        "stream: {} → {} → ClickHouse {} + Valkey {} + Centrifugo {}",
         Topics.TELEMETRY_DECODED,
         Topics.TELEMETRY_CLEAN,
         clickhouseUrl,
-        valkey);
+        valkey,
+        centrifugoUrl.isBlank() ? "(унтраасан)" : centrifugoUrl);
     try {
       done.await();
     } catch (InterruptedException e) {
