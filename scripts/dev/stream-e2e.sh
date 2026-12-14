@@ -141,10 +141,11 @@ DUPLICATES="$(sed -n 's/.*давхардал=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE"
 
 RT_POSITIONS="$(sed -n 's/.*centrifugo: байршил=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE")"
 RT_ERRORS="$(sed -n 's/.*centrifugo:.* алдаа=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE")"
+RT_OLD="$(sed -n 's/.*centrifugo:.* хуучирсан=\([0-9]*\).*/\1/p' <<<"$FINAL_LINE")"
 [ -n "$RT_POSITIONS" ] && [ -n "$RT_ERRORS" ] || die "Centrifugo-гийн статистик олдсонгүй ($OUT_DIR/stream.log)"
 
 python3 - "$OUT_DIR/report.json" "$SIM_RC" "$ROWS" "$RAW_ROWS" "$UNITS" "$WITH_POS" "$N" "$FORWARDED" "$DUPLICATES" "$QUALITY" \
-  "$RT_POSITIONS" "$RT_ERRORS" "$OUT_DIR/centrifugo-history.json" "$OUT_DIR/units.txt" <<'PY'
+  "$RT_POSITIONS" "$RT_ERRORS" "$OUT_DIR/centrifugo-history.json" "$OUT_DIR/units.txt" "${RT_OLD:-0}" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
 sim_rc, rows, raw_rows, units, with_pos, n, forwarded, duplicates = (int(x) for x in sys.argv[2:10])
@@ -152,6 +153,7 @@ quality = sys.argv[10]
 rt_positions, rt_errors = int(sys.argv[11]), int(sys.argv[12])
 history = json.load(open(sys.argv[13])).get("result", {}).get("publications", [])
 tenant_units = {l.strip() for l in open(sys.argv[14]) if l.strip()}
+rt_old = int(sys.argv[15])
 seen = [p for pub in history for p in pub.get("data", {}).get("positions", [])]
 seen_units = {p.get("unit_id") for p in seen}
 print(f"симулятор: үүссэн={r['generated']} ACK={r['acked']} алдагдалгүй={r['lossless']}")
@@ -173,7 +175,9 @@ if duplicates == 0 and rows != r["acked"]:
 if units != n or with_pos != n:
     errors.append(f"Valkey: {units} unit, {with_pos} байршилтай — {n} байх ёстой")
 if rt_positions == 0 or rt_errors != 0:
-    errors.append(f"Centrifugo: байршил={rt_positions}, алдаа={rt_errors} — publish хийгдэх ёстой, алдаагүй")
+    hint = (f" — {rt_old} цэг --realtime-max-age-ээс хуучирсан: pipeline удаан (Kafka/диск), sink зөв алгассан"
+            if rt_positions == 0 and rt_old > 0 else "")
+    errors.append(f"Centrifugo: байршил={rt_positions}, алдаа={rt_errors} — publish хийгдэх ёстой, алдаагүй{hint}")
 if not history:
     errors.append("Centrifugo: units:<tenant> сувагт publication алга")
 if not seen_units <= tenant_units:

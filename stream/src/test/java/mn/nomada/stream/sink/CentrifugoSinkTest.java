@@ -171,10 +171,21 @@ class CentrifugoSinkTest {
     sink(stats).handle(batch(List.of(ok(1).build()))); // шидэхгүй — partition түгжигдэхгүй
     assertEquals(1, stats.rtErrors.sum());
     assertEquals(0, stats.rtMessages.sum());
+    assertEquals(0, stats.rtPositions.sum()); // татгалзсан команд тоологдохгүй
+
+    // Дээд түвшний алдаа / reply-ийн тоо таарахгүй — бүх багцыг дахин.
+    replies = "{\"error\":{\"code\":100,\"message\":\"internal server error\"}}";
+    assertThrows(IOException.class, () -> sink(stats).handle(batch(List.of(ok(1).build()))));
+    replies = "{\"replies\":[]}";
+    assertThrows(IOException.class, () -> sink(stats).handle(batch(List.of(ok(1).build()))));
+    assertEquals(0, stats.rtPositions.sum());
   }
 
   @Test
   void tenantValidation() {
+    assertEquals(
+        "units:" + TENANT.toLowerCase(java.util.Locale.ROOT),
+        CentrifugoSink.channel(TENANT.toUpperCase(java.util.Locale.ROOT)));
     assertTrue(CentrifugoSink.validTenant(TENANT));
     assertFalse(CentrifugoSink.validTenant(""));
     assertFalse(CentrifugoSink.validTenant("1-1-1-1-1"));

@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import mn.nomada.schemas.telemetry.v1.PositionQuality;
@@ -75,7 +76,8 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
 
   /** Tenant-ийн суваг. Клиент энд зөвхөн JWT-д заасан бол нэвтэрнэ (docs/05). */
   public static String channel(String tenant) {
-    return NAMESPACE + ":" + tenant;
+    // UUID том/жижиг үсэг ялгахгүй — токен олгогчтой нэг нэр байхаар жижиг үсгээр.
+    return NAMESPACE + ":" + tenant.toLowerCase(Locale.ROOT);
   }
 
   @Override
@@ -111,33 +113,48 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
 
     ObjectNode body = JSON.createObjectNode();
     ArrayNode commands = body.putArray("commands");
-    List<TelemetryRecord> published = new ArrayList<>();
+    // Команд бүрийн байршлууд — амжилттай reply-тайг л тоолно.
+    List<List<TelemetryRecord>> perCommand = new ArrayList<>();
     for (Map.Entry<String, Map<String, TelemetryRecord>> tenant : latest.entrySet()) {
       List<TelemetryRecord> units = new ArrayList<>(tenant.getValue().values());
       for (int from = 0; from < units.size(); from += MAX_PER_MESSAGE) {
         ObjectNode publish = commands.addObject().putObject("publish");
         publish.put("channel", channel(tenant.getKey()));
         ArrayNode positions = publish.putObject("data").putArray("positions");
+        List<TelemetryRecord> chunk = new ArrayList<>();
+        perCommand.add(chunk);
         for (TelemetryRecord r :
             units.subList(from, Math.min(units.size(), from + MAX_PER_MESSAGE))) {
           ObjectNode node = ValkeySink.positionNode(r);
           node.put("unit_id", r.getUnitId());
           positions.add(node);
-          published.add(r);
+          chunk.add(r);
         }
       }
     }
     body.put("parallel", true);
 
-    JsonNode replies = send(JSON.writeValueAsBytes(body)).path("replies");
+    JsonNode response = send(JSON.writeValueAsBytes(body));
+    JsonNode replies = response.path("replies");
+    // Дээд түвшний алдаа эсвэл reply-ийн тоо таарахгүй — бүх багцыг дахин оролдоно.
+    if (response.has("error") || !replies.isArray() || replies.size() != commands.size()) {
+      throw new IOException(
+          "Centrifugo: хүлээгээгүй хариу ("
+              + commands.size()
+              + " команд): "
+              + response.toString().substring(0, Math.min(300, response.toString().length())));
+    }
     int errors = 0;
     String firstError = "";
-    for (JsonNode reply : replies) {
-      JsonNode error = reply.get("error");
+    List<TelemetryRecord> published = new ArrayList<>();
+    for (int i = 0; i < replies.size(); i++) {
+      JsonNode error = replies.get(i).get("error");
       if (error != null) {
         if (errors++ == 0) {
           firstError = error.toString();
         }
+      } else {
+        published.addAll(perCommand.get(i));
       }
     }
     if (errors > 0) {
