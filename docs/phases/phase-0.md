@@ -15,8 +15,12 @@
 ## Инженерийн суурь
 - [ ] Monorepo, CI/CD, GitOps, модуль бүрийн `CLAUDE.md`, `.mcp.json`, skill-үүд (`docs/08-dev-tooling.md`)
 - [x] `schemas/`: Protobuf телеметр + OpenAPI ноорог (багуудын гэрээ)
-- [ ] Төхөөрөмжийн симулятор: Teltonika, GT06, Wialon IPS; 100k холболт; хар хайрцаг хоослох шуургиан
+- [x] Төхөөрөмжийн симулятор: Teltonika, GT06, Wialon IPS (+ H02, GPS103, Ruptela); хар хайрцаг хоослох, reconnect шуурга, хоцорсон, эвдэрсэн пакет — `tools/simulator/`. 100k холболтыг гарц шалгуурын тестээр батална.
 - [ ] Прототип: gateway → Kafka → stream → ClickHouse/Valkey → Centrifugo → туршилтын газрын зураг
+  - [x] Gateway: 6 протокол, ACK нь Kafka-д `acks=all` бичигдсэний дараа, ADR-0009 — `gateway/`
+  - [x] Stream: dedupe, байршлын чанарын шүүлтүүр (үсрэлт/хурд/хүрээ), ClickHouse `positions`, Valkey сүүлийн төлөв, ADR-0010 — `stream/`
+  - [ ] Centrifugo-д tenant-ийн суваг руу publish
+  - [ ] Туршилтын газрын зураг (MapLibre, Valkey-с эхний төлөв + Centrifugo)
 
 ## Гарц шалгуур
 - [ ] 100k хиймэл төхөөрөмж, 10 сек давтамж, 24 цаг, 0 алдагдал, p99 < 2 сек

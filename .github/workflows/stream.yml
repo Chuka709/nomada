@@ -1,0 +1,95 @@
+# stream (Java 21 + Kafka Streams): Error Prone + NullAway, Spotless, тест (ClickHouse, Valkey — Testcontainers),
+# симулятор → gateway → Kafka → stream → ClickHouse + Valkey end-to-end (stream/CLAUDE.md).
+name: stream
+
+on:
+  pull_request:
+    paths:
+      - 'stream/**'
+      - 'gateway/**'
+      - 'schemas/proto/**'
+      - 'db/clickhouse/**'
+      - 'tools/simulator/**'
+      - 'scripts/dev/stream.sh'
+      - 'scripts/dev/stream-e2e.sh'
+      - 'scripts/dev/simulate.sh'
+      - 'scripts/dev/db-migrate.sh'
+      - 'scripts/dev/lib.sh'
+      - 'infra/local/compose.yaml'
+      - '.github/workflows/stream.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'stream/**'
+      - 'gateway/**'
+      - 'schemas/proto/**'
+      - 'db/clickhouse/**'
+      - 'tools/simulator/**'
+      - 'scripts/dev/stream.sh'
+      - 'scripts/dev/stream-e2e.sh'
+      - 'scripts/dev/simulate.sh'
+      - 'scripts/dev/db-migrate.sh'
+      - 'scripts/dev/lib.sh'
+      - 'infra/local/compose.yaml'
+      - '.github/workflows/stream.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stream-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: stream
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Check (compile -Werror, Error Prone + NullAway, Spotless, тест + Testcontainers)
+        run: ./gradlew --no-daemon check installDist
+
+      - name: Kafka, ClickHouse, Valkey (infra/local) + topic + ClickHouse migration
+        working-directory: .
+        run: |
+          docker compose -f infra/local/compose.yaml --profile telemetry up -d --wait kafka clickhouse valkey
+          for t in raw.packets telemetry.decoded telemetry.clean raw.undecoded device.registry; do
+            extra=""
+            if [ "$t" = device.registry ]; then extra="--config cleanup.policy=compact"; fi
+            # shellcheck disable=SC2086
+            docker compose -f infra/local/compose.yaml exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+              --bootstrap-server localhost:9092 --create --if-not-exists --topic "$t" \
+              --partitions 8 --replication-factor 1 $extra
+          done
+          ./scripts/dev/db-migrate.sh ch up
+
+      - name: End-to-end — Teltonika, H02, GPS103 (алдагдалгүй, ClickHouse = stream, Valkey-д бүх unit)
+        working-directory: .
+        env:
+          OUT_DIR: /tmp/stream-e2e
+        run: |
+          e2e=./scripts/dev/stream-e2e.sh
+          $e2e 500 --duration=20s --interval=1s
+          $e2e 500 --protocol=h02 --duration=20s --interval=1s
+          $e2e 500 --protocol=gps103 --duration=20s --interval=1s
+
+      - name: Stream, gateway лог
+        if: failure()
+        working-directory: .
+        run: |
+          tail -200 /tmp/stream-e2e/stream.log || true
+          tail -50 /tmp/stream-e2e/gateway.log || true

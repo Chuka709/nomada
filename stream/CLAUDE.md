@@ -1,0 +1,77 @@
+# stream/ — stream processor (Java 21 + Kafka Streams)
+
+Модуль: M01 (мониторинг, түүх). Шат 0 прототип. Архитектур: `docs/02` (4–5-р алхам), найдвартай байдал: `docs/12`,
+хурд: `docs/15`.
+
+## Урсгал
+
+```
+telemetry.decoded ──► Kafka Streams (exactly-once v2) ──► telemetry.clean ──┬─► ClickHouse positions (багц)
+   (gateway)          1. dedupe (window store)                              └─► Valkey сүүлийн төлөв
+                      2. байршлын чанар (KV store)
+```
+
+Нэг процесст гурван хэсэг (`Main`). Sink бүр **өөрийн consumer group**-тэй: ClickHouse унавал газрын зураг
+(Valkey) зогсохгүй (`docs/12` «Эвдрэлийн үеийн зан төлөв»), Kafka-д хуримтлагдаад сэргэхэд гүйцээнэ.
+
+| Хэсэг | Баталгаа | Idempotent учир |
+|---|---|---|
+| Dedupe + чанар → `telemetry.clean` | exactly-once (transaction, changelog-той store) | — |
+| ClickHouse sink (`BatchingConsumer` + `ClickHouseSink`) | at-least-once: insert амжилттай бол л commit | `ReplacingMergeTree`, түлхүүр `(tenant, unit, device_time, dedupe_hash)` |
+| Valkey sink (`ValkeySink`) | at-least-once | Lua: `device_time` хадгалснаас шинэ бол л бичнэ |
+
+Sink-ийн consumer нь `read_committed` (EOS-ийн transaction), eager `RangeAssignor` (rebalance-д буферээ хаяж,
+commit хийсэн offset-оос дахин уншина). Алдаа гарвал partition-ыг pause хийж poll-ийг үргэлжлүүлнэ
+(группээс хасагдахгүй), экспоненциал backoff ≤ 30 сек.
+
+## Dedupe (`dedupe/`)
+- Түлхүүр (`docs/12`): `unit_id | device_time | hash`. Hash = `packet_id`, `record_index`, `server_time`,
+  `trace_id`, `device_time_status`, `quality`-гүй бичлэгийн deterministic protobuf-ийн SHA-256-ийн эхний 8 байт
+  (`DedupeKey.contentHash`) — ClickHouse-ийн `dedupe_hash`-тай ижил (ADR-0010). **Алгоритмыг өөрчилбөл шинэ ADR.**
+- Цонх `--dedupe-window` (анхдагч 6 цаг, Kafka-д бичигдсэн цагаар, хоёр тийш). Үүнээс хожуу ирсэн хуулбарыг
+  ClickHouse нэгтгэнэ; Valkey-д нөлөөгүй.
+- Protobuf задрахгүй мессежийг алгасна (`задрахгүй=` тоолуур) — partition зогсохгүй; түүхий нь `raw.packets`-д.
+
+## Байршлын чанар (`quality/QualityFilter`)
+`TelemetryRecord.quality` (schemas): `OK`, `NO_POSITION`, `NO_FIX`, `OUT_OF_RANGE` (хүрээ, NaN, 0/0), `SPEED`
+(мэдээлсэн > 400 км/ц), `JUMP` (сүүлд хүлээн авсан цэгээс > 500 м, `--max-speed-kmh` 300-аас хурдан).
+H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэй» координат гаргаж болно — энд барина.
+- OK биш цэгийг **хадгална** (ClickHouse `quality`), гүйлт/аялал/сүүлийн байршилд тооцохгүй.
+- Эхний цэг өөрөө буруу байсан бол: шинэ байрлалд бие биетэйгээ нийцсэн 2 цэг дараалан ирэхэд хүлээн авна.
+- Лавлах цэг 1 цагаас хуучин бол шалгахгүй (зөөвөрлөсөн машин). Хоцорсон (хар хайрцгийн) цэгийг шалгана,
+  лавлахыг өөрчлөхгүй.
+- Тооцооны цаг: `device_time`; `FUTURE`/`TOO_OLD` бол `server_time` (дүрэм №4, `Records.effectiveTime`).
+
+## Гаралт
+- **ClickHouse** `positions` (`db/clickhouse/migrations`): HTTP JSONEachRow, `--ch-batch` 10000 мөр эсвэл
+  `--ch-linger` 1 сек (`docs/15`), timeout 30 сек. `device_time` = тооцооны цаг; итгэлгүй төхөөрөмжийн цагийг
+  `params_int["device_time_raw_ms"]`-д. UUID буруу мөрийг алгасна (`алгассан=`), бүх багцыг унагахгүй.
+- **Valkey**: `unit_state:{tenant}:<unit>` hash — `pos` (JSON: lat, lon, speed_kmh, course_deg, …, device_time),
+  `device_ms`, `seen_ms` (хамгийн сүүлийн server_time, ямар ч бичлэг); `tenant_units:{tenant}` set. `{tenant}`
+  hash tag — cluster-д tenant-ийн түлхүүрүүд нэг slot-д. Timeout: холболт 2 сек, socket 5 сек.
+- Centrifugo — дараагийн PR.
+
+## Ажиллуулах
+```bash
+make dev-up-telemetry && make dev-seed     # Kafka topic (telemetry.clean орно), ClickHouse migration
+make dev-gateway REGISTER=200              # өөр терминалд
+make dev-stream                            # ARGS="--threads=4 --guarantee=at_least_once"
+make dev-sim N=200
+./scripts/dev/stream-e2e.sh 500 --protocol=h02 --duration=20s   # бүгдийг нэг командаар
+```
+Сонголт: `stream/build/install/stream/bin/stream --help`. ClickHouse-ийн нууц үг: орчны `CH_PASSWORD`
+(аргументаар биш). Kafka клиентийн лог WARN+ (`build.gradle.kts`); `STREAM_OPTS=-Dorg.slf4j.simpleLogger.log.org.apache.kafka.streams=info`.
+
+## Хэмжилт (local WSL2, 1 Kafka broker, 2026-12-14)
+`stream-e2e.sh`, 500 төхөөрөмж × 1 сек:
+- Алдагдал 0: teltonika 29911/29911, h02 9895/9895, gps103 9910/9910 (ижил секундын 5 бичлэг ADR-0010-оор хадгалагдсан).
+- `server_time → Valkey` тогтвортой үед p50 ~120 мс, p99 200–700 мс (EOS, commit 100 мс); `at_least_once`-д
+  p50 ~40 мс, p99 70–250 мс. Эхний 20–30 сек болон үе үе p99 3–15 сек: local broker transaction-ыг
+  удаан бичдэг (`CONCURRENT_TRANSACTIONS` WARN) ба тэр үед gateway-ийн ACK p99 ч 2.5 сек болдог — бодит
+  кластер (RF=3, NVMe)-т 100k ачааллын тестээр хэмжинэ (`docs/phases/phase-0.md` гарц шалгуур).
+
+## Дүрэм
+- Гадагш дуудлага бүр timeout-той (ClickHouse HTTP, Valkey). Нууц үг кодонд, аргументад биш.
+- Sink idempotent байх ёстой (at-least-once). Шинэ sink нэмэхэд тусдаа consumer group.
+- `quality`, `dedupe_hash`-ийн утгыг өөрчлөх нь гэрээ — schemas, ADR.
+- Тест: `./gradlew check` (TopologyTestDriver; ClickHouse, Valkey — Testcontainers, Docker байхгүй бол алгасна).

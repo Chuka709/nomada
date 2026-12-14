@@ -1,0 +1,260 @@
+package mn.nomada.stream;
+
+import io.valkey.DefaultJedisClientConfig;
+import io.valkey.HostAndPort;
+import io.valkey.JedisPooled;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import mn.nomada.stream.dedupe.DedupeTopology;
+import mn.nomada.stream.quality.QualityFilter;
+import mn.nomada.stream.sink.BatchingConsumer;
+import mn.nomada.stream.sink.ClickHouseSink;
+import mn.nomada.stream.sink.ValkeySink;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.RangeAssignor;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.streams.KafkaStreams;
+import org.apache.kafka.streams.StreamsConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+
+/**
+ * Stream processor (Шат 0 прототип). Гурван хэсэг нэг процесст:
+ *
+ * <ol>
+ *   <li>Kafka Streams (exactly-once): {@code telemetry.decoded} → dedupe → чанар → {@code
+ *       telemetry.clean}.
+ *   <li>ClickHouse sink (at-least-once, багц): {@code telemetry.clean} → {@code positions}.
+ *   <li>Valkey sink (at-least-once, жижиг багц): {@code telemetry.clean} → сүүлийн төлөв.
+ * </ol>
+ *
+ * Sink бүр өөрийн consumer group-тэй тул нэг нь унавал (ClickHouse) нөгөө нь (газрын зураг)
+ * зогсохгүй (docs/12 «Эвдрэлийн үеийн зан төлөв»).
+ */
+@Command(
+    name = "stream",
+    mixinStandardHelpOptions = true,
+    description = "telemetry.decoded → dedupe, чанар → telemetry.clean → ClickHouse, Valkey")
+public final class Main implements Runnable {
+
+  private static final Logger LOG = LoggerFactory.getLogger(Main.class);
+
+  @Option(names = "--bootstrap", defaultValue = "localhost:9092", description = "Kafka")
+  String bootstrap = "localhost:9092";
+
+  @Option(names = "--application-id", defaultValue = "nomada-stream")
+  String applicationId = "nomada-stream";
+
+  @Option(
+      names = "--state-dir",
+      defaultValue = "${sys:user.home}/.local/state/nomada-stream",
+      description = "RocksDB state (changelog-оос сэргээгдэнэ; /tmp биш — OS цэвэрлэдэг)")
+  String stateDir = "";
+
+  @Option(names = "--threads", defaultValue = "2", description = "Kafka Streams thread")
+  int threads = 2;
+
+  @Option(
+      names = "--guarantee",
+      defaultValue = "exactly_once_v2",
+      description = "exactly_once_v2 | at_least_once (анхдагч ${DEFAULT-VALUE})")
+  String guarantee = StreamsConfig.EXACTLY_ONCE_V2;
+
+  @Option(
+      names = "--commit-interval",
+      defaultValue = "PT0.1S",
+      description = "Kafka Streams commit (EOS-д transaction) давтамж")
+  Duration commitInterval = Duration.ofMillis(100);
+
+  @Option(
+      names = "--dedupe-window",
+      defaultValue = "PT6H",
+      description = "Давхардлыг хайх хугацаа (ISO-8601, анхдагч ${DEFAULT-VALUE})")
+  Duration dedupeWindow = Duration.ofHours(6);
+
+  @Option(names = "--max-speed-kmh", defaultValue = "300", description = "Үсрэлтийн хязгаар")
+  double maxSpeedKmh = 300;
+
+  @Option(names = "--clickhouse-url", defaultValue = "http://localhost:8123")
+  String clickhouseUrl = "http://localhost:8123";
+
+  @Option(names = "--clickhouse-db", defaultValue = "gps")
+  String clickhouseDb = "gps";
+
+  @Option(names = "--clickhouse-user", defaultValue = "${env:CH_USER:-gps}")
+  String clickhouseUser = "gps";
+
+  @Option(names = "--ch-batch", defaultValue = "10000", description = "docs/15: ≥ 10k мөр")
+  int chBatch = 10_000;
+
+  @Option(names = "--ch-linger", defaultValue = "PT1S", description = "docs/15: эсвэл 1 сек")
+  Duration chLinger = Duration.ofSeconds(1);
+
+  @Option(names = "--valkey", defaultValue = "localhost:6379")
+  String valkey = "localhost:6379";
+
+  @Option(names = "--live-batch", defaultValue = "2000")
+  int liveBatch = 2000;
+
+  @Option(names = "--live-linger", defaultValue = "PT0.05S")
+  Duration liveLinger = Duration.ofMillis(50);
+
+  @Option(names = "--stats-interval", defaultValue = "PT10S")
+  Duration statsInterval = Duration.ofSeconds(10);
+
+  public static void main(String[] args) {
+    System.exit(new CommandLine(new Main()).execute(args));
+  }
+
+  @Override
+  public void run() {
+    // Нууц үгийг аргументаар биш орчноос (ps-д харагдахгүй). Production-д Vault (CLAUDE.md).
+    String chPassword = System.getenv().getOrDefault("CH_PASSWORD", "gps_local");
+    Stats stats = new Stats();
+
+    QualityFilter.Config quality =
+        new QualityFilter.Config(maxSpeedKmh, 400, 500, Duration.ofHours(1), 2);
+    KafkaStreams streams =
+        new KafkaStreams(DedupeTopology.build(dedupeWindow, quality, stats), streamsConfig());
+
+    HostAndPort valkeyAddress = HostAndPort.from(valkey);
+    JedisPooled valkeyClient =
+        new JedisPooled(
+            valkeyAddress,
+            DefaultJedisClientConfig.builder()
+                .connectionTimeoutMillis(2000)
+                .socketTimeoutMillis(5000)
+                .clientName("nomada-stream")
+                .build());
+
+    List<BatchingConsumer> sinks = new ArrayList<>();
+    sinks.add(
+        new BatchingConsumer(
+            "clickhouse",
+            consumer(applicationId + "-clickhouse", chBatch),
+            Topics.TELEMETRY_CLEAN,
+            chBatch,
+            chLinger,
+            new ClickHouseSink(
+                clickhouseUrl,
+                clickhouseDb,
+                clickhouseUser,
+                chPassword,
+                Duration.ofSeconds(30),
+                stats)));
+    sinks.add(
+        new BatchingConsumer(
+            "valkey",
+            consumer(applicationId + "-valkey", liveBatch),
+            Topics.TELEMETRY_CLEAN,
+            liveBatch,
+            liveLinger,
+            new ValkeySink(valkeyClient, stats)));
+
+    CountDownLatch done = new CountDownLatch(1);
+    List<Thread> threadsList = new ArrayList<>();
+    for (BatchingConsumer sink : sinks) {
+      Thread t = Thread.ofPlatform().name("sink-" + threadsList.size()).start(sink);
+      threadsList.add(t);
+    }
+    streams.setUncaughtExceptionHandler(e -> {
+      LOG.error("Kafka Streams алдаа — thread-ийг сольж үргэлжлүүлнэ", e);
+      return org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler
+          .StreamThreadExceptionResponse.REPLACE_THREAD;
+    });
+    streams.setStateListener((now, before) -> LOG.info("Kafka Streams: {} → {}", before, now));
+    streams.start();
+
+    ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
+    var unused =
+        ticker.scheduleAtFixedRate(
+            () -> LOG.info("{}", stats.line()),
+            statsInterval.toMillis(),
+            statsInterval.toMillis(),
+            TimeUnit.MILLISECONDS);
+
+    Runtime.getRuntime()
+        .addShutdownHook(
+            new Thread(() -> {
+              LOG.info("Зогсож байна");
+              sinks.forEach(BatchingConsumer::stop);
+              for (Thread t : threadsList) {
+                try {
+                  t.join(15_000);
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+              }
+              streams.close(Duration.ofSeconds(30));
+              ticker.shutdown();
+              valkeyClient.close();
+              LOG.info("{}", stats.line());
+              done.countDown();
+            }));
+    LOG.info(
+        "stream: {} → {} → ClickHouse {} + Valkey {}",
+        Topics.TELEMETRY_DECODED,
+        Topics.TELEMETRY_CLEAN,
+        clickhouseUrl,
+        valkey);
+    try {
+      done.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private Properties streamsConfig() {
+    Properties p = new Properties();
+    p.put(StreamsConfig.APPLICATION_ID_CONFIG, applicationId);
+    p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap);
+    p.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, guarantee);
+    p.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, commitInterval.toMillis());
+    p.put(StreamsConfig.NUM_STREAM_THREADS_CONFIG, threads);
+    p.put(StreamsConfig.STATE_DIR_CONFIG, stateDir);
+    p.put(StreamsConfig.consumerPrefix(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG), "earliest");
+    p.put(StreamsConfig.producerPrefix(ProducerConfig.COMPRESSION_TYPE_CONFIG), "lz4");
+    p.put(StreamsConfig.producerPrefix(ProducerConfig.LINGER_MS_CONFIG), 5);
+    p.put(StreamsConfig.producerPrefix(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG), 120_000);
+    return p;
+  }
+
+  private KafkaConsumer<String, byte[]> consumer(String group, int maxPoll) {
+    return new KafkaConsumer<>(
+        Map.<String, Object>of(
+            ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
+            bootstrap,
+            ConsumerConfig.GROUP_ID_CONFIG,
+            group,
+            ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG,
+            false,
+            ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
+            "earliest",
+            // telemetry.clean-ийг transaction-оор бичдэг (EOS) — зөвхөн commit болсныг уншина.
+            ConsumerConfig.ISOLATION_LEVEL_CONFIG,
+            "read_committed",
+            ConsumerConfig.MAX_POLL_RECORDS_CONFIG,
+            maxPoll,
+            // Eager rebalance: BatchingConsumer буферээ хаяж, commit хийсэн offset-оос дахин
+            // уншина.
+            ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG,
+            RangeAssignor.class.getName(),
+            ConsumerConfig.GROUP_PROTOCOL_CONFIG,
+            "classic"),
+        new StringDeserializer(),
+        new ByteArrayDeserializer());
+  }
+}

@@ -27,6 +27,7 @@ make schemas-gen                        # → schemas/gen/{java,ts} (commit хи
 |---|---|---|
 | `raw.packets` | `unit_id` | `nomada.telemetry.v1.RawPacket` |
 | `telemetry.decoded` | `unit_id` | `nomada.telemetry.v1.TelemetryRecord` |
+| `telemetry.clean` | `unit_id` | `nomada.telemetry.v1.TelemetryRecord` (stream: давхардалгүй, `quality` тавьсан) |
 | `raw.undecoded` | `device_identifier` | `nomada.telemetry.v1.UndecodedPacket` |
 | `device.registry` (compacted) | `device_identifier` | `nomada.device.v1.DeviceRegistryEntry`; устгахад tombstone |
 | `integration.events` | — | Webhook payload (OpenAPI-д P2-т тодорхойлно) |
