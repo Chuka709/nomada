@@ -16,6 +16,7 @@
 | `infra/local/compose.yaml` | Бүх сервис, профайл, санах ойн хязгаар |
 | `infra/local/clickhouse/` | ClickHouse-ийг ~2 GB-д багтаах тохиргоо, dev профайл |
 | `infra/local/centrifugo/`, `infra/local/keycloak/` | Local тохиргоо, realm импорт |
+| `infra/local/tiles/` | Газрын зургийн tile сервер (nginx): зөвшөөрөгдсөн замууд, CORS, кэш |
 | `Makefile` | `dev-up`, `dev-up-telemetry`, `dev-up-all`, `dev-down`, `dev-reset`, `dev-seed`, `dev-sim`, `dev-doctor`, `test-int` |
 | `scripts/dev/doctor.sh` | Орчныг шалгах (WSL, кодын байршил, санах ой, порт) |
 | `scripts/dev/seed.sh`, `simulate.sh`, `test-int.sh` | Шат 0-д бичнэ (доорх жагсаалт) |
@@ -73,6 +74,7 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 | Centrifugo v6 | 8000 | WebSocket |
 | S3 (SeaweedFS) | 8333 | Зөвхөн S3 API. Production сонголт: ADR 0007 |
 | Kafka UI | 8081 | Topic, мессеж харах |
+| Газрын зургийн tile (nginx) | 8082 | `make dev-map` (`map` профайл) — PMTiles, хэв маяг, фонт |
 | Mailpit | 8025 (UI), 1025 (SMTP) | И-мэйлийг гадагш илгээхгүй баривчилна |
 | Grafana LGTM | 3001 (Grafana), 4317/4318 (OTLP) | Local trace, лог, метрик |
 | Next.js (компьютер дээр) | 3000 | |
@@ -88,6 +90,17 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 - `make dev-stream`: stream processor (`stream/`, Java 21 + Kafka Streams) — `telemetry.decoded` → давхардал арилгах, байршлын чанар (үсрэлт, хурд, хүрээ) → `telemetry.clean` → ClickHouse `positions` (багцаар) + Valkey сүүлийн төлөв (`unit_state:{tenant}:<unit>`). ClickHouse migration хэрэгтэй (`make db-migrate` эсвэл `./scripts/dev/db-migrate.sh ch up`). Симулятор → gateway → stream → ClickHouse/Valkey-г нэг командаар: `./scripts/dev/stream-e2e.sh 500 --protocol=h02 --duration=20s` (ажиллагаа бүр шинэ tenant, ClickHouse-ийн мөр = stream-ийн дамжуулсан, Valkey-д бүх unit). Дэлгэрэнгүй: `stream/CLAUDE.md`.
 - Хоёр хоногийн өмнөх түүхтэй өгөгдөл (тайлан тестлэхэд) — `seed.sh --history=7d`.
 - `make dev-reset` бүх local өгөгдлийг устгаж дахин дүүргэнэ.
+
+## Суурь газрын зураг (tile)
+- Өгөгдөл (Монголын OSM vector tile, рельеф, изогипс, аймаг/сумын хил, фонт; ~550 MB) **git-д орохгүй** — тусдаа хавтаст:
+  `tiles/*.pmtiles`, `style/mongolia.json`, `style/data/*.geojson`, `glyphs/<фонт>/*.pbf`.
+- `MAP_DIR=/mnt/f/Projects/Map make dev-map` — nginx-ийг `127.0.0.1:8082`-д асааж, хэв маягийн бүх эх сурвалжийг
+  шалгана (PMTiles Range 206/416, GeoJSON gzip, фонт, CORS, хаалттай замууд). Байнга ашиглах бол `~/.bashrc`-д
+  `export MAP_DIR=...`. Вэб: `NEXT_PUBLIC_MAP_BASE=http://localhost:8082/`. Дахин шалгах: `./scripts/dev/map.sh --check`.
+- Зөвхөн зөвшөөрөгдсөн жагсаалтыг өгнө, бусад зам 404: газрын зургийн хавтсанд арилжаанд хориотой эх өгөгдөл
+  (`data/`-д GADM, Global Map) байж болох тул хавтсыг бүхэлд нь нээхгүй. CORS нь зөвхөн `localhost:3000`.
+- `map` профайл `all`-д ороогүй: газрын зургийн өгөгдөлгүй компьютер дээр `make dev-up-all` унахгүй.
+- Production: ижил бүтцээр nginx/объект сан + CDN-д байршуулж зөвхөн `*_MAP_BASE`-ийг солино (docs/13).
 
 ## Тест ба local орчин
 - **Integration тест нь compose-ийг ашиглахгүй** — Testcontainers өөрийн тусгаарлагдсан контейнерийг асаана (CI-д адил ажиллана). Тест удаан болохоос сэргийлж «singleton» хэв маяг: нэг тестийн ажиллагаанд контейнер нэг удаа асаж, бүх тестийн класс хуваалцана.

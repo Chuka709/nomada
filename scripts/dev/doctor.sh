@@ -19,7 +19,7 @@ fi
 MEM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo 2>/dev/null || echo 0)
 if [ "$MEM_GB" -ge 14 ]; then ok "Санах ой ${MEM_GB} GB"; elif [ "$MEM_GB" -ge 8 ]; then warn "Санах ой ${MEM_GB} GB — зөвхөн 'make dev-up' (суурь) хангалттай"; else fail "Санах ой ${MEM_GB} GB — хэт бага"; fi
 
-for p in 5432 6432 6379 8180 9092 8123 8000 8333 3000; do
+for p in 5432 6432 6379 8180 9092 8123 8000 8082 8333 3000; do
   if (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null; then exec 3>&-; warn "Порт $p ашиглагдаж байна (манай контейнер биш бол зөрчилдөнө)"; fi
 done
 

@@ -21,6 +21,9 @@
   - [x] Stream: dedupe, байршлын чанарын шүүлтүүр (үсрэлт/хурд/хүрээ), ClickHouse `positions`, Valkey сүүлийн төлөв, ADR-0010 — `stream/`
   - [x] Centrifugo-д tenant-ийн суваг руу publish (`units:<tenant>`, тусдаа consumer group) — `stream/`
   - [ ] Туршилтын газрын зураг (MapLibre, Valkey-с эхний төлөв + Centrifugo)
+    - [x] Суурь газрын зургийн tile сервер (PMTiles, хэв маяг, фонт; local nginx :8082) — `infra/local/tiles/`, `make dev-map`
+    - [ ] API: эхний төлөв (Valkey, tenant + unit ACL) ба Centrifugo-гийн subscription токен
+    - [ ] `web/`: Next.js, MapLibre суурь зураг + машины давхарга, Centrifugo-гийн шинэчлэлийг багцлах
 
 ## Гарц шалгуур
 - [ ] 100k хиймэл төхөөрөмж, 10 сек давтамж, 24 цаг, 0 алдагдал, p99 < 2 сек
