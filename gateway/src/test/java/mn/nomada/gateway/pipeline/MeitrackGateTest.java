@@ -69,6 +69,15 @@ class MeitrackGateTest {
     assertTrue(gate.channel.config().isAutoRead());
   }
 
+  /** Traccar текстэд ID нь {@code d+} — 15-аас богино ID-г ч таслал хүртэл уншина. */
+  @Test
+  void identifierReadsUpToComma() {
+    assertEquals("123456789012", spec.identifier(frame('A', "123456789012,AAA,35,1.0")));
+    assertEquals("356307042441013", spec.identifier(frame('A', "356307042441013,CCE,x")));
+    assertNull(spec.identifier(frame('A', "35630704244101x,AAA,35")));
+    assertNull(spec.identifier(frame('A', "1234567890123456,AAA,35")));
+  }
+
   @Test
   void realtimeAaaHasNoReply() throws Exception {
     gate.send(registered(vectors("AAA").get(0)));

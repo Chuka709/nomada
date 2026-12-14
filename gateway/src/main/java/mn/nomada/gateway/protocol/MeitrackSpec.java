@@ -134,13 +134,18 @@ public final class MeitrackSpec implements ProtocolSpec {
     return high < 0 || low < 0 ? -1 : high << 4 | low;
   }
 
+  /**
+   * Эхний ба хоёр дахь таслалын хоорондох цифр (ихэвчлэн 15 оронтой IMEI; Traccar текстэд {@code
+   * d+}).
+   */
   @Override
   public @Nullable String identifier(byte[] frame) {
     int first = indexOf(frame, (byte) ',', 0);
-    if (first < 0 || first + 1 + IMEI_LENGTH > frame.length) {
+    int second = first < 0 ? -1 : indexOf(frame, (byte) ',', first + 1);
+    if (second <= first + 1 || second - first - 1 > IMEI_LENGTH) {
       return null;
     }
-    String imei = new String(frame, first + 1, IMEI_LENGTH, StandardCharsets.US_ASCII);
+    String imei = new String(frame, first + 1, second - first - 1, StandardCharsets.US_ASCII);
     return imei.chars().allMatch(Character::isDigit) ? imei : null;
   }
 
