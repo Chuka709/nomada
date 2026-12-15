@@ -51,7 +51,7 @@
 ## Код, найдвартай байдал, хамгаалалт, хурд (2026-11-13)
 - [x] CI-д заавал: Error Prone + NullAway, ArchUnit, typescript-eslint strict, RLS шалгах скрипт (`docs/14`) — бүгд CI-д ажилладаг (gateway/stream, api/web, `make db-check`); ArchUnit: `gateway/src/test/.../ArchitectureTest.java`. GitHub-ийн «required check» тохиргоо private repo-гийн үнэгүй багцад боломжгүй — төлбөртэй багц эсвэл public болоход идэвхжүүлнэ.
 - [x] `withTenant()` + PgBouncer transaction mode-ийн прототип; tenant дамжихгүйг тестээр батлах (`docs/15`) — `api/src/db/with-tenant.ts`, `api/test/int/`
-- [ ] Хурдны төсвийн метрикүүдийг прототипт суулгах; Kafka producer, ClickHouse codec/багцын хэмжилт
+- [x] Хурдны төсвийн метрикүүдийг прототипт суулгах; Kafka producer, ClickHouse codec/багцын хэмжилт — Prometheus `/metrics` (gateway :9400, stream :9401; `docs/15`), хэмжилт `docs/15` «Kafka», «ClickHouse»; координатын codec → ADR-0013 (санал). Клиентийн `device_time → render` — вэбийн RUM (Шат 1)
 - [ ] Gateway: epoll, ZGC, idle шалгалтын хоёр хувилбарыг 100k холболтод харьцуулах
 - [x] Газрын зураг: MapLibre symbol layer vs deck.gl — 20k/100k хөдөлгөөнт цэгээр хэмжиж ADR бичих (ADR-0012: MapLibre хэвээр, `/dev/map-bench`)
 - [ ] Image гарын үсэг (Cosign, түлхүүр Vault-д) + Kyverno policy; дотоод proxy registry
