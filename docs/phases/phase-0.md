@@ -26,7 +26,9 @@
     - [x] Keycloak realm (demo хэрэглэгч, `tenant_id` claim) + API-ийн JWT guard (`GET /v1/me`)
     - [x] API: эхний төлөв — `GET /v1/states` (Valkey, tenant + unit ACL)
     - [x] API: Centrifugo-гийн токен — `POST /v1/realtime/token` (зөвхөн бүх unit-ийг харах эрхтэйд; бүлгийн суваг дараа)
-    - [ ] `web/`: Next.js, MapLibre суурь зураг + машины давхарга, Centrifugo-гийн шинэчлэлийг багцлах
+    - [x] `web/`: Next.js, MapLibre суурь зураг (PMTiles, 3D) — `/map`
+    - [ ] `web/`: нэвтрэлт (Keycloak PKCE) + машины давхарга (`/v1/states`)
+    - [ ] `web/`: Centrifugo-гийн шинэчлэлийг багцлах
 
 ## Гарц шалгуур
 - [ ] 100k хиймэл төхөөрөмж, 10 сек давтамж, 24 цаг, 0 алдагдал, p99 < 2 сек
