@@ -34,6 +34,7 @@ dependencies {
     implementation(libs.valkey.java)
     implementation(libs.jackson.databind)
     implementation(libs.picocli)
+    implementation(libs.postgresql)
     implementation(libs.hdrhistogram)
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.simple)

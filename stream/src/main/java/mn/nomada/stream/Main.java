@@ -17,6 +17,7 @@ import mn.nomada.stream.dedupe.DedupeTopology;
 import mn.nomada.stream.groups.UnitGroups;
 import mn.nomada.stream.groups.UnitGroupsLoader;
 import mn.nomada.stream.quality.QualityFilter;
+import mn.nomada.stream.relay.RelayCommand;
 import mn.nomada.stream.sink.BatchingConsumer;
 import mn.nomada.stream.sink.CentrifugoSink;
 import mn.nomada.stream.sink.ClickHouseSink;
@@ -53,6 +54,7 @@ import picocli.CommandLine.Option;
 @Command(
     name = "stream",
     mixinStandardHelpOptions = true,
+    subcommands = {RelayCommand.class},
     description = "telemetry.decoded → dedupe, чанар → telemetry.clean → ClickHouse, Valkey")
 public final class Main implements Runnable {
 
