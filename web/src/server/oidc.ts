@@ -38,7 +38,7 @@ export function sessionFromTokens(t: oidc.TokenEndpointResponse & oidc.TokenEndp
   return {
     at: t.access_token,
     rt: t.refresh_token,
-    exp: Math.floor(Date.now() / 1000) + expiresIn,
+    atExp: Math.floor(Date.now() / 1000) + expiresIn,
     sub: claims.sub,
     email: typeof claims['email'] === 'string' ? claims['email'] : '',
   };
@@ -62,4 +62,4 @@ export function refreshSession(env: ServerEnv, s: Session): Promise<Session> {
 }
 
 /** access token дуусахад 30 сек-ээс бага үлдсэн бол refresh хийнэ. */
-export const needsRefresh = (s: Session, nowSec = Date.now() / 1000): boolean => s.exp - nowSec < 30;
+export const needsRefresh = (s: Session, nowSec = Date.now() / 1000): boolean => s.atExp - nowSec < 30;

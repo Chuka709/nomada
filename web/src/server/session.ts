@@ -16,8 +16,8 @@ const MAX_COOKIE_BYTES = 3900;
 const SessionSchema = z.object({
   at: z.string().min(1),
   rt: z.string().min(1),
-  /** access token дуусах хугацаа, unix сек */
-  exp: z.number().int(),
+  /** access token дуусах хугацаа, unix сек. `exp` биш: JWE-ийн `exp` claim (cookie-ийн хугацаа) дарчихна. */
+  atExp: z.number().int(),
   sub: z.string().min(1),
   email: z.string(),
 });
