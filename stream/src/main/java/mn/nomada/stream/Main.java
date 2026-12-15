@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.stream.dedupe.DedupeTopology;
+import mn.nomada.stream.dlq.DlqReplayCommand;
 import mn.nomada.stream.dlq.KafkaDlqWriter;
 import mn.nomada.stream.groups.UnitGroups;
 import mn.nomada.stream.groups.UnitGroupsLoader;
@@ -55,7 +56,7 @@ import picocli.CommandLine.Option;
 @Command(
     name = "stream",
     mixinStandardHelpOptions = true,
-    subcommands = {RelayCommand.class},
+    subcommands = {RelayCommand.class, DlqReplayCommand.class},
     description = "telemetry.decoded → dedupe, чанар → telemetry.clean → ClickHouse, Valkey")
 public final class Main implements Runnable {
 

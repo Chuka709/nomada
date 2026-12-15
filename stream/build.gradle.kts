@@ -49,6 +49,7 @@ dependencies {
     testImplementation(libs.kafka.streams.test.utils)
     testImplementation(libs.testcontainers.core)
     testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.testcontainers.kafka)
     testRuntimeOnly(libs.junit.launcher)
     testRuntimeOnly(libs.slf4j.simple)
 }
