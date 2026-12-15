@@ -80,6 +80,19 @@ make dev-sim N=200
 Сонголт: `stream/build/install/stream/bin/stream --help`. ClickHouse-ийн нууц үг: орчны `CH_PASSWORD`
 (аргументаар биш). Kafka клиентийн лог WARN+ (`build.gradle.kts`); `STREAM_OPTS=-Dorg.slf4j.simpleLogger.log.org.apache.kafka.streams=info`.
 
+## Outbox relay (`relay/`, `stream relay`)
+PostgreSQL `outbox` → Kafka (`device.registry`, `unit.groups`, `integration.events`; docs/02, ADR-0011). Stream-ээс
+тусдаа процесс, нэг image: `make dev-relay` (`stream relay --help`).
+- Нэг transaction-д: нийтлээгүйг `id`-ийн дарааллаар `FOR UPDATE` (SKIP LOCKED **биш**) → Kafka (idempotent,
+  `acks=all`) бүгд баталтал хүлээнэ → `published_at` → commit. At-least-once: commit унавал дахин илгээнэ —
+  compacted topic-д хор хөнөөлгүй. `payload IS NULL` → tombstone. `headers` (jsonb) → Kafka header.
+- Нэг түлхүүрийн мөрүүд commit-ийн дарааллаар id авдаг (бичигч машиныг түгждэг — `app.emit_unit_groups`), relay
+  дарааллаар уншина, producer нэг partition-д дарааллыг хадгална. **Нэг replica**: хоёр дахь нь түгжээнд хүлээнэ.
+- Login: `gps_relay`-ийн гишүүн (local: `gps_outbox_relay`, `db-migrate.sh pg up` үүсгэнэ; нууц үг
+  `RELAY_PG_PASSWORD`). Эрх нь зөвхөн `outbox` (бүх tenant, `relay_all` policy). PgBouncer биш, шууд PostgreSQL.
+- Алдаа: rollback (мөр нийтлээгүй хэвээр) → backoff ≤ 30 сек; холболтын алдаанд дахин холбогдоно. Хоцрол
+  (`хүлээгдэж буй`, `хамгийн хуучин`) `--stats-interval` тутам логт.
+
 ## Хэмжилт (local WSL2, 1 Kafka broker, 2026-12-14)
 `stream-e2e.sh`, 500 төхөөрөмж × 1 сек:
 - Алдагдал 0: teltonika 29911/29911, h02 9895/9895, gps103 9910/9910 (ижил секундын 5 бичлэг ADR-0010-оор хадгалагдсан).
