@@ -36,10 +36,12 @@ TOPICS=(
   "raw.undecoded"        # decode хийгдээгүй пакет — DLQ (docs/12)
   "integration.events"   # outbox → webhook dispatcher (docs/16)
   "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)
+  "unit.groups"          # unit → бүлэг + өвөг, compacted (ADR-0011, nomada.unit.v1)
 )
 # Topic-ийн нэмэлт тохиргоо
 declare -A TOPIC_CONFIG=(
   [device.registry]="--config cleanup.policy=compact"
+  [unit.groups]="--config cleanup.policy=compact"
 )
 
 echo "GPS local seed"
