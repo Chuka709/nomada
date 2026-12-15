@@ -59,6 +59,7 @@ beforeAll(async () => {
 
   const env = loadEnv({
     DATABASE_URL: inject('appUrl'),
+    VALKEY_URL: inject('valkeyUrl'),
     OIDC_ISSUER: ISS,
     OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
   });

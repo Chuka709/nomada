@@ -1,0 +1,67 @@
+// Бүтэн апп (Nest + Fastify + PgBouncer/RLS + Valkey) ба тестийн JWKS: endpoint-ийн integration тестүүдэд.
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { inject } from 'vitest';
+import { AppModule } from '../../../src/app.module';
+import { ENV } from '../../../src/config/config.module';
+import { loadEnv } from '../../../src/config/env';
+import type { SeedUser } from '../../../src/seed/data';
+
+const ISS = 'http://localhost:8180/realms/gps';
+
+export interface TestApp {
+  get(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  close(): Promise<void>;
+}
+
+export async function startApp(env: Record<string, string> = {}): Promise<TestApp> {
+  const pair = await generateKeyPair('RS256');
+  const body = JSON.stringify({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' }] });
+  const jwks: Server = createServer((_, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(body);
+  });
+  await new Promise<void>((resolve) => jwks.listen(0, '127.0.0.1', resolve));
+
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(ENV)
+    .useValue(
+      loadEnv({
+        DATABASE_URL: inject('appUrl'),
+        VALKEY_URL: inject('valkeyUrl'),
+        OIDC_ISSUER: ISS,
+        OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
+        ...env,
+      }),
+    )
+    .compile();
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  await app.init();
+  const fastify = app.getHttpAdapter().getInstance();
+  await fastify.ready();
+
+  const token = (u: SeedUser) =>
+    new SignJWT({ typ: 'Bearer', tenant_id: u.tenantId })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .setSubject(u.idpSubject)
+      .setIssuer(ISS)
+      .setAudience('gps-api')
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(pair.privateKey);
+
+  return {
+    async get(url, user) {
+      const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
+      return fastify.inject({ method: 'GET', url, headers });
+    },
+    async close() {
+      await app.close();
+      jwks.closeAllConnections();
+      await new Promise((resolve) => jwks.close(resolve));
+    },
+  };
+}
