@@ -28,7 +28,7 @@
     - [x] API: Centrifugo-гийн токен — `POST /v1/realtime/token` (зөвхөн бүх unit-ийг харах эрхтэйд; бүлгийн суваг дараа)
     - [x] `web/`: Next.js, MapLibre суурь зураг (PMTiles, 3D) — `/map`
     - [x] `web/`: нэвтрэлт — Keycloak PKCE сервер талд (BFF), HttpOnly cookie, `/api/v1/*` proxy
-    - [ ] `web/`: машины давхарга (`/v1/states` → store → `setData`)
+    - [x] `web/`: машины давхарга (`/v1/states` → store → `setData`, кадр тутамд нэг удаа)
     - [ ] `web/`: Centrifugo-гийн шинэчлэлийг багцлах
 
 ## Гарц шалгуур
