@@ -27,7 +27,7 @@ info:
 servers:
   - url: https://api.nomada.example/v1
     description: Production (домэйн тодорхойгүй — ноорог)
-  - url: http://localhost:3000/v1
+  - url: http://localhost:3100/v1
     description: Local хөгжүүлэлт
 
 security:
@@ -47,8 +47,76 @@ tags:
     description: Үйл явдал, анхааруулга.
   - name: Geofences
     description: Геозон.
+  - name: Me
+    description: Нэвтэрсэн хэрэглэгч.
+  - name: Realtime
+    description: Бодит цагийн шинэчлэлийн (WebSocket) холболт.
 
 paths:
+  /me:
+    get:
+      tags: [Me]
+      operationId: getMe
+      summary: Нэвтэрсэн хэрэглэгч, түүний үүрэг, эрх
+      description: |
+        Вэб/мобайл цэс, товчийг эрхээр харуулахад. Эрхийн шалгалт өөрөө API-д — энэ хариу зөвхөн UI-д.
+        Хэрэглэгчийн token-оор л (service account-ийн түлхүүрт хэрэглэгч байхгүй).
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Me'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /realtime/token:
+    post:
+      tags: [Realtime]
+      operationId: createRealtimeToken
+      summary: Бодит цагийн (Centrifugo) холболтын токен
+      description: |
+        Богино хугацаатай (анхдагч 10 мин) токен. Суваг нь токенд (`channels`) — серверийн subscription,
+        клиент өөр суваг сонгож чадахгүй. Дуусахаас өмнө дахин авна.
+
+        `units:<tenant_id>` суваг tenant-ийн бүх машиныг агуулдаг тул зөвхөн `positions.view` эрхтэй,
+        `unit_access = all` хэрэглэгчид олгоно; бусад нь `403` (эхний төлөвийг `GET /states`-ээр).
+
+        Сувгийн мессеж: `{"positions": [{unit_id, lat, lon, speed_kmh?, course_deg?, device_time, server_time, …}]}`,
+        нэг мессежид ≤ 500 цэг, at-least-once — клиент одоогийнхоос хуучин `device_time`-ыг алгасна.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/RealtimeToken'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units:
     get:
       tags: [Units]
