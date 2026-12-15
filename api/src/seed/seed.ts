@@ -15,7 +15,8 @@ export interface SeedSummary {
 // Tenant-ийн мөрийг эзэн (migration role)-ээр оруулна: gps_app-д tenants-д бичих эрх байхгүй, платформын
 // админы role хараахан алга (db/README «Хараахан хийгдээгүй»). Бусад бүх мөрийг withTenant()-аар — RLS-ийн
 // WITH CHECK дор — оруулна, тиймээс seed өөрөө tenant тусгаарлалтыг давхар шалгана.
-// Бүх INSERT нь ON CONFLICT DO NOTHING, ID тогтмол → дахин ажиллуулахад юу ч өөрчлөгдөхгүй.
+// Бүх INSERT нь ON CONFLICT DO NOTHING, ID тогтмол → дахин ажиллуулахад юу ч өөрчлөгдөхгүй (outbox-ийн
+// unit.groups мөрөөс бусад — доор).
 export async function runSeed(ownerPool: Pool, options: WithTenantOptions): Promise<SeedSummary[]> {
   const seed = buildSeed();
   const summaries: SeedSummary[] = [];
@@ -109,6 +110,11 @@ async function seedTenant(tx: TenantTx, t: TenantSeed): Promise<SeedSummary> {
      ON CONFLICT DO NOTHING`,
     [grants.map((x) => x.tenantId), grants.map((x) => x.userId), grants.map((x) => x.g)],
   );
+
+  // Бүлгийн гишүүнчлэлийг outbox → unit.groups руу дахин бичнэ (ADR-0011). Шинэ гишүүнчлэлийг trigger өөрөө
+  // бичдэг; энэ нь migration-аас өмнө seed хийсэн сан, алдсан topic-ийг нөхнө. Давтан бичих нь compacted topic-д
+  // хор хөнөөлгүй (сүүлийнх нь үлдэнэ).
+  await tx.query('SELECT app.resync_unit_groups()');
 
   // Тоолол: RLS-ийн дор, tenant_id шүүлтүүртэй (docs/15).
   const [row] = await tx.query<{ groups: number; units: number; devices: number; geofences: number; users: number }>(
