@@ -99,18 +99,30 @@ describe('parseTenantId', () => {
   );
 });
 
+const OIDC = { OIDC_ISSUER: 'http://localhost:8180/realms/gps' };
+
 describe('loadEnv', () => {
   it('анхдагч утгууд', () => {
-    const env = loadEnv({ DATABASE_URL: 'postgresql://u:p@127.0.0.1:6432/gps' });
+    const env = loadEnv({ ...OIDC, DATABASE_URL: 'postgresql://u:p@127.0.0.1:6432/gps' });
     expect(env).toMatchObject({ DB_APP_ROLE: 'gps_app', DB_STATEMENT_TIMEOUT_MS: 5000, PORT: 3000 });
   });
   it('алдааны мессежид нууц үг гарахгүй', () => {
-    expect(() => loadEnv({ DATABASE_URL: 'mysql://u:secret@h/db' })).toThrow(/DATABASE_URL/);
-    expect(() => loadEnv({ DATABASE_URL: 'mysql://u:secret@h/db' })).not.toThrow(/secret/);
+    expect(() => loadEnv({ ...OIDC, DATABASE_URL: 'mysql://u:secret@h/db' })).toThrow(/DATABASE_URL/);
+    expect(() => loadEnv({ ...OIDC, DATABASE_URL: 'mysql://u:secret@h/db' })).not.toThrow(/secret/);
+  });
+  it('OIDC: https эсвэл зөвхөн localhost-ийн http, төгсгөлийн / хасна', () => {
+    const db = { DATABASE_URL: 'postgresql://u:p@h/db' };
+    expect(loadEnv({ ...db, OIDC_ISSUER: 'https://id.example.mn/realms/gps/' }).OIDC_ISSUER).toBe(
+      'https://id.example.mn/realms/gps',
+    );
+    expect(loadEnv({ ...db, ...OIDC })).toMatchObject({ OIDC_AUDIENCE: 'gps-api', OIDC_JWKS_TIMEOUT_MS: 2000 });
+    expect(() => loadEnv({ ...db, OIDC_ISSUER: 'http://id.example.mn/realms/gps' })).toThrow(/OIDC_ISSUER/);
+    expect(() => loadEnv({ ...db, ...OIDC, OIDC_JWKS_URL: 'http://evil.example/certs' })).toThrow(/OIDC_JWKS_URL/);
+    expect(() => loadEnv(db)).toThrow(/OIDC_ISSUER/);
   });
   it('role-ын нэрийг шалгана (SQL-д орох тул)', () => {
     expect(() =>
-      loadEnv({ DATABASE_URL: 'postgresql://u:p@h/db', DB_APP_ROLE: 'gps_app; DROP TABLE units' }),
+      loadEnv({ ...OIDC, DATABASE_URL: 'postgresql://u:p@h/db', DB_APP_ROLE: 'gps_app; DROP TABLE units' }),
     ).toThrow(/DB_APP_ROLE/);
   });
 });
