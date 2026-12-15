@@ -1,5 +1,9 @@
 package mn.nomada.stream;
 
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -9,6 +13,7 @@ import java.util.concurrent.atomic.LongAdder;
 import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import org.HdrHistogram.Histogram;
 import org.HdrHistogram.Recorder;
+import org.jspecify.annotations.Nullable;
 
 /** Тоолуур ба latency (docs/15 «Хурдны төсөв»): лог руу үе үе бичнэ. */
 public final class Stats {
@@ -81,18 +86,105 @@ public final class Stats {
 
   public void recordLiveLatency(long millis) {
     liveLatency.recordValue(Math.max(0, Math.min(millis, MAX_MS)));
+    Timers t = timers;
+    record(t == null ? null : t.valkey(), millis);
   }
 
   public void recordProcessLatency(long millis) {
     processLatency.recordValue(Math.max(0, Math.min(millis, MAX_MS)));
+    Timers t = timers;
+    record(t == null ? null : t.process(), millis);
   }
 
   public void recordRealtimeLatency(long millis) {
     realtimeLatency.recordValue(Math.max(0, Math.min(millis, MAX_MS)));
+    Timers t = timers;
+    record(t == null ? null : t.centrifugo(), millis);
   }
 
   public void recordInsertLatency(long millis) {
     insertLatency.recordValue(Math.max(0, Math.min(millis, MAX_MS)));
+    Timers t = timers;
+    record(t == null ? null : t.insert(), millis);
+  }
+
+  private static void record(@Nullable Timer timer, long millis) {
+    if (timer != null) {
+      // Цагийн зөрүүгээр сөрөг гарвал 0 (HdrHistogram-тай адил).
+      timer.record(Math.max(0, Math.min(millis, MAX_MS)), TimeUnit.MILLISECONDS);
+    }
+  }
+
+  /** {@link #bindTo}-ийн дараа л бичигдэнэ; тест болон холбоогүй үед зөвхөн лог. */
+  private volatile @Nullable Timers timers;
+
+  private record Timers(Timer process, Timer valkey, Timer centrifugo, Timer insert) {}
+
+  /**
+   * Prometheus-д гаргана (docs/15 «Хурдны төсөв»). Бүх хоцрогдол gateway хүлээн авснаас
+   * (server_time) тоологдоно, тиймээс SLO bucket нь төсвийн <b>хуримтлагдсан</b> утга: gateway 150
+   * мс + stream 300 мс = 450 мс, + publish 100 мс = 550 мс, төгсгөл хүртэл 2 сек.
+   */
+  public void bindTo(MeterRegistry registry) {
+    counter(
+        registry, "stream.forwarded", forwarded, "Давхардалгүй, telemetry.clean руу дамжуулсан");
+    counter(registry, "stream.duplicates", duplicates, "Давхардал (хаясан)");
+    counter(registry, "stream.invalid", invalid, "Задрахгүй мессеж");
+    counter(registry, "stream.dlq", dlq, "stream.dlq руу бичсэн (бүх шат)");
+    counter(registry, "stream.clickhouse.rows", chRows, "ClickHouse-д бичсэн мөр");
+    counter(registry, "stream.clickhouse.skipped", chSkipped, "ClickHouse-д бичээгүй (DLQ)");
+    counter(registry, "stream.clickhouse.batches", chBatches, "ClickHouse-ийн insert багц");
+    counter(registry, "stream.valkey.updated", liveUpdated, "Valkey-ийн төлөв шинэчилсэн");
+    counter(registry, "stream.valkey.stale", liveStale, "Хуучин байршил (Valkey-д бичээгүй)");
+    counter(registry, "stream.centrifugo.positions", rtPositions, "Centrifugo-д явуулсан байршил");
+    counter(
+        registry, "stream.centrifugo.messages", rtMessages, "Centrifugo publish (tenant суваг)");
+    counter(registry, "stream.centrifugo.old", rtOld, "Хэт хуучин тул явуулаагүй байршил");
+    counter(registry, "stream.centrifugo.errors", rtErrors, "Centrifugo publish-ийн алдаа");
+    counter(registry, "stream.centrifugo.group.messages", rtGroupMessages, "Бүлгийн суваг publish");
+    counter(
+        registry,
+        "stream.centrifugo.groups.not.ready",
+        rtGroupsNotReady,
+        "unit.groups бэлэн биш тул алгассан багц");
+    quality.forEach((q, adder) ->
+        FunctionCounter.builder("stream.position.quality", adder, LongAdder::sum)
+            .description("Байршлын чанарын ангилал")
+            .tag(
+                "quality",
+                q.name().substring("POSITION_QUALITY_".length()).toLowerCase(Locale.ROOT))
+            .register(registry));
+    timers =
+        new Timers(
+            latency(registry, "stream.process.latency", null, Duration.ofMillis(450)),
+            latency(registry, "stream.publish.latency", "valkey", Duration.ofMillis(550)),
+            latency(registry, "stream.publish.latency", "centrifugo", Duration.ofMillis(550)),
+            Timer.builder("stream.clickhouse.insert.latency")
+                .description("ClickHouse-ийн нэг багцын insert")
+                .publishPercentileHistogram()
+                .minimumExpectedValue(Duration.ofMillis(1))
+                .maximumExpectedValue(Duration.ofMinutes(10))
+                .register(registry));
+  }
+
+  private static Timer latency(
+      MeterRegistry registry, String name, @Nullable String sink, Duration budget) {
+    Timer.Builder builder =
+        Timer.builder(name)
+            .description(
+                "Gateway хүлээн авснаас (server_time) хойш; SLO bucket = хуримтлагдсан төсөв")
+            .serviceLevelObjectives(budget, Duration.ofSeconds(2))
+            .publishPercentileHistogram()
+            .minimumExpectedValue(Duration.ofMillis(1))
+            .maximumExpectedValue(Duration.ofMinutes(10));
+    if (sink != null) {
+      builder = builder.tag("sink", sink);
+    }
+    return builder.register(registry);
+  }
+
+  private static void counter(MeterRegistry registry, String name, LongAdder adder, String help) {
+    FunctionCounter.builder(name, adder, LongAdder::sum).description(help).register(registry);
   }
 
   public synchronized String line() {

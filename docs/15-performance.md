@@ -22,6 +22,8 @@
 
 Төсөв хэтэрвэл release зогсоно (шөнийн perf тест, `docs/11`).
 
+Prometheus-ийн нэр (gateway `:9400/metrics`, stream `:9401/metrics`): `gateway_ack_latency_seconds`, `stream_process_latency_seconds`, `stream_publish_latency_seconds{sink}`, `stream_consumer_lag_records{group}`. Stream-ийн хоцрогдол gateway хүлээн авснаас тоологддог тул bucket нь хуримтлагдсан төсөв (0.45 / 0.55 / 2 сек). Клиентийн `device_time → render` хараахан хэмжигдээгүй (вэбийн RUM, Шат 1).
+
 ## Gateway (Java 21 + Netty)
 - Linux дээр native **epoll** transport, `PooledByteBufAllocator` (анхдагч). Олон холболтод direct memory, pool-ийн хэрэглээ, ByteBuf leak, GC pause, `ChannelOutboundBuffer`-ийн хуримтлал, event loop-ийн блоклогдсон хугацаа, task queue-ийн уртыг хянана.
 - `IdleStateHandler` холболт бүрт scheduled task үүсгэдэг: олон холболт + урт timeout хослол санах ойг дүүргэсэн тохиолдол бичигдсэн. Тиймээс idle шалгалтыг холболт бүрээр биш **нэг wheel timer**-ээр багцалж хийх хувилбарыг прототипт харьцуулна.

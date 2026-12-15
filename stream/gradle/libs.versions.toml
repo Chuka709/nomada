@@ -8,6 +8,8 @@ valkey = "5.5.0"
 jackson = "2.20.1"
 picocli = "4.7.7"
 hdrhistogram = "2.2.2"
+# Prometheus /metrics (docs/15 хурдны төсөв). 2026-11-19-нд гарсан.
+micrometer = "1.18.0"
 slf4j = "2.0.20"
 jspecify = "1.0.1"
 junit = "6.1.3"
@@ -28,6 +30,8 @@ valkey-java = { module = "io.valkey:valkey-java", version.ref = "valkey" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
+micrometer-core = { module = "io.micrometer:micrometer-core", version.ref = "micrometer" }
+micrometer-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }

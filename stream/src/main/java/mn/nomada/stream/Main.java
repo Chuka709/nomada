@@ -1,8 +1,12 @@
 package mn.nomada.stream;
 
+import io.micrometer.core.instrument.binder.kafka.KafkaStreamsMetrics;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import io.valkey.DefaultJedisClientConfig;
 import io.valkey.HostAndPort;
 import io.valkey.JedisPooled;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -19,7 +23,9 @@ import mn.nomada.stream.dlq.DlqReplayCommand;
 import mn.nomada.stream.dlq.KafkaDlqWriter;
 import mn.nomada.stream.groups.UnitGroups;
 import mn.nomada.stream.groups.UnitGroupsLoader;
+import mn.nomada.stream.health.ConsumerLag;
 import mn.nomada.stream.health.StallWatchdog;
+import mn.nomada.stream.metrics.MetricsServer;
 import mn.nomada.stream.quality.QualityFilter;
 import mn.nomada.stream.relay.RelayCommand;
 import mn.nomada.stream.sink.BatchingConsumer;
@@ -158,6 +164,15 @@ public final class Main implements Runnable {
   @Option(names = "--stall-check-interval", defaultValue = "PT30S")
   Duration stallCheckInterval = Duration.ofSeconds(30);
 
+  @Option(
+      names = "--metrics-port",
+      defaultValue = "9401",
+      description = "Prometheus /metrics порт, 0 бол унтраана (gateway 9400)")
+  int metricsPort = 9401;
+
+  @Option(names = "--metrics-host", defaultValue = "0.0.0.0")
+  String metricsHost = "0.0.0.0";
+
   private volatile boolean stopping;
 
   /**
@@ -181,6 +196,21 @@ public final class Main implements Runnable {
     // Нууц үгийг аргументаар биш орчноос (ps-д харагдахгүй). Production-д Vault (CLAUDE.md).
     String chPassword = System.getenv().getOrDefault("CH_PASSWORD", "gps_local");
     Stats stats = new Stats();
+    PrometheusMeterRegistry meters = MetricsServer.newRegistry("stream");
+    stats.bindTo(meters);
+    List<AutoCloseable> binders = new ArrayList<>();
+    // Kafka Streams, sink-ийн thread-ээс өмнө: порт эзлэгдсэн бол юу ч асаагүй байхад зогсоно
+    // (хяналтгүй ажиллахаас зогссон нь дээр — orchestrator мэднэ).
+    MetricsServer metricsServer = null;
+    if (metricsPort > 0) {
+      try {
+        metricsServer = MetricsServer.start(meters, metricsHost, metricsPort);
+        LOG.info("/metrics: {}:{}", metricsHost, metricsServer.port());
+      } catch (IOException e) {
+        throw new UncheckedIOException("/metrics порт " + metricsPort + " нээгдсэнгүй", e);
+      }
+    }
+    MetricsServer metricsToClose = metricsServer;
 
     QualityFilter.Config quality =
         new QualityFilter.Config(maxSpeedKmh, maxReportedSpeedKmh, 500, Duration.ofHours(1), 2);
@@ -295,6 +325,10 @@ public final class Main implements Runnable {
             restoreActivity.incrementAndGet();
           }
         });
+    // Kafka Streams + дотоод client-ууд: records-lag-max, process-rate, commit-latency г.м.
+    KafkaStreamsMetrics streamsMetrics = new KafkaStreamsMetrics(streams);
+    streamsMetrics.bindTo(meters);
+    binders.add(streamsMetrics);
     streams.start();
     StallWatchdog watchdog =
         new StallWatchdog(
@@ -308,6 +342,14 @@ public final class Main implements Runnable {
               }
             });
     watchdog.start(stallCheckInterval);
+    List<String> lagGroups = new ArrayList<>();
+    lagGroups.add(applicationId);
+    for (BatchingConsumer sink : sinks) {
+      lagGroups.add(applicationId + "-" + sink.name());
+    }
+    ConsumerLag consumerLag = new ConsumerLag(bootstrap, lagGroups, meters);
+    consumerLag.start(stallCheckInterval);
+    binders.add(consumerLag);
 
     ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
     var unused =
@@ -330,6 +372,16 @@ public final class Main implements Runnable {
                 } catch (InterruptedException e) {
                   Thread.currentThread().interrupt();
                 }
+              }
+              for (AutoCloseable binder : binders) {
+                try {
+                  binder.close();
+                } catch (Exception e) {
+                  LOG.warn("метрик binder хаах", e);
+                }
+              }
+              if (metricsToClose != null) {
+                metricsToClose.close();
               }
               streams.close(Duration.ofSeconds(30));
               unitGroupsLoader.close();
