@@ -1,6 +1,7 @@
 package mn.nomada.stream.dedupe;
 
 import static mn.nomada.stream.TestRecords.at;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Duration;
@@ -13,6 +14,8 @@ import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Stats;
 import mn.nomada.stream.TestRecords;
 import mn.nomada.stream.Topics;
+import mn.nomada.stream.dlq.Dlq;
+import mn.nomada.stream.dlq.RecordingDlqWriter;
 import mn.nomada.stream.quality.QualityFilter;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -22,6 +25,7 @@ import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
+import org.apache.kafka.streams.test.TestRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +36,7 @@ class DedupeTopologyTest {
   private TopologyTestDriver driver;
   private TestInputTopic<String, byte[]> in;
   private TestOutputTopic<String, byte[]> out;
+  private TestOutputTopic<String, byte[]> dlq;
 
   @BeforeEach
   void setUp() {
@@ -48,6 +53,47 @@ class DedupeTopologyTest {
     out =
         driver.createOutputTopic(
             Topics.TELEMETRY_CLEAN, new StringDeserializer(), new ByteArrayDeserializer());
+    dlq =
+        driver.createOutputTopic(
+            Topics.STREAM_DLQ, new StringDeserializer(), new ByteArrayDeserializer());
+  }
+
+  @Test
+  void unparsableMessageGoesToDlqWithSourceAndPartitionKeepsFlowing() {
+    byte[] garbage = {(byte) 0xff, (byte) 0xff, 0x01};
+    in.pipeInput("unit-x", garbage, TestRecords.T0);
+    TelemetryRecord good = at(0).build();
+    send(good, TestRecords.T0.plusSeconds(1));
+
+    List<TestRecord<String, byte[]>> dead = dlq.readRecordsToList();
+    assertEquals(1, dead.size());
+    assertEquals("unit-x", dead.get(0).key());
+    assertArrayEquals(garbage, dead.get(0).value());
+    assertEquals("dedupe", RecordingDlqWriter.header(dead.get(0).headers(), Dlq.STAGE));
+    assertEquals("protobuf", RecordingDlqWriter.header(dead.get(0).headers(), Dlq.REASON));
+    assertEquals(
+        Topics.TELEMETRY_DECODED,
+        RecordingDlqWriter.header(dead.get(0).headers(), Dlq.SOURCE_TOPIC));
+    assertEquals("0", RecordingDlqWriter.header(dead.get(0).headers(), Dlq.SOURCE_OFFSET));
+    // Партиц зогсоогүй: дараагийн зөв мессеж (чанарын тэмдэгтэйгээр) гарсан.
+    List<TelemetryRecord> clean = output();
+    assertEquals(1, clean.size());
+    assertEquals(good.getPacketId(), clean.get(0).getPacketId());
+    assertEquals(1, stats.invalid.sum());
+    assertEquals(1, stats.dlq.sum());
+  }
+
+  @Test
+  void replayedDlqMessageGetsFreshDlqHeadersButKeepsOthers() {
+    org.apache.kafka.common.header.internals.RecordHeaders old =
+        new org.apache.kafka.common.header.internals.RecordHeaders();
+    old.add(Dlq.REASON, "rejected".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    old.add("trace", "abc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    in.pipeInput(new TestRecord<>("unit-y", new byte[] {(byte) 0xff, 0x00}, old, TestRecords.T0));
+    TestRecord<String, byte[]> dead = dlq.readRecord();
+    assertEquals("protobuf", RecordingDlqWriter.header(dead.headers(), Dlq.REASON));
+    assertEquals(1, dead.headers().toArray().length - 7);
+    assertEquals("abc", RecordingDlqWriter.header(dead.headers(), "trace"));
   }
 
   @AfterEach

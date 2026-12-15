@@ -118,7 +118,14 @@ class SinkIntegrationTest {
   void clickHouseInsertsAllColumnShapes() throws Exception {
     Stats stats = new Stats();
     ClickHouseSink sink =
-        new ClickHouseSink(chUrl(), "gps", "gps", CH_PASSWORD, Duration.ofSeconds(30), stats);
+        new ClickHouseSink(
+            chUrl(),
+            "gps",
+            "gps",
+            CH_PASSWORD,
+            Duration.ofSeconds(30),
+            stats,
+            new mn.nomada.stream.dlq.RecordingDlqWriter());
     TelemetryRecord full =
         at(0)
             .setQuality(PositionQuality.POSITION_QUALITY_OK)

@@ -1,6 +1,7 @@
 package mn.nomada.stream.sink;
 
 import static mn.nomada.stream.TestRecords.at;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -15,7 +16,11 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Stats;
+import mn.nomada.stream.Topics;
+import mn.nomada.stream.dlq.Dlq;
+import mn.nomada.stream.dlq.RecordingDlqWriter;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +32,7 @@ class ClickHouseSinkTest {
   private final AtomicInteger requests = new AtomicInteger();
   private final List<Integer> insertedRows = new ArrayList<>();
   private volatile int status = 200;
+  private final RecordingDlqWriter dlq = new RecordingDlqWriter();
 
   @BeforeEach
   void setUp() throws IOException {
@@ -67,7 +73,8 @@ class ClickHouseSinkTest {
         "gps",
         "x",
         Duration.ofSeconds(5),
-        stats);
+        stats,
+        dlq);
   }
 
   private static List<ConsumerRecord<String, byte[]>> batch(List<TelemetryRecord> records) {
@@ -94,6 +101,46 @@ class ClickHouseSinkTest {
     }
     // 1 + 2·log2(100) орчим — бүх мөрийг нэг нэгээр нь илгээхгүй.
     assertEquals(true, requests.get() < 20, "хүсэлт: " + requests.get());
+    // Татгалзсан мөр алдагдахгүй: эх байт, эх байршил, шалтгаантай DLQ-д.
+    assertEquals(1, dlq.written.size());
+    ProducerRecord<String, byte[]> dead = dlq.written.get(0);
+    assertEquals(Topics.STREAM_DLQ, dead.topic());
+    assertEquals(records.get(37).getUnitId(), dead.key());
+    assertArrayEquals(records.get(37).toByteArray(), dead.value());
+    assertEquals("clickhouse", RecordingDlqWriter.header(dead.headers(), Dlq.STAGE));
+    assertEquals("rejected", RecordingDlqWriter.header(dead.headers(), Dlq.REASON));
+    assertEquals("telemetry.clean", RecordingDlqWriter.header(dead.headers(), Dlq.SOURCE_TOPIC));
+    assertEquals("37", RecordingDlqWriter.header(dead.headers(), Dlq.SOURCE_OFFSET));
+    assertEquals(1, stats.dlq.sum());
+  }
+
+  @Test
+  void unparsableAndInvalidIdRowsGoToDlqWithoutInsert() throws Exception {
+    List<ConsumerRecord<String, byte[]>> batch = new ArrayList<>(batch(List.of(at(0).build())));
+    batch.add(
+        new ConsumerRecord<>(
+            "telemetry.clean", 1, 5, "k1", new byte[] {(byte) 0xff, (byte) 0xff, 0x01}));
+    TelemetryRecord badId = at(1).setUnitId("not-a-uuid").build();
+    batch.add(new ConsumerRecord<>("telemetry.clean", 2, 9, "k2", badId.toByteArray()));
+    Stats stats = new Stats();
+    sink(stats).handle(batch);
+    assertEquals(1, stats.chRows.sum());
+    assertEquals(2, dlq.written.size());
+    assertEquals("protobuf", RecordingDlqWriter.header(dlq.written.get(0).headers(), Dlq.REASON));
+    assertEquals("5", RecordingDlqWriter.header(dlq.written.get(0).headers(), Dlq.SOURCE_OFFSET));
+    assertEquals("invalid_id", RecordingDlqWriter.header(dlq.written.get(1).headers(), Dlq.REASON));
+  }
+
+  @Test
+  void dlqFailureFailsTheBatchSoOffsetsAreNotCommitted() {
+    List<TelemetryRecord> records = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      records.add(at(i).setTraceId(i == 2 ? "poison" : "ok").build());
+    }
+    dlq.fail = true;
+    Stats stats = new Stats();
+    assertThrows(Exception.class, () -> sink(stats).handle(batch(records)));
+    assertEquals(0, stats.dlq.sum());
   }
 
   @Test

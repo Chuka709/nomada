@@ -18,6 +18,10 @@ public final class Stats {
   public final LongAdder forwarded = new LongAdder();
   public final LongAdder duplicates = new LongAdder();
   public final LongAdder invalid = new LongAdder();
+
+  /** DLQ (stream.dlq) руу бичсэн мессеж — бүх шат. */
+  public final LongAdder dlq = new LongAdder();
+
   public final LongAdder chRows = new LongAdder();
   public final LongAdder chSkipped = new LongAdder();
   public final LongAdder chBatches = new LongAdder();
@@ -105,7 +109,7 @@ public final class Stats {
     });
     return String.format(
         Locale.ROOT,
-        "dedupe: дамжуулсан=%d давхардал=%d задрахгүй=%d server→stream_мс p99=%d | чанар: %s | clickhouse: мөр=%d"
+        "dedupe: дамжуулсан=%d давхардал=%d задрахгүй=%d dlq=%d server→stream_мс p99=%d | чанар: %s | clickhouse: мөр=%d"
             + " алгассан=%d багц=%d insert_мс p99=%d | valkey: шинэчилсэн=%d хуучин=%d"
             + " server→valkey_мс p50=%d p99=%d max=%d (нийт p99=%d max=%d)"
             + " | centrifugo: байршил=%d мессеж=%d хуучирсан=%d алдаа=%d server→centrifugo_мс"
@@ -113,6 +117,7 @@ public final class Stats {
         forwarded.sum(),
         duplicates.sum(),
         invalid.sum(),
+        dlq.sum(),
         process.getValueAtPercentile(99),
         q,
         chRows.sum(),

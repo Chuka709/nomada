@@ -49,6 +49,21 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
   лавлахыг өөрчлөхгүй.
 - Тооцооны цаг: `device_time`; `FUTURE`/`TOO_OLD` бол `server_time` (дүрэм №4, `Records.effectiveTime`).
 
+## DLQ (`stream.dlq`, docs/12)
+- Алгассан мессеж алдагдахгүй: value = эх байт (өөрчлөлтгүй), key = эх түлхүүр. Header: `dlq.stage`
+  (`dedupe`/`clickhouse`), `dlq.reason` (`protobuf`/`invalid_id`/`rejected`), `dlq.detail` (≤ 500),
+  `dlq.source.topic`/`.partition`/`.offset`, `dlq.at_ms` (`stream/.../dlq/Dlq.java`). Retention 30 хоног.
+- **dedupe:** `telemetry.decoded`-ийн задрахгүй мессеж → topology-ийн салаагаар `stream.dlq` (EOS-ийн нэг
+  transaction-д). Partition зогсохгүй.
+- **clickhouse:** задрахгүй, UUID буруу, ClickHouse татгалзсан (400) мөр → `KafkaDlqWriter` (idempotent,
+  `acks=all`, 30 сек timeout). Offset-ийг **DLQ баталгаажсаны дараа** commit; DLQ бичигдэхгүй бол бүх багцыг
+  дахин (ReplacingMergeTree давхардлыг нэгтгэнэ).
+- Valkey/Centrifugo нь ижил `telemetry.clean`-ийг уншдаг тул задрахгүй мөрийг зөвхөн алгасна (ClickHouse-ийн
+  DLQ-д нэг удаа орно).
+- Тоо: stats-ийн `dlq=` (бүх шат). Өсөлтөд анхааруулга — мониторингийн ажлын хамт (Шат 1).
+- Дахин боловсруулах: засварын дараа `dlq.source.topic` руу эх key/value-г дахин нийтэлнэ (хэрэгсэл
+  хараахан байхгүй).
+
 ## Гаралт
 - **ClickHouse** `positions` (`db/clickhouse/migrations`): HTTP JSONEachRow, `--ch-batch` 10000 мөр эсвэл
   `--ch-linger` 1 сек (`docs/15`), timeout 30 сек. `device_time` = тооцооны цаг; итгэлгүй төхөөрөмжийн цагийг
