@@ -25,6 +25,8 @@ import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Stats;
 import mn.nomada.stream.TestRecords;
+import mn.nomada.stream.groups.TestUnitGroups;
+import mn.nomada.stream.groups.UnitGroups;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -179,6 +181,70 @@ class CentrifugoSinkTest {
     replies = "{\"replies\":[]}";
     assertThrows(IOException.class, () -> sink(stats).handle(batch(List.of(ok(1).build()))));
     assertEquals(0, stats.rtPositions.sum());
+  }
+
+  private CentrifugoSink sink(Stats stats, UnitGroups groups) {
+    return new CentrifugoSink(
+        "http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort(),
+        "test-key",
+        Duration.ofSeconds(5),
+        Duration.ofSeconds(30),
+        CLOCK,
+        stats,
+        groups);
+  }
+
+  private static final String G1 = "cccccccc-0000-4000-8000-000000000001";
+  private static final String G0 = "cccccccc-0000-4000-8000-000000000000";
+
+  @Test
+  void publishesToEveryGroupAndAncestorChannel() throws Exception {
+    String unit2 = "44444444-4444-4444-8444-444444444444";
+    Stats stats = new Stats();
+    UnitGroups groups = TestUnitGroups.ready(TENANT, TestRecords.UNIT, List.of(G1, G0));
+    sink(stats, groups)
+        .handle(
+            batch(
+                List.of(
+                    ok(1).build(),
+                    ok(2).setUnitId(unit2).build(), // бүлэггүй
+                    ok(3).setTenantId(OTHER_TENANT).build()))); // ижил unit, өөр tenant
+    JsonNode commands = bodies.get(0).path("commands");
+    List<String> channels = new ArrayList<>();
+    commands.forEach(c -> channels.add(c.path("publish").path("channel").asText()));
+    assertEquals(
+        List.of(
+            "units:" + TENANT,
+            "units:" + OTHER_TENANT,
+            "groups:" + TENANT + ":" + G1,
+            "groups:" + TENANT + ":" + G0),
+        channels,
+        "өөр tenant-ийн байршил бүлгийн сувагт орохгүй");
+    JsonNode g1 = commands.get(2).path("publish").path("data").path("positions");
+    assertEquals(1, g1.size(), "бүлэгт зөвхөн гишүүн машин");
+    assertEquals(TestRecords.UNIT, g1.get(0).path("unit_id").asText());
+    assertEquals(3, stats.rtPositions.sum(), "бүлгийн хуулбар давхар тоологдохгүй");
+    assertEquals(4, stats.rtMessages.sum());
+    assertEquals(2, stats.rtGroupMessages.sum());
+    assertEquals(1, groups.tenantMismatch.sum());
+  }
+
+  @Test
+  void groupChannelsAreSkippedUntilMembershipIsLoaded() throws Exception {
+    Stats stats = new Stats();
+    sink(stats, TestUnitGroups.notReady()).handle(batch(List.of(ok(1).build())));
+    JsonNode commands = bodies.get(0).path("commands");
+    assertEquals(1, commands.size(), "зөвхөн tenant-ийн суваг (fail-closed)");
+    assertEquals("units:" + TENANT, commands.get(0).path("publish").path("channel").asText());
+    assertEquals(1, stats.rtGroupsNotReady.sum());
+  }
+
+  @Test
+  void groupChannelName() {
+    assertEquals(
+        "groups:" + TENANT + ":" + G1,
+        CentrifugoSink.groupChannel(
+            TENANT.toUpperCase(java.util.Locale.ROOT), G1.toUpperCase(java.util.Locale.ROOT)));
   }
 
   @Test

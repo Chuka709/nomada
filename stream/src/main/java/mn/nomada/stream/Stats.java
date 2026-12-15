@@ -28,6 +28,12 @@ public final class Stats {
   public final LongAdder rtOld = new LongAdder();
   public final LongAdder rtErrors = new LongAdder();
 
+  /** Бүлгийн сувгийн publish (амжилттай эсэхээс үл хамааран). */
+  public final LongAdder rtGroupMessages = new LongAdder();
+
+  /** unit.groups бэлэн биш үед бүлгийн сувгийг алгассан багц (fail-closed). */
+  public final LongAdder rtGroupsNotReady = new LongAdder();
+
   /** Gateway хүлээн авснаас Centrifugo-д publish хийх хүртэл, мс (docs/15: publish_latency). */
   private final Recorder realtimeLatency = new Recorder(MAX_MS, 3);
 
@@ -103,7 +109,7 @@ public final class Stats {
             + " алгассан=%d багц=%d insert_мс p99=%d | valkey: шинэчилсэн=%d хуучин=%d"
             + " server→valkey_мс p50=%d p99=%d max=%d (нийт p99=%d max=%d)"
             + " | centrifugo: байршил=%d мессеж=%d хуучирсан=%d алдаа=%d server→centrifugo_мс"
-            + " p50=%d p99=%d",
+            + " p50=%d p99=%d бүлгийн_мессеж=%d бүлэг_бэлэн_биш=%d",
         forwarded.sum(),
         duplicates.sum(),
         invalid.sum(),
@@ -125,6 +131,8 @@ public final class Stats {
         rtOld.sum(),
         rtErrors.sum(),
         realtime.getValueAtPercentile(50),
-        realtime.getValueAtPercentile(99));
+        realtime.getValueAtPercentile(99),
+        rtGroupMessages.sum(),
+        rtGroupsNotReady.sum());
   }
 }

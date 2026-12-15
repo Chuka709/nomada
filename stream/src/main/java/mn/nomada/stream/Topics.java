@@ -12,5 +12,11 @@ public final class Topics {
    */
   public static final String TELEMETRY_CLEAN = "telemetry.clean";
 
+  /**
+   * Машин → бүлгүүд + өвөг ({@code nomada.unit.v1.UnitGroups}, compacted; outbox relay бичнэ,
+   * ADR-0011). Бүлгийн бодит цагийн суваг.
+   */
+  public static final String UNIT_GROUPS = "unit.groups";
+
   private Topics() {}
 }

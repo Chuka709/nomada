@@ -14,6 +14,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.stream.dedupe.DedupeTopology;
+import mn.nomada.stream.groups.UnitGroups;
+import mn.nomada.stream.groups.UnitGroupsLoader;
 import mn.nomada.stream.quality.QualityFilter;
 import mn.nomada.stream.relay.RelayCommand;
 import mn.nomada.stream.sink.BatchingConsumer;
@@ -201,7 +203,10 @@ public final class Main implements Runnable {
             liveBatch,
             liveLinger,
             new ValkeySink(valkeyClient, stats)));
+    UnitGroups unitGroups = new UnitGroups();
+    UnitGroupsLoader unitGroupsLoader = new UnitGroupsLoader(bootstrap, unitGroups);
     if (!centrifugoUrl.isBlank()) {
+      unitGroupsLoader.start();
       // Нууц түлхүүрийг орчноос (ps-д харагдахгүй). Production-д Vault.
       String centrifugoKey = System.getenv().getOrDefault("CENTRIFUGO_API_KEY", "local_api_key");
       sinks.add(
@@ -217,7 +222,8 @@ public final class Main implements Runnable {
                   Duration.ofSeconds(5),
                   realtimeMaxAge,
                   Clock.systemUTC(),
-                  stats)));
+                  stats,
+                  unitGroups)));
     }
 
     CountDownLatch done = new CountDownLatch(1);
@@ -273,6 +279,7 @@ public final class Main implements Runnable {
                 }
               }
               streams.close(Duration.ofSeconds(30));
+              unitGroupsLoader.close();
               ticker.shutdown();
               valkeyClient.close();
               LOG.info("{}", stats.line());
