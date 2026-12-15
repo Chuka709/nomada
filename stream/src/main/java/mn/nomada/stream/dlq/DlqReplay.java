@@ -39,6 +39,9 @@ public final class DlqReplay {
       if (reason != null && !reason.equals(header(headers, Dlq.REASON))) {
         return false;
       }
+      if (sinceMs <= 0 && untilMs == Long.MAX_VALUE) {
+        return true; // хугацааны шүүлтүүргүй — dlq.at_ms-гүй мессежийг ч оруулна
+      }
       long at = parseLong(header(headers, Dlq.AT_MS), -1);
       return at >= sinceMs && at < untilMs;
     }

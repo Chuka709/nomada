@@ -131,5 +131,19 @@ class DlqReplayIntegrationTest {
     }
     assertTrue(
         readAll(Topics.TELEMETRY_CLEAN).isEmpty(), "--stage dedupe: clickhouse-ийнхийг үгүй");
+
+    DlqReplayCommand tooMany = command();
+    tooMany.stage = "dedupe";
+    tooMany.limit = 1;
+    tooMany.execute = true;
+    assertEquals(2, tooMany.call(), "таарсан > limit бол хэсэгчлэн бичихгүй");
+    assertEquals(2, readAll(Topics.TELEMETRY_DECODED).size());
+
+    DlqReplayCommand exact = command();
+    exact.stage = "clickhouse";
+    exact.limit = 1;
+    exact.execute = true;
+    assertEquals(0, exact.call(), "таарсан == limit бол бичнэ");
+    assertEquals(1, readAll(Topics.TELEMETRY_CLEAN).size());
   }
 }

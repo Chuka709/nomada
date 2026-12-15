@@ -94,10 +94,10 @@ public final class DlqReplayCommand implements Callable<Integer> {
       end.keySet().forEach(tp -> consumer.seek(tp, begin.getOrDefault(tp, 0L)));
       long deadline = System.nanoTime() + readTimeout.toNanos();
       complete = caughtUp(consumer, end);
-      while (!complete && out.size() < limit && System.nanoTime() < deadline) {
+      while (!complete && out.size() <= limit && System.nanoTime() < deadline) {
         for (ConsumerRecord<String, byte[]> r : consumer.poll(Duration.ofMillis(500))) {
           Long stop = end.get(new TopicPartition(r.topic(), r.partition()));
-          if (stop == null || r.offset() >= stop || out.size() >= limit) {
+          if (stop == null || r.offset() >= stop || out.size() > limit) {
             continue;
           }
           scanned++;
@@ -118,11 +118,24 @@ public final class DlqReplayCommand implements Callable<Integer> {
     }
     System.out.printf("stream.dlq: уншсан=%d таарсан=%d%n", scanned, out.size());
     byKind.forEach((k, v) -> System.out.printf("  %s: %d%n", k, v));
-    if (!complete && out.size() < limit) {
+    if (!complete && out.size() <= limit) {
       System.out.println("АНХААР: DLQ-г хугацаандаа бүрэн уншиж чадсангүй (--read-timeout)");
     }
-    if (out.size() >= limit) {
-      System.out.printf("АНХААР: --limit %d-д хүрлээ — үлдсэнийг дахин ажиллуулж буцаана%n", limit);
+    if (out.size() > limit) {
+      // Дахин ажиллуулахад мөн эхний мессежүүдээс эхэлнэ — хэсэгчлэн бичвэл үлдсэн нь хэзээ ч
+      // буцаагдахгүй. Тиймээс бүгдийг нь эсвэл юуг ч үгүй.
+      System.out.printf(
+          "ЗОГСОВ: таарсан нь --limit %d-оос их — --since/--until/--stage/--reason-оор нарийсгана уу"
+              + " (юу ч бичээгүй)%n",
+          limit);
+      return 2;
+    }
+    if (!complete && out.size() <= limit) {
+      // Хэсэгчлэн уншсан — бичвэл дахин ажиллуулахад мөн давхар бичнэ.
+      if (execute) {
+        System.out.println("ЗОГСОВ: DLQ-г бүрэн уншаагүй тул юу ч бичээгүй (--read-timeout)");
+        return 3;
+      }
     }
     if (!execute) {
       System.out.println("dry-run: юу ч бичээгүй. Бичих бол --execute");
