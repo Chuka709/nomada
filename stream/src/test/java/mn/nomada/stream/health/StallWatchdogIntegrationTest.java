@@ -1,9 +1,11 @@
 package mn.nomada.stream.health;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +74,22 @@ class StallWatchdogIntegrationTest {
       assertTrue(reason.contains("watchdog.in-0") && reason.contains("committed=4 end=10"), reason);
       assertNull(fired.poll(1, TimeUnit.SECONDS), "нэг л удаа дуудна");
     }
+  }
+
+  @Test
+  void consumerLagGaugePerGroupAndNaNForUnreadable() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    try (ConsumerLag lag =
+        new ConsumerLag(KAFKA.getBootstrapServers(), List.of("stuck", "idle"), registry)) {
+      assertTrue(Double.isNaN(gauge(registry, "stuck")), "эхлэхээс өмнө мэдэгдэхгүй");
+      lag.tick();
+      assertEquals(6.0, gauge(registry, "stuck"));
+      assertEquals(0.0, gauge(registry, "idle"));
+    }
+  }
+
+  private static double gauge(SimpleMeterRegistry registry, String group) {
+    return registry.get("stream.consumer.lag").tag("group", group).gauge().value();
   }
 
   @Test

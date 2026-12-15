@@ -142,3 +142,15 @@ PostgreSQL `outbox` → Kafka (`device.registry`, `unit.groups`, `integration.ev
 - Sink idempotent байх ёстой (at-least-once). Шинэ sink нэмэхэд тусдаа consumer group.
 - `quality`, `dedupe_hash`-ийн утгыг өөрчлөх нь гэрээ — schemas, ADR.
 - Тест: `./gradlew check` (TopologyTestDriver; ClickHouse, Valkey — Testcontainers, Docker байхгүй бол алгасна).
+
+## Метрик (Prometheus)
+- `GET :9401/metrics` (`--metrics-port`, `--metrics-host`; local-д 127.0.0.1). Хоцрогдол бүгд gateway хүлээн
+  авснаас (`server_time`) тоологдох тул SLO bucket нь docs/15-ын **хуримтлагдсан** төсөв:
+  `stream_process_latency_seconds` `le="0.45"` (gateway 150 + stream 300), `stream_publish_latency_seconds{sink=valkey|centrifugo}`
+  `le="0.55"` (+ publish 100), хоёулаа `le="2.0"` (төгсгөл хүртэл). `stream_clickhouse_insert_latency_seconds` — багц.
+- `stream_consumer_lag_records{group=…}` — `health/ConsumerLag`: Streams-ийн болон sink бүрийн group-ийн нийт lag
+  (Admin, 30 сек тутам; уншиж чадаагүй бол NaN). telemetry.clean transactional тул гүйцсэн ч partition бүрт ~1.
+- Kafka-гийн `kafka_*` (KafkaStreamsMetrics): partition/task/processor-node бүрийн series-ийг `MetricsServer`
+  хасна (олон мянга болно). Тиймээс Kafka-гийн `records-lag-max` харагдахгүй — lag-ийг дээрх gauge-аас.
+- Тоолуур: `stream_*_total` (forwarded, duplicates, dlq, clickhouse_rows, valkey_updated, centrifugo_* г.м.),
+  `stream_position_quality_total{quality}`. Логийн `Stats.line()` хэвээр.

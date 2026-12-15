@@ -21,4 +21,8 @@ command -v java >/dev/null || die "java олдсонгүй — JDK 21 суулг
 
 info "Stream-ийг build хийж байна (gradle installDist)"
 (cd "$ROOT/stream" && ./gradlew --quiet installDist) || die "Stream build амжилтгүй"
+# /metrics (:9401) — local-д зөвхөн 127.0.0.1 (docs/17 дүрэм 6). relay/dlq-replay-д хамаарахгүй.
+if [[ "${1:-}" != relay && "${1:-}" != dlq-replay && " $* " != *" --metrics-host"* ]]; then
+  set -- "$@" --metrics-host=127.0.0.1
+fi
 exec "$ROOT/stream/build/install/stream/bin/stream" "$@"
