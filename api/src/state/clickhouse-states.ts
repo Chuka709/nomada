@@ -13,9 +13,10 @@ const SQL = `SELECT
     toString(unit_id) AS id,
     argMaxIf(latitude, device_time, quality = 'OK' AND has_position) AS lat,
     argMaxIf(longitude, device_time, quality = 'OK' AND has_position) AS lon,
-    argMaxIf(speed_kmh, device_time, quality = 'OK' AND has_position) AS speed_kmh,
+    -- Float32 → JSON: 69.00002 гэх мэт; Valkey-ийн утгатай ойр байлгахаар бөөрөнхийлнө.
+    argMaxIf(round(speed_kmh, 2), device_time, quality = 'OK' AND has_position) AS speed_kmh,
     argMaxIf(course_deg, device_time, quality = 'OK' AND has_position) AS course_deg,
-    argMaxIf(altitude_m, device_time, quality = 'OK' AND has_position) AS altitude_m,
+    argMaxIf(round(altitude_m, 1), device_time, quality = 'OK' AND has_position) AS altitude_m,
     argMaxIf(satellites, device_time, quality = 'OK' AND has_position) AS satellites,
     argMaxIf(ignition, device_time, quality = 'OK' AND has_position) AS ignition,
     toUnixTimestamp64Milli(maxIf(device_time, quality = 'OK' AND has_position)) AS device_ms,
@@ -76,7 +77,8 @@ export class ClickHouseStates {
     url.searchParams.set('param_tenant', tenantId);
     url.searchParams.set('param_units', `[${unitIds.map((id) => `'${id}'`).join(',')}]`);
     url.searchParams.set('param_lookback', String(this.env.CLICKHOUSE_STATE_LOOKBACK_DAYS));
-    url.searchParams.set('readonly', '1');
+    // 2: зөвхөн унших, гэхдээ доорх max_execution_time-ийг тохируулж болно (1 нь тохиргоо өөрчлөхийг хориглоно).
+    url.searchParams.set('readonly', '2');
     url.searchParams.set('max_execution_time', String(Math.ceil(this.env.CLICKHOUSE_TIMEOUT_MS / 1000)));
     let text: string;
     try {
