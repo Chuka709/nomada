@@ -45,10 +45,16 @@ export default function UnitsMap() {
         setSummary(`${String(states.length)} машин, ${String(placed)} нь газрын зураг дээр`);
         if (rejected > 0) console.warn(`${String(rejected)} машины төлөв хэлбэр буруу тул алгассан`);
         // Эхний төлөвийн дараа: эрт ирсэн шинэчлэлийг replaceAll дарахгүй.
-        return connectRealtime(store, setLive, toLogin).then((stop) => {
-          if (cancelled) stop();
-          else disconnect = stop;
-        });
+        // Бодит цагийн алдаа машинуудын жагсаалтыг «ачаалж чадсангүй» болгохгүй — зөвхөн төлөвийн мөрөнд.
+        return connectRealtime(store, setLive, toLogin)
+          .then((stop) => {
+            if (cancelled) stop();
+            else disconnect = stop;
+          })
+          .catch((err: unknown) => {
+            console.error('Бодит цагийн холболт амжилтгүй:', err);
+            if (!cancelled) setLive('error');
+          });
       })
       .catch((err: unknown) => {
         if (cancelled) return;

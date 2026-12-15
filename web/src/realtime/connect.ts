@@ -47,11 +47,13 @@ export async function connectRealtime(
     },
   });
 
+  let everConnected = false;
   client.on('connected', () => {
+    everConnected = true;
     onStatus('live');
   });
   client.on('connecting', () => {
-    onStatus('reconnecting');
+    onStatus(everConnected ? 'reconnecting' : 'connecting');
   });
   client.on('disconnected', (ctx) => {
     console.warn('Centrifugo салсан:', ctx.code, ctx.reason);
