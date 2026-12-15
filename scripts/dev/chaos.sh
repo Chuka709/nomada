@@ -4,10 +4,10 @@
 # эсрэг; ажиллагаа бүр шинэ tenant, шинэ IMEI-ээр тусгаарлагдана.
 #
 # Хэрэглээ: ./scripts/dev/chaos.sh [kafka|clickhouse|valkey|centrifugo|postgres|all] [--devices=200]
-#           [--outage=30s] [--after=60s] [--interval=2s] [--catchup=600]
+#           [--outage=30s] [--after=60s] [--drain=300s] [--interval=2s] [--catchup=600]
 # Явц:      симуляц эхэлснээс 20 сек-д сервисийг цэвэр зогсооно (stop -t 300), --outage хүлээгээд асаана; сервис
-#           бэлэн болсноос хойш --after үргэлжлүүлээд үүсгэлтийг зогсоож хар хайрцгийг хоослоно (SIGTERM →
-#           --drain-timeout=180s) — Kafka-гийн зогсолт/асалт хэдэн минут ч симуляц түүнээс урт үргэлжилнэ.
+#           бэлэн болсноос хойш --after үргэлжлүүлээд үүсгэлтийг зогсоож хар хайрцгийг --drain хүртэл хоослоно
+#           (SIGTERM) — Kafka-гийн зогсолт/асалт хэдэн минут ч симуляц түүнээс урт үргэлжилнэ.
 # Шалгалт:  симулятор алдагдалгүй (бүх бичлэг эцэст нь ACK авсан — дүрэм №2);
 #           ClickHouse-д tenant-ийн давхардалгүй бичлэг ≥ ACK авсан бичлэг (--catchup сек дотор; илүү нь
 #           Kafka-д бичигдсэн ч ACK нь тасарсан холболтоор төхөөрөмжид хүрээгүй бичлэг);
@@ -16,13 +16,14 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-SCENARIO=all; N=200; OUTAGE=30; AFTER=60; INTERVAL=2s; CATCHUP=600; AT=20
+SCENARIO=all; N=200; OUTAGE=30; AFTER=60; DRAIN=300s; INTERVAL=2s; CATCHUP=600; AT=20
 for a in "$@"; do
   case "$a" in
     kafka|clickhouse|valkey|centrifugo|postgres|all) SCENARIO="$a";;
     --devices=*) N="${a#--devices=}";;
     --outage=*) OUTAGE="${a#--outage=}"; OUTAGE="${OUTAGE%s}";;
     --after=*) AFTER="${a#--after=}"; AFTER="${AFTER%s}";;
+    --drain=*) DRAIN="${a#--drain=}";;
     --interval=*) INTERVAL="${a#--interval=}";;
     --catchup=*) CATCHUP="${a#--catchup=}";;
     -h|--help) sed -n '2,15p' "$0"; exit 0;;
@@ -70,7 +71,7 @@ run(){ # $1 = унагаах сервис
   "$GW_BIN" register --count="$N" --tenant="$tenant" --imei-base="$base" >/dev/null || die "бүртгэл амжилтгүй"
   sleep 5 # gateway device.registry-г уншина
   ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
-  "$ROOT/scripts/dev/simulate.sh" "$N" --protocol=teltonika --no-sink --duration=0 --drain-timeout=180s \
+  "$ROOT/scripts/dev/simulate.sh" "$N" --protocol=teltonika --no-sink --duration=0 --drain-timeout="$DRAIN" \
     --interval="$INTERVAL" --imei-base="$base" --report="$report" >"$OUT_DIR/$svc.sim.log" 2>&1 &
   local sim=$!
   sleep "$AT"
