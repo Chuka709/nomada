@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import mn.nomada.stream.dedupe.DedupeTopology;
 import mn.nomada.stream.dlq.DlqReplayCommand;
 import mn.nomada.stream.dlq.KafkaDlqWriter;
@@ -29,10 +30,12 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.RangeAssignor;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.processor.StateRestoreListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -271,13 +274,39 @@ public final class Main implements Runnable {
         fail("Kafka Streams ERROR төлөвт орлоо");
       }
     });
-    streams.start();
-    StallWatchdog watchdog =
-        new StallWatchdog(bootstrap, applicationId, stallTimeout, reason -> {
-          if (!stopping) {
-            fail(reason);
+    // State store-ыг changelog-оос сэргээх нь удаан диск дээр минутаар үргэлжилнэ — энэ хооронд
+    // input offset
+    // урагшлахгүй ч гацаагүй. Сэргээлтийн багц бүрийг watchdog-д урагшлал гэж тоолуулна.
+    AtomicLong restoreActivity = new AtomicLong();
+    streams.setGlobalStateRestoreListener(
+        new StateRestoreListener() {
+          @Override
+          public void onRestoreStart(TopicPartition tp, String store, long start, long end) {
+            restoreActivity.incrementAndGet();
+          }
+
+          @Override
+          public void onBatchRestored(TopicPartition tp, String store, long batchEnd, long n) {
+            restoreActivity.incrementAndGet();
+          }
+
+          @Override
+          public void onRestoreEnd(TopicPartition tp, String store, long total) {
+            restoreActivity.incrementAndGet();
           }
         });
+    streams.start();
+    StallWatchdog watchdog =
+        new StallWatchdog(
+            bootstrap,
+            applicationId,
+            stallTimeout,
+            restoreActivity::get,
+            reason -> {
+              if (!stopping) {
+                fail(reason);
+              }
+            });
     watchdog.start(stallCheckInterval);
 
     ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();

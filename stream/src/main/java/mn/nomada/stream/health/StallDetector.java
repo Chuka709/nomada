@@ -7,12 +7,13 @@ import java.util.Optional;
 import org.apache.kafka.common.TopicPartition;
 
 /**
- * Consumer group гацсаныг илрүүлнэ: partition-д lag байгаа (end &gt; committed) атлаа committed offset
- * {@code timeout}-оос удаан урагшлахгүй бол.
+ * Consumer group гацсаныг илрүүлнэ: partition-д lag байгаа (end − committed &gt; 1) атлаа committed
+ * offset {@code timeout}-оос удаан урагшлахгүй бол.
  *
- * <p>Kafka Streams-ийн зарим дотоод алдаа (жишээ нь state updater thread NPE-ээр унах) KafkaStreams-ийг
- * ERROR төлөвт оруулдаггүй — процесс «RUNNING» харагдсаар юу ч боловсруулахгүй. Ийм үед процессыг
- * зогсоож orchestrator-оор дахин эхлүүлэх нь цорын ганц сэргэлт (make dev-chaos kafka, 2026-12-16).
+ * <p>Kafka Streams-ийн зарим дотоод алдаа (жишээ нь state updater thread NPE-ээр унах)
+ * KafkaStreams-ийг ERROR төлөвт оруулдаггүй — процесс «RUNNING» харагдсаар юу ч боловсруулахгүй.
+ * Ийм үед процессыг зогсоож orchestrator-оор дахин эхлүүлэх нь цорын ганц сэргэлт (make dev-chaos
+ * kafka, 2026-12-16).
  *
  * <p>Зөвхөн амжилттай ажиглалтын хоорондох хугацааг тоолно: Kafka хүрэхгүй үед ({@link #unknown()})
  * цаг зогсоно — Kafka буцаж ирмэгц stream сэргэх боломжтой байх ёстой, эс бөгөөс дахин эхлүүлэх нь
@@ -55,7 +56,9 @@ public final class StallDetector {
       TopicPartition tp = e.getKey();
       Offsets o = e.getValue();
       Long previous = lastCommitted.put(tp, o.committed());
-      boolean lagging = o.end() > o.committed();
+      // > 1: transaction-оор бичигдсэн topic-ийн сүүлийн commit marker нэг offset эзэлдэг — гүйцсэн
+      // read_committed consumer ч end − committed = 1 үлдэж болно (sink-ийн group-д ажиглагдсан).
+      boolean lagging = o.end() - o.committed() > 1;
       boolean progressed = previous == null || o.committed() != previous;
       if (!lagging || progressed) {
         stalledMillis.remove(tp);
@@ -84,5 +87,14 @@ public final class StallDetector {
   /** Kafka хүрэхгүй — дараагийн амжилттай ажиглалт хоорондох хугацааг тоолохгүй. */
   public void unknown() {
     lastObservedAt = Long.MIN_VALUE;
+  }
+
+  /**
+   * Offset-оос гадуурх урагшлал (жишээ нь state store-ыг changelog-оос сэргээж буй) — бүх
+   * partition-ийн гацалтын цагийг тэглэнэ. Эс бөгөөс удаан диск дээрх хэвийн сэргэлтийг гацалт гэж
+   * буруу тасална.
+   */
+  public void progressElsewhere() {
+    stalledMillis.clear();
   }
 }

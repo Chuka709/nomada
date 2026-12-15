@@ -64,7 +64,8 @@ class StallWatchdogIntegrationTest {
   void laggingGroupWithoutProgressFires() throws Exception {
     BlockingQueue<String> fired = new ArrayBlockingQueue<>(4);
     try (StallWatchdog w =
-        new StallWatchdog(KAFKA.getBootstrapServers(), "stuck", Duration.ofSeconds(2), fired::add)) {
+        new StallWatchdog(
+            KAFKA.getBootstrapServers(), "stuck", Duration.ofSeconds(2), () -> 0L, fired::add)) {
       w.start(Duration.ofMillis(300));
       String reason = fired.poll(30, TimeUnit.SECONDS);
       assertNotNull(reason, "гацалт илрээгүй");
@@ -77,7 +78,8 @@ class StallWatchdogIntegrationTest {
   void caughtUpGroupDoesNotFire() throws Exception {
     BlockingQueue<String> fired = new ArrayBlockingQueue<>(4);
     try (StallWatchdog w =
-        new StallWatchdog(KAFKA.getBootstrapServers(), "idle", Duration.ofSeconds(2), fired::add)) {
+        new StallWatchdog(
+            KAFKA.getBootstrapServers(), "idle", Duration.ofSeconds(2), () -> 0L, fired::add)) {
       w.start(Duration.ofMillis(300));
       assertNull(fired.poll(5, TimeUnit.SECONDS), "гүйцсэн group гацаагүй");
     }

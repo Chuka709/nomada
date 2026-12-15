@@ -11,6 +11,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.ListOffsetsOptions;
@@ -23,9 +24,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@link StallDetector}-ийг Kafka Admin-аар тэжээнэ: {@code interval} тутам group-ийн committed offset
- * ба partition-ийн end (read_committed LSO)-ийг уншина. Гацсан бол {@code onStall}-ийг нэг удаа дуудаж
- * зогсоно. Admin-ийн дуудлага бүр {@code callTimeout}-той (CLAUDE.md «Гадагш дуудлага бүр timeout-той»).
+ * {@link StallDetector}-ийг Kafka Admin-аар тэжээнэ: {@code interval} тутам group-ийн committed
+ * offset ба partition-ийн end (read_committed LSO)-ийг уншина. Гацсан бол {@code onStall}-ийг нэг
+ * удаа дуудаж зогсоно. Admin-ийн дуудлага бүр {@code callTimeout}-той (CLAUDE.md «Гадагш дуудлага
+ * бүр timeout-той»).
+ *
+ * <p>{@code activity} нь offset-оос гадуурх урагшлалын тоолуур (state store сэргээлтийн багц) —
+ * өөрчлөгдвөл гацалтын цагийг тэглэнэ.
  */
 public final class StallWatchdog implements AutoCloseable {
 
@@ -35,6 +40,8 @@ public final class StallWatchdog implements AutoCloseable {
   private final Admin admin;
   private final StallDetector detector;
   private final Consumer<String> onStall;
+  private final LongSupplier activity;
+  private long lastActivity;
   private final Duration callTimeout;
   private final ScheduledExecutorService ticker =
       Executors.newSingleThreadScheduledExecutor(
@@ -43,9 +50,15 @@ public final class StallWatchdog implements AutoCloseable {
   private boolean unreachableLogged;
 
   public StallWatchdog(
-      String bootstrap, String group, Duration timeout, Consumer<String> onStall) {
+      String bootstrap,
+      String group,
+      Duration timeout,
+      LongSupplier activity,
+      Consumer<String> onStall) {
     this.group = group;
     this.detector = new StallDetector(timeout);
+    this.activity = activity;
+    this.lastActivity = activity.getAsLong();
     this.onStall = onStall;
     this.callTimeout = Duration.ofSeconds(10);
     Properties p = new Properties();
@@ -81,6 +94,11 @@ public final class StallWatchdog implements AutoCloseable {
       return;
     }
     unreachableLogged = false;
+    long a = activity.getAsLong();
+    if (a != lastActivity) {
+      lastActivity = a;
+      detector.progressElsewhere();
+    }
     Optional<String> stall = detector.observe(offsets, System.currentTimeMillis());
     if (stall.isPresent()) {
       fired = true;
