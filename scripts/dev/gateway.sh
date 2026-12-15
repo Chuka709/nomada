@@ -35,4 +35,6 @@ ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 if [ "$REGISTER" -gt 0 ]; then
   "$GW_BIN" register --count="$REGISTER" ${IMEI_BASE:+--imei-base="$IMEI_BASE"}
 fi
+# /metrics (:9400) — local-д зөвхөн 127.0.0.1 (docs/17 дүрэм 6); k8s-д анхдагч 0.0.0.0.
+[[ " ${PASS[*]-} " == *" --metrics-host"* ]] || PASS+=(--metrics-host=127.0.0.1)
 exec "$GW_BIN" run ${PASS[@]+"${PASS[@]}"}

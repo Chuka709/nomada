@@ -1,5 +1,10 @@
 package mn.nomada.gateway;
 
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
@@ -29,8 +34,48 @@ public final class Stats {
   private final Histogram total = new Histogram(TimeUnit.SECONDS.toMicros(120), 3);
   private @Nullable Histogram recycled;
 
+  /** Prometheus-ийн histogram ({@link #bindTo}); холбоогүй бол зөвхөн логийн HdrHistogram. */
+  private volatile @Nullable Timer ackTimer;
+
   public void recordAckLatency(long nanos) {
     ackLatency.recordValue(Math.min(TimeUnit.NANOSECONDS.toMicros(nanos), 120_000_000L));
+    Timer timer = ackTimer;
+    if (timer != null) {
+      timer.record(nanos, TimeUnit.NANOSECONDS);
+    }
+  }
+
+  /**
+   * Тоолуурыг Prometheus-д гаргана. {@code gateway_ack_latency_seconds}-ийн bucket-д docs/15-ын
+   * төсөв (150 мс) яг орно: {@code le="0.15"} bucket-ийн хувь нь төсөвт багтсан ACK.
+   */
+  public void bindTo(MeterRegistry registry) {
+    Gauge.builder("gateway.connections", connections, AtomicInteger::get)
+        .description("Нээлттэй TCP холболт")
+        .register(registry);
+    Gauge.builder("gateway.inflight", inFlight, AtomicInteger::get)
+        .description("Kafka-гийн баталгааг хүлээж буй фрейм")
+        .register(registry);
+    counter(registry, "gateway.frames", frames, "Уншсан фрейм");
+    counter(registry, "gateway.records", records, "Decode хийсэн бичлэг");
+    counter(registry, "gateway.acked", acked, "Kafka-д бичигдээд ACK илгээсэн фрейм");
+    counter(registry, "gateway.undecoded", undecoded, "raw.undecoded руу орсон пакет");
+    counter(registry, "gateway.kafka.failures", kafkaFailures, "Kafka-д бичиж чадаагүй (ACK-гүй)");
+    counter(
+        registry, "gateway.dropped.acks", droppedAcks, "Холболт хаагдсаны улмаас явуулаагүй ACK");
+    ackTimer =
+        Timer.builder("gateway.ack.latency")
+            .description(
+                "Фрейм уншсанаас Kafka acks=all-ийн дараа ACK бичих хүртэл (docs/15: 150 мс)")
+            .serviceLevelObjectives(Duration.ofMillis(150))
+            .publishPercentileHistogram()
+            .minimumExpectedValue(Duration.ofMillis(1))
+            .maximumExpectedValue(Duration.ofMinutes(2))
+            .register(registry);
+  }
+
+  private static void counter(MeterRegistry registry, String name, LongAdder adder, String help) {
+    FunctionCounter.builder(name, adder, LongAdder::sum).description(help).register(registry);
   }
 
   /** Сүүлийн дуудлагаас хойших ба нийт хоцрогдол (нэг урсгалаас дуудна). */

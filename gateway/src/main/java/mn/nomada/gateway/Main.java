@@ -1,5 +1,6 @@
 package mn.nomada.gateway;
 
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -22,6 +23,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
+import mn.nomada.gateway.metrics.MetricsServer;
 import mn.nomada.gateway.pipeline.Messages;
 import mn.nomada.gateway.protocol.FifotrackSpec;
 import mn.nomada.gateway.protocol.Gps103Spec;
@@ -153,18 +155,34 @@ public final class Main implements Runnable {
         description = "Тоолуурыг логт бичих давтамж (анхдагч: ${DEFAULT-VALUE})")
     Duration statsInterval = Duration.ofSeconds(10);
 
+    @Option(
+        names = "--metrics-port",
+        description = "Prometheus /metrics порт, 0 бол унтраана (анхдагч: ${DEFAULT-VALUE})")
+    int metricsPort = 9400;
+
+    @Option(
+        names = "--metrics-host",
+        description = "/metrics-ийн сонсох хаяг (анхдагч: ${DEFAULT-VALUE})")
+    String metricsHost = "0.0.0.0";
+
     @Override
     public Integer call() throws Exception {
       String name = instance.isEmpty() ? hostname() : instance;
       DeviceRegistry registry = new DeviceRegistry();
       Stats stats = new Stats();
+      PrometheusMeterRegistry meters = MetricsServer.newRegistry("gateway", "site", site);
+      stats.bindTo(meters);
       RegistryLoader loader = new RegistryLoader(kafka, registry);
       loader.start(registryTimeout);
       KafkaRecordSink sink = new KafkaRecordSink(kafka, "gateway-" + name);
+      AutoCloseable producerMetrics = sink.bindTo(meters);
       sink.warmUp(
           registryTimeout, Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
       GatewayServer server =
           new GatewayServer(registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle);
+      server.bindTo(meters);
+      @Nullable MetricsServer metrics =
+          metricsPort > 0 ? MetricsServer.start(meters, metricsHost, metricsPort) : null;
       bindIfEnabled(server, new TeltonikaSpec(), teltonikaPort);
       bindIfEnabled(server, new Gt06Spec(), gt06Port);
       bindIfEnabled(server, new WialonSpec(), wialonPort);
@@ -200,18 +218,29 @@ public final class Main implements Runnable {
                         "Унтарч байна: шинэ холболт хүлээхгүй, хүлээгдэж буй ACK-ийг дуусгана");
                     try {
                       server.shutdown(shutdownTimeout);
+                      producerMetrics.close();
                       sink.close();
                       loader.close();
                     } catch (InterruptedException e) {
                       Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                      LOG.warn("Унтрах үеийн алдаа", e);
                     } finally {
+                      if (metrics != null) {
+                        metrics.close();
+                      }
                       ticker.shutdownNow();
                       LOG.info("{} {}", stats.snapshot(), sink.latencySummary());
                       stopped.countDown();
                     }
                   },
                   "shutdown"));
-      LOG.info("Gateway {} бэлэн (site={}, бүртгэл={})", name, site, registry.size());
+      LOG.info(
+          "Gateway {} бэлэн (site={}, бүртгэл={}, /metrics={})",
+          name,
+          site,
+          registry.size(),
+          metrics == null ? "унтраалттай" : metricsHost + ":" + metrics.port());
       stopped.await();
       return 0;
     }
