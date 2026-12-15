@@ -44,7 +44,7 @@
 - [ ] DLQ, schema registry + `buf breaking`, канар төхөөрөмж, trace id (`docs/12`)
   - Хийгдсэн: gateway `raw.undecoded`, stream `stream.dlq` (`stream/CLAUDE.md`), `buf breaking` CI-д, `trace_id` gateway → ClickHouse. Үлдсэн: schema registry, канар төхөөрөмж.
 - [ ] Төхөөрөмжийн лаборатори, загвар бүрийн тохиргооны профайл (домэйн + нөөц сервер)
-- [ ] Прототипт chaos тест: broker, primary сан унагах
+- [x] Прототипт chaos тест: broker, primary сан унагах — `make dev-chaos` (local, 1 broker). ACK авсан бичлэг алдагдаагүй; Kafka-гийн дараа Kafka Streams гацсаныг watchdog-оор засав. Олон broker/DC-ийн хувилбар → гарц шалгуурын орчинд
 - [ ] Операторын NAT timeout-ыг хэмжиж Teltonika профайл (ping, backup server = DC2, TLS) тогтоох
 - [ ] Жолоочийн зөвшөөрлийн маягт (гадагш дамжуулалтыг оруулах эсэх) — хуульч
 
@@ -55,7 +55,7 @@
 - [ ] Gateway: epoll, ZGC, idle шалгалтын хоёр хувилбарыг 100k холболтод харьцуулах
 - [x] Газрын зураг: MapLibre symbol layer vs deck.gl — 20k/100k хөдөлгөөнт цэгээр хэмжиж ADR бичих (ADR-0012: MapLibre хэвээр, `/dev/map-bench`)
 - [ ] Image гарын үсэг (Cosign, түлхүүр Vault-д) + Kyverno policy; дотоод proxy registry
-- [ ] Эвдрэлийн үеийн зан төлөвийн хүснэгтийг (`docs/12`) chaos тестээр нэг нэгээр шалгах
+- [x] Эвдрэлийн үеийн зан төлөвийн хүснэгтийг (`docs/12`) chaos тестээр нэг нэгээр шалгах — Kafka, ClickHouse, Valkey, Centrifugo, PostgreSQL. Зөрүү 2: вэбийн 10 сек polling, Valkey-гүй үеийн ClickHouse нөөц — тус тусын PR-аар
 
 ## Интеграц (2026-11-13)
 - [ ] ADR 0006 батлах; `schemas/`-д public `/v1` OpenAPI-ийн ноорог (нөөцийн каталог, `docs/16`)
