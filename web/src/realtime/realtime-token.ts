@@ -1,0 +1,37 @@
+// Centrifugo-гийн холболтын токен: `POST /api/v1/realtime/token` (BFF proxy → API). Токен 10 мин хүчинтэй,
+// зөвхөн хэрэглэгчийн tenant-ийн сувагт; бүлгийн эрхтэй хэрэглэгчид API 403 буцаана (бүлгийн суваг дараа).
+import { z } from 'zod';
+import { AuthRequiredError } from '@/units/load-states';
+
+export const TOKEN_TIMEOUT_MS = 10_000;
+
+const TokenResponse = z.object({
+  token: z.string().min(1),
+  url: z.string().regex(/^wss?:\/\//),
+  channels: z.array(z.string()),
+});
+export type RealtimeToken = z.infer<typeof TokenResponse>;
+
+export class RealtimeForbiddenError extends Error {
+  constructor() {
+    super('Бодит цагийн шинэчлэл энэ хэрэглэгчид нээгдээгүй');
+    this.name = 'RealtimeForbiddenError';
+  }
+}
+
+export async function fetchRealtimeToken(
+  fetchFn: typeof fetch = fetch,
+  timeoutMs: number = TOKEN_TIMEOUT_MS,
+): Promise<RealtimeToken> {
+  const res = await fetchFn('/api/v1/realtime/token', {
+    method: 'POST',
+    signal: AbortSignal.timeout(timeoutMs),
+    cache: 'no-store',
+  });
+  if (res.status === 401) throw new AuthRequiredError();
+  if (res.status === 403) throw new RealtimeForbiddenError();
+  if (!res.ok) throw new Error(`Бодит цагийн токен: HTTP ${String(res.status)}`);
+  const r = TokenResponse.safeParse(await res.json());
+  if (!r.success) throw new Error('Бодит цагийн токен: хариуны хэлбэр буруу');
+  return r.data;
+}

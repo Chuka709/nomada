@@ -6,3 +6,4 @@ allowBuilds:
   esbuild: true   # vitest — платформын binary-г шалгадаг
   sharp: false    # next/image-ийн зураг боловсруулалт — ашиглахгүй
   unrs-resolver: false
+  protobufjs: false  # centrifuge-ийн хамаарал; postinstall нь зөвхөн хувилбарын анхааруулга, бид JSON протокол
