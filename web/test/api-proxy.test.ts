@@ -11,7 +11,7 @@ const env = parseServerEnv({
 const session = (): Session => ({
   at: 'access.token.value',
   rt: 'refresh.token.value',
-  exp: Math.floor(Date.now() / 1000) + 300,
+  atExp: Math.floor(Date.now() / 1000) + 300,
   sub: 'u1',
   email: 'owner@small.demo.local',
 });
