@@ -129,6 +129,7 @@ Local компьютер интернэтээс хандах боломжгүй 
 | Kafka-д компьютерээс холбогдохгүй | Listener буруу | `localhost:9092` (компьютер), `kafka:9093` (контейнер) |
 | ClickHouse «Memory limit exceeded» | Local хязгаар | Асуулгаа шүүх (энэ нь production-д ч удаан болохыг илтгэнэ) |
 | WSL-ийн диск дүүрсэн | Docker image, volume хуримтлагдсан | `docker system prune`, `sparseVhd=true` |
+| Kafka/ClickHouse хэдэн арван сек хариу өгөхгүй (`Failed to get offsets`, тест container асахгүй) | Санах ой дутаж swap → диск I/O дүүрсэн; Error Prone-ийн javac worker Gradle daemon-ий дор хуримтлагдсан (тус бүр 200–400 MB) | `make dev-doctor` (санах ой, I/O дарамт, Gradle worker); `(cd stream && ./gradlew --stop)`, зогсохгүй бол `pkill -f GradleDaemon`. ClickHouse `trace_log` local-д унтраалттай (`config.d/system-logs.xml`) |
 
 ## Шат 0-д хийх
 - [ ] `seed.sh`, `simulate.sh`, `test-int.sh` бичих; `doctor.sh`-ийг өргөтгөх
