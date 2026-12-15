@@ -57,9 +57,18 @@ CREATE FUNCTION app.unit_group_closure(p_tenant uuid, p_unit uuid) RETURNS uuid[
 $$;
 
 -- Машинуудын одоогийн олонлогийг outbox-д. Буцаах утга: бичсэн мөрийн тоо.
+-- Зэрэгцээ: нэг машины гишүүнчлэлийг хоёр transaction зэрэг өөрчилбөл аль аль нь хуучин snapshot-оор тооцож,
+-- compacted topic-д хуучирсан олонлог үлдэж болно (машин бүлгээс гарсан ч «гараагүй» → эрхгүй хэрэглэгчид
+-- байршил очно). Тиймээс эхлээд машины мөрийг эрэмбээр түгжинэ (FOR NO KEY UPDATE — FK-ийн KEY SHARE-тэй
+-- зөрчилдөхгүй): хоёр дахь нь эхнийх commit хийтэл хүлээж, VOLATILE функцийн дараагийн statement шинэ
+-- snapshot-оор (эхнийхийн өөрчлөлтийг харж) тооцно, outbox-ийн id нь ч commit-ийн дарааллаар.
 CREATE FUNCTION app.emit_unit_groups(p_tenant uuid, p_units uuid[]) RETURNS integer
   LANGUAGE sql VOLATILE
   AS $$
+  SELECT 1 FROM public.units
+   WHERE tenant_id = p_tenant AND id = ANY (p_units)
+   ORDER BY id
+     FOR NO KEY UPDATE;
   WITH u AS (
     SELECT DISTINCT unnest(p_units) AS id
   ), x AS (
