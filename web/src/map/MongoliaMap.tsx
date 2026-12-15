@@ -11,7 +11,8 @@ import { useEffect, useRef, useState } from 'react';
 import { loadMapStyle } from './load-style';
 import { Map3DControl } from './map3d';
 
-export const MAP_BASE = process.env['NEXT_PUBLIC_MAP_BASE'] ?? 'http://localhost:8082/';
+// Next.js зөвхөн `process.env.NEXT_PUBLIC_X` (цэгтэй) хэлбэрийг build-д шингээнэ — [''] биш.
+export const MAP_BASE = process.env.NEXT_PUBLIC_MAP_BASE ?? 'http://localhost:8082/';
 
 interface Props {
   center?: [number, number];
