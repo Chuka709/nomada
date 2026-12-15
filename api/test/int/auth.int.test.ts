@@ -111,7 +111,7 @@ describe('JWT guard', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
     const body = res.json<Record<string, unknown>>();
-    expect(body).toMatchObject({ tenantId: small.tenant.id, userId: o.id, email: o.email, unitAccess: 'all' });
+    expect(body).toMatchObject({ tenant_id: small.tenant.id, user_id: o.id, email: o.email, unit_access: 'all' });
     expect(body['permissions']).toContain('users.manage');
     expect(body).not.toHaveProperty('sub');
   });
@@ -119,11 +119,11 @@ describe('JWT guard', () => {
   it('харагч: бүлгийн хандалт, users.manage-гүй', async () => {
     const v = user(medium, 'viewer');
     const body = (await get('/v1/me', `Bearer ${await token(v.idpSubject, medium.tenant.id)}`)).json<{
-      unitAccess: string;
+      unit_access: string;
       permissions: string[];
       role: { builtin: string };
     }>();
-    expect(body.unitAccess).toBe('groups');
+    expect(body.unit_access).toBe('groups');
     expect(body.role.builtin).toBe('viewer');
     expect(body.permissions).not.toContain('users.manage');
   });

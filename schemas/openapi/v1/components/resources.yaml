@@ -1,6 +1,65 @@
 # P1 нөөцүүд (docs/16 «Нөөцийн каталог»). Нэгжийг талбарын нэрэнд бичнэ.
 components:
   schemas:
+    Me:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions]
+      properties:
+        tenant_id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        user_id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        role:
+          type: object
+          additionalProperties: false
+          required: [id, name, builtin]
+          properties:
+            id:
+              $ref: './common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            builtin:
+              description: Анхны үүрэг бол түүний түлхүүр, tenant-ийн өөрийн үүрэг бол `null` (docs/07).
+              type: [string, 'null']
+              enum: [owner, fleet_manager, dispatcher, accountant, viewer, driver, null]
+        unit_access:
+          description: '`all` — tenant-ийн бүх машин; `groups` — олгосон бүлгүүд ба тэдгээрийн дэд бүлгүүд.'
+          type: string
+          enum: [all, groups]
+        permissions:
+          description: Үүргийн эрхүүд (docs/07). Шинэ утга нэмэгдэж болно — танихгүйг алгасна.
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            examples: [positions.view]
+    RealtimeToken:
+      type: object
+      additionalProperties: false
+      required: [token, channels, expires_at, url]
+      properties:
+        token:
+          description: Centrifugo-гийн холболтын JWT.
+          type: string
+        channels:
+          description: Токены автоматаар subscribe хийх сувгууд.
+          type: array
+          items:
+            type: string
+            examples: ['units:019b76e9-ea40-7ea1-8569-05cf5691a602']
+        expires_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        url:
+          description: WebSocket хаяг.
+          type: string
+          format: uri
+          examples: ['wss://rt.nomada.example/connection/websocket']
     Unit:
       type: object
       required:
