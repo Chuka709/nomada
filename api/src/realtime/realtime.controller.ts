@@ -2,24 +2,62 @@ import { Controller, ForbiddenException, Header, HttpCode, Inject, Post } from '
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
-import { type RealtimeToken, signRealtimeToken } from './realtime-token';
+import { DatabaseService } from '../db/database.service';
+import { groupChannel, MAX_CHANNELS, type RealtimeToken, signRealtimeToken, unitsChannel } from './realtime-token';
+
+/**
+ * Хэрэглэгчид олгосон бүлгүүдээс өвөг бүлэг нь мөн олгогдсоныг хасна: stream машиныг бүлэг ба бүх өвөг
+ * бүлгийн сувагт нийтэлдэг тул өвгийн суваг дэд бүлгийн машинуудыг аль хэдийн агуулна (давхар мессежгүй,
+ * цөөн суваг). RLS (withTenant) — зөвхөн өөрийн tenant-ийн бүлэг. ACL-ийн тодорхойлолт (`app.visible_unit_ids`:
+ * олгосон бүлэг + дэд бүлгүүд) ба stream-ийн өвөг бүлгийн нийтлэл хоёулаа энэ сувгийн олонлогтой нийцнэ.
+ */
+const GRANTED_ROOTS_SQL = `
+  WITH RECURSIVE granted AS (
+    SELECT group_id FROM user_unit_groups WHERE tenant_id = $1 AND user_id = $2
+  ), up AS (
+    SELECT g.group_id AS root, ug.parent_id AS id, 1 AS depth
+      FROM granted g JOIN unit_groups ug ON ug.tenant_id = $1 AND ug.id = g.group_id
+     WHERE ug.parent_id IS NOT NULL
+    UNION ALL
+    SELECT up.root, ug.parent_id, up.depth + 1
+      FROM up JOIN unit_groups ug ON ug.tenant_id = $1 AND ug.id = up.id
+     WHERE ug.parent_id IS NOT NULL AND up.depth < 64
+  )
+  SELECT g.group_id::text AS id
+    FROM granted g
+   WHERE NOT EXISTS (SELECT 1 FROM up JOIN granted a ON a.group_id = up.id WHERE up.root = g.group_id)
+   ORDER BY g.group_id`;
 
 @Controller('v1/realtime')
 export class RealtimeController {
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+  ) {}
 
   /**
-   * Газрын зургийн бодит цагийн шинэчлэлийн токен. `units:<tenant>` суваг tenant-ийн БҮХ машиныг агуулдаг
-   * тул зөвхөн `unit_access = 'all'` хэрэглэгчид олгоно; бүлгийн эрхтэй хэрэглэгчид — бүлгийн суваг
-   * (ACL-тэй) хэрэгжтэл 403 (тэд эхний төлөвийг `GET /v1/states`-ээр авна). Токен нь хадгалагдахгүй —
-   * хугацаа нь богино (CENTRIFUGO_TOKEN_TTL_SEC), клиент дуусахаас өмнө дахин авна.
+   * Газрын зургийн бодит цагийн шинэчлэлийн токен (ADR-0011). `unit_access = 'all'` → tenant-ийн `units:<tenant>`
+   * суваг; `groups` → олгосон бүлэг бүрийн `groups:<tenant>:<group>` (дэд бүлгийн машинууд өвгийн сувагт ордог тул
+   * өвөг нь олгогдсон бүлгийг хасна). Бүлэггүй эсвэл > MAX_CHANNELS бол 403 (эхний төлөв `GET /v1/states`-ээр).
+   * Токен хадгалагдахгүй, хугацаа богино (CENTRIFUGO_TOKEN_TTL_SEC): эрх хасагдсаныг дараагийн токен тусгана.
    */
   @Post('token')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   async token(@CurrentPrincipal() p: Principal): Promise<RealtimeToken & { url: string }> {
-    if (!p.permissions.includes('positions.view') || p.unitAccess !== 'all') throw new ForbiddenException();
-    const token = await signRealtimeToken(p.userId, p.tenantId, {
+    if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+    let channels: string[];
+    if (p.unitAccess === 'all') {
+      channels = [unitsChannel(p.tenantId)];
+    } else {
+      const rows = await this.db.withTenant(p.tenantId, (tx) =>
+        tx.query<{ id: string }>(GRANTED_ROOTS_SQL, [p.tenantId, p.userId]),
+      );
+      if (rows.length === 0) throw new ForbiddenException('бүлэг олгогдоогүй');
+      if (rows.length > MAX_CHANNELS) throw new ForbiddenException(`бүлэг > ${MAX_CHANNELS}`);
+      channels = rows.map((r) => groupChannel(p.tenantId, r.id));
+    }
+    const token = await signRealtimeToken(p.userId, channels, {
       hmacSecret: this.env.CENTRIFUGO_TOKEN_HMAC_SECRET,
       ttlSec: this.env.CENTRIFUGO_TOKEN_TTL_SEC,
     });

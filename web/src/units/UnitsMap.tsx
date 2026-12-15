@@ -14,7 +14,7 @@ const LIVE_LABEL: Record<RealtimeStatus, string> = {
   connecting: 'бодит цаг: холбогдож байна…',
   live: 'бодит цаг ●',
   reconnecting: 'бодит цаг: дахин холбогдож байна…',
-  forbidden: 'бодит цагийн шинэчлэлгүй (бүлгийн эрх)',
+  forbidden: 'бодит цагийн шинэчлэлгүй (эрх хүрэхгүй)',
   error: 'бодит цаг тасарсан',
 };
 
