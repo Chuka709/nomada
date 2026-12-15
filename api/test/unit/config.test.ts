@@ -99,7 +99,7 @@ describe('parseTenantId', () => {
   );
 });
 
-const OIDC = { OIDC_ISSUER: 'http://localhost:8180/realms/gps' };
+const OIDC = { OIDC_ISSUER: 'http://localhost:8180/realms/gps', CENTRIFUGO_TOKEN_HMAC_SECRET: 'test_secret_16_chars' };
 
 describe('loadEnv', () => {
   it('анхдагч утгууд', () => {
@@ -112,13 +112,15 @@ describe('loadEnv', () => {
   });
   it('OIDC: https эсвэл зөвхөн localhost-ийн http, төгсгөлийн / хасна', () => {
     const db = { DATABASE_URL: 'postgresql://u:p@h/db' };
-    expect(loadEnv({ ...db, OIDC_ISSUER: 'https://id.example.mn/realms/gps/' }).OIDC_ISSUER).toBe(
+    expect(loadEnv({ ...db, ...OIDC, OIDC_ISSUER: 'https://id.example.mn/realms/gps/' }).OIDC_ISSUER).toBe(
       'https://id.example.mn/realms/gps',
     );
     expect(loadEnv({ ...db, ...OIDC })).toMatchObject({ OIDC_AUDIENCE: 'gps-api', OIDC_JWKS_TIMEOUT_MS: 2000 });
     expect(() => loadEnv({ ...db, OIDC_ISSUER: 'http://id.example.mn/realms/gps' })).toThrow(/OIDC_ISSUER/);
     expect(() => loadEnv({ ...db, ...OIDC, OIDC_JWKS_URL: 'http://evil.example/certs' })).toThrow(/OIDC_JWKS_URL/);
     expect(() => loadEnv(db)).toThrow(/OIDC_ISSUER/);
+    expect(() => loadEnv({ ...db, ...OIDC, CENTRIFUGO_TOKEN_HMAC_SECRET: 'short' })).toThrow(/CENTRIFUGO_TOKEN_HMAC_SECRET/);
+    expect(() => loadEnv({ ...db, ...OIDC, CENTRIFUGO_TOKEN_HMAC_SECRET: 'short' })).not.toThrow(/short/);
   });
   it('role-ын нэрийг шалгана (SQL-д орох тул)', () => {
     expect(() =>

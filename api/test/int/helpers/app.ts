@@ -11,8 +11,10 @@ import { loadEnv } from '../../../src/config/env';
 import type { SeedUser } from '../../../src/seed/data';
 
 const ISS = 'http://localhost:8180/realms/gps';
+export const CENTRIFUGO_SECRET = 'int_test_centrifugo_secret';
 
 export interface TestApp {
+  post(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   get(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   close(): Promise<void>;
 }
@@ -33,6 +35,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
         DATABASE_URL: inject('appUrl'),
         VALKEY_URL: inject('valkeyUrl'),
         OIDC_ISSUER: ISS,
+        CENTRIFUGO_TOKEN_HMAC_SECRET: CENTRIFUGO_SECRET,
         OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
         ...env,
       }),
@@ -57,6 +60,10 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
     async get(url, user) {
       const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
       return fastify.inject({ method: 'GET', url, headers });
+    },
+    async post(url, user) {
+      const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
+      return fastify.inject({ method: 'POST', url, headers });
     },
     async close() {
       await app.close();
