@@ -81,8 +81,23 @@ afterAll(async () => {
 describe('JWT guard', () => {
   it('healthz нээлттэй, бусад нь token-гүй бол 401', async () => {
     expect((await get('/healthz')).statusCode).toBe(200);
-    expect((await get('/v1/me')).statusCode).toBe(401);
+    const none = await get('/v1/me');
+    expect(none.statusCode).toBe(401);
+    expect(none.headers['www-authenticate']).toBe('Bearer realm="gps"');
+    const lower = await get('/v1/me', `bearer ${await token(user(small, 'owner').idpSubject, small.tenant.id)}`);
+    expect(lower.statusCode).toBe(200);
     expect((await get('/v1/me', 'Bearer abc')).statusCode).toBe(401);
+    const expired = await new SignJWT({ typ: 'Bearer', tenant_id: small.tenant.id })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .setSubject(user(small, 'owner').idpSubject)
+      .setIssuer(ISS)
+      .setAudience('gps-api')
+      .setIssuedAt(Math.floor(Date.now() / 1000) - 600)
+      .setExpirationTime(Math.floor(Date.now() / 1000) - 300)
+      .sign(key);
+    const res = await get('/v1/me', `Bearer ${expired}`);
+    expect(res.statusCode).toBe(401);
+    expect(res.headers['www-authenticate']).toBe('Bearer realm="gps", error="invalid_token"');
     const t = await token(user(small, 'owner').idpSubject, small.tenant.id);
     expect((await get('/v1/me', `Basic ${t}`)).statusCode).toBe(401);
     expect((await get('/v1/me', `Bearer ${t}x`)).statusCode).toBe(401);

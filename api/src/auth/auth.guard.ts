@@ -15,7 +15,8 @@ import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from 
 
 export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');
 
-const BEARER = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
+// Scheme-ийн нэр том, жижиг үсэг ялгахгүй (RFC 7235); token-ийн тэмдэгт нь хатуу.
+const BEARER = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 const KNOWN = new Set<string>(PERMISSIONS);
 
 interface UserRow {
@@ -53,13 +54,13 @@ export class AuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
     const header = req.headers.authorization;
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
-    if (!token) throw new UnauthorizedException();
+    if (!token) throw unauthorized(ctx);
 
     let verified;
     try {
       verified = await this.verifier.verify(token);
     } catch (err) {
-      if (err instanceof InvalidTokenError) throw new UnauthorizedException();
+      if (err instanceof InvalidTokenError) throw unauthorized(ctx, 'invalid_token');
       if (err instanceof TokenVerifierUnavailableError) throw new ServiceUnavailableException();
       throw err;
     }
@@ -72,6 +73,13 @@ export class AuthGuard implements CanActivate {
     req.principal = toPrincipal(verified.tenantId, verified.sub, row);
     return true;
   }
+}
+
+/** RFC 6750 §3: 401-д `WWW-Authenticate` — client token-оо шинэчлэх эсэхээ үүгээр мэднэ. */
+function unauthorized(ctx: ExecutionContext, error?: 'invalid_token'): UnauthorizedException {
+  const value = error ? `Bearer realm="gps", error="${error}"` : 'Bearer realm="gps"';
+  ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown }>().header('WWW-Authenticate', value);
+  return new UnauthorizedException();
 }
 
 function toPrincipal(tenantId: string, sub: string, row: UserRow): Principal {
