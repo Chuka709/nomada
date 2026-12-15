@@ -14,8 +14,12 @@ export default function UnitsMap() {
   const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
   const [error, setError] = useState<string | null>(null);
 
+  // Компонент амьд эсэх: map-ийн `onReady` → async import дуусахаас өмнө unmount болбол (map устсан) давхарга нэмэхгүй.
+  const alive = useRef(false);
+
   useEffect(() => {
     let cancelled = false;
+    alive.current = true;
     loadAllStates()
       .then(({ states, rejected }) => {
         if (cancelled) return;
@@ -38,13 +42,16 @@ export default function UnitsMap() {
       });
     return () => {
       cancelled = true;
+      alive.current = false;
       detach.current?.();
+      detach.current = undefined;
     };
   }, [store]);
 
   const onReady = useCallback(
     (map: MlMap) => {
       void import('maplibre-gl').then(({ Popup }) => {
+        if (!alive.current) return;
         const popup = new Popup({ closeButton: true, maxWidth: '280px' });
         detach.current = attachUnitsLayer(map, store, (html, at) => {
           popup.setLngLat(at).setHTML(html).addTo(map);
