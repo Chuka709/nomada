@@ -38,6 +38,13 @@ const EnvSchema = z.object({
   VALKEY_URL: z.url({ protocol: /^rediss?$/ }).default('redis://127.0.0.1:6379'),
   VALKEY_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
   VALKEY_COMMAND_TIMEOUT_MS: z.coerce.number().int().min(50).max(30_000).default(1_000),
+  // Valkey унтарсан үед сүүлийн төлөвийг эндээс (docs/12). HTTP интерфэйс; production-д зөвхөн унших хэрэглэгч.
+  CLICKHOUSE_URL: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8123'),
+  CLICKHOUSE_DATABASE: z.string().regex(/^\w+$/).default('gps'),
+  CLICKHOUSE_USER: z.string().min(1).default('gps'),
+  CLICKHOUSE_PASSWORD: z.string().default(''),
+  CLICKHOUSE_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(3_000),
+  CLICKHOUSE_STATE_LOOKBACK_DAYS: z.coerce.number().int().min(1).max(730).default(30),
   OIDC_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(120).default(30),
   // Centrifugo-гийн client.token.hmac_secret_key (local: infra/local/centrifugo/config.json). Нууц — хэвлэхгүй.
   CENTRIFUGO_TOKEN_HMAC_SECRET: z.string().min(16),

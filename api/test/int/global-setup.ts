@@ -1,6 +1,7 @@
 // Integration тестийн орчин (docs/17 «Тест ба local орчин»): compose-ийг ашиглахгүй, өөрийн контейнер.
 //   postgis      — compose-той ижил image (digest)
 //   dbmate       — scripts/dev/db-migrate.sh-тэй ижил image → db/postgres/migrations
+//   clickhouse   — compose-той ижил image; db/clickhouse/migrations-ийн `migrate:up` хэсэг (HTTP)
 //   pgbouncer    — transaction mode, DEFAULT_POOL_SIZE=1: бүх transaction НЭГ backend холболтыг
 //                  хуваалцана → tenant context дамжвал тест шууд илрүүлнэ.
 // Апп `gps_api` (LOGIN, gps_app-ийн гишүүн, superuser биш) хэрэглэгчээр холбогдоно — production-той адил.
@@ -18,6 +19,8 @@ declare module 'vitest' {
     appUrl: string;
     /** Valkey (сүүлийн төлөв). */
     valkeyUrl: string;
+    /** ClickHouse HTTP (8123), `gps` DB, хэрэглэгч `gps` / CH_PW — Valkey-гүй үеийн сүүлийн төлөв. */
+    clickhouseUrl: string;
   }
 }
 
@@ -32,6 +35,8 @@ function imageFrom(file: string, re: RegExp): string {
 const PG_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(postgis\/postgis:\S+)/);
 const PGBOUNCER_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(edoburu\/pgbouncer:\S+)/);
 const VALKEY_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(valkey\/valkey:\S+)/);
+const CLICKHOUSE_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(clickhouse\/clickhouse-server:\S+)/);
+export const CH_PW = 'gps_ch_test';
 const DBMATE_IMAGE = imageFrom('scripts/dev/db-migrate.sh', /DBMATE_IMAGE:-([^}]+)\}/);
 
 const OWNER_PW = 'gps_test';
@@ -54,6 +59,28 @@ export default async function setup(project: TestProject): Promise<() => Promise
       .start();
     started.push(valkey);
     project.provide('valkeyUrl', `redis://${valkey.getHost()}:${String(valkey.getMappedPort(6379))}`);
+
+    const ch = await new GenericContainer(CLICKHOUSE_IMAGE)
+      .withEnvironment({ CLICKHOUSE_USER: 'gps', CLICKHOUSE_PASSWORD: CH_PW, CLICKHOUSE_DB: 'gps' })
+      .withExposedPorts(8123)
+      .withWaitStrategy(Wait.forHttp('/ping', 8123))
+      .withStartupTimeout(180_000)
+      .start();
+    started.push(ch);
+    const chUrl = `http://${ch.getHost()}:${String(ch.getMappedPort(8123))}`;
+    const chDir = resolve(REPO, 'db/clickhouse/migrations');
+    for (const f of readdirSync(chDir).filter((x) => x.endsWith('.sql')).sort()) {
+      const up = readFileSync(resolve(chDir, f), 'utf8').split('-- migrate:up')[1]?.split('-- migrate:down')[0];
+      if (!up?.trim()) throw new Error(`ClickHouse migration-д migrate:up алга: ${f}`);
+      const res = await fetch(`${chUrl}/?database=gps`, {
+        method: 'POST',
+        body: up,
+        headers: { 'X-ClickHouse-User': 'gps', 'X-ClickHouse-Key': CH_PW },
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!res.ok) throw new Error(`ClickHouse migration ${f}: ${await res.text()}`);
+    }
+    project.provide('clickhouseUrl', chUrl);
 
     const pg = await new GenericContainer(PG_IMAGE)
       .withNetwork(network)

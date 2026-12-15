@@ -2,6 +2,7 @@ import { Logger, Module } from '@nestjs/common';
 import Redis from 'iovalkey';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
+import { ClickHouseStates } from './clickhouse-states';
 import { StateStore, VALKEY } from './state-store';
 import { StatesController } from './states.controller';
 
@@ -12,7 +13,7 @@ import { StatesController } from './states.controller';
       inject: [ENV],
       useFactory: (env: Env) => {
         // Эхлэхэд холбогдоно (апп-ыг зогсоохгүй): Valkey унтарсан бол retryStrategy дахин оролдож, тэр
-        // хооронд хүсэлтүүд 503 авна.
+        // хооронд /v1/states ClickHouse-оос уншина (хоёулаа унтарсан бол 503).
         const client = new Redis(env.VALKEY_URL, {
           connectTimeout: env.VALKEY_CONNECT_TIMEOUT_MS,
           commandTimeout: env.VALKEY_COMMAND_TIMEOUT_MS,
@@ -28,7 +29,7 @@ import { StatesController } from './states.controller';
         client.on('error', (err: Error) => {
           if (!healthy) return;
           healthy = false;
-          log.warn(`холболт тасарлаа, /v1/states 503 буцаана: ${err.message}`);
+          log.warn(`холболт тасарлаа, /v1/states ClickHouse-оос уншина: ${err.message}`);
         });
         client.on('ready', () => {
           if (healthy) return;
@@ -39,6 +40,7 @@ import { StatesController } from './states.controller';
       },
     },
     StateStore,
+    ClickHouseStates,
   ],
   controllers: [StatesController],
 })

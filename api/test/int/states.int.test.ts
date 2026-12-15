@@ -135,11 +135,13 @@ describe('GET /v1/states', () => {
     expect((await api.get('/v1/states')).statusCode).toBe(401);
   });
 
-  it('Valkey хүрэхгүй бол удаан хүлээлгүй 503', async () => {
+  it('Valkey хүрэхгүй бол удаан хүлээлгүй ClickHouse-оос (503 нь states-fallback-д)', async () => {
     const down = await startApp({ VALKEY_URL: 'redis://127.0.0.1:1', VALKEY_CONNECT_TIMEOUT_MS: '200' });
     try {
       const started = Date.now();
-      expect((await down.get('/v1/states', user(small, 'owner'))).statusCode).toBe(503);
+      const res = await down.get('/v1/states', user(small, 'owner'));
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['x-state-source']).toBe('clickhouse');
       expect(Date.now() - started).toBeLessThan(3_000);
     } finally {
       await down.close();

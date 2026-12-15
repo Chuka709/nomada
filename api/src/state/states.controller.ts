@@ -5,14 +5,22 @@ import {
   Get,
   Header,
   Inject,
+  Logger,
   Query,
+  Res,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
-import { StateStore, StateUnavailableError } from './state-store';
+import { ClickHouseStates } from './clickhouse-states';
+import { StateStore, StateUnavailableError, type RawState } from './state-store';
 import { toUnitState, type UnitState } from './unit-state';
+
+/** Fastify-ийн reply-ийн хэрэгтэй хэсэг (fastify нь шууд хамаарал биш). */
+interface ReplyHeaders {
+  header(name: string, value: string): unknown;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -55,7 +63,35 @@ export class StatesController {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(StateStore) private readonly store: StateStore,
+    @Inject(ClickHouseStates) private readonly history: ClickHouseStates,
   ) {}
+
+  private readonly log = new Logger(StatesController.name);
+
+  /**
+   * Valkey → унтарсан бол ClickHouse (docs/12: «Сүүлийн төлөв удаан (ClickHouse-аас)»). Хариуны
+   * `X-State-Source` header нь эх сурвалжийг заана. Хоёулаа унтарсан бол 503.
+   */
+  private async states(tenantId: string, unitIds: readonly string[], res: ReplyHeaders): Promise<RawState[]> {
+    try {
+      const raw = await this.store.getMany(tenantId, unitIds);
+      res.header('X-State-Source', 'valkey');
+      return raw;
+    } catch (err) {
+      if (!(err instanceof StateUnavailableError)) throw err;
+    }
+    try {
+      const raw = await this.history.getMany(tenantId, unitIds);
+      res.header('X-State-Source', 'clickhouse');
+      return raw;
+    } catch (err) {
+      if (err instanceof StateUnavailableError) {
+        this.log.warn(`Valkey ба ClickHouse хоёулаа боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
+        throw new ServiceUnavailableException();
+      }
+      throw err;
+    }
+  }
 
   /** OpenAPI `listStates`: хэрэглэгчийн харах эрхтэй машинуудын сүүлийн төлөв (газрын зургийн эхний төлөв). */
   @Get()
@@ -63,6 +99,7 @@ export class StatesController {
   async list(
     @CurrentPrincipal() p: Principal,
     @Query() query: unknown,
+    @Res({ passthrough: true }) res: ReplyHeaders,
   ): Promise<{ data: UnitState[]; next_cursor: string | null }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const parsed = ListQuery.safeParse(query);
@@ -74,13 +111,7 @@ export class StatesController {
       tx.query<{ id: string }>(PAGE_SQL, [p.tenantId, p.userId, groupId ?? null, afterId, limit + 1]),
     );
     const page = rows.slice(0, limit).map((r) => r.id);
-    let raw;
-    try {
-      raw = await this.store.getMany(p.tenantId, page);
-    } catch (err) {
-      if (err instanceof StateUnavailableError) throw new ServiceUnavailableException();
-      throw err;
-    }
+    const raw = await this.states(p.tenantId, page, res);
     const now = Date.now();
     const last = page.at(-1);
     return {
