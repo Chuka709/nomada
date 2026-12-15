@@ -1,8 +1,11 @@
 package mn.nomada.gateway;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,6 +42,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -256,6 +260,13 @@ public final class Main implements Runnable {
         description = "Tenant UUID (анхдагч: ${DEFAULT-VALUE} — local туршилтын)")
     String tenant = "00000000-0000-7000-8000-000000000001";
 
+    @Option(
+        names = "--unit-ids",
+        description =
+            "Файл: мөр бүрт unit UUID — i-р IMEI-г i-р мөрийн unit-д холбоно (seed-ийн tenant-ийн"
+                + " машинуудыг симулятороор хөдөлгөх, scripts/dev/sim-map.sh). Байхгүй бол IMEI-гээс.")
+    @Nullable Path unitIds;
+
     @Option(names = "--inactive", description = "Идэвхгүй гэж бүртгэнэ")
     boolean inactive;
 
@@ -271,6 +282,8 @@ public final class Main implements Runnable {
       props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, "30000");
       props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, "15000");
       props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, "15000");
+      UUID.fromString(tenant); // буруу бол picocli алдаа болгоно
+      List<UUID> units = unitIds == null ? null : readUnitIds(unitIds, count);
       long version = System.currentTimeMillis();
       List<Future<RecordMetadata>> sends = new ArrayList<>(count);
       try (KafkaProducer<String, byte[]> producer =
@@ -283,7 +296,7 @@ public final class Main implements Runnable {
                   : DeviceRegistryEntry.newBuilder()
                       .setDeviceIdentifier(imei)
                       .setTenantId(tenant)
-                      .setUnitId(unitId(imei).toString())
+                      .setUnitId((units == null ? unitId(imei) : units.get(i)).toString())
                       .setProtocol(protocol)
                       .setActive(!inactive)
                       .setVersion(version)
@@ -338,6 +351,34 @@ public final class Main implements Runnable {
       sum += d;
     }
     return body + (10 - sum % 10) % 10;
+  }
+
+  /**
+   * {@code --unit-ids} файл: мөр бүрт UUID, хоосон ба {@code #}-ээр эхэлсэн мөрийг алгасна. Эхний
+   * {@code count} мөрийг буцаана; цөөн бол алдаа (симуляторын IMEI бүр unit-тай байх ёстой).
+   */
+  static List<UUID> readUnitIds(Path file, int count) throws IOException {
+    List<UUID> ids = new ArrayList<>();
+    int lineNo = 0;
+    for (String raw : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+      lineNo++;
+      String line = raw.strip();
+      if (line.isEmpty() || line.startsWith("#")) {
+        continue;
+      }
+      try {
+        ids.add(UUID.fromString(line));
+      } catch (IllegalArgumentException e) {
+        throw new IllegalArgumentException(
+            String.format(Locale.ROOT, "%s:%d: UUID биш — '%s'", file, lineNo, line), e);
+      }
+    }
+    if (ids.size() < count) {
+      throw new IllegalArgumentException(
+          String.format(
+              Locale.ROOT, "%s: %d unit байна, --count=%d хэрэгтэй", file, ids.size(), count));
+    }
+    return List.copyOf(ids.subList(0, count));
   }
 
   /** IMEI-ээс тогтмол unit_id (дахин бүртгэхэд өөрчлөгдөхгүй). */

@@ -11,7 +11,7 @@ make dev-sim N=200                          # симулятор → gateway (50
 ./gradlew check                             # compile (Error Prone + NullAway, -Werror) + Spotless + тест (Docker байвал Kafka-тай)
 ./gradlew spotlessApply                     # формат
 build/install/gateway/bin/gateway run --help
-build/install/gateway/bin/gateway register --count=1000 [--imei-base=…] [--inactive|--delete]   # зөвхөн local dev
+build/install/gateway/bin/gateway register --count=1000 [--imei-base=…] [--tenant=<uuid> --unit-ids=<файл>] [--inactive|--delete]   # зөвхөн local dev
 ```
 Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн холболтоос шинэ фрейм уншихгүй → Kafka-гийн баталгааг хүлээж буй фреймийн ACK-ийг дуусгана (`--shutdown-timeout`) → хаана.
 

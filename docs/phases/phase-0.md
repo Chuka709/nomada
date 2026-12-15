@@ -16,11 +16,11 @@
 - [ ] Monorepo, CI/CD, GitOps, модуль бүрийн `CLAUDE.md`, `.mcp.json`, skill-үүд (`docs/08-dev-tooling.md`)
 - [x] `schemas/`: Protobuf телеметр + OpenAPI ноорог (багуудын гэрээ)
 - [x] Төхөөрөмжийн симулятор: Teltonika, GT06, Wialon IPS (+ H02, GPS103, Ruptela); хар хайрцаг хоослох, reconnect шуурга, хоцорсон, эвдэрсэн пакет — `tools/simulator/`. 100k холболтыг гарц шалгуурын тестээр батална.
-- [ ] Прототип: gateway → Kafka → stream → ClickHouse/Valkey → Centrifugo → туршилтын газрын зураг
+- [x] Прототип: gateway → Kafka → stream → ClickHouse/Valkey → Centrifugo → туршилтын газрын зураг — `make dev-sim-map`
   - [x] Gateway: 6 протокол, ACK нь Kafka-д `acks=all` бичигдсэний дараа, ADR-0009 — `gateway/`
   - [x] Stream: dedupe, байршлын чанарын шүүлтүүр (үсрэлт/хурд/хүрээ), ClickHouse `positions`, Valkey сүүлийн төлөв, ADR-0010 — `stream/`
   - [x] Centrifugo-д tenant-ийн суваг руу publish (`units:<tenant>`, тусдаа consumer group) — `stream/`
-  - [ ] Туршилтын газрын зураг (MapLibre, Valkey-с эхний төлөв + Centrifugo)
+  - [x] Туршилтын газрын зураг (MapLibre, Valkey-с эхний төлөв + Centrifugo)
     - [x] Суурь газрын зургийн tile сервер (PMTiles, хэв маяг, фонт; local nginx :8082) — `infra/local/tiles/`, `make dev-map`
     - [x] Хэрэглэгч, үүрэг (RBAC), unit ACL — `users`, `roles`, `app.visible_unit_ids`; seed-д үүрэг бүрийн хэрэглэгч
     - [x] Keycloak realm (demo хэрэглэгч, `tenant_id` claim) + API-ийн JWT guard (`GET /v1/me`)
