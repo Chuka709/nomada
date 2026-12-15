@@ -1,11 +1,12 @@
 'use client';
 // Суурь газрын зураг + машины давхарга. Эхний төлөвийг `/api/v1/states`-оос татаж store-д хийнэ; газрын
-// зураг store-ийг шууд сонсоно. Дараа нь Centrifugo-гоор шинэчлэлийг багцалж store руу. React state-д зөвхөн
-// тоо, холболтын төлөв ба алдааны мессеж.
+// зураг store-ийг шууд сонсоно. Дараа нь Centrifugo-гоор шинэчлэлийг багцалж store руу; бодит цаг байхгүй үед
+// 10 сек тутмын polling (docs/12). React state-д зөвхөн тоо, холболтын төлөв ба алдааны мессеж.
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
+import { createPollFallback } from '@/realtime/poll-fallback';
 import { AuthRequiredError, loadAllStates } from './load-states';
 import { attachUnitsLayer } from './units-layer';
 import { createUnitsStore } from './units-store';
@@ -17,6 +18,10 @@ const LIVE_LABEL: Record<RealtimeStatus, string> = {
   forbidden: 'бодит цагийн шинэчлэлгүй (эрх хүрэхгүй)',
   error: 'бодит цаг тасарсан',
 };
+/** Бодит цаг байхгүй (polling ажиллаж буй) үед төлөвийн мөрөнд нэмнэ. */
+const POLLING_LABEL = ' — 10 сек тутам шинэчилнэ';
+/** Эхний холболтоос бусад бүх «live биш» төлөвт polling (эрхгүй ч гэсэн — эхний төлөв хуучрахгүй). */
+const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
 
 const EXPIRE_EVERY_MS = 30_000;
 
@@ -26,6 +31,7 @@ export default function UnitsMap() {
   const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<RealtimeStatus | null>(null);
+  const [polling, setPolling] = useState(false);
 
   // Компонент амьд эсэх: map-ийн `onReady` → async import дуусахаас өмнө unmount болбол (map устсан) давхарга нэмэхгүй.
   const alive = useRef(false);
@@ -43,6 +49,14 @@ export default function UnitsMap() {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign(`/auth/login?to=${encodeURIComponent(window.location.pathname)}`);
     };
+    const poll = createPollFallback(store, toLogin);
+    const onStatus = (s: RealtimeStatus): void => {
+      if (cancelled) return;
+      setLive(s);
+      if (needsPolling(s)) poll.start();
+      else poll.stop();
+      setPolling(poll.active);
+    };
     loadAllStates()
       .then(({ states, rejected }) => {
         if (cancelled) return;
@@ -52,14 +66,14 @@ export default function UnitsMap() {
         if (rejected > 0) console.warn(`${String(rejected)} машины төлөв хэлбэр буруу тул алгассан`);
         // Эхний төлөвийн дараа: эрт ирсэн шинэчлэлийг replaceAll дарахгүй.
         // Бодит цагийн алдаа машинуудын жагсаалтыг «ачаалж чадсангүй» болгохгүй — зөвхөн төлөвийн мөрөнд.
-        return connectRealtime(store, setLive, toLogin)
+        return connectRealtime(store, onStatus, toLogin)
           .then((stop) => {
             if (cancelled) stop();
             else disconnect = stop;
           })
           .catch((err: unknown) => {
             console.error('Бодит цагийн холболт амжилтгүй:', err);
-            if (!cancelled) setLive('error');
+            onStatus('error');
           });
       })
       .catch((err: unknown) => {
@@ -76,6 +90,7 @@ export default function UnitsMap() {
       cancelled = true;
       alive.current = false;
       clearInterval(sweep);
+      poll.stop();
       disconnect?.();
       detach.current?.();
       detach.current = undefined;
@@ -115,7 +130,13 @@ export default function UnitsMap() {
           }}
         >
           {error ?? summary}
-          {!error && live && <span> · {LIVE_LABEL[live]}</span>}
+          {!error && live && (
+            <span>
+              {' · '}
+              {LIVE_LABEL[live]}
+              {polling && POLLING_LABEL}
+            </span>
+          )}
         </p>
       )}
     </>
