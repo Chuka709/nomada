@@ -3,12 +3,15 @@ package mn.nomada.gateway;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaCall;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.properties.HasName;
+import com.tngtech.archunit.core.domain.properties.HasOwner;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +25,20 @@ class ArchitectureTest {
   private static final String[] EVENT_LOOP = {
     "mn.nomada.gateway.pipeline..", "mn.nomada.gateway.protocol.."
   };
+
+  /**
+   * java.util.concurrent.Future-ийн бүх дэд төрөл (CompletableFuture, Netty-ийн
+   * ChannelFuture/Promise г.м.) дээрх хүлээх дуудлага.
+   */
+  private static final DescribedPredicate<JavaCall<?>> BLOCKING_FUTURE_CALL =
+      JavaCall.Predicates.target(
+              HasOwner.Predicates.With.<JavaClass>owner(
+                  JavaClass.Predicates.assignableTo(Future.class)))
+          .and(
+              JavaCall.Predicates.target(
+                  HasName.Predicates.nameMatching(
+                      "get|join|sync|syncUninterruptibly|await|awaitUninterruptibly")))
+          .as("Future-ийн get/join/sync/await");
 
   private static JavaClasses classes;
 
@@ -60,15 +77,7 @@ class ArchitectureTest {
         .should()
         .callMethod(Thread.class, "sleep", long.class)
         .orShould()
-        .callMethod(Future.class, "get")
-        .orShould()
-        .callMethod(Future.class, "get", long.class, TimeUnit.class)
-        .orShould()
-        .callMethod(CompletableFuture.class, "get")
-        .orShould()
-        .callMethod(CompletableFuture.class, "get", long.class, TimeUnit.class)
-        .orShould()
-        .callMethod(CompletableFuture.class, "join")
+        .callMethodWhere(BLOCKING_FUTURE_CALL)
         .because("Netty event loop дээр blocking хориотой (docs/14)")
         .check(classes);
   }
