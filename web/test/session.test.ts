@@ -67,6 +67,9 @@ describe('safeReturnTo', () => {
     ['//evil.com', '/map'],
     ['/\\evil.com', '/map'],
     ['map', '/map'],
+    ['/.//evil.com', '/map'],
+    ['/a/..//evil.com', '/map'],
+    ['/%2e//evil.com', '/map'],
   ])('%s → %s', (input, out) => {
     expect(safeReturnTo(input)).toBe(out);
   });
