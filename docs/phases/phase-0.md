@@ -27,7 +27,8 @@
     - [x] API: эхний төлөв — `GET /v1/states` (Valkey, tenant + unit ACL)
     - [x] API: Centrifugo-гийн токен — `POST /v1/realtime/token` (зөвхөн бүх unit-ийг харах эрхтэйд; бүлгийн суваг дараа)
     - [x] `web/`: Next.js, MapLibre суурь зураг (PMTiles, 3D) — `/map`
-    - [ ] `web/`: нэвтрэлт (Keycloak PKCE) + машины давхарга (`/v1/states`)
+    - [x] `web/`: нэвтрэлт — Keycloak PKCE сервер талд (BFF), HttpOnly cookie, `/api/v1/*` proxy
+    - [ ] `web/`: машины давхарга (`/v1/states` → store → `setData`)
     - [ ] `web/`: Centrifugo-гийн шинэчлэлийг багцлах
 
 ## Гарц шалгуур

@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from 'vitest';
+import { proxy, upstreamUrl, type ProxyRequest } from '@/server/api-proxy';
+import { parseServerEnv } from '@/server/env';
+import { sessionCookie, type Session } from '@/server/session';
+
+const env = parseServerEnv({
+  OIDC_ISSUER: 'http://localhost:8180/realms/gps',
+  SESSION_SECRET: 'test_secret_test_secret_test_secret_123',
+  API_URL: 'http://api.test:3100/',
+});
+const session = (): Session => ({
+  at: 'access.token.value',
+  rt: 'refresh.token.value',
+  exp: Math.floor(Date.now() / 1000) + 300,
+  sub: 'u1',
+  email: 'owner@small.demo.local',
+});
+
+describe('API proxy', () => {
+  it('зөвхөн энгийн замын хэсэг', () => {
+    expect(upstreamUrl('http://api', ['states'], '?limit=5')).toBe('http://api/v1/states?limit=5');
+    expect(upstreamUrl('http://api', ['..', 'healthz'], '')).toBeNull();
+    expect(upstreamUrl('http://api', ['a%2Fb'], '')).toBeNull();
+    expect(upstreamUrl('http://api', [], '')).toBeNull();
+  });
+
+  const req = async (over: Partial<ProxyRequest> = {}): Promise<ProxyRequest> => ({
+    method: 'GET',
+    segments: ['states'],
+    search: '?limit=2',
+    headers: new Headers(),
+    sessionCookie: (await sessionCookie(env, session())).value,
+    body: () => Promise.resolve(''),
+    ...over,
+  });
+
+  it('Bearer token нэмж дамжуулна, статус ба content-type хэвээр', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response('{"data":[]}', { status: 200, headers: { 'content-type': 'application/json', 'x-internal': '1' } })),
+    );
+    const r = await proxy(env, await req(), fetchFn);
+    expect(r.response.status).toBe(200);
+    expect(r.response.headers.get('x-internal')).toBeNull();
+    expect(await r.response.text()).toBe('{"data":[]}');
+    const [url, init] = fetchFn.mock.calls[0] ?? [];
+    expect(url).toBe('http://api.test:3100/v1/states?limit=2');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer access.token.value');
+    expect(r.cookie).toBeUndefined();
+  });
+
+  it('session-гүй → 401, API руу очихгүй', async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+    const r = await proxy(env, await req({ sessionCookie: undefined }), fetchFn);
+    expect(r.response.status).toBe(401);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('өөр сайтаас POST → 403', async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+    const headers = new Headers({ origin: 'https://evil.example' });
+    const r = await proxy(env, await req({ method: 'POST', headers }), fetchFn);
+    expect(r.response.status).toBe(403);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('API хариу өгөхгүй → 504, холбогдохгүй → 502', async () => {
+    const slow: typeof fetch = (_u, init) =>
+      new Promise((_r, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(init.signal?.reason as Error);
+        });
+      });
+    const fast = { ...env, API_TIMEOUT_MS: 50 };
+    expect((await proxy(fast, await req(), slow)).response.status).toBe(504);
+    const down: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
+    expect((await proxy(env, await req(), down)).response.status).toBe(502);
+  });
+});

@@ -78,7 +78,8 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 | Газрын зургийн tile (nginx) | 8082 | `make dev-map` (`map` профайл) — PMTiles, хэв маяг, фонт |
 | Mailpit | 8025 (UI), 1025 (SMTP) | И-мэйлийг гадагш илгээхгүй баривчилна |
 | Grafana LGTM | 3001 (Grafana), 4317/4318 (OTLP) | Local trace, лог, метрик |
-| Next.js (компьютер дээр) | 3000 | `make dev-web` → http://localhost:3000/map (суурь зураг `make dev-map`-аас) |
+| Next.js (компьютер дээр) | 3000 | `make dev-web` → http://localhost:3000/map: Keycloak-оор нэвтэрнэ, API руу `/api/v1/*` proxy-гоор (суурь зураг `make dev-map`-аас) |
+| API (компьютер дээр) | 3100 | `cd api && cp .env.example .env && pnpm dev` — вэбийн 3000, Grafana-гийн 3001-тэй давхцахгүй |
 | Gateway (компьютер дээр) | 5027 (Teltonika), 5023 (GT06), 5039 (Wialon IPS), 5013 (H02), 5001 (GPS103/TK103B), 5046 (Ruptela), 5020 (Meitrack), 5124 (Fifotrack) | Симулятор энд холбогдоно |
 
 ## Өгөгдөл ба симулятор
