@@ -18,5 +18,11 @@ public final class Topics {
    */
   public static final String UNIT_GROUPS = "unit.groups";
 
+  /**
+   * Stream-ийн алгассан мессеж (docs/12): эх байт, эх түлхүүр; шалтгаан, эх topic/partition/offset
+   * нь header-т ({@link mn.nomada.stream.dlq.Dlq}).
+   */
+  public static final String STREAM_DLQ = "stream.dlq";
+
   private Topics() {}
 }

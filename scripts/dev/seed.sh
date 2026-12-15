@@ -34,6 +34,7 @@ TOPICS=(
   "telemetry.decoded"    # decode хийсэн телеметр (docs/02)
   "telemetry.clean"      # stream: давхардалгүй, байршлын чанар тавьсан (stream/CLAUDE.md)
   "raw.undecoded"        # decode хийгдээгүй пакет — DLQ (docs/12)
+  "stream.dlq"           # stream алгассан мессеж: эх байт + header-т шалтгаан (docs/12, stream/CLAUDE.md)
   "integration.events"   # outbox → webhook dispatcher (docs/16)
   "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)
   "unit.groups"          # unit → бүлэг + өвөг, compacted (ADR-0011, nomada.unit.v1)
@@ -42,6 +43,7 @@ TOPICS=(
 declare -A TOPIC_CONFIG=(
   [device.registry]="--config cleanup.policy=compact"
   [unit.groups]="--config cleanup.policy=compact"
+  [stream.dlq]="--config retention.ms=2592000000"   # 30 хоног — шинжилж, дахин боловсруулах хугацаа
 )
 
 echo "GPS local seed"

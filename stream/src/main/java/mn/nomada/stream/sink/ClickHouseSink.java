@@ -14,7 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Stats;
+import mn.nomada.stream.Topics;
+import mn.nomada.stream.dlq.Dlq;
+import mn.nomada.stream.dlq.DlqWriter;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +38,7 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
   private final String password;
   private final Duration timeout;
   private final Stats stats;
+  private final DlqWriter dlq;
 
   public ClickHouseSink(
       String baseUrl,
@@ -41,7 +46,8 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
       String user,
       String password,
       Duration timeout,
-      Stats stats) {
+      Stats stats,
+      DlqWriter dlq) {
     this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     String query = "INSERT INTO " + ClickHouseRows.TABLE + " FORMAT JSONEachRow";
     this.uri =
@@ -57,7 +63,11 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
     this.password = password;
     this.timeout = timeout;
     this.stats = stats;
+    this.dlq = dlq;
   }
+
+  /** Багцын мөр: эх Kafka бичлэг (DLQ-д эх байтыг хадгалах) + задарсан телеметр. */
+  private record Row(ConsumerRecord<String, byte[]> source, TelemetryRecord telemetry) {}
 
   /**
    * ClickHouse өгөгдлийг татгалзсан (HTTP 400: parse, төрөл, хүрээ) — дахин оролдоход
@@ -71,60 +81,94 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
 
   @Override
   public void handle(List<ConsumerRecord<String, byte[]>> batch) throws Exception {
-    List<TelemetryRecord> rows = new ArrayList<>(batch.size());
-    int skipped = 0;
+    List<Row> rows = new ArrayList<>(batch.size());
+    List<ProducerRecord<String, byte[]>> dead = new ArrayList<>();
     for (ConsumerRecord<String, byte[]> record : batch) {
       TelemetryRecord telemetry = parse(record);
-      if (telemetry == null || !ClickHouseRows.valid(telemetry)) {
-        skipped++;
+      if (telemetry == null) {
+        if (record.value() != null) {
+          dead.add(toDlq(record, Dlq.Reason.PROTOBUF, "protobuf задрахгүй"));
+        }
         continue;
       }
-      rows.add(telemetry);
+      if (!ClickHouseRows.valid(telemetry)) {
+        dead.add(toDlq(record, Dlq.Reason.INVALID_ID, "tenant/unit/packet ID UUID биш"));
+        continue;
+      }
+      rows.add(new Row(record, telemetry));
     }
-    int rejected = rows.isEmpty() ? 0 : insertIsolating(rows);
+    int skipped = dead.size();
+    int rejected = rows.isEmpty() ? 0 : insertIsolating(rows, dead);
+    // Offset-ийг commit хийхээс өмнө (BatchingConsumer) DLQ-д баталгаатай бичнэ — алдаа гарвал бүх
+    // багцыг дахин (ReplacingMergeTree давхардлыг нэгтгэнэ).
+    if (!dead.isEmpty()) {
+      dlq.write(dead);
+      stats.dlq.add(dead.size());
+    }
     stats.chRows.add(rows.size() - rejected);
     stats.chBatches.increment();
     skipped += rejected;
     if (skipped > 0) {
       stats.chSkipped.add(skipped);
       LOG.warn(
-          "clickhouse: {} мөр алгаслаа (protobuf, UUID буруу эсвэл ClickHouse татгалзсан)",
+          "clickhouse: {} мөр алгасаж stream.dlq-д бичлээ (protobuf, UUID буруу эсвэл ClickHouse"
+              + " татгалзсан)",
           skipped);
     }
   }
 
+  private static ProducerRecord<String, byte[]> toDlq(
+      ConsumerRecord<String, byte[]> source, Dlq.Reason reason, String detail) {
+    return new ProducerRecord<>(
+        Topics.STREAM_DLQ,
+        null,
+        source.key(),
+        source.value(),
+        Dlq.headers(
+            Dlq.Stage.CLICKHOUSE,
+            reason,
+            detail,
+            source.topic(),
+            source.partition(),
+            source.offset(),
+            System.currentTimeMillis()));
+  }
+
   /**
    * Багцыг бичнэ. ClickHouse өгөгдлийг татгалзвал (400) хоёр хувааж, татгалзсан мөрийг тусгаарлан
-   * алгасна — нэг хортой мөр partition-ийг түгжихгүй (docs/12). Түүхий пакет {@code raw.packets}-д
-   * үлдэнэ. Сүлжээ, 5xx, timeout, эрх (403/404) — шидэж, бүх багцыг дахин оролдоно.
+   * {@code dead}-д нэмнэ — нэг хортой мөр partition-ийг түгжихгүй (docs/12). Сүлжээ, 5xx, timeout,
+   * эрх (403/404) — шидэж, бүх багцыг дахин оролдоно.
    *
-   * @return алгассан мөрийн тоо
+   * @return татгалзсан мөрийн тоо
    */
-  private int insertIsolating(List<TelemetryRecord> rows) throws IOException, InterruptedException {
+  private int insertIsolating(List<Row> rows, List<ProducerRecord<String, byte[]>> dead)
+      throws IOException, InterruptedException {
     try {
       insert(body(rows));
       return 0;
     } catch (RejectedException e) {
       if (rows.size() == 1) {
-        TelemetryRecord r = rows.get(0);
+        Row row = rows.get(0);
+        TelemetryRecord r = row.telemetry();
         LOG.warn(
             "clickhouse: мөр татгалзагдлаа (unit={} packet={} index={}): {}",
             r.getUnitId(),
             r.getPacketId(),
             r.getRecordIndex(),
             e.getMessage());
+        dead.add(toDlq(row.source(), Dlq.Reason.REJECTED, String.valueOf(e.getMessage())));
         return 1;
       }
       int half = rows.size() / 2;
-      return insertIsolating(rows.subList(0, half))
-          + insertIsolating(rows.subList(half, rows.size()));
+      return insertIsolating(rows.subList(0, half), dead)
+          + insertIsolating(rows.subList(half, rows.size()), dead);
     }
   }
 
-  private static byte[] body(List<TelemetryRecord> rows) throws IOException {
+  private static byte[] body(List<Row> rows) throws IOException {
     ByteArrayOutputStream body = new ByteArrayOutputStream(rows.size() * 400);
-    for (TelemetryRecord r : rows) {
-      ClickHouseRows.write(r, body);
+    for (Row r : rows) {
+      ClickHouseRows.write(r.telemetry(), body);
     }
     return body.toByteArray();
   }

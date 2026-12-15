@@ -42,6 +42,7 @@
 - [ ] Хууль: үйлчилгээний нөхцөл, DPA, тусгай зөвшөөрлийн шаардлага байгаа эсэх
 - [ ] Орчнууд (local compose, ci, staging), CI pipeline, feature flag, hook-ууд (`docs/11`)
 - [ ] DLQ, schema registry + `buf breaking`, канар төхөөрөмж, trace id (`docs/12`)
+  - Хийгдсэн: gateway `raw.undecoded`, stream `stream.dlq` (`stream/CLAUDE.md`), `buf breaking` CI-д, `trace_id` gateway → ClickHouse. Үлдсэн: schema registry, канар төхөөрөмж.
 - [ ] Төхөөрөмжийн лаборатори, загвар бүрийн тохиргооны профайл (домэйн + нөөц сервер)
 - [ ] Прототипт chaos тест: broker, primary сан унагах
 - [ ] Операторын NAT timeout-ыг хэмжиж Teltonika профайл (ping, backup server = DC2, TLS) тогтоох

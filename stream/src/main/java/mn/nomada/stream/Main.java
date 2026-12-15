@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.stream.dedupe.DedupeTopology;
+import mn.nomada.stream.dlq.KafkaDlqWriter;
 import mn.nomada.stream.groups.UnitGroups;
 import mn.nomada.stream.groups.UnitGroupsLoader;
 import mn.nomada.stream.quality.QualityFilter;
@@ -180,6 +181,7 @@ public final class Main implements Runnable {
                 .clientName("nomada-stream")
                 .build());
 
+    KafkaDlqWriter dlqWriter = new KafkaDlqWriter(bootstrap);
     List<BatchingConsumer> sinks = new ArrayList<>();
     sinks.add(
         new BatchingConsumer(
@@ -194,7 +196,8 @@ public final class Main implements Runnable {
                 clickhouseUser,
                 chPassword,
                 Duration.ofSeconds(30),
-                stats)));
+                stats,
+                dlqWriter)));
     sinks.add(
         new BatchingConsumer(
             "valkey",
@@ -280,6 +283,7 @@ public final class Main implements Runnable {
               }
               streams.close(Duration.ofSeconds(30));
               unitGroupsLoader.close();
+              dlqWriter.close();
               ticker.shutdown();
               valkeyClient.close();
               LOG.info("{}", stats.line());
