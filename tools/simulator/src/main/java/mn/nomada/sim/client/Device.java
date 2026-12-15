@@ -63,6 +63,9 @@ final class Device {
   /** {@code blackbox}/{@code storm}: энэ мөч (epoch ms) хүртэл сүлжээгүй — холбогдохгүй. */
   private long offlineUntilMs;
 
+  /** Сүүлийн (хоцроогүй) бичлэгийн цаг — бичлэгийн цаг төхөөрөмж бүрт заавал өснө. */
+  private long lastFixMs = Long.MIN_VALUE;
+
   /** {@code malformed}: эвдэрсэн пакет илгээгээд серверийн хариуг хүлээж байна. */
   private boolean probing;
 
@@ -290,6 +293,14 @@ final class Device {
         // Хоцорсон мессеж: өнгөрсөн мөчийн байрлал, цагийн тэмдэгтэй.
         now -= 1 + random.nextLong(sc.lateBy().toMillis());
         stats.late.increment();
+      } else {
+        // scheduleAtFixedRate гацалтын (GC, диск) дараа хоцорсон tick-үүдийг дараалан нөхөхөд хоёр
+        // tick нэг
+        // мс-д таарч, цаг+байршил ижил бичлэг үүсдэг — stream түүнийг зөвөөр давхардал гэж хаяна
+        // (docs/12),
+        // симулятор хоёуланг нь тоолж «алдагдал» гэж харагдана. Жинхэнэ төхөөрөмж ингэдэггүй.
+        now = Math.max(now, lastFixMs + 1);
+        lastFixMs = now;
       }
       buffer.addLast(nextFix(now));
       stats.generated.increment();
