@@ -41,8 +41,10 @@
 - [ ] Гадны хамаарлууд: SMS gateway, FCM/APNs гарах зам, SMTP, geocoding/tile/routing self-host (`docs/13`)
 - [ ] Хууль: үйлчилгээний нөхцөл, DPA, тусгай зөвшөөрлийн шаардлага байгаа эсэх
 - [ ] Орчнууд (local compose, ci, staging), CI pipeline, feature flag, hook-ууд (`docs/11`)
-- [ ] DLQ, schema registry + `buf breaking`, канар төхөөрөмж, trace id (`docs/12`)
-  - Хийгдсэн: gateway `raw.undecoded`, stream `stream.dlq` (`stream/CLAUDE.md`), `buf breaking` CI-д, `trace_id` gateway → ClickHouse. Үлдсэн: schema registry, канар төхөөрөмж.
+- [x] DLQ, schema registry + `buf breaking`, канар төхөөрөмж, trace id (`docs/12`)
+  - Gateway `raw.undecoded`, stream `stream.dlq` + `dlq-replay` (`stream/CLAUDE.md`), `buf breaking` CI-д, `trace_id` gateway → ClickHouse.
+  - Schema registry: Шат 0–1-д runtime registry ашиглахгүй — `buf breaking` + monorepo codegen хангалттай; дахин харах нөхцөлтэй (ADR-0014).
+  - Канар: `simulator canary` / `make dev-canary` — бичлэг → ACK → `/v1/states`-д харагдах, `/metrics` :9402. Production-д (DC-ээс гадуур, confidential client, 30 хоног ≥ 99.9%) — Шат 1.
 - [ ] Төхөөрөмжийн лаборатори, загвар бүрийн тохиргооны профайл (домэйн + нөөц сервер)
 - [x] Прототипт chaos тест: broker, primary сан унагах — `make dev-chaos` (local, 1 broker). ACK авсан бичлэг алдагдаагүй; Kafka-гийн дараа Kafka Streams гацсаныг watchdog-оор засав. Олон broker/DC-ийн хувилбар → гарц шалгуурын орчинд
 - [ ] Операторын NAT timeout-ыг хэмжиж Teltonika профайл (ping, backup server = DC2, TLS) тогтоох

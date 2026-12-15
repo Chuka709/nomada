@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.netty.epoll)
     implementation(libs.picocli)
     implementation(libs.hdrhistogram)
+    // canary: API-ийн JSON (gateway, stream-тэй ижил хувилбар).
+    implementation(libs.jackson.databind)
     compileOnly(libs.jspecify)
     testCompileOnly(libs.jspecify)
 
