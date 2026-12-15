@@ -79,7 +79,9 @@ export function safeReturnTo(to: string | null | undefined): string {
   try {
     const u = new URL(to, 'http://x.invalid');
     if (u.origin !== 'http://x.invalid') return '/map';
-    return u.pathname + u.search;
+    // `/.//evil.com`, `/a/..//evil.com` нормчлогдоод `//evil.com` болдог — дахин шалгана.
+    const path = u.pathname + u.search;
+    return path.startsWith('//') || path.startsWith('/\\') ? '/map' : path;
   } catch {
     return '/map';
   }
