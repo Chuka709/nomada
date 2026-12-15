@@ -29,7 +29,7 @@
     - [x] `web/`: Next.js, MapLibre суурь зураг (PMTiles, 3D) — `/map`
     - [x] `web/`: нэвтрэлт — Keycloak PKCE сервер талд (BFF), HttpOnly cookie, `/api/v1/*` proxy
     - [x] `web/`: машины давхарга (`/v1/states` → store → `setData`, кадр тутамд нэг удаа)
-    - [ ] `web/`: Centrifugo-гийн шинэчлэлийг багцлах
+    - [x] `web/`: Centrifugo-гийн шинэчлэлийг багцлах (1 сек тутам нэг `upsert`, хуучин цэгийг үл тооно)
 
 ## Гарц шалгуур
 - [ ] 100k хиймэл төхөөрөмж, 10 сек давтамж, 24 цаг, 0 алдагдал, p99 < 2 сек

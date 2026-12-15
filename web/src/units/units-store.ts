@@ -16,23 +16,31 @@ interface UnitsState {
   units: ReadonlyMap<string, UnitState>;
   /** Бүхэлд нь солино (эхний ачаалал). */
   replaceAll: (list: readonly UnitState[]) => void;
-  /** Нэг буюу хэд хэдэн машиныг шинэчилнэ (бодит цагийн шинэчлэл). */
+  /**
+   * Нэг буюу хэд хэдэн машиныг шинэчилнэ (бодит цагийн шинэчлэл). Одоогийнхоос хуучин `device_time`-тай
+   * цэгийг үл тооно (Centrifugo at-least-once — давтагдсан/хоцорсон мессеж). Юу ч өөрчлөгдөөгүй бол мэдэгдэхгүй.
+   */
   upsert: (list: readonly UnitState[]) => void;
 }
 
+const timeOf = (u: UnitState): number => (u.device_time ? Date.parse(u.device_time) : 0);
+
 export const createUnitsStore = () =>
-  createStore<UnitsState>()((set) => ({
+  createStore<UnitsState>()((set, get) => ({
     units: new Map(),
     replaceAll: (list) => {
       set({ units: new Map(list.map((u) => [u.unit_id, u])) });
     },
     upsert: (list) => {
-      if (list.length === 0) return;
-      set((s) => {
-        const next = new Map(s.units);
-        for (const u of list) next.set(u.unit_id, u);
-        return { units: next };
+      const cur = get().units;
+      const fresh = list.filter((u) => {
+        const prev = cur.get(u.unit_id);
+        return !prev?.position || timeOf(u) >= timeOf(prev);
       });
+      if (fresh.length === 0) return;
+      const next = new Map(cur);
+      for (const u of fresh) next.set(u.unit_id, u);
+      set({ units: next });
     },
   }));
 

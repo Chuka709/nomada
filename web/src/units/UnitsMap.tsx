@@ -1,25 +1,42 @@
 'use client';
 // Суурь газрын зураг + машины давхарга. Эхний төлөвийг `/api/v1/states`-оос татаж store-д хийнэ; газрын
-// зураг store-ийг шууд сонсоно. React state-д зөвхөн тоо ба алдааны мессеж.
+// зураг store-ийг шууд сонсоно. Дараа нь Centrifugo-гоор шинэчлэлийг багцалж store руу. React state-д зөвхөн
+// тоо, холболтын төлөв ба алдааны мессеж.
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MongoliaMap from '@/map/MongoliaMap';
+import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { AuthRequiredError, loadAllStates } from './load-states';
 import { attachUnitsLayer } from './units-layer';
 import { createUnitsStore } from './units-store';
+
+const LIVE_LABEL: Record<RealtimeStatus, string> = {
+  connecting: 'бодит цаг: холбогдож байна…',
+  live: 'бодит цаг ●',
+  reconnecting: 'бодит цаг: дахин холбогдож байна…',
+  forbidden: 'бодит цагийн шинэчлэлгүй (бүлгийн эрх)',
+  error: 'бодит цаг тасарсан',
+};
 
 export default function UnitsMap() {
   const [store] = useState(createUnitsStore);
   const detach = useRef<(() => void) | undefined>(undefined);
   const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
   const [error, setError] = useState<string | null>(null);
+  const [live, setLive] = useState<RealtimeStatus | null>(null);
 
   // Компонент амьд эсэх: map-ийн `onReady` → async import дуусахаас өмнө unmount болбол (map устсан) давхарга нэмэхгүй.
   const alive = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    let disconnect: (() => void) | undefined;
     alive.current = true;
+    const toLogin = (): void => {
+      // /auth/login нь Keycloak руу 302 хийдэг route handler — client navigation биш, бүтэн шилжилт хэрэгтэй.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(`/auth/login?to=${encodeURIComponent(window.location.pathname)}`);
+    };
     loadAllStates()
       .then(({ states, rejected }) => {
         if (cancelled) return;
@@ -27,13 +44,22 @@ export default function UnitsMap() {
         const placed = states.filter((s) => s.position).length;
         setSummary(`${String(states.length)} машин, ${String(placed)} нь газрын зураг дээр`);
         if (rejected > 0) console.warn(`${String(rejected)} машины төлөв хэлбэр буруу тул алгассан`);
+        // Эхний төлөвийн дараа: эрт ирсэн шинэчлэлийг replaceAll дарахгүй.
+        // Бодит цагийн алдаа машинуудын жагсаалтыг «ачаалж чадсангүй» болгохгүй — зөвхөн төлөвийн мөрөнд.
+        return connectRealtime(store, setLive, toLogin)
+          .then((stop) => {
+            if (cancelled) stop();
+            else disconnect = stop;
+          })
+          .catch((err: unknown) => {
+            console.error('Бодит цагийн холболт амжилтгүй:', err);
+            if (!cancelled) setLive('error');
+          });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         if (err instanceof AuthRequiredError) {
-          // /auth/login нь Keycloak руу 302 хийдэг route handler — client navigation биш, бүтэн шилжилт хэрэгтэй.
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-          window.location.assign(`/auth/login?to=${encodeURIComponent(window.location.pathname)}`);
+          toLogin();
           return;
         }
         console.error(err);
@@ -43,6 +69,7 @@ export default function UnitsMap() {
     return () => {
       cancelled = true;
       alive.current = false;
+      disconnect?.();
       detach.current?.();
       detach.current = undefined;
     };
@@ -81,6 +108,7 @@ export default function UnitsMap() {
           }}
         >
           {error ?? summary}
+          {!error && live && <span> · {LIVE_LABEL[live]}</span>}
         </p>
       )}
     </>
