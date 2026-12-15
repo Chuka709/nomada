@@ -6,7 +6,7 @@ import type { Engine } from '@/bench/map-bench';
 export const metadata: Metadata = { title: 'Газрын зургийн хэмжилт — Nomada' };
 export const dynamic = 'force-dynamic';
 
-const ENGINES: readonly Engine[] = ['geojson', 'diff', 'deck'];
+const ENGINES: readonly Engine[] = ['geojson', 'diff'];
 
 // Зөвхөн хөгжүүлэлтэд (docs/15-ын хэмжилт, ADR-0012): production build-д 404. Өгөгдөл хиймэл, нэвтрэлт шаардахгүй.
 export default async function MapBenchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

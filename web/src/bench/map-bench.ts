@@ -4,7 +4,8 @@
 // main-thread хугацаа, JS heap.
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 
-export type Engine = 'geojson' | 'diff' | 'deck';
+// deck.gl-ийн хувилбар ADR-0012-ийн хэмжилтийн дараа хасагдсан (commit 918bca1-д бий).
+export type Engine = 'geojson' | 'diff';
 
 export interface BenchResult {
   engine: Engine;
@@ -78,11 +79,6 @@ export class Fleet {
 }
 
 const STATUS = ['moving', 'stopped', 'offline'] as const;
-const STATUS_RGB: [number, number, number][] = [
-  [22, 163, 74],
-  [37, 99, 235],
-  [156, 163, 175],
-];
 
 /** Нэг хувилбар: давхаргыг нэмж, `update()` бүрт fleet-ийн одоогийн байрлалыг газрын зурагт оруулна. */
 export interface Renderer {
@@ -140,49 +136,6 @@ export function diffRenderer(map: MlMap, f: Fleet): Renderer {
     dispose: () => {
       map.removeLayer('bench');
       map.removeSource('bench');
-    },
-  };
-}
-
-/**
- * deck.gl ScatterplotLayer (MapboxOverlay): binary attribute, GPU-д шууд. `interleaved: false` — deck 9.4
- * нь MapLibre 6-ийн custom layer-тэй нийцэхгүй (render-д `height` алдаа), тиймээс тусдаа canvas давхарга.
- */
-export async function deckRenderer(map: MlMap, f: Fleet): Promise<Renderer> {
-  const [{ MapboxOverlay }, { ScatterplotLayer }] = await Promise.all([
-    import('@deck.gl/mapbox'),
-    import('@deck.gl/layers'),
-  ]);
-  const colors = new Uint8Array(f.n * 3);
-  for (let i = 0; i < f.n; i++) colors.set(STATUS_RGB[f.status[i] ?? 0] ?? [0, 0, 0], i * 3);
-  let version = 0;
-  const layer = () =>
-    new ScatterplotLayer({
-      id: 'bench',
-      data: {
-        length: f.n,
-        attributes: {
-          getPosition: { value: f.positions, size: 2 },
-          getFillColor: { value: colors, size: 3, normalized: true },
-        },
-      },
-      radiusUnits: 'pixels',
-      getRadius: 5,
-      stroked: true,
-      getLineColor: [255, 255, 255],
-      lineWidthUnits: 'pixels',
-      getLineWidth: 1.5,
-      updateTriggers: { getPosition: version },
-    });
-  const overlay = new MapboxOverlay({ interleaved: false, layers: [layer()] });
-  map.addControl(overlay);
-  return {
-    update: () => {
-      version++;
-      overlay.setProps({ layers: [layer()] });
-    },
-    dispose: () => {
-      map.removeControl(overlay);
     },
   };
 }

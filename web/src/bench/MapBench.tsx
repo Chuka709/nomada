@@ -1,10 +1,10 @@
 'use client';
-// Хэмжилтийн хуудас: /dev/map-bench?engine=geojson|diff|deck&n=20000&seconds=15. Үр дүн: <pre id="bench-result">
+// Хэмжилтийн хуудас: /dev/map-bench?engine=geojson|diff&n=20000&seconds=15. Үр дүн: <pre id="bench-result">
 // ба window.__benchResult (JSON). Production-д хуудас 404 (page.tsx).
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useState } from 'react';
 import MongoliaMap from '@/map/MongoliaMap';
-import { type BenchResult, deckRenderer, diffRenderer, type Engine, Fleet, geojsonRenderer, measure } from './map-bench';
+import { type BenchResult, diffRenderer, type Engine, Fleet, geojsonRenderer, measure } from './map-bench';
 
 interface Props {
   engine: Engine;
@@ -20,10 +20,9 @@ export default function MapBench({ engine, n, seconds }: Props) {
     (map: MlMap) => {
       void (async () => {
         const fleet = new Fleet(n);
-        const render =
-          engine === 'deck' ? await deckRenderer(map, fleet) : engine === 'diff' ? diffRenderer(map, fleet) : geojsonRenderer(map, fleet);
+        const render = engine === 'diff' ? diffRenderer(map, fleet) : geojsonRenderer(map, fleet);
         // Анхны өгөгдөл worker-т боловсруулагдаж, tile-ууд ачаалагдтал хүлээнэ.
-        // deck-ийн тусдаа canvas газрын зургийг дахин зуруулдаггүй — idle-ийг хүлээхийн тулд нэг кадр хүчээр.
+        // Газрын зураг аль хэдийн idle бол дахин idle болохгүй — нэг кадр хүчээр.
         await new Promise<void>((r) => {
           map.once('idle', () => { r(); });
           map.triggerRepaint();
