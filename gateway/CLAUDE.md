@@ -21,7 +21,7 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн �
 | `traccar/src/upstream/java` | Traccar-ийн файлууд **өөрчлөлтгүй** (`traccar/upstream.txt`-ийн commit, лицензийн толгойтой). **Гараар бүү засварла** — `traccar/sync.sh` дарж бичнэ, CI шалгана. |
 | `traccar/src/shim/java` | Traccar серверийн ангиудын (Config, ConnectionManager, DeviceSession, CacheManager, …) ижил нэртэй, хамгийн бага орлуулагч — decoder өөрчлөлтгүй compile болно. Энд манай код. |
 | `traccar/` модуль | Error Prone/NullAway/-Werror-гүй (upstream код). `LICENSE.txt`, `NOTICE` jar-ын META-INF-д. |
-| `src/main/java/mn/nomada/gateway` | Манай код (Error Prone + NullAway `-Werror`). |
+| `src/main/java/mn/nomada/gateway` | Манай код (Error Prone + NullAway `-Werror`). ArchUnit (`ArchitectureTest`): `protocol` нь Kafka/сан/HTTP/бусад давхаргыг дуудахгүй; `pipeline`, `protocol`-д `Thread.sleep`, `Future.get`, `join` болон JDBC/HTTP client хориотой; багцын цикл хориотой. |
 | `pipeline/FrameGate` | **Гол handler.** Decoder-ийн бичсэн ACK-ийг барьж, фреймийн Kafka бичлэг бүгд баталгаажсаны дараа фреймийн дарааллаар явуулна; хүлээх үед `autoRead=false`. Kafka алдаа → ACK-гүй хаана (төхөөрөмж дахин илгээнэ). |
 | `pipeline/Messages` | Traccar `Position` → `TelemetryRecord` (хурд knot → км/ц, бүх атрибут `params`-д, cell tower/Wi-Fi нь `params["network"]` JSON), `RawPacket`, `UndecodedPacket`. |
 | `protocol/*Spec` | Протокол бүрийн тохиргоо: frame decoder, Traccar decoder, CRC шалгалт (Traccar Teltonika-гийн CRC-г шалгадаггүй), keepalive. |

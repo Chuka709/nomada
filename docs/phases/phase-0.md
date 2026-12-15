@@ -48,7 +48,7 @@
 - [ ] Жолоочийн зөвшөөрлийн маягт (гадагш дамжуулалтыг оруулах эсэх) — хуульч
 
 ## Код, найдвартай байдал, хамгаалалт, хурд (2026-11-13)
-- [ ] CI-д заавал: Error Prone + NullAway, ArchUnit, typescript-eslint strict, RLS шалгах скрипт (`docs/14`)
+- [x] CI-д заавал: Error Prone + NullAway, ArchUnit, typescript-eslint strict, RLS шалгах скрипт (`docs/14`) — бүгд CI-д ажилладаг (gateway/stream, api/web, `make db-check`); ArchUnit: `gateway/src/test/.../ArchitectureTest.java`. GitHub-ийн «required check» тохиргоо private repo-гийн үнэгүй багцад боломжгүй — төлбөртэй багц эсвэл public болоход идэвхжүүлнэ.
 - [x] `withTenant()` + PgBouncer transaction mode-ийн прототип; tenant дамжихгүйг тестээр батлах (`docs/15`) — `api/src/db/with-tenant.ts`, `api/test/int/`
 - [ ] Хурдны төсвийн метрикүүдийг прототипт суулгах; Kafka producer, ClickHouse codec/багцын хэмжилт
 - [ ] Gateway: epoll, ZGC, idle шалгалтын хоёр хувилбарыг 100k холболтод харьцуулах
