@@ -46,6 +46,16 @@ valkey_fresh(){ # $1 tenant, $2 since_ms → seen_ms ≥ since бүхий маш
     | awk -v s="$2" '$1 >= s { c++ } END { print c + 0 }'
 }
 
+stream_lag(){ # dedupe ба ClickHouse sink-ийн group-ийн нийт lag (уншаагүй, Kafka-д байгаа бичлэг)
+  local g total=0 n
+  for g in nomada-stream nomada-stream-clickhouse; do
+    n=$(compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+          --describe --group "$g" 2>/dev/null | awk 'NR>1 && $6 ~ /^[0-9]+$/ {s+=$6} END {print s+0}')
+    total=$(( total + ${n:-0} ))
+  done
+  echo "$total"
+}
+
 ready(){ # $1 сервис → бэлэн болтол хүлээнэ (600 сек), хүлээсэн секундийг хэвлэнэ
   local t0; t0=$(date +%s)
   while [ $(( $(date +%s) - t0 )) -lt 600 ]; do
@@ -100,7 +110,22 @@ run(){ # $1 = унагаах сервис
   done
   local fresh="-" ok=1 why=()
   [ "$rc" -eq 0 ] || { ok=0; why+=("симулятор алдагдалтай (код $rc)"); }
-  [ "$rows" -ge "$acked" ] || { ok=0; why+=("ClickHouse $rows < ACK $acked — ACK авсан бичлэг алдагдсан"); }
+  if [ "$rows" -lt "$acked" ]; then
+    ok=0
+    # Алдагдал уу, хоцрол уу: stream зогссон эсвэл lag-тай бол бичлэг Kafka-д хэвээр (дахин асаахад нөхнө).
+    if ! pgrep -f 'mn.nomada.stream.Main' >/dev/null; then
+      why+=("ClickHouse $rows < ACK $acked — stream зогссон (логийг шалга), бичлэг Kafka-д")
+    else
+      # Transaction marker-ийн улмаас гүйцсэн sink-ийн group ч partition бүрт lag 1 үзүүлнэ — дутагдлыг
+      # бүхэлд нь Kafka-д байгаа lag бүрхэж байвал л «хоцорсон» гэнэ.
+      local lag; lag=$(stream_lag)
+      if [ "$lag" -ge $(( acked - rows )) ]; then
+        why+=("ClickHouse $rows < ACK $acked — stream гацсан/хоцорсон (lag $lag), бичлэг Kafka-д")
+      else
+        why+=("ClickHouse $rows < ACK $acked — ACK авсан бичлэг алдагдсан")
+      fi
+    fi
+  fi
   if [ "$svc" = valkey ]; then
     fresh=$(valkey_fresh "$tenant" "$recovered_ms")
     [ "$fresh" -eq "$N" ] || { ok=0; why+=("Valkey шинэчлэгдсэн $fresh/$N"); }
