@@ -40,7 +40,9 @@ export function attachUnitsLayer(map: MlMap, store: UnitsStore, popup: (html: st
     const [lon, lat] = f.geometry.coordinates as [number, number];
     popup(
       `<strong>${escapeHtml(p.id ?? '')}</strong><br>${escapeHtml(STATUS_LABEL[p.status ?? ''] ?? '')}` +
-        ` · ${String(p.speed ?? 0)} км/ц<br><small>${escapeHtml(formatTime(p.time))}</small>`,
+        // Холбогдоогүй машины сүүлийн хурд одоогийнх биш — харуулахгүй.
+        (p.status === 'offline' ? '' : ` · ${String(p.speed ?? 0)} км/ц`) +
+        `<br><small>${escapeHtml(formatTime(p.time))}</small>`,
       [lon, lat],
     );
   };

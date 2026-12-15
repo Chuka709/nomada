@@ -2,7 +2,7 @@
 // `subscribe`-аар сонсож, `GeoJSONSource.setData`-аар шинэчилнэ. Centrifugo-гийн шинэчлэл ч энд `upsert` хийнэ.
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { createStore } from 'zustand/vanilla';
-import { statusOf, type UnitState, type UnitStatus } from './unit-state';
+import { lastSeenMs, ONLINE_WINDOW_MS, statusOf, type UnitState, type UnitStatus } from './unit-state';
 
 export interface UnitProps {
   id: string;
@@ -21,6 +21,11 @@ interface UnitsState {
    * цэгийг үл тооно (Centrifugo at-least-once — давтагдсан/хоцорсон мессеж). Юу ч өөрчлөгдөөгүй бол мэдэгдэхгүй.
    */
   upsert: (list: readonly UnitState[]) => void;
+  /**
+   * Сүүлийн мессежээс хойш `ONLINE_WINDOW_MS`-ээс удсан `online` машиныг `offline` болгоно (API-тай ижил дүрэм —
+   * хуудсыг дахин ачаалахгүйгээр). Юу ч өөрчлөгдөөгүй бол мэдэгдэхгүй.
+   */
+  expire: (nowMs: number) => void;
 }
 
 const timeOf = (u: UnitState): number => (u.device_time ? Date.parse(u.device_time) : 0);
@@ -41,6 +46,18 @@ export const createUnitsStore = () =>
       const next = new Map(cur);
       for (const u of fresh) next.set(u.unit_id, u);
       set({ units: next });
+    },
+    expire: (nowMs) => {
+      const cur = get().units;
+      let next: Map<string, UnitState> | null = null;
+      for (const u of cur.values()) {
+        if (u.connection.status !== 'online') continue;
+        const seen = lastSeenMs(u);
+        if (seen === null || nowMs - seen <= ONLINE_WINDOW_MS) continue;
+        next ??= new Map(cur);
+        next.set(u.unit_id, { ...u, moving: false, connection: { ...u.connection, status: 'offline' } });
+      }
+      if (next) set({ units: next });
     },
   }));
 
