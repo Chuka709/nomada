@@ -61,6 +61,7 @@ beforeAll(async () => {
     DATABASE_URL: inject('appUrl'),
     VALKEY_URL: inject('valkeyUrl'),
     OIDC_ISSUER: ISS,
+    CENTRIFUGO_TOKEN_HMAC_SECRET: 'int_test_centrifugo_secret',
     OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
   });
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })

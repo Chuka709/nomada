@@ -39,6 +39,11 @@ const EnvSchema = z.object({
   VALKEY_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
   VALKEY_COMMAND_TIMEOUT_MS: z.coerce.number().int().min(50).max(30_000).default(1_000),
   OIDC_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(120).default(30),
+  // Centrifugo-гийн client.token.hmac_secret_key (local: infra/local/centrifugo/config.json). Нууц — хэвлэхгүй.
+  CENTRIFUGO_TOKEN_HMAC_SECRET: z.string().min(16),
+  CENTRIFUGO_TOKEN_TTL_SEC: z.coerce.number().int().min(60).max(3_600).default(600),
+  // Клиентийн холбогдох WebSocket хаяг (хариунд буцаана).
+  CENTRIFUGO_WS_URL: z.url({ protocol: /^wss?$/ }).default('ws://localhost:8000/connection/websocket'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
