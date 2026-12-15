@@ -59,7 +59,12 @@ describe('toUnitState', () => {
   });
 
   it('хөдөлгөөн: хурдны босго, хурдгүй бол зогссон', () => {
-    expect(toUnitState(ID, { pos: pos({ speed_kmh: MOVING_SPEED_KMH - 0.1 }), seenMs: null }, NOW).moving).toBe(false);
+    const fresh = String(NOW - 1_000);
+    expect(toUnitState(ID, { pos: pos({ speed_kmh: MOVING_SPEED_KMH }), seenMs: fresh }, NOW).moving).toBe(true);
+    expect(toUnitState(ID, { pos: pos({ speed_kmh: MOVING_SPEED_KMH - 0.1 }), seenMs: fresh }, NOW).moving).toBe(false);
+    // Хурдтайгаа тасарсан машин «явж байна» гэж харагдахгүй.
+    const stale = String(NOW - ONLINE_WINDOW_MS - 1);
+    expect(toUnitState(ID, { pos: pos({ speed_kmh: 60 }), seenMs: stale }, NOW).moving).toBe(false);
     expect(toUnitState(ID, { pos: pos({ speed_kmh: undefined }), seenMs: null }, NOW).position?.speed_kmh).toBeNull();
   });
 

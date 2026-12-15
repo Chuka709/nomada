@@ -4,7 +4,7 @@ import type { RawState } from './state-store';
 
 /** Сүүлийн мессеж үүнээс шинэ бол `online` (stream ~1 мин тутам seen_ms шинэчилнэ). */
 export const ONLINE_WINDOW_MS = 15 * 60_000;
-/** Үүнээс хурдан бол `moving` (GPS-ийн зогсонги чичиргээг тооцохгүй). */
+/** Үүнээс хурдан бол `moving` (GPS-ийн зогсонги чичиргээг тооцохгүй). Зөвхөн `online` үед — хуучин хурдаар биш. */
 export const MOVING_SPEED_KMH = 3;
 
 // ValkeySink.positionNode — Java талын формат. Таарахгүй бол байршилгүй гэж үзнэ (хэзээ ч 500 биш).
@@ -57,6 +57,7 @@ export function toUnitState(unitId: string, raw: RawState, nowMs: number): UnitS
   const seen = raw.seenMs === null ? NaN : Number(raw.seenMs);
   const seenValid = Number.isSafeInteger(seen) && seen > 0;
   const speed = pos?.speed_kmh ?? null;
+  const status = !seenValid ? 'never_connected' : nowMs - seen <= ONLINE_WINDOW_MS ? 'online' : 'offline';
   return {
     unit_id: unitId,
     device_time: pos ? new Date(pos.device_time).toISOString() : null,
@@ -75,10 +76,10 @@ export function toUnitState(unitId: string, raw: RawState, nowMs: number): UnitS
         }
       : null,
     ignition: pos?.ignition ?? null,
-    moving: speed !== null && speed >= MOVING_SPEED_KMH,
+    moving: status === 'online' && speed !== null && speed >= MOVING_SPEED_KMH,
     address: null,
     connection: {
-      status: !seenValid ? 'never_connected' : nowMs - seen <= ONLINE_WINDOW_MS ? 'online' : 'offline',
+      status,
       last_message_at: seenValid ? new Date(seen).toISOString() : null,
     },
     driver_id: null,

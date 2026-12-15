@@ -36,9 +36,11 @@ export class StateStore implements OnApplicationBootstrap, OnModuleDestroy {
     const timeoutMs = this.valkey.options.connectTimeout ?? 2_000;
     await new Promise<void>((resolve) => {
       const timer = setTimeout(done, timeoutMs);
-      this.valkey.once('ready', done);
+      const valkey = this.valkey;
+      valkey.once('ready', done);
       function done(): void {
         clearTimeout(timer);
+        valkey.off('ready', done);
         resolve();
       }
     });
