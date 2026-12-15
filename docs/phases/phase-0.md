@@ -52,7 +52,7 @@
 - [x] `withTenant()` + PgBouncer transaction mode-ийн прототип; tenant дамжихгүйг тестээр батлах (`docs/15`) — `api/src/db/with-tenant.ts`, `api/test/int/`
 - [ ] Хурдны төсвийн метрикүүдийг прототипт суулгах; Kafka producer, ClickHouse codec/багцын хэмжилт
 - [ ] Gateway: epoll, ZGC, idle шалгалтын хоёр хувилбарыг 100k холболтод харьцуулах
-- [ ] Газрын зураг: MapLibre symbol layer vs deck.gl — 20k/100k хөдөлгөөнт цэгээр хэмжиж ADR бичих
+- [x] Газрын зураг: MapLibre symbol layer vs deck.gl — 20k/100k хөдөлгөөнт цэгээр хэмжиж ADR бичих (ADR-0012: MapLibre хэвээр, `/dev/map-bench`)
 - [ ] Image гарын үсэг (Cosign, түлхүүр Vault-д) + Kyverno policy; дотоод proxy registry
 - [ ] Эвдрэлийн үеийн зан төлөвийн хүснэгтийг (`docs/12`) chaos тестээр нэг нэгээр шалгах
 
