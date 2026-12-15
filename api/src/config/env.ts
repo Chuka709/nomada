@@ -1,5 +1,15 @@
 import { z } from 'zod';
 
+// Token-ийн issuer/JWKS: https, эсвэл зөвхөн local-д http://localhost (docs/05 — token-ийг шифргүй сувгаар биш).
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const oidcUrl = z
+  .url({ protocol: /^https?$/ })
+  .refine((v) => {
+    const u = new URL(v);
+    return u.protocol === 'https:' || LOCAL_HOSTS.has(u.hostname);
+  }, 'https шаардлагатай (http зөвхөн localhost)')
+  .transform((v) => v.replace(/\/+$/, ''));
+
 // Хилийн оролт: env-ийг эхлэхэд нэг удаа шалгана (docs/14). Үл мэдэгдэх хувьсагчийг тоохгүй.
 const EnvSchema = z.object({
   // Local: PgBouncer (6432, transaction mode). Шууд 5432 биш — docs/17, CLAUDE.md «Local орчин».
@@ -18,6 +28,22 @@ const EnvSchema = z.object({
   DB_IDLE_IN_TX_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(10_000),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  // Keycloak realm (local: http://localhost:8180/realms/gps). Token-ийн `iss` яг үүнтэй тэнцүү байх ёстой.
+  OIDC_ISSUER: oidcUrl,
+  OIDC_AUDIENCE: z.string().min(1).max(255).default('gps-api'),
+  // Анхдагч: <issuer>/protocol/openid-connect/certs (Keycloak).
+  OIDC_JWKS_URL: oidcUrl.optional(),
+  OIDC_JWKS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+  // Сүүлийн төлөв (stream бичнэ). Local: compose-ийн valkey.
+  VALKEY_URL: z.url({ protocol: /^rediss?$/ }).default('redis://127.0.0.1:6379'),
+  VALKEY_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+  VALKEY_COMMAND_TIMEOUT_MS: z.coerce.number().int().min(50).max(30_000).default(1_000),
+  OIDC_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(120).default(30),
+  // Centrifugo-гийн client.token.hmac_secret_key (local: infra/local/centrifugo/config.json). Нууц — хэвлэхгүй.
+  CENTRIFUGO_TOKEN_HMAC_SECRET: z.string().min(16),
+  CENTRIFUGO_TOKEN_TTL_SEC: z.coerce.number().int().min(60).max(3_600).default(600),
+  // Клиентийн холбогдох WebSocket хаяг (хариунд буцаана).
+  CENTRIFUGO_WS_URL: z.url({ protocol: /^wss?$/ }).default('ws://localhost:8000/connection/websocket'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

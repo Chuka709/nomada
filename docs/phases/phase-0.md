@@ -23,8 +23,9 @@
   - [ ] Туршилтын газрын зураг (MapLibre, Valkey-с эхний төлөв + Centrifugo)
     - [x] Суурь газрын зургийн tile сервер (PMTiles, хэв маяг, фонт; local nginx :8082) — `infra/local/tiles/`, `make dev-map`
     - [x] Хэрэглэгч, үүрэг (RBAC), unit ACL — `users`, `roles`, `app.visible_unit_ids`; seed-д үүрэг бүрийн хэрэглэгч
-    - [ ] Keycloak realm (demo хэрэглэгч, `tenant_id` claim) + API-ийн JWT guard
-    - [ ] API: эхний төлөв (Valkey, tenant + unit ACL) ба Centrifugo-гийн subscription токен
+    - [x] Keycloak realm (demo хэрэглэгч, `tenant_id` claim) + API-ийн JWT guard (`GET /v1/me`)
+    - [x] API: эхний төлөв — `GET /v1/states` (Valkey, tenant + unit ACL)
+    - [x] API: Centrifugo-гийн токен — `POST /v1/realtime/token` (зөвхөн бүх unit-ийг харах эрхтэйд; бүлгийн суваг дараа)
     - [x] `web/`: Next.js, MapLibre суурь зураг (PMTiles, 3D) — `/map`
     - [ ] `web/`: нэвтрэлт (Keycloak PKCE) + машины давхарга (`/v1/states`)
     - [ ] `web/`: Centrifugo-гийн шинэчлэлийг багцлах

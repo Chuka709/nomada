@@ -1,0 +1,28 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ENV } from '../config/config.module';
+import type { Env } from '../config/env';
+import { AuthGuard, TOKEN_VERIFIER } from './auth.guard';
+import { MeController } from './me.controller';
+import { TokenVerifier } from './token-verifier';
+
+@Module({
+  providers: [
+    {
+      provide: TOKEN_VERIFIER,
+      inject: [ENV],
+      useFactory: (env: Env) =>
+        new TokenVerifier({
+          issuer: env.OIDC_ISSUER,
+          audience: env.OIDC_AUDIENCE,
+          jwksUrl: env.OIDC_JWKS_URL ?? `${env.OIDC_ISSUER}/protocol/openid-connect/certs`,
+          jwksTimeoutMs: env.OIDC_JWKS_TIMEOUT_MS,
+          clockToleranceSec: env.OIDC_CLOCK_TOLERANCE_SEC,
+        }),
+    },
+    // Глобал: шинэ controller анхдагчаар хаалттай (нээхийн тулд @Public() тодорхой бичнэ).
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
+  controllers: [MeController],
+})
+export class AuthModule {}

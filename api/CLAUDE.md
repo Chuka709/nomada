@@ -36,6 +36,9 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
   тодорхойлолт, db/README); эрхийг `app.has_permission`. Эрхийн каталог: `src/access/builtin-roles.ts`.
 - DI-г `@Inject(TOKEN)`-оор тодорхой бич: `emitDecoratorMetadata` ашиглахгүй (tsx/Vitest SWC-гүй ажиллана).
 - Шинэ endpoint бүрд tenant тусгаарлалтын integration тест (`test/int/`), `/tenant-isolation-review`.
+- Нэвтрэлт: глобал `AuthGuard` (src/auth) — endpoint бүр анхдагчаар Bearer token шаардана; `@Public()` зөвхөн probe-д.
+  Tenant-ийг зөвхөн `@CurrentPrincipal()`-аас ав (token-ийн `tenant_id` + санд идэвхтэй хэрэглэгч) — query/body/header-ээс
+  хэзээ ч биш. Эрх, ACL нь сангаас (Keycloak зөвхөн хэн болохыг баталгаажуулна).
 - Санг mock хийхгүй (docs/14). Migration энд биш — `db/postgres/migrations` (dbmate).
 - Хамаарлын хувилбарыг яг бэхэлнэ; `pnpm-workspace.yaml`-ийн `allowBuilds`-ийг сулруулахгүй.
 

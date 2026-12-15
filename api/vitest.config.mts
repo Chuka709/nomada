@@ -16,6 +16,9 @@ export default defineConfig({
           globalSetup: ['test/int/global-setup.ts'],
           testTimeout: 30_000,
           hookTimeout: 180_000,
+          // Файлууд нэг сантай; with-tenant тестүүд DB-ийн нийтийн эрхийг (TEMP, PUBLIC) түр өөрчилдөг тул
+          // зэрэг ажиллавал бусад файлын апп-ын boot шалгалт (assertSafeLoginRole) санамсаргүй унана.
+          fileParallelism: false,
         },
       },
     ],

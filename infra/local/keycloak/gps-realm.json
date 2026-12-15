@@ -2,9 +2,282 @@
   "realm": "gps",
   "enabled": true,
   "registrationAllowed": false,
+  "editUsernameAllowed": false,
+  "sslRequired": "external",
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 254}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"tenant_id\", \"displayName\": \"Tenant\", \"validations\": {\"pattern\": {\"pattern\": \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\", \"error-message\": \"uuid\"}}, \"required\": {\"roles\": [\"admin\"]}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false}], \"groups\": []}"
+          ]
+        }
+      }
+    ]
+  },
   "clients": [
-    { "clientId": "gps-web", "publicClient": true, "standardFlowEnabled": true,
-      "redirectUris": ["http://localhost:3000/*"], "webOrigins": ["http://localhost:3000"],
-      "attributes": { "pkce.code.challenge.method": "S256" } }
+    {
+      "clientId": "gps-web",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "gps-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "gps-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "gps-dev-cli",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "gps-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "gps-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "019b76f1-8b67-7a22-b92c-b0c7f4610b41",
+      "username": "owner@small.demo.local",
+      "email": "owner@small.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо эзэн",
+      "attributes": {
+        "tenant_id": [
+          "019b76e9-ea40-7ea1-8569-05cf5691a602"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b76f1-8b69-73fd-a207-bb815ec15c56",
+      "username": "dispatcher@small.demo.local",
+      "email": "dispatcher@small.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо диспетчер",
+      "attributes": {
+        "tenant_id": [
+          "019b76e9-ea40-7ea1-8569-05cf5691a602"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b76f1-8b6b-7bbb-9d87-2a493ddb4d87",
+      "username": "viewer@small.demo.local",
+      "email": "viewer@small.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо харагч (Удирдлага)",
+      "attributes": {
+        "tenant_id": [
+          "019b76e9-ea40-7ea1-8569-05cf5691a602"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b7700-cda7-78a2-9f07-e76da2a2fcd6",
+      "username": "owner@medium.demo.local",
+      "email": "owner@medium.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо эзэн",
+      "attributes": {
+        "tenant_id": [
+          "019b76f9-2c80-770c-af2b-08bf1473d029"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b7700-cda9-74f4-9535-4ba4098691ed",
+      "username": "dispatcher@medium.demo.local",
+      "email": "dispatcher@medium.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо диспетчер",
+      "attributes": {
+        "tenant_id": [
+          "019b76f9-2c80-770c-af2b-08bf1473d029"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b7700-cdab-79b1-aed4-5355373c4abb",
+      "username": "viewer@medium.demo.local",
+      "email": "viewer@medium.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо харагч (Ховд салбар)",
+      "attributes": {
+        "tenant_id": [
+          "019b76f9-2c80-770c-af2b-08bf1473d029"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b7710-0fe7-7124-b690-b6c6cf2a2771",
+      "username": "owner@logistics.demo.local",
+      "email": "owner@logistics.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо эзэн",
+      "attributes": {
+        "tenant_id": [
+          "019b7708-6ec0-77b0-8667-7fd76beac5e5"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b7710-0fe9-7cc6-8c23-fb38e39105d6",
+      "username": "dispatcher@logistics.demo.local",
+      "email": "dispatcher@logistics.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо диспетчер",
+      "attributes": {
+        "tenant_id": [
+          "019b7708-6ec0-77b0-8667-7fd76beac5e5"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "019b7710-0feb-7611-9a5b-f6dbcc7eafe5",
+      "username": "viewer@logistics.demo.local",
+      "email": "viewer@logistics.demo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Демо харагч (Хот хоорондын)",
+      "attributes": {
+        "tenant_id": [
+          "019b7708-6ec0-77b0-8667-7fd76beac5e5"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    }
   ]
 }
