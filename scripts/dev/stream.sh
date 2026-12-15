@@ -11,7 +11,9 @@ set -euo pipefail
 case "${1:-}" in -h|--help) sed -n '2,7p' "$0"; exit 0;; esac
 
 require_docker
-for s in kafka clickhouse valkey; do
+need="kafka clickhouse valkey"
+[[ "${1:-}" == relay ]] && need="kafka postgres"   # outbox relay (make dev-relay)
+for s in $need; do
   service_running "$s" || die "$s асаагүй байна — 'make dev-up-telemetry && make dev-seed'"
 done
 command -v java >/dev/null || die "java олдсонгүй — JDK 21 суулгана уу (make dev-doctor)"
