@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import MongoliaMap from '@/map/MongoliaMap';
+import UnitsMap from '@/units/UnitsMap';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 
@@ -17,7 +17,7 @@ export default async function MapPage() {
 
   return (
     <main style={{ height: '100vh', position: 'relative' }}>
-      <MongoliaMap />
+      <UnitsMap />
       <form
         action="/auth/logout"
         method="post"

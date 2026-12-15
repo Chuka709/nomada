@@ -15,6 +15,8 @@ Local нэвтрэлт: `owner@small.demo.local` / `demo` (docs/17, Keycloak-и�
 - `src/app/auth/{login,callback,logout}` — Keycloak (authorization code + PKCE) сервер талд.
 - `src/app/api/v1/[...path]` — API proxy: session-ийн access token-ийг Bearer болгож `API_URL/v1/*` руу.
 - `src/server/` — зөвхөн серверийн код (`import 'server-only'`): env, шифрлэсэн cookie, OIDC, proxy.
+- `src/units/` — машины давхарга: `load-states` (`/api/v1/states` cursor-оор), `units-store` (zustand vanilla,
+  React-аас гадуур), `units-layer` (circle layer, кадр тутамд нэг `setData`), `UnitsMap` (client).
 - `src/map/` — суурь газрын зураг: `MongoliaMap` (client), `load-style` (timeout + хэлбэрийн шалгалт),
   `prepare-style` (харьцангуй замыг tile серверийн хаяг болгоно), `map3d` (3D товч).
 - `scripts/copy-maplibre-worker.mjs` — MapLibre 6-ийн worker-ийг `public/maplibre/<хувилбар>/` руу (dev/build-ийн
