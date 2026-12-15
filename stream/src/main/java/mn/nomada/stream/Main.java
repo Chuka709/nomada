@@ -13,11 +13,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import mn.nomada.stream.dedupe.DedupeTopology;
 import mn.nomada.stream.dlq.DlqReplayCommand;
 import mn.nomada.stream.dlq.KafkaDlqWriter;
 import mn.nomada.stream.groups.UnitGroups;
 import mn.nomada.stream.groups.UnitGroupsLoader;
+import mn.nomada.stream.health.StallWatchdog;
 import mn.nomada.stream.quality.QualityFilter;
 import mn.nomada.stream.relay.RelayCommand;
 import mn.nomada.stream.sink.BatchingConsumer;
@@ -28,10 +30,12 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.RangeAssignor;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.processor.StateRestoreListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -142,6 +146,17 @@ public final class Main implements Runnable {
       defaultValue = "400",
       description = "Төхөөрөмжийн мэдээлсэн хурдны хязгаар (SPEED)")
   double maxReportedSpeedKmh = 400;
+
+  @Option(
+      names = "--stall-timeout",
+      defaultValue = "PT5M",
+      description =
+          "Kafka Streams-ийн partition lag-тай атлаа ингэж удаан урагшлахгүй бол процессыг зогсооно"
+              + " (дотоод алдаагаар «RUNNING» харагдсаар гацсан үед). Kafka хүрэхгүй хугацааг тоолохгүй")
+  Duration stallTimeout = Duration.ofMinutes(5);
+
+  @Option(names = "--stall-check-interval", defaultValue = "PT30S")
+  Duration stallCheckInterval = Duration.ofSeconds(30);
 
   private volatile boolean stopping;
 
@@ -259,7 +274,40 @@ public final class Main implements Runnable {
         fail("Kafka Streams ERROR төлөвт орлоо");
       }
     });
+    // State store-ыг changelog-оос сэргээх нь удаан диск дээр минутаар үргэлжилнэ — энэ хооронд
+    // input offset
+    // урагшлахгүй ч гацаагүй. Сэргээлтийн багц бүрийг watchdog-д урагшлал гэж тоолуулна.
+    AtomicLong restoreActivity = new AtomicLong();
+    streams.setGlobalStateRestoreListener(
+        new StateRestoreListener() {
+          @Override
+          public void onRestoreStart(TopicPartition tp, String store, long start, long end) {
+            restoreActivity.incrementAndGet();
+          }
+
+          @Override
+          public void onBatchRestored(TopicPartition tp, String store, long batchEnd, long n) {
+            restoreActivity.incrementAndGet();
+          }
+
+          @Override
+          public void onRestoreEnd(TopicPartition tp, String store, long total) {
+            restoreActivity.incrementAndGet();
+          }
+        });
     streams.start();
+    StallWatchdog watchdog =
+        new StallWatchdog(
+            bootstrap,
+            applicationId,
+            stallTimeout,
+            restoreActivity::get,
+            reason -> {
+              if (!stopping) {
+                fail(reason);
+              }
+            });
+    watchdog.start(stallCheckInterval);
 
     ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
     var unused =
@@ -274,6 +322,7 @@ public final class Main implements Runnable {
             new Thread(() -> {
               stopping = true;
               LOG.info("Зогсож байна");
+              watchdog.close();
               sinks.forEach(BatchingConsumer::stop);
               for (Thread t : threadsList) {
                 try {

@@ -31,6 +31,12 @@ commit хийсэн offset-оос дахин уншина). Алдаа гарв�
 offset-оос үргэлжилнэ (чимээгүй зогссон sink-ээс сэргийлнэ). Valkey эхлэхэд унтарсан байсан ч процесс асна
 (Lua script-ийг эхний багцад ачаална).
 
+Kafka Streams зарим дотоод алдаанд `ERROR` төлөвт ордоггүй: broker дахин асахад state updater thread
+NullPointerException-оор унаж, процесс «RUNNING» харагдсаар юу ч боловсруулаагүй (`make dev-chaos kafka`,
+2026-12-16). Үүнээс `health/StallWatchdog` хамгаална: 30 сек тутам Admin-аар group-ийн committed ба end
+offset-ыг уншиж, lag-тай partition `--stall-timeout` (5 мин) урагшлахгүй бол мөн гарах код 2-оор зогсоно.
+Kafka хүрэхгүй хугацааг тоолохгүй — broker буцаж ирмэгц stream өөрөө сэргэх боломжтой.
+
 ## Dedupe (`dedupe/`)
 - Түлхүүр (`docs/12`): `unit_id | device_time | hash`. Hash = `packet_id`, `record_index`, `server_time`,
   `trace_id`, `device_time_status`, `quality`-гүй бичлэгийн deterministic protobuf-ийн SHA-256-ийн эхний 8 байт
