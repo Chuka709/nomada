@@ -1,0 +1,8 @@
+# pnpm-ийн тохиргоо (api/-тай ижил дүрэм). Нийлүүлэлтийн гинж (docs/05): суулгах скриптийг зөвхөн
+# жагсаасан багцад зөвшөөрнө; шинэ хувилбарыг 1 хоног хүлээнэ.
+minimumReleaseAge: 1440
+
+allowBuilds:
+  esbuild: true   # vitest — платформын binary-г шалгадаг
+  sharp: false    # next/image-ийн зураг боловсруулалт — ашиглахгүй
+  unrs-resolver: false

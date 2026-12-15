@@ -1,0 +1,8 @@
+node_modules/
+public/maplibre/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*.local
+# `next dev` бүрт автоматаар бичигддэг ерөнхий санамж; төслийн дүрэм нь CLAUDE.md-д.
+AGENTS.md
