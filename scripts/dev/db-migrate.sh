@@ -48,6 +48,25 @@ SQL
   ok "Local API login: gps_api (NOINHERIT, gps_app-ийн гишүүн)"
 }
 
+# Outbox relay-ийн login (stream relay): gps_relay-ийн эрхийг өвлөнө (зөвхөн outbox, бүх tenant — relay_all
+# policy). Production-д DBA гараар, нууц үг Vault-аас.
+ensure_local_relay_login() {
+  local pw="${RELAY_PG_PASSWORD:-gps_relay_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "RELAY_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_outbox_relay') THEN
+    CREATE ROLE gps_outbox_relay LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_outbox_relay LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_relay TO gps_outbox_relay WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local outbox relay login: gps_outbox_relay (gps_relay-ийн гишүүн)"
+}
+
 # ADR-0008: session-ий хаалт (superuser; production-д DBA гараар). Migration 20261213000500 үүнийг шалгана.
 ensure_session_lockdown() {
   compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 \
@@ -72,7 +91,7 @@ run() { # $1 = pg|ch
   case "$cmd" in
     up)     if [[ "$1" == pg ]]; then ensure_session_lockdown; fi
             dbmate "$dir" "$url" up
-            if [[ "$1" == pg ]]; then ensure_local_app_login; fi ;;
+            if [[ "$1" == pg ]]; then ensure_local_app_login; ensure_local_relay_login; fi ;;
     down)   dbmate "$dir" "$url" rollback ;;
     status) dbmate "$dir" "$url" status ;;
     *)      die "Танигдаагүй команд: $cmd" ;;
