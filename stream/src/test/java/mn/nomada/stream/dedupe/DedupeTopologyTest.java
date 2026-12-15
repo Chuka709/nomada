@@ -83,6 +83,19 @@ class DedupeTopologyTest {
     assertEquals(1, stats.dlq.sum());
   }
 
+  @Test
+  void replayedDlqMessageGetsFreshDlqHeadersButKeepsOthers() {
+    org.apache.kafka.common.header.internals.RecordHeaders old =
+        new org.apache.kafka.common.header.internals.RecordHeaders();
+    old.add(Dlq.REASON, "rejected".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    old.add("trace", "abc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    in.pipeInput(new TestRecord<>("unit-y", new byte[] {(byte) 0xff, 0x00}, old, TestRecords.T0));
+    TestRecord<String, byte[]> dead = dlq.readRecord();
+    assertEquals("protobuf", RecordingDlqWriter.header(dead.headers(), Dlq.REASON));
+    assertEquals(1, dead.headers().toArray().length - 7);
+    assertEquals("abc", RecordingDlqWriter.header(dead.headers(), "trace"));
+  }
+
   @AfterEach
   void tearDown() {
     driver.close();

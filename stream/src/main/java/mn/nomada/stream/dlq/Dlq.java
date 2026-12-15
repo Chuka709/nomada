@@ -11,6 +11,9 @@ import org.apache.kafka.common.header.internals.RecordHeaders;
  */
 public final class Dlq {
 
+  /** Бүх DLQ header-ийн угтвар. */
+  public static final String PREFIX = "dlq.";
+
   /** Header: аль шатанд алгассан ({@link Stage}). */
   public static final String STAGE = "dlq.stage";
 

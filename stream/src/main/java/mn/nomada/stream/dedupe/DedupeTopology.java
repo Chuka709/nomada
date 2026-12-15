@@ -147,8 +147,12 @@ public final class DedupeTopology {
                 meta.map(RecordMetadata::partition).orElse(-1),
                 meta.map(RecordMetadata::offset).orElse(-1L),
                 System.currentTimeMillis());
+        // Эх header-ийг хадгална; өмнөх DLQ-ийн (replay хийсэн мессеж) dlq.* header-ийг хасна — эс
+        // тэгвээс lastHeader хуучин шалтгааныг буцаана.
         for (Header h : record.headers()) {
-          headers.add(h);
+          if (!h.key().startsWith(Dlq.PREFIX)) {
+            headers.add(h);
+          }
         }
         ctx.forward(record.withValue(new Parsed(null, value)).withHeaders(headers));
       }
