@@ -9,6 +9,8 @@
 telemetry.decoded ──► Kafka Streams (exactly-once v2) ──► telemetry.clean ──┬─► ClickHouse positions (багц)
    (gateway)          1. dedupe (window store)                              ├─► Valkey сүүлийн төлөв
                                                                             └─► Centrifugo units:<tenant>
+                                                                                + groups:<tenant>:<group>
+   unit.groups (outbox relay) ──► санах ойн map (машин → бүлэг + өвөг) ─────────────┘
                       2. байршлын чанар (KV store)
 ```
 
@@ -79,6 +81,15 @@ make dev-sim N=200
 ```
 Сонголт: `stream/build/install/stream/bin/stream --help`. ClickHouse-ийн нууц үг: орчны `CH_PASSWORD`
 (аргументаар биш). Kafka клиентийн лог WARN+ (`build.gradle.kts`); `STREAM_OPTS=-Dorg.slf4j.simpleLogger.log.org.apache.kafka.streams=info`.
+
+## Бүлгийн суваг (`groups/`, ADR-0011)
+- `UnitGroupsLoader` `unit.groups`-ийг (compacted) consumer group-гүй, эхнээс нь уншиж `UnitGroups`-д хийнэ,
+  дараа нь шинэчлэлийг дагана. Centrifugo sink байршлыг tenant-ийн сувагт ба машины бүлэг бүрийн (өвөг бүлгүүдийг
+  оруулаад) `groups:<tenant>:<group>` сувагт нийтэлнэ — багц бүрт суваг бүрд нэг publish.
+- **Fail-closed:** topic-ийг төгсгөл хүртэл уншаагүй (эхлэх, topic алга, Kafka унасан) үед бүлгийн суваг руу юу ч
+  илгээхгүй (`бүлэг_бэлэн_биш` тоолуур); tenant-ийн суваг хэвээр. Бичлэгийн tenant байршлынхтай зөрвөл, эсвэл
+  бичлэг хүчингүй бол бүлэг өгөхгүй (хуучин гишүүнчлэлээр publish хийхгүй).
+- Хоцрол: гишүүнчлэлийн өөрчлөлт → outbox → relay → энд хэдхэн секунд; энэ хооронд хасагдсан машин бүлэгт очиж болно.
 
 ## Хэмжилт (local WSL2, 1 Kafka broker, 2026-12-14)
 `stream-e2e.sh`, 500 төхөөрөмж × 1 сек:

@@ -23,14 +23,17 @@ import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Records;
 import mn.nomada.stream.Stats;
+import mn.nomada.stream.groups.UnitGroups;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@code telemetry.clean} → Centrifugo: tenant-ийн {@code units:<tenant>} суваг руу бодит цагийн
- * байршил (docs/02 5-р алхам, docs/15 {@code publish_latency}).
+ * {@code telemetry.clean} → Centrifugo: tenant-ийн {@code units:<tenant>} ба машины бүлэг бүрийн
+ * (өвөг бүлгүүдийг оруулаад) {@code groups:<tenant>:<group>} суваг руу бодит цагийн байршил
+ * (docs/02 5-р алхам, docs/15 {@code publish_latency}, ADR-0011). Бүлгийн гишүүнчлэл {@link
+ * UnitGroups}-ээс; тэр бэлэн биш бол бүлгийн суваг руу илгээхгүй (fail-closed).
  *
  * <ul>
  *   <li>Зөвхөн чанар OK байршил; багц дотор unit бүрийн хамгийн шинэ ({@code device_time}) нэг цэг.
@@ -55,6 +58,9 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
 
   public static final String NAMESPACE = "units";
 
+  /** Бүлгийн сувгийн namespace (ADR-0011). API-ийн токен олгогчтой ижил нэр. */
+  public static final String GROUPS_NAMESPACE = "groups";
+
   private final HttpClient http;
   private final URI uri;
   private final String apiKey;
@@ -62,9 +68,22 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
   private final Duration maxAge;
   private final Clock clock;
   private final Stats stats;
+  private final @Nullable UnitGroups groups;
 
   public CentrifugoSink(
       String baseUrl, String apiKey, Duration timeout, Duration maxAge, Clock clock, Stats stats) {
+    this(baseUrl, apiKey, timeout, maxAge, clock, stats, null);
+  }
+
+  /** {@code groups == null} — бүлгийн суваг унтраалттай. */
+  public CentrifugoSink(
+      String baseUrl,
+      String apiKey,
+      Duration timeout,
+      Duration maxAge,
+      Clock clock,
+      Stats stats,
+      @Nullable UnitGroups groups) {
     this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     this.uri = URI.create(baseUrl.replaceAll("/+$", "") + "/api/batch");
     this.apiKey = apiKey;
@@ -72,12 +91,22 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
     this.maxAge = maxAge;
     this.clock = clock;
     this.stats = stats;
+    this.groups = groups;
   }
 
   /** Tenant-ийн суваг. Клиент энд зөвхөн JWT-д заасан бол нэвтэрнэ (docs/05). */
   public static String channel(String tenant) {
     // UUID том/жижиг үсэг ялгахгүй — токен олгогчтой нэг нэр байхаар жижиг үсгээр.
     return NAMESPACE + ":" + tenant.toLowerCase(Locale.ROOT);
+  }
+
+  /** Бүлгийн суваг: {@code groups:<tenant>:<group>} (жижиг үсгээр). */
+  public static String groupChannel(String tenant, String group) {
+    return GROUPS_NAMESPACE
+        + ":"
+        + tenant.toLowerCase(Locale.ROOT)
+        + ":"
+        + group.toLowerCase(Locale.ROOT);
   }
 
   @Override
@@ -111,24 +140,54 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
       return;
     }
 
+    // Суваг → байршлууд: эхлээд tenant-ийн, дараа нь бүлгийн (ижил байршил бүлэг бүрт).
+    Map<String, List<TelemetryRecord>> channels = new LinkedHashMap<>();
+    Map<String, List<TelemetryRecord>> groupChannels = new LinkedHashMap<>();
+    UnitGroups g = groups;
+    if (g != null && !g.ready()) {
+      stats.rtGroupsNotReady.increment();
+      g = null;
+    }
+    for (Map.Entry<String, Map<String, TelemetryRecord>> tenant : latest.entrySet()) {
+      channels.put(channel(tenant.getKey()), new ArrayList<>(tenant.getValue().values()));
+      if (g != null) {
+        for (TelemetryRecord r : tenant.getValue().values()) {
+          for (String group : g.groupsOf(tenant.getKey(), r.getUnitId())) {
+            groupChannels
+                .computeIfAbsent(groupChannel(tenant.getKey(), group), k -> new ArrayList<>())
+                .add(r);
+          }
+        }
+      }
+    }
+
     ObjectNode body = JSON.createObjectNode();
     ArrayNode commands = body.putArray("commands");
-    // Команд бүрийн байршлууд — амжилттай reply-тайг л тоолно.
+    // Команд бүрийн байршлууд (tenant-ийн сувгийнх л) — амжилттай reply-тайг л тоолно; бүлгийнх
+    // нь ижил байршлын хуулбар тул тоолуур, хоцролд давхар орохгүй.
     List<List<TelemetryRecord>> perCommand = new ArrayList<>();
-    for (Map.Entry<String, Map<String, TelemetryRecord>> tenant : latest.entrySet()) {
-      List<TelemetryRecord> units = new ArrayList<>(tenant.getValue().values());
-      for (int from = 0; from < units.size(); from += MAX_PER_MESSAGE) {
-        ObjectNode publish = commands.addObject().putObject("publish");
-        publish.put("channel", channel(tenant.getKey()));
-        ArrayNode positions = publish.putObject("data").putArray("positions");
-        List<TelemetryRecord> chunk = new ArrayList<>();
-        perCommand.add(chunk);
-        for (TelemetryRecord r :
-            units.subList(from, Math.min(units.size(), from + MAX_PER_MESSAGE))) {
-          ObjectNode node = ValkeySink.positionNode(r);
-          node.put("unit_id", r.getUnitId());
-          positions.add(node);
-          chunk.add(r);
+    int groupCommands = 0;
+    List<Map<String, List<TelemetryRecord>>> sets = List.of(channels, groupChannels);
+    for (int s = 0; s < sets.size(); s++) {
+      boolean isGroup = s == 1;
+      for (Map.Entry<String, List<TelemetryRecord>> ch : sets.get(s).entrySet()) {
+        List<TelemetryRecord> units = ch.getValue();
+        for (int from = 0; from < units.size(); from += MAX_PER_MESSAGE) {
+          ObjectNode publish = commands.addObject().putObject("publish");
+          publish.put("channel", ch.getKey());
+          ArrayNode positions = publish.putObject("data").putArray("positions");
+          List<TelemetryRecord> chunk = new ArrayList<>();
+          perCommand.add(isGroup ? List.of() : chunk);
+          if (isGroup) {
+            groupCommands++;
+          }
+          for (TelemetryRecord r :
+              units.subList(from, Math.min(units.size(), from + MAX_PER_MESSAGE))) {
+            ObjectNode node = ValkeySink.positionNode(r);
+            node.put("unit_id", r.getUnitId());
+            positions.add(node);
+            chunk.add(r);
+          }
         }
       }
     }
@@ -162,6 +221,7 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
     }
     stats.rtErrors.add(errors);
     stats.rtMessages.add(commands.size() - errors);
+    stats.rtGroupMessages.add(groupCommands);
     stats.rtPositions.add(published.size());
     long sent = clock.millis();
     for (TelemetryRecord r : published) {
@@ -191,7 +251,7 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
   }
 
   /** Сувгийн нэрэнд зөвхөн UUID (tenant_id нь registry-ээс; өөр тэмдэгт сувгийг эвдэнэ). */
-  static boolean validTenant(String tenant) {
+  public static boolean validTenant(String tenant) {
     if (tenant.length() != 36) {
       return false;
     }
