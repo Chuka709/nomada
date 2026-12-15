@@ -306,6 +306,9 @@ paths:
       tags: [States]
       operationId: listStates
       summary: Бүлгийн машинуудын сүүлийн төлөв
+      description: |
+        Сүүлийн төлөвийн кэшээс (Valkey). Кэш боломжгүй үед түүхийн сангаас (ClickHouse) — удаан, сүүлийн 30 хоногоос
+        хуучин мэдээтэй машин `never_connected` харагдана (docs/12 «Эвдрэлийн үеийн зан төлөв»). Хоёулаа боломжгүй бол 503.
       security:
         - ApiKey: []
         - OAuth2: [states:read]
@@ -316,6 +319,12 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            X-State-Source:
+              description: Төлөвийн эх сурвалж — `valkey` (хэвийн) эсвэл `clickhouse` (кэш боломжгүй, нөөц).
+              schema:
+                type: string
+                enum: [valkey, clickhouse]
           content:
             application/json:
               schema:
@@ -328,6 +337,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Төлөвийн кэш ба түүхийн сан хоёулаа түр боломжгүй — дахин оролдоно уу.
 
   /states/query:
     post:
