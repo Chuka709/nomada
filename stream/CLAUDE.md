@@ -61,8 +61,12 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
 - Valkey/Centrifugo нь ижил `telemetry.clean`-ийг уншдаг тул задрахгүй мөрийг зөвхөн алгасна (ClickHouse-ийн
   DLQ-д нэг удаа орно).
 - Тоо: stats-ийн `dlq=` (бүх шат). Өсөлтөд анхааруулга — мониторингийн ажлын хамт (Шат 1).
-- Дахин боловсруулах: засварын дараа `dlq.source.topic` руу эх key/value-г дахин нийтэлнэ (хэрэгсэл
-  хараахан байхгүй).
+- Дахин боловсруулах: код/схем зассаны дараа `make dev-dlq-replay ARGS="--stage dedupe"` (prod: `stream
+  dlq-replay`). Анхдагч **dry-run** (тоолно); `--execute` үед эх key/value-г `dlq.source.topic` руу `acks=all`-аар
+  бичнэ. Шүүлтүүр: `--stage`, `--reason`, `--since`/`--until` (`dlq.at_ms`, ISO-8601 UTC), `--limit` (10000).
+  Зөвхөн `telemetry.decoded`/`telemetry.clean` руу бичнэ (header-ээс ирсэн бусад topic-ийг үл тоомсорлоно).
+  `dlq.*` header хасагдаж, `replayed_from=stream.dlq/<p>/<offset>` нэмэгдэнэ. DLQ-ээс устгахгүй — давтан
+  ажиллуулбал давтан бичнэ (dedupe цонх 1 цаг, цаашаа ReplacingMergeTree нэгтгэнэ).
 
 ## Гаралт
 - **ClickHouse** `positions` (`db/clickhouse/migrations`): HTTP JSONEachRow, `--ch-batch` 10000 мөр эсвэл

@@ -13,6 +13,7 @@ case "${1:-}" in -h|--help) sed -n '2,7p' "$0"; exit 0;; esac
 require_docker
 need="kafka clickhouse valkey"
 [[ "${1:-}" == relay ]] && need="kafka postgres"   # outbox relay (make dev-relay)
+[[ "${1:-}" == dlq-replay ]] && need="kafka"       # DLQ → эх topic (make dev-dlq-replay)
 for s in $need; do
   service_running "$s" || die "$s асаагүй байна — 'make dev-up-telemetry && make dev-seed'"
 done
