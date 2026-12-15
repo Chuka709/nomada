@@ -18,6 +18,7 @@ import mn.nomada.stream.dlq.DlqReplayCommand;
 import mn.nomada.stream.dlq.KafkaDlqWriter;
 import mn.nomada.stream.groups.UnitGroups;
 import mn.nomada.stream.groups.UnitGroupsLoader;
+import mn.nomada.stream.health.StallWatchdog;
 import mn.nomada.stream.quality.QualityFilter;
 import mn.nomada.stream.relay.RelayCommand;
 import mn.nomada.stream.sink.BatchingConsumer;
@@ -143,6 +144,17 @@ public final class Main implements Runnable {
       description = "Төхөөрөмжийн мэдээлсэн хурдны хязгаар (SPEED)")
   double maxReportedSpeedKmh = 400;
 
+  @Option(
+      names = "--stall-timeout",
+      defaultValue = "PT5M",
+      description =
+          "Kafka Streams-ийн partition lag-тай атлаа ингэж удаан урагшлахгүй бол процессыг зогсооно"
+              + " (дотоод алдаагаар «RUNNING» харагдсаар гацсан үед). Kafka хүрэхгүй хугацааг тоолохгүй")
+  Duration stallTimeout = Duration.ofMinutes(5);
+
+  @Option(names = "--stall-check-interval", defaultValue = "PT30S")
+  Duration stallCheckInterval = Duration.ofSeconds(30);
+
   private volatile boolean stopping;
 
   /**
@@ -260,6 +272,13 @@ public final class Main implements Runnable {
       }
     });
     streams.start();
+    StallWatchdog watchdog =
+        new StallWatchdog(bootstrap, applicationId, stallTimeout, reason -> {
+          if (!stopping) {
+            fail(reason);
+          }
+        });
+    watchdog.start(stallCheckInterval);
 
     ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
     var unused =
@@ -274,6 +293,7 @@ public final class Main implements Runnable {
             new Thread(() -> {
               stopping = true;
               LOG.info("Зогсож байна");
+              watchdog.close();
               sinks.forEach(BatchingConsumer::stop);
               for (Thread t : threadsList) {
                 try {
