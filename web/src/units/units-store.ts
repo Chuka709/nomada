@@ -38,14 +38,23 @@ export const createUnitsStore = () =>
     },
     upsert: (list) => {
       const cur = get().units;
-      const fresh = list.filter((u) => {
-        const prev = cur.get(u.unit_id);
-        return !prev?.position || timeOf(u) >= timeOf(prev);
-      });
-      if (fresh.length === 0) return;
-      const next = new Map(cur);
-      for (const u of fresh) next.set(u.unit_id, u);
-      set({ units: next });
+      let next: Map<string, UnitState> | null = null;
+      for (const u of list) {
+        const prev = (next ?? cur).get(u.unit_id);
+        if (!prev?.position || timeOf(u) >= timeOf(prev)) {
+          next ??= new Map(cur);
+          next.set(u.unit_id, u);
+          continue;
+        }
+        // Хуучин цэг (давтагдсан эсвэл төхөөрөмжийн цаг хойшилсон): байршлыг солихгүй, гэхдээ шинэ мессеж бол
+        // «сүүлийн мессеж»-ийг шинэчилнэ — эс тэгвээс идэвхтэй машин expire-аар offline болно.
+        const seen = lastSeenMs(u);
+        const prevSeen = lastSeenMs(prev);
+        if (seen === null || (prevSeen !== null && seen <= prevSeen)) continue;
+        next ??= new Map(cur);
+        next.set(u.unit_id, { ...prev, connection: { status: 'online', last_message_at: u.connection.last_message_at ?? null } });
+      }
+      if (next) set({ units: next });
     },
     expire: (nowMs) => {
       const cur = get().units;

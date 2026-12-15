@@ -113,6 +113,31 @@ describe('store.expire', () => {
     expect(back && statusOf(back)).toBe('moving');
   });
 
+  it('төхөөрөмжийн цаг хойшилсон шинэ мессеж: байршил хэвээр, гэхдээ онлайн хэвээр', () => {
+    const store = createUnitsStore();
+    store.getState().upsert(
+      parsePublication({ positions: [pos(U1, '2026-12-15T10:00:00Z', { server_time: '2026-12-15T10:00:00Z' })] }),
+    );
+    store.getState().upsert(
+      parsePublication({
+        positions: [pos(U1, '2026-12-15T09:00:00Z', { server_time: '2026-12-15T10:20:00Z', lat: 1 })],
+      }),
+    );
+    store.getState().expire(T0 + 25 * MIN);
+    const u1 = store.getState().units.get(U1);
+    expect(u1?.position?.lat).toBe(47.9);
+    expect(u1 && statusOf(u1)).toBe('moving');
+    // Давтагдсан (server_time ижил) мессеж юу ч өөрчлөхгүй.
+    let calls = 0;
+    store.subscribe(() => {
+      calls += 1;
+    });
+    store.getState().upsert(
+      parsePublication({ positions: [pos(U1, '2026-12-15T09:00:00Z', { server_time: '2026-12-15T10:20:00Z' })] }),
+    );
+    expect(calls).toBe(0);
+  });
+
   it('server_time-гүй бол хүлээж авсан цаг, API-ийн last_message_at-гүй бол device_time', () => {
     const [p] = parsePublication({ positions: [{ ...pos(U1, '2026-12-15T08:00:00Z'), server_time: undefined }] }, T0);
     expect(p?.connection.last_message_at).toBe(new Date(T0).toISOString());
