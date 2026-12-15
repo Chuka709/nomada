@@ -31,6 +31,8 @@ public final class UnitGroupsLoader implements AutoCloseable {
   private static final Logger LOG = LoggerFactory.getLogger(UnitGroupsLoader.class);
   private static final Duration POLL = Duration.ofMillis(500);
   private static final Duration RETRY = Duration.ofSeconds(5);
+  private static final Duration LIVENESS = Duration.ofSeconds(15);
+  private static final Duration LIVENESS_TIMEOUT = Duration.ofSeconds(10);
 
   private final String bootstrap;
   private final UnitGroups groups;
@@ -75,7 +77,8 @@ public final class UnitGroupsLoader implements AutoCloseable {
         if (closed) {
           return;
         }
-        // Эхний ачаалал (эсвэл дахин ачаалал) амжилтгүй: бүлгийн суваг унтарсан хэвээр.
+        // Ачаалал амжилтгүй эсвэл брокертой холбоо тасарсан: бүлгийн суваг унтарч, эхнээс дахин
+        // уншина.
         groups.markNotReady();
         LOG.warn(
             "unit.groups уншиж чадсангүй — бүлгийн суваг унтарсан, {} дараа дахин: {}",
@@ -101,26 +104,20 @@ public final class UnitGroupsLoader implements AutoCloseable {
     c.assign(partitions);
     c.seekToBeginning(partitions);
     Map<TopicPartition, Long> end = c.endOffsets(partitions);
+    long nextCheck = System.nanoTime() + LIVENESS.toNanos();
     while (!closed) {
-      try {
-        for (ConsumerRecord<String, byte[]> record : c.poll(POLL)) {
-          apply(record);
-        }
-      } catch (WakeupException e) {
-        throw e;
-      } catch (RuntimeException e) {
-        if (closed) {
-          return;
-        }
-        if (!groups.ready()) {
-          throw e; // ачааллын үеэр — дахин эхнээс
-        }
-        // Ажиллаж байх үед: одоогийн хуулбараар үргэлжилж, байрлалаас дахин оролдоно.
-        LOG.error("unit.groups-ийн шинэчлэлийг уншиж чадсангүй — {} дараа дахин", RETRY, e);
-        if (!pause()) {
-          return;
-        }
-        continue;
+      // poll() брокер унасан үед алдаа шидэхгүй, хоосон буцаадаг — хуулбар чимээгүй хуучирч,
+      // хасагдсан
+      // гишүүнчлэлээр publish хийсээр байх эрсдэлтэй. Тиймээс брокертой холбоо байгааг үе үе
+      // шалгана;
+      // амжилтгүй бол (эсвэл poll алдаа) бүлгийн сувгийг унтрааж (run → markNotReady) эхнээс дахин
+      // уншина.
+      for (ConsumerRecord<String, byte[]> record : c.poll(POLL)) {
+        apply(record);
+      }
+      if (System.nanoTime() >= nextCheck) {
+        var unused = c.endOffsets(partitions, LIVENESS_TIMEOUT);
+        nextCheck = System.nanoTime() + LIVENESS.toNanos();
       }
       if (!groups.ready() && reached(c, end)) {
         groups.markReady();
