@@ -18,6 +18,8 @@ const LIVE_LABEL: Record<RealtimeStatus, string> = {
   error: 'бодит цаг тасарсан',
 };
 
+const EXPIRE_EVERY_MS = 30_000;
+
 export default function UnitsMap() {
   const [store] = useState(createUnitsStore);
   const detach = useRef<(() => void) | undefined>(undefined);
@@ -32,6 +34,10 @@ export default function UnitsMap() {
     let cancelled = false;
     let disconnect: (() => void) | undefined;
     alive.current = true;
+    // Мессеж ирэхээ больсон машиныг хугацаагаар `offline` болгоно (API-тай ижил 15 мин).
+    const sweep = setInterval(() => {
+      store.getState().expire(Date.now());
+    }, EXPIRE_EVERY_MS);
     const toLogin = (): void => {
       // /auth/login нь Keycloak руу 302 хийдэг route handler — client navigation биш, бүтэн шилжилт хэрэгтэй.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -69,6 +75,7 @@ export default function UnitsMap() {
     return () => {
       cancelled = true;
       alive.current = false;
+      clearInterval(sweep);
       disconnect?.();
       detach.current?.();
       detach.current = undefined;

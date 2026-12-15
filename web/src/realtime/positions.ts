@@ -13,12 +13,14 @@ const Position = z.object({
   speed_kmh: z.number().min(0).optional(),
   course_deg: z.number().optional(),
   device_time: z.iso.datetime({ offset: true }),
+  /** Gateway хүлээж авсан цаг — «онлайн»-ыг үүгээр (хар хайрцгийн хуучин цэг ч шинэ мессеж). */
+  server_time: z.iso.datetime({ offset: true }).optional(),
 });
 
 const Publication = z.object({ positions: z.array(z.unknown()).max(5000) });
 
 /** Мессежийн хүчинтэй цэгүүд (шууд ирсэн тул `online`). Буруу цэгийг алгасна, мессеж бүхэлдээ буруу бол []. */
-export function parsePublication(data: unknown): UnitState[] {
+export function parsePublication(data: unknown, nowMs: number = Date.now()): UnitState[] {
   const p = Publication.safeParse(data);
   if (!p.success) return [];
   const out: UnitState[] = [];
@@ -36,7 +38,7 @@ export function parsePublication(data: unknown): UnitState[] {
         course_deg: r.data.course_deg === undefined ? null : Math.round(r.data.course_deg) % 360,
       },
       moving: speed !== null && speed >= MOVING_SPEED_KMH,
-      connection: { status: 'online' },
+      connection: { status: 'online', last_message_at: r.data.server_time ?? new Date(nowMs).toISOString() },
     });
   }
   return out;

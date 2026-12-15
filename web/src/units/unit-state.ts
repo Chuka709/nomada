@@ -14,7 +14,11 @@ export const UnitState = z.object({
     })
     .nullable(),
   moving: z.boolean(),
-  connection: z.object({ status: z.enum(['online', 'offline', 'never_connected']) }),
+  connection: z.object({
+    status: z.enum(['online', 'offline', 'never_connected']),
+    /** Сервер сүүлд мессеж хүлээж авсан (gateway-ийн цаг). API-д заавал, клиентэд хуучин хариутай нийцэхийн тулд optional. */
+    last_message_at: z.string().nullable().optional(),
+  }),
 });
 export type UnitState = z.infer<typeof UnitState>;
 
@@ -33,6 +37,15 @@ export function parseStates(rows: readonly unknown[]): { states: UnitState[]; re
     else rejected += 1;
   }
   return { states, rejected };
+}
+
+/** API-тай ижил (api/src/state/unit-state.ts): сүүлийн мессежээс хойш үүнээс удвал `offline`. */
+export const ONLINE_WINDOW_MS = 15 * 60_000;
+
+/** Сүүлийн мессежийн цаг (мс); мэдэгдэхгүй бол `device_time`, тэр ч үгүй бол null. */
+export function lastSeenMs(s: UnitState): number | null {
+  const t = Date.parse(s.connection.last_message_at ?? s.device_time ?? '');
+  return Number.isNaN(t) ? null : t;
 }
 
 export type UnitStatus = 'moving' | 'stopped' | 'offline';
