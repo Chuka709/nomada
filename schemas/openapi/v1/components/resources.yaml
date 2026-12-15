@@ -3,7 +3,6 @@ components:
   schemas:
     Me:
       type: object
-      additionalProperties: false
       required: [tenant_id, user_id, email, display_name, role, unit_access, permissions]
       properties:
         tenant_id:
@@ -17,7 +16,6 @@ components:
           type: string
         role:
           type: object
-          additionalProperties: false
           required: [id, name, builtin]
           properties:
             id:
@@ -41,7 +39,6 @@ components:
             examples: [positions.view]
     RealtimeToken:
       type: object
-      additionalProperties: false
       required: [token, channels, expires_at, url]
       properties:
         token:

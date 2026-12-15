@@ -27,7 +27,7 @@ info:
 servers:
   - url: https://api.nomada.example/v1
     description: Production (домэйн тодорхойгүй — ноорог)
-  - url: http://localhost:3000/v1
+  - url: http://localhost:3100/v1
     description: Local хөгжүүлэлт
 
 security:
