@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseServerEnv } from '@/server/env';
 import { seal, unseal } from '@/server/seal';
+import { needsRefresh } from '@/server/oidc';
 import { readAuthTx, readSession, safeReturnTo, sessionCookie, type Session } from '@/server/session';
 
 const env = parseServerEnv({
@@ -11,7 +12,7 @@ const env = parseServerEnv({
 const session = (over: Partial<Session> = {}): Session => ({
   at: 'access.token.value',
   rt: 'refresh.token.value',
-  exp: Math.floor(Date.now() / 1000) + 300,
+  atExp: Math.floor(Date.now() / 1000) + 300,
   sub: 'u1',
   email: 'owner@small.demo.local',
   ...over,
@@ -49,6 +50,11 @@ describe('seal / session cookie', () => {
     expect(c.options).toMatchObject({ httpOnly: true, sameSite: 'lax', secure: false, path: '/' });
     expect(c.value).not.toContain('access.token.value');
     expect(await readSession(env, c.value)).toMatchObject({ sub: 'u1' });
+    // access token-ий хугацаа cookie-ий 12 цагийн хугацаагаар дарагдахгүй (refresh үүнээс хамаарна)
+    const soon = session({ atExp: Math.floor(Date.now() / 1000) + 10 });
+    const back = await readSession(env, (await sessionCookie(env, soon)).value);
+    expect(back?.atExp).toBe(soon.atExp);
+    expect(back && needsRefresh(back)).toBe(true);
     // session-ийг нэвтрэлтийн түр cookie болгон ашиглах боломжгүй
     expect(await readAuthTx(env, c.value)).toBeNull();
   });
