@@ -6,10 +6,13 @@ import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 
 export const metadata: Metadata = { title: 'Газрын зураг — Nomada' };
+// Хэрэглэгч бүрт өөр (session) — build-ийн үед урьдчилан бэлтгэхгүй.
+export const dynamic = 'force-dynamic';
 
 // Server Component (docs/14): нэвтрээгүй бол Keycloak руу. Газрын зураг өөрөө client компонент.
 export default async function MapPage() {
-  const session = await readSession(serverEnv(), (await cookies()).get(SESSION_COOKIE)?.value);
+  const raw = (await cookies()).get(SESSION_COOKIE)?.value;
+  const session = await readSession(serverEnv(), raw);
   if (!session) redirect('/auth/login?to=/map');
 
   return (
