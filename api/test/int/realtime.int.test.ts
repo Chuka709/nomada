@@ -1,4 +1,4 @@
-// POST /v1/realtime/token: зөвхөн өөрийн tenant-ийн суваг, зөвхөн бүх unit-ийг харах эрхтэй хэрэглэгчид.
+// POST /v1/realtime/token: бүх unit-ийн эрхтэй → tenant-ийн суваг; бүлгийн эрхтэй → олгосон бүлгийн суваг (ADR-0011).
 import { jwtVerify } from 'jose';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -46,8 +46,61 @@ describe('POST /v1/realtime/token', () => {
     }
   });
 
-  it('бүлгийн эрхтэй хэрэглэгч (tenant-ийн бүх машины суваг) → 403', async () => {
-    expect((await api.post('/v1/realtime/token', user(small, 'viewer'))).statusCode).toBe(403);
+  it('бүлгийн эрхтэй хэрэглэгч → зөвхөн олгосон бүлгийн суваг (ADR-0011), tenant-ийн суваг үгүй', async () => {
+    for (const t of [small, medium]) {
+      const v = user(t, 'viewer');
+      const res = await api.post('/v1/realtime/token', v);
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as { token: string; channels: string[] };
+      const expected = v.groupIds.map((g) => `groups:${t.tenant.id}:${g}`);
+      expect(body.channels).toEqual(expected);
+      const { payload } = await jwtVerify(body.token, new TextEncoder().encode(CENTRIFUGO_SECRET));
+      expect(payload['channels']).toEqual(expected);
+    }
+  });
+
+  it('өвөг нь олгогдсон дэд бүлгийг хасна; өөр tenant-ийн бүлэг орохгүй', async () => {
+    const v = user(small, 'viewer');
+    const root = v.groupIds[0];
+    // Дэд бүлэг үүсгэж олгоно — өвгийн суваг аль хэдийн агуулна.
+    const child = '019b76e9-ffff-7fff-8fff-00000000c0de';
+    await owner.query(`INSERT INTO unit_groups (id, tenant_id, parent_id, name) VALUES ($1, $2, $3, 'test-child')`, [
+      child,
+      small.tenant.id,
+      root,
+    ]);
+    await owner.query(`INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES ($1, $2, $3)`, [
+      small.tenant.id,
+      v.id,
+      child,
+    ]);
+    try {
+      const body = (await api.post('/v1/realtime/token', v)).json() as { channels: string[] };
+      expect(body.channels).toEqual([`groups:${small.tenant.id}:${root}`]);
+      expect(body.channels.every((c) => c.startsWith(`groups:${small.tenant.id}:`))).toBe(true);
+    } finally {
+      await owner.query(`DELETE FROM user_unit_groups WHERE group_id = $1`, [child]);
+      await owner.query(`DELETE FROM unit_groups WHERE id = $1`, [child]);
+    }
+  });
+
+  it('бүлэг олгогдоогүй бүлгийн эрхтэй хэрэглэгч → 403', async () => {
+    const v = user(medium, 'viewer');
+    const grants = await owner.query<{ group_id: string }>(
+      `DELETE FROM user_unit_groups WHERE user_id = $1 RETURNING group_id`,
+      [v.id],
+    );
+    try {
+      expect((await api.post('/v1/realtime/token', v)).statusCode).toBe(403);
+    } finally {
+      for (const g of grants.rows) {
+        await owner.query(`INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES ($1, $2, $3)`, [
+          medium.tenant.id,
+          v.id,
+          g.group_id,
+        ]);
+      }
+    }
   });
 
   it('positions.view эрхгүй → 403, token-гүй → 401', async () => {

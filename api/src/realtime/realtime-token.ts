@@ -6,6 +6,13 @@ import { SignJWT } from 'jose';
 /** stream/…/CentrifugoSink.channel-тэй яг ижил: `units:<tenant>` (жижиг үсгээр). */
 export const unitsChannel = (tenantId: string): string => `units:${tenantId.toLowerCase()}`;
 
+/** stream/…/CentrifugoSink.groupChannel-тэй яг ижил: `groups:<tenant>:<group>` (ADR-0011). */
+export const groupChannel = (tenantId: string, groupId: string): string =>
+  `groups:${tenantId.toLowerCase()}:${groupId.toLowerCase()}`;
+
+/** Нэг токен дахь сувгийн дээд хязгаар: токены хэмжээ, Centrifugo-гийн subscription (ADR-0011). */
+export const MAX_CHANNELS = 200;
+
 export interface RealtimeTokenOptions {
   hmacSecret: string;
   ttlSec: number;
@@ -19,13 +26,12 @@ export interface RealtimeToken {
 
 export async function signRealtimeToken(
   userId: string,
-  tenantId: string,
+  channels: string[],
   options: RealtimeTokenOptions,
   nowMs: number = Date.now(),
 ): Promise<RealtimeToken> {
   const iat = Math.floor(nowMs / 1000);
   const exp = iat + options.ttlSec;
-  const channels = [unitsChannel(tenantId)];
   const token = await new SignJWT({ channels })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(userId)

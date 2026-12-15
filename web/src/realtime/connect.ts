@@ -1,4 +1,4 @@
-// Centrifugo-д холбогдож tenant-ийн сувгийн байршлыг store руу багцалж оруулна. Суваг нь серверт
+// Centrifugo-д холбогдож токены сувгуудын (tenant-ийн эсвэл бүлгийн) байршлыг store руу багцалж оруулна. Суваг нь серверт
 // (токены `channels` claim) — клиент өөрөө ямар ч суваг руу бүртгүүлэхгүй (docs/05).
 import type { UnitsStore } from '@/units/units-store';
 import { AuthRequiredError } from '@/units/load-states';

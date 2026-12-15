@@ -1,5 +1,5 @@
 // Centrifugo-гийн холболтын токен: `POST /api/v1/realtime/token` (BFF proxy → API). Токен 10 мин хүчинтэй,
-// зөвхөн хэрэглэгчийн tenant-ийн сувагт; бүлгийн эрхтэй хэрэглэгчид API 403 буцаана (бүлгийн суваг дараа).
+// хэрэглэгчийн эрхийн сувгуудад (tenant-ийн эсвэл олгосон бүлгүүдийн, ADR-0011); эрх хүрэхгүй бол API 403.
 import { z } from 'zod';
 import { AuthRequiredError } from '@/units/load-states';
 

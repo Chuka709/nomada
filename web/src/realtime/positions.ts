@@ -1,4 +1,4 @@
-// Centrifugo-гийн `units:<tenant>` сувгийн мессеж → `UnitState`. Хэлбэр: stream/…/CentrifugoSink
+// Centrifugo-гийн `units:<tenant>` / `groups:<tenant>:<group>` сувгийн мессеж → `UnitState`. Хэлбэр: stream/…/CentrifugoSink
 // (`{"positions":[{unit_id, lat, lon, speed_kmh?, course_deg?, device_time, server_time, …}]}`).
 import { z } from 'zod';
 import type { UnitState } from '@/units/unit-state';

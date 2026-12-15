@@ -49,7 +49,9 @@ components:
           type: array
           items:
             type: string
-            examples: ['units:019b76e9-ea40-7ea1-8569-05cf5691a602']
+            examples:
+              - 'units:019b76e9-ea40-7ea1-8569-05cf5691a602'
+              - 'groups:019b76e9-ea40-7ea1-8569-05cf5691a602:019b76e9-ea41-74bb-ab30-e1975b66c464'
         expires_at:
           $ref: './common.yaml#/components/schemas/Timestamp'
         url:

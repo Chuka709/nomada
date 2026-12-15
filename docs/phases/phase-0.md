@@ -25,7 +25,7 @@
     - [x] Хэрэглэгч, үүрэг (RBAC), unit ACL — `users`, `roles`, `app.visible_unit_ids`; seed-д үүрэг бүрийн хэрэглэгч
     - [x] Keycloak realm (demo хэрэглэгч, `tenant_id` claim) + API-ийн JWT guard (`GET /v1/me`)
     - [x] API: эхний төлөв — `GET /v1/states` (Valkey, tenant + unit ACL)
-    - [x] API: Centrifugo-гийн токен — `POST /v1/realtime/token` (зөвхөн бүх unit-ийг харах эрхтэйд; бүлгийн суваг дараа)
+    - [x] API: Centrifugo-гийн токен — `POST /v1/realtime/token` (бүх unit → `units:<tenant>`, бүлгийн эрх → `groups:<tenant>:<group>`; ADR-0011: outbox → relay → `unit.groups` → stream)
     - [x] `web/`: Next.js, MapLibre суурь зураг (PMTiles, 3D) — `/map`
     - [x] `web/`: нэвтрэлт — Keycloak PKCE сервер талд (BFF), HttpOnly cookie, `/api/v1/*` proxy
     - [x] `web/`: машины давхарга (`/v1/states` → store → `setData`, кадр тутамд нэг удаа)
