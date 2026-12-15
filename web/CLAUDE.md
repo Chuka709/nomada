@@ -3,24 +3,37 @@
 ## Командууд
 ```bash
 pnpm install
-cp .env.example .env.local   # NEXT_PUBLIC_MAP_BASE
-pnpm dev                     # http://localhost:3000 (make dev-map — tile сервер :8082 шаардлагатай)
+cp .env.example .env.local   # tile сервер, API, Keycloak, SESSION_SECRET
+pnpm dev                     # http://localhost:3000 — make dev-up, make dev-map, API (:3100) шаардлагатай
 pnpm lint && pnpm typecheck && pnpm test
 pnpm build
 ```
+Local нэвтрэлт: `owner@small.demo.local` / `demo` (docs/17, Keycloak-ийн мөр).
 
 ## Бүтэц
 - `src/app/` — хуудсууд. Server Component анхдагч; `'use client'` зөвхөн хэрэгтэй навчинд (docs/14).
+- `src/app/auth/{login,callback,logout}` — Keycloak (authorization code + PKCE) сервер талд.
+- `src/app/api/v1/[...path]` — API proxy: session-ийн access token-ийг Bearer болгож `API_URL/v1/*` руу.
+- `src/server/` — зөвхөн серверийн код (`import 'server-only'`): env, шифрлэсэн cookie, OIDC, proxy.
 - `src/map/` — суурь газрын зураг: `MongoliaMap` (client), `load-style` (timeout + хэлбэрийн шалгалт),
   `prepare-style` (харьцангуй замыг tile серверийн хаяг болгоно), `map3d` (3D товч).
 - `scripts/copy-maplibre-worker.mjs` — MapLibre 6-ийн worker-ийг `public/maplibre/<хувилбар>/` руу (dev/build-ийн
   өмнө автоматаар; git-д орохгүй). Turbopack нь `import.meta.url`-ийн хөрш файлыг bundle-д оруулдаггүй.
 
+## Нэвтрэлт (BFF)
+- Keycloak-ийн token браузерт **хэзээ ч** очихгүй (docs/05): access/refresh token нь `nomada_session` HttpOnly,
+  SameSite=Lax cookie-д JWE-ээр шифрлэгдсэн. Браузер API руу шууд биш, `/api/v1/*`-аар хандана.
+- Client компонент `fetch('/api/v1/...')` — cookie автоматаар явна; 401 бол `/auth/login?to=<одоогийн зам>`.
+- Шинэ хуудсыг хамгаалах: Server Component-д `readSession(...)` → байхгүй бол `redirect('/auth/login?to=…')`.
+- POST/төлөв өөрчлөх route нь `isSameOrigin`-оор шалгана (CSRF). Гаргах (`/auth/logout`) зөвхөн POST.
+- Refresh нь proxy дотор, нэг процесс дотор давхардуулахгүй. Олон instance-д ажиллуулахаас өмнө Valkey-ийн
+  түгжээ эсвэл sticky session хэрэгтэй (Keycloak-ийн refresh token rotation).
+
 ## Дүрэм
 - Газрын зургийн төлөв (машин, байршил) React state-д **биш**: store → `GeoJSONSource.setData`, 1 сек /
   `requestAnimationFrame` тутам нэг удаа багцалж (docs/15). Машиныг HTML marker-аар биш, circle/symbol layer-аар.
 - maplibre-gl, pmtiles-ийг зөвхөн `useEffect` дотор `import()`-оор — эхний JS ≤ 250 KB gzip (docs/15).
-- Гадагш дуудлага бүр timeout-той (`AbortSignal.timeout`), `res.ok` болон хариуны хэлбэрийг шалгана.
-- `NEXT_PUBLIC_*` нь JS-д шингэнэ — нууц хэзээ ч бүү тавь. Токеныг localStorage-д хадгалахгүй.
+- Гадагш дуудлага бүр timeout-той (`AbortSignal.timeout`), `res.ok` болон хариуны хэлбэрийг шалгана (zod).
+- `NEXT_PUBLIC_*` нь JS-д шингэнэ — нууц хэзээ ч бүү тавь. `process.env.NEXT_PUBLIC_X` (цэгтэй) хэлбэрээр л уншина.
 - Хамаарлын хувилбарыг яг бэхэлнэ; `pnpm-workspace.yaml`-ийн `minimumReleaseAge`, `allowBuilds`-ийг сулруулахгүй.
 - eslint 9 (10 биш): `eslint-config-next`-ийн plugin-ууд (react, jsx-a11y, import) 10-ыг хараахан дэмжээгүй.
