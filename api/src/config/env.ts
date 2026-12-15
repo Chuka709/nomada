@@ -34,6 +34,10 @@ const EnvSchema = z.object({
   // Анхдагч: <issuer>/protocol/openid-connect/certs (Keycloak).
   OIDC_JWKS_URL: oidcUrl.optional(),
   OIDC_JWKS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+  // Сүүлийн төлөв (stream бичнэ). Local: compose-ийн valkey.
+  VALKEY_URL: z.url({ protocol: /^rediss?$/ }).default('redis://127.0.0.1:6379'),
+  VALKEY_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+  VALKEY_COMMAND_TIMEOUT_MS: z.coerce.number().int().min(50).max(30_000).default(1_000),
   OIDC_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(120).default(30),
 });
 

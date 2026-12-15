@@ -16,6 +16,8 @@ declare module 'vitest' {
     ownerUrl: string;
     /** PgBouncer (transaction mode), `gps_api`. */
     appUrl: string;
+    /** Valkey (сүүлийн төлөв). */
+    valkeyUrl: string;
   }
 }
 
@@ -29,6 +31,7 @@ function imageFrom(file: string, re: RegExp): string {
 
 const PG_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(postgis\/postgis:\S+)/);
 const PGBOUNCER_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(edoburu\/pgbouncer:\S+)/);
+const VALKEY_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(valkey\/valkey:\S+)/);
 const DBMATE_IMAGE = imageFrom('scripts/dev/db-migrate.sh', /DBMATE_IMAGE:-([^}]+)\}/);
 
 const OWNER_PW = 'gps_test';
@@ -44,6 +47,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   try {
     network = await new Network().start();
+
+    const valkey = await new GenericContainer(VALKEY_IMAGE)
+      .withExposedPorts(6379)
+      .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
+      .start();
+    started.push(valkey);
+    project.provide('valkeyUrl', `redis://${valkey.getHost()}:${String(valkey.getMappedPort(6379))}`);
 
     const pg = await new GenericContainer(PG_IMAGE)
       .withNetwork(network)
