@@ -34,6 +34,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       loadEnv({
         DATABASE_URL: inject('appUrl'),
         VALKEY_URL: inject('valkeyUrl'),
+        CLICKHOUSE_URL: inject('clickhouseUrl'),
+        CLICKHOUSE_PASSWORD: 'gps_ch_test',
         OIDC_ISSUER: ISS,
         CENTRIFUGO_TOKEN_HMAC_SECRET: CENTRIFUGO_SECRET,
         OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
