@@ -38,6 +38,8 @@ dependencies {
     implementation(libs.protobuf.java)
     implementation(libs.picocli)
     implementation(libs.hdrhistogram)
+    implementation(libs.micrometer.core)
+    implementation(libs.micrometer.prometheus)
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.simple)
     compileOnly(libs.jspecify)

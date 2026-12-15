@@ -65,6 +65,17 @@ ACK алдагдвал (холболт тасарсан) төхөөрөмж да
 3. Тест: Traccar-ийн бодит пакет (`src/test/resources/<протокол>/traccar-vectors.txt`, симуляторынхтай ижил), `GateHarness` + `Gt06GateTest`/`WialonGateTest`-ийн загвараар: ACK Kafka-гийн дараа, CRC, бүртгэлгүй төхөөрөмж, бодит жишээний ангилал.
 4. `scripts/dev/simulate.sh`-ийн `GATEWAY_PROTOCOLS`, `gateway-e2e.sh`-ийн портын хүснэгт ба `OTHER_PORTS`, CI-д нэмж `./scripts/dev/gateway-e2e.sh 1000 --protocol=<нэр>`-ээр шалгана.
 
+## Метрик (Prometheus)
+- `GET :9400/metrics` (`--metrics-port`, 0 бол унтраана; `--metrics-host`, local-д 127.0.0.1). JDK HttpServer —
+  Netty-ийн event loop-оос тусдаа thread.
+- `gateway_ack_latency_seconds` — фрейм уншсанаас acks=all-ийн дараа ACK бичих хүртэл (docs/15: 150 мс).
+  `le="0.15"` bucket яг төсөв: `rate(..._bucket{le="0.15"}) / rate(..._count)` = төсөвт багтсан хувь.
+- `gateway_*_total` (frames, records, acked, undecoded, kafka_failures, dropped_acks), `gateway_connections`,
+  `gateway_inflight`, `gateway_eventloop_delay_seconds` (секунд тутам worker бүрт илгээсэн хоосон task-ийн
+  хүлээлт — event loop блоклогдвол өснө; `pendingTasks()`-ийг ашиглахгүй: loop гацахад scrape ч гацна).
+- `kafka_producer_*` — producer-ийн бүх метрик (request_latency, record_queue_time, batch_size, compression_rate,
+  record_retry). JVM: `jvm_*` (GC pause, heap). Логийн `Stats.snapshot()` хэвээр.
+
 ## Хэмжилт (local, 16 цөм WSL2: симулятор + gateway + Kafka 1 брокер нэг машин дээр)
 - 1000 төхөөрөмж × 1 сек: алдагдалгүй; Kafka-д нэмэгдсэн тоо = ACK авсан тоо. Gateway-ийн ACK (уншсанаас ACK бичих хүртэл) тогтвортой үед p50 ≈ 4–5 мс, p99 ≈ 8–13 мс.
 - 10,000 төхөөрөмж × 1 сек (~10k фрейм/сек, 60 сек): 573,800 бичлэг алдагдалгүй. p50 ≈ 5 мс; 5 секундийн интервалын p99 12–600 мс-ийн хооронд хэлбэлзэнэ — Kafka producer-ийн `request-latency-max` ACK-ийн max-тай давхцаж байгаа тул local брокерийн (Docker/WSL диск) саатал; staging-д тусад нь хэмжинэ.

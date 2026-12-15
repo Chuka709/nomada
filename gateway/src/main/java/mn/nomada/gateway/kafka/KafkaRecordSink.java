@@ -1,5 +1,7 @@
 package mn.nomada.gateway.kafka;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.kafka.KafkaClientMetrics;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
@@ -92,6 +94,17 @@ public final class KafkaRecordSink implements RecordSink {
       }
     }
     return Double.NaN;
+  }
+
+  /**
+   * Producer-ийн бүх метрик ({@code kafka_producer_*}: request-latency, record-queue-time,
+   * batch-size, compression-rate, record-retry г.м.) Prometheus-д. Producer-ийг хаахаас өмнө
+   * буцаасан binder-ийг хаана.
+   */
+  public AutoCloseable bindTo(MeterRegistry registry) {
+    KafkaClientMetrics metrics = new KafkaClientMetrics(producer);
+    metrics.bindTo(registry);
+    return metrics;
   }
 
   @Override

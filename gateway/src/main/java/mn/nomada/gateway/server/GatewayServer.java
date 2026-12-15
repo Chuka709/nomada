@@ -1,5 +1,7 @@
 package mn.nomada.gateway.server;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
@@ -15,6 +17,7 @@ import io.netty.channel.group.DefaultChannelGroup;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.handler.timeout.IdleStateEvent;
 import io.netty.handler.timeout.IdleStateHandler;
+import io.netty.util.concurrent.EventExecutor;
 import io.netty.util.concurrent.GlobalEventExecutor;
 import java.net.InetSocketAddress;
 import java.time.Duration;
@@ -22,6 +25,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.kafka.RecordSink;
@@ -55,12 +61,48 @@ public final class GatewayServer implements AutoCloseable {
   private final ChannelGroup servers = new DefaultChannelGroup(GlobalEventExecutor.INSTANCE);
   private final ChannelGroup clients = new DefaultChannelGroup(GlobalEventExecutor.INSTANCE);
   private final Map<String, Integer> ports = new LinkedHashMap<>();
+  private final ScheduledExecutorService probe =
+      Executors.newSingleThreadScheduledExecutor(
+          r -> Thread.ofPlatform().daemon().name("eventloop-probe").unstarted(r));
 
   public GatewayServer(
       DeviceRegistry registry, RecordSink sink, Messages messages, Stats stats, Duration idle) {
     this.protocols = new ProtocolPipeline(registry, sink, messages, stats);
     this.stats = stats;
     this.idle = idle;
+  }
+
+  /**
+   * Event loop-ийн хоцрогдол (docs/15: event loop-ийн блоклогдсон хугацаа): секунд тутам worker
+   * бүрд хоосон task илгээж, гүйцэтгэгдэх хүртэлх хугацааг хэмжинэ. Netty-ийн {@code
+   * pendingTasks()} event loop-оос гадна дуудахад тэр loop руу task илгээгээд хугацаагүй хүлээдэг —
+   * loop гацсан үед scrape ч гацна. Энэ probe хэзээ ч хүлээхгүй.
+   */
+  public void bindTo(MeterRegistry registry) {
+    Timer delay =
+        Timer.builder("gateway.eventloop.delay")
+            .description("Worker event loop-д илгээсэн task гүйцэтгэгдэх хүртэлх хугацаа")
+            .serviceLevelObjectives(Duration.ofMillis(10), Duration.ofMillis(100))
+            .publishPercentileHistogram()
+            .minimumExpectedValue(Duration.ofNanos(100_000))
+            .maximumExpectedValue(Duration.ofMinutes(1))
+            .register(registry);
+    var unused =
+        probe.scheduleAtFixedRate(
+            () -> {
+              for (EventExecutor executor : workers) {
+                long submitted = System.nanoTime();
+                try {
+                  executor.execute(
+                      () -> delay.record(System.nanoTime() - submitted, TimeUnit.NANOSECONDS));
+                } catch (RejectedExecutionException e) {
+                  return; // унтарч байна
+                }
+              }
+            },
+            1,
+            1,
+            TimeUnit.SECONDS);
   }
 
   /** Портыг нээнэ ({@code port == 0} бол санамсаргүй — тестэд). */
@@ -108,6 +150,7 @@ public final class GatewayServer implements AutoCloseable {
    * буй фреймүүдийн ACK-ийг явуулаад, үлдсэн холболтыг хаана.
    */
   public void shutdown(Duration timeout) throws InterruptedException {
+    probe.shutdownNow();
     servers.close().await(5, TimeUnit.SECONDS);
     // Шинэ фрейм авахгүй: хүлээгдэж буй ACK дууссаны дараа ч уншихыг асаахгүй (FrameGate.DRAINING).
     for (Channel client : clients) {
