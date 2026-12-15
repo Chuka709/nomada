@@ -16,12 +16,13 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-TENANT=""; COUNT=""; PASS=()
+TENANT=""; COUNT=""; IMEI_BASE=""; PASS=()
 for a in "$@"; do
   case "$a" in
     -h|--help) sed -n '2,15p' "$0"; exit 0;;
     --tenant=*) TENANT="${a#--tenant=}";;
     --count=*) COUNT="${a#--count=}";;
+    --imei-base=*) IMEI_BASE="${a#--imei-base=}"; PASS+=("$a");;  # бүртгэл ба симулятор ижил IMEI
     *) PASS+=("$a");;
   esac
 done
@@ -60,7 +61,7 @@ GW_DIR="$ROOT/gateway"
 GW_BIN="$GW_DIR/build/install/gateway/bin/gateway"
 info "Gateway-г build хийж байна (register командад)"
 (cd "$GW_DIR" && ./gradlew --quiet installDist) || die "Gateway build амжилтгүй"
-"$GW_BIN" register --count="$N" --tenant="$TENANT" --unit-ids="$UNITS_FILE"
+"$GW_BIN" register --count="$N" --tenant="$TENANT" --unit-ids="$UNITS_FILE" ${IMEI_BASE:+--imei-base="$IMEI_BASE"}
 rm -f "$UNITS_FILE"; trap - EXIT  # exec-ийн дараа trap ажиллахгүй
 
 echo "Вэб: http://localhost:3000/map — tenant-ийн хэрэглэгчээр нэвтэрнэ (docs/17)."
