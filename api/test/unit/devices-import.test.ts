@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_ROWS, planRows } from '../../src/devices/devices-import.controller';
+
+describe('planRows', () => {
+  it('external_id, жижиг/том үсэг, replace, хоосон талбар → null', () => {
+    const { rows, errors } = planRows(
+      'external_id,device_identifier,protocol,model,sim_phone,replace\nA-1,352098110100011,Teltonika,FMB920,+97699112233,yes\nA-2,352098110100012,gt06,,,\n',
+    );
+    expect(errors).toEqual([]);
+    expect(rows).toMatchObject([
+      { line: 2, unitRef: { kind: 'external', value: 'A-1' }, protocol: 'teltonika', model: 'FMB920', replace: true },
+      { line: 3, protocol: 'gt06', model: null, simPhone: null, replace: false },
+    ]);
+  });
+
+  it('толгойн алдаа: unit баганагүй, хоёулаа, үл мэдэгдэх багана', () => {
+    expect(planRows('device_identifier,protocol\n1234,gt06').errors[0]?.message).toContain('unit_id эсвэл external_id');
+    expect(planRows('unit_id,external_id,device_identifier,protocol\n').errors.length).toBeGreaterThan(0);
+    expect(planRows('external_id,device_identifier,protocol,tenant_id\nA,1234,gt06,x').errors[0]?.message).toContain(
+      'tenant_id',
+    );
+  });
+
+  it('мөр бүрийн алдаа мөрийн дугаартай; давхардсан танигч ба машин', () => {
+    const { errors } = planRows(
+      'unit_id,device_identifier,protocol,sim_phone\nnot-uuid,12,foo,abc\n019b0000-0000-7000-8000-000000000001,123456,gt06,\n019b0000-0000-7000-8000-000000000001,123456,gt06,\n',
+    );
+    expect(errors.filter((e) => e.line === 2).map((e) => e.field)).toEqual([
+      'unit_id',
+      'device_identifier',
+      'protocol',
+      'sim_phone',
+    ]);
+    expect(errors.filter((e) => e.line === 4).map((e) => e.field).sort()).toEqual(['device_identifier', 'unit_id']);
+  });
+
+  it(`${String(MAX_ROWS)}-аас олон мөр`, () => {
+    const body = Array.from({ length: MAX_ROWS + 1 }, (_, i) => `E${String(i)},${String(100000 + i)},gt06`).join('\n');
+    expect(planRows(`external_id,device_identifier,protocol\n${body}`).errors[0]?.message).toContain(String(MAX_ROWS));
+  });
+
+  it('CSV-ийн бүтцийн алдаа мөрийн дугаартай', () => {
+    expect(planRows('external_id,device_identifier,protocol\nA,"1234,gt06\n').errors[0]).toMatchObject({ field: null });
+  });
+});

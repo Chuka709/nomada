@@ -561,6 +561,80 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /devices/import:
+    post:
+      tags: [Devices]
+      operationId: importDevices
+      summary: Төхөөрөмж CSV-ээр бөөнөөр суурилуулах
+      description: |
+        Бүгд эсвэл юу ч үгүй: нэг мөр буруу бол юу ч бичихгүй, бүх алдааг мөрийн дугаартай (422) буцаана.
+        `dry_run: true` — шалгаад тоог буцаана. Нэг файлд ≤ 2000 мөр.
+
+        Толгой (жижиг/том үсэг хамаагүй): `unit_id` эсвэл `external_id` (яг нэг нь), `device_identifier`,
+        `protocol` — заавал; `model`, `sim_phone`, `replace` (true/false/1/0/yes/no) — сонголттой. Машинд
+        идэвхтэй төхөөрөмж байвал `replace` шаардана. Excel-ийн UTF-8 (BOM) CSV-г хүлээн авна.
+
+        Өөр tenant-д идэвхтэй танигч → 409, мөрийг заана (аль tenant гэдгийг задруулахгүй); `dry_run` ч илрүүлнэ.
+        `units.configure` эрх; харах эрхгүй машин «олдсонгүй».
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [csv]
+              properties:
+                csv:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000000
+                  examples:
+                    - "external_id,device_identifier,protocol,model\nTRK-01,352098110100011,teltonika,FMB920\n"
+                dry_run:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Суурилуулсан (эсвэл `dry_run` үед суурилуулах) тоо.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dry_run, installed, replaced]
+                properties:
+                  dry_run:
+                    type: boolean
+                  installed:
+                    type: integer
+                    minimum: 0
+                  replaced:
+                    type: integer
+                    minimum: 0
+                    description: Салгасан хуучин төхөөрөмжийн тоо.
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          description: Танигч өөр tenant-ийн машинд суурилуулсан (эхний мөр). Юу ч бичигдээгүй.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportErrors'
+        '422':
+          description: CSV буруу. Юу ч бичигдээгүй.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportErrors'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units/{unit_id}/raw-packets:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -1027,6 +1101,27 @@ components:
           type: [string, 'null']
           format: date-time
           description: null бол идэвхтэй.
+    ImportErrors:
+      type: object
+      required: [message, errors]
+      properties:
+        message:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [line, field, message]
+            properties:
+              line:
+                type: integer
+                minimum: 1
+                description: Файлын мөрийн дугаар (толгой = 1).
+              field:
+                type: [string, 'null']
+                description: Баганын нэр; файл/толгойн алдаанд null.
+              message:
+                type: string
     RawPacketPage:
       type: object
       required: [unit_id, data, next_cursor]
