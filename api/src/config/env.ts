@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 // Token-ийн issuer/JWKS: https, эсвэл зөвхөн local-д http://localhost (docs/05 — token-ийг шифргүй сувгаар биш).
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-const oidcUrl = z
+export const oidcUrl = z
   .url({ protocol: /^https?$/ })
   .refine((v) => {
     const u = new URL(v);

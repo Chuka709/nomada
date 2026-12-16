@@ -1,0 +1,89 @@
+import {
+  Controller,
+  Get,
+  Global,
+  Header,
+  Inject,
+  Module,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { Public } from '../auth/principal';
+import { TokenVerifier } from '../auth/token-verifier';
+import { ADMIN_ENV, type AdminEnv } from './admin-env';
+import { AdminAuthGuard, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal } from './admin-auth.guard';
+import { ADMIN_DB_OPTIONS, AdminDbService, type AdminDbOptions } from '../db/platform-db.service';
+
+/** Админ API-ийн `Me`: вэбийн админ хэсэг цэсээ эрхээр харуулна (эрхийн шалгалт нь энд). */
+export interface StaffMeResponse {
+  staff_id: string;
+  email: string;
+  display_name: string;
+  role: StaffPrincipal['role'];
+  permissions: StaffPrincipal['permissions'];
+}
+
+@Controller('admin/v1/me')
+export class AdminMeController {
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  me(@CurrentStaff() s: StaffPrincipal): StaffMeResponse {
+    return { staff_id: s.staffId, email: s.email, display_name: s.displayName, role: s.role, permissions: s.permissions };
+  }
+}
+
+// Нэвтрэлтгүй probe: зөвхөн сангийн холболт.
+@Public()
+@Controller('admin/healthz')
+export class AdminHealthController {
+  constructor(@Inject(AdminDbService) private readonly db: AdminDbService) {}
+
+  @Get()
+  async check(): Promise<{ status: 'ok' }> {
+    try {
+      await this.db.ping();
+    } catch {
+      throw new ServiceUnavailableException({ status: 'unavailable' });
+    }
+    return { status: 'ok' };
+  }
+}
+
+/**
+ * Платформын админ API (ADR-0016): харилцагчийн AppModule-ийг огт импортлохгүй — өөр сангийн login, өөр realm,
+ * өөр guard. ADMIN_ENV-ийг дуудагч (admin-main.ts эсвэл тест) өгнө.
+ */
+@Global()
+@Module({
+  providers: [
+    {
+      provide: ADMIN_DB_OPTIONS,
+      inject: [ADMIN_ENV],
+      useFactory: (env: AdminEnv): AdminDbOptions => ({
+        connectionString: env.ADMIN_DATABASE_URL,
+        platformRole: env.ADMIN_DB_ROLE,
+        max: env.ADMIN_DB_POOL_MAX,
+        connectTimeoutMs: env.ADMIN_DB_CONNECT_TIMEOUT_MS,
+        statementTimeoutMs: env.ADMIN_DB_STATEMENT_TIMEOUT_MS,
+      }),
+    },
+    AdminDbService,
+    {
+      provide: STAFF_TOKEN_VERIFIER,
+      inject: [ADMIN_ENV],
+      useFactory: (env: AdminEnv) =>
+        new TokenVerifier({
+          issuer: env.ADMIN_OIDC_ISSUER,
+          audience: env.ADMIN_OIDC_AUDIENCE,
+          jwksUrl: env.ADMIN_OIDC_JWKS_URL ?? `${env.ADMIN_OIDC_ISSUER}/protocol/openid-connect/certs`,
+          jwksTimeoutMs: env.ADMIN_OIDC_JWKS_TIMEOUT_MS,
+          clockToleranceSec: env.ADMIN_OIDC_CLOCK_TOLERANCE_SEC,
+        }),
+    },
+    // Глобал: шинэ админ controller анхдагчаар хаалттай.
+    { provide: APP_GUARD, useClass: AdminAuthGuard },
+  ],
+  controllers: [AdminMeController, AdminHealthController],
+  exports: [AdminDbService],
+})
+export class AdminModule {}

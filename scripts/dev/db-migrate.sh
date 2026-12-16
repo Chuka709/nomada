@@ -86,6 +86,26 @@ SQL
   ok "Local command-status login: gps_command_status_sink (gps_command_status-ийн гишүүн)"
 }
 
+# Админ API-ийн login (ADR-0016): gps_platform-ийн эрхийг өвлөнө — зөвхөн `platform` schema-ийн зөвшөөрөгдсөн
+# функцууд, хүснэгтэд шууд эрхгүй. Postgres-т шууд (5432) холбогдоно. API эхлэхдээ шалгана
+# (api/src/db/platform-login.ts). Production-д DBA гараар, нууц үг Vault-аас.
+ensure_local_admin_login() {
+  local pw="${ADMIN_PG_PASSWORD:-gps_admin_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "ADMIN_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_admin_api') THEN
+    CREATE ROLE gps_admin_api LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_admin_api LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_platform TO gps_admin_api WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local admin login: gps_admin_api (gps_platform-ийн гишүүн)"
+}
+
 # ADR-0008: session-ий хаалт (superuser; production-д DBA гараар). Migration 20261213000500 үүнийг шалгана.
 ensure_session_lockdown() {
   compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 \
@@ -112,6 +132,7 @@ run() { # $1 = pg|ch
             dbmate "$dir" "$url" up
             if [[ "$1" == pg ]]; then
               ensure_local_app_login; ensure_local_relay_login; ensure_local_command_status_login
+              ensure_local_admin_login
             fi ;;
     down)   dbmate "$dir" "$url" rollback ;;
     status) dbmate "$dir" "$url" status ;;
