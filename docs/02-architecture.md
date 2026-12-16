@@ -68,7 +68,7 @@
 | Нэвтрэлт | Keycloak (OIDC, MFA, SSO) | Өөрсдөө бичих: аюулгүй байдлын алдаа гарах эрсдэл өндөр |
 | Вэб (мониторинг + админ) | Next.js (сүүлийн тогтвортой хувилбар) + React + TypeScript, TanStack Query, Zustand, shadcn/ui | Мониторингийн дэлгэц ихэвчлэн client-side SPA байна; SSR зөвхөн нэвтрэх/тайлангийн хуудсанд |
 | Газрын зураг | MapLibre GL JS + deck.gl (WebGL), өөрийн vector tile (OSM), supercluster | Leaflet: 20k marker-т гацна. Google Maps: нэмэлт давхарга байдлаар сонгож болно |
-| Мобайл | React Native (Expo, New Architecture) + TypeScript | Flutter: сайн, гэхдээ Dart гэсэн гурав дахь хэл. Native (Kotlin+Swift): 2 дахин зардал |
+| Мобайл | React Native (Expo, New Architecture) + TypeScript; store-оос өмнөх пилотод ижил кодын PWA (ADR-0017) | Flutter: сайн, гэхдээ Dart гэсэн гурав дахь хэл. Native (Kotlin+Swift): 2 дахин зардал |
 | Арын дэвсгэрийн GPS (жолоочийн апп) | react-native-background-geolocation (Transistorsoft, төлбөртэй лиценз) | Өөрсдөө бичихэд Android-ын батарей хэмнэлттэй тэмцэх жил зарцуулна |
 | Маршрут / оновчлол | OSRM эсвэл Valhalla + VROOM | Google Routes API: өртөг өндөр, өгөгдөл гадаад гарна |
 | Файл хадгаламж | S3 объект сан — **ADR 0007** (Ceph RGW эсвэл дата төвийн S3; MinIO community 2026-д архивлагдсан) | MinIO: засвар үйлчилгээгүй болсон |
