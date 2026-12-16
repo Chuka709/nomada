@@ -88,7 +88,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
       .withEnvironment({ POSTGRES_USER: 'gps', POSTGRES_PASSWORD: OWNER_PW, POSTGRES_DB: 'gps' })
       .withExposedPorts(5432)
       .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
-      .withStartupTimeout(120_000)
+      .withStartupTimeout(300_000) // HDD, ачаалалтай WSL: 2 мин хүрэлцэхгүй байсан (onboarding хэмжилт)
       .start();
     started.push(pg);
     const ownerUrl = `postgresql://gps:${OWNER_PW}@${pg.getHost()}:${String(pg.getMappedPort(5432))}/gps`;
@@ -111,7 +111,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
         '--migrations-dir', '/db/migrations', '--no-dump-schema', '--wait', '--wait-timeout', '60s', 'up',
       ])
       .withWaitStrategy(Wait.forOneShotStartup())
-      .withStartupTimeout(120_000)
+      .withStartupTimeout(300_000)
       .start();
     started.push(migrate);
 
