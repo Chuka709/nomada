@@ -59,7 +59,7 @@ describe('/v1/device-models', () => {
     expect(one.json()).toMatchObject({ protocol: 'teltonika', port: 5027, commands: { location: 'getgps' } });
     expect((one.json() as Model).param_names['239']).toBe('Ignition');
 
-    await owner.query(`UPDATE catalog.device_models SET status = 'deprecated' WHERE id = 'coban-tk103b'`);
+    await owner.query(`UPDATE app.device_models SET status = 'deprecated' WHERE id = 'coban-tk103b'`);
     try {
       const active = (await app.get('/v1/device-models', user(small, 'owner'))).json() as { data: Model[] };
       expect(active.data.map((m) => m.id)).not.toContain('coban-tk103b');
@@ -68,7 +68,7 @@ describe('/v1/device-models', () => {
       };
       expect(all.data.map((m) => m.id)).toContain('coban-tk103b');
     } finally {
-      await owner.query(`UPDATE catalog.device_models SET status = 'active' WHERE id = 'coban-tk103b'`);
+      await owner.query(`UPDATE app.device_models SET status = 'active' WHERE id = 'coban-tk103b'`);
     }
   });
 

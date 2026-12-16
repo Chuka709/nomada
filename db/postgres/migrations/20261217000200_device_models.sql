@@ -2,17 +2,16 @@
 -- «Загвар бүрийн стандарт тохиргооны профайл».
 --
 -- Нийтийн лавлах (бүх tenant-д ижил) тул tenant_id-гүй — `public`-ийн RLS-ийн дүрмээс (checks/rls.sql) гадуур
--- тусдаа `catalog` schema-д. Апп зөвхөн уншина; бичих нь migration (дараа нь M09-ийн платформын админ).
+-- `app` schema-д. Шинэ schema үүсгэвэл gps_app-ийн USAGE-ийг API boot-ийн шалгалт (ADR-0008,
+-- api/src/db/login-role.ts) зөвхөн pg_catalog/information_schema/public/app-д зөвшөөрдөг тул энд байрлуулсан.
+-- Апп зөвхөн уншина; бичих нь migration (дараа нь M09-ийн платформын админ).
 -- JSON талбаруудын бүтцийг API (zod) шалгана; энд зөвхөн төрлийг нь.
 --
 -- Анхны жагсаалт: gateway-ийн 8 протоколын түгээмэл загварууд. Портууд gateway/CLAUDE.md-тэй ижил.
 -- Параметр, командыг зөвхөн баримтжуулсан түгээмэлийг оруулсан; бусдыг бодит төхөөрөмжөөр шалгаж нэмнэ.
 
 -- migrate:up
-CREATE SCHEMA catalog;
-GRANT USAGE ON SCHEMA catalog TO gps_app;
-
-CREATE TABLE catalog.device_models (
+CREATE TABLE app.device_models (
   -- Тогтвортой slug: `<үйлдвэрлэгч>-<загвар>` (CSV, API-д хүн бичнэ).
   id             text PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(id) <= 64),
   vendor         text NOT NULL CHECK (length(vendor) BETWEEN 1 AND 100),
@@ -33,11 +32,11 @@ CREATE TABLE catalog.device_models (
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX device_models_protocol_idx ON catalog.device_models (protocol);
-GRANT SELECT ON catalog.device_models TO gps_app;
+CREATE INDEX device_models_protocol_idx ON app.device_models (protocol);
+GRANT SELECT ON app.device_models TO gps_app;
 
 -- Teltonika-гийн түгээмэл AVL ID (Teltonika wiki «FMB AVL ID») ба SMS/GPRS команд.
-INSERT INTO catalog.device_models (id, vendor, name, protocol, port, param_names, commands) VALUES
+INSERT INTO app.device_models (id, vendor, name, protocol, port, param_names, commands) VALUES
   ('teltonika-fmb920', 'Teltonika', 'FMB920', 'teltonika', 5027,
    '{"1":"DIN1","16":"Total Odometer","21":"GSM Signal","66":"External Voltage","67":"Battery Voltage","69":"GNSS Status","179":"DOUT1","199":"Trip Odometer","239":"Ignition","240":"Movement"}',
    '{"location":"getgps","info":"getinfo","version":"getver","reboot":"cpureset"}'),
@@ -59,5 +58,4 @@ INSERT INTO catalog.device_models (id, vendor, name, protocol, port, param_names
   ('generic-wialon-ips', 'Generic', 'Wialon IPS', 'wialon', 5039, '{}', '{}');
 
 -- migrate:down
-DROP TABLE catalog.device_models;
-DROP SCHEMA catalog;
+DROP TABLE app.device_models;

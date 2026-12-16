@@ -1,4 +1,4 @@
--- catalog.device_models (20261217000200): апп уншина, бичиж чадахгүй; JSON-ийн төрөл, slug-ийн хэлбэр.
+-- app.device_models (20261217000200): апп уншина, бичиж чадахгүй; JSON-ийн төрөл, slug-ийн хэлбэр.
 -- Нэг transaction, төгсгөлд ROLLBACK. Ажиллуулах: make db-check
 \set ON_ERROR_STOP 1
 BEGIN;
@@ -24,20 +24,20 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Эзэн (migration-ий role): хэлбэрийн CHECK.
-SELECT pg_temp.expect_error($$INSERT INTO catalog.device_models (id, vendor, name, protocol, port)
+SELECT pg_temp.expect_error($$INSERT INTO app.device_models (id, vendor, name, protocol, port)
   VALUES ('Bad_Id', 'X', 'Y', 'gt06', 5023)$$, '23514', 'slug том үсэг/доогуур зураас');
-SELECT pg_temp.expect_error($$INSERT INTO catalog.device_models (id, vendor, name, protocol, port)
+SELECT pg_temp.expect_error($$INSERT INTO app.device_models (id, vendor, name, protocol, port)
   VALUES ('x-y', 'X', 'Y', 'gt06', 70000)$$, '23514', 'порт хүрээнээс гадуур');
-SELECT pg_temp.expect_error($$INSERT INTO catalog.device_models (id, vendor, name, protocol, port, commands)
+SELECT pg_temp.expect_error($$INSERT INTO app.device_models (id, vendor, name, protocol, port, commands)
   VALUES ('x-y', 'X', 'Y', 'gt06', 5023, '[]')$$, '23514', 'commands объект биш');
 
 -- gps_app: tenant-гүйгээр ч уншина (нийтийн лавлах), бичих эрхгүй.
 SET LOCAL ROLE gps_app;
-SELECT pg_temp.expect_eq((SELECT count(*) FROM catalog.device_models WHERE status = 'active'), 11, 'апп уншина');
-SELECT pg_temp.expect_eq((SELECT count(*) FROM catalog.device_models WHERE protocol = 'teltonika'), 4, 'протоколоор');
-SELECT pg_temp.expect_error($$INSERT INTO catalog.device_models (id, vendor, name, protocol, port)
+SELECT pg_temp.expect_eq((SELECT count(*) FROM app.device_models WHERE status = 'active'), 11, 'апп уншина');
+SELECT pg_temp.expect_eq((SELECT count(*) FROM app.device_models WHERE protocol = 'teltonika'), 4, 'протоколоор');
+SELECT pg_temp.expect_error($$INSERT INTO app.device_models (id, vendor, name, protocol, port)
   VALUES ('x-y', 'X', 'Y', 'gt06', 5023)$$, '42501', 'апп нэмж чадахгүй');
-SELECT pg_temp.expect_error($$UPDATE catalog.device_models SET port = 1$$, '42501', 'апп засаж чадахгүй');
-SELECT pg_temp.expect_error($$DELETE FROM catalog.device_models$$, '42501', 'апп устгаж чадахгүй');
+SELECT pg_temp.expect_error($$UPDATE app.device_models SET port = 1$$, '42501', 'апп засаж чадахгүй');
+SELECT pg_temp.expect_error($$DELETE FROM app.device_models$$, '42501', 'апп устгаж чадахгүй');
 
 ROLLBACK;

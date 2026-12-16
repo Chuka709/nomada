@@ -1,4 +1,4 @@
-// M08 «Загварын сан»: нийтийн лавлах (catalog.device_models, бүх tenant-д ижил, апп зөвхөн уншина).
+// M08 «Загварын сан»: нийтийн лавлах (app.device_models, бүх tenant-д ижил, апп зөвхөн уншина).
 // Нэвтэрсэн хэн ч уншина — нууц мэдээлэлгүй; төхөөрөмж суурилуулах, CSV бэлтгэхэд хэрэгтэй.
 import { BadRequestException, Controller, Get, Inject, NotFoundException, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
@@ -30,11 +30,11 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 // SQL-ийг бүтнээр нь тогтмол болгож бичнэ (lint: string залгахгүй).
 const LIST_SQL = `SELECT id, vendor, name, protocol, port, param_names, commands, sensor_presets, config_profile, status
-    FROM catalog.device_models
+    FROM app.device_models
    WHERE ($1::text IS NULL OR protocol = $1) AND ($2 OR status = 'active')
    ORDER BY vendor, name, id`;
 const GET_SQL = `SELECT id, vendor, name, protocol, port, param_names, commands, sensor_presets, config_profile, status
-    FROM catalog.device_models WHERE id = $1`;
+    FROM app.device_models WHERE id = $1`;
 
 @Controller('v1/device-models')
 export class DeviceModelsController {
