@@ -116,6 +116,32 @@ describe('JWT guard', () => {
     expect(body).not.toHaveProperty('sub');
   });
 
+  it('tenant блоклогдвол: /v1/me төлөвтэй 200, бусад нь 402 (soft_blocked) / 403 (suspended)', async () => {
+    const o = user(small, 'owner');
+    const auth = `Bearer ${await token(o.idpSubject, small.tenant.id)}`;
+    const setStatus = (s: string) => owner.query('UPDATE tenants SET status = $1 WHERE id = $2', [s, small.tenant.id]);
+    try {
+      expect((await get('/v1/me', auth)).json<{ tenant_status: string }>().tenant_status).toBe('active');
+      await setStatus('soft_blocked');
+      const me = await get('/v1/me', auth);
+      expect(me.statusCode).toBe(200);
+      expect(me.json<{ tenant_status: string }>().tenant_status).toBe('soft_blocked');
+      const states = await get('/v1/states', auth);
+      expect(states.statusCode).toBe(402);
+      expect(states.json<{ code: string }>().code).toBe('tenant_soft_blocked');
+      await setStatus('suspended');
+      const blocked = await get('/v1/states', auth);
+      expect(blocked.statusCode).toBe(403);
+      expect(blocked.json<{ code: string }>().code).toBe('tenant_suspended');
+      expect((await get('/v1/me', auth)).statusCode).toBe(200);
+      // Бусад tenant хөндөгдөхгүй.
+      const m = user(medium, 'owner');
+      expect((await get('/v1/states', `Bearer ${await token(m.idpSubject, medium.tenant.id)}`)).statusCode).toBe(200);
+    } finally {
+      await setStatus('active');
+    }
+  });
+
   it('харагч: бүлгийн хандалт, users.manage-гүй', async () => {
     const v = user(medium, 'viewer');
     const body = (await get('/v1/me', `Bearer ${await token(v.idpSubject, medium.tenant.id)}`)).json<{
