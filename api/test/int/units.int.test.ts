@@ -1,0 +1,155 @@
+// GET /v1/units, /v1/units/{id}: ACL (app.visible_unit_ids), бүлгийн шүүлтүүр, external_id, updated_since,
+// fields, keyset cursor, өөр tenant → 404/хоосон.
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { createPool } from '../../src/db/pool';
+import { buildSeed, type TenantSeed } from '../../src/seed/data';
+import { runSeed } from '../../src/seed/seed';
+import { startApp, type TestApp } from './helpers/app';
+
+const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
+const [small, medium] = buildSeed() as [TenantSeed, TenantSeed, ...TenantSeed[]];
+
+let api: TestApp;
+let owner: Pool;
+
+const user = (t: TenantSeed, login: string) => {
+  const u = t.users.find((x) => x.email.startsWith(`${login}@`));
+  if (!u) throw new Error(login);
+  return u;
+};
+
+interface Unit {
+  id: string;
+  name?: string;
+  external_id?: string | null;
+  active?: boolean;
+  group_ids?: string[];
+  updated_at?: string;
+}
+interface Page {
+  data: Unit[];
+  next_cursor: string | null;
+}
+
+async function all(t: TenantSeed, login: string, query = ''): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  for (let i = 0; i < 100; i++) {
+    const after = cursor ? `&after=${cursor}` : '';
+    const res = await api.get(`/v1/units?limit=7${query}${after}`, user(t, login));
+    expect(res.statusCode).toBe(200);
+    const page = res.json() as Page;
+    ids.push(...page.data.map((u) => u.id));
+    cursor = page.next_cursor;
+    if (!cursor) return ids;
+  }
+  throw new Error('cursor дуусахгүй байна');
+}
+
+function unitsUnder(t: TenantSeed, groupIds: readonly string[]): string[] {
+  const set = new Set(groupIds);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const g of t.groups) {
+      if (g.parentId && set.has(g.parentId) && !set.has(g.id)) {
+        set.add(g.id);
+        grew = true;
+      }
+    }
+  }
+  return [...new Set(t.members.filter((m) => set.has(m.groupId)).map((m) => m.unitId))].sort();
+}
+
+beforeAll(async () => {
+  owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
+  await runSeed(owner, seedOpts);
+  api = await startApp();
+}, 300_000);
+
+afterAll(async () => {
+  await api.close();
+  await owner.end();
+});
+
+describe('GET /v1/units', () => {
+  it('эзэн бүх машиныг cursor-оор яг нэг удаа, давхардалгүй', async () => {
+    const ids = await all(small, 'owner');
+    expect([...ids].sort()).toEqual(small.units.map((u) => u.id).sort());
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('харагч зөвхөн олгосон бүлэг ба дэд бүлгийнхийг', async () => {
+    const viewer = user(medium, 'viewer');
+    expect(viewer.unitAccess).toBe('groups');
+    expect((await all(medium, 'viewer')).sort()).toEqual(unitsUnder(medium, viewer.groupIds));
+  });
+
+  it('group_id шүүлтүүр; өөр tenant-ийн бүлэг → хоосон', async () => {
+    const root = medium.groups.find((g) => g.parentId === null);
+    if (!root) throw new Error('root бүлэг алга');
+    expect((await all(medium, 'owner', `&group_id=${root.id.toUpperCase()}`)).sort()).toEqual(
+      unitsUnder(medium, [root.id]),
+    );
+    const foreign = small.groups[0];
+    if (!foreign) throw new Error('бүлэг алга');
+    expect(await all(medium, 'owner', `&group_id=${foreign.id}`)).toEqual([]);
+  });
+
+  it('external_id, fields, updated_since', async () => {
+    const u = small.units[3];
+    if (!u) throw new Error('машин алга');
+    const one = (await api.get(`/v1/units?external_id=${encodeURIComponent(u.externalId)}`, user(small, 'owner')))
+      .json() as Page;
+    expect(one.data.map((x) => x.id)).toEqual([u.id]);
+    expect(one.data[0]).toMatchObject({ name: u.name, external_id: u.externalId, active: u.status === 'active' });
+    expect(Array.isArray(one.data[0]?.group_ids)).toBe(true);
+
+    const slim = (await api.get(`/v1/units?limit=2&fields=name`, user(small, 'owner'))).json() as Page;
+    for (const x of slim.data) expect(Object.keys(x).sort()).toEqual(['id', 'name']);
+
+    const future = new Date(Date.now() + 3_600_000).toISOString();
+    const none = (await api.get(`/v1/units?updated_since=${encodeURIComponent(future)}`, user(small, 'owner')))
+      .json() as Page;
+    expect(none).toEqual({ data: [], next_cursor: null });
+
+    // Синк: машин өөрчлөгдвөл updated_since-ээр гарна.
+    // Seed дөнгөж бүх машиныг шинэчилсэн — хамгийн сүүлийн updated_at-аас хойших цагийг авна.
+    const { rows } = await owner.query<{ m: Date }>(`SELECT max(updated_at) AS m FROM units WHERE tenant_id = $1`, [
+      small.tenant.id,
+    ]);
+    const since = new Date((rows[0]?.m ?? new Date()).getTime() + 1).toISOString();
+    await new Promise((r) => setTimeout(r, 20));
+    await owner.query(`UPDATE units SET name = name WHERE id = $1`, [u.id]);
+    expect(await all(small, 'owner', `&updated_since=${encodeURIComponent(since)}`)).toEqual([u.id]);
+  });
+
+  it('буруу параметр → 400; токенгүй → 401', async () => {
+    const o = user(small, 'owner');
+    expect((await api.get('/v1/units?limit=0', o)).statusCode).toBe(400);
+    expect((await api.get('/v1/units?fields=name,secret', o)).statusCode).toBe(400);
+    expect((await api.get('/v1/units?after=bm9wZQ', o)).statusCode).toBe(400);
+    expect((await api.get('/v1/units?updated_since=yesterday', o)).statusCode).toBe(400);
+    expect((await api.get('/v1/units')).statusCode).toBe(401);
+  });
+});
+
+describe('GET /v1/units/{unit_id}', () => {
+  it('өөрийн машин 200; өөр tenant, харах эрхгүй машин → 404; буруу ID → 400', async () => {
+    const u = small.units[0];
+    if (!u) throw new Error('машин алга');
+    const res = await api.get(`/v1/units/${u.id.toUpperCase()}`, user(small, 'owner'));
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ id: u.id, name: u.name, type: u.type });
+
+    expect((await api.get(`/v1/units/${u.id}`, user(medium, 'owner'))).statusCode).toBe(404);
+
+    const viewer = user(medium, 'viewer');
+    const visible = new Set(unitsUnder(medium, viewer.groupIds));
+    const hidden = medium.units.find((x) => !visible.has(x.id));
+    if (!hidden) throw new Error('харагчид харагдахгүй машин алга');
+    expect((await api.get(`/v1/units/${hidden.id}`, viewer)).statusCode).toBe(404);
+
+    expect((await api.get('/v1/units/nope', user(small, 'owner'))).statusCode).toBe(400);
+  });
+});
