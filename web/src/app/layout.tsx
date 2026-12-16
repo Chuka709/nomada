@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="mn">
-      <body>{children}</body>
+      <body className="nm-root">{children}</body>
     </html>
   );
 }
