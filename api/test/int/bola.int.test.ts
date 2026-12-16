@@ -1,0 +1,170 @@
+// M09 хүлээн авах шалгуур (BOLA, OWASP API1): харилцагчийн API-ийн endpoint бүрийг өөр tenant-ийн ID-аар дуудахад
+// 404 (байгаа эсэхийг задруулахгүй) эсвэл хоосон үр дүн, хохирогчийн өгөгдөл өөрчлөгдөхгүй.
+// Халдагч — бүх эрхтэй tenant эзэн (эрхийн 403-д бус, tenant тусгаарлалтад тулгуурлана).
+// Шинэ endpoint нэмбэл ROUTES-д бүртгэнэ: доорх тест controller-уудыг уншиж бүртгэлгүй замыг илрүүлнэ.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { createPool } from '../../src/db/pool';
+import { buildSeed, type SeedDevice, type SeedUnit, type TenantSeed } from '../../src/seed/data';
+import { runSeed } from '../../src/seed/seed';
+import { startApp, type TestApp } from './helpers/app';
+
+const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
+const [victim, attacker] = buildSeed() as [TenantSeed, TenantSeed, ...TenantSeed[]];
+const NIL = '00000000-0000-4000-8000-000000000000';
+const window = (): string => {
+  const to = new Date(Date.now() + 60_000).toISOString();
+  const from = new Date(Date.now() - 3600_000).toISOString();
+  return `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+};
+
+let owner: Pool;
+let app: TestApp;
+
+const ownerOf = (t: TenantSeed) => {
+  const u = t.users.find((x) => x.email.startsWith('owner@'));
+  if (!u) throw new Error('owner');
+  return u;
+};
+const firstUnitWithDevice = (t: TenantSeed): { unit: SeedUnit; device: SeedDevice } => {
+  for (const unit of t.units) {
+    const device = t.devices.find((d) => d.unitId === unit.id);
+    if (unit.status === 'active' && device) return { unit, device };
+  }
+  throw new Error('seed-д төхөөрөмжтэй машин алга');
+};
+
+/**
+ * Харилцагчийн API-ийн бүх зам (admin-аас бусад). `tenant`: замын ID-аар tenant-ийн объектод хандана → BOLA тест;
+ * `scoped`: ID авдаггүй, үр дүн токены tenant-аар шүүгдэнэ (тусдаа тестүүдэд шалгагдсан).
+ */
+const ROUTES: Record<string, 'tenant' | 'scoped'> = {
+  'GET /healthz': 'scoped',
+  'GET /v1/me': 'scoped',
+  'POST /v1/realtime/token': 'scoped',
+  'GET /v1/device-models': 'scoped',
+  'GET /v1/device-models/:model_id': 'scoped',
+  'GET /v1/states': 'tenant',
+  'GET /v1/states/inactive': 'tenant',
+  'POST /v1/devices/import': 'tenant',
+  'GET /v1/units/:unit_id/devices': 'tenant',
+  'POST /v1/units/:unit_id/devices': 'tenant',
+  'PATCH /v1/units/:unit_id/devices/:device_id': 'tenant',
+  'DELETE /v1/units/:unit_id/devices/:device_id': 'tenant',
+  'GET /v1/units/:unit_id/commands': 'tenant',
+  'POST /v1/units/:unit_id/commands': 'tenant',
+  'DELETE /v1/units/:unit_id/commands/:command_id': 'tenant',
+  'GET /v1/units/:unit_id/raw-packets': 'tenant',
+  'GET /v1/units': 'tenant',
+  'GET /v1/units/:unit_id': 'tenant',
+};
+
+/** src/**\/*.controller.ts (admin-аас бусад) → "METHOD /path". */
+function declaredRoutes(): string[] {
+  const root = join(__dirname, '../../src');
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== 'admin') walk(p);
+      } else if (e.name.endsWith('.controller.ts')) files.push(p);
+    }
+  };
+  walk(root);
+  const out: string[] = [];
+  for (const f of files) {
+    const src = readFileSync(f, 'utf8');
+    const base = /@Controller\('([^']*)'\)/.exec(src)?.[1];
+    if (base === undefined) continue;
+    for (const m of src.matchAll(/@(Get|Post|Patch|Delete|Put)\((?:'([^']*)')?\)/g)) {
+      const sub = m[2] ?? '';
+      out.push(`${(m[1] ?? '').toUpperCase()} /${[base, sub].filter((s) => s !== '').join('/')}`);
+    }
+  }
+  return out.sort();
+}
+
+async function victimSnapshot(): Promise<unknown> {
+  const { rows } = await owner.query(
+    `SELECT (SELECT json_agg(d ORDER BY d.id) FROM devices d WHERE d.tenant_id = $1) AS devices,
+            (SELECT count(*) FROM device_commands c WHERE c.tenant_id = $1) AS commands,
+            (SELECT json_agg(u ORDER BY u.id) FROM units u WHERE u.tenant_id = $1) AS units`,
+    [victim.tenant.id],
+  );
+  return rows[0];
+}
+
+beforeAll(async () => {
+  owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
+  await runSeed(owner, seedOpts);
+  app = await startApp();
+}, 300_000);
+
+afterAll(async () => {
+  await app.close();
+  await owner.end();
+});
+
+describe('BOLA: өөр tenant-ийн ID', () => {
+  it('controller-ийн зам бүр ROUTES-д бүртгэлтэй (шинэ endpoint BOLA тестгүй үлдэхгүй)', () => {
+    // Дэд олонлог: ROUTES-д урьдчилан бүртгэсэн (өөр PR-д хэрэгжиж буй) зам байж болно — дуудахад 404.
+    const declared = declaredRoutes();
+    expect(declared.length).toBeGreaterThan(10);
+    expect(declared.filter((r) => !(r in ROUTES))).toEqual([]);
+  });
+
+  it('машин/төхөөрөмж/командын зам → 404, хохирогчийн өгөгдөл өөрчлөгдөхгүй', async () => {
+    const before = await victimSnapshot();
+    const { unit: vu, device: vd } = firstUnitWithDevice(victim);
+    const { unit: au } = firstUnitWithDevice(attacker);
+    const a = ownerOf(attacker);
+    const u = (unitId: string) => `/v1/units/${unitId}`;
+
+    const calls: [string, () => ReturnType<TestApp['get']>][] = [
+      ['GET unit', () => app.get(u(vu.id), a)],
+      ['GET devices', () => app.get(`${u(vu.id)}/devices`, a)],
+      ['POST devices', () => app.post(`${u(vu.id)}/devices`, a, { device_identifier: '869999000000777', protocol: 'gt06' })],
+      ['PATCH device', () => app.patch(`${u(vu.id)}/devices/${vd.id}`, a, { sim_operator: 'x' })],
+      // Өөрийн машины замаар хохирогчийн төхөөрөмжид хүрэх оролдлого.
+      ['PATCH device via own unit', () => app.patch(`${u(au.id)}/devices/${vd.id}`, a, { sim_operator: 'x' })],
+      ['DELETE device', () => app.delete(`${u(vu.id)}/devices/${vd.id}`, a)],
+      ['DELETE device via own unit', () => app.delete(`${u(au.id)}/devices/${vd.id}`, a)],
+      ['GET commands', () => app.get(`${u(vu.id)}/commands`, a)],
+      ['POST command', () => app.post(`${u(vu.id)}/commands`, a, { command: 'location' })],
+      ['DELETE command', () => app.delete(`${u(vu.id)}/commands/${NIL}`, a)],
+      ['GET raw-packets', () => app.get(`${u(vu.id)}/raw-packets?${window()}`, a)],
+    ];
+    const got: Record<string, number> = {};
+    for (const [name, call] of calls) got[name] = (await call()).statusCode;
+    expect(got).toEqual(Object.fromEntries(calls.map(([name]) => [name, 404])));
+
+    expect(await victimSnapshot()).toEqual(before);
+  });
+
+  it('төлөвийн жагсаалт: өөр tenant-ийн group_id → хоосон', async () => {
+    const a = ownerOf(attacker);
+    const g = victim.groups[0];
+    if (!g) throw new Error('seed-д бүлэг алга');
+    for (const path of ['/v1/states', '/v1/states/inactive?inactive_days=1&']) {
+      const sep = path.includes('?') ? '' : '?';
+      const res = await app.get(`${path}${sep}group_id=${g.id}`, a);
+      expect(res.statusCode, path).toBe(200);
+      expect((res.json() as { data: unknown[] }).data, path).toEqual([]);
+    }
+  });
+
+  it('CSV импорт: өөр tenant-ийн unit_id → машин олдсонгүй, юу ч бичигдэхгүй', async () => {
+    const before = await victimSnapshot();
+    const { unit: vu } = firstUnitWithDevice(victim);
+    const csv = `unit_id,device_identifier,protocol,replace\n${vu.id},869999000000778,gt06,true\n`;
+    for (const dryRun of [true, false]) {
+      const res = await app.post('/v1/devices/import', ownerOf(attacker), { csv, dry_run: dryRun });
+      expect(res.statusCode).toBe(422);
+      expect(JSON.stringify(res.json())).toContain('машин олдсонгүй');
+    }
+    expect(await victimSnapshot()).toEqual(before);
+  });
+});
