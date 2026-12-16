@@ -138,6 +138,22 @@ SELECT pg_temp.expect_eq(
     WHERE object_id = '867000000000010'),
   'unknown_device.assign|c7000000-0000-7000-8000-0000000000a1|харилцагчийн хүсэлт|teltonika', 'аудитын мөр');
 
+-- record_dlq_read (20261220000400): түүхий байт уншсаныг аудитад.
+SET LOCAL ROLE gps_platform;
+SELECT pg_temp.expect_eq(
+  (platform.record_dlq_read('c7000000-0000-7000-8000-000000000001', '867000000000010', '{"reason":"parse_error"}',
+                            ARRAY['c7000000-0000-7000-8000-0000000000a1']::uuid[]) > 0)::text,
+  'true', 'support DLQ унших аудит бичнэ');
+SELECT pg_temp.expect_error($$SELECT platform.record_dlq_read('c7000000-0000-7000-8000-000000000003',
+    '867000000000010', '{}', '{}')$$, '42501', 'installer DLQ уншихгүй');
+SELECT pg_temp.expect_error($$SELECT platform.record_dlq_read('c7000000-0000-7000-8000-000000000001',
+    'bad id!', '{}', '{}')$$, '22023', 'буруу танигч');
+RESET ROLE;
+SELECT pg_temp.expect_eq(
+  (SELECT action || '|' || tenant_id::text || '|' || (after -> 'filter' ->> 'reason') FROM platform.audit_log
+    WHERE action = 'dlq.read' AND object_id = '867000000000010'),
+  'dlq.read|c7000000-0000-7000-8000-0000000000a1|parse_error', 'DLQ аудитын мөр (нэг tenant)');
+
 -- Аудит: эзний функцээр нэмэгдэнэ, өөрчлөгдөхгүй (эзэнд ч).
 SELECT pg_temp.expect_eq(
   (SELECT (platform.audit('c7000000-0000-7000-8000-000000000001', 'unknown_device.assign',
