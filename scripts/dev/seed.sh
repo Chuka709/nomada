@@ -38,11 +38,13 @@ TOPICS=(
   "integration.events"   # outbox → webhook dispatcher (docs/16)
   "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)
   "unit.groups"          # unit → бүлэг + өвөг, compacted (ADR-0011, nomada.unit.v1)
+  "device.commands"      # API → gateway команд, retention 7 хоног (ADR-0015, nomada.device.v1)
 )
 # Topic-ийн нэмэлт тохиргоо
 declare -A TOPIC_CONFIG=(
   [device.registry]="--config cleanup.policy=compact"
   [unit.groups]="--config cleanup.policy=compact"
+  [device.commands]="--config retention.ms=604800000"   # 7 хоног — командын дээд хугацаа
   [stream.dlq]="--config retention.ms=2592000000"   # 30 хоног — шинжилж, дахин боловсруулах хугацаа
 )
 

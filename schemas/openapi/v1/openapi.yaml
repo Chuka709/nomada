@@ -595,6 +595,128 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/commands:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [Devices]
+      operationId: listUnitCommands
+      summary: Машин руу илгээсэн командын түүх
+      description: |
+        Шинээс хуучин руу. `commands.send` эрх; харах эрхгүй, өөр tenant-ийн машин 404. Хугацаа нь дууссан,
+        илгээгдээгүй команд `expired` төлөвтэй.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: '#/components/schemas/DeviceCommand'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Devices]
+      operationId: sendUnitCommand
+      summary: Машины төхөөрөмж рүү GPRS команд (ADR-0015)
+      description: |
+        Командыг дараалалд оруулна; төхөөрөмж холбогдмогц gateway илгээнэ (`queued` → `sent` → `responded`).
+        Текстийг төхөөрөмжийн загварын сангаас (`device_models.commands`) авна — загваргүй эсвэл командыг
+        дэмжихгүй загвар 400. Одоогоор зөвхөн төлөв өөрчлөхгүй командууд. Төхөөрөмжид нэг л идэвхтэй команд:
+        өмнөх нь хүлээгдэж эсвэл хариу хүлээж (5 минут) байвал 409. Машин бүрт минутад 6 команд (429).
+        `commands.send` эрх.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceCommandCreate'
+      responses:
+        '201':
+          description: Дараалалд орсон
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceCommand'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          description: Машинд идэвхтэй төхөөрөмж алга эсвэл өмнөх команд дуусаагүй.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/commands/{command_id}:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+      - name: command_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    delete:
+      tags: [Devices]
+      operationId: cancelUnitCommand
+      summary: Хүлээгдэж буй командыг цуцлах
+      description: Зөвхөн `queued` (илгээгээгүй, хугацаа дуусаагүй) команд; бусад төлөвт 409. Бичлэг устахгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Цуцалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          description: Команд аль хэдийн илгээгдсэн, дууссан эсвэл цуцлагдсан.
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /device-models:
     get:
       tags: [Devices]
@@ -1195,6 +1317,65 @@ components:
           type: boolean
           default: false
           description: Машины одоогийн төхөөрөмжийг салгаад суурилуулах (төхөөрөмж солих).
+    DeviceCommandCreate:
+      type: object
+      additionalProperties: false
+      required: [command]
+      properties:
+        command:
+          type: string
+          enum: [location, info, version]
+          description: Загварын сангийн командын түлхүүр (байршил, төхөөрөмжийн мэдээлэл, хувилбар).
+        ttl_seconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          default: 86400
+          description: Төхөөрөмж холбогдохыг хүлээх хугацаа.
+    DeviceCommand:
+      type: object
+      required: [id, unit_id, device_id, device_identifier, command, text, status, created_by, created_at, expires_at,
+                 sent_at, responded_at, response, error]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        device_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        device_identifier:
+          type: string
+          description: Илгээх үеийн танигч (IMEI).
+        command:
+          type: string
+        text:
+          type: string
+          maxLength: 512
+          description: Төхөөрөмж рүү илгээх текст (загварын сангаас).
+        status:
+          type: string
+          enum: [queued, sent, responded, failed, expired, cancelled]
+        created_by:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        sent_at:
+          type: [string, 'null']
+          format: date-time
+        responded_at:
+          type: [string, 'null']
+          format: date-time
+        response:
+          type: [string, 'null']
+          maxLength: 4096
+          description: Төхөөрөмжийн хариу (текст).
+        error:
+          type: [string, 'null']
+          maxLength: 500
     DeviceModel:
       type: object
       required: [id, vendor, name, protocol, port, param_names, commands, sensor_presets, config_profile, status]

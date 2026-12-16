@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package nomada.device.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.device.v1";
+
+// Topic: device.commands (retention 7 хоног). Түлхүүр: device_identifier — нэг төхөөрөмжийн
+// мессеж нэг partition-д дарааллаараа. Эх сурвалж нь PostgreSQL `device_commands`; API outbox-оор
+// бичнэ, gateway-ийн instance бүр бүх partition-ийг уншина (ADR-0015).
+message DeviceCommand {
+  string command_id = 1;
+  string tenant_id = 2;
+  string unit_id = 3;
+  // Ихэвчлэн IMEI.
+  string device_identifier = 4;
+  // RawPacket.protocol-тэй ижил утгууд.
+  string protocol = 5;
+  // Traccar-ийн командын төрөл: "custom" (text-ийг төхөөрөмж рүү), "positionSingle", …
+  string type = 6;
+  // type = "custom" үед төхөөрөмж рүү илгээх текст (загварын сангаас).
+  string text = 7;
+  // Энэ хугацаанаас хойш илгээхгүй (gateway санах ойгоосоо хаяна).
+  google.protobuf.Timestamp expires_at = 8;
+  // true: хэрэглэгч цуцалсан — gateway илгээгээгүй бол хаяна.
+  bool cancelled = 9;
+  google.protobuf.Timestamp created_at = 10;
+}
