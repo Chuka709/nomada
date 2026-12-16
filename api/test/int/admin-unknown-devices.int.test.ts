@@ -146,6 +146,9 @@ afterAll(async () => {
   try {
     await owner.query('DELETE FROM platform.staff WHERE id = ANY($1::uuid[])', [Object.values(STAFF).map((s) => s.id)]);
     await owner.query('DELETE FROM devices WHERE tenant_id = $1', [TENANT]);
+    await owner.query('DELETE FROM outbox WHERE tenant_id = $1', [TENANT]);
+    await owner.query('DELETE FROM units WHERE tenant_id = $1', [TENANT]);
+    await owner.query('DELETE FROM tenants WHERE id = $1', [TENANT]);
   } finally {
     await owner.end();
   }
