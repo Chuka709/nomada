@@ -3,6 +3,7 @@
 netty = "4.2.22.Final"
 picocli = "4.7.7"
 hdrhistogram = "2.2.2"
+jackson = "2.20.1"
 jspecify = "1.0.1"
 junit = "6.1.3"
 errorprone = "2.53.0"
@@ -15,6 +16,7 @@ netty-handler = { module = "io.netty:netty-handler" }
 netty-epoll = { module = "io.netty:netty-transport-native-epoll" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

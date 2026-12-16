@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-all dev-map dev-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-chaos dev-doctor test-int \
+.PHONY: dev-up dev-up-telemetry dev-up-all dev-map dev-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-chaos dev-canary dev-doctor test-int \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -66,6 +66,9 @@ dev-sim-load:      ## Симуляторын ачааллын шат → Markdow
 
 dev-chaos:         ## Chaos: симуляцийн дундуур сервис унагааж алдагдалгүйг шалгана (ARGS="kafka|clickhouse|valkey|centrifugo|postgres|all")
 	./scripts/dev/chaos.sh $(ARGS)
+
+dev-canary:        ## Канар төхөөрөмж: 30 сек тутам бичлэг → ACK → API-д харагдах; /metrics :9402 (ARGS="--count=5")
+	./scripts/dev/canary.sh $(ARGS)
 
 dev-doctor:        ## Орчныг шалгах: WSL, санах ой, порт, файлын байршил
 	./scripts/dev/doctor.sh

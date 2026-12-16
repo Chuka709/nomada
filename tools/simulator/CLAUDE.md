@@ -46,6 +46,14 @@ Ruptela-гийн CRC-16/KERMIT-ийг Traccar-ийн бодит фрейм бү�
 ## Ачааллын хэмжилт
 `make dev-sim-load ARGS="--steps='1000 10000 30000' --duration=2m"` — протокол бүрд N-ийг өсгөж, sink-ийн эсрэг ажиллуулаад Markdown хүснэгт (үүссэн/баталгаажсан, ACK p50/p99/max, тасралт, симуляторын RSS) гаргана. Sink-ийн эсрэг тоо нь **симуляторын** чадварыг харуулна (gateway-ийн биш). Gateway гарсны дараа нэг протоколоор (`--no-sink --protocols=teltonika --port=5027`; порт сонсохгүй бол sink асаалгүй алдаа өгнө) түүний эсрэг ажиллуулж, тоог PR/ADR-д хавсаргана.
 
+## Канар (`canary`)
+`make dev-canary` (`scripts/dev/canary.sh`) эсвэл `simulator canary --unit-id=<uuid>`: `--interval` (30s) тутам нэг бичлэг илгээж ACK-ийг (`--ack-timeout`), дараа нь нийтийн API-д `GET /v1/states`-д харагдахыг (`--visible-timeout`, 0.5 сек тутам) шалгана (docs/11 «Синтетик шалгалт»).
+- Бичлэгийг төхөөрөмжийн цаг (секунд) ба шалгалт бүрт өөр байршлаар таньдаг. Тиймээс ижил машинд өөр төхөөрөмж бичсэн ч буруу «амжилт» гарахгүй.
+- Үр дүн: `ok`, `ack_timeout`, `gateway_error`, `not_visible`, `api_error`. Prometheus `:9402/metrics`: `canary_checks_total{result}`, `canary_ack_latency_seconds`, `canary_e2e_latency_seconds`, `canary_last_success_timestamp_seconds`. Анхааруулга: `time() - canary_last_success_timestamp_seconds > 120`.
+- Нууц нь зөвхөн орчны хувьсагчаас: `CANARY_CLIENT_SECRET` (client_credentials, production) эсвэл `CANARY_USERNAME` + `CANARY_PASSWORD` (local `gps-dev-cli`).
+- `--count=N` бол N шалгалтын дараа зогсоно; аль нэг нь амжилтгүй бол гарах код 5.
+- Канар нь blocking socket-тэй, тусдаа thread-д ажилладаг. `client/`-ийн event loop-ийн дүрэм үүнд хамаарахгүй, учир нь 30 сек тутам ганц холболт.
+
 ## Бүтэц
 | Багц | Агуулга |
 |---|---|
@@ -54,6 +62,7 @@ Ruptela-гийн CRC-16/KERMIT-ийг Traccar-ийн бодит фрейм бү�
 | `track/` | Суурилуулсан ойролцоо замууд (УБ хот, УБ–Дархан, УБ–Зуунмод, УБ–нисэх буудал), Luhn-тэй хиймэл IMEI (`00…` — туршилтын муж) |
 | `client/` | `Simulation` (ramp, давтамж, тасралт, хоослох шат, тайлан), `Device` (хар хайрцаг, нэг пакет нэг баталгаа, backoff+jitter, горимууд), `Scenario` |
 | `sink/` | Туршилтын сервер — **gateway биш**: Kafka-д бичихгүй, ACK-ийг шууд өгнө. Протокол бүрд handler |
+| `canary/` | `CanaryDevice` (blocking TCP, `Protocol`-ыг дахин ашиглана), `StateApi` (OIDC token + `/v1/states`), `Canary` (нэг шалгалт), `CanaryMetrics` |
 
 ## Дүрэм
 - Төхөөрөмжийн төлөв зөвхөн өөрийн event loop дээр өөрчлөгдөнө — түгжээ, blocking дуудлага бүү нэм.
