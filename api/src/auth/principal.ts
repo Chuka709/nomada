@@ -11,7 +11,12 @@ export interface Principal {
   role: { id: string; name: string; builtin: string | null };
   unitAccess: 'all' | 'groups';
   permissions: Permission[];
+  /** tenants.status (docs/07): active биш бол guard ихэнх endpoint-ийг хаана (`AllowInactiveTenant`). */
+  tenantStatus: TenantStatus;
 }
+
+export const TENANT_STATUSES = ['active', 'soft_blocked', 'suspended'] as const;
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
 
 /** Guard-ийн бөглөх хүсэлтийн хэсэг (Fastify-ийн төрлийг шууд импортлохгүй). */
 export interface AuthRequest {
@@ -22,6 +27,13 @@ export interface AuthRequest {
 export const IS_PUBLIC = 'nomada:isPublic';
 /** Нэвтрэлтгүй endpoint (зөвхөн probe гэх мэт). Бусад бүх endpoint анхдагчаар хаалттай. */
 export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(IS_PUBLIC, true);
+
+export const ALLOW_INACTIVE_TENANT = 'nomada:allowInactiveTenant';
+/**
+ * Tenant блоклогдсон (soft_blocked/suspended) үед ч ажиллах endpoint — вэб төлбөрийн/мэдэгдлийн хуудсаа
+ * харуулахад хэрэгтэй (`/v1/me`). Өгөгдөл буцаадаг endpoint-д хэрэглэхгүй.
+ */
+export const AllowInactiveTenant = (): MethodDecorator & ClassDecorator => SetMetadata(ALLOW_INACTIVE_TENANT, true);
 
 export const CurrentPrincipal = createParamDecorator((_: unknown, ctx: ExecutionContext): Principal => {
   const { principal } = ctx.switchToHttp().getRequest<AuthRequest>();

@@ -3,7 +3,7 @@ components:
   schemas:
     Me:
       type: object
-      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions]
+      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions, tenant_status]
       properties:
         tenant_id:
           $ref: './common.yaml#/components/schemas/Uuid'
@@ -37,6 +37,13 @@ components:
           items:
             type: string
             examples: [positions.view]
+        tenant_status:
+          description: |
+            Харилцагчийн төлөв (docs/07). `active` биш үед `/me`-ээс бусад endpoint `soft_blocked` бол 402
+            (`code: tenant_soft_blocked` — төлбөрийн хуудас), `suspended` бол 403 (`code: tenant_suspended`) буцаана.
+            Төхөөрөмжийн өгөгдлийг хүлээн авсаар байна.
+          type: string
+          enum: [active, soft_blocked, suspended]
     RealtimeToken:
       type: object
       required: [token, channels, expires_at, url]

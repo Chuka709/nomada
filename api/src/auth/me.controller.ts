@@ -1,6 +1,6 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import type { Permission } from '../access/builtin-roles';
-import { CurrentPrincipal, type Principal } from './principal';
+import { AllowInactiveTenant, CurrentPrincipal, type Principal, type TenantStatus } from './principal';
 
 /** OpenAPI `Me` (schemas/openapi/v1/components/resources.yaml) — гэрээний бусад талбартай адил snake_case. */
 export interface MeResponse {
@@ -11,12 +11,14 @@ export interface MeResponse {
   role: Principal['role'];
   unit_access: Principal['unitAccess'];
   permissions: Permission[];
+  tenant_status: TenantStatus;
 }
 
 // Нэвтэрсэн хэрэглэгч өөрийгөө: вэб нь цэс, товчийг эрхээр харуулахад (эрхийн шалгалт нь API-д).
 @Controller('v1/me')
 export class MeController {
   @Get()
+  @AllowInactiveTenant()
   @Header('Cache-Control', 'no-store')
   me(@CurrentPrincipal() p: Principal): MeResponse {
     return {
@@ -27,6 +29,7 @@ export class MeController {
       role: p.role,
       unit_access: p.unitAccess,
       permissions: p.permissions,
+      tenant_status: p.tenantStatus,
     };
   }
 }

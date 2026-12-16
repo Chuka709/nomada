@@ -2,6 +2,8 @@ import {
   type CanActivate,
   type ExecutionContext,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   ServiceUnavailableException,
@@ -10,7 +12,14 @@ import {
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS, type Permission } from '../access/builtin-roles';
 import { DatabaseService } from '../db/database.service';
-import { type AuthRequest, IS_PUBLIC, type Principal } from './principal';
+import {
+  ALLOW_INACTIVE_TENANT,
+  type AuthRequest,
+  IS_PUBLIC,
+  type Principal,
+  TENANT_STATUSES,
+  type TenantStatus,
+} from './principal';
 import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from './token-verifier';
 
 export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');
@@ -28,13 +37,16 @@ interface UserRow {
   role_name: string;
   builtin: string | null;
   permissions: string[];
+  tenant_status: string;
 }
 
 // Идэвхтэй хэрэглэгч л. RLS + tenant_id шүүлтүүр: token-ий tenant-аас өөр tenant-ийн мөр хэзээ ч олдохгүй.
 const USER_SQL = `SELECT u.id, u.email, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
        ARRAY(SELECT rp.permission::text FROM role_permissions rp
-              WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions
+              WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions,
+       t.status AS tenant_status
   FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id
+       JOIN tenants t ON t.id = u.tenant_id
  WHERE u.tenant_id = $1 AND u.idp_subject = $2 AND u.status = 'active'`;
 
 /**
@@ -70,9 +82,32 @@ export class AuthGuard implements CanActivate {
     );
     const row = rows[0];
     if (!row) throw new ForbiddenException();
-    req.principal = toPrincipal(verified.tenantId, verified.sub, row);
+    const principal = toPrincipal(verified.tenantId, verified.sub, row);
+    req.principal = principal;
+    if (
+      principal.tenantStatus !== 'active' &&
+      !this.reflector.getAllAndOverride<boolean>(ALLOW_INACTIVE_TENANT, [ctx.getHandler(), ctx.getClass()])
+    ) {
+      throw tenantBlocked(principal.tenantStatus);
+    }
     return true;
   }
+}
+
+/**
+ * Tenant блоклогдсон (docs/07 төлбөрийн урсгал): soft_blocked — 402 (вэб төлбөрийн хуудас; төхөөрөмжийн өгөгдөл
+ * gateway-д хүлээн авсаар), suspended — 403. `code`-оор вэб ялгана.
+ */
+function tenantBlocked(status: TenantStatus): HttpException {
+  return status === 'soft_blocked'
+    ? new HttpException(
+        { statusCode: 402, error: 'Payment Required', code: 'tenant_soft_blocked', message: 'төлбөр хоцорсон' },
+        HttpStatus.PAYMENT_REQUIRED,
+      )
+    : new HttpException(
+        { statusCode: 403, error: 'Forbidden', code: 'tenant_suspended', message: 'харилцагчийн эрх түдгэлзсэн' },
+        HttpStatus.FORBIDDEN,
+      );
 }
 
 /** RFC 6750 §3: 401-д `WWW-Authenticate` — client token-оо шинэчлэх эсэхээ үүгээр мэднэ. */
@@ -93,5 +128,9 @@ function toPrincipal(tenantId: string, sub: string, row: UserRow): Principal {
     unitAccess: row.unit_access,
     // Domain нь каталогоос гадуурх утгыг зөвшөөрөхгүй; энд зөвхөн төрлийг нарийсгана.
     permissions: row.permissions.filter((p): p is Permission => KNOWN.has(p)),
+    // Сангийн CHECK-ээс гадуурх утга гарвал хамгийн хатуугаар (suspended).
+    tenantStatus: (TENANT_STATUSES as readonly string[]).includes(row.tenant_status)
+      ? (row.tenant_status as TenantStatus)
+      : 'suspended',
   };
 }
