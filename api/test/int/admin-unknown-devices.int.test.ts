@@ -15,9 +15,11 @@ const CH_ADMIN_PW = 'gps_admin_ch_local'; // infra/local/clickhouse/users.d/gps-
 const STAFF = {
   support: { id: 'd9000000-0000-7000-8000-000000000001', sub: 'int-ud-support', role: 'support' },
   finance: { id: 'd9000000-0000-7000-8000-000000000002', sub: 'int-ud-finance', role: 'finance' },
+  installer: { id: 'd9000000-0000-7000-8000-000000000003', sub: 'int-ud-installer', role: 'installer' },
 } as const;
 const TENANT = 'd9000000-0000-7000-8000-0000000000a1';
 const UNIT = 'd9000000-0000-7000-8000-0000000001a1';
+const UNIT2 = 'd9000000-0000-7000-8000-0000000002a1';
 // Бусад тестийн танигчтай давхцахгүй.
 const UNKNOWN = '869100000000001';
 const OLD = '869100000000002';
@@ -74,8 +76,8 @@ async function startAdmin(env: Record<string, string> = {}): Promise<NestFastify
   return app;
 }
 
-async function get(app: NestFastifyApplication, url: string, sub: string) {
-  const token = await new SignJWT({ typ: 'Bearer' })
+async function staffToken(sub: string): Promise<string> {
+  return new SignJWT({ typ: 'Bearer' })
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
     .setSubject(sub)
     .setIssuer(ISS)
@@ -83,7 +85,16 @@ async function get(app: NestFastifyApplication, url: string, sub: string) {
     .setIssuedAt()
     .setExpirationTime('5m')
     .sign(pair.privateKey);
-  return app.getHttpAdapter().getInstance().inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } });
+}
+
+async function get(app: NestFastifyApplication, url: string, sub: string) {
+  const headers = { authorization: `Bearer ${await staffToken(sub)}` };
+  return app.getHttpAdapter().getInstance().inject({ method: 'GET', url, headers });
+}
+
+async function post(app: NestFastifyApplication, url: string, sub: string, payload: Record<string, unknown>) {
+  const headers = { authorization: `Bearer ${await staffToken(sub)}` };
+  return app.getHttpAdapter().getInstance().inject({ method: 'POST', url, headers, payload });
 }
 
 beforeAll(async () => {
@@ -111,7 +122,11 @@ beforeAll(async () => {
       );
     }
     await owner.query(`INSERT INTO tenants (id, name, unit_limit) VALUES ($1, 'UD tenant', 10)`, [TENANT]);
-    await owner.query(`INSERT INTO units (id, tenant_id, name) VALUES ($1, $2, 'UD машин')`, [UNIT, TENANT]);
+    await owner.query(`INSERT INTO units (id, tenant_id, name) VALUES ($1, $3, 'UD машин'), ($2, $3, 'UD хоосон')`, [
+      UNIT,
+      UNIT2,
+      TENANT,
+    ]);
     await owner.query(
       `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol) VALUES ($1, $2, $3, 'teltonika')`,
       [TENANT, UNIT, REGISTERED],
@@ -144,7 +159,7 @@ afterAll(async () => {
   const owner = new Client({ connectionString: inject('ownerUrl') });
   await owner.connect();
   try {
-    await owner.query('DELETE FROM platform.staff WHERE id = ANY($1::uuid[])', [Object.values(STAFF).map((s) => s.id)]);
+    // platform.staff-ийг устгахгүй: аудит (зөвхөн нэмэгддэг) түүн рүү заадаг.
     await owner.query('DELETE FROM devices WHERE tenant_id = $1', [TENANT]);
     await owner.query('DELETE FROM outbox WHERE tenant_id = $1', [TENANT]);
     await owner.query('DELETE FROM units WHERE tenant_id = $1', [TENANT]);
@@ -193,6 +208,57 @@ describe('GET /admin/v1/unknown-devices', () => {
     expect((await get(app, '/admin/v1/unknown-devices?since_days=31', STAFF.support.sub)).statusCode).toBe(400);
     expect((await get(app, '/admin/v1/unknown-devices?protocol=GT06', STAFF.support.sub)).statusCode).toBe(400);
     expect((await get(app, '/admin/v1/unknown-devices', STAFF.finance.sub)).statusCode).toBe(403);
+  });
+});
+
+describe('POST /admin/v1/unknown-devices/{identifier}/assign', () => {
+  let app: NestFastifyApplication;
+  beforeAll(async () => {
+    app = await startAdmin();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+  const url = `/admin/v1/unknown-devices/${UNKNOWN}/assign`;
+  const body = { tenant_id: TENANT, unit_id: UNIT2, model_id: 'teltonika-fmb920', reason: 'тасалбар #42' };
+
+  it('эрхгүй үүрэг (installer, finance) → 403', async () => {
+    expect((await post(app, url, STAFF.installer.sub, body)).statusCode).toBe(403);
+    expect((await post(app, url, STAFF.finance.sub, body)).statusCode).toBe(403);
+  });
+
+  it('буруу оролт → 400, өөр tenant-ийн машин → 404', async () => {
+    expect((await post(app, url, STAFF.support.sub, { ...body, reason: undefined })).statusCode).toBe(400);
+    expect((await post(app, url, STAFF.support.sub, { ...body, protocol: 'gt06' })).statusCode).toBe(400);
+    expect((await post(app, '/admin/v1/unknown-devices/bad!id/assign', STAFF.support.sub, body)).statusCode).toBe(400);
+    const other = { ...body, tenant_id: 'd9000000-0000-7000-8000-0000000000ff' };
+    expect((await post(app, url, STAFF.support.sub, other)).statusCode).toBe(404);
+  });
+
+  it('support ононо → жагсаалтаас гарна, аудит бичигдэнэ; давтвал 409', async () => {
+    const res = await post(app, url, STAFF.support.sub, body);
+    expect(res.statusCode).toBe(201);
+    const { device_id } = res.json<{ device_id: string }>();
+    const list = await get(app, '/admin/v1/unknown-devices', STAFF.support.sub);
+    expect(list.json<{ items: unknown[] }>().items).toEqual([]);
+
+    const owner = new Client({ connectionString: inject('ownerUrl') });
+    await owner.connect();
+    try {
+      const { rows } = await owner.query<{ a: string }>(
+        `SELECT action || '|' || staff_id || '|' || reason || '|' || (after ->> 'device_id') AS a
+           FROM platform.audit_log WHERE object_id = $1`,
+        [UNKNOWN],
+      );
+      expect(rows.map((r) => r.a)).toEqual([`unknown_device.assign|${STAFF.support.id}|тасалбар #42|${device_id}`]);
+      const reg = await owner.query(`SELECT 1 FROM outbox WHERE topic = 'device.registry' AND message_key = $1`, [
+        UNKNOWN,
+      ]);
+      expect(reg.rowCount).toBe(1);
+    } finally {
+      await owner.end();
+    }
+    expect((await post(app, url, STAFF.support.sub, { ...body, unit_id: UNIT })).statusCode).toBe(409);
   });
 });
 
