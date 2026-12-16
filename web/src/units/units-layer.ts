@@ -8,8 +8,13 @@ export const UNITS_LAYER = 'units-circle';
 const STATUS_COLOR = ['match', ['get', 'status'], 'moving', '#16a34a', 'stopped', '#2563eb', '#9ca3af'] as const;
 const STATUS_LABEL: Record<string, string> = { moving: 'Явж байна', stopped: 'Зогссон', offline: 'Холбогдоогүй' };
 
-/** Давхаргыг нэмж, store-ийг сонсоно. Буцаах функц нь сонсохоо больж давхаргыг авна. */
-export function attachUnitsLayer(map: MlMap, store: UnitsStore, popup: (html: string, at: [number, number]) => void): () => void {
+/** Давхаргыг нэмж, store-ийг сонсоно. Буцаах функц нь сонсохоо больж давхаргыг авна. `onSelect` — машин дээр дарахад. */
+export function attachUnitsLayer(
+  map: MlMap,
+  store: UnitsStore,
+  popup: (html: string, at: [number, number]) => void,
+  onSelect?: (unitId: string) => void,
+): () => void {
   map.addSource(UNITS_SOURCE, { type: 'geojson', data: toFeatureCollection(store.getState().units) });
   map.addLayer({
     id: UNITS_LAYER,
@@ -45,6 +50,7 @@ export function attachUnitsLayer(map: MlMap, store: UnitsStore, popup: (html: st
         `<br><small>${escapeHtml(formatTime(p.time))}</small>`,
       [lon, lat],
     );
+    if (p.id) onSelect?.(p.id);
   };
   const pointer = (): void => {
     map.getCanvas().style.cursor = 'pointer';

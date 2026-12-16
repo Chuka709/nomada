@@ -63,6 +63,22 @@ describe('API proxy', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  it('DELETE: өөр сайтаас → 403, ижил сайтаас → body-гүй дамжуулна', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
+    const evil = new Headers({ origin: 'https://evil.example' });
+    const segments = ['units', 'u1', 'commands', 'c1'];
+    expect((await proxy(env, await req({ method: 'DELETE', segments, headers: evil }), fetchFn)).response.status).toBe(403);
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    const same = new Headers({ origin: new URL(env.APP_URL).origin });
+    const r = await proxy(env, await req({ method: 'DELETE', segments, search: '', headers: same }), fetchFn);
+    expect(r.response.status).toBe(204);
+    const [url, init] = fetchFn.mock.calls[0] ?? [];
+    expect(url).toBe('http://api.test:3100/v1/units/u1/commands/c1');
+    expect(init?.method).toBe('DELETE');
+    expect(init?.body).toBeUndefined();
+  });
+
   it('API хариу өгөхгүй → 504, холбогдохгүй → 502', async () => {
     const slow: typeof fetch = (_u, init) =>
       new Promise((_r, reject) => {

@@ -4,6 +4,7 @@
 // 10 сек тутмын polling (docs/12). React state-д зөвхөн тоо, холболтын төлөв ба алдааны мессеж.
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import CommandPanel from '@/commands/CommandPanel';
 import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { createPollFallback } from '@/realtime/poll-fallback';
@@ -25,6 +26,12 @@ const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'conn
 
 const EXPIRE_EVERY_MS = 30_000;
 
+function toLogin(): void {
+  // /auth/login нь Keycloak руу 302 хийдэг route handler — client navigation биш, бүтэн шилжилт хэрэгтэй.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/auth/login?to=${encodeURIComponent(window.location.pathname)}`);
+}
+
 export default function UnitsMap() {
   const [store] = useState(createUnitsStore);
   const detach = useRef<(() => void) | undefined>(undefined);
@@ -32,6 +39,8 @@ export default function UnitsMap() {
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<RealtimeStatus | null>(null);
   const [polling, setPolling] = useState(false);
+  // Командын цонхонд сонгосон машин (зөвхөн ID — байршил React state-д биш).
+  const [selected, setSelected] = useState<string | null>(null);
 
   // Компонент амьд эсэх: map-ийн `onReady` → async import дуусахаас өмнө unmount болбол (map устсан) давхарга нэмэхгүй.
   const alive = useRef(false);
@@ -44,11 +53,6 @@ export default function UnitsMap() {
     const sweep = setInterval(() => {
       store.getState().expire(Date.now());
     }, EXPIRE_EVERY_MS);
-    const toLogin = (): void => {
-      // /auth/login нь Keycloak руу 302 хийдэг route handler — client navigation биш, бүтэн шилжилт хэрэгтэй.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign(`/auth/login?to=${encodeURIComponent(window.location.pathname)}`);
-    };
     const poll = createPollFallback(store, toLogin);
     const onStatus = (s: RealtimeStatus): void => {
       if (cancelled) return;
@@ -102,9 +106,14 @@ export default function UnitsMap() {
       void import('maplibre-gl').then(({ Popup }) => {
         if (!alive.current) return;
         const popup = new Popup({ closeButton: true, maxWidth: '280px' });
-        detach.current = attachUnitsLayer(map, store, (html, at) => {
-          popup.setLngLat(at).setHTML(html).addTo(map);
-        });
+        detach.current = attachUnitsLayer(
+          map,
+          store,
+          (html, at) => {
+            popup.setLngLat(at).setHTML(html).addTo(map);
+          },
+          setSelected,
+        );
       });
     },
     [store],
@@ -113,6 +122,16 @@ export default function UnitsMap() {
   return (
     <>
       <MongoliaMap onReady={onReady} />
+      {selected && (
+        <CommandPanel
+          key={selected}
+          unitId={selected}
+          onClose={() => {
+            setSelected(null);
+          }}
+          onAuthRequired={toLogin}
+        />
+      )}
       {(summary || error) && (
         <p
           role={error ? 'alert' : 'status'}
