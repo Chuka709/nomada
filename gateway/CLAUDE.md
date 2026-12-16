@@ -25,7 +25,7 @@ Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн �
 | `pipeline/FrameGate` | **Гол handler.** Decoder-ийн бичсэн ACK-ийг барьж, фреймийн Kafka бичлэг бүгд баталгаажсаны дараа фреймийн дарааллаар явуулна; хүлээх үед `autoRead=false`. Kafka алдаа → ACK-гүй хаана (төхөөрөмж дахин илгээнэ). |
 | `pipeline/Messages` | Traccar `Position` → `TelemetryRecord` (хурд knot → км/ц, бүх атрибут `params`-д, cell tower/Wi-Fi нь `params["network"]` JSON), `RawPacket`, `UndecodedPacket`. |
 | `protocol/*Spec` | Протокол бүрийн тохиргоо: frame decoder, Traccar decoder, CRC шалгалт (Traccar Teltonika-гийн CRC-г шалгадаггүй), keepalive. |
-| `registry/` | `device.registry` (compacted)-ийг эхнээс уншиж санах ойд; порт нээхээс өмнө дуусна. |
+| `registry/` | `device.registry` (compacted)-ийг эхнээс уншиж санах ойд; порт нээхээс өмнө дуусна. Эх сурвалж нь PostgreSQL-ийн `devices`/`units` trigger → outbox → relay (migration `20261216000100`); `version` нь Unix микросекунд — `gateway register` (dev) ч мөн адил. |
 | Protobuf | `../schemas/proto`-оос build бүрд (`build/generated`, commit хийхгүй). protoc = `protobuf` хувилбар (`buf.gen.yaml`-тэй хамт шинэчил). |
 
 ## Фрейм бүрийн шийдвэр (`FrameGate.plan`)

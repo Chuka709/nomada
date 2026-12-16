@@ -313,7 +313,10 @@ public final class Main implements Runnable {
       props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, "15000");
       UUID.fromString(tenant); // буруу бол picocli алдаа болгоно
       List<UUID> units = unitIds == null ? null : readUnitIds(unitIds, count);
-      long version = System.currentTimeMillis();
+      // Unix микросекунд — PostgreSQL-ийн outbox trigger-тэй ижил нэгж (20261216000100), тэгэхгүй бол
+      // сангийн бичлэг (µs, илүү том тоо) энэ хэрэгслийн дараагийн бүртгэлийг «хуучин» гэж дарна.
+      Instant now = Instant.now();
+      long version = now.getEpochSecond() * 1_000_000L + now.getNano() / 1_000;
       List<Future<RecordMetadata>> sends = new ArrayList<>(count);
       try (KafkaProducer<String, byte[]> producer =
           new KafkaProducer<>(props, new StringSerializer(), new ByteArraySerializer())) {

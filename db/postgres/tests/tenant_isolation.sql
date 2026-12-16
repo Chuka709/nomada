@@ -110,8 +110,16 @@ INSERT INTO outbox (tenant_id, topic, message_key)
   VALUES ('b0000000-0000-7000-8000-000000000001', 'device.registry', '356307042441013');
 SELECT set_config('app.tenant_id', '', true);
 SET LOCAL ROLE gps_relay;
-SELECT pg_temp.expect_eq((SELECT count(*) FROM outbox), 2, 'relay бүх tenant-ийн outbox-ийг уншина');
-WITH p AS (UPDATE outbox SET published_at = now() RETURNING 1)
+-- Зөвхөн энэ тестийн tenant-ууд: local санд өмнөх outbox мөрүүд, devices-ийн trigger-ийн мөрүүд (device.registry)
+-- байж болох тул мөрийн тоо биш, хоёр tenant-ийн мөр хоёулаа харагдахыг шалгана.
+SELECT pg_temp.expect_eq((SELECT count(DISTINCT tenant_id) FROM outbox
+                           WHERE tenant_id IN ('a0000000-0000-7000-8000-000000000001',
+                                               'b0000000-0000-7000-8000-000000000001')), 2,
+  'relay бүх tenant-ийн outbox-ийг уншина');
+WITH p AS (UPDATE outbox SET published_at = now()
+             WHERE message_key IN ('111111111111111', '356307042441013') AND payload IS NOT DISTINCT FROM
+                   CASE message_key WHEN '111111111111111' THEN '\x0a'::bytea END
+             RETURNING 1)
 SELECT pg_temp.expect_eq((SELECT count(*) FROM p), 2, 'relay published_at тавина');
 SELECT pg_temp.expect_error($$UPDATE outbox SET topic = 'integration.events'$$, '42501',
   'relay outbox-ийн агуулгыг өөрчлөхгүй');
