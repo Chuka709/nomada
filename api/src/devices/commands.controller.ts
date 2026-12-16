@@ -157,6 +157,12 @@ export class CommandsController {
     const b = parsed.data;
     return this.db.withTenant(p.tenantId, async (tx) => {
       await CommandsController.assertVisible(tx, p, unitId);
+      // Идэвхгүй машины төхөөрөмжийг gateway хүлээж авахгүй (INACTIVE_DEVICE) — команд хүргэгдэхгүй.
+      const [u] = await tx.query<{ status: string }>(`SELECT status FROM units WHERE tenant_id = $1 AND id = $2::uuid`, [
+        p.tenantId,
+        unitId,
+      ]);
+      if (u?.status !== 'active') throw new ConflictException('машин идэвхгүй — команд хүргэгдэхгүй');
       const [device] = await tx.query<ActiveDevice>(
         `SELECT d.id::text, d.device_identifier, d.protocol, d.model_id, m.commands
            FROM devices d LEFT JOIN app.device_models m ON m.id = d.model_id

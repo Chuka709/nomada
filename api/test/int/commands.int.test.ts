@@ -25,7 +25,7 @@ const unit = (t: TenantSeed, i: number): SeedUnit => {
 };
 // Seed-д төхөөрөмжтэй машинууд (replace нь идэвхтэй төхөөрөмжийн тоог өөрчлөхгүй — seed.int тоолдог).
 const withDevice = (t: TenantSeed, fromEnd: number): SeedUnit => {
-  const list = t.units.filter((u) => t.devices.some((d) => d.unitId === u.id));
+  const list = t.units.filter((u) => u.status === 'active' && t.devices.some((d) => d.unitId === u.id));
   const u = list[list.length - 1 - fromEnd];
   if (!u) throw new Error('seed-д төхөөрөмжтэй машин дутуу');
   return u;
