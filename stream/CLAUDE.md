@@ -138,6 +138,14 @@ PostgreSQL `outbox` → Kafka (`device.registry`, `unit.groups`, `integration.ev
 - Алдаа: rollback (мөр нийтлээгүй хэвээр) → backoff ≤ 30 сек; холболтын алдаанд дахин холбогдоно. Хоцрол
   (`хүлээгдэж буй`, `хамгийн хуучин`) `--stats-interval` тутам логт.
 
+## Командын үр дүн (`sink/CommandStatusSink`, ADR-0015)
+`device.command.results` (gateway бичнэ) → PostgreSQL `app.apply_command_result()` → `device_commands`-ийн төлөв.
+- Login: `gps_command_status`-ийн гишүүн (local: `gps_command_status_sink`, `db-migrate.sh pg up` үүсгэнэ; нууц үг
+  `COMMAND_STATUS_PG_PASSWORD`). Хүснэгтэд шууд эрхгүй — функц (эзэн `gps_command_writer`, SECURITY DEFINER)
+  шилжилтийг шалгана: зөвхөн урагш, давталт өөрчлөхгүй → багцыг дахин оролдох нь аюулгүй.
+- Багц = нэг transaction, мөр бүр savepoint: сангийн утгын алдаа (22xxx/23xxx) → `stream.dlq`
+  (`command_status`), холболт/timeout → бүх багцыг дахин. `--command-status-pg-url=` (хоосон) бол унтарна.
+
 ## Хэмжилт (local WSL2, 1 Kafka broker, 2026-12-14)
 `stream-e2e.sh`, 500 төхөөрөмж × 1 сек:
 - Алдагдал 0: teltonika 29911/29911, h02 9895/9895, gps103 9910/9910 (ижил секундын 5 бичлэг ADR-0010-оор хадгалагдсан).
