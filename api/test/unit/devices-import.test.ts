@@ -34,6 +34,17 @@ describe('planRows', () => {
     expect(errors.filter((e) => e.line === 4).map((e) => e.field).sort()).toEqual(['device_identifier', 'unit_id']);
   });
 
+  it('SIM: ICCID зай/жижиг үсэг цэвэрлэгдэнэ, буруу ба давхардсаныг барина', () => {
+    const { rows, errors } = planRows(
+      'external_id,device_identifier,protocol,sim_iccid,sim_operator\nA,123456,gt06,8997 6012 3456 7890 12f,Unitel\nB,123457,gt06,1234,\nC,123458,gt06,899760123456789012F,\n',
+    );
+    expect(rows[0]).toMatchObject({ simIccid: '899760123456789012F', simOperator: 'Unitel' });
+    expect(errors).toEqual([
+      expect.objectContaining({ line: 3, field: 'sim_iccid' }),
+      expect.objectContaining({ line: 4, field: 'sim_iccid', message: expect.stringContaining('2') as string }),
+    ]);
+  });
+
   it(`${String(MAX_ROWS)}-аас олон мөр`, () => {
     const body = Array.from({ length: MAX_ROWS + 1 }, (_, i) => `E${String(i)},${String(100000 + i)},gt06`).join('\n');
     expect(planRows(`external_id,device_identifier,protocol\n${body}`).errors[0]?.message).toContain(String(MAX_ROWS));

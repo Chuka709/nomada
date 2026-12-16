@@ -20,6 +20,11 @@ export interface TestApp {
     body?: unknown,
   ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   delete(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  patch(
+    url: string,
+    user: SeedUser,
+    body: unknown,
+  ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   get(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   close(): Promise<void>;
 }
@@ -72,6 +77,10 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
       if (body === undefined) return fastify.inject({ method: 'POST', url, headers });
       return fastify.inject({ method: 'POST', url, headers, payload: body as Record<string, unknown> });
+    },
+    async patch(url, user, body) {
+      const headers = { authorization: `Bearer ${await token(user)}` };
+      return fastify.inject({ method: 'PATCH', url, headers, payload: body as Record<string, unknown> });
     },
     async delete(url, user) {
       const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
