@@ -1,0 +1,263 @@
+/* Nomada design tokens — generated from the approved design system (tokens.json). Do not edit by hand. */
+/* Fonts: IBM Plex Sans / Mono, SIL Open Font License 1.1 (public/fonts/OFL.txt). */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-cyrillic-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-cyrillic-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-cyrillic-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-cyrillic-ext-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-cyrillic-ext-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans-cyrillic-ext-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-cyrillic-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-cyrillic-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-cyrillic-ext-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-cyrillic-ext-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f3f4f1;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eceee9;
+  --surface-hover: #f0f2ee;
+  --border: #dcdfd8;
+  --border-strong: #7d867f;
+  --ink: #1a1f1c;
+  --ink-muted: #59615b;
+  --ink-inverse: #ffffff;
+  --brand: #0b6b61;
+  --brand-fill: #0b6b61;
+  --brand-fill-hover: #08574f;
+  --on-brand: #ffffff;
+  --brand-tint: #e2f0ec;
+  --focus: #1d4ed8;
+  --status-moving: #15803d;
+  --status-stopped: #2257c9;
+  --status-idle: #a65a05;
+  --status-offline: #6b736d;
+  --on-status: #ffffff;
+  --danger: #b42318;
+  --danger-fill: #b42318;
+  --danger-fill-hover: #912018;
+  --on-danger: #ffffff;
+  --danger-tint: #fdeceb;
+  --warning: #9a5300;
+  --warning-tint: #fef4e2;
+  --success: #0f7a4a;
+  --success-tint: #e6f6ee;
+  --info: #2257c9;
+  --info-tint: #eaf0fd;
+  --scrim: rgba(16, 20, 18, 0.45);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+  --shadow-panel: 0 1px 2px rgba(16, 24, 20, 0.08), 0 4px 12px rgba(16, 24, 20, 0.08);
+  --shadow-popover: 0 4px 8px rgba(16, 24, 20, 0.1), 0 16px 32px rgba(16, 24, 20, 0.14);
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 40px;
+  --row-height: 44px;
+  --table-row: 36px;
+  --topbar-height: 48px;
+  --sidebar-width: 360px;
+  --detail-width: 400px;
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+/* Dark: explicit choice, or the OS preference when the user has not chosen. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0f1211;
+  --surface: #171b19;
+  --surface-raised: #1e2321;
+  --surface-sunken: #121614;
+  --surface-hover: #232926;
+  --border: #2b322e;
+  --border-strong: #6a756f;
+  --ink: #e8ebe7;
+  --ink-muted: #a3aba5;
+  --ink-inverse: #0f1211;
+  --brand: #3fb7a6;
+  --brand-fill: #1d7a6d;
+  --brand-fill-hover: #18695e;
+  --on-brand: #ffffff;
+  --brand-tint: #123029;
+  --focus: #8ab4ff;
+  --status-moving: #4ade80;
+  --status-stopped: #7aa7ff;
+  --status-idle: #f5b642;
+  --status-offline: #8b948e;
+  --on-status: #0f1211;
+  --danger: #f97066;
+  --danger-fill: #c93a2d;
+  --danger-fill-hover: #a92d23;
+  --on-danger: #ffffff;
+  --danger-tint: #3a1714;
+  --warning: #fdb022;
+  --warning-tint: #36280b;
+  --success: #47cd89;
+  --success-tint: #0f2e20;
+  --info: #7aa7ff;
+  --info-tint: #14223f;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.45);
+  --shadow-popover: 0 4px 8px rgba(0, 0, 0, 0.55), 0 16px 32px rgba(0, 0, 0, 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --canvas: #0f1211;
+    --surface: #171b19;
+    --surface-raised: #1e2321;
+    --surface-sunken: #121614;
+    --surface-hover: #232926;
+    --border: #2b322e;
+    --border-strong: #6a756f;
+    --ink: #e8ebe7;
+    --ink-muted: #a3aba5;
+    --ink-inverse: #0f1211;
+    --brand: #3fb7a6;
+    --brand-fill: #1d7a6d;
+    --brand-fill-hover: #18695e;
+    --on-brand: #ffffff;
+    --brand-tint: #123029;
+    --focus: #8ab4ff;
+    --status-moving: #4ade80;
+    --status-stopped: #7aa7ff;
+    --status-idle: #f5b642;
+    --status-offline: #8b948e;
+    --on-status: #0f1211;
+    --danger: #f97066;
+    --danger-fill: #c93a2d;
+    --danger-fill-hover: #a92d23;
+    --on-danger: #ffffff;
+    --danger-tint: #3a1714;
+    --warning: #fdb022;
+    --warning-tint: #36280b;
+    --success: #47cd89;
+    --success-tint: #0f2e20;
+    --info: #7aa7ff;
+    --info-tint: #14223f;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.45);
+    --shadow-popover: 0 4px 8px rgba(0, 0, 0, 0.55), 0 16px 32px rgba(0, 0, 0, 0.55);
+  }
+}
