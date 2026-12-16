@@ -6,8 +6,9 @@
 #
 # Модулийн гэрээ (модуль үүсэхэд скрипт автоматаар олно):
 #   TS  (api/, web/):     package.json "test:int"          → pnpm run test:int   (Vitest/Jest + Testcontainers, docs/14)
-#   Java (gateway/, stream/): ./gradlew → integrationTest,  ./mvnw → verify       (build хэрэгсэл хараахан шийдэгдээгүй)
-# Модуль байгаа ч тестийн команд олдохгүй бол алдаа гэж үзнэ.
+#   Java (gateway/, stream/): ./gradlew → test (Testcontainers-тэй `*IntegrationTest` багтана),  ./mvnw → verify
+# TS модульд `test/int/` байхгүй бол (web/) алгасна. `test/int/` байгаа ч "test:int" алга эсвэл Java модульд
+# build хэрэгсэл алга бол алдаа гэж үзнэ.
 #
 # Local дээр контейнер дахин ашиглахыг (testcontainers.reuse.enable=true) ~/.testcontainers.properties-д
 # өөрөө асааж болно; CI-д хэзээ ч (docs/17).
@@ -36,11 +37,16 @@ for m in "${MODULES[@]}"; do
   [ -d "$dir" ] || continue
   FOUND=1
   if [ -x "$dir/gradlew" ]; then
-    cmd=(./gradlew integrationTest)
+    # Gateway, stream: Testcontainers-тэй тест (`*IntegrationTest`) `test` task-д багтдаг — тусдаа task алга.
+    cmd=(./gradlew test)
   elif [ -x "$dir/mvnw" ]; then
     cmd=(./mvnw -B verify)
   elif [ -f "$dir/package.json" ] && grep -q '"test:int"[[:space:]]*:' "$dir/package.json"; then
     cmd=(pnpm run test:int)
+  elif [ -f "$dir/package.json" ] && [ ! -d "$dir/test/int" ]; then
+    # Integration тестгүй TS модуль (web/ — зөвхөн unit тест, API-г mock-лоно) — алдаа биш.
+    info "$m: integration тест алга (test/int/ байхгүй) — алгасав"
+    continue
   else
     printf '  [АЛДАА] %s/: integration тестийн команд олдсонгүй (энэ файлын толгой дахь гэрээ)\n' "$m" >&2
     FAILED+=("$m"); continue
