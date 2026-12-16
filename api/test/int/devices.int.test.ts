@@ -135,6 +135,10 @@ describe('/v1/units/{unit_id}/devices', () => {
     expect((await app.patch(url, user(small, 'viewer'), { sim_operator: 'x' })).statusCode).toBe(403);
     expect((await app.delete(url, user(small, 'owner'))).statusCode).toBe(204);
     expect((await app.patch(url, user(small, 'owner'), { sim_operator: 'x' })).statusCode).toBe(404);
+    // Seed-ийн машин бүрт идэвхтэй төхөөрөмж үлдэнэ (seed.int.test дахин тоолдог — сан хуваалцана).
+    expect((await app.post(path(u), user(small, 'owner'), { device_identifier: imei(7), protocol: 'gt06' })).statusCode).toBe(
+      201,
+    );
   });
 
   it('өөр tenant-ийн машин → 404; viewer → 403; буруу body → 400', async () => {
