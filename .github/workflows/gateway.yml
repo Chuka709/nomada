@@ -70,7 +70,7 @@ jobs:
         working-directory: .
         run: |
           docker compose -f infra/local/compose.yaml --profile telemetry up -d --wait kafka
-          for t in raw.packets telemetry.decoded raw.undecoded device.registry; do
+          for t in raw.packets telemetry.decoded raw.undecoded device.registry device.commands device.command.results; do
             extra=""
             if [ "$t" = device.registry ]; then extra="--config cleanup.policy=compact"; fi
             # shellcheck disable=SC2086
