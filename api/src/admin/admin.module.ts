@@ -7,7 +7,8 @@ import {
   Module,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ProblemFilter } from '../common/problem.filter';
 import { Public } from '../auth/principal';
 import { TokenVerifier } from '../auth/token-verifier';
 import { ADMIN_ENV, type AdminEnv } from './admin-env';
@@ -100,6 +101,7 @@ export class AdminHealthController {
     },
     // Глобал: шинэ админ controller анхдагчаар хаалттай.
     { provide: APP_GUARD, useClass: AdminAuthGuard },
+    { provide: APP_FILTER, useClass: ProblemFilter },
   ],
   controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController],
   exports: [PlatformDbService],
