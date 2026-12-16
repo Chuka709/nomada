@@ -574,7 +574,7 @@ paths:
         `protocol` — заавал; `model`, `sim_phone`, `replace` (true/false/1/0/yes/no) — сонголттой. Машинд
         идэвхтэй төхөөрөмж байвал `replace` шаардана. Excel-ийн UTF-8 (BOM) CSV-г хүлээн авна.
 
-        Өөр tenant-д идэвхтэй танигчийг `dry_run` илрүүлэхгүй — бичих үед 409 (аль tenant гэдгийг задруулахгүй).
+        Өөр tenant-д идэвхтэй танигч → 409, мөрийг заана (аль tenant гэдгийг задруулахгүй); `dry_run` ч илрүүлнэ.
         `units.configure` эрх; харах эрхгүй машин «олдсонгүй».
       security:
         - OAuth2: []
@@ -621,7 +621,7 @@ paths:
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '409':
-          description: Танигч өөр tenant-ийн машинд суурилуулсан. Юу ч бичигдээгүй.
+          description: Танигч өөр tenant-ийн машинд суурилуулсан (эхний мөр). Юу ч бичигдээгүй.
           content:
             application/json:
               schema:

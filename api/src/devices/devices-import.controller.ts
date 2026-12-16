@@ -132,6 +132,12 @@ class ImportRejected extends Error {
   }
 }
 
+/** Туршилтын INSERT-ийг буцаах (probe). */
+class ProbeRollback extends Error {}
+
+const PROBE_INSERT_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol)
+  SELECT $1, u, d, pr FROM unnest($2::uuid[], $3::text[], $4::text[]) AS t(u, d, pr)`;
+
 @Controller('v1/devices/import')
 export class DevicesImportController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
@@ -151,8 +157,9 @@ export class DevicesImportController {
     if (plan.errors.length > 0) throw new UnprocessableEntityException({ message: 'CSV буруу', errors: plan.errors });
     const rows = plan.rows;
 
+    let result: { dry_run: boolean; installed: number; replaced: number };
     try {
-      return await this.db.withTenant(p.tenantId, async (tx) => {
+      result = await this.db.withTenant(p.tenantId, async (tx) => {
         // Машин: ACL-ээр харагдах, id-ийн дарааллаар түгжинэ.
         const ids = rows.filter((r) => r.unitRef.kind === 'id').map((r) => r.unitRef.value);
         const exts = rows.filter((r) => r.unitRef.kind === 'external').map((r) => r.unitRef.value);
@@ -230,17 +237,50 @@ export class DevicesImportController {
       });
     } catch (err) {
       if (err instanceof ImportRejected) throw new UnprocessableEntityException({ message: 'CSV буруу', errors: err.errors });
-      if (isUniqueViolation(err)) {
-        // Өөр tenant-д идэвхтэй танигч (RLS-ээс харагдахгүй тул урьдчилан шалгаж чадахгүй). Аль tenant гэдгийг
-        // задруулахгүй; танигчийг detail-ээс олж мөрийг заана.
-        const ident = /\(device_identifier\)=\(([^)]+)\)/.exec(err.detail ?? '')?.[1];
-        const row = rows.find((r) => r.deviceIdentifier === ident);
-        throw new ConflictException({
-          message: 'танигч өөр машинд суурилуулсан байна',
-          errors: [{ line: row?.line ?? 1, field: 'device_identifier', message: 'өөр машинд суурилуулсан' }],
-        });
-      }
+      if (isUniqueViolation(err)) throw await this.conflict(p, rows);
       throw err;
     }
+    // dry_run: өөр tenant-д идэвхтэй танигчийг туршилтын INSERT-ээр шалгана (бичихгүй).
+    if (result.dry_run && (await this.conflicts(p, rows))) throw await this.conflict(p, rows);
+    return result;
+  }
+
+  /**
+   * Өөр tenant-д идэвхтэй танигч: RLS-тэй хүснэгтэд PostgreSQL unique алдааны DETAIL-ийг (утгыг) нуудаг тул аль
+   * мөр гэдгийг туршилтын INSERT-ээр (дараа нь буцаана) хоёр хуваан хайна — ≤ log2(2000) ≈ 11 transaction, зөвхөн
+   * алдааны замд. Хариу аль tenant гэдгийг задруулахгүй.
+   */
+  private async conflict(p: Principal, rows: Planned[]): Promise<ConflictException> {
+    let span = rows;
+    while (span.length > 1) {
+      const half = span.slice(0, Math.ceil(span.length / 2));
+      span = (await this.conflicts(p, half)) ? half : span.slice(half.length);
+    }
+    return new ConflictException({
+      message: 'танигч өөр машинд суурилуулсан байна',
+      errors: [{ line: span[0]?.line ?? 1, field: 'device_identifier', message: 'өөр машинд суурилуулсан' }],
+    });
+  }
+
+  /** `rows`-ийн аль нэг танигч өөр tenant-д идэвхтэй эсэх: машинуудыг чөлөөлж INSERT хийгээд үргэлж буцаана. */
+  private async conflicts(p: Principal, rows: Planned[]): Promise<boolean> {
+    const units = rows.flatMap((r) => (r.unitId === undefined ? [] : [r.unitId]));
+    try {
+      await this.db.withTenant(p.tenantId, async (tx) => {
+        await tx.query(
+          `UPDATE devices SET removed_at = now(), updated_at = now()
+            WHERE tenant_id = $1 AND (unit_id = ANY($2::uuid[]) OR device_identifier = ANY($3::text[]))
+              AND removed_at IS NULL`,
+          [p.tenantId, units, rows.map((r) => r.deviceIdentifier)],
+        );
+        await tx.query(PROBE_INSERT_SQL, [p.tenantId, units, rows.map((r) => r.deviceIdentifier), rows.map((r) => r.protocol)]);
+        throw new ProbeRollback();
+      });
+    } catch (err) {
+      if (err instanceof ProbeRollback) return false;
+      if (isUniqueViolation(err)) return true;
+      throw err;
+    }
+    return false;
   }
 }

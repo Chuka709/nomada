@@ -79,12 +79,17 @@ describe('POST /v1/devices/import', () => {
     expect(res.statusCode).toBe(422);
     expect((res.json() as Errors).errors[0]).toMatchObject({ line: 2, field: 'unit_id', message: 'машин олдсонгүй' });
 
-    const conflict = await app.post('/v1/devices/import', user(medium, 'owner'), {
-      csv: `unit_id,device_identifier,protocol,replace\n${m.id},${imei(1)},gt06,true\n`,
-    });
-    expect(conflict.statusCode).toBe(409);
-    expect((conflict.json() as Errors).errors[0]).toMatchObject({ line: 2, field: 'device_identifier' });
-    expect(JSON.stringify(conflict.json())).not.toContain(small.tenant.id);
+    // Олон мөрийн дундаас мөрийг заана (RLS DETAIL-ийг нуудаг — туршилтын INSERT-ээр хайна); dry_run ч илрүүлнэ.
+    const [m5, m6] = [unit(medium, 5), unit(medium, 6)];
+    const csv = `unit_id,device_identifier,protocol,replace\n${m.id},${imei(10)},gt06,true\n${m5.id},${imei(11)},gt06,true\n${m6.id},${imei(1)},gt06,true\n`;
+    for (const dryRun of [true, false]) {
+      const conflict = await app.post('/v1/devices/import', user(medium, 'owner'), { csv, dry_run: dryRun });
+      expect(conflict.statusCode).toBe(409);
+      expect((conflict.json() as Errors).errors[0]).toMatchObject({ line: 4, field: 'device_identifier' });
+      expect(JSON.stringify(conflict.json())).not.toContain(small.tenant.id);
+    }
+    // Юу ч бичигдээгүй (туршилтын INSERT буцсан).
+    expect(await activeOf(m)).not.toContain(imei(10));
   });
 
   it('viewer → 403; буруу body → 400', async () => {
