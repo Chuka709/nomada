@@ -9,16 +9,20 @@ export const STAFF_PERMISSIONS = [
   'unknown_devices.assign',
   // Decode болоогүй / DLQ мессеж (M08).
   'dlq.view',
+  // Харилцагч (M09, docs/07): жагсаах; үүсгэх; нэр/unit лимит/төлөв (блоклох).
+  'tenants.view',
+  'tenants.create',
+  'tenants.update',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   super_admin: STAFF_PERMISSIONS,
-  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view'],
+  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view'],
   // Суурилуулагч харна; оноолтыг дэмжлэг хийнэ (ADR-0016 §6, platform.assign_device ч шалгана).
   installer: ['unknown_devices.view'],
-  // Төлбөр, нэхэмжлэл (M09) — эрх нь тэр модультай хамт нэмэгдэнэ.
-  finance: [],
+  // Төлбөр, нэхэмжлэл (M09): лимит, блоклох (зөөлөн блок — docs/07 төлбөрийн урсгал).
+  finance: ['tenants.view', 'tenants.update'],
 };
 
 export function isStaffRole(value: string): value is StaffRole {
