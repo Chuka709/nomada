@@ -115,6 +115,8 @@ async function seedTenant(tx: TenantTx, t: TenantSeed): Promise<SeedSummary> {
   // бичдэг; энэ нь migration-аас өмнө seed хийсэн сан, алдсан topic-ийг нөхнө. Давтан бичих нь compacted topic-д
   // хор хөнөөлгүй (сүүлийнх нь үлдэнэ).
   await tx.query('SELECT app.resync_unit_groups()');
+  // Төхөөрөмжийн бүртгэлийг мөн адил outbox → device.registry руу (M08, 20261216000100).
+  await tx.query('SELECT app.resync_device_registry()');
 
   // Тоолол: RLS-ийн дор, tenant_id шүүлтүүртэй (docs/15).
   const [row] = await tx.query<{ groups: number; units: number; devices: number; geofences: number; users: number }>(
