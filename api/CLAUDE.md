@@ -22,6 +22,9 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
   fn дотор гадны I/O хийхгүй (`idle_in_transaction_session_timeout`).
 - SQL текстийг string залгаж үүсгэхгүй (template `${}`, `+`, `join`) — утгыг зөвхөн `$1, $2`-оор (ESLint).
   SQLi нь нэг statement дотор tenant context-ийг сольж болзошгүй.
+- Үл хамаарах ганц зүйл: платформын админ API (`src/admin-main.ts`, ADR-0016) `src/db/platform-db.service.ts`-ээр
+  зөвхөн `platform.*` SECURITY DEFINER функцийг дуудна (`gps_platform` role, хүснэгтэд шууд эрхгүй); tenant-ийн
+  хүснэгтэд хандах шинэ код бүр withTenant()-аар хэвээр.
 - Апп санд **NOINHERIT, superuser биш** login-оор PgBouncer-оор холбогдоно (local: `gps_api`, `db-migrate.sh pg up`
   үүсгэнэ). Login зөвхөн хоёр role-ийн гишүүн (ADR-0008): `gps_app` — `WITH INHERIT FALSE, SET TRUE` (эрх нь зөвхөн
   `SET LOCAL ROLE`-оор), `gps_session` — `WITH INHERIT TRUE, SET FALSE` (`set_config`-ийг role солихоос өмнө дуудна).
