@@ -182,7 +182,8 @@
   --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
 }
 
-/* Dark: explicit choice, or the OS preference when the user has not chosen. */
+/* Dark: only on explicit choice for now. Following the OS preference is switched on once every screen uses
+   tokens (old screens still hard-code light backgrounds and would get light text on white). */
 :root[data-theme='dark'] {
   color-scheme: dark;
   --canvas: #0f1211;
@@ -220,44 +221,4 @@
   --scrim: rgba(0, 0, 0, 0.6);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.45);
   --shadow-popover: 0 4px 8px rgba(0, 0, 0, 0.55), 0 16px 32px rgba(0, 0, 0, 0.55);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --canvas: #0f1211;
-    --surface: #171b19;
-    --surface-raised: #1e2321;
-    --surface-sunken: #121614;
-    --surface-hover: #232926;
-    --border: #2b322e;
-    --border-strong: #6a756f;
-    --ink: #e8ebe7;
-    --ink-muted: #a3aba5;
-    --ink-inverse: #0f1211;
-    --brand: #3fb7a6;
-    --brand-fill: #1d7a6d;
-    --brand-fill-hover: #18695e;
-    --on-brand: #ffffff;
-    --brand-tint: #123029;
-    --focus: #8ab4ff;
-    --status-moving: #4ade80;
-    --status-stopped: #7aa7ff;
-    --status-idle: #f5b642;
-    --status-offline: #8b948e;
-    --on-status: #0f1211;
-    --danger: #f97066;
-    --danger-fill: #c93a2d;
-    --danger-fill-hover: #a92d23;
-    --on-danger: #ffffff;
-    --danger-tint: #3a1714;
-    --warning: #fdb022;
-    --warning-tint: #36280b;
-    --success: #47cd89;
-    --success-tint: #0f2e20;
-    --info: #7aa7ff;
-    --info-tint: #14223f;
-    --scrim: rgba(0, 0, 0, 0.6);
-    --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.45);
-    --shadow-popover: 0 4px 8px rgba(0, 0, 0, 0.55), 0 16px 32px rgba(0, 0, 0, 0.55);
-  }
 }
