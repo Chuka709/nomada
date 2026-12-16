@@ -1,5 +1,6 @@
 import { Logger, Module } from '@nestjs/common';
 import Redis from 'iovalkey';
+import { ClickHouseModule } from '../clickhouse/clickhouse.module';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { ClickHouseStates } from './clickhouse-states';
@@ -7,6 +8,7 @@ import { StateStore, VALKEY } from './state-store';
 import { StatesController } from './states.controller';
 
 @Module({
+  imports: [ClickHouseModule],
   providers: [
     {
       provide: VALKEY,
