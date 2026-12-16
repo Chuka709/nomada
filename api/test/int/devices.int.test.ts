@@ -121,7 +121,10 @@ describe('/v1/units/{unit_id}/devices', () => {
       replace: true,
     });
     expect(other.statusCode).toBe(409);
-    expect((other.json() as { message: string }).message).toContain('SIM');
+    expect((other.json() as { detail: string }).detail).toContain('SIM');
+    // RFC 9457 (OpenAPI Problem): тогтвортой code, trace_id, problem+json.
+    expect(other.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(other.json()).toMatchObject({ status: 409, code: 'conflict', trace_id: expect.any(String) as string });
     const v2 = (await app.post(path(v), user(small, 'owner'), {
       device_identifier: imei(6),
       protocol: 'gt06',
