@@ -182,6 +182,8 @@ paths:
             application/json:
               schema:
                 $ref: './components/resources.yaml#/components/schemas/Unit'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
