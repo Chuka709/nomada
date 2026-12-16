@@ -15,6 +15,15 @@ build/install/gateway/bin/gateway register --count=1000 [--imei-base=…] [--ten
 ```
 Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн холболтоос шинэ фрейм уншихгүй → Kafka-гийн баталгааг хүлээж буй фреймийн ACK-ийг дуусгана (`--shutdown-timeout`) → хаана.
 
+## Fuzz (Jazzer, docs/14)
+`DecoderFuzzTest` протокол бүрийн decoder-ийг fuzz хийнэ. Fuzz-ийн байтыг `DecoderFuzz` протоколын **зөв фрейм** (урт, CRC/checksum, бүртгэлтэй IMEI, бодит codec/команд) болгодог — эс бөгөөс санамсаргүй байт CRC-ийн шалгалтад л зогсоод Traccar-т хүрэхгүй. Дунд нь эвдэрсэн байт, Kafka-гийн баталгаа ба алдааг холино. Алдаа гэж тооцох зүйл: pipeline-ийн төгсгөлд exception хүрэх; Kafka-д protobuf-аар задрахгүй, хүрээнээс гадуур координаттай, unit/tenant-гүй, шалтгаангүй undecoded бичлэг; бүх баталгаа ирсний дараа `autoRead=false`-оор гацсан холболт; чөлөөлөгдөөгүй оролтын `ByteBuf`.
+```bash
+./gradlew test --tests '*DecoderFuzzTest*'          # PR бүрд: smoke (протокол бүрт 200 seed) + олдсон алдааны оролтыг давтах
+JAZZER_FUZZ=1 JAZZER_INSTRUMENTATION_INCLUDES='org.traccar.**:mn.nomada.**' \
+  ./gradlew test --rerun --tests '*DecoderFuzzTest.teltonika'   # жинхэнэ fuzz (нэг удаад нэг протокол, 10 мин)
+```
+Шөнө бүр: `.github/workflows/gateway-fuzz.yml` (8 протокол зэрэг, corpus кэштэй). Олдсон оролтыг (`crash-*`) `src/test/resources/mn/nomada/gateway/pipeline/DecoderFuzzTestInputs/<протокол>/`-д commit хийвэл regression тест болно. Traccar decoder-ийн exception нь алдаа **биш** — `FrameGate` түүнийг `PARSE_ERROR` болгож хадгална (ADR-0009).
+
 ## Бүтэц
 | Зам | Юу |
 |---|---|

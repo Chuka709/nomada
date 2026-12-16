@@ -1,0 +1,72 @@
+# Decoder fuzz (docs/14, Шат 1): протокол бүрийг шөнө бүр Jazzer-ээр 10 минут fuzz хийнэ
+# (gateway/src/test/java/.../DecoderFuzzTest). Fuzz-ийн байтыг протоколын зөв фрейм (урт, CRC,
+# бүртгэлтэй IMEI) болгож Traccar decoder-т хүргэнэ; pipeline-ийн гадагш exception, Kafka-д буруу
+# бичлэг, гацсан холболт, ByteBuf leak — алдаа. Corpus-ийг кэшлэж шөнө бүр үргэлжлүүлнэ.
+#
+# Алдаа олдвол: artifact-ийн crash-* файлыг gateway/src/test/resources/mn/nomada/gateway/pipeline/
+# DecoderFuzzTestInputs/<протокол>/-д commit хийнэ — `./gradlew test` түүнийг PR бүрд давтана.
+name: gateway-fuzz
+
+on:
+  schedule:
+    - cron: '17 18 * * *' # 02:17 Улаанбаатар
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/gateway-fuzz.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateway-fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gateway
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        protocol: [teltonika, gt06, wialon, h02, gps103, ruptela, meitrack, fifotrack]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      # Өмнөх шөнийн corpus-оос үргэлжлүүлнэ (түлхүүр бүр шинэ — хамгийн сүүлийнхийг сэргээнэ).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: gateway/.cifuzz-corpus
+          key: fuzz-corpus-${{ matrix.protocol }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.protocol }}-
+
+      - name: Fuzz ${{ matrix.protocol }} (10 мин)
+        env:
+          JAZZER_FUZZ: '1'
+          # Зөвхөн decoder (Traccar) ба манай кодыг instrument хийнэ — Netty/protobuf хурдыг идэхгүй.
+          JAZZER_INSTRUMENTATION_INCLUDES: 'org.traccar.**:mn.nomada.**'
+          PROTOCOL: ${{ matrix.protocol }}
+        run: ./gradlew --no-daemon test --rerun --tests "mn.nomada.gateway.pipeline.DecoderFuzzTest.${PROTOCOL}"
+
+      - name: Олдсон оролт
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings-${{ matrix.protocol }}
+          path: |
+            gateway/src/test/resources/mn/nomada/gateway/pipeline/DecoderFuzzTestInputs/
+            gateway/build/reports/tests/test/
+          if-no-files-found: ignore
