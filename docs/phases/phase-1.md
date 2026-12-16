@@ -32,7 +32,7 @@
 - [ ] Endpoint бүрт BOLA тест, эрхийн decorator заавал (deny by default) (`docs/05`)
 - [ ] ClickHouse tenant quota, API-ийн хугацааны дээд хязгаар, экспортыг дараалалд
 - [ ] Шөнийн perf тест (20k симулятор) + bundle/асуулгын тооны шалгалт CI-д
-- [ ] Decoder fuzz (Jazzer) шөнө бүр; mutation score ≥ 70% чухал модульд
+- [ ] Decoder fuzz (Jazzer) шөнө бүр ✅ (`gateway-fuzz.yml`, 8 протокол); mutation score ≥ 70% чухал модульд — үлдсэн
 - [ ] Pod Security `restricted`, egress allowlist, CSP
 
 ## Интеграц (2026-11-13)

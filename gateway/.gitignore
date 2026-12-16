@@ -1,2 +1,4 @@
 .gradle/
 build/
+# Jazzer-ийн corpus (DecoderFuzzTest, fuzz горим) — CI кэшлэнэ, commit хийхгүй.
+.cifuzz-corpus/

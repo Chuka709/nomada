@@ -51,6 +51,7 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.archunit)
+    testImplementation(libs.jazzer.junit)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.testcontainers.junit)
     testRuntimeOnly(libs.junit.launcher)
