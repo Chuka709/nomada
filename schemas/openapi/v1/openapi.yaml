@@ -51,6 +51,8 @@ tags:
     description: Нэвтэрсэн хэрэглэгч.
   - name: Realtime
     description: Бодит цагийн шинэчлэлийн (WebSocket) холболт.
+  - name: Devices
+    description: Төхөөрөмж, түүхий мессеж (M08).
 
 paths:
   /me:
@@ -449,6 +451,49 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/raw-packets:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [Devices]
+      operationId: listUnitRawPackets
+      summary: Түүхий мессеж (hex) — суулгалт, оношилгоо
+      description: |
+        Машины төхөөрөмжөөс ирсэн пакет, ирсэн дарааллаар шинээс хуучин руу. 30 хоног хадгалагдана.
+        Decode хийгдээгүй пакетад `undecoded` шалтгаантай. `units.configure` эрх; харах эрхгүй, өөр
+        tenant-ийн машин 404. Хэрэглэгчийн token-оор л.
+      security:
+        - OAuth2: []
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: '`received_at`-аар буурахаар эрэмбэлсэн.'
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RawPacketPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхий мессежийн сан түр боломжгүй — дахин оролдоно уу.
+
   /units/{unit_id}/trips:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -820,6 +865,73 @@ components:
             $ref: './components/resources.yaml#/components/schemas/TrackPoint'
         next_cursor:
           $ref: './components/common.yaml#/components/schemas/NextCursor'
+    RawPacketPage:
+      type: object
+      required: [unit_id, data, next_cursor]
+      properties:
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RawPacket'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    RawPacket:
+      type: object
+      required:
+        - packet_id
+        - received_at
+        - device_identifier
+        - protocol
+        - transport
+        - size_bytes
+        - payload_hex
+        - remote_address
+        - gateway_instance
+        - undecoded
+      properties:
+        packet_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        received_at:
+          type: string
+          format: date-time
+          description: Gateway хүлээн авсан цаг (UTC).
+        device_identifier:
+          type: string
+          description: IMEI эсвэл протоколын танигч.
+        protocol:
+          type: string
+          examples: [teltonika]
+        transport:
+          type: string
+          description: tcp, udp, http, mqtt (шинэ утга нэмэгдэж болно).
+          examples: [tcp]
+        size_bytes:
+          type: integer
+          minimum: 0
+        payload_hex:
+          type: string
+          pattern: '^([0-9A-F]{2})*$'
+          description: Төхөөрөмжийн байт, том үсгээр hex.
+        remote_address:
+          type: [string, 'null']
+          description: Төхөөрөмжийн IP:порт (NAT-ийн ард бол операторын хаяг).
+        gateway_instance:
+          type: [string, 'null']
+        undecoded:
+          description: Decode хийгдээгүй бол шалтгаан; бусад үед null.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [reason, detail]
+              properties:
+                reason:
+                  type: string
+                  description: unknown_device, inactive_device, parse_error, …
+                  examples: [parse_error]
+                detail:
+                  type: [string, 'null']
     TripPage:
       type: object
       required: [data, next_cursor]

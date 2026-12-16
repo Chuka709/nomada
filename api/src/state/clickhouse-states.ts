@@ -4,6 +4,7 @@
 // Асуулга tenant_id + дуудагчийн ACL-ээр шүүсэн unit_id-аар хязгаарлагдана (CLAUDE.md).
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { StateUnavailableError, type RawState } from './state-store';
@@ -67,47 +68,30 @@ export function rowToRaw(r: Row): RawState {
 
 @Injectable()
 export class ClickHouseStates {
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(ClickHouseClient) private readonly ch: ClickHouseClient,
+  ) {}
 
   /** `StateStore.getMany`-тай ижил гэрээ: дараалал нь `unitIds`-тай ижил, мэдээгүй unit → хоосон. */
   async getMany(tenantId: string, unitIds: readonly string[]): Promise<RawState[]> {
     if (unitIds.length === 0) return [];
-    const url = new URL(this.env.CLICKHOUSE_URL);
-    url.searchParams.set('database', this.env.CLICKHOUSE_DATABASE);
-    url.searchParams.set('param_tenant', tenantId);
-    url.searchParams.set('param_units', `[${unitIds.map((id) => `'${id}'`).join(',')}]`);
-    url.searchParams.set('param_lookback', String(this.env.CLICKHOUSE_STATE_LOOKBACK_DAYS));
-    // 2: зөвхөн унших, гэхдээ доорх max_execution_time-ийг тохируулж болно (1 нь тохиргоо өөрчлөхийг хориглоно).
-    url.searchParams.set('readonly', '2');
-    url.searchParams.set('max_execution_time', String(Math.ceil(this.env.CLICKHOUSE_TIMEOUT_MS / 1000)));
-    let text: string;
+    let rows: Row[];
     try {
-      const res = await fetch(url, {
-        method: 'POST',
-        body: SQL,
-        headers: {
-          'X-ClickHouse-User': this.env.CLICKHOUSE_USER,
-          'X-ClickHouse-Key': this.env.CLICKHOUSE_PASSWORD,
+      rows = await this.ch.query(
+        SQL,
+        {
+          tenant: tenantId,
+          units: `[${unitIds.map((id) => `'${id}'`).join(',')}]`,
+          lookback: String(this.env.CLICKHOUSE_STATE_LOOKBACK_DAYS),
         },
-        signal: AbortSignal.timeout(this.env.CLICKHOUSE_TIMEOUT_MS),
-      });
-      text = await res.text();
-      if (!res.ok) throw new Error(`ClickHouse HTTP ${String(res.status)}: ${text.slice(0, 200)}`);
+        Row,
+      );
     } catch (err) {
-      throw new StateUnavailableError({ cause: err });
+      if (err instanceof ClickHouseUnavailableError) throw new StateUnavailableError({ cause: err.cause });
+      throw err;
     }
-    const byId = new Map<string, RawState>();
-    for (const line of text.split('\n')) {
-      if (!line) continue;
-      let parsed;
-      try {
-        parsed = Row.safeParse(JSON.parse(line));
-      } catch (err) {
-        throw new StateUnavailableError({ cause: err });
-      }
-      if (!parsed.success) throw new StateUnavailableError({ cause: parsed.error });
-      byId.set(parsed.data.id, rowToRaw(parsed.data));
-    }
+    const byId = new Map<string, RawState>(rows.map((r) => [r.id, rowToRaw(r)]));
     return unitIds.map((id) => byId.get(id) ?? { pos: null, seenMs: null });
   }
 }
