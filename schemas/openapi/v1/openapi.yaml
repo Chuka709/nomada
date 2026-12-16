@@ -397,6 +397,58 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /states/inactive:
+    get:
+      tags: [States]
+      operationId: listInactiveStates
+      summary: Идэвхгүй машинууд (мессеж ирүүлэхээ больсон)
+      description: |
+        Идэвхтэй статустай, идэвхтэй төхөөрөмжтэй боловч `inactive_days`-аас удаан мессеж ирүүлээгүй эсвэл огт
+        холбогдоогүй машинууд (M08 — эвдэрсэн, тэжээлгүй төхөөрөмж илрүүлэх). Хугацааг сүүлийн мессеж эсвэл
+        төхөөрөмж суурилуулсан цагийн аль хожуугаас тоолно — дөнгөж суурилуулсан төхөөрөмж орохгүй. Түр зогсоосон ба
+        төхөөрөмжгүй машин орохгүй. Сервер талд шүүдэг тул хуудас `limit`-ээс цөөн (хоосон ч) байж болно: `next_cursor` `null` болтол
+        үргэлжлүүлнэ. Эх сурвалж `listStates`-тэй ижил (`X-State-Source`); ClickHouse-оос уншихад сүүлийн 30 хоногоос
+        хуучин мессежтэй машин `never_connected` харагдана.
+      security:
+        - ApiKey: []
+        - OAuth2: [states:read]
+      parameters:
+        - name: inactive_days
+          in: query
+          required: false
+          description: Сүүлийн мессежээс хойш өнгөрсөн хоног — үүнээс удаан бол идэвхгүй.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 3
+        - $ref: './components/common.yaml#/components/parameters/GroupId'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-State-Source:
+              description: Төлөвийн эх сурвалж — `valkey` (хэвийн) эсвэл `clickhouse` (кэш боломжгүй, нөөц).
+              schema:
+                type: string
+                enum: [valkey, clickhouse]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatePage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Төлөвийн кэш ба түүхийн сан хоёулаа түр боломжгүй — дахин оролдоно уу.
+
   /units/{unit_id}/track:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
