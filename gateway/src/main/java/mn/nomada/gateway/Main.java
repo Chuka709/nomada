@@ -22,6 +22,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import mn.nomada.gateway.command.CommandLoader;
+import mn.nomada.gateway.command.CommandQueue;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
 import mn.nomada.gateway.metrics.MetricsServer;
 import mn.nomada.gateway.pipeline.Messages;
@@ -174,12 +176,21 @@ public final class Main implements Runnable {
       stats.bindTo(meters);
       RegistryLoader loader = new RegistryLoader(kafka, registry);
       loader.start(registryTimeout);
+      // ADR-0015: илгээсэн командын үр дүнг уншиж дуусахаас өмнө порт нээвэл дахин илгээнэ.
+      CommandQueue commands = new CommandQueue();
+      CommandLoader commandLoader = new CommandLoader(kafka, commands);
+      commandLoader.start(registryTimeout);
       KafkaRecordSink sink = new KafkaRecordSink(kafka, "gateway-" + name);
       AutoCloseable producerMetrics = sink.bindTo(meters);
       sink.warmUp(
-          registryTimeout, Topics.RAW_PACKETS, Topics.TELEMETRY_DECODED, Topics.RAW_UNDECODED);
+          registryTimeout,
+          Topics.RAW_PACKETS,
+          Topics.TELEMETRY_DECODED,
+          Topics.RAW_UNDECODED,
+          Topics.DEVICE_COMMAND_RESULTS);
       GatewayServer server =
-          new GatewayServer(registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle);
+          new GatewayServer(
+              registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle, commands);
       server.bindTo(meters);
       @Nullable MetricsServer metrics =
           metricsPort > 0 ? MetricsServer.start(meters, metricsHost, metricsPort) : null;
@@ -220,6 +231,7 @@ public final class Main implements Runnable {
                       server.shutdown(shutdownTimeout);
                       producerMetrics.close();
                       sink.close();
+                      commandLoader.close();
                       loader.close();
                     } catch (InterruptedException e) {
                       Thread.currentThread().interrupt();

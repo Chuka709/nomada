@@ -61,7 +61,10 @@ public class DeviceSession {
     return remoteAddress;
   }
 
-  /** Командыг одоохондоо илгээхгүй (M08-ийн дараагийн шат). */
+  /**
+   * Traccar-ийн командын дарааллыг ашиглахгүй: gateway өөрөө илгээнэ ({@code CommandDelivery},
+   * ADR-0015).
+   */
   public boolean supportsLiveCommands() {
     return false;
   }

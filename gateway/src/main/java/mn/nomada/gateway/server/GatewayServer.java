@@ -30,6 +30,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.gateway.Stats;
+import mn.nomada.gateway.command.CommandQueue;
 import mn.nomada.gateway.kafka.RecordSink;
 import mn.nomada.gateway.pipeline.FrameGate;
 import mn.nomada.gateway.pipeline.Messages;
@@ -67,7 +68,17 @@ public final class GatewayServer implements AutoCloseable {
 
   public GatewayServer(
       DeviceRegistry registry, RecordSink sink, Messages messages, Stats stats, Duration idle) {
-    this.protocols = new ProtocolPipeline(registry, sink, messages, stats);
+    this(registry, sink, messages, stats, idle, new CommandQueue());
+  }
+
+  public GatewayServer(
+      DeviceRegistry registry,
+      RecordSink sink,
+      Messages messages,
+      Stats stats,
+      Duration idle,
+      CommandQueue commands) {
+    this.protocols = new ProtocolPipeline(registry, sink, messages, stats, commands);
     this.stats = stats;
     this.idle = idle;
   }

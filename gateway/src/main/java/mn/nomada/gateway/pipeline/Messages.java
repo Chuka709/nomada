@@ -10,6 +10,9 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
 import mn.nomada.gateway.registry.RegisteredDevice;
+import mn.nomada.schemas.device.v1.CommandResultStatus;
+import mn.nomada.schemas.device.v1.DeviceCommand;
+import mn.nomada.schemas.device.v1.DeviceCommandResult;
 import mn.nomada.schemas.telemetry.v1.DeviceTimeStatus;
 import mn.nomada.schemas.telemetry.v1.ParamValue;
 import mn.nomada.schemas.telemetry.v1.RawPacket;
@@ -77,6 +80,22 @@ public final class Messages {
         .setDetail(truncate(detail))
         .setDecoderVersion(decoderVersion)
         .setFailedAt(timestamp(Instant.now()))
+        .build();
+  }
+
+  DeviceCommandResult commandResult(
+      DeviceCommand command, CommandResultStatus status, String response, String error) {
+    return DeviceCommandResult.newBuilder()
+        .setCommandId(command.getCommandId())
+        .setTenantId(command.getTenantId())
+        .setUnitId(command.getUnitId())
+        .setDeviceIdentifier(command.getDeviceIdentifier())
+        .setStatus(status)
+        .setAt(timestamp(Instant.now()))
+        .setResponse(truncate(response, CommandDelivery.MAX_RESPONSE_BYTES))
+        .setError(truncate(error, CommandDelivery.MAX_ERROR_BYTES))
+        .setGatewayInstance(gatewayInstance)
+        .setSite(site)
         .build();
   }
 
@@ -200,12 +219,16 @@ public final class Messages {
   }
 
   static String truncate(String detail) {
+    return truncate(detail, MAX_DETAIL_BYTES);
+  }
+
+  static String truncate(String detail, int maxBytes) {
     byte[] bytes = detail.getBytes(StandardCharsets.UTF_8);
-    if (bytes.length <= MAX_DETAIL_BYTES) {
+    if (bytes.length <= maxBytes) {
       return detail;
     }
     // UTF-8 тэмдэгтийг дундуур нь таслахгүй.
-    int end = MAX_DETAIL_BYTES;
+    int end = maxBytes;
     while (end > 0 && (bytes[end] & 0xC0) == 0x80) {
       end--;
     }

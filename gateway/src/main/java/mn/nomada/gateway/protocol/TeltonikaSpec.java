@@ -6,9 +6,12 @@ import io.netty.channel.ChannelHandler;
 import java.nio.ByteBuffer;
 import org.jspecify.annotations.Nullable;
 import org.traccar.BaseProtocolDecoder;
+import org.traccar.Protocol;
 import org.traccar.helper.Checksum;
+import org.traccar.model.Command;
 import org.traccar.protocol.TeltonikaFrameDecoder;
 import org.traccar.protocol.TeltonikaProtocolDecoder;
+import org.traccar.protocol.TeltonikaProtocolEncoder;
 
 /**
  * Teltonika TCP (codec 8/8E/16/12/13). Нэвтрэлт: 2 байт урт + IMEI → 1 байт. Өгөгдөл: 4 байт тэг, 4
@@ -76,9 +79,26 @@ public final class TeltonikaSpec implements ProtocolSpec {
     return Unpooled.copyInt(frame[HEADER + 1] & 0xFF);
   }
 
+  /** Codec 12 (type 5): текст эсвэл hex; хариу нь Codec 12 type 6 — Traccar {@code result}. */
+  @Override
+  public @Nullable Object encodeCommand(String text) {
+    return new CommandEncoder(this).encode(ProtocolSpec.customCommand(text));
+  }
+
   @Override
   public boolean isKeepalive(byte[] frame) {
     return frame.length == 1 && frame[0] == (byte) 0xFF;
+  }
+
+  /** Traccar-ийн encoder-ийн кодлох хэсэг (сокет руу бичдэг {@code write()}-ийг биш). */
+  private static final class CommandEncoder extends TeltonikaProtocolEncoder {
+    CommandEncoder(Protocol protocol) {
+      super(protocol);
+    }
+
+    @Nullable Object encode(Command command) {
+      return encodeCommand(command);
+    }
   }
 
   /** Нэвтрэлт: 2 байт урт + IMEI (өгөгдлийн пакет 4 тэг байтаар эхэлнэ). */
