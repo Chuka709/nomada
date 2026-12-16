@@ -1,0 +1,168 @@
+// Харилцагчийн удирдлага (M09): /admin/v1/tenants — эрх, үүсгэх, лимит/блок, аудит, unit_limit-ийн мөрдөлт.
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { Client } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { AdminAppModule } from '../../src/admin/admin-app.module';
+import { ADMIN_ENV, loadAdminEnv } from '../../src/admin/admin-env';
+
+const ISS = 'http://localhost:8180/realms/nomada-staff';
+const ADMIN_PW = 'int_test_admin_pw';
+const STAFF = {
+  super: { id: 'da000000-0000-7000-8000-000000000001', sub: 'int-tn-super', role: 'super_admin' },
+  finance: { id: 'da000000-0000-7000-8000-000000000002', sub: 'int-tn-finance', role: 'finance' },
+  support: { id: 'da000000-0000-7000-8000-000000000003', sub: 'int-tn-support', role: 'support' },
+  installer: { id: 'da000000-0000-7000-8000-000000000004', sub: 'int-tn-installer', role: 'installer' },
+} as const;
+
+let pair: Awaited<ReturnType<typeof generateKeyPair>>;
+let jwks: Server;
+let jwksUrl: string;
+let adminUrl: string;
+let app: NestFastifyApplication;
+const created: string[] = [];
+
+async function call(method: 'GET' | 'POST' | 'PATCH', url: string, sub: string, payload?: Record<string, unknown>) {
+  const token = await new SignJWT({ typ: 'Bearer' })
+    .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+    .setSubject(sub)
+    .setIssuer(ISS)
+    .setAudience('gps-admin-api')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(pair.privateKey);
+  const headers = { authorization: `Bearer ${token}` };
+  return app.getHttpAdapter().getInstance().inject({ method, url, headers, ...(payload ? { payload } : {}) });
+}
+
+async function owner<T>(fn: (c: Client) => Promise<T>): Promise<T> {
+  const c = new Client({ connectionString: inject('ownerUrl') });
+  await c.connect();
+  try {
+    return await fn(c);
+  } finally {
+    await c.end();
+  }
+}
+
+beforeAll(async () => {
+  pair = await generateKeyPair('RS256');
+  const body = JSON.stringify({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' }] });
+  jwks = createServer((_, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(body);
+  });
+  await new Promise<void>((resolve) => jwks.listen(0, '127.0.0.1', resolve));
+  jwksUrl = `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`;
+
+  await owner(async (c) => {
+    await c.query(`DO $$ BEGIN
+        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_admin_api') THEN
+          CREATE ROLE gps_admin_api LOGIN PASSWORD '${ADMIN_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+        END IF; END $$`);
+    await c.query('GRANT gps_platform TO gps_admin_api WITH INHERIT TRUE, SET FALSE');
+    for (const s of Object.values(STAFF)) {
+      await c.query(
+        `INSERT INTO platform.staff (id, idp_subject, email, display_name, role) VALUES ($1, $2, $3, 'x', $4)`,
+        [s.id, s.sub, `${s.role}@tn.test`, s.role],
+      );
+    }
+  });
+  const u = new URL(inject('ownerUrl'));
+  u.username = 'gps_admin_api';
+  u.password = ADMIN_PW;
+  adminUrl = u.toString();
+
+  const moduleRef = await Test.createTestingModule({ imports: [AdminAppModule] })
+    .overrideProvider(ADMIN_ENV)
+    .useValue(loadAdminEnv({ ADMIN_DATABASE_URL: adminUrl, ADMIN_OIDC_ISSUER: ISS, ADMIN_OIDC_JWKS_URL: jwksUrl }))
+    .compile();
+  app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  // platform.staff ба аудитыг үлдээнэ (аудит зөвхөн нэмэгддэг, staff руу заадаг).
+  await owner(async (c) => {
+    await c.query('DELETE FROM units WHERE tenant_id = ANY($1::uuid[])', [created]);
+    await c.query('DELETE FROM tenants WHERE id = ANY($1::uuid[])', [created]);
+  });
+  jwks.closeAllConnections();
+  await new Promise((resolve) => jwks.close(resolve));
+});
+
+describe('/admin/v1/tenants', () => {
+  it('эрх: installer жагсаахгүй, support/finance үүсгэхгүй, support засахгүй', async () => {
+    expect((await call('GET', '/admin/v1/tenants', STAFF.installer.sub)).statusCode).toBe(403);
+    const body = { name: 'TN', unit_limit: 5, reason: 'гэрээ #1' };
+    expect((await call('POST', '/admin/v1/tenants', STAFF.support.sub, body)).statusCode).toBe(403);
+    expect((await call('POST', '/admin/v1/tenants', STAFF.finance.sub, body)).statusCode).toBe(403);
+    const seeded = '019b76e9-ea40-7ea1-8569-05cf5691a602';
+    const patch = { unit_limit: 999, reason: 'туршилт' };
+    expect((await call('PATCH', `/admin/v1/tenants/${seeded}`, STAFF.support.sub, patch)).statusCode).toBe(403);
+  });
+
+  it('буруу оролт → 400; байхгүй → 404', async () => {
+    expect((await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'x', unit_limit: 1 })).statusCode).toBe(400);
+    const badTz = { name: 'x', unit_limit: 1, timezone: 'Mars/Base', reason: 'гэрээ' };
+    expect((await call('POST', '/admin/v1/tenants', STAFF.super.sub, badTz)).statusCode).toBe(400);
+    const noField = { reason: 'юу ч биш' };
+    const missing = '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff';
+    expect((await call('PATCH', missing, STAFF.finance.sub, noField)).statusCode).toBe(400);
+    expect((await call('PATCH', missing, STAFF.finance.sub, { unit_limit: 1, reason: 'нэмэх' })).statusCode).toBe(404);
+    expect((await call('PATCH', '/admin/v1/tenants/not-a-uuid', STAFF.finance.sub, noField)).statusCode).toBe(404);
+  });
+
+  it('үүсгэх → жагсаалтад; лимит сан дээр мөрдөгдөнө; блок + аудит', async () => {
+    const res = await call('POST', '/admin/v1/tenants', STAFF.super.sub, {
+      name: ' TN тест ',
+      unit_limit: 1,
+      reason: 'гэрээ #77',
+    });
+    expect(res.statusCode).toBe(201);
+    const { id } = res.json<{ id: string }>();
+    created.push(id);
+
+    const list = await call('GET', '/admin/v1/tenants', STAFF.support.sub);
+    expect(list.statusCode).toBe(200);
+    const row = list.json<{ items: Record<string, unknown>[] }>().items.find((t) => t.id === id);
+    expect(row).toMatchObject({ name: 'TN тест', status: 'active', unit_limit: 1, units: 0, timezone: 'Asia/Ulaanbaatar' });
+
+    // Харилцагчийн апп (gps_app) лимитээс давж unit үүсгэж чадахгүй.
+    const insert = async (c: Client, name: string) => {
+      await c.query('BEGIN');
+      try {
+        await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [id]);
+        await c.query('SET LOCAL ROLE gps_app');
+        await c.query('INSERT INTO units (tenant_id, name) VALUES ($1, $2)', [id, name]);
+        await c.query('COMMIT');
+        return 'ok';
+      } catch (err) {
+        await c.query('ROLLBACK');
+        return (err as { code?: string }).code;
+      }
+    };
+    expect(await owner((c) => insert(c, 'U1'))).toBe('ok');
+    expect(await owner((c) => insert(c, 'U2'))).toBe('23514');
+
+    const patch = { unit_limit: 2, status: 'soft_blocked', reason: 'төлбөр хоцорсон' };
+    expect((await call('PATCH', `/admin/v1/tenants/${id}`, STAFF.finance.sub, patch)).statusCode).toBe(204);
+    expect(await owner((c) => insert(c, 'U2'))).toBe('ok');
+
+    const audit = await owner(async (c) =>
+      (
+        await c.query<{ a: string }>(
+          `SELECT action || '|' || staff_id || '|' || coalesce(after ->> 'status', '-') AS a
+             FROM platform.audit_log WHERE tenant_id = $1 ORDER BY id`,
+          [id],
+        )
+      ).rows.map((r) => r.a),
+    );
+    expect(audit).toEqual([`tenant.create|${STAFF.super.id}|-`, `tenant.update|${STAFF.finance.id}|soft_blocked`]);
+  });
+});
