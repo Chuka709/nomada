@@ -53,6 +53,12 @@ public final class Stats {
   public final LongAdder rtOld = new LongAdder();
   public final LongAdder rtErrors = new LongAdder();
 
+  /** Командын үр дүн (ADR-0015): PostgreSQL-д шилжилт хийсэн, давтагдсан/хуучирсан, команд алга. */
+  public final LongAdder commandResultsApplied = new LongAdder();
+
+  public final LongAdder commandResultsStale = new LongAdder();
+  public final LongAdder commandResultsUnknown = new LongAdder();
+
   /** Бүлгийн сувгийн publish (амжилттай эсэхээс үл хамааран). */
   public final LongAdder rtGroupMessages = new LongAdder();
 
@@ -147,6 +153,21 @@ public final class Stats {
     counter(registry, "stream.duplicates", duplicates, "Давхардал (хаясан)");
     counter(registry, "stream.invalid", invalid, "Задрахгүй мессеж");
     counter(registry, "stream.dlq", dlq, "stream.dlq руу бичсэн (бүх шат)");
+    counter(
+        registry,
+        "stream.command.results.applied",
+        commandResultsApplied,
+        "Командын үр дүн PostgreSQL-д төлөв шилжүүлсэн");
+    counter(
+        registry,
+        "stream.command.results.stale",
+        commandResultsStale,
+        "Командын үр дүн давтагдсан/хуучирсан (өөрчлөөгүй)");
+    counter(
+        registry,
+        "stream.command.results.unknown",
+        commandResultsUnknown,
+        "Командын үр дүн: команд PostgreSQL-д алга");
     counter(registry, "stream.clickhouse.rows", chRows, "ClickHouse-д бичсэн мөр");
     counter(registry, "stream.clickhouse.skipped", chSkipped, "ClickHouse-д бичээгүй (DLQ)");
     counter(registry, "stream.clickhouse.batches", chBatches, "ClickHouse-ийн insert багц");

@@ -7,6 +7,7 @@ import io.valkey.HostAndPort;
 import io.valkey.JedisPooled;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import mn.nomada.stream.relay.RelayCommand;
 import mn.nomada.stream.sink.BatchingConsumer;
 import mn.nomada.stream.sink.CentrifugoSink;
 import mn.nomada.stream.sink.ClickHouseSink;
+import mn.nomada.stream.sink.CommandStatusSink;
 import mn.nomada.stream.sink.RawPacketRows;
 import mn.nomada.stream.sink.ValkeySink;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -59,6 +61,8 @@ import picocli.CommandLine.Option;
  *   <li>Valkey sink (at-least-once, жижиг багц): {@code telemetry.clean} → сүүлийн төлөв.
  *   <li>Centrifugo sink (жижиг багц): {@code telemetry.clean} → tenant-ийн {@code units:<tenant>}
  *       суваг.
+ *   <li>Командын үр дүн (ADR-0015): {@code device.command.results} → PostgreSQL {@code
+ *       app.apply_command_result()}.
  * </ol>
  *
  * Sink бүр өөрийн consumer group-тэй тул нэг нь унавал (ClickHouse) нөгөө нь (газрын зураг)
@@ -173,6 +177,21 @@ public final class Main implements Runnable {
 
   @Option(names = "--metrics-host", defaultValue = "0.0.0.0")
   String metricsHost = "0.0.0.0";
+
+  @Option(
+      names = "--command-status-pg-url",
+      defaultValue = "jdbc:postgresql://localhost:5432/gps",
+      description =
+          "Командын үр дүн → PostgreSQL (ADR-0015). Хоосон бол унтраана. PgBouncer-оор ч болно:"
+              + " transaction бүр богино, session-ий төлөвгүй")
+  String commandStatusPgUrl = "jdbc:postgresql://localhost:5432/gps";
+
+  @Option(
+      names = "--command-status-pg-user",
+      defaultValue = "gps_command_status_sink",
+      description =
+          "gps_command_status-ийн гишүүн login (нууц үг: COMMAND_STATUS_PG_PASSWORD орчноос)")
+  String commandStatusPgUser = "gps_command_status_sink";
 
   private volatile boolean stopping;
 
@@ -312,6 +331,20 @@ public final class Main implements Runnable {
                   unitGroups)));
     }
 
+    CommandStatusSink commandStatus = null;
+    if (!commandStatusPgUrl.isBlank()) {
+      commandStatus = commandStatusSink(dlqWriter, stats);
+      sinks.add(
+          new BatchingConsumer(
+              "command-status",
+              consumer(applicationId + "-command-status", 500),
+              Topics.DEVICE_COMMAND_RESULTS,
+              500,
+              Duration.ofMillis(200),
+              commandStatus));
+    }
+    CommandStatusSink commandStatusToClose = commandStatus;
+
     CountDownLatch done = new CountDownLatch(1);
     List<Thread> threadsList = new ArrayList<>();
     for (BatchingConsumer sink : sinks) {
@@ -422,6 +455,9 @@ public final class Main implements Runnable {
               }
               streams.close(Duration.ofSeconds(30));
               unitGroupsLoader.close();
+              if (commandStatusToClose != null) {
+                commandStatusToClose.close();
+              }
               dlqWriter.close();
               ticker.shutdown();
               valkeyClient.close();
@@ -440,6 +476,23 @@ public final class Main implements Runnable {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  private CommandStatusSink commandStatusSink(KafkaDlqWriter dlqWriter, Stats stats) {
+    // Нууц үгийг аргументаар биш орчноос (ps-д харагдахгүй). Production-д Vault (CLAUDE.md).
+    String password =
+        System.getenv().getOrDefault("COMMAND_STATUS_PG_PASSWORD", "gps_command_status_local");
+    Properties jdbc = new Properties();
+    jdbc.setProperty("user", commandStatusPgUser);
+    jdbc.setProperty("password", password);
+    jdbc.setProperty("ApplicationName", "nomada-command-status");
+    jdbc.setProperty("connectTimeout", "10");
+    jdbc.setProperty("socketTimeout", "30");
+    jdbc.setProperty("tcpKeepAlive", "true");
+    // PgBouncer (transaction mode)-д server-side prepared statement-гүй.
+    jdbc.setProperty("prepareThreshold", "0");
+    String url = commandStatusPgUrl;
+    return new CommandStatusSink(() -> DriverManager.getConnection(url, jdbc), dlqWriter, stats);
   }
 
   private Properties streamsConfig() {

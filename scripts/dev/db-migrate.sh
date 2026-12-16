@@ -67,6 +67,25 @@ SQL
   ok "Local outbox relay login: gps_outbox_relay (gps_relay-ийн гишүүн)"
 }
 
+# Командын үр дүнгийн sink-ийн login (stream command-status, ADR-0015): зөвхөн app.apply_command_result()-ийг
+# дуудна. Production-д DBA гараар, нууц үг Vault-аас.
+ensure_local_command_status_login() {
+  local pw="${COMMAND_STATUS_PG_PASSWORD:-gps_command_status_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "COMMAND_STATUS_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_command_status_sink') THEN
+    CREATE ROLE gps_command_status_sink LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_command_status_sink LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_command_status TO gps_command_status_sink WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local command-status login: gps_command_status_sink (gps_command_status-ийн гишүүн)"
+}
+
 # ADR-0008: session-ий хаалт (superuser; production-д DBA гараар). Migration 20261213000500 үүнийг шалгана.
 ensure_session_lockdown() {
   compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 \
@@ -91,7 +110,9 @@ run() { # $1 = pg|ch
   case "$cmd" in
     up)     if [[ "$1" == pg ]]; then ensure_session_lockdown; fi
             dbmate "$dir" "$url" up
-            if [[ "$1" == pg ]]; then ensure_local_app_login; ensure_local_relay_login; fi ;;
+            if [[ "$1" == pg ]]; then
+              ensure_local_app_login; ensure_local_relay_login; ensure_local_command_status_login
+            fi ;;
     down)   dbmate "$dir" "$url" rollback ;;
     status) dbmate "$dir" "$url" status ;;
     *)      die "Танигдаагүй команд: $cmd" ;;

@@ -36,5 +36,11 @@ public final class Topics {
    */
   public static final String RAW_UNDECODED = "raw.undecoded";
 
+  /**
+   * GPRS командын үр дүн ({@code nomada.device.v1.DeviceCommandResult}, түлхүүр = IMEI; gateway
+   * бичнэ, ADR-0015) — PostgreSQL {@code device_commands}-ийн төлөв.
+   */
+  public static final String DEVICE_COMMAND_RESULTS = "device.command.results";
+
   private Topics() {}
 }

@@ -35,7 +35,9 @@ public final class Dlq {
   /** Алгассан шат. */
   public enum Stage {
     DEDUPE("dedupe"),
-    CLICKHOUSE("clickhouse");
+    CLICKHOUSE("clickhouse"),
+    /** Командын үр дүн → PostgreSQL (ADR-0015). */
+    COMMAND_STATUS("command_status");
 
     final String value;
 
