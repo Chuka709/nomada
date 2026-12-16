@@ -92,6 +92,27 @@ describe('POST /v1/devices/import', () => {
     expect(await activeOf(m)).not.toContain(imei(10));
   });
 
+  it('model_id: протоколыг загвараас; хуучирсан/зөрүүтэй загвар → 422', async () => {
+    const [a, b] = [unit(small, 9), unit(small, 10)];
+    const bad = await app.post('/v1/devices/import', user(small, 'owner'), {
+      csv: `unit_id,device_identifier,model_id,protocol,replace\n${a.id},${imei(20)},teltonika-fmb920,gt06,1\n${b.id},${imei(21)},nope-x,,1\n`,
+    });
+    expect(bad.statusCode).toBe(422);
+    expect((bad.json() as Errors).errors.map((e) => [e.line, e.field])).toEqual([
+      [2, 'model_id'],
+      [3, 'model_id'],
+    ]);
+    const ok = await app.post('/v1/devices/import', user(small, 'owner'), {
+      csv: `unit_id,device_identifier,model_id,replace\n${a.id},${imei(20)},concox-gt06n,1\n`,
+    });
+    expect(ok.json()).toEqual({ dry_run: false, installed: 1, replaced: 1 });
+    const { rows } = await owner.query<{ protocol: string; model: string; model_id: string }>(
+      'SELECT protocol, model, model_id FROM devices WHERE device_identifier = $1 AND removed_at IS NULL',
+      [imei(20)],
+    );
+    expect(rows).toEqual([{ protocol: 'gt06', model: 'GT06N', model_id: 'concox-gt06n' }]);
+  });
+
   it('viewer → 403; буруу body → 400', async () => {
     expect((await app.post('/v1/devices/import', user(small, 'viewer'), { csv: 'a\n1' })).statusCode).toBe(403);
     expect((await app.post('/v1/devices/import', user(small, 'owner'), { csv: '' })).statusCode).toBe(400);

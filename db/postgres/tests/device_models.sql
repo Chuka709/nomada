@@ -40,4 +40,23 @@ SELECT pg_temp.expect_error($$INSERT INTO app.device_models (id, vendor, name, p
 SELECT pg_temp.expect_error($$UPDATE app.device_models SET port = 1$$, '42501', 'апп засаж чадахгүй');
 SELECT pg_temp.expect_error($$DELETE FROM app.device_models$$, '42501', 'апп устгаж чадахгүй');
 
+-- devices.model_id (20261217000300): апп сангийн загварыг заана, байхгүй загвар → FK.
+RESET ROLE;
+INSERT INTO tenants (id, name, unit_limit) VALUES ('a5000000-0000-7000-8000-000000000001', 'DM A', 10);
+INSERT INTO units (id, tenant_id, name) VALUES
+  ('a5000000-0000-7000-8000-000000000101', 'a5000000-0000-7000-8000-000000000001', 'нэг'),
+  ('a5000000-0000-7000-8000-000000000102', 'a5000000-0000-7000-8000-000000000001', 'хоёр');
+SELECT set_config('app.tenant_id', 'a5000000-0000-7000-8000-000000000001', true);
+SET LOCAL ROLE gps_app;
+INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model_id)
+  VALUES ('a5000000-0000-7000-8000-000000000001', 'a5000000-0000-7000-8000-000000000101', '865000000000001',
+          'teltonika', 'teltonika-fmb920');
+SELECT pg_temp.expect_eq((SELECT count(*) FROM devices WHERE model_id = 'teltonika-fmb920'), 1, 'апп загвар заана');
+SELECT pg_temp.expect_error($$INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model_id)
+  VALUES ('a5000000-0000-7000-8000-000000000001', 'a5000000-0000-7000-8000-000000000102', '865000000000002',
+          'gt06', 'no-such-model')$$, '23503', 'байхгүй загвар → FK');
+RESET ROLE;
+SELECT pg_temp.expect_error($$DELETE FROM app.device_models WHERE id = 'teltonika-fmb920'$$, '23503',
+  'ашиглагдаж буй загварыг устгахгүй');
+
 ROLLBACK;

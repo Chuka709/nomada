@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { loadModels, MODEL_ID, modelProblem } from './models';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -43,10 +44,14 @@ const simIccid = z
   .pipe(z.string().regex(DEVICE_RE.iccid));
 const simOperator = z.string().trim().min(1).max(50);
 
+const modelId = z.string().max(64).regex(MODEL_ID);
+
 const CreateBody = z.strictObject({
   // Ихэвчлэн 15 оронтой IMEI.
   device_identifier: z.string().regex(DEVICE_RE.identifier),
-  protocol: z.enum(PROTOCOLS),
+  // model_id өгвөл протоколыг загвараас авна (өгсөн бол таарах ёстой).
+  protocol: z.enum(PROTOCOLS).optional(),
+  model_id: modelId.optional(),
   model: model.optional(),
   sim_phone: simPhone.optional(),
   sim_iccid: simIccid.optional(),
@@ -64,6 +69,7 @@ export interface DeviceView {
   sim_phone: string | null;
   sim_iccid: string | null;
   sim_operator: string | null;
+  model_id: string | null;
   installed_at: string;
   removed_at: string | null;
 }
@@ -75,30 +81,32 @@ const PatchBody = z
     sim_phone: simPhone.nullable().optional(),
     sim_iccid: simIccid.nullable().optional(),
     sim_operator: simOperator.nullable().optional(),
+    model_id: modelId.nullable().optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
 
 // SQL-ийг бүтнээр нь тогтмол болгож бичнэ (lint: string залгахгүй).
 const LIST_SQL = `SELECT id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
-         installed_at, removed_at
+         model_id, installed_at, removed_at
     FROM devices WHERE tenant_id = $1 AND unit_id = $2::uuid
    ORDER BY removed_at DESC NULLS FIRST, installed_at DESC, id
    LIMIT 1000`;
 const INSERT_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid,
-    sim_operator)
-  VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8)
+    sim_operator, model_id)
+  VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9)
   RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
-    installed_at, removed_at`;
+    model_id, installed_at, removed_at`;
 // $3..$6: утга; $7..$10: тухайн талбарыг өгсөн эсэх (өгөөгүйг хэвээр үлдээнэ).
 const PATCH_SQL = `UPDATE devices SET
     model = CASE WHEN $7 THEN $3 ELSE model END,
     sim_phone = CASE WHEN $8 THEN $4 ELSE sim_phone END,
     sim_iccid = CASE WHEN $9 THEN $5 ELSE sim_iccid END,
     sim_operator = CASE WHEN $10 THEN $6 ELSE sim_operator END,
+    model_id = CASE WHEN $12 THEN $13 ELSE model_id END,
     updated_at = now()
   WHERE tenant_id = $1 AND id = $2::uuid AND unit_id = $11::uuid AND removed_at IS NULL
   RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
-    installed_at, removed_at`;
+    model_id, installed_at, removed_at`;
 interface Row {
   id: string;
   unit_id: string;
@@ -108,6 +116,7 @@ interface Row {
   sim_phone: string | null;
   sim_iccid: string | null;
   sim_operator: string | null;
+  model_id: string | null;
   installed_at: Date;
   removed_at: Date | null;
 }
@@ -184,9 +193,19 @@ export class DevicesController {
     const parsed = CreateBody.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
     const b = parsed.data;
+    if (b.protocol === undefined && b.model_id === undefined) throw new BadRequestException('protocol эсвэл model_id');
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
         await DevicesController.lockVisibleUnit(tx, p, unitId);
+        let protocol: string | undefined = b.protocol;
+        let modelName = b.model;
+        if (b.model_id !== undefined) {
+          const m = (await loadModels(tx, [b.model_id])).get(b.model_id);
+          const problem = modelProblem(m, b.protocol);
+          if (problem !== null || m === undefined) throw new BadRequestException(`model_id: ${problem ?? ''}`);
+          protocol = m.protocol;
+          modelName ??= m.name;
+        }
         if (b.replace) {
           await tx.query(
             `UPDATE devices SET removed_at = now(), updated_at = now()
@@ -200,11 +219,12 @@ export class DevicesController {
             p.tenantId,
             unitId,
             b.device_identifier,
-            b.protocol,
-            b.model ?? null,
+            protocol,
+            modelName ?? null,
             b.sim_phone ?? null,
             b.sim_iccid ?? null,
             b.sim_operator ?? null,
+            b.model_id ?? null,
           ],
         );
         if (!row) throw new Error('INSERT RETURNING хоосон');
@@ -239,6 +259,17 @@ export class DevicesController {
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
         await DevicesController.lockVisibleUnit(tx, p, unitId);
+        if (b.model_id) {
+          // Загвар солиход протокол таарах ёстой (протокол солих бол шинээр суурилуулна).
+          const [dev] = await tx.query<{ protocol: string }>(
+            `SELECT protocol FROM devices
+              WHERE tenant_id = $1 AND id = $2::uuid AND unit_id = $3::uuid AND removed_at IS NULL`,
+            [p.tenantId, deviceId, unitId],
+          );
+          if (!dev) throw new NotFoundException();
+          const problem = modelProblem((await loadModels(tx, [b.model_id])).get(b.model_id), dev.protocol);
+          if (problem !== null) throw new BadRequestException(`model_id: ${problem}`);
+        }
         const [row] = await tx.query<Row>(PATCH_SQL, [
           p.tenantId,
           deviceId,
@@ -251,6 +282,8 @@ export class DevicesController {
           b.sim_iccid !== undefined,
           b.sim_operator !== undefined,
           unitId,
+          b.model_id !== undefined,
+          b.model_id ?? null,
         ]);
         if (!row) throw new NotFoundException();
         return view(row);

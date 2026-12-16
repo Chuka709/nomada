@@ -677,8 +677,8 @@ paths:
         `dry_run: true` — шалгаад тоог буцаана. Нэг файлд ≤ 2000 мөр.
 
         Толгой (жижиг/том үсэг хамаагүй): `unit_id` эсвэл `external_id` (яг нэг нь), `device_identifier`,
-        `protocol` — заавал; `model`, `sim_phone`, `sim_iccid`, `sim_operator`, `replace` (true/false/1/0/yes/no) —
-        сонголттой. Машинд
+        `protocol` эсвэл `model_id` (загварын сан; протоколыг тэндээс авна) — заавал; `model`, `sim_phone`,
+        `sim_iccid`, `sim_operator`, `replace` (true/false/1/0/yes/no) — сонголттой. Машинд
         идэвхтэй төхөөрөмж байвал `replace` шаардана. Excel-ийн UTF-8 (BOM) CSV-г хүлээн авна.
 
         Өөр tenant-д идэвхтэй танигч → 409, мөрийг заана (аль tenant гэдгийг задруулахгүй); `dry_run` ч илрүүлнэ.
@@ -1163,7 +1163,8 @@ components:
     DeviceInstall:
       type: object
       additionalProperties: false
-      required: [device_identifier, protocol]
+      required: [device_identifier]
+      description: '`protocol` эсвэл `model_id`-ийн аль нэг заавал (хоёулаа бол таарах ёстой).'
       properties:
         device_identifier:
           type: string
@@ -1172,10 +1173,13 @@ components:
           examples: ['352098110100011']
         protocol:
           $ref: '#/components/schemas/DeviceProtocol'
+        model_id:
+          $ref: '#/components/schemas/DeviceModelId'
         model:
           type: string
           minLength: 1
           maxLength: 100
+          description: Чөлөөт текст; өгөөгүй бол `model_id`-ийн нэр.
           examples: [FMB920]
         sim_phone:
           type: string
@@ -1240,11 +1244,23 @@ components:
         SIM-ийн ICCID: 89-өөр эхэлсэн 18–22 орон (төгсгөлд F байж болно). Зай, жижиг үсгийг API цэвэрлэнэ.
         Нэг SIM нэг л идэвхтэй төхөөрөмжид (давхардвал 409).
       examples: ['8997601234567890123']
+    DeviceModelId:
+      type: string
+      maxLength: 64
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      description: |
+        Загварын сангийн id (`GET /device-models`). Байхгүй эсвэл хуучирсан загвар, протокол зөрвөл 400.
+      examples: [teltonika-fmb920]
     DeviceUpdate:
       type: object
       additionalProperties: false
       minProperties: 1
       properties:
+        model_id:
+          description: Протокол нь төхөөрөмжийнхтэй таарах ёстой; `null` — холбоосыг арилгана.
+          oneOf:
+            - $ref: '#/components/schemas/DeviceModelId'
+            - type: 'null'
         model:
           type: [string, 'null']
           minLength: 1
@@ -1263,7 +1279,17 @@ components:
     Device:
       type: object
       required:
-        [id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator, installed_at, removed_at]
+        - id
+        - unit_id
+        - device_identifier
+        - protocol
+        - model
+        - model_id
+        - sim_phone
+        - sim_iccid
+        - sim_operator
+        - installed_at
+        - removed_at
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -1282,6 +1308,9 @@ components:
           type: [string, 'null']
         sim_operator:
           type: [string, 'null']
+        model_id:
+          type: [string, 'null']
+          description: Загварын сангийн id; сангүй загварт null.
         installed_at:
           type: string
           format: date-time

@@ -18,6 +18,7 @@ import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { CsvError, parseCsv } from './csv';
 import { DEVICE_RE, PROTOCOLS } from './devices.controller';
+import { loadModels, MODEL_ID, modelProblem } from './models';
 
 /** Нэг файлын дээд мөр — нэг transaction-д багтах хэмжээ (≈ 1 сек). Илүү бол хуваана. */
 export const MAX_ROWS = 2000;
@@ -34,6 +35,7 @@ const KNOWN = [
   'device_identifier',
   'protocol',
   'model',
+  'model_id',
   'sim_phone',
   'sim_iccid',
   'sim_operator',
@@ -51,7 +53,9 @@ interface Planned {
   unitRef: { kind: 'id' | 'external'; value: string };
   unitId?: string;
   deviceIdentifier: string;
+  /** Хоосон бол загвараас (model_id) авна. */
   protocol: string;
+  modelId: string | null;
   model: string | null;
   simPhone: string | null;
   simIccid: string | null;
@@ -72,8 +76,8 @@ export function planRows(csv: string): { rows: Planned[]; errors: RowError[] } {
   const col = (name: string): number => table.header.indexOf(name);
   const unknown = table.header.filter((h) => !KNOWN.includes(h));
   if (unknown.length > 0) errors.push({ line: 1, field: null, message: `үл мэдэгдэх багана: ${unknown.join(', ')}` });
-  if (col('device_identifier') < 0 || col('protocol') < 0) {
-    errors.push({ line: 1, field: null, message: 'device_identifier, protocol багана заавал' });
+  if (col('device_identifier') < 0 || (col('protocol') < 0 && col('model_id') < 0)) {
+    errors.push({ line: 1, field: null, message: 'device_identifier ба protocol эсвэл model_id багана заавал' });
   }
   if ((col('unit_id') < 0) === (col('external_id') < 0)) {
     errors.push({ line: 1, field: null, message: 'unit_id эсвэл external_id баганын яг нэг нь' });
@@ -104,7 +108,13 @@ export function planRows(csv: string): { rows: Planned[]; errors: RowError[] } {
     const ident = get('device_identifier');
     if (!DEVICE_RE.identifier.test(ident)) bad('device_identifier', '4–32 тэмдэгт: тоо, латин үсэг, _ -');
     const protocol = get('protocol').toLowerCase();
-    if (!(PROTOCOLS as readonly string[]).includes(protocol)) bad('protocol', `${PROTOCOLS.join(', ')}-ийн нэг`);
+    const modelId = get('model_id').toLowerCase();
+    if (modelId !== '' && (modelId.length > 64 || !MODEL_ID.test(modelId))) bad('model_id', 'загварын id (teltonika-fmb920)');
+    if (protocol === '' && modelId === '') {
+      bad('protocol', 'protocol эсвэл model_id');
+    } else if (protocol !== '' && !(PROTOCOLS as readonly string[]).includes(protocol)) {
+      bad('protocol', `${PROTOCOLS.join(', ')}-ийн нэг`);
+    }
     const model = get('model');
     if (model.length > 100) bad('model', '100-аас урт');
     const phone = get('sim_phone');
@@ -135,6 +145,7 @@ export function planRows(csv: string): { rows: Planned[]; errors: RowError[] } {
       unitRef: { kind: byId ? 'id' : 'external', value: unitValue },
       deviceIdentifier: ident,
       protocol,
+      modelId: modelId === '' ? null : modelId,
       model: model === '' ? null : model,
       simPhone: phone === '' ? null : phone,
       simIccid: iccid === '' ? null : iccid,
@@ -211,6 +222,22 @@ export class DevicesImportController {
           }
         }
         const unitIds = rows.flatMap((r) => (r.unitId === undefined ? [] : [r.unitId]));
+        // Загвар: байх, хуучраагүй, протокол таарах; протокол ба нэрийг загвараас бөглөнө.
+        const models = await loadModels(
+          tx,
+          rows.flatMap((r) => (r.modelId === null ? [] : [r.modelId])),
+        );
+        for (const r of rows) {
+          if (r.modelId === null) continue;
+          const m = models.get(r.modelId);
+          const problem = modelProblem(m, r.protocol === '' ? undefined : r.protocol);
+          if (problem !== null || m === undefined) {
+            errors.push({ line: r.line, field: 'model_id', message: problem ?? '' });
+            continue;
+          }
+          r.protocol = m.protocol;
+          r.model ??= m.name;
+        }
         if (errors.length === 0 && new Set(unitIds).size !== unitIds.length) {
           // unit_id ба external_id нь ижил машиныг заасан (planRows барихгүй) — зөвхөн нэг багана тул болохгүй ч хамгаалалт.
           errors.push({ line: 1, field: null, message: 'нэг машин хоёр мөрөнд' });
@@ -253,10 +280,11 @@ export class DevicesImportController {
           );
         }
         await tx.query(
-          `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator)
-           SELECT $1, u, d, pr, m, s, i, o
-             FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[])
-               AS t(u, d, pr, m, s, i, o)`,
+          `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
+               model_id)
+           SELECT $1, u, d, pr, m, s, i, o, mi
+             FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[])
+               AS t(u, d, pr, m, s, i, o, mi)`,
           [
             p.tenantId,
             unitIds,
@@ -266,6 +294,7 @@ export class DevicesImportController {
             rows.map((r) => r.simPhone),
             rows.map((r) => r.simIccid),
             rows.map((r) => r.simOperator),
+            rows.map((r) => r.modelId),
           ],
         );
         return { dry_run: false, installed: rows.length, replaced };

@@ -80,6 +80,8 @@ export interface SeedDevice {
   deviceIdentifier: string;
   protocol: string;
   model: string;
+  /** app.device_models.id */
+  modelId: string;
   simPhone: string;
   installedAt: string;
 }
@@ -133,9 +135,9 @@ const VIN_CHARS = Array.from('ABCDEFGHJKLMNPRSTUVWXYZ0123456789');
 // Улаанбаатар (Сүхбаатарын талбай орчим)
 const UB: readonly [number, number] = [106.9177, 47.9189];
 const DEVICE_MODELS = [
-  { protocol: 'teltonika', model: 'FMB920', tac: '35630704' },
-  { protocol: 'teltonika', model: 'FMC130', tac: '35209811' },
-  { protocol: 'gt06', model: 'GT06N', tac: '86210304' },
+  { protocol: 'teltonika', model: 'FMB920', modelId: 'teltonika-fmb920', tac: '35630704' },
+  { protocol: 'teltonika', model: 'FMC130', modelId: 'teltonika-fmc130', tac: '35209811' },
+  { protocol: 'gt06', model: 'GT06N', modelId: 'concox-gt06n', tac: '86210304' },
 ] as const;
 
 function plate(rng: Rng): string {
@@ -213,6 +215,7 @@ export function buildTenantSeed(profile: TenantProfile, tenantIndex: number): Te
         deviceIdentifier: withLuhn(dm.tac + serial),
         protocol: dm.protocol,
         model: dm.model,
+        modelId: dm.modelId,
         simPhone: `+9769${String(int(rng, 1_000_000, 9_999_999))}`,
         installedAt: new Date(BASE_MS + int(rng, 0, 300) * 86_400_000).toISOString(),
       });
