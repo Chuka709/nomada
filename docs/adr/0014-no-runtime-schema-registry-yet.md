@@ -1,5 +1,5 @@
 # ADR-0014: Kafka-д runtime schema registry-г одоохондоо ашиглахгүй — `buf breaking` + monorepo codegen
-- Төлөв: санал (Шат 0-д батална)
+- Төлөв: батлагдсан (2026-12-16)
 - Огноо: 2026-12-16
 - Нэмэлт: docs/12 «Схемийн өөрчлөлт: Schema registry, зөвхөн backward-compatible өөрчлөлт, CI-д
   `buf breaking`» мөрийн registry хэсгийг Шат 0–1-д хойшлуулна.
