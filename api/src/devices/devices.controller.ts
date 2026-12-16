@@ -15,6 +15,7 @@ import {
   Inject,
   NotFoundException,
   Param,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -27,12 +28,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Gateway-ийн протоколууд (`gateway/.../protocol/*Spec`). Шинэ протокол нэмэхэд энд нэмнэ. */
 export const PROTOCOLS = ['teltonika', 'gt06', 'h02', 'gps103', 'meitrack', 'ruptela', 'wialon', 'fifotrack'] as const;
 
+/** Сангийн CHECK-тэй ижил (20261213000200, 20261217000100). Импорт ч ашиглана. */
+export const DEVICE_RE = {
+  identifier: /^[0-9A-Za-z_-]{4,32}$/,
+  phone: /^\+?[0-9]{6,15}$/,
+  iccid: /^89[0-9]{16,20}F?$/,
+};
+const model = z.string().trim().min(1).max(100);
+const simPhone = z.string().regex(DEVICE_RE.phone);
+// Хэвлэсэн ICCID-д зай, жижиг f байж болно.
+const simIccid = z
+  .string()
+  .transform((v) => v.replace(/\s/g, '').toUpperCase())
+  .pipe(z.string().regex(DEVICE_RE.iccid));
+const simOperator = z.string().trim().min(1).max(50);
+
 const CreateBody = z.strictObject({
-  // Сангийн CHECK-тэй ижил: ихэвчлэн 15 оронтой IMEI.
-  device_identifier: z.string().regex(/^[0-9A-Za-z_-]{4,32}$/),
+  // Ихэвчлэн 15 оронтой IMEI.
+  device_identifier: z.string().regex(DEVICE_RE.identifier),
   protocol: z.enum(PROTOCOLS),
-  model: z.string().trim().min(1).max(100).optional(),
-  sim_phone: z.string().regex(/^\+?[0-9]{6,15}$/).optional(),
+  model: model.optional(),
+  sim_phone: simPhone.optional(),
+  sim_iccid: simIccid.optional(),
+  sim_operator: simOperator.optional(),
   // true: машины одоогийн төхөөрөмжийг нэг transaction-д салгаад шинийг суурилуулна (төхөөрөмж солих).
   replace: z.boolean().default(false),
 });
@@ -44,18 +62,43 @@ export interface DeviceView {
   protocol: string;
   model: string | null;
   sim_phone: string | null;
+  sim_iccid: string | null;
+  sim_operator: string | null;
   installed_at: string;
   removed_at: string | null;
 }
 
+/** PATCH: зөвхөн өгсөн талбар өөрчлөгдөнө; null — арилгана. Танигч, протокол солих бол шинээр суурилуулна. */
+const PatchBody = z
+  .strictObject({
+    model: model.nullable().optional(),
+    sim_phone: simPhone.nullable().optional(),
+    sim_iccid: simIccid.nullable().optional(),
+    sim_operator: simOperator.nullable().optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
+
 // SQL-ийг бүтнээр нь тогтмол болгож бичнэ (lint: string залгахгүй).
-const LIST_SQL = `SELECT id::text, unit_id::text, device_identifier, protocol, model, sim_phone, installed_at, removed_at
+const LIST_SQL = `SELECT id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
+         installed_at, removed_at
     FROM devices WHERE tenant_id = $1 AND unit_id = $2::uuid
    ORDER BY removed_at DESC NULLS FIRST, installed_at DESC, id
    LIMIT 1000`;
-const INSERT_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone)
-  VALUES ($1, $2::uuid, $3, $4, $5, $6)
-  RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, installed_at, removed_at`;
+const INSERT_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid,
+    sim_operator)
+  VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8)
+  RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
+    installed_at, removed_at`;
+// $3..$6: утга; $7..$10: тухайн талбарыг өгсөн эсэх (өгөөгүйг хэвээр үлдээнэ).
+const PATCH_SQL = `UPDATE devices SET
+    model = CASE WHEN $7 THEN $3 ELSE model END,
+    sim_phone = CASE WHEN $8 THEN $4 ELSE sim_phone END,
+    sim_iccid = CASE WHEN $9 THEN $5 ELSE sim_iccid END,
+    sim_operator = CASE WHEN $10 THEN $6 ELSE sim_operator END,
+    updated_at = now()
+  WHERE tenant_id = $1 AND id = $2::uuid AND unit_id = $11::uuid AND removed_at IS NULL
+  RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
+    installed_at, removed_at`;
 interface Row {
   id: string;
   unit_id: string;
@@ -63,6 +106,8 @@ interface Row {
   protocol: string;
   model: string | null;
   sim_phone: string | null;
+  sim_iccid: string | null;
+  sim_operator: string | null;
   installed_at: Date;
   removed_at: Date | null;
 }
@@ -75,6 +120,13 @@ const view = (r: Row): DeviceView => ({
 /** pg-ийн unique violation (23505). */
 const isUniqueViolation = (err: unknown): err is { constraint?: string } =>
   typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
+
+/** Unique constraint → хэрэглэгчийн мессеж. RLS-тэй хүснэгтэд DETAIL нуугдах ч constraint-ийн нэр ирнэ. */
+function conflictMessage(constraint: string | undefined): string {
+  if (constraint === 'devices_unit_active_key') return 'машинд идэвхтэй төхөөрөмж байна — replace=true-ээр солино';
+  if (constraint === 'devices_sim_iccid_active_key') return 'энэ SIM (ICCID) өөр төхөөрөмжид бүртгэлтэй байна';
+  return 'энэ танигчтай төхөөрөмж өөр машинд суурилуулсан байна';
+}
 
 function unitIdOf(param: string): string {
   const id = param.toLowerCase();
@@ -144,7 +196,16 @@ export class DevicesController {
         }
         const [row] = await tx.query<Row>(
           INSERT_SQL,
-          [p.tenantId, unitId, b.device_identifier, b.protocol, b.model ?? null, b.sim_phone ?? null],
+          [
+            p.tenantId,
+            unitId,
+            b.device_identifier,
+            b.protocol,
+            b.model ?? null,
+            b.sim_phone ?? null,
+            b.sim_iccid ?? null,
+            b.sim_operator ?? null,
+          ],
         );
         if (!row) throw new Error('INSERT RETURNING хоосон');
         return view(row);
@@ -152,12 +213,50 @@ export class DevicesController {
     } catch (err) {
       if (isUniqueViolation(err)) {
         // Аль tenant, аль машин гэдгийг задруулахгүй (танигч бүх tenant даяар давтагдашгүй).
-        throw new ConflictException(
-          err.constraint === 'devices_unit_active_key'
-            ? 'машинд идэвхтэй төхөөрөмж байна — replace=true-ээр солино'
-            : 'энэ танигчтай төхөөрөмж өөр машинд суурилуулсан байна',
-        );
+        throw new ConflictException(conflictMessage(err.constraint));
       }
+      throw err;
+    }
+  }
+
+  /** OpenAPI `updateUnitDevice`: идэвхтэй төхөөрөмжийн загвар, SIM. Салгасан → 404. */
+  @Patch(':device_id')
+  async update(
+    @CurrentPrincipal() p: Principal,
+    @Param('unit_id') unitParam: string,
+    @Param('device_id') deviceParam: string,
+    @Body() body: unknown,
+  ): Promise<DeviceView> {
+    DevicesController.allow(p);
+    const unitId = unitIdOf(unitParam);
+    const deviceId = deviceParam.toLowerCase();
+    if (!UUID.test(deviceId)) throw new BadRequestException('device_id: UUID биш');
+    const parsed = PatchBody.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.') || i.message).join(', '));
+    }
+    const b = parsed.data;
+    try {
+      return await this.db.withTenant(p.tenantId, async (tx) => {
+        await DevicesController.lockVisibleUnit(tx, p, unitId);
+        const [row] = await tx.query<Row>(PATCH_SQL, [
+          p.tenantId,
+          deviceId,
+          b.model ?? null,
+          b.sim_phone ?? null,
+          b.sim_iccid ?? null,
+          b.sim_operator ?? null,
+          b.model !== undefined,
+          b.sim_phone !== undefined,
+          b.sim_iccid !== undefined,
+          b.sim_operator !== undefined,
+          unitId,
+        ]);
+        if (!row) throw new NotFoundException();
+        return view(row);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException(conflictMessage(err.constraint));
       throw err;
     }
   }

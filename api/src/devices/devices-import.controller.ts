@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { CsvError, parseCsv } from './csv';
-import { PROTOCOLS } from './devices.controller';
+import { DEVICE_RE, PROTOCOLS } from './devices.controller';
 
 /** Нэг файлын дээд мөр — нэг transaction-д багтах хэмжээ (≈ 1 сек). Илүү бол хуваана. */
 export const MAX_ROWS = 2000;
@@ -28,9 +28,17 @@ const ImportBody = z.strictObject({
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const IDENT = /^[0-9A-Za-z_-]{4,32}$/;
-const PHONE = /^\+?[0-9]{6,15}$/;
-const KNOWN = ['unit_id', 'external_id', 'device_identifier', 'protocol', 'model', 'sim_phone', 'replace'];
+const KNOWN = [
+  'unit_id',
+  'external_id',
+  'device_identifier',
+  'protocol',
+  'model',
+  'sim_phone',
+  'sim_iccid',
+  'sim_operator',
+  'replace',
+];
 
 export interface RowError {
   line: number;
@@ -46,6 +54,8 @@ interface Planned {
   protocol: string;
   model: string | null;
   simPhone: string | null;
+  simIccid: string | null;
+  simOperator: string | null;
   replace: boolean;
 }
 
@@ -77,6 +87,7 @@ export function planRows(csv: string): { rows: Planned[]; errors: RowError[] } {
   const rows: Planned[] = [];
   const seenIdent = new Map<string, number>();
   const seenUnit = new Map<string, number>();
+  const seenIccid = new Map<string, number>();
   for (const { line, values } of table.rows) {
     const get = (name: string): string => {
       const i = col(name);
@@ -91,13 +102,18 @@ export function planRows(csv: string): { rows: Planned[]; errors: RowError[] } {
       bad(byId ? 'unit_id' : 'external_id', byId ? 'UUID биш' : 'хоосон эсвэл 128-аас урт');
     }
     const ident = get('device_identifier');
-    if (!IDENT.test(ident)) bad('device_identifier', '4–32 тэмдэгт: тоо, латин үсэг, _ -');
+    if (!DEVICE_RE.identifier.test(ident)) bad('device_identifier', '4–32 тэмдэгт: тоо, латин үсэг, _ -');
     const protocol = get('protocol').toLowerCase();
     if (!(PROTOCOLS as readonly string[]).includes(protocol)) bad('protocol', `${PROTOCOLS.join(', ')}-ийн нэг`);
     const model = get('model');
     if (model.length > 100) bad('model', '100-аас урт');
     const phone = get('sim_phone');
-    if (phone !== '' && !PHONE.test(phone)) bad('sim_phone', '+97699112233 хэлбэрээр');
+    if (phone !== '' && !DEVICE_RE.phone.test(phone)) bad('sim_phone', '+97699112233 хэлбэрээр');
+    // Хэвлэсэн ICCID-д зай, жижиг f байж болно.
+    const iccid = get('sim_iccid').replace(/\s/g, '').toUpperCase();
+    if (iccid !== '' && !DEVICE_RE.iccid.test(iccid)) bad('sim_iccid', '89-өөр эхэлсэн 18–22 орон');
+    const operator = get('sim_operator');
+    if (operator.length > 50) bad('sim_operator', '50-аас урт');
     const replaceRaw = get('replace').toLowerCase();
     if (!['', 'true', 'false', '1', '0', 'yes', 'no'].includes(replaceRaw)) bad('replace', 'true/false');
 
@@ -108,6 +124,11 @@ export function planRows(csv: string): { rows: Planned[]; errors: RowError[] } {
     const dupUnit = seenUnit.get(unitKey);
     if (dupUnit !== undefined) bad(byId ? 'unit_id' : 'external_id', `${String(dupUnit)}-р мөртэй ижил машин`);
     seenUnit.set(unitKey, line);
+    if (iccid !== '') {
+      const dupIccid = seenIccid.get(iccid);
+      if (dupIccid !== undefined) bad('sim_iccid', `${String(dupIccid)}-р мөртэй давхардсан`);
+      seenIccid.set(iccid, line);
+    }
 
     rows.push({
       line,
@@ -116,6 +137,8 @@ export function planRows(csv: string): { rows: Planned[]; errors: RowError[] } {
       protocol,
       model: model === '' ? null : model,
       simPhone: phone === '' ? null : phone,
+      simIccid: iccid === '' ? null : iccid,
+      simOperator: operator === '' ? null : operator,
       replace: ['true', '1', 'yes'].includes(replaceRaw),
     });
   }
@@ -135,8 +158,13 @@ class ImportRejected extends Error {
 /** Туршилтын INSERT-ийг буцаах (probe). */
 class ProbeRollback extends Error {}
 
-const PROBE_INSERT_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol)
-  SELECT $1, u, d, pr FROM unnest($2::uuid[], $3::text[], $4::text[]) AS t(u, d, pr)`;
+const PROBE_INSERT_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, sim_iccid)
+  SELECT $1, u, d, pr, i FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[]) AS t(u, d, pr, i)`;
+const PROBE_FREE_SQL = `UPDATE devices SET removed_at = now(), updated_at = now()
+  WHERE tenant_id = $1 AND removed_at IS NULL
+    AND (unit_id = ANY($2::uuid[]) OR device_identifier = ANY($3::text[]) OR sim_iccid = ANY($4::text[]))`;
+
+const iccids = (rows: Planned[]): string[] => rows.flatMap((r) => (r.simIccid === null ? [] : [r.simIccid]));
 
 @Controller('v1/devices/import')
 export class DevicesImportController {
@@ -188,12 +216,12 @@ export class DevicesImportController {
           errors.push({ line: 1, field: null, message: 'нэг машин хоёр мөрөнд' });
         }
 
-        // Энэ tenant-ийн идэвхтэй төхөөрөмж (RLS): машинд байгаа ба replace-гүй; танигч өөр машинд.
-        const active = await tx.query<{ unit_id: string; device_identifier: string }>(
-          `SELECT unit_id::text, device_identifier FROM devices
+        // Энэ tenant-ийн идэвхтэй төхөөрөмж (RLS): машинд байгаа ба replace-гүй; танигч эсвэл SIM өөр машинд.
+        const active = await tx.query<{ unit_id: string; device_identifier: string; sim_iccid: string | null }>(
+          `SELECT unit_id::text, device_identifier, sim_iccid FROM devices
             WHERE tenant_id = $1 AND removed_at IS NULL
-              AND (unit_id = ANY($2::uuid[]) OR device_identifier = ANY($3::text[]))`,
-          [p.tenantId, unitIds, rows.map((r) => r.deviceIdentifier)],
+              AND (unit_id = ANY($2::uuid[]) OR device_identifier = ANY($3::text[]) OR sim_iccid = ANY($4::text[]))`,
+          [p.tenantId, unitIds, rows.map((r) => r.deviceIdentifier), iccids(rows)],
         );
         const replacing = new Set(rows.filter((r) => r.replace && r.unitId !== undefined).map((r) => r.unitId));
         const activeUnits = new Set(active.map((a) => a.unit_id));
@@ -206,6 +234,10 @@ export class DevicesImportController {
           // Солигдож буй машинд байгаа бол чөлөөлөгдөнө.
           if (holder !== undefined && !replacing.has(holder.unit_id)) {
             errors.push({ line: r.line, field: 'device_identifier', message: 'өөр машинд суурилуулсан' });
+          }
+          const simHolder = r.simIccid === null ? undefined : active.find((a) => a.sim_iccid === r.simIccid);
+          if (simHolder !== undefined && !replacing.has(simHolder.unit_id)) {
+            errors.push({ line: r.line, field: 'sim_iccid', message: 'өөр төхөөрөмжид бүртгэлтэй' });
           }
         }
         if (errors.length > 0) throw new ImportRejected(errors.sort((a, b) => a.line - b.line));
@@ -221,9 +253,10 @@ export class DevicesImportController {
           );
         }
         await tx.query(
-          `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone)
-           SELECT $1, u, d, pr, m, s
-             FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[]) AS t(u, d, pr, m, s)`,
+          `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator)
+           SELECT $1, u, d, pr, m, s, i, o
+             FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[])
+               AS t(u, d, pr, m, s, i, o)`,
           [
             p.tenantId,
             unitIds,
@@ -231,6 +264,8 @@ export class DevicesImportController {
             rows.map((r) => r.protocol),
             rows.map((r) => r.model),
             rows.map((r) => r.simPhone),
+            rows.map((r) => r.simIccid),
+            rows.map((r) => r.simOperator),
           ],
         );
         return { dry_run: false, installed: rows.length, replaced };
@@ -241,7 +276,7 @@ export class DevicesImportController {
       throw err;
     }
     // dry_run: өөр tenant-д идэвхтэй танигчийг туршилтын INSERT-ээр шалгана (бичихгүй).
-    if (result.dry_run && (await this.conflicts(p, rows))) throw await this.conflict(p, rows);
+    if (result.dry_run && (await this.conflicts(p, rows)) !== null) throw await this.conflict(p, rows);
     return result;
   }
 
@@ -252,35 +287,54 @@ export class DevicesImportController {
    */
   private async conflict(p: Principal, rows: Planned[]): Promise<ConflictException> {
     let span = rows;
+    let constraint = await this.conflicts(p, rows);
     while (span.length > 1) {
       const half = span.slice(0, Math.ceil(span.length / 2));
-      span = (await this.conflicts(p, half)) ? half : span.slice(half.length);
+      const c = await this.conflicts(p, half);
+      if (c === null) {
+        span = span.slice(half.length);
+      } else {
+        span = half;
+        constraint = c;
+      }
     }
+    const sim = constraint === 'devices_sim_iccid_active_key';
     return new ConflictException({
-      message: 'танигч өөр машинд суурилуулсан байна',
-      errors: [{ line: span[0]?.line ?? 1, field: 'device_identifier', message: 'өөр машинд суурилуулсан' }],
+      message: sim ? 'SIM (ICCID) өөр төхөөрөмжид бүртгэлтэй байна' : 'танигч өөр машинд суурилуулсан байна',
+      errors: [
+        {
+          line: span[0]?.line ?? 1,
+          field: sim ? 'sim_iccid' : 'device_identifier',
+          message: sim ? 'өөр төхөөрөмжид бүртгэлтэй' : 'өөр машинд суурилуулсан',
+        },
+      ],
     });
   }
 
-  /** `rows`-ийн аль нэг танигч өөр tenant-д идэвхтэй эсэх: машинуудыг чөлөөлж INSERT хийгээд үргэлж буцаана. */
-  private async conflicts(p: Principal, rows: Planned[]): Promise<boolean> {
+  /**
+   * `rows`-ийн аль нэг танигч эсвэл SIM өөр tenant-д идэвхтэй эсэх: энэ tenant-ийнхийг чөлөөлж INSERT хийгээд
+   * үргэлж буцаана. Зөрчсөн constraint-ийн нэр (RLS-тэй ч ирнэ), эсвэл null.
+   */
+  private async conflicts(p: Principal, rows: Planned[]): Promise<string | null> {
     const units = rows.flatMap((r) => (r.unitId === undefined ? [] : [r.unitId]));
+    const idents = rows.map((r) => r.deviceIdentifier);
     try {
       await this.db.withTenant(p.tenantId, async (tx) => {
-        await tx.query(
-          `UPDATE devices SET removed_at = now(), updated_at = now()
-            WHERE tenant_id = $1 AND (unit_id = ANY($2::uuid[]) OR device_identifier = ANY($3::text[]))
-              AND removed_at IS NULL`,
-          [p.tenantId, units, rows.map((r) => r.deviceIdentifier)],
-        );
-        await tx.query(PROBE_INSERT_SQL, [p.tenantId, units, rows.map((r) => r.deviceIdentifier), rows.map((r) => r.protocol)]);
+        await tx.query(PROBE_FREE_SQL, [p.tenantId, units, idents, iccids(rows)]);
+        await tx.query(PROBE_INSERT_SQL, [
+          p.tenantId,
+          units,
+          idents,
+          rows.map((r) => r.protocol),
+          rows.map((r) => r.simIccid),
+        ]);
         throw new ProbeRollback();
       });
     } catch (err) {
-      if (err instanceof ProbeRollback) return false;
-      if (isUniqueViolation(err)) return true;
+      if (err instanceof ProbeRollback) return null;
+      if (isUniqueViolation(err)) return err.constraint ?? 'unknown';
       throw err;
     }
-    return false;
+    return null;
   }
 }

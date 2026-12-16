@@ -94,6 +94,49 @@ describe('/v1/units/{unit_id}/devices', () => {
     expect(again.statusCode).toBe(201);
   });
 
+  it('SIM: ICCID цэвэрлэгдэнэ; PATCH өгсөн талбарыг л солино, null арилгана; давхардсан ICCID → 409', async () => {
+    const [u, v] = [unit(small, 6), unit(small, 7)];
+    const res = await app.post(path(u), user(small, 'owner'), {
+      device_identifier: imei(5),
+      protocol: 'teltonika',
+      sim_iccid: '8997 6012 3456 7890 12f',
+      sim_operator: 'Mobicom',
+      replace: true,
+    });
+    expect(res.statusCode).toBe(201);
+    const dev = res.json() as Device & { sim_iccid: string | null; sim_operator: string | null; model: string | null };
+    expect(dev).toMatchObject({ sim_iccid: '899760123456789012F', sim_operator: 'Mobicom' });
+
+    const url = `${path(u)}/${dev.id}`;
+    const patched = await app.patch(url, user(small, 'owner'), { sim_operator: 'Unitel', model: null });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json()).toMatchObject({ sim_operator: 'Unitel', model: null, sim_iccid: '899760123456789012F' });
+
+    // Өөр машины төхөөрөмжид ижил ICCID → 409 (POST ба PATCH).
+    const other = await app.post(path(v), user(small, 'owner'), {
+      device_identifier: imei(6),
+      protocol: 'gt06',
+      sim_iccid: '899760123456789012F',
+      replace: true,
+    });
+    expect(other.statusCode).toBe(409);
+    expect((other.json() as { message: string }).message).toContain('SIM');
+    const v2 = (await app.post(path(v), user(small, 'owner'), {
+      device_identifier: imei(6),
+      protocol: 'gt06',
+      replace: true,
+    })).json() as Device;
+    expect((await app.patch(`${path(v)}/${v2.id}`, user(small, 'owner'), { sim_iccid: '899760123456789012F' })).statusCode).toBe(409);
+
+    // Өөр машины URL-ээр, буруу ICCID, хоосон body → 404/400; салгасан → 404.
+    expect((await app.patch(`${path(v)}/${dev.id}`, user(small, 'owner'), { sim_operator: 'x' })).statusCode).toBe(404);
+    expect((await app.patch(url, user(small, 'owner'), { sim_iccid: '1234' })).statusCode).toBe(400);
+    expect((await app.patch(url, user(small, 'owner'), {})).statusCode).toBe(400);
+    expect((await app.patch(url, user(small, 'viewer'), { sim_operator: 'x' })).statusCode).toBe(403);
+    expect((await app.delete(url, user(small, 'owner'))).statusCode).toBe(204);
+    expect((await app.patch(url, user(small, 'owner'), { sim_operator: 'x' })).statusCode).toBe(404);
+  });
+
   it('өөр tenant-ийн машин → 404; viewer → 403; буруу body → 400', async () => {
     expect((await app.get(path(unit(medium, 0)), user(small, 'owner'))).statusCode).toBe(404);
     expect(

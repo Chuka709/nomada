@@ -540,6 +540,40 @@ paths:
         required: true
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [Devices]
+      operationId: updateUnitDevice
+      summary: Төхөөрөмжийн загвар, SIM засах
+      description: |
+        Зөвхөн өгсөн талбар өөрчлөгдөнө; `null` — арилгана. Танигч, протокол солих бол төхөөрөмжийг шинээр
+        суурилуулна (`replace`). Салгасан төхөөрөмж → 404.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUpdate'
+      responses:
+        '200':
+          description: Засагдсан төхөөрөмж
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          description: ICCID өөр идэвхтэй төхөөрөмжид бүртгэлтэй.
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
     delete:
       tags: [Devices]
       operationId: removeUnitDevice
@@ -571,7 +605,8 @@ paths:
         `dry_run: true` — шалгаад тоог буцаана. Нэг файлд ≤ 2000 мөр.
 
         Толгой (жижиг/том үсэг хамаагүй): `unit_id` эсвэл `external_id` (яг нэг нь), `device_identifier`,
-        `protocol` — заавал; `model`, `sim_phone`, `replace` (true/false/1/0/yes/no) — сонголттой. Машинд
+        `protocol` — заавал; `model`, `sim_phone`, `sim_iccid`, `sim_operator`, `replace` (true/false/1/0/yes/no) —
+        сонголттой. Машинд
         идэвхтэй төхөөрөмж байвал `replace` шаардана. Excel-ийн UTF-8 (BOM) CSV-г хүлээн авна.
 
         Өөр tenant-д идэвхтэй танигч → 409, мөрийг заана (аль tenant гэдгийг задруулахгүй); `dry_run` ч илрүүлнэ.
@@ -1073,13 +1108,47 @@ components:
         sim_phone:
           type: string
           pattern: '^\+?[0-9]{6,15}$'
+        sim_iccid:
+          $ref: '#/components/schemas/SimIccid'
+        sim_operator:
+          type: string
+          minLength: 1
+          maxLength: 50
+          examples: [Mobicom]
         replace:
           type: boolean
           default: false
           description: Машины одоогийн төхөөрөмжийг салгаад суурилуулах (төхөөрөмж солих).
+    SimIccid:
+      type: string
+      description: |
+        SIM-ийн ICCID: 89-өөр эхэлсэн 18–22 орон (төгсгөлд F байж болно). Зай, жижиг үсгийг API цэвэрлэнэ.
+        Нэг SIM нэг л идэвхтэй төхөөрөмжид (давхардвал 409).
+      examples: ['8997601234567890123']
+    DeviceUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        model:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 100
+        sim_phone:
+          type: [string, 'null']
+          pattern: '^\+?[0-9]{6,15}$'
+        sim_iccid:
+          oneOf:
+            - $ref: '#/components/schemas/SimIccid'
+            - type: 'null'
+        sim_operator:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 50
     Device:
       type: object
-      required: [id, unit_id, device_identifier, protocol, model, sim_phone, installed_at, removed_at]
+      required:
+        [id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator, installed_at, removed_at]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -1093,6 +1162,10 @@ components:
         model:
           type: [string, 'null']
         sim_phone:
+          type: [string, 'null']
+        sim_iccid:
+          type: [string, 'null']
+        sim_operator:
           type: [string, 'null']
         installed_at:
           type: string
