@@ -1,18 +1,27 @@
 import {
   BadRequestException,
+  Body,
+  ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   Header,
+  HttpCode,
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
+  Param,
+  Post,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { PlatformDbService } from '../db/platform-db.service';
-import { RequireStaff } from './admin-auth.guard';
+import { DEVICE_RE, PROTOCOLS } from '../devices/devices.controller';
+import { MODEL_ID } from '../devices/models';
+import { CurrentStaff, RequireStaff, type StaffPrincipal } from './admin-auth.guard';
 import { ADMIN_CLICKHOUSE } from './admin-clickhouse';
 
 // Танигдаагүй төхөөрөмж (M08, ADR-0016 §6): холбогдсон боловч бүртгэлгүй танигч. Эх сурвалж нь ClickHouse
@@ -120,9 +129,46 @@ export class UnknownDevicesService {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const AssignBody = z.strictObject({
+  tenant_id: z.string().regex(UUID),
+  unit_id: z.string().regex(UUID),
+  // model_id өгвөл протоколыг загвараас авна (өгсөн бол таарах ёстой).
+  protocol: z.enum(PROTOCOLS).optional(),
+  model_id: z.string().max(64).regex(MODEL_ID).optional(),
+  // Аудитад: яагаад, хэний хүсэлтээр (тасалбарын дугаар г.м.).
+  reason: z.string().trim().min(3).max(1000),
+});
+
+export interface AssignResponse {
+  device_id: string;
+}
+
+/** platform.assign_device-ийн алдааг HTTP болгоно. Сангийн текстийг 400-д л (оролтын тайлбар) буцаана. */
+function assignError(err: unknown): unknown {
+  const e = err as { code?: unknown; message?: unknown };
+  switch (e.code) {
+    case '23505':
+      // Аль tenant, аль машинд гэдгийг задруулахгүй.
+      return new ConflictException('танигч өөр машинд идэвхтэй, эсвэл машинд идэвхтэй төхөөрөмж бий');
+    case 'P0002':
+      return new NotFoundException('машин олдсонгүй');
+    case '42501':
+      return new ForbiddenException();
+    case '22023':
+      return new BadRequestException(typeof e.message === 'string' ? e.message.replace(/^assign_device: /, '') : '');
+    default:
+      return err;
+  }
+}
+
 @Controller('admin/v1/unknown-devices')
 export class UnknownDevicesController {
-  constructor(@Inject(UnknownDevicesService) private readonly svc: UnknownDevicesService) {}
+  constructor(
+    @Inject(UnknownDevicesService) private readonly svc: UnknownDevicesService,
+    @Inject(PlatformDbService) private readonly db: PlatformDbService,
+  ) {}
 
   @Get()
   @RequireStaff('unknown_devices.view')
@@ -131,5 +177,29 @@ export class UnknownDevicesController {
     const parsed = QuerySchema.safeParse(query);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
     return this.svc.list(parsed.data);
+  }
+
+  @Post(':identifier/assign')
+  @HttpCode(201)
+  @RequireStaff('unknown_devices.assign')
+  async assign(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('identifier') identifier: string,
+    @Body() body: unknown,
+  ): Promise<AssignResponse> {
+    if (!DEVICE_RE.identifier.test(identifier)) throw new BadRequestException('identifier');
+    const parsed = AssignBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
+    const b = parsed.data;
+    try {
+      const [row] = await this.db.query<{ device_id: string }>(
+        'SELECT platform.assign_device($1, $2, $3, $4, $5, $6, $7)::text AS device_id',
+        [staff.staffId, b.tenant_id, b.unit_id, identifier, b.protocol ?? '', b.model_id ?? null, b.reason],
+      );
+      if (!row) throw new Error('assign_device хоосон');
+      return { device_id: row.device_id };
+    } catch (err) {
+      throw assignError(err);
+    }
   }
 }

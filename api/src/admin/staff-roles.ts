@@ -15,7 +15,8 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   super_admin: STAFF_PERMISSIONS,
   support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view'],
-  installer: ['unknown_devices.view', 'unknown_devices.assign'],
+  // Суурилуулагч харна; оноолтыг дэмжлэг хийнэ (ADR-0016 §6, platform.assign_device ч шалгана).
+  installer: ['unknown_devices.view'],
   // Төлбөр, нэхэмжлэл (M09) — эрх нь тэр модультай хамт нэмэгдэнэ.
   finance: [],
 };

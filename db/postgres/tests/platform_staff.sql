@@ -83,8 +83,60 @@ SELECT pg_temp.expect_error($$SELECT * FROM platform.registered_identifiers(
 SELECT pg_temp.expect_error($$SELECT device_identifier FROM devices$$, '42501', 'gps_platform: devices шууд уншихгүй');
 RESET ROLE;
 SET LOCAL ROLE gps_platform_owner;
-SELECT pg_temp.expect_error($$SELECT unit_id FROM devices$$, '42501', 'эзэн: devices-ийн бусад багана уншихгүй');
+SELECT pg_temp.expect_error($$SELECT sim_phone FROM devices$$, '42501', 'эзэн: devices-ийн бусад багана уншихгүй');
+SELECT pg_temp.expect_error($$UPDATE units SET updated_at = now()$$, '42501', 'эзэн: units-ийг өөрчлөхгүй (зөвхөн түгжинэ)');
+SELECT pg_temp.expect_error($$INSERT INTO outbox (tenant_id, topic, message_key, payload)
+    VALUES ('c7000000-0000-7000-8000-0000000000a1', 'unit.groups', 'x', NULL)$$, '42501',
+    'эзэн: outbox-д зөвхөн device.registry');
 RESET ROLE;
+
+-- assign_device (20261220000300): танигдаагүй төхөөрөмжийг оноох.
+INSERT INTO platform.staff (id, idp_subject, email, display_name, role) VALUES
+  ('c7000000-0000-7000-8000-000000000003', 'staff-sub-installer', 'inst@staff.test', 'Суурилуулагч', 'installer');
+INSERT INTO units (id, tenant_id, name) VALUES
+  ('c7000000-0000-7000-8000-0000000002a1', 'c7000000-0000-7000-8000-0000000000a1', 'A2 хоосон'),
+  ('c7000000-0000-7000-8000-0000000003a1', 'c7000000-0000-7000-8000-0000000000a1', 'A3 хоосон');
+CREATE FUNCTION pg_temp.assign(p_staff text, p_unit text, p_identifier text, p_protocol text, p_model text,
+                               p_reason text DEFAULT 'харилцагчийн хүсэлт',
+                               p_tenant text DEFAULT 'c7000000-0000-7000-8000-0000000000a1')
+  RETURNS uuid LANGUAGE sql AS $$
+  SELECT platform.assign_device(('c7000000-0000-7000-8000-00000000000' || p_staff)::uuid, p_tenant::uuid,
+                                ('c7000000-0000-7000-8000-000000000' || p_unit)::uuid, p_identifier, p_protocol,
+                                p_model, p_reason)
+$$;
+SET LOCAL ROLE gps_platform;
+SELECT pg_temp.expect_eq((pg_temp.assign('1', '2a1', '867000000000010', '', 'teltonika-fmb920') IS NOT NULL)::text,
+                         'true', 'support ононо (протокол загвараас)');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('3', '3a1', '867000000000011', 'gt06', NULL)$$, '42501',
+                            'installer оноохгүй');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('2', '3a1', '867000000000011', 'gt06', NULL)$$, '42501',
+                            'идэвхгүй ажилтан оноохгүй');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('1', '1b1', '867000000000011', 'gt06', NULL)$$, 'P0002',
+                            'өөр tenant-ийн машин олдохгүй');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('1', '3a1', '867000000000002', 'gt06', NULL)$$, '23505',
+                            'өөр tenant-д идэвхтэй танигч');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('1', '2a1', '867000000000011', 'gt06', NULL)$$, '23505',
+                            'машинд идэвхтэй төхөөрөмж бий');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('1', '3a1', '867000000000011', 'gt06', 'teltonika-fmb920')$$,
+                            '22023', 'загварын протокол зөрнө');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('1', '3a1', '867000000000011', '', NULL)$$, '22023',
+                            'протокол ч загвар ч алга');
+SELECT pg_temp.expect_error($$SELECT pg_temp.assign('1', '3a1', '867000000000011', 'gt06', NULL, ' x ')$$, '22023',
+                            'шалтгаан богино');
+SELECT pg_temp.expect_error($$INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol)
+    VALUES ('c7000000-0000-7000-8000-0000000000a1', 'c7000000-0000-7000-8000-0000000003a1', '867000000000012', 'gt06')$$,
+    '42501', 'gps_platform devices-д шууд бичихгүй');
+RESET ROLE;
+SELECT pg_temp.expect_eq(
+  (SELECT protocol || '|' || model_id || '|' || unit_id::text FROM devices WHERE device_identifier = '867000000000010'),
+  'teltonika|teltonika-fmb920|c7000000-0000-7000-8000-0000000002a1', 'оноосон мөр');
+SELECT pg_temp.expect_eq(
+  (SELECT count(*)::text FROM outbox WHERE topic = 'device.registry' AND message_key = '867000000000010'
+                                      AND payload IS NOT NULL), '1', 'gateway-ийн бүртгэлд outbox');
+SELECT pg_temp.expect_eq(
+  (SELECT action || '|' || tenant_id::text || '|' || reason || '|' || (after ->> 'protocol') FROM platform.audit_log
+    WHERE object_id = '867000000000010'),
+  'unknown_device.assign|c7000000-0000-7000-8000-0000000000a1|харилцагчийн хүсэлт|teltonika', 'аудитын мөр');
 
 -- Аудит: эзний функцээр нэмэгдэнэ, өөрчлөгдөхгүй (эзэнд ч).
 SELECT pg_temp.expect_eq(
