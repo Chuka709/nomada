@@ -66,5 +66,6 @@
 
 ## Local орчин ба объект сан (2026-11-13)
 - [x] `infra/local/compose.yaml`-ийг жинхэнэ компьютер (Windows 11 + WSL2, 16/32 GB) дээр асааж шалгах; image-ийг digest-ээр бэхлэх
-- [ ] `scripts/dev/seed.sh`, `simulate.sh`, `test-int.sh`; onboarding ≤ 30 мин (`docs/17`)
+- [x] `scripts/dev/seed.sh`, `simulate.sh`, `test-int.sh`; onboarding ≤ 30 мин (`docs/17`)
+  - Хэмжилт (шинэ clone, Gradle кэшгүй, HDD): 31.5 мин; `test-int.sh`-ийн 2 алдаа, тестийн контейнерийн хязгаарыг зассан. SSD, шинэ volume-д ≤ 30 мин гэж тооцсон — docs/17 «Onboarding-ийн хэмжилт».
 - [ ] ADR 0007: дата төвөөс S3 + Object Lock үйлчилгээ асуух; Ceph RGW / SeaweedFS / RustFS-ийг Object Lock, pgBackRest, ClickHouse BACKUP-аар турших

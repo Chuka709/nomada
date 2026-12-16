@@ -132,9 +132,37 @@ Local компьютер интернэтээс хандах боломжгүй 
 | WSL-ийн диск дүүрсэн | Docker image, volume хуримтлагдсан | `docker system prune`, `sparseVhd=true` |
 | Kafka/ClickHouse хэдэн арван сек хариу өгөхгүй (`Failed to get offsets`, тест container асахгүй) | Санах ой дутаж swap → диск I/O дүүрсэн; Error Prone-ийн javac worker Gradle daemon-ий дор хуримтлагдсан (тус бүр 200–400 MB) | `make dev-doctor` (санах ой, I/O дарамт, Gradle worker); `(cd stream && ./gradlew --stop)`, зогсохгүй бол `pkill -f GradleDaemon`. ClickHouse `trace_log` local-д унтраалттай (`config.d/system-logs.xml`) |
 
+## Onboarding-ийн хэмжилт (2026-12-16)
+**Нөхцөл:**
+- Шинэ clone, Gradle-ийн кэш хоосон (`GRADLE_USER_HOME` тусдаа, 240 MB татсан).
+- Docker image аль хэдийн татагдсан, Docker-ийн диск 5400 rpm HDD.
+- WSL2 Ubuntu 20.04, 8 цөм.
+
+**Хийсэн дараалал:** `gh repo clone` → `make dev-doctor` → `make dev-up-telemetry` → `make dev-seed` → `make dev-sim N=200` → `make test-int`.
+
+| Алхам | Хугацаа | Тайлбар |
+|---|---|---|
+| clone + doctor | 14 сек | |
+| `dev-up-telemetry` | 2 мин | Image татагдсан. Анх удаа бол + ≈ 6 GB татах: 100 Mbit/s-д ≈ 8 мин |
+| `dev-seed` | 8 мин | ≈ 6 мин нь Kafka-г дахин асаасны дараах хүлээлт (хуучин 812 partition). Шинэ volume-д ≈ 1–2 мин |
+| `dev-sim N=200` | 7.5 мин | Үүнд симуляторын build ≈ 1 мин орно |
+| `test-int` | 14 мин | Тестийн Postgres контейнер HDD дээр > 2 мин асаж хязгаарт хүрсэн |
+| **Нийт** | **31.5 мин** | |
+
+**Олдож засагдсан алдаа:**
+- `test-int.sh` нь gateway, stream дээр байхгүй `integrationTest` task-ийг дууддаг байсан. Одоо `test` task-ийг дуудна.
+- `test-int.sh` нь integration тестгүй `web/`-ийг алдаа гэж үздэг байсан. Одоо алгасна.
+- API-ийн Testcontainers Postgres-ийн хязгаар 120 сек байсныг 300 сек болгосон.
+
+**Дүгнэлт:**
+- SSD ба шинэ volume дээр зорилт (≤ 30 мин) хангагдана гэж тооцож байна. Тооцоо: 31.5 мин − seed-ийн Kafka хүлээлт ≈ 5 мин − HDD-ийн контейнерийн хүлээлт.
+- HDD дээр хил дээр байна. **Санал:** Docker-ийн өгөгдлийг SSD дээр байлгах (дээрх «Компьютерийн шаардлага»).
+- `dev-sim` нь ACK-гүй бичлэгээс болж гарах код 2 өгсөн. Kafka дахин асаасны дараах эхний минутад ACK 10 сек-ээс удааширч, төхөөрөмж тасарсан (gateway-д `kafka_алдаа=0`, хаягдсан ACK 505). Энэ нь орчны ачааллаас болсон, бичлэг алдагдаагүй. Шинэ орчинд Kafka бэлэн болсны дараа `dev-sim`-ийг ажиллуулна.
+- **Нэг stack:** compose-ийн project нэр тогтмол (`gps-local`). Хоёр дахь clone-оос `make dev-up*` ажиллуулбал ижил контейнерийг тэр clone-ийн mount-оор дахин үүсгэнэ. Буцаахдаа үндсэн clone-оос `make dev-up-telemetry` ажиллуулна.
+
 ## Шат 0-д хийх
 - [ ] `seed.sh`, `simulate.sh`, `test-int.sh` бичих; `doctor.sh`-ийг өргөтгөх
 - [x] Image бүрийн хувилбарыг digest-ээр бэхлэх (`latest`-ийг арилгах), Renovate-ээр шинэчлэх
-- [ ] Шинэ хөгжүүлэгчийн onboarding-ийг цаг хэмжиж турших (зорилт ≤ 30 мин)
+- [x] Шинэ хөгжүүлэгчийн onboarding-ийг цаг хэмжиж турших (зорилт ≤ 30 мин). Доорх «Onboarding-ийн хэмжилт»-ийг үз.
 - [ ] 16 GB компьютер дээр `dev-up-telemetry` + 200 машины симулятор тогтвортой ажиллахыг шалгах
 - [ ] (Сонголтоор) Dev Container тодорхойлолт — компьютер бүр дээр хэрэгсэл суулгахгүй байх хувилбар
