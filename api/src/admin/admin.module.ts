@@ -14,6 +14,7 @@ import { ADMIN_ENV, type AdminEnv } from './admin-env';
 import { AdminAuthGuard, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal } from './admin-auth.guard';
 import { ADMIN_DB_OPTIONS, PlatformDbService, type AdminDbOptions } from '../db/platform-db.service';
 import { ADMIN_CLICKHOUSE, AdminClickHouseClient } from './admin-clickhouse';
+import { UndecodedController, UndecodedService } from './undecoded.controller';
 import { UnknownDevicesController, UnknownDevicesService } from './unknown-devices.controller';
 
 /** Админ API-ийн `Me`: вэбийн админ хэсэг цэсээ эрхээр харуулна (эрхийн шалгалт нь энд). */
@@ -83,6 +84,7 @@ export class AdminHealthController {
         }),
     },
     UnknownDevicesService,
+    UndecodedService,
     {
       provide: STAFF_TOKEN_VERIFIER,
       inject: [ADMIN_ENV],
@@ -98,7 +100,7 @@ export class AdminHealthController {
     // Глобал: шинэ админ controller анхдагчаар хаалттай.
     { provide: APP_GUARD, useClass: AdminAuthGuard },
   ],
-  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController],
   exports: [PlatformDbService],
 })
 export class AdminModule {}

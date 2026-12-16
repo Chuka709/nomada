@@ -44,7 +44,7 @@ async function chExec(sql: string, body?: string): Promise<void> {
   if (!res.ok) throw new Error(`ClickHouse: ${await res.text()}`);
 }
 
-function packet(id: string, reason: string, protocol: string, ago: number, n: number): string {
+function packet(id: string, reason: string, protocol: string, ago: number, n: number, extra = {}): string {
   const at = new Date(Date.now() - ago).toISOString().replace('T', ' ').replace('Z', '');
   return JSON.stringify({
     device_identifier: id,
@@ -53,6 +53,7 @@ function packet(id: string, reason: string, protocol: string, ago: number, n: nu
     reason,
     protocol,
     remote_address: `10.0.0.${String(n)}:5000`,
+    ...extra,
   });
 }
 
@@ -149,7 +150,12 @@ beforeAll(async () => {
       packet(UNKNOWN, 'unknown_device', 'teltonika', 1 * h, 3), // sink-ийн давталт — тоолохгүй
       packet(OLD, 'unknown_device', 'gt06', 10 * 24 * h, 4),
       packet(REGISTERED, 'unknown_device', 'teltonika', 3 * h, 5),
-      packet(DECODE_ERR, 'decode_error', 'teltonika', 1 * h, 6),
+      packet(DECODE_ERR, 'decode_error', 'teltonika', 1 * h, 6, {
+        tenant_id: TENANT,
+        unit_id: UNIT,
+        payload_hex: '000000000000000f08010000',
+        detail: 'crc',
+      }),
     ].join('\n'),
   );
 });
@@ -259,6 +265,52 @@ describe('POST /admin/v1/unknown-devices/{identifier}/assign', () => {
       await owner.end();
     }
     expect((await post(app, url, STAFF.support.sub, { ...body, unit_id: UNIT })).statusCode).toBe(409);
+  });
+});
+
+describe('GET /admin/v1/undecoded (DLQ)', () => {
+  let app: NestFastifyApplication;
+  beforeAll(async () => {
+    app = await startAdmin();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('summary: шалтгаан/протоколоор тоо, байтгүй; installer → 403', async () => {
+    expect((await get(app, '/admin/v1/undecoded/summary', STAFF.installer.sub)).statusCode).toBe(403);
+    const res = await get(app, '/admin/v1/undecoded/summary', STAFF.support.sub);
+    expect(res.statusCode).toBe(200);
+    const items = res.json<{ items: { reason: string; protocol: string; packets: number; devices: number }[] }>().items;
+    const err = items.find((i) => i.reason === 'decode_error' && i.protocol === 'teltonika');
+    expect(err?.packets).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(items)).not.toContain('payload');
+  });
+
+  it('packets: identifier заавал; түүхий байт + tenant, аудит бичигдэнэ', async () => {
+    expect((await get(app, '/admin/v1/undecoded/packets', STAFF.support.sub)).statusCode).toBe(400);
+    expect((await get(app, `/admin/v1/undecoded/packets?identifier=${DECODE_ERR}`, STAFF.installer.sub)).statusCode).toBe(
+      403,
+    );
+    const res = await get(app, `/admin/v1/undecoded/packets?identifier=${DECODE_ERR}`, STAFF.support.sub);
+    expect(res.statusCode).toBe(200);
+    const [p] = res.json<{ items: { payload_hex: string; tenant_id: string | null; reason: string }[] }>().items;
+    expect(p).toMatchObject({ payload_hex: '000000000000000f08010000', tenant_id: TENANT, reason: 'decode_error' });
+    const unknown = await get(app, `/admin/v1/undecoded/packets?identifier=${UNKNOWN}&limit=1`, STAFF.support.sub);
+    expect(unknown.json<{ items: { tenant_id: string | null }[] }>().items[0]?.tenant_id).toBeNull();
+
+    const owner = new Client({ connectionString: inject('ownerUrl') });
+    await owner.connect();
+    try {
+      const { rows } = await owner.query<{ t: string | null; s: string }>(
+        `SELECT tenant_id::text AS t, staff_id::text AS s FROM platform.audit_log
+          WHERE action = 'dlq.read' AND object_id = $1`,
+        [DECODE_ERR],
+      );
+      expect(rows).toEqual([{ t: TENANT, s: STAFF.support.id }]);
+    } finally {
+      await owner.end();
+    }
   });
 });
 
