@@ -24,5 +24,17 @@ public final class Topics {
    */
   public static final String STREAM_DLQ = "stream.dlq";
 
+  /**
+   * Gateway-ийн түүхий пакет ({@code nomada.telemetry.v1.RawPacket}) — ClickHouse raw_packets
+   * (M08).
+   */
+  public static final String RAW_PACKETS = "raw.packets";
+
+  /**
+   * Decode хийгдээгүй пакет ({@code nomada.telemetry.v1.UndecodedPacket}, түлхүүр = танигч) —
+   * ClickHouse undecoded_packets (M08 «Танигдаагүй төхөөрөмж», docs/12).
+   */
+  public static final String RAW_UNDECODED = "raw.undecoded";
+
   private Topics() {}
 }

@@ -66,8 +66,8 @@ class ClickHouseSinkTest {
     server.stop(0);
   }
 
-  private ClickHouseSink sink(Stats stats) {
-    return new ClickHouseSink(
+  private ClickHouseSink<TelemetryRecord> sink(Stats stats) {
+    return ClickHouseSink.positions(
         "http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort(),
         "gps",
         "gps",
@@ -84,6 +84,40 @@ class ClickHouseSinkTest {
       batch.add(new ConsumerRecord<>("telemetry.clean", 0, i, r.getUnitId(), r.toByteArray()));
     }
     return batch;
+  }
+
+  /** Том мөрүүд (түүхий пакет) нэг insert-д багтахгүй бол хэд хэдэн хэсэгт хуваагдана. */
+  @Test
+  void largeRowsAreSplitIntoSeveralInserts() throws Exception {
+    Stats stats = new Stats();
+    ClickHouseSink<mn.nomada.schemas.telemetry.v1.RawPacket> sink =
+        new ClickHouseSink<>(
+            RawPacketRows.RAW,
+            stats.rawPackets,
+            "http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort(),
+            "gps",
+            "gps",
+            "x",
+            Duration.ofSeconds(5),
+            stats,
+            dlq);
+    // 64 KB payload → ≈ 128 KB hex мөр; 100 мөр ≈ 12.8 MB > 8 MB.
+    byte[] value =
+        RawPacketRowsTest.raw()
+            .setPayload(
+                com.google.protobuf.ByteString.copyFrom(new byte[RawPacketRows.MAX_PAYLOAD_BYTES]))
+            .build()
+            .toByteArray();
+    List<ConsumerRecord<String, byte[]>> batch = new ArrayList<>();
+    for (int i = 0; i < 100; i++) {
+      batch.add(new ConsumerRecord<>("raw.packets", 0, i, "k", value));
+    }
+    sink.handle(batch);
+    assertEquals(100, stats.rawPackets.rows().sum());
+    assertEquals(2, requests.get(), "8 MB-аар хуваасан insert");
+    synchronized (insertedRows) {
+      assertEquals(100, insertedRows.stream().mapToInt(Integer::intValue).sum());
+    }
   }
 
   @Test

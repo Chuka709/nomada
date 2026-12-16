@@ -27,9 +27,25 @@ public final class Stats {
   /** DLQ (stream.dlq) руу бичсэн мессеж — бүх шат. */
   public final LongAdder dlq = new LongAdder();
 
-  public final LongAdder chRows = new LongAdder();
-  public final LongAdder chSkipped = new LongAdder();
-  public final LongAdder chBatches = new LongAdder();
+  /** ClickHouse sink-ийн тоолуур (хүснэгт бүрт). */
+  public record Sink(LongAdder rows, LongAdder skipped, LongAdder batches) {
+    Sink() {
+      this(new LongAdder(), new LongAdder(), new LongAdder());
+    }
+  }
+
+  /** {@code positions}. */
+  public final Sink positions = new Sink();
+
+  /** {@code raw_packets} (M08). */
+  public final Sink rawPackets = new Sink();
+
+  /** {@code undecoded_packets} (M08). */
+  public final Sink undecodedPackets = new Sink();
+
+  public final LongAdder chRows = positions.rows();
+  public final LongAdder chSkipped = positions.skipped();
+  public final LongAdder chBatches = positions.batches();
   public final LongAdder liveUpdated = new LongAdder();
   public final LongAdder liveStale = new LongAdder();
   public final LongAdder rtPositions = new LongAdder();
@@ -134,6 +150,22 @@ public final class Stats {
     counter(registry, "stream.clickhouse.rows", chRows, "ClickHouse-д бичсэн мөр");
     counter(registry, "stream.clickhouse.skipped", chSkipped, "ClickHouse-д бичээгүй (DLQ)");
     counter(registry, "stream.clickhouse.batches", chBatches, "ClickHouse-ийн insert багц");
+    counter(registry, "stream.clickhouse.raw.rows", rawPackets.rows(), "raw_packets-д бичсэн мөр");
+    counter(
+        registry,
+        "stream.clickhouse.raw.skipped",
+        rawPackets.skipped(),
+        "raw_packets-д бичээгүй (DLQ)");
+    counter(
+        registry,
+        "stream.clickhouse.undecoded.rows",
+        undecodedPackets.rows(),
+        "undecoded_packets-д бичсэн мөр");
+    counter(
+        registry,
+        "stream.clickhouse.undecoded.skipped",
+        undecodedPackets.skipped(),
+        "undecoded_packets-д бичээгүй (DLQ)");
     counter(registry, "stream.valkey.updated", liveUpdated, "Valkey-ийн төлөв шинэчилсэн");
     counter(registry, "stream.valkey.stale", liveStale, "Хуучин байршил (Valkey-д бичээгүй)");
     counter(registry, "stream.centrifugo.positions", rtPositions, "Centrifugo-д явуулсан байршил");

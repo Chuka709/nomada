@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Stats;
 import mn.nomada.stream.Topics;
 import mn.nomada.stream.dlq.Dlq;
@@ -24,11 +23,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@code telemetry.clean} → ClickHouse {@code positions} (HTTP, JSONEachRow, нэг багц = нэг insert;
- * docs/15: ≥ 10k мөр эсвэл 1 сек). Дахин оролдлого нь ижил мөрүүдийг дахин бичиж болно —
- * ReplacingMergeTree ORDER BY түлхүүрээр нэгтгэнэ.
+ * Kafka topic → ClickHouse-ийн нэг хүснэгт (HTTP, JSONEachRow, нэг багц = нэг insert; docs/15: ≥
+ * 10k мөр эсвэл 1 сек). Мөрийн хэлбэрийг {@link RowFormat} тодорхойлно: {@code telemetry.clean} →
+ * {@code positions} ({@link ClickHouseRows#FORMAT}), {@code raw.packets}/{@code raw.undecoded} →
+ * {@code raw_packets}/{@code undecoded_packets} ({@link RawPacketRows}). Дахин оролдлого нь ижил
+ * мөрүүдийг дахин бичиж болно — ReplacingMergeTree ORDER BY түлхүүрээр нэгтгэнэ.
  */
-public final class ClickHouseSink implements BatchingConsumer.Handler {
+public final class ClickHouseSink<T> implements BatchingConsumer.Handler {
 
   private static final Logger LOG = LoggerFactory.getLogger(ClickHouseSink.class);
 
@@ -38,9 +39,12 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
   private final String password;
   private final Duration timeout;
   private final Stats stats;
+  private final Stats.Sink counters;
   private final DlqWriter dlq;
+  private final RowFormat<T> format;
 
-  public ClickHouseSink(
+  /** {@code telemetry.clean} → {@code positions}. */
+  public static ClickHouseSink<mn.nomada.schemas.telemetry.v1.TelemetryRecord> positions(
       String baseUrl,
       String database,
       String user,
@@ -48,8 +52,32 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
       Duration timeout,
       Stats stats,
       DlqWriter dlq) {
+    return new ClickHouseSink<>(
+        ClickHouseRows.FORMAT,
+        stats.positions,
+        baseUrl,
+        database,
+        user,
+        password,
+        timeout,
+        stats,
+        dlq);
+  }
+
+  public ClickHouseSink(
+      RowFormat<T> format,
+      Stats.Sink counters,
+      String baseUrl,
+      String database,
+      String user,
+      String password,
+      Duration timeout,
+      Stats stats,
+      DlqWriter dlq) {
+    this.format = format;
+    this.counters = counters;
     this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    String query = "INSERT INTO " + ClickHouseRows.TABLE + " FORMAT JSONEachRow";
+    String query = "INSERT INTO " + format.table() + " FORMAT JSONEachRow";
     this.uri =
         URI.create(
             baseUrl.replaceAll("/+$", "")
@@ -66,8 +94,16 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
     this.dlq = dlq;
   }
 
-  /** Багцын мөр: эх Kafka бичлэг (DLQ-д эх байтыг хадгалах) + задарсан телеметр. */
-  private record Row(ConsumerRecord<String, byte[]> source, TelemetryRecord telemetry) {}
+  /**
+   * Нэг insert-ийн дээд хэмжээ (JSON байт). Түүхий пакетын мөр телеметрийнхээс том (payload_hex) —
+   * 10k мөрийн багц ClickHouse-ийн санах ойн хязгаарыг давж болно (local: Code 241). Багцыг үүгээр
+   * хувааж бичнэ; offset-ийг бүх хэсэг амжилттай болсны дараа commit (BatchingConsumer).
+   */
+  static final int MAX_INSERT_BYTES = 8 * 1024 * 1024;
+
+  /** Багцын мөр: эх Kafka бичлэг (DLQ-д эх байтыг хадгалах) + задарсан мессеж + JSON мөр. */
+  @SuppressWarnings("ArrayRecordComponent")
+  private record Row<T>(ConsumerRecord<String, byte[]> source, T value, byte[] line) {}
 
   /**
    * ClickHouse өгөгдлийг татгалзсан (HTTP 400: parse, төрөл, хүрээ) — дахин оролдоход
@@ -81,38 +117,56 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
 
   @Override
   public void handle(List<ConsumerRecord<String, byte[]>> batch) throws Exception {
-    List<Row> rows = new ArrayList<>(batch.size());
+    List<Row<T>> rows = new ArrayList<>(batch.size());
     List<ProducerRecord<String, byte[]>> dead = new ArrayList<>();
     for (ConsumerRecord<String, byte[]> record : batch) {
-      TelemetryRecord telemetry = parse(record);
-      if (telemetry == null) {
+      T value = parse(record);
+      if (value == null) {
         if (record.value() != null) {
           dead.add(toDlq(record, Dlq.Reason.PROTOBUF, "protobuf задрахгүй"));
         }
         continue;
       }
-      if (!ClickHouseRows.valid(telemetry)) {
-        dead.add(toDlq(record, Dlq.Reason.INVALID_ID, "tenant/unit/packet ID UUID биш"));
+      RowFormat.Rejection rejection = format.invalid(value);
+      if (rejection != null) {
+        dead.add(toDlq(record, rejection.reason(), rejection.detail()));
         continue;
       }
-      rows.add(new Row(record, telemetry));
+      ByteArrayOutputStream line = new ByteArrayOutputStream(512);
+      format.write(value, line);
+      rows.add(new Row<>(record, value, line.toByteArray()));
     }
     int skipped = dead.size();
-    int rejected = rows.isEmpty() ? 0 : insertIsolating(rows, dead);
+    int rejected = 0;
+    int from = 0;
+    long size = 0;
+    for (int i = 0; i < rows.size(); i++) {
+      int len = rows.get(i).line().length;
+      if (i > from && size + len > MAX_INSERT_BYTES) {
+        rejected += insertIsolating(rows.subList(from, i), dead);
+        from = i;
+        size = 0;
+      }
+      size += len;
+    }
+    if (from < rows.size()) {
+      rejected += insertIsolating(rows.subList(from, rows.size()), dead);
+    }
     // Offset-ийг commit хийхээс өмнө (BatchingConsumer) DLQ-д баталгаатай бичнэ — алдаа гарвал бүх
     // багцыг дахин (ReplacingMergeTree давхардлыг нэгтгэнэ).
     if (!dead.isEmpty()) {
       dlq.write(dead);
       stats.dlq.add(dead.size());
     }
-    stats.chRows.add(rows.size() - rejected);
-    stats.chBatches.increment();
+    counters.rows().add(rows.size() - rejected);
+    counters.batches().increment();
     skipped += rejected;
     if (skipped > 0) {
-      stats.chSkipped.add(skipped);
+      counters.skipped().add(skipped);
       LOG.warn(
-          "clickhouse: {} мөр алгасаж stream.dlq-д бичлээ (protobuf, UUID буруу эсвэл ClickHouse"
-              + " татгалзсан)",
+          "clickhouse {}: {} мөр алгасаж stream.dlq-д бичлээ (protobuf, буруу утга эсвэл"
+              + " ClickHouse татгалзсан)",
+          format.table(),
           skipped);
     }
   }
@@ -141,20 +195,18 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
    *
    * @return татгалзсан мөрийн тоо
    */
-  private int insertIsolating(List<Row> rows, List<ProducerRecord<String, byte[]>> dead)
+  private int insertIsolating(List<Row<T>> rows, List<ProducerRecord<String, byte[]>> dead)
       throws IOException, InterruptedException {
     try {
       insert(body(rows));
       return 0;
     } catch (RejectedException e) {
       if (rows.size() == 1) {
-        Row row = rows.get(0);
-        TelemetryRecord r = row.telemetry();
+        Row<T> row = rows.get(0);
         LOG.warn(
-            "clickhouse: мөр татгалзагдлаа (unit={} packet={} index={}): {}",
-            r.getUnitId(),
-            r.getPacketId(),
-            r.getRecordIndex(),
+            "clickhouse {}: мөр татгалзагдлаа ({}): {}",
+            format.table(),
+            format.describe(row.value()),
             e.getMessage());
         dead.add(toDlq(row.source(), Dlq.Reason.REJECTED, String.valueOf(e.getMessage())));
         return 1;
@@ -165,10 +217,14 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
     }
   }
 
-  private static byte[] body(List<Row> rows) throws IOException {
-    ByteArrayOutputStream body = new ByteArrayOutputStream(rows.size() * 400);
-    for (Row r : rows) {
-      ClickHouseRows.write(r.telemetry(), body);
+  private static <T> byte[] body(List<Row<T>> rows) {
+    int total = 0;
+    for (Row<T> r : rows) {
+      total += r.line().length;
+    }
+    ByteArrayOutputStream body = new ByteArrayOutputStream(total);
+    for (Row<T> r : rows) {
+      body.writeBytes(r.line());
     }
     return body.toByteArray();
   }
@@ -198,13 +254,13 @@ public final class ClickHouseSink implements BatchingConsumer.Handler {
     stats.recordInsertLatency((System.nanoTime() - start) / 1_000_000);
   }
 
-  private static @Nullable TelemetryRecord parse(ConsumerRecord<String, byte[]> record) {
+  private @Nullable T parse(ConsumerRecord<String, byte[]> record) {
     byte[] value = record.value();
     if (value == null) {
       return null;
     }
     try {
-      return TelemetryRecord.parseFrom(value);
+      return format.parse(value);
     } catch (InvalidProtocolBufferException e) {
       return null;
     }

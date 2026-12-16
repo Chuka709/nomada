@@ -117,8 +117,8 @@ class SinkIntegrationTest {
   @Test
   void clickHouseInsertsAllColumnShapes() throws Exception {
     Stats stats = new Stats();
-    ClickHouseSink sink =
-        new ClickHouseSink(
+    ClickHouseSink<TelemetryRecord> sink =
+        ClickHouseSink.positions(
             chUrl(),
             "gps",
             "gps",
@@ -215,6 +215,69 @@ class SinkIntegrationTest {
         TestRecords.T0.plus(Duration.ofDays(400)).toEpochMilli(),
         fut.get("params_int").get(ClickHouseRows.RAW_DEVICE_TIME).asLong());
     assertEquals("FUTURE", fut.get("device_time_status").asText());
+  }
+
+  /** raw_packets, undecoded_packets: жинхэнэ схемд бичигдэж, ижил packet_id давхардахгүй (M08). */
+  @Test
+  void clickHouseStoresRawAndUndecodedPackets() throws Exception {
+    Stats stats = new Stats();
+    var dlq = new mn.nomada.stream.dlq.RecordingDlqWriter();
+    ClickHouseSink<mn.nomada.schemas.telemetry.v1.RawPacket> raw =
+        new ClickHouseSink<>(
+            RawPacketRows.RAW,
+            stats.rawPackets,
+            chUrl(),
+            "gps",
+            "gps",
+            CH_PASSWORD,
+            Duration.ofSeconds(30),
+            stats,
+            dlq);
+    // Одоогийн цаг: TTL 30 хоног — хуучин received_at-тай мөрийг ClickHouse шууд устгана.
+    long nowSec = java.time.Instant.now().getEpochSecond();
+    com.google.protobuf.Timestamp now =
+        com.google.protobuf.Timestamp.newBuilder().setSeconds(nowSec).build();
+    byte[] packet = RawPacketRowsTest.raw().setReceivedAt(now).build().toByteArray();
+    // Дахин оролдлого: ижил мессеж хоёр удаа.
+    raw.handle(
+        List.of(
+            new ConsumerRecord<>("raw.packets", 0, 0, RawPacketRowsTest.UNIT, packet),
+            new ConsumerRecord<>("raw.packets", 0, 1, RawPacketRowsTest.UNIT, packet)));
+    assertEquals(
+        "1\t000FAB7F\ttcp\n",
+        query(
+            "SELECT count(), any(payload_hex), any(transport) FROM raw_packets FINAL"
+                + " WHERE packet_id = '"
+                + RawPacketRowsTest.PACKET
+                + "' FORMAT TSV"));
+
+    ClickHouseSink<mn.nomada.schemas.telemetry.v1.UndecodedPacket> undecoded =
+        new ClickHouseSink<>(
+            RawPacketRows.UNDECODED,
+            stats.undecodedPackets,
+            chUrl(),
+            "gps",
+            "gps",
+            CH_PASSWORD,
+            Duration.ofSeconds(30),
+            stats,
+            dlq);
+    byte[] unknown =
+        mn.nomada.schemas.telemetry.v1.UndecodedPacket.newBuilder()
+            .setRaw(RawPacketRowsTest.raw().setReceivedAt(now).clearTenantId().clearUnitId())
+            .setReason(
+                mn.nomada.schemas.telemetry.v1.UndecodedReason.UNDECODED_REASON_UNKNOWN_DEVICE)
+            .setDecoderVersion("abc123")
+            .build()
+            .toByteArray();
+    undecoded.handle(
+        List.of(new ConsumerRecord<>("raw.undecoded", 0, 0, "352098110100011", unknown)));
+    assertEquals(
+        "352098110100011\tunknown_device\t00000000-0000-0000-0000-000000000000\n",
+        query("SELECT device_identifier, reason, tenant_id FROM undecoded_packets FORMAT TSV"));
+    assertEquals(0, dlq.written.size());
+    assertEquals(2, stats.rawPackets.rows().sum());
+    assertEquals(1, stats.undecodedPackets.rows().sum());
   }
 
   /** device_time-ийг ClickHouse-ийн DateTime64(3) хэлбэрээр. */
