@@ -32,7 +32,7 @@ export interface ProxyResult {
 }
 
 export interface ProxyRequest {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'DELETE';
   segments: readonly string[];
   search: string;
   headers: Headers;
