@@ -451,6 +451,116 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/devices:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [Devices]
+      operationId: listUnitDevices
+      summary: Машинд суурилуулсан төхөөрөмжүүд (түүхтэй)
+      description: |
+        Идэвхтэй нь эхэнд (`removed_at: null`), дараа нь салгасан нь шинээс хуучин руу. `units.configure`
+        эрх; харах эрхгүй, өөр tenant-ийн машин 404.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 1000
+                    items:
+                      $ref: '#/components/schemas/Device'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Devices]
+      operationId: installUnitDevice
+      summary: Төхөөрөмж суурилуулах / солих
+      description: |
+        Машинд идэвхтэй төхөөрөмж байвал `replace: true` шаардана — хуучныг нэг transaction-д салгана
+        (суурилуулалтын түүх хадгалагдана). Танигч (IMEI) бүх tenant даяар нэг л идэвхтэй суурилуулалттай —
+        давхардвал 409 (аль машин гэдгийг задруулахгүй). Gateway шинэ бүртгэлийг секундын дотор авна.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceInstall'
+      responses:
+        '201':
+          description: Суурилуулсан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          description: Машинд идэвхтэй төхөөрөмж байна (`replace` өгөөгүй) эсвэл танигч өөр машинд суурилуулсан.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/devices/{device_id}:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+      - name: device_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    delete:
+      tags: [Devices]
+      operationId: removeUnitDevice
+      summary: Төхөөрөмж салгах
+      description: '`removed_at`-ийг тавина, бичлэг устахгүй. Аль хэдийн салгасан бол 404.'
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Салгасан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units/{unit_id}/raw-packets:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -865,6 +975,58 @@ components:
             $ref: './components/resources.yaml#/components/schemas/TrackPoint'
         next_cursor:
           $ref: './components/common.yaml#/components/schemas/NextCursor'
+    DeviceProtocol:
+      type: string
+      description: Gateway-ийн протокол. Шинэ протокол нэмэгдэж болно.
+      enum: [teltonika, gt06, h02, gps103, meitrack, ruptela, wialon, fifotrack]
+    DeviceInstall:
+      type: object
+      additionalProperties: false
+      required: [device_identifier, protocol]
+      properties:
+        device_identifier:
+          type: string
+          pattern: '^[0-9A-Za-z_-]{4,32}$'
+          description: Ихэвчлэн 15 оронтой IMEI.
+          examples: ['352098110100011']
+        protocol:
+          $ref: '#/components/schemas/DeviceProtocol'
+        model:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [FMB920]
+        sim_phone:
+          type: string
+          pattern: '^\+?[0-9]{6,15}$'
+        replace:
+          type: boolean
+          default: false
+          description: Машины одоогийн төхөөрөмжийг салгаад суурилуулах (төхөөрөмж солих).
+    Device:
+      type: object
+      required: [id, unit_id, device_identifier, protocol, model, sim_phone, installed_at, removed_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        device_identifier:
+          type: string
+        protocol:
+          type: string
+          description: '`DeviceProtocol`; хуучин бичлэгт хоосон байж болно.'
+        model:
+          type: [string, 'null']
+        sim_phone:
+          type: [string, 'null']
+        installed_at:
+          type: string
+          format: date-time
+        removed_at:
+          type: [string, 'null']
+          format: date-time
+          description: null бол идэвхтэй.
     RawPacketPage:
       type: object
       required: [unit_id, data, next_cursor]

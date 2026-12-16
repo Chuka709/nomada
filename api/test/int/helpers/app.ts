@@ -14,7 +14,12 @@ const ISS = 'http://localhost:8180/realms/gps';
 export const CENTRIFUGO_SECRET = 'int_test_centrifugo_secret';
 
 export interface TestApp {
-  post(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  post(
+    url: string,
+    user?: SeedUser,
+    body?: unknown,
+  ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  delete(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   get(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   close(): Promise<void>;
 }
@@ -63,9 +68,14 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
       return fastify.inject({ method: 'GET', url, headers });
     },
-    async post(url, user) {
+    async post(url, user, body) {
       const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
-      return fastify.inject({ method: 'POST', url, headers });
+      if (body === undefined) return fastify.inject({ method: 'POST', url, headers });
+      return fastify.inject({ method: 'POST', url, headers, payload: body as Record<string, unknown> });
+    },
+    async delete(url, user) {
+      const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
+      return fastify.inject({ method: 'DELETE', url, headers });
     },
     async close() {
       await app.close();
