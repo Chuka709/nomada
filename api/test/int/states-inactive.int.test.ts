@@ -19,6 +19,8 @@ let valkey: Redis;
 let candidates: string[];
 let fresh: string;
 let stale: string;
+/** Тестийн өмнөх суурилуулсан цаг — бусад тест файлд нөлөөлөхгүйн тулд сэргээнэ. */
+let original: { id: string; installed_at: Date }[] = [];
 
 const user = (t: TenantSeed, login: string) => {
   const u = t.users.find((x) => x.email.startsWith(`${login}@`));
@@ -88,6 +90,17 @@ beforeAll(async () => {
   const now = Date.now();
   await seen(fresh, now - 60_000);
   await seen(stale, now - 10 * DAY);
+  // Бүх нэр дэвшигчийн төхөөрөмжийг 30 хоногийн өмнө суурилуулсан болгоно (seed-ийн огноо санамсаргүй).
+  original = (
+    await owner.query<{ id: string; installed_at: Date }>(
+      `SELECT id::text, installed_at FROM devices WHERE tenant_id = ANY($1::uuid[]) AND removed_at IS NULL`,
+      [[small.tenant.id, medium.tenant.id]],
+    )
+  ).rows;
+  await owner.query(
+    `UPDATE devices SET installed_at = now() - interval '30 days' WHERE tenant_id = ANY($1::uuid[]) AND removed_at IS NULL`,
+    [[small.tenant.id, medium.tenant.id]],
+  );
   // Түр зогсоосон/идэвхгүй машин чимээгүй байх нь хэвийн — жагсаалтад орохгүй.
   const off = small.units.find((u) => u.status !== 'active');
   if (off) await seen(off.id, now - 30 * DAY);
@@ -95,6 +108,11 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  await owner.query(
+    `UPDATE devices d SET installed_at = o.installed_at
+       FROM unnest($1::uuid[], $2::timestamptz[]) AS o (id, installed_at) WHERE d.id = o.id`,
+    [original.map((r) => r.id), original.map((r) => r.installed_at)],
+  );
   await api.close();
   await valkey.quit();
   await owner.end();
@@ -118,6 +136,22 @@ describe('GET /v1/states/inactive', () => {
     expect(ids).not.toContain(stale);
     expect(ids).not.toContain(fresh);
     expect(ids).toHaveLength(candidates.length - 2);
+  });
+
+  it('дөнгөж суурилуулсан, хараахан холбогдоогүй төхөөрөмж идэвхгүйд орохгүй', async () => {
+    const recent = candidates[2] ?? '';
+    await owner.query(
+      `UPDATE devices SET installed_at = now() - interval '1 day' WHERE tenant_id = $1 AND unit_id = $2 AND removed_at IS NULL`,
+      [small.tenant.id, recent],
+    );
+    try {
+      expect((await all(small, 'owner', '')).map((s) => s.unit_id)).not.toContain(recent);
+    } finally {
+      await owner.query(
+        `UPDATE devices SET installed_at = now() - interval '30 days' WHERE tenant_id = $1 AND unit_id = $2 AND removed_at IS NULL`,
+        [small.tenant.id, recent],
+      );
+    }
   });
 
   it('харагч зөвхөн олгосон бүлгийнхийг; өөр tenant-ийн машин хэзээ ч гарахгүй', async () => {

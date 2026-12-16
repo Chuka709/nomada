@@ -69,19 +69,21 @@ const PAGE_SQL = `WITH RECURSIVE g AS (
 
 // Идэвхгүй машины нэр дэвшигч: ACL + бүлэг (PAGE_SQL-тэй ижил), статус `active`, идэвхтэй төхөөрөмжтэй. Түр
 // зогсоосон машин ба төхөөрөмжгүй машин мессеж ирүүлэхгүй нь хэвийн — тэдгээрийг «эвдэрсэн» гэж харуулахгүй.
+// Төхөөрөмж суурилуулсан цаг: дөнгөж суурилуулсан, хараахан холбогдоогүй төхөөрөмжийг шууд идэвхгүй гэхгүй.
 const INACTIVE_SQL = `WITH RECURSIVE g AS (
     SELECT id FROM unit_groups WHERE tenant_id = $1 AND id = $3::uuid
     UNION
     SELECT c.id FROM unit_groups c JOIN g ON c.parent_id = g.id WHERE c.tenant_id = $1
   )
-  SELECT v.unit_id::text AS id
+  SELECT v.unit_id::text AS id, (extract(epoch FROM d.installed_at) * 1000)::bigint::text AS installed_ms
     FROM app.visible_unit_ids($2) v
     JOIN units un ON un.tenant_id = $1 AND un.id = v.unit_id AND un.status = 'active'
+    JOIN LATERAL (SELECT max(d.installed_at) AS installed_at FROM devices d
+                   WHERE d.tenant_id = $1 AND d.unit_id = v.unit_id AND d.removed_at IS NULL) d
+      ON d.installed_at IS NOT NULL
    WHERE ($3::uuid IS NULL OR EXISTS (
            SELECT 1 FROM unit_group_members m JOIN g ON g.id = m.group_id
             WHERE m.tenant_id = $1 AND m.unit_id = v.unit_id))
-     AND EXISTS (SELECT 1 FROM devices d
-                  WHERE d.tenant_id = $1 AND d.unit_id = v.unit_id AND d.removed_at IS NULL)
      AND ($4::uuid IS NULL OR v.unit_id > $4::uuid)
    ORDER BY v.unit_id
    LIMIT $5`;
@@ -174,17 +176,26 @@ export class StatesController {
     while (more && found.length < limit && scanned < INACTIVE_SCAN_MAX) {
       const take = Math.min(INACTIVE_CHUNK, INACTIVE_SCAN_MAX - scanned);
       const rows = await this.db.withTenant(p.tenantId, (tx) =>
-        tx.query<{ id: string }>(INACTIVE_SQL, [p.tenantId, p.userId, groupId ?? null, cursor, take + 1]),
+        tx.query<{ id: string; installed_ms: string }>(INACTIVE_SQL, [
+          p.tenantId,
+          p.userId,
+          groupId ?? null,
+          cursor,
+          take + 1,
+        ]),
       );
-      const ids = rows.slice(0, take).map((r) => r.id);
+      const page = rows.slice(0, take);
+      const ids = page.map((r) => r.id);
       more = rows.length > take;
       const raw = await this.states(p.tenantId, ids, res);
       for (const [i, id] of ids.entries()) {
         scanned += 1;
         cursor = id;
         const state = toUnitState(id, raw[i] ?? { pos: null, seenMs: null }, now);
+        // Чимээгүй эхэлсэн цаг: сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуу нь.
         const last = state.connection.last_message_at;
-        if (last === null || Date.parse(last) < cutoff) found.push(state);
+        const since = Math.max(last === null ? 0 : Date.parse(last), Number(page[i]?.installed_ms ?? 0));
+        if (since < cutoff) found.push(state);
         if (found.length === limit) {
           more ||= i < ids.length - 1;
           break;
