@@ -70,18 +70,25 @@ public final class FrameGate extends ChannelDuplexHandler {
   private final RecordSink sink;
   private final Messages messages;
   private final Stats stats;
+  private final CommandDelivery commands;
 
   private final ArrayDeque<Pending> queue = new ArrayDeque<>();
   private @Nullable Pending decoding;
   private boolean closed;
 
   public FrameGate(
-      ProtocolSpec spec, DeviceRegistry registry, RecordSink sink, Messages messages, Stats stats) {
+      ProtocolSpec spec,
+      DeviceRegistry registry,
+      RecordSink sink,
+      Messages messages,
+      Stats stats,
+      CommandDelivery commands) {
     this.spec = spec;
     this.registry = registry;
     this.sink = sink;
     this.messages = messages;
     this.stats = stats;
+    this.commands = commands;
   }
 
   private static final class Pending {
@@ -179,6 +186,19 @@ public final class FrameGate extends ChannelDuplexHandler {
       decoding = null;
     }
     publish(ctx, pending, plan(channel, pending, before));
+    online(channel, pending);
+  }
+
+  /** Бүртгэлтэй идэвхтэй төхөөрөмжийн холболт: хүлээгдэж буй командыг илгээнэ (ADR-0015). */
+  private void online(Channel channel, Pending pending) {
+    DeviceSession session = channel.attr(ConnectionManager.SESSION).get();
+    if (session == null || closed || pending.closeAfter) {
+      return;
+    }
+    RegisteredDevice device = registry.find(session.getUniqueId());
+    if (device != null && device.active()) {
+      commands.online(channel, spec, session.getUniqueId());
+    }
   }
 
   /** Фреймийн үр дүнгээс Kafka-д бичих зүйл ба ACK-ийн шийдвэр. */
@@ -248,6 +268,7 @@ public final class FrameGate extends ChannelDuplexHandler {
               messages.record(raw, i, position).toByteArray()));
     }
     stats.records.add(pending.positions.size() - invalid);
+    commandResponse(session.getUniqueId(), pending, outs);
     if (invalid > 0) {
       outs.add(
           undecoded(
@@ -257,6 +278,22 @@ public final class FrameGate extends ChannelDuplexHandler {
     }
     unparsed(channel, pending, raw, outs);
     return outs;
+  }
+
+  /**
+   * Хүлээж буй командын хариу (Traccar-ийн {@code result}: Teltonika Codec 12, GT06 0x15 г.м.):
+   * фреймийн бусад бичлэгтэй хамт Kafka-д бичигдэнэ. Нэг фреймд нэг л хариу.
+   */
+  private void commandResponse(String identifier, Pending pending, List<Out> outs) {
+    for (Position position : pending.positions) {
+      if (position.getAttributes().get(Position.KEY_RESULT) instanceof String result) {
+        byte[] response = commands.response(identifier, result);
+        if (response != null) {
+          outs.add(new Out(Topics.DEVICE_COMMAND_RESULTS, identifier, response));
+        }
+        return;
+      }
+    }
   }
 
   /**
@@ -472,6 +509,7 @@ public final class FrameGate extends ChannelDuplexHandler {
   @Override
   public void channelInactive(ChannelHandlerContext ctx) throws Exception {
     abandonAll();
+    commands.offline(ctx.channel());
     super.channelInactive(ctx);
   }
 

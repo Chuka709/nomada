@@ -18,4 +18,13 @@ public class CacheManager {
   public Config getConfig() {
     return config;
   }
+
+  /**
+   * Traccar-ийн кэшээс объект ({@code BaseProtocolEncoder.write}-ийн лог, загвар). Gateway энэ
+   * кэшийг барьдаггүй: командыг {@code encodeCommand}-оор шууд кодлоно (ADR-0015).
+   */
+  public <T> T getObject(Class<T> clazz, long id) {
+    throw new UnsupportedOperationException(
+        "gateway: Traccar-ийн " + clazz.getSimpleName() + " кэш байхгүй (id " + id + ")");
+  }
 }

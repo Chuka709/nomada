@@ -39,12 +39,14 @@ TOPICS=(
   "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)
   "unit.groups"          # unit → бүлэг + өвөг, compacted (ADR-0011, nomada.unit.v1)
   "device.commands"      # API → gateway команд, retention 7 хоног (ADR-0015, nomada.device.v1)
+  "device.command.results" # gateway → stream: SENT/RESPONDED/FAILED, retention 7 хоног (ADR-0015)
 )
 # Topic-ийн нэмэлт тохиргоо
 declare -A TOPIC_CONFIG=(
   [device.registry]="--config cleanup.policy=compact"
   [unit.groups]="--config cleanup.policy=compact"
   [device.commands]="--config retention.ms=604800000"   # 7 хоног — командын дээд хугацаа
+  [device.command.results]="--config retention.ms=604800000"
   [stream.dlq]="--config retention.ms=2592000000"   # 30 хоног — шинжилж, дахин боловсруулах хугацаа
 )
 

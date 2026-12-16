@@ -3,6 +3,7 @@ package mn.nomada.gateway.pipeline;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
 import mn.nomada.gateway.Stats;
+import mn.nomada.gateway.command.CommandQueue;
 import mn.nomada.gateway.kafka.RecordSink;
 import mn.nomada.gateway.protocol.ProtocolSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
@@ -31,14 +32,27 @@ public final class ProtocolPipeline {
   private final MediaManager mediaManager = new MediaManager();
   private final CommandsManager commandsManager = new CommandsManager();
   private final ConnectionManager connectionManager;
+  private final CommandDelivery commands;
 
+  /** Командгүй (тест): хоосон дараалал. */
   public ProtocolPipeline(
       DeviceRegistry registry, RecordSink sink, Messages messages, Stats stats) {
+    this(registry, sink, messages, stats, new CommandQueue());
+  }
+
+  public ProtocolPipeline(
+      DeviceRegistry registry,
+      RecordSink sink,
+      Messages messages,
+      Stats stats,
+      CommandQueue commandQueue) {
     this.registry = registry;
     this.sink = sink;
     this.messages = messages;
     this.stats = stats;
     this.connectionManager = new ConnectionManager(new DeviceResolver(registry));
+    this.commands = new CommandDelivery(commandQueue, sink, messages, stats);
+    commandQueue.setListener(commands);
   }
 
   public void addTo(ChannelPipeline pipeline, ProtocolSpec spec) {
@@ -49,7 +63,7 @@ public final class ProtocolPipeline {
     decoder.setStatisticsManager(statisticsManager);
     decoder.setMediaManager(mediaManager);
     decoder.setCommandsManager(commandsManager);
-    FrameGate gate = new FrameGate(spec, registry, sink, messages, stats);
+    FrameGate gate = new FrameGate(spec, registry, sink, messages, stats, commands);
     pipeline.addLast("frame", spec.newFrameDecoder());
     ChannelHandler encoder = spec.newEncoder();
     if (encoder != null) {

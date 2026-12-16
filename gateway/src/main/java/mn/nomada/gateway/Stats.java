@@ -30,6 +30,12 @@ public final class Stats {
   public final LongAdder kafkaFailures = new LongAdder();
   public final LongAdder droppedAcks = new LongAdder();
 
+  /** GPRS команд (ADR-0015): Kafka-д SENT бичигдээд сокет руу илгээсэн, хариутай, алдаатай. */
+  public final LongAdder commandsSent = new LongAdder();
+
+  public final LongAdder commandsResponded = new LongAdder();
+  public final LongAdder commandsFailed = new LongAdder();
+
   private final Recorder ackLatency = new Recorder(TimeUnit.SECONDS.toMicros(120), 3);
   private final Histogram total = new Histogram(TimeUnit.SECONDS.toMicros(120), 3);
   private @Nullable Histogram recycled;
@@ -63,6 +69,10 @@ public final class Stats {
     counter(registry, "gateway.kafka.failures", kafkaFailures, "Kafka-д бичиж чадаагүй (ACK-гүй)");
     counter(
         registry, "gateway.dropped.acks", droppedAcks, "Холболт хаагдсаны улмаас явуулаагүй ACK");
+    counter(registry, "gateway.commands.sent", commandsSent, "Төхөөрөмж рүү илгээсэн команд");
+    counter(
+        registry, "gateway.commands.responded", commandsResponded, "Хариу ирсэн команд (≤ 5 мин)");
+    counter(registry, "gateway.commands.failed", commandsFailed, "Илгээж чадаагүй команд");
     ackTimer =
         Timer.builder("gateway.ack.latency")
             .description(

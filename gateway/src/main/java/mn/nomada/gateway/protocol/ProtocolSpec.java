@@ -6,6 +6,7 @@ import io.netty.channel.ChannelHandler;
 import org.jspecify.annotations.Nullable;
 import org.traccar.BaseProtocolDecoder;
 import org.traccar.Protocol;
+import org.traccar.model.Command;
 
 /** Нэг протоколын gateway талын тохиргоо: Traccar-ийн decoder + манай шалгалтууд. */
 public interface ProtocolSpec extends Protocol {
@@ -88,6 +89,22 @@ public interface ProtocolSpec extends Protocol {
    */
   default @Nullable String identifier(byte[] frame) {
     return null;
+  }
+
+  /**
+   * Төхөөрөмж рүү илгээх текст командыг ({@code custom}: загварын сангийн текст, жишээ нь {@code
+   * getgps}) протоколын байт болгоно — Traccar-ийн encoder (ADR-0015). {@code null}: дэмжихгүй.
+   */
+  default @Nullable Object encodeCommand(String text) {
+    return null;
+  }
+
+  /** Traccar-ийн {@code custom} команд. */
+  static Command customCommand(String text) {
+    Command command = new Command();
+    command.setType(Command.TYPE_CUSTOM);
+    command.set(Command.KEY_DATA, text);
+    return command;
   }
 
   /** Өгөгдөлгүй амьд байх дохио (raw.packets-д бичихгүй). */

@@ -28,3 +28,31 @@ message DeviceCommand {
   bool cancelled = 9;
   google.protobuf.Timestamp created_at = 10;
 }
+
+// Topic: device.command.results (retention 7 хоног). Түлхүүр: device_identifier. Gateway бичнэ
+// (acks=all; SENT нь сокет руу бичихээс өмнө). Gateway-ийн instance бүр (өөр instance-ийн илгээснийг
+// дахин илгээхгүй) ба stream-ийн command-status sink (PostgreSQL руу) уншина (ADR-0015).
+message DeviceCommandResult {
+  string command_id = 1;
+  string tenant_id = 2;
+  string unit_id = 3;
+  string device_identifier = 4;
+  CommandResultStatus status = 5;
+  google.protobuf.Timestamp at = 6;
+  // RESPONDED: төхөөрөмжийн хариу (Traccar-ийн `result` атрибут, ≤ 4096 байт).
+  string response = 7;
+  // FAILED: шалтгаан (≤ 500 байт).
+  string error = 8;
+  string gateway_instance = 9;
+  string site = 10;
+}
+
+enum CommandResultStatus {
+  COMMAND_RESULT_STATUS_UNSPECIFIED = 0;
+  // Kafka-д бичигдсэний дараа төхөөрөмжийн сокет руу бичнэ.
+  COMMAND_RESULT_STATUS_SENT = 1;
+  // Илгээснээс хойш 5 минутын дотор `result`-тэй мессеж ирсэн.
+  COMMAND_RESULT_STATUS_RESPONDED = 2;
+  // Илгээж чадсангүй (протокол дэмжихгүй, сокет хаагдсан г.м.).
+  COMMAND_RESULT_STATUS_FAILED = 3;
+}

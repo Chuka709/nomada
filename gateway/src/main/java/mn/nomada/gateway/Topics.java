@@ -15,5 +15,13 @@ public final class Topics {
   /** Compacted. Түлхүүр: device_identifier. {@code nomada.device.v1.DeviceRegistryEntry}. */
   public static final String DEVICE_REGISTRY = "device.registry";
 
+  /** Retention 7 хоног. Түлхүүр: device_identifier. {@code nomada.device.v1.DeviceCommand}. */
+  public static final String DEVICE_COMMANDS = "device.commands";
+
+  /**
+   * Retention 7 хоног. Түлхүүр: device_identifier. {@code nomada.device.v1.DeviceCommandResult}.
+   */
+  public static final String DEVICE_COMMAND_RESULTS = "device.command.results";
+
   private Topics() {}
 }

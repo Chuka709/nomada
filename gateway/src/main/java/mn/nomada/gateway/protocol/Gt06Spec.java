@@ -7,8 +7,13 @@ import io.netty.channel.ChannelHandler;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.traccar.BaseProtocolDecoder;
+import org.traccar.Protocol;
+import org.traccar.config.Config;
+import org.traccar.model.Command;
 import org.traccar.protocol.Gt06FrameDecoder;
 import org.traccar.protocol.Gt06ProtocolDecoder;
+import org.traccar.protocol.Gt06ProtocolEncoder;
+import org.traccar.session.cache.CacheManager;
 
 /**
  * GT06 (Concox) TCP. Фрейм: {@code 78 78 | урт (1) | протокол | агуулга | serial (2) | CRC (2) | 0D
@@ -107,9 +112,34 @@ public final class Gt06Spec implements ProtocolSpec {
     return reply;
   }
 
+  /** Протокол 0x80 (серверийн команд); хариу нь 0x15/0x21 — Traccar {@code result}. */
+  @Override
+  public @Nullable Object encodeCommand(String text) {
+    CommandEncoder encoder = new CommandEncoder(this);
+    // Хэл (0x80-ийн сүүлийн 2 байт), нууц үгийн тохиргоо: Traccar-ийн анхдагч (shim AttributeUtil).
+    encoder.setCacheManager(new CacheManager(new Config()));
+    return encoder.encode(ProtocolSpec.customCommand(text));
+  }
+
   @Override
   public boolean isKeepalive(byte[] frame) {
     return false; // heartbeat (0x13) нь төлөвийн өгөгдөлтэй — бичлэг болгоно
+  }
+
+  /** Traccar-ийн encoder-ийн кодлох хэсэг; загвар нь Traccar-ийн кэшээс биш — тодорхойгүй. */
+  private static final class CommandEncoder extends Gt06ProtocolEncoder {
+    CommandEncoder(Protocol protocol) {
+      super(protocol);
+    }
+
+    @Override
+    public @Nullable String getDeviceModel(long deviceId) {
+      return null;
+    }
+
+    @Nullable Object encode(Command command) {
+      return encodeCommand(command);
+    }
   }
 
   private static int u16(byte[] b, int i) {
