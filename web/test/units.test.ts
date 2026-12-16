@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AuthRequiredError, loadAllStates, StatesError } from '@/units/load-states';
+import { AuthRequiredError, loadAllStates, StatesError, TenantBlockedError } from '@/units/load-states';
 import { escapeHtml } from '@/units/units-layer';
 import { createUnitsStore, toFeatureCollection } from '@/units/units-store';
 import { parseStates, type UnitState } from '@/units/unit-state';
@@ -45,6 +45,21 @@ describe('loadAllStates', () => {
     expect(r.states).toHaveLength(2);
     expect(urls[0]).toBe('/api/v1/states?limit=1000');
     expect(urls[1]).toBe('/api/v1/states?limit=1000&after=c1');
+  });
+
+  it('402/403 + tenant code → TenantBlockedError (блокийн төрөлтэй)', async () => {
+    const reply = (status: number, code: string): typeof fetch => () =>
+      Promise.resolve(Response.json({ statusCode: status, code }, { status }));
+    await expect(loadAllStates(reply(402, 'tenant_soft_blocked'))).rejects.toMatchObject({
+      name: 'TenantBlockedError',
+      block: 'soft_blocked',
+    });
+    const suspended = loadAllStates(reply(403, 'tenant_suspended'));
+    await expect(suspended).rejects.toBeInstanceOf(TenantBlockedError);
+    await expect(loadAllStates(reply(403, 'tenant_suspended'))).rejects.toMatchObject({ block: 'suspended' });
+    // Код танихгүй 403 → энгийн эрхгүй алдаа.
+    await expect(loadAllStates(reply(403, 'forbidden'))).rejects.toThrow(/эрхгүй/);
+    await expect(loadAllStates(reply(402, 'other'))).rejects.toBeInstanceOf(StatesError);
   });
 
   it('401 → нэвтрэх, 403/500/хэлбэр буруу → ойлгомжтой алдаа', async () => {

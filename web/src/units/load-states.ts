@@ -13,6 +13,32 @@ export class AuthRequiredError extends Error {
   }
 }
 
+/** Харилцагч блоклогдсон (API 402/403 + `code`, docs/07): газрын зургийн оронд мэдэгдэл харуулна. */
+export type TenantBlock = 'soft_blocked' | 'suspended';
+const BLOCK_CODES: Record<string, TenantBlock> = {
+  tenant_soft_blocked: 'soft_blocked',
+  tenant_suspended: 'suspended',
+};
+
+export class TenantBlockedError extends Error {
+  constructor(readonly block: TenantBlock) {
+    super(block === 'soft_blocked' ? 'Төлбөр хоцорсон' : 'Эрх түдгэлзсэн');
+    this.name = 'TenantBlockedError';
+  }
+}
+
+/** 402/403-ийн хариунаас tenant-ийн блок (бусад бол null). Body уншиж чадахгүй бол null. */
+export async function tenantBlockOf(res: Response): Promise<TenantBlock | null> {
+  if (res.status !== 402 && res.status !== 403) return null;
+  try {
+    const body: unknown = await res.clone().json();
+    const code = typeof body === 'object' && body !== null ? (body as { code?: unknown }).code : undefined;
+    return typeof code === 'string' ? (BLOCK_CODES[code] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 export class StatesError extends Error {
   constructor(message: string, options?: { cause: unknown }) {
     super(message, options);
@@ -40,6 +66,8 @@ export async function loadAllStates(
       throw new StatesError('Машинуудын байршлыг татаж чадсангүй (сүлжээ эсвэл хугацаа хэтэрсэн)', { cause: err });
     }
     if (res.status === 401) throw new AuthRequiredError();
+    const block = await tenantBlockOf(res);
+    if (block) throw new TenantBlockedError(block);
     if (res.status === 403) throw new StatesError('Машинуудын байршлыг харах эрхгүй байна');
     if (!res.ok) throw new StatesError(`Машинуудын байршил: HTTP ${String(res.status)}`);
     let body: unknown;

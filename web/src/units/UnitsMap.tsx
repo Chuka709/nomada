@@ -8,7 +8,7 @@ import CommandPanel from '@/commands/CommandPanel';
 import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { createPollFallback } from '@/realtime/poll-fallback';
-import { AuthRequiredError, loadAllStates } from './load-states';
+import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
 import { attachUnitsLayer } from './units-layer';
 import { createUnitsStore } from './units-store';
 
@@ -37,6 +37,7 @@ export default function UnitsMap() {
   const detach = useRef<(() => void) | undefined>(undefined);
   const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
   const [error, setError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [live, setLive] = useState<RealtimeStatus | null>(null);
   const [polling, setPolling] = useState(false);
   // Командын цонхонд сонгосон машин (зөвхөн ID — байршил React state-д биш).
@@ -86,6 +87,11 @@ export default function UnitsMap() {
           toLogin();
           return;
         }
+        if (err instanceof TenantBlockedError) {
+          setSummary('');
+          setBlocked(err.block);
+          return;
+        }
         console.error(err);
         setSummary('');
         setError(err instanceof Error ? err.message : 'Машинуудыг ачаалж чадсангүй');
@@ -118,6 +124,8 @@ export default function UnitsMap() {
     },
     [store],
   );
+
+  if (blocked) return <TenantBlockedNotice block={blocked} />;
 
   return (
     <>
@@ -159,5 +167,49 @@ export default function UnitsMap() {
         </p>
       )}
     </>
+  );
+}
+
+const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
+  soft_blocked: {
+    title: 'Төлбөрийн хугацаа хэтэрсэн',
+    body:
+      'Үйлчилгээ түр хязгаарлагдлаа. Таны төхөөрөмжүүдийн өгөгдөл хадгалагдсаар байгаа тул төлбөр төлөгдсөний ' +
+      'дараа бүх түүх харагдана. Нэхэмжлэлийн талаар Nomada-гийн санхүүгийн хэлтэст хандана уу.',
+  },
+  suspended: {
+    title: 'Байгууллагын эрх түдгэлзсэн',
+    body: 'Танай байгууллагын Nomada-д нэвтрэх эрх түр түдгэлзсэн байна. Nomada-гийн дэмжлэгт хандана уу.',
+  },
+};
+
+/** Харилцагч блоклогдсон үед газрын зургийн оронд (docs/07 төлбөрийн урсгал, API 402/403). */
+function TenantBlockedNotice({ block }: { block: TenantBlock }) {
+  const t = BLOCK_TEXT[block];
+  return (
+    <div
+      role="alert"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        display: 'grid',
+        placeItems: 'center',
+        background: '#f6f7f9',
+        font: '15px system-ui, sans-serif',
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 460,
+          padding: '24px 28px',
+          background: '#fff',
+          borderRadius: 8,
+          boxShadow: '0 1px 6px rgba(0,0,0,0.15)',
+        }}
+      >
+        <h1 style={{ margin: '0 0 12px', fontSize: 20 }}>{t.title}</h1>
+        <p style={{ margin: 0, lineHeight: 1.5 }}>{t.body}</p>
+      </div>
+    </div>
   );
 }
