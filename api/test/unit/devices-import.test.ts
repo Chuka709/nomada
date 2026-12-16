@@ -45,6 +45,18 @@ describe('planRows', () => {
     ]);
   });
 
+  it('model_id: протоколгүй мөр зөвшөөрнө; буруу slug, хоёулаа хоосон → алдаа', () => {
+    const { rows, errors } = planRows(
+      'external_id,device_identifier,model_id,protocol\nA,123456,Teltonika-FMB920,\nB,123457,bad_slug,\nC,123458,,\n',
+    );
+    expect(rows[0]).toMatchObject({ modelId: 'teltonika-fmb920', protocol: '' });
+    expect(errors.map((e) => [e.line, e.field])).toEqual([
+      [3, 'model_id'],
+      [4, 'protocol'],
+    ]);
+    expect(planRows('external_id,device_identifier,model_id\nA,123456,concox-gt06n').errors).toEqual([]);
+  });
+
   it(`${String(MAX_ROWS)}-аас олон мөр`, () => {
     const body = Array.from({ length: MAX_ROWS + 1 }, (_, i) => `E${String(i)},${String(100000 + i)},gt06`).join('\n');
     expect(planRows(`external_id,device_identifier,protocol\n${body}`).errors[0]?.message).toContain(String(MAX_ROWS));

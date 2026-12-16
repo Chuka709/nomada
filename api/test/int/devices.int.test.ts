@@ -26,6 +26,7 @@ const unit = (t: TenantSeed, i: number): SeedUnit => {
 
 interface Device {
   id: string;
+  model_id?: string | null;
   device_identifier: string;
   protocol: string;
   removed_at: string | null;
@@ -139,6 +140,31 @@ describe('/v1/units/{unit_id}/devices', () => {
     expect((await app.post(path(u), user(small, 'owner'), { device_identifier: imei(7), protocol: 'gt06' })).statusCode).toBe(
       201,
     );
+  });
+
+  it('model_id: протокол ба нэрийг загвараас; зөрүүтэй протокол, байхгүй загвар → 400; PATCH протокол таарах', async () => {
+    const u = unit(small, 8);
+    const res = await app.post(path(u), user(small, 'owner'), {
+      device_identifier: imei(8),
+      model_id: 'teltonika-fmb920',
+      replace: true,
+    });
+    expect(res.statusCode).toBe(201);
+    const dev = res.json() as Device;
+    expect(dev).toMatchObject({ protocol: 'teltonika', model: 'FMB920', model_id: 'teltonika-fmb920' });
+
+    const bad = [
+      { device_identifier: imei(9), model_id: 'teltonika-fmb920', protocol: 'gt06', replace: true },
+      { device_identifier: imei(9), model_id: 'no-such-model', replace: true },
+      { device_identifier: imei(9), replace: true },
+    ];
+    for (const b of bad) expect((await app.post(path(u), user(small, 'owner'), b)).statusCode).toBe(400);
+
+    const url = `${path(u)}/${dev.id}`;
+    expect((await app.patch(url, user(small, 'owner'), { model_id: 'concox-gt06n' })).statusCode).toBe(400);
+    const ok = await app.patch(url, user(small, 'owner'), { model_id: 'teltonika-fmc130' });
+    expect(ok.json()).toMatchObject({ model_id: 'teltonika-fmc130', protocol: 'teltonika' });
+    expect((await app.patch(url, user(small, 'owner'), { model_id: null })).json()).toMatchObject({ model_id: null });
   });
 
   it('өөр tenant-ийн машин → 404; viewer → 403; буруу body → 400', async () => {

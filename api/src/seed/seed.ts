@@ -54,12 +54,13 @@ async function seedTenant(tx: TenantTx, t: TenantSeed): Promise<SeedSummary> {
     [members.map((m) => m.tenantId), members.map((m) => m.groupId), members.map((m) => m.unitId)],
   );
   await tx.query(
-    `INSERT INTO devices (id, tenant_id, unit_id, device_identifier, protocol, model, sim_phone, installed_at)
-     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[])
+    `INSERT INTO devices (id, tenant_id, unit_id, device_identifier, protocol, model, sim_phone, installed_at, model_id)
+     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[],
+                          $9::text[])
      ON CONFLICT DO NOTHING`,
     [devices.map((d) => d.id), devices.map((d) => d.tenantId), devices.map((d) => d.unitId),
      devices.map((d) => d.deviceIdentifier), devices.map((d) => d.protocol), devices.map((d) => d.model),
-     devices.map((d) => d.simPhone), devices.map((d) => d.installedAt)],
+     devices.map((d) => d.simPhone), devices.map((d) => d.installedAt), devices.map((d) => d.modelId)],
   );
   await tx.query(
     `INSERT INTO geofences (id, tenant_id, external_id, name, kind, geometry, radius_m, width_m, color)
