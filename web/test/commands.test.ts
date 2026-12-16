@@ -11,6 +11,7 @@ import {
   sendCommand,
   type DeviceCommand,
 } from '@/commands/commands-api';
+import { pollDelay } from '@/commands/CommandPanel';
 import { AuthRequiredError } from '@/units/load-states';
 
 const U = '019b76f9-2c8a-7e49-b8ff-0b45b9b2a706';
@@ -103,5 +104,12 @@ describe('commands-api', () => {
     expect(apiMessage({ message: ['a', 'b'] })).toBe('a, b');
     expect(apiMessage({ error: { code: 'x', message: 'b' } })).toBe('b');
     expect(apiMessage('nope')).toBeNull();
+  });
+
+  it('pollDelay: sent эсвэл шинэ queued → 2 сек, удаан queued → 15 сек', () => {
+    const now = Date.parse('2026-12-16T12:00:00Z');
+    expect(pollDelay([cmd({ created_at: '2026-12-16T11:59:50Z' })], now)).toBe(2_000);
+    expect(pollDelay([cmd({ created_at: '2026-12-16T11:00:00Z' })], now)).toBe(15_000);
+    expect(pollDelay([cmd({ status: 'sent', sent_at: '2026-12-16T11:59:00Z' })], now)).toBe(2_000);
   });
 });

@@ -16,7 +16,20 @@ import {
   type DeviceCommand,
 } from './commands-api';
 
-const POLL_MS = 2_000;
+/** Илгээсэн эсвэл дөнгөж үүссэн командыг ойр ойрхон (хариу ихэвчлэн секундэд ирнэ). */
+const POLL_FAST_MS = 2_000;
+/** Төхөөрөмж холбогдоогүй үед команд хэдэн цаг queued байж болно — сервер рүү ачаалал бага. */
+const POLL_SLOW_MS = 15_000;
+const FAST_WINDOW_MS = 30_000;
+
+/** Дараагийн асуулт хүртэлх хугацаа: sent эсвэл 30 сек-ээс шинэ queued байвал хурдан. */
+export function pollDelay(items: readonly DeviceCommand[], nowMs: number): number {
+  const fast = items.some(
+    (c) =>
+      isOpen(c, nowMs) && (c.status === 'sent' || Date.parse(c.created_at) + FAST_WINDOW_MS > nowMs),
+  );
+  return fast ? POLL_FAST_MS : POLL_SLOW_MS;
+}
 
 interface Props {
   unitId: string;
@@ -80,7 +93,8 @@ export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props)
     };
   }, [unitId, fail, setHistory]);
 
-  // Нээлттэй команд байх хооронд түүхийг шинэчилнэ.
+  // Нээлттэй команд байх хооронд түүхийг шинэчилнэ. Алдаа гарвал ч `at`-ийг шинэчилж дахин оролдоно — эс бөгөөс
+  // нэг удаагийн сүлжээний алдаа асуухыг бүрмөсөн зогсоож төлөв гацна.
   const open = history.items.some((c) => isOpen(c, history.at));
   useEffect(() => {
     if (!open) return;
@@ -88,12 +102,16 @@ export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props)
     const timer = setTimeout(() => {
       listCommands(unitId)
         .then((items) => {
-          if (!ac.signal.aborted) setHistory(() => items);
+          if (ac.signal.aborted) return;
+          setMessage(null);
+          setHistory(() => items);
         })
         .catch((err: unknown) => {
-          if (!ac.signal.aborted) setMessage(fail(err, 'Командын түүхийг шинэчилж чадсангүй'));
+          if (ac.signal.aborted) return;
+          setMessage(fail(err, 'Командын түүхийг шинэчилж чадсангүй'));
+          setHistory((items) => items);
         });
-    }, POLL_MS);
+    }, pollDelay(history.items, history.at));
     return () => {
       ac.abort();
       clearTimeout(timer);
