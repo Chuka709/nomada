@@ -1,6 +1,6 @@
 // Keycloak-ийн access token-ийг шалгана (docs/05 API2: iss/aud/exp). Нууц түлхүүр хадгалахгүй — зөвхөн
 // realm-ийн нийтийн JWKS. Сүлжээний дуудлага timeout-той (CLAUDE.md: гадагш дуудлага бүр timeout-той).
-import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** JWT-ийн дээд урт: Keycloak-ийн token ~1–2 KB. Том оролтыг parse хийхээс өмнө татгалзана. */
@@ -52,7 +52,26 @@ export class TokenVerifier {
       });
   }
 
+  /** Харилцагчийн (`gps` realm) access token: `tenant_id` заавал. */
   async verify(token: string): Promise<VerifiedToken> {
+    const payload = await this.#payload(token);
+    const sub = subOf(payload);
+    const tenantId = payload['tenant_id'];
+    if (typeof tenantId !== 'string' || !UUID.test(tenantId)) throw new InvalidTokenError('tenant_id');
+    return { sub, tenantId };
+  }
+
+  /**
+   * Платформын ажилтны (`nomada-staff` realm, ADR-0016) access token: issuer/audience нь admin-ийнх (энэ instance-ийн
+   * тохиргоо). `tenant_id` байвал татгалзана — ажилтны token tenant-д уягдахгүй, харилцагчийн token энд хэзээ ч биш.
+   */
+  async verifyStaff(token: string): Promise<{ sub: string }> {
+    const payload = await this.#payload(token);
+    if (payload['tenant_id'] !== undefined) throw new InvalidTokenError('tenant_id');
+    return { sub: subOf(payload) };
+  }
+
+  async #payload(token: string): Promise<JWTPayload> {
     if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) throw new InvalidTokenError('урт');
     let payload;
     try {
@@ -77,10 +96,12 @@ export class TokenVerifier {
     }
     // ID token, refresh token нь access token биш (Keycloak-ийн `typ`).
     if (payload.typ !== 'Bearer') throw new InvalidTokenError('typ');
-    const { sub } = payload;
-    const tenantId = payload['tenant_id'];
-    if (typeof sub !== 'string' || sub.length === 0 || sub.length > 255) throw new InvalidTokenError('sub');
-    if (typeof tenantId !== 'string' || !UUID.test(tenantId)) throw new InvalidTokenError('tenant_id');
-    return { sub, tenantId };
+    return payload;
   }
+}
+
+function subOf(payload: JWTPayload): string {
+  const { sub } = payload;
+  if (typeof sub !== 'string' || sub.length === 0 || sub.length > 255) throw new InvalidTokenError('sub');
+  return sub;
 }

@@ -80,6 +80,7 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 | Grafana LGTM | 3001 (Grafana), 4317/4318 (OTLP) | Local trace, лог, метрик |
 | Next.js (компьютер дээр) | 3000 | `make dev-web` → http://localhost:3000/map: Keycloak-оор нэвтэрнэ, API руу `/api/v1/*` proxy-гоор (суурь зураг `make dev-map`-аас) |
 | API (компьютер дээр) | 3100 | `cd api && cp .env.example .env && pnpm dev` — вэбийн 3000, Grafana-гийн 3001-тэй давхцахгүй |
+| Админ API (компьютер дээр, ADR-0016) | 3200 | `cd api && set -a && . ./.env && set +a && pnpm dev:admin` — платформын ажилтан, `nomada-staff` realm (demo `support@staff.local`, `admin@staff.local`, нууц үг `demo`; seed `platform.staff`-д нэмнэ). Token: `OIDC_ISSUER=http://localhost:8180/realms/nomada-staff CLIENT_ID=gps-admin-dev-cli ./scripts/dev/token.sh support@staff.local`. Сангийн login `gps_admin_api`-г `make db-migrate` үүсгэнэ. Local realm-д MFA заавал биш; production-ий realm-д TOTP заавал |
 | Gateway / stream `/metrics` | 9400 / 9401 | Prometheus формат: `curl -s localhost:9400/metrics \| grep gateway_ack` (docs/15) |
 | Gateway (компьютер дээр) | 5027 (Teltonika), 5023 (GT06), 5039 (Wialon IPS), 5013 (H02), 5001 (GPS103/TK103B), 5046 (Ruptela), 5020 (Meitrack), 5124 (Fifotrack) | Симулятор энд холбогдоно |
 

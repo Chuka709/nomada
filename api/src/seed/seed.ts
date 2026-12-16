@@ -28,7 +28,42 @@ export async function runSeed(ownerPool: Pool, options: WithTenantOptions): Prom
     );
     summaries.push(await withTenant(ownerPool, t.tenant.id, (tx) => seedTenant(tx, t), options));
   }
+  await seedStaff(ownerPool);
   return summaries;
+}
+
+// Платформын demo ажилтан (ADR-0016): infra/local/keycloak/nomada-staff-realm.json-ийн хэрэглэгчид. Админ API-д
+// бичих функц хараахан алга тул эзнээр оруулна. Production-д ажилтныг super_admin нэмнэ (аудиттай).
+export const DEMO_STAFF = [
+  {
+    id: '019b8a10-5c00-7000-8000-00000000b001',
+    idpSubject: '019b8a10-5c00-7000-8000-00000000a001',
+    email: 'support@staff.local',
+    displayName: 'Демо дэмжлэг',
+    role: 'support',
+  },
+  {
+    id: '019b8a10-5c00-7000-8000-00000000b002',
+    idpSubject: '019b8a10-5c00-7000-8000-00000000a002',
+    email: 'admin@staff.local',
+    displayName: 'Демо супер админ',
+    role: 'super_admin',
+  },
+] as const;
+
+async function seedStaff(ownerPool: Pool): Promise<void> {
+  await ownerPool.query(
+    `INSERT INTO platform.staff (id, idp_subject, email, display_name, role)
+     SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::platform.staff_role[])
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      DEMO_STAFF.map((s) => s.id),
+      DEMO_STAFF.map((s) => s.idpSubject),
+      DEMO_STAFF.map((s) => s.email),
+      DEMO_STAFF.map((s) => s.displayName),
+      DEMO_STAFF.map((s) => s.role),
+    ],
+  );
 }
 
 async function seedTenant(tx: TenantTx, t: TenantSeed): Promise<SeedSummary> {
