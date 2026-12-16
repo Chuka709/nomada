@@ -12,7 +12,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC } from '../auth/principal';
 import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from '../auth/token-verifier';
-import { AdminDbService } from '../db/platform-db.service';
+import { PlatformDbService } from '../db/platform-db.service';
 import { isStaffRole, permissionsOf, type StaffPermission, type StaffRole } from './staff-roles';
 
 export const STAFF_TOKEN_VERIFIER = Symbol('STAFF_TOKEN_VERIFIER');
@@ -62,7 +62,7 @@ export class AdminAuthGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(STAFF_TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
-    @Inject(AdminDbService) private readonly db: AdminDbService,
+    @Inject(PlatformDbService) private readonly db: PlatformDbService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {

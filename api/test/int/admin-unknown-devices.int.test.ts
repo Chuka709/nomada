@@ -1,0 +1,208 @@
+// Танигдаагүй төхөөрөмжийн жагсаалт (ADR-0016 2/4): ClickHouse undecoded_packets + бүртгэлтэйг хасах + эрх.
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { Client } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { AdminAppModule } from '../../src/admin/admin-app.module';
+import { ADMIN_ENV, loadAdminEnv } from '../../src/admin/admin-env';
+
+const ISS = 'http://localhost:8180/realms/nomada-staff';
+const ADMIN_PW = 'int_test_admin_pw';
+const CH_ADMIN_PW = 'gps_admin_ch_local'; // infra/local/clickhouse/users.d/gps-admin.xml (зөвхөн local/тест)
+const STAFF = {
+  support: { id: 'd9000000-0000-7000-8000-000000000001', sub: 'int-ud-support', role: 'support' },
+  finance: { id: 'd9000000-0000-7000-8000-000000000002', sub: 'int-ud-finance', role: 'finance' },
+} as const;
+const TENANT = 'd9000000-0000-7000-8000-0000000000a1';
+const UNIT = 'd9000000-0000-7000-8000-0000000001a1';
+// Бусад тестийн танигчтай давхцахгүй.
+const UNKNOWN = '869100000000001';
+const OLD = '869100000000002';
+const REGISTERED = '869100000000003';
+const DECODE_ERR = '869100000000004';
+
+let pair: Awaited<ReturnType<typeof generateKeyPair>>;
+let jwks: Server;
+let jwksUrl: string;
+let adminUrl: string;
+
+async function chExec(sql: string, body?: string): Promise<void> {
+  const url = new URL(inject('clickhouseUrl'));
+  url.searchParams.set('database', 'gps');
+  url.searchParams.set('query', sql);
+  const res = await fetch(url, {
+    method: 'POST',
+    body: body ?? '',
+    headers: { 'X-ClickHouse-User': 'gps', 'X-ClickHouse-Key': 'gps_ch_test' },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`ClickHouse: ${await res.text()}`);
+}
+
+function packet(id: string, reason: string, protocol: string, ago: number, n: number): string {
+  const at = new Date(Date.now() - ago).toISOString().replace('T', ' ').replace('Z', '');
+  return JSON.stringify({
+    device_identifier: id,
+    received_at: at,
+    packet_id: `d9100000-0000-7000-8000-${String(n).padStart(12, '0')}`,
+    reason,
+    protocol,
+    remote_address: `10.0.0.${String(n)}:5000`,
+  });
+}
+
+async function startAdmin(env: Record<string, string> = {}): Promise<NestFastifyApplication> {
+  const moduleRef = await Test.createTestingModule({ imports: [AdminAppModule] })
+    .overrideProvider(ADMIN_ENV)
+    .useValue(
+      loadAdminEnv({
+        ADMIN_DATABASE_URL: adminUrl,
+        ADMIN_OIDC_ISSUER: ISS,
+        ADMIN_OIDC_JWKS_URL: jwksUrl,
+        ADMIN_CLICKHOUSE_URL: inject('clickhouseUrl'),
+        ADMIN_CLICKHOUSE_PASSWORD: CH_ADMIN_PW,
+        ...env,
+      }),
+    )
+    .compile();
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  return app;
+}
+
+async function get(app: NestFastifyApplication, url: string, sub: string) {
+  const token = await new SignJWT({ typ: 'Bearer' })
+    .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+    .setSubject(sub)
+    .setIssuer(ISS)
+    .setAudience('gps-admin-api')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(pair.privateKey);
+  return app.getHttpAdapter().getInstance().inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } });
+}
+
+beforeAll(async () => {
+  pair = await generateKeyPair('RS256');
+  const body = JSON.stringify({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' }] });
+  jwks = createServer((_, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(body);
+  });
+  await new Promise<void>((resolve) => jwks.listen(0, '127.0.0.1', resolve));
+  jwksUrl = `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`;
+
+  const owner = new Client({ connectionString: inject('ownerUrl') });
+  await owner.connect();
+  try {
+    await owner.query(`DO $$ BEGIN
+        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_admin_api') THEN
+          CREATE ROLE gps_admin_api LOGIN PASSWORD '${ADMIN_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+        END IF; END $$`);
+    await owner.query('GRANT gps_platform TO gps_admin_api WITH INHERIT TRUE, SET FALSE');
+    for (const s of Object.values(STAFF)) {
+      await owner.query(
+        `INSERT INTO platform.staff (id, idp_subject, email, display_name, role) VALUES ($1, $2, $3, 'x', $4)`,
+        [s.id, s.sub, `${s.role}@ud.test`, s.role],
+      );
+    }
+    await owner.query(`INSERT INTO tenants (id, name, unit_limit) VALUES ($1, 'UD tenant', 10)`, [TENANT]);
+    await owner.query(`INSERT INTO units (id, tenant_id, name) VALUES ($1, $2, 'UD машин')`, [UNIT, TENANT]);
+    await owner.query(
+      `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol) VALUES ($1, $2, $3, 'teltonika')`,
+      [TENANT, UNIT, REGISTERED],
+    );
+  } finally {
+    await owner.end();
+  }
+  const u = new URL(inject('ownerUrl'));
+  u.username = 'gps_admin_api';
+  u.password = ADMIN_PW;
+  adminUrl = u.toString();
+
+  const h = 3_600_000;
+  await chExec(
+    'INSERT INTO undecoded_packets FORMAT JSONEachRow',
+    [
+      packet(UNKNOWN, 'unknown_device', 'teltonika', 48 * h, 1),
+      packet(UNKNOWN, 'unknown_device', 'teltonika', 2 * h, 2),
+      packet(UNKNOWN, 'unknown_device', 'teltonika', 1 * h, 3),
+      packet(UNKNOWN, 'unknown_device', 'teltonika', 1 * h, 3), // sink-ийн давталт — тоолохгүй
+      packet(OLD, 'unknown_device', 'gt06', 10 * 24 * h, 4),
+      packet(REGISTERED, 'unknown_device', 'teltonika', 3 * h, 5),
+      packet(DECODE_ERR, 'decode_error', 'teltonika', 1 * h, 6),
+    ].join('\n'),
+  );
+});
+
+afterAll(async () => {
+  await chExec(`DELETE FROM undecoded_packets WHERE device_identifier LIKE '8691000000000%'`);
+  const owner = new Client({ connectionString: inject('ownerUrl') });
+  await owner.connect();
+  try {
+    await owner.query('DELETE FROM platform.staff WHERE id = ANY($1::uuid[])', [Object.values(STAFF).map((s) => s.id)]);
+    await owner.query('DELETE FROM devices WHERE tenant_id = $1', [TENANT]);
+    await owner.query('DELETE FROM outbox WHERE tenant_id = $1', [TENANT]);
+    await owner.query('DELETE FROM units WHERE tenant_id = $1', [TENANT]);
+    await owner.query('DELETE FROM tenants WHERE id = $1', [TENANT]);
+  } finally {
+    await owner.end();
+  }
+  jwks.closeAllConnections();
+  await new Promise((resolve) => jwks.close(resolve));
+});
+
+describe('GET /admin/v1/unknown-devices', () => {
+  let app: NestFastifyApplication;
+  beforeAll(async () => {
+    app = await startAdmin();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('танигдаагүйг жагсаана, бүртгэлтэй ба decode алдааг хасна', async () => {
+    const res = await get(app, '/admin/v1/unknown-devices', STAFF.support.sub);
+    expect(res.statusCode).toBe(200);
+    const body = res.json<{ items: { identifier: string }[]; truncated: boolean }>();
+    expect(body.truncated).toBe(false);
+    expect(body.items).toEqual([
+      {
+        identifier: UNKNOWN,
+        protocol: 'teltonika',
+        last_address: '10.0.0.3:5000',
+        first_seen: expect.any(String) as string,
+        last_seen: expect.any(String) as string,
+        attempts: 3,
+      },
+    ]);
+  });
+
+  it('since_days, protocol шүүлтүүр', async () => {
+    const all = await get(app, '/admin/v1/unknown-devices?since_days=30', STAFF.support.sub);
+    expect(all.json<{ items: { identifier: string }[] }>().items.map((i) => i.identifier)).toEqual([UNKNOWN, OLD]);
+    const gt06 = await get(app, '/admin/v1/unknown-devices?since_days=30&protocol=gt06', STAFF.support.sub);
+    expect(gt06.json<{ items: { identifier: string }[] }>().items.map((i) => i.identifier)).toEqual([OLD]);
+  });
+
+  it('буруу параметр → 400, эрхгүй үүрэг → 403', async () => {
+    expect((await get(app, '/admin/v1/unknown-devices?since_days=31', STAFF.support.sub)).statusCode).toBe(400);
+    expect((await get(app, '/admin/v1/unknown-devices?protocol=GT06', STAFF.support.sub)).statusCode).toBe(400);
+    expect((await get(app, '/admin/v1/unknown-devices', STAFF.finance.sub)).statusCode).toBe(403);
+  });
+});
+
+describe('ClickHouse-ийн эрхийн шалгалт', () => {
+  it('өргөн эрхтэй хэрэглэгч (харилцагчийн gps) → 503, асуулга ажиллахгүй', async () => {
+    const app = await startAdmin({ ADMIN_CLICKHOUSE_USER: 'gps', ADMIN_CLICKHOUSE_PASSWORD: 'gps_ch_test' });
+    try {
+      expect((await get(app, '/admin/v1/unknown-devices', STAFF.support.sub)).statusCode).toBe(503);
+    } finally {
+      await app.close();
+    }
+  });
+});

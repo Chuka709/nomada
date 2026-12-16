@@ -3,8 +3,17 @@
 // Асуулга бүр tenant_id + ACL-ээр шүүсэн unit_id-аар хязгаарлагдах нь дуудагчийн үүрэг.
 import { Inject, Injectable } from '@nestjs/common';
 import type { z } from 'zod';
-import { ENV } from '../config/config.module';
-import type { Env } from '../config/env';
+
+export const CLICKHOUSE_OPTIONS = Symbol('CLICKHOUSE_OPTIONS');
+
+/** Харилцагчийн API (CLICKHOUSE_*) ба админ API (ADMIN_CLICKHOUSE_*) өөр хэрэглэгчээр холбогдоно. */
+export interface ClickHouseOptions {
+  url: string;
+  database: string;
+  user: string;
+  password: string;
+  timeoutMs: number;
+}
 
 /** ClickHouse хүрэхгүй, алдаа буцаасан эсвэл хариу таарахгүй — дуудагч 503 болгоно. */
 export class ClickHouseUnavailableError extends Error {
@@ -16,26 +25,26 @@ export class ClickHouseUnavailableError extends Error {
 
 @Injectable()
 export class ClickHouseClient {
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  constructor(@Inject(CLICKHOUSE_OPTIONS) private readonly opts: ClickHouseOptions) {}
 
   /** `sql` нь `FORMAT JSONEachRow`-оор төгсөнө; мөр бүрийг `row` схемээр шалгана. */
   async query<T>(sql: string, params: Readonly<Record<string, string>>, row: z.ZodType<T>): Promise<T[]> {
-    const url = new URL(this.env.CLICKHOUSE_URL);
-    url.searchParams.set('database', this.env.CLICKHOUSE_DATABASE);
+    const url = new URL(this.opts.url);
+    url.searchParams.set('database', this.opts.database);
     for (const [name, value] of Object.entries(params)) url.searchParams.set(`param_${name}`, value);
     // 2: зөвхөн унших, гэхдээ доорх max_execution_time-ийг тохируулж болно (1 нь тохиргоо өөрчлөхийг хориглоно).
     url.searchParams.set('readonly', '2');
-    url.searchParams.set('max_execution_time', String(Math.ceil(this.env.CLICKHOUSE_TIMEOUT_MS / 1000)));
+    url.searchParams.set('max_execution_time', String(Math.ceil(this.opts.timeoutMs / 1000)));
     let text: string;
     try {
       const res = await fetch(url, {
         method: 'POST',
         body: sql,
         headers: {
-          'X-ClickHouse-User': this.env.CLICKHOUSE_USER,
-          'X-ClickHouse-Key': this.env.CLICKHOUSE_PASSWORD,
+          'X-ClickHouse-User': this.opts.user,
+          'X-ClickHouse-Key': this.opts.password,
         },
-        signal: AbortSignal.timeout(this.env.CLICKHOUSE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(this.opts.timeoutMs),
       });
       text = await res.text();
       if (!res.ok) throw new Error(`ClickHouse HTTP ${String(res.status)}: ${text.slice(0, 200)}`);

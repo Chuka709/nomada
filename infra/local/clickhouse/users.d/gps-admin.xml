@@ -1,0 +1,21 @@
+<!--
+  Зөвхөн local: платформын админ API-ийн ClickHouse хэрэглэгч (ADR-0016 §5). Зөвхөн tenant-гүй
+  `undecoded_packets`-ийг уншина — positions, raw_packets зэрэг tenant-ийн хүснэгтэд эрхгүй.
+  Админ API эхний асуулгын өмнө `SHOW GRANTS`-аар үүнийг шалгана (api/src/admin/admin-clickhouse.ts).
+  Production-д DBA тохируулна, нууц үг Vault-аас.
+-->
+<clickhouse>
+    <users>
+        <gps_admin>
+            <password>gps_admin_ch_local</password>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT SELECT ON gps.undecoded_packets</query>
+            </grants>
+        </gps_admin>
+    </users>
+</clickhouse>

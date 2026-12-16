@@ -21,7 +21,7 @@ const logger = new Logger('PlatformDb');
  * хэрэглэгдэхгүй — tenant-ийг функц аргументаар авч, ажилтны эрх ба аудитыг өөрөө шалгана.
  */
 @Injectable()
-export class AdminDbService implements OnApplicationBootstrap, OnModuleDestroy {
+export class PlatformDbService implements OnApplicationBootstrap, OnModuleDestroy {
   readonly #pool: Pool;
   readonly #role: string;
 

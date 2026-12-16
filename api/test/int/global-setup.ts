@@ -62,6 +62,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
     const ch = await new GenericContainer(CLICKHOUSE_IMAGE)
       .withEnvironment({ CLICKHOUSE_USER: 'gps', CLICKHOUSE_PASSWORD: CH_PW, CLICKHOUSE_DB: 'gps' })
+      // Админ API-ийн хэрэглэгч (ADR-0016): local-тай ижил файл — зөвхөн undecoded_packets.
+      .withCopyFilesToContainer([
+        {
+          source: resolve(REPO, 'infra/local/clickhouse/users.d/gps-admin.xml'),
+          target: '/etc/clickhouse-server/users.d/gps-admin.xml',
+        },
+      ])
       .withExposedPorts(8123)
       .withWaitStrategy(Wait.forHttp('/ping', 8123))
       .withStartupTimeout(180_000)
