@@ -58,6 +58,34 @@ SELECT pg_temp.expect_eq(
 SELECT pg_temp.expect_eq((SELECT rolbypassrls::text FROM pg_roles WHERE rolname = 'gps_platform'), 'false',
                          'gps_platform BYPASSRLS-гүй');
 
+-- registered_identifiers (20261220000200): идэвхтэй суурилуулалттай танигч л, бүх tenant даяар.
+INSERT INTO tenants (id, name, unit_limit) VALUES
+  ('c7000000-0000-7000-8000-0000000000a1', 'Plat A', 10),
+  ('c7000000-0000-7000-8000-0000000000b1', 'Plat B', 10);
+INSERT INTO units (id, tenant_id, name) VALUES
+  ('c7000000-0000-7000-8000-0000000001a1', 'c7000000-0000-7000-8000-0000000000a1', 'A'),
+  ('c7000000-0000-7000-8000-0000000001b1', 'c7000000-0000-7000-8000-0000000000b1', 'B');
+INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, installed_at, removed_at) VALUES
+  ('c7000000-0000-7000-8000-0000000000a1', 'c7000000-0000-7000-8000-0000000001a1', '867000000000001', 'teltonika',
+   now() - interval '2 days', NULL),
+  ('c7000000-0000-7000-8000-0000000000b1', 'c7000000-0000-7000-8000-0000000001b1', '867000000000002', 'gt06',
+   now() - interval '2 days', NULL),
+  ('c7000000-0000-7000-8000-0000000000b1', 'c7000000-0000-7000-8000-0000000001b1', '867000000000003', 'gt06',
+   now() - interval '3 days', now() - interval '2 days');
+SET LOCAL ROLE gps_platform;
+SELECT pg_temp.expect_eq(
+  (SELECT string_agg(x, ',' ORDER BY x) FROM platform.registered_identifiers(
+     ARRAY['867000000000001', '867000000000002', '867000000000003', '867000000000009']) AS r(x)),
+  '867000000000001,867000000000002', 'бүртгэлтэй танигч (2 tenant), салгасан ба мэдэгдэхгүйг хасна');
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM platform.registered_identifiers('{}')), '0', 'хоосон оролт');
+SELECT pg_temp.expect_error($$SELECT * FROM platform.registered_identifiers(
+    (SELECT array_agg(g::text) FROM generate_series(1, 1001) g))$$, '22023', '1000-аас олон танигч');
+SELECT pg_temp.expect_error($$SELECT device_identifier FROM devices$$, '42501', 'gps_platform: devices шууд уншихгүй');
+RESET ROLE;
+SET LOCAL ROLE gps_platform_owner;
+SELECT pg_temp.expect_error($$SELECT unit_id FROM devices$$, '42501', 'эзэн: devices-ийн бусад багана уншихгүй');
+RESET ROLE;
+
 -- Аудит: эзний функцээр нэмэгдэнэ, өөрчлөгдөхгүй (эзэнд ч).
 SELECT pg_temp.expect_eq(
   (SELECT (platform.audit('c7000000-0000-7000-8000-000000000001', 'unknown_device.assign',

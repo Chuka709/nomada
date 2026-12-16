@@ -12,7 +12,9 @@ import { Public } from '../auth/principal';
 import { TokenVerifier } from '../auth/token-verifier';
 import { ADMIN_ENV, type AdminEnv } from './admin-env';
 import { AdminAuthGuard, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal } from './admin-auth.guard';
-import { ADMIN_DB_OPTIONS, AdminDbService, type AdminDbOptions } from '../db/platform-db.service';
+import { ADMIN_DB_OPTIONS, PlatformDbService, type AdminDbOptions } from '../db/platform-db.service';
+import { ADMIN_CLICKHOUSE, AdminClickHouseClient } from './admin-clickhouse';
+import { UnknownDevicesController, UnknownDevicesService } from './unknown-devices.controller';
 
 /** Админ API-ийн `Me`: вэбийн админ хэсэг цэсээ эрхээр харуулна (эрхийн шалгалт нь энд). */
 export interface StaffMeResponse {
@@ -36,7 +38,7 @@ export class AdminMeController {
 @Public()
 @Controller('admin/healthz')
 export class AdminHealthController {
-  constructor(@Inject(AdminDbService) private readonly db: AdminDbService) {}
+  constructor(@Inject(PlatformDbService) private readonly db: PlatformDbService) {}
 
   @Get()
   async check(): Promise<{ status: 'ok' }> {
@@ -67,7 +69,20 @@ export class AdminHealthController {
         statementTimeoutMs: env.ADMIN_DB_STATEMENT_TIMEOUT_MS,
       }),
     },
-    AdminDbService,
+    PlatformDbService,
+    {
+      provide: ADMIN_CLICKHOUSE,
+      inject: [ADMIN_ENV],
+      useFactory: (env: AdminEnv) =>
+        new AdminClickHouseClient({
+          url: env.ADMIN_CLICKHOUSE_URL,
+          database: env.ADMIN_CLICKHOUSE_DATABASE,
+          user: env.ADMIN_CLICKHOUSE_USER,
+          password: env.ADMIN_CLICKHOUSE_PASSWORD,
+          timeoutMs: env.ADMIN_CLICKHOUSE_TIMEOUT_MS,
+        }),
+    },
+    UnknownDevicesService,
     {
       provide: STAFF_TOKEN_VERIFIER,
       inject: [ADMIN_ENV],
@@ -83,7 +98,7 @@ export class AdminHealthController {
     // Глобал: шинэ админ controller анхдагчаар хаалттай.
     { provide: APP_GUARD, useClass: AdminAuthGuard },
   ],
-  controllers: [AdminMeController, AdminHealthController],
-  exports: [AdminDbService],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController],
+  exports: [PlatformDbService],
 })
 export class AdminModule {}
