@@ -595,6 +595,78 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /device-models:
+    get:
+      tags: [Devices]
+      operationId: listDeviceModels
+      summary: Төхөөрөмжийн загварын сан
+      description: |
+        Нийтийн лавлах (бүх tenant-д ижил): протокол, gateway-ийн порт, параметрийн нэршил, команд, мэдрэгчийн
+        preset, стандарт тохиргоо. Нэвтэрсэн хэн ч уншина. Анхдагчаар зөвхөн идэвхтэй загварууд.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: protocol
+          in: query
+          schema:
+            type: string
+            pattern: '^[a-z0-9_]{1,32}$'
+        - name: include_deprecated
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Загварууд (үйлдвэрлэгч, нэрээр эрэмбэлсэн)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeviceModel'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /device-models/{model_id}:
+    parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 64
+    get:
+      tags: [Devices]
+      operationId: getDeviceModel
+      summary: Нэг загвар
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: Загвар
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModel'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /devices/import:
     post:
       tags: [Devices]
@@ -1119,6 +1191,49 @@ components:
           type: boolean
           default: false
           description: Машины одоогийн төхөөрөмжийг салгаад суурилуулах (төхөөрөмж солих).
+    DeviceModel:
+      type: object
+      required: [id, vendor, name, protocol, port, param_names, commands, sensor_presets, config_profile, status]
+      properties:
+        id:
+          type: string
+          description: Тогтвортой slug `<үйлдвэрлэгч>-<загвар>`.
+          examples: [teltonika-fmb920]
+        vendor:
+          type: string
+          examples: [Teltonika]
+        name:
+          type: string
+          examples: [FMB920]
+        protocol:
+          $ref: '#/components/schemas/DeviceProtocol'
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          description: Gateway-ийн TCP порт (төхөөрөмжид тохируулна).
+        param_names:
+          type: object
+          additionalProperties:
+            type: string
+          description: Түүхий параметрийн түлхүүр (жишээ нь Teltonika AVL ID) → нэр.
+          examples: [{ '239': Ignition, '66': External Voltage }]
+        commands:
+          type: object
+          additionalProperties:
+            type: string
+          description: Командын нэр → төхөөрөмжид илгээх текст.
+          examples: [{ location: getgps }]
+        sensor_presets:
+          type: array
+          items:
+            type: object
+        config_profile:
+          type: object
+          description: Стандарт тохиргоо (домэйн, нөөц сервер, keepalive г.м.).
+        status:
+          type: string
+          enum: [active, deprecated]
     SimIccid:
       type: string
       description: |
