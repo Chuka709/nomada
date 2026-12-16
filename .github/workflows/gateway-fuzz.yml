@@ -20,7 +20,8 @@ permissions:
 
 concurrency:
   group: gateway-fuzz-${{ github.ref }}
-  cancel-in-progress: true
+  # Зөвхөн PR-д цуцална — гараар ажиллуулсан нь шөнийн fuzz-ийг (main) тасалдуулахгүй, дараалалд орно.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
