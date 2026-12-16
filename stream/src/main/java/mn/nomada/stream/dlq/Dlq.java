@@ -50,6 +50,8 @@ public final class Dlq {
     PROTOBUF("protobuf"),
     /** tenant/unit/packet ID UUID биш. */
     INVALID_ID("invalid_id"),
+    /** Бусад бичих боломжгүй утга (заавал талбар алга, хэт том) — дахин оролдоход өөрчлөгдөхгүй. */
+    INVALID("invalid"),
     /** ClickHouse мөрийг татгалзсан (HTTP 400). */
     REJECTED("rejected");
 

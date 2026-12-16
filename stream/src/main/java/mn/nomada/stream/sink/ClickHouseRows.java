@@ -2,6 +2,7 @@ package mn.nomada.stream.sink;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Instant;
@@ -16,6 +17,8 @@ import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Records;
 import mn.nomada.stream.dedupe.DedupeKey;
+import mn.nomada.stream.dlq.Dlq;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link TelemetryRecord} → ClickHouse {@code positions}-ийн JSONEachRow мөр
@@ -38,6 +41,42 @@ public final class ClickHouseRows {
   private static final JsonFactory JSON = new JsonFactory();
 
   private ClickHouseRows() {}
+
+  /** {@code telemetry.clean} → {@code positions}. */
+  public static final RowFormat<TelemetryRecord> FORMAT =
+      new RowFormat<>() {
+        @Override
+        public String table() {
+          return TABLE;
+        }
+
+        @Override
+        public TelemetryRecord parse(byte[] value) throws InvalidProtocolBufferException {
+          return TelemetryRecord.parseFrom(value);
+        }
+
+        @Override
+        public RowFormat.@Nullable Rejection invalid(TelemetryRecord r) {
+          return valid(r)
+              ? null
+              : new RowFormat.Rejection(Dlq.Reason.INVALID_ID, "tenant/unit/packet ID UUID биш");
+        }
+
+        @Override
+        public void write(TelemetryRecord r, OutputStream out) throws IOException {
+          ClickHouseRows.write(r, out);
+        }
+
+        @Override
+        public String describe(TelemetryRecord r) {
+          return "unit="
+              + r.getUnitId()
+              + " packet="
+              + r.getPacketId()
+              + " index="
+              + r.getRecordIndex();
+        }
+      };
 
   /** Мөр бичих боломжтой эсэх: UUID багана буруу бол ClickHouse бүх багцыг татгалзана. */
   public static boolean valid(TelemetryRecord r) {

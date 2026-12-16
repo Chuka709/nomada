@@ -12,6 +12,9 @@ telemetry.decoded ──► Kafka Streams (exactly-once v2) ──► telemetry.
                                                                                 + groups:<tenant>:<group>
    unit.groups (outbox relay) ──► санах ойн map (машин → бүлэг + өвөг) ─────────────┘
                       2. байршлын чанар (KV store)
+
+raw.packets   (gateway) ──► ClickHouse raw_packets        (30 хоног; M08 түүхий мессеж харагч)
+raw.undecoded (gateway) ──► ClickHouse undecoded_packets  (30 хоног; M08 танигдаагүй төхөөрөмж, docs/12)
 ```
 
 Нэг процесст дөрвөн хэсэг (`Main`). Sink бүр **өөрийн consumer group**-тэй: ClickHouse унавал газрын зураг
@@ -21,6 +24,7 @@ telemetry.decoded ──► Kafka Streams (exactly-once v2) ──► telemetry.
 |---|---|---|
 | Dedupe + чанар → `telemetry.clean` | exactly-once (transaction, changelog-той store) | — |
 | ClickHouse sink (`BatchingConsumer` + `ClickHouseSink`) | at-least-once: insert амжилттай бол л commit | `ReplacingMergeTree`, түлхүүр `(tenant, unit, device_time, dedupe_hash)` |
+| ClickHouse raw / undecoded sink (`ClickHouseSink` + `RawPacketRows`) | at-least-once, тусдаа group (`-clickhouse-raw`, `-clickhouse-undecoded`) | `ReplacingMergeTree`, ORDER BY-ийн төгсгөлд `packet_id` |
 | Valkey sink (`ValkeySink`) | at-least-once | Lua: `device_time` хадгалснаас шинэ бол л бичнэ |
 | Centrifugo sink (`CentrifugoSink`) | at-least-once, `--realtime-max-age`-ээс хуучныг алгасна | Клиент unit бүрийн `device_time`-аар хуучныг үл тооно |
 
@@ -57,7 +61,7 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
 
 ## DLQ (`stream.dlq`, docs/12)
 - Алгассан мессеж алдагдахгүй: value = эх байт (өөрчлөлтгүй), key = эх түлхүүр. Header: `dlq.stage`
-  (`dedupe`/`clickhouse`), `dlq.reason` (`protobuf`/`invalid_id`/`rejected`), `dlq.detail` (≤ 500),
+  (`dedupe`/`clickhouse`), `dlq.reason` (`protobuf`/`invalid_id`/`invalid`/`rejected`), `dlq.detail` (≤ 500),
   `dlq.source.topic`/`.partition`/`.offset`, `dlq.at_ms` (`stream/.../dlq/Dlq.java`). Retention 30 хоног.
 - **dedupe:** `telemetry.decoded`-ийн задрахгүй мессеж → topology-ийн салаагаар `stream.dlq` (EOS-ийн нэг
   transaction-д). Partition зогсохгүй.
@@ -80,6 +84,11 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
   `params_int["device_time_raw_ms"]`-д. UUID буруу мөрийг алгасна (`алгассан=`). ClickHouse өгөгдлийг
   татгалзвал (HTTP 400) багцыг хоёр хувааж хортой мөрийг тусгаарлан алгасна (лог: unit, packet, index;
   түүхий нь `raw.packets`-д) — partition түгжигдэхгүй. 5xx, 404 (хүснэгт алга), timeout — бүх багцыг дахин.
+- **ClickHouse** `raw_packets`, `undecoded_packets` (M08): мөрийн хэлбэр нь `RowFormat` (`RawPacketRows`).
+  Төхөөрөмжийн байт `payload_hex` (том үсэг) — JSONEachRow-д binary найдвартай биш. Танигдаагүй төхөөрөмжийн
+  tenant/unit = тэг UUID. `reason` = `UndecodedReason` угтваргүй жижиг үсгээр (`unknown_device`). 64 KB-аас том
+  пакет, `received_at`-гүй мөр → DLQ (`invalid`). TTL 30 хоног (өдрийн partition) — 30 хоногоос хуучин
+  `received_at`-тай мөрийг ClickHouse бичихгүй. Тоолуур: `stream_clickhouse_raw_*`, `stream_clickhouse_undecoded_*`.
 - **Valkey**: `unit_state:{tenant}:<unit>` hash — `pos` (JSON: lat, lon, speed_kmh, course_deg, …, device_time),
   `device_ms`, `seen_ms` (хамгийн сүүлийн server_time, ямар ч бичлэг); `tenant_units:{tenant}` set. `{tenant}`
   hash tag — cluster-д tenant-ийн түлхүүрүүд нэг slot-д. Timeout: холболт 2 сек, socket 5 сек.

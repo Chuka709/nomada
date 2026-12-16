@@ -31,6 +31,7 @@ import mn.nomada.stream.relay.RelayCommand;
 import mn.nomada.stream.sink.BatchingConsumer;
 import mn.nomada.stream.sink.CentrifugoSink;
 import mn.nomada.stream.sink.ClickHouseSink;
+import mn.nomada.stream.sink.RawPacketRows;
 import mn.nomada.stream.sink.ValkeySink;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -236,7 +237,43 @@ public final class Main implements Runnable {
             Topics.TELEMETRY_CLEAN,
             chBatch,
             chLinger,
-            new ClickHouseSink(
+            ClickHouseSink.positions(
+                clickhouseUrl,
+                clickhouseDb,
+                clickhouseUser,
+                chPassword,
+                Duration.ofSeconds(30),
+                stats,
+                dlqWriter)));
+    // Түүхий ба decode хийгдээгүй пакет → ClickHouse, 30 хоног (M08: түүхий мессеж харагч,
+    // танигдаагүй төхөөрөмж). Тусдаа consumer group: телеметрийн sink-ийг саатуулахгүй.
+    sinks.add(
+        new BatchingConsumer(
+            "clickhouse-raw",
+            consumer(applicationId + "-clickhouse-raw", chBatch),
+            Topics.RAW_PACKETS,
+            chBatch,
+            chLinger,
+            new ClickHouseSink<>(
+                RawPacketRows.RAW,
+                stats.rawPackets,
+                clickhouseUrl,
+                clickhouseDb,
+                clickhouseUser,
+                chPassword,
+                Duration.ofSeconds(30),
+                stats,
+                dlqWriter)));
+    sinks.add(
+        new BatchingConsumer(
+            "clickhouse-undecoded",
+            consumer(applicationId + "-clickhouse-undecoded", chBatch),
+            Topics.RAW_UNDECODED,
+            chBatch,
+            chLinger,
+            new ClickHouseSink<>(
+                RawPacketRows.UNDECODED,
+                stats.undecodedPackets,
                 clickhouseUrl,
                 clickhouseDb,
                 clickhouseUser,
