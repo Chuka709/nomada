@@ -6,6 +6,7 @@ import {
   listFields,
   parseOptions,
   reorder,
+  saveOrder,
   suggestKey,
   updateField,
 } from '@/units/unit-fields-api';
@@ -37,18 +38,20 @@ describe('нэмэлт талбарын тохиргоо', () => {
     expect(parseOptions(' А ХХК \n\nБ ХХК\nА ХХК\n')).toEqual(['А ХХК', 'Б ХХК']);
   });
 
-  it('дараалал солих: зөвхөн байрлал нь өөрчлөгдсөнийг буцаана', () => {
-    expect(reorder(defs, 2, 0)).toEqual([
-      { key: 'until', position: 10 },
-      { key: 'company', position: 20 },
-      { key: 'phone', position: 30 },
+  it('дараалал солих: бүх түлхүүрийн шинэ дараалал, нэг PUT', async () => {
+    expect(reorder(defs, 2, 0)).toEqual(['until', 'company', 'phone']);
+    expect(reorder(defs, 0, 1)).toEqual(['phone', 'company', 'until']);
+    expect(reorder(defs, 1, 1)).toBeNull();
+    expect(reorder(defs, 0, 5)).toBeNull();
+    const f = vi.fn<typeof fetch>().mockResolvedValue(ok({ data: defs }));
+    await saveOrder(['until', 'company', 'phone'], f);
+    expect(f).toHaveBeenCalledOnce();
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect([url, init?.method, init?.body]).toEqual([
+      '/api/v1/unit-fields/order',
+      'PUT',
+      JSON.stringify({ keys: ['until', 'company', 'phone'] }),
     ]);
-    expect(reorder(defs, 0, 1)).toEqual([
-      { key: 'phone', position: 10 },
-      { key: 'company', position: 20 },
-    ]);
-    expect(reorder(defs, 1, 1)).toEqual([]);
-    expect(reorder(defs, 0, 5)).toEqual([]);
   });
 
   it('API: жагсаах, нэмэх (select биш бол options илгээхгүй), засах, устгах', async () => {

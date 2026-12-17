@@ -98,15 +98,22 @@ export async function deleteField(key: string, fetchFn: typeof fetch = fetch): P
   await call(keyPath(key), { method: 'DELETE' }, fetchFn);
 }
 
-/**
- * Дарааллыг сольсны дараах байрлал: шинэ дарааллаар 10, 20, … — зөвхөн өөрчлөгдсөнийг буцаана (цөөн PATCH).
- */
-export function reorder(defs: readonly FieldDef[], from: number, to: number): { key: string; position: number }[] {
-  const list = [...defs];
+/** Нэг талбарыг зөөсний дараах түлхүүрүүдийн шинэ дараалал (буруу индекс бол null). */
+export function reorder(defs: readonly FieldDef[], from: number, to: number): string[] | null {
+  const list = defs.map((d) => d.key);
   const [moved] = list.splice(from, 1);
-  if (!moved || to < 0 || to > list.length) return [];
+  if (moved === undefined || to < 0 || to > list.length || from === to) return null;
   list.splice(to, 0, moved);
-  return list.flatMap((d, i) => (d.position === (i + 1) * 10 ? [] : [{ key: d.key, position: (i + 1) * 10 }]));
+  return list;
+}
+
+/** Дарааллыг нэг хүсэлтээр (сервер нэг transaction-аар) — хагас өөрчлөгдөхгүй. */
+export async function saveOrder(keys: readonly string[], fetchFn: typeof fetch = fetch): Promise<FieldDef[]> {
+  const r = z
+    .object({ data: z.array(FieldDef) })
+    .safeParse(await call('unit-fields/order', json('PUT', { keys }), fetchFn));
+  if (!r.success) throw new FieldsError('Хариуны хэлбэр буруу', 0);
+  return r.data.data;
 }
 
 const CYR: Record<string, string> = {
