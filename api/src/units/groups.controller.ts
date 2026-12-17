@@ -301,6 +301,8 @@ export class GroupsController {
     const id = groupId(raw);
     const b = parse(MembersBody, body);
     return this.db.withTenant(p.tenantId, async (tx) => {
+      // Зэрэг устгалттай дараалуулна (эс бөгөөс FK алдаа → 500).
+      await tx.query(TREE_LOCK_SQL, [p.tenantId]);
       if (!(await visibleGroup(tx, p, id))) throw new NotFoundException();
       const vis = await tx.query<{ id: string }>(VISIBLE_UNITS_SQL, [p.userId, b.unit_ids]);
       const seen = new Set(vis.map((r) => r.id));
