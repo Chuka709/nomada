@@ -180,6 +180,24 @@ describe('PATCH /v1/units/{unit_id}', () => {
     expect(got).toEqual({ id: u.id, icon: null, color: null, ignition_sensor: 'connected' });
   });
 
+  it('марк, загвар, он, түлш, даац; null — арилгана; fields-ээр сонгоно', async () => {
+    const u = small.units[3];
+    if (!u) throw new Error('машин алга');
+    const o = user(small, 'owner');
+    const specs = { make: 'Toyota', model: 'Land Cruiser 200', year: 2018, fuel_type: 'diesel', capacity_kg: 750 };
+    const res = await api.patch(`/v1/units/${u.id}`, o, specs);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ id: u.id, name: u.name, ...specs });
+    const got = (
+      await api.get(`/v1/units/${u.id}?fields=make,model,year,fuel_type,capacity_kg`, o)
+    ).json() as Record<string, unknown>;
+    expect(got).toEqual({ id: u.id, ...specs });
+
+    const cleared = await api.patch(`/v1/units/${u.id}`, o, { year: null, fuel_type: null, capacity_kg: null });
+    expect(cleared.json()).toMatchObject({ make: 'Toyota', year: null, fuel_type: null, capacity_kg: null });
+    await api.patch(`/v1/units/${u.id}`, o, { make: null, model: null });
+  });
+
   it('units.configure эрхгүй → 403; харагдахгүй/өөр tenant → 404; буруу утга → 400', async () => {
     const u = small.units[2];
     if (!u) throw new Error('машин алга');
@@ -198,6 +216,14 @@ describe('PATCH /v1/units/{unit_id}', () => {
       { type: 'tank' },
       { status: 'deleted' },
       { plate_number: 'x'.repeat(21) },
+      { make: '' },
+      { model: 'x'.repeat(65) },
+      { year: 1949 },
+      { year: 2018.5 },
+      { year: '2018' },
+      { fuel_type: 'coal' },
+      { capacity_kg: -1 },
+      { capacity_kg: 200001 },
     ]) {
       expect((await api.patch(`/v1/units/${u.id}`, o, body)).statusCode, JSON.stringify(body)).toBe(400);
     }
