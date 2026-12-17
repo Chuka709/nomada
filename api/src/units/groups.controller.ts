@@ -1,12 +1,18 @@
 import {
   BadRequestException,
+  Body,
+  ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Header,
+  HttpCode,
   Inject,
   NotFoundException,
   Param,
+  Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -16,6 +22,8 @@ import type { TenantTx } from '../db/with-tenant';
 import { queryUnitsPage, type UnitView } from './units.controller';
 
 // OpenAPI `listGroups` / `getGroup` / `listGroupUnits` (M06, M09): машины бүлэг. Эрх `positions.view`.
+// Бичих (`createGroup` / `updateGroup` / `deleteGroup` / `addGroupUnits` / `removeGroupUnit`) — `units.configure`,
+// зөвхөн харагдах бүлэг, машин дээр. Модыг өөрчлөх үйлдлүүд tenant-ийн advisory lock-оор дараалж, давталт үүсэхгүй.
 // Харагдах бүлэг — `app.visible_unit_ids`-тэй ижил мод: бүх машин харах эрхтэйд tenant-ийн бүх бүлэг, бүлгээр
 // хязгаарлагдсанд өөрт оноосон бүлэг ба дэд бүлгүүд. Харагдахгүй дээд бүлгийн ID-г задлахгүй (`parent_id` → null).
 // `unit_count` — шууд гишүүн (дэд бүлгийнхийг оруулахгүй), устгагдаагүй машин.
@@ -49,6 +57,64 @@ const LIST_SQL = `${VISIBLE_CTE}
    LIMIT $5`;
 
 const GET_SQL = `${VISIBLE_CTE} ${SELECT} AND g.id = $3::uuid`;
+
+export const MAX_GROUPS = 1000;
+
+const TREE_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('unit_groups:' || $1, 0))`;
+const COUNT_SQL = 'SELECT count(*)::int AS n FROM unit_groups WHERE tenant_id = $1';
+// Хэрэглэгчид шууд оноосон бүлэг (бүлгээр хязгаарлагдсан хэрэглэгчийн эрхийн үндэс).
+const GRANTED_SQL = 'SELECT 1 FROM user_unit_groups WHERE tenant_id = $1 AND user_id = $2 AND group_id = $3::uuid';
+// $3 бүлгийн мод ($3 өөрөө ба бүх дэд бүлэг) $4-ийг агуулах эсэх — шинэ дээд бүлэг нь давталт үүсгэх эсэх.
+const IN_SUBTREE_SQL = `WITH RECURSIVE d AS (
+    SELECT id FROM unit_groups WHERE tenant_id = $1 AND id = $2::uuid
+    UNION
+    SELECT c.id FROM unit_groups c JOIN d ON c.parent_id = d.id WHERE c.tenant_id = $1
+  ) SELECT EXISTS (SELECT 1 FROM d WHERE id = $3::uuid) AS hit`;
+const HAS_CHILDREN_SQL = 'SELECT EXISTS (SELECT 1 FROM unit_groups WHERE tenant_id = $1 AND parent_id = $2::uuid) AS hit';
+const INSERT_SQL = `INSERT INTO unit_groups (tenant_id, parent_id, external_id, name)
+  VALUES ($1, $2::uuid, $3, $4) RETURNING id::text AS id`;
+const UPDATE_SQL = `UPDATE unit_groups SET
+         name        = CASE WHEN 'name'        = ANY($3::text[]) THEN $4 ELSE name END,
+         parent_id   = CASE WHEN 'parent_id'   = ANY($3::text[]) THEN $5::uuid ELSE parent_id END,
+         external_id = CASE WHEN 'external_id' = ANY($3::text[]) THEN $6 ELSE external_id END
+   WHERE tenant_id = $1 AND id = $2::uuid`;
+const DELETE_SQL = 'DELETE FROM unit_groups WHERE tenant_id = $1 AND id = $2::uuid';
+const VISIBLE_UNITS_SQL = `SELECT v.unit_id::text AS id FROM app.visible_unit_ids($1) v
+   WHERE v.unit_id = ANY($2::uuid[])`;
+const ADD_MEMBERS_SQL = `INSERT INTO unit_group_members (tenant_id, group_id, unit_id)
+  SELECT $1, $2::uuid, u FROM unnest($3::uuid[]) AS u
+  ON CONFLICT DO NOTHING RETURNING 1`;
+const REMOVE_MEMBER_SQL = `DELETE FROM unit_group_members
+   WHERE tenant_id = $1 AND group_id = $2::uuid AND unit_id = $3::uuid RETURNING 1`;
+
+const uuid = z
+  .string()
+  .transform((v) => v.toLowerCase())
+  .pipe(z.string().regex(UUID, { error: 'UUID биш' }));
+const GROUP_SHAPE = {
+  name: z.string().trim().min(1, { error: 'name: хоосон байж болохгүй' }).max(200),
+  parent_id: uuid.nullable(),
+  external_id: z.string().trim().min(1).max(128).nullable(),
+};
+const CreateBody = z.strictObject({
+  name: GROUP_SHAPE.name,
+  parent_id: GROUP_SHAPE.parent_id.optional(),
+  external_id: GROUP_SHAPE.external_id.optional(),
+});
+const UpdateBody = z
+  .strictObject(GROUP_SHAPE)
+  .partial()
+  .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
+const MembersBody = z.strictObject({
+  unit_ids: z
+    .array(uuid)
+    .min(1)
+    .max(500)
+    .refine((a) => new Set(a).size === a.length, { error: 'unit_ids: давхардсан' }),
+});
+
+const isUniqueViolation = (err: unknown): boolean =>
+  typeof err === 'object' && err !== null && 'code' in err && err.code === '23505';
 
 interface GroupRow {
   id: string;
@@ -116,6 +182,153 @@ export class GroupsController {
 
   private static allow(p: Principal): void {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+  }
+
+  private static configure(p: Principal): void {
+    if (!p.permissions.includes('units.configure')) throw new ForbiddenException();
+  }
+
+  /** Шинэ дээд бүлэг: харагдах байх; `null` (үндсэн түвшин) — зөвхөн бүх машин харах эрхтэйд. */
+  private static async checkParent(tx: TenantTx, p: Principal, parent: string | null): Promise<void> {
+    if (parent === null) {
+      if (p.unitAccess !== 'all') {
+        throw new BadRequestException('parent_id: таны эрх бүлгээр хязгаарлагдсан тул дээд бүлэг заавал');
+      }
+      return;
+    }
+    if (!(await visibleGroup(tx, p, parent))) throw new BadRequestException('parent_id: үл мэдэгдэх бүлэг');
+  }
+
+  /** Бүлгээр хязгаарлагдсан хэрэглэгч өөрт оноосон бүлгээ устгах, зөөх боломжгүй (эрхээ алдахаас сэргийлнэ). */
+  private static async guardGranted(tx: TenantTx, p: Principal, id: string): Promise<void> {
+    if (p.unitAccess === 'all') return;
+    if ((await tx.query(GRANTED_SQL, [p.tenantId, p.userId, id])).length > 0) {
+      throw new ForbiddenException('Таны эрхийн бүлгийг зөөх, устгах боломжгүй');
+    }
+  }
+
+  @Post()
+  @HttpCode(201)
+  async create(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<GroupView> {
+    GroupsController.configure(p);
+    const b = parse(CreateBody, body);
+    try {
+      return await this.db.withTenant(p.tenantId, async (tx) => {
+        await tx.query(TREE_LOCK_SQL, [p.tenantId]);
+        await GroupsController.checkParent(tx, p, b.parent_id ?? null);
+        const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
+        if ((c?.n ?? 0) >= MAX_GROUPS) throw new ConflictException(`бүлэг ${String(MAX_GROUPS)}-аас олон байж болохгүй`);
+        const [row] = await tx.query<{ id: string }>(INSERT_SQL, [
+          p.tenantId,
+          b.parent_id ?? null,
+          b.external_id ?? null,
+          b.name,
+        ]);
+        const g = row && (await visibleGroup(tx, p, row.id));
+        // Дээд бүлэг харагдах тул шинэ бүлэг ч харагдана; эс бөгөөс transaction буцна.
+        if (!g) throw new Error('шинэ бүлэг харагдсангүй');
+        return view(g);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');
+      throw err;
+    }
+  }
+
+  @Patch(':group_id')
+  async update(
+    @CurrentPrincipal() p: Principal,
+    @Param('group_id') raw: string,
+    @Body() body: unknown,
+  ): Promise<GroupView> {
+    GroupsController.configure(p);
+    const id = groupId(raw);
+    const b = parse(UpdateBody, body);
+    try {
+      return await this.db.withTenant(p.tenantId, async (tx) => {
+        await tx.query(TREE_LOCK_SQL, [p.tenantId]);
+        if (!(await visibleGroup(tx, p, id))) throw new NotFoundException();
+        if (b.parent_id !== undefined) {
+          await GroupsController.guardGranted(tx, p, id);
+          await GroupsController.checkParent(tx, p, b.parent_id);
+          if (b.parent_id !== null) {
+            const [c] = await tx.query<{ hit: boolean }>(IN_SUBTREE_SQL, [p.tenantId, id, b.parent_id]);
+            if (c?.hit) throw new BadRequestException('parent_id: бүлгийг өөрийн дэд бүлэгт оруулах боломжгүй');
+          }
+        }
+        await tx.query(UPDATE_SQL, [
+          p.tenantId,
+          id,
+          Object.keys(b),
+          b.name ?? null,
+          b.parent_id ?? null,
+          b.external_id ?? null,
+        ]);
+        const g = await visibleGroup(tx, p, id);
+        if (!g) throw new Error('бүлэг харагдсангүй');
+        return view(g);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');
+      throw err;
+    }
+  }
+
+  @Delete(':group_id')
+  @HttpCode(204)
+  async remove(@CurrentPrincipal() p: Principal, @Param('group_id') raw: string): Promise<void> {
+    GroupsController.configure(p);
+    const id = groupId(raw);
+    await this.db.withTenant(p.tenantId, async (tx) => {
+      await tx.query(TREE_LOCK_SQL, [p.tenantId]);
+      if (!(await visibleGroup(tx, p, id))) throw new NotFoundException();
+      await GroupsController.guardGranted(tx, p, id);
+      const [c] = await tx.query<{ hit: boolean }>(HAS_CHILDREN_SQL, [p.tenantId, id]);
+      if (c?.hit) throw new ConflictException('Дэд бүлэгтэй бүлгийг устгах боломжгүй. Эхлээд дэд бүлгүүдийг зөөх эсвэл устгана уу');
+      // Гишүүнчлэл ба хэрэглэгчийн бүлгийн эрх FK-аар (ON DELETE CASCADE) хамт устна; машинууд хэвээр.
+      await tx.query(DELETE_SQL, [p.tenantId, id]);
+    });
+  }
+
+  @Post(':group_id/units')
+  @HttpCode(200)
+  async addUnits(
+    @CurrentPrincipal() p: Principal,
+    @Param('group_id') raw: string,
+    @Body() body: unknown,
+  ): Promise<{ added: number }> {
+    GroupsController.configure(p);
+    const id = groupId(raw);
+    const b = parse(MembersBody, body);
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      if (!(await visibleGroup(tx, p, id))) throw new NotFoundException();
+      const vis = await tx.query<{ id: string }>(VISIBLE_UNITS_SQL, [p.userId, b.unit_ids]);
+      const seen = new Set(vis.map((r) => r.id));
+      const unknown = b.unit_ids.filter((u) => !seen.has(u));
+      if (unknown.length > 0) throw new BadRequestException(`unit_ids: үл мэдэгдэх машин ${unknown.join(', ')}`);
+      const res = await tx.query(ADD_MEMBERS_SQL, [p.tenantId, id, b.unit_ids]);
+      return { added: res.length };
+    });
+  }
+
+  @Delete(':group_id/units/:unit_id')
+  @HttpCode(204)
+  async removeUnit(
+    @CurrentPrincipal() p: Principal,
+    @Param('group_id') raw: string,
+    @Param('unit_id') rawUnit: string,
+  ): Promise<void> {
+    GroupsController.configure(p);
+    const id = groupId(raw);
+    const unit = uuid.safeParse(rawUnit);
+    if (!unit.success) throw new BadRequestException('unit_id: UUID биш');
+    await this.db.withTenant(p.tenantId, async (tx) => {
+      if (!(await visibleGroup(tx, p, id))) throw new NotFoundException();
+      const vis = await tx.query(VISIBLE_UNITS_SQL, [p.userId, [unit.data]]);
+      if (vis.length === 0) throw new NotFoundException();
+      const res = await tx.query(REMOVE_MEMBER_SQL, [p.tenantId, id, unit.data]);
+      if (res.length === 0) throw new NotFoundException();
+    });
   }
 
   @Get()

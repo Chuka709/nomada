@@ -50,6 +50,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/groups': 'tenant',
   'GET /v1/groups/:group_id': 'tenant',
   'GET /v1/groups/:group_id/units': 'tenant',
+  'POST /v1/groups': 'tenant',
+  'PATCH /v1/groups/:group_id': 'tenant',
+  'DELETE /v1/groups/:group_id': 'tenant',
+  'POST /v1/groups/:group_id/units': 'tenant',
+  'DELETE /v1/groups/:group_id/units/:unit_id': 'tenant',
   'GET /v1/states/inactive': 'tenant',
   'POST /v1/devices/import': 'tenant',
   'GET /v1/units/:unit_id/devices': 'tenant',
@@ -176,6 +181,43 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     const list = (await app.get('/v1/groups?limit=1000', a)).json() as { data: { id: string }[] };
     const mine = new Set(attacker.groups.map((x) => x.id));
     expect(list.data.every((x) => mine.has(x.id))).toBe(true);
+
+    // Бичих: хохирогчийн бүлэг, машин, дээд бүлэг — бүгд хүрэхгүй, юу ч өөрчлөгдөхгүй.
+    const snap = async (): Promise<unknown> =>
+      (
+        await owner.query(
+          `SELECT (SELECT json_agg(g ORDER BY g.id) FROM unit_groups g WHERE g.tenant_id = $1) AS groups,
+                  (SELECT json_agg(m ORDER BY m.group_id, m.unit_id) FROM unit_group_members m WHERE m.tenant_id = $1) AS m`,
+          [victim.tenant.id],
+        )
+      ).rows[0];
+    const before = await snap();
+    const { unit: vu } = firstUnitWithDevice(victim);
+    const { unit: au } = firstUnitWithDevice(attacker);
+    const ag = attacker.groups[0];
+    if (!ag) throw new Error('seed-д бүлэг алга');
+    const codes = {
+      patch: (await app.patch(`/v1/groups/${g.id}`, a, { name: 'hacked' })).statusCode,
+      del: (await app.delete(`/v1/groups/${g.id}`, a)).statusCode,
+      add: (await app.post(`/v1/groups/${g.id}/units`, a, { unit_ids: [au.id] })).statusCode,
+      rm: (await app.delete(`/v1/groups/${g.id}/units/${vu.id}`, a)).statusCode,
+      // Өөрийн бүлгээр хохирогчийн машин/бүлэгт хүрэх оролдлого.
+      addVictimUnit: (await app.post(`/v1/groups/${ag.id}/units`, a, { unit_ids: [vu.id] })).statusCode,
+      rmVictimUnit: (await app.delete(`/v1/groups/${ag.id}/units/${vu.id}`, a)).statusCode,
+      underVictim: (await app.post('/v1/groups', a, { name: 'x', parent_id: g.id })).statusCode,
+      moveUnderVictim: (await app.patch(`/v1/groups/${ag.id}`, a, { parent_id: g.id })).statusCode,
+    };
+    expect(codes).toEqual({
+      patch: 404,
+      del: 404,
+      add: 404,
+      rm: 404,
+      addVictimUnit: 400,
+      rmVictimUnit: 404,
+      underVictim: 400,
+      moveUnderVictim: 400,
+    });
+    expect(await snap()).toEqual(before);
   });
 
   it('машин бүртгэх: өөр tenant-ийн бүлэгт → 400, хохирогчийн өгөгдөл өөрчлөгдөхгүй', async () => {
