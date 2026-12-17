@@ -362,9 +362,10 @@ export class UnitsController {
         if (!id) throw new Error('units INSERT мөр буцаасангүй');
         if (groups.length > 0) await tx.query(ADD_MEMBERS_SQL, [p.tenantId, id, groups]);
         const rows = await tx.query<Row>(GET_SQL, [p.tenantId, p.userId, id]);
+        // Харагдахгүй бол rollback — commit-ийн дараа 500 буцааж давхар машин үүсгэхгүй.
+        if (!rows[0]) throw new Error('шинэ машин хэрэглэгчид харагдсангүй');
         return rows[0];
       });
-      if (!row) throw new Error('шинэ машин хэрэглэгчид харагдсангүй');
       return view(row, undefined);
     } catch (err) {
       const e = pgError(err);
