@@ -140,31 +140,26 @@ export default function UnitsMap() {
           onAuthRequired={toLogin}
         />
       )}
-      {(summary || error) && (
-        <p
-          role={error ? 'alert' : 'status'}
-          style={{
-            position: 'absolute',
-            top: 52,
-            left: 10,
-            margin: 0,
-            padding: '6px 10px',
-            borderRadius: 6,
-            font: '13px system-ui, sans-serif',
-            background: error ? '#fff3f3' : 'rgba(255,255,255,0.92)',
-            color: error ? '#9b1c1c' : 'inherit',
-            boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
-          }}
-        >
-          {error ?? summary}
-          {!error && live && (
-            <span>
-              {' · '}
-              {LIVE_LABEL[live]}
-              {polling && POLLING_LABEL}
-            </span>
-          )}
-        </p>
+      {error ? (
+        <div className="nm-notice nm-notice--danger map-error" role="alert">
+          <div>
+            <div className="nm-notice__title">Машинуудыг ачаалж чадсангүй</div>
+            {error}
+          </div>
+        </div>
+      ) : (
+        summary && (
+          <p className="nm-panel map-status" role="status">
+            {summary}
+            {live && (
+              <span className="map-status__live">
+                {' · '}
+                {LIVE_LABEL[live]}
+                {polling && POLLING_LABEL}
+              </span>
+            )}
+          </p>
+        )
       )}
     </>
   );
@@ -187,28 +182,10 @@ const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
 function TenantBlockedNotice({ block }: { block: TenantBlock }) {
   const t = BLOCK_TEXT[block];
   return (
-    <div
-      role="alert"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        display: 'grid',
-        placeItems: 'center',
-        background: '#f6f7f9',
-        font: '15px system-ui, sans-serif',
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 460,
-          padding: '24px 28px',
-          background: '#fff',
-          borderRadius: 8,
-          boxShadow: '0 1px 6px rgba(0,0,0,0.15)',
-        }}
-      >
-        <h1 style={{ margin: '0 0 12px', fontSize: 20 }}>{t.title}</h1>
-        <p style={{ margin: 0, lineHeight: 1.5 }}>{t.body}</p>
+    <div role="alert" className="blocked">
+      <div className="blocked__card">
+        <h1>{t.title}</h1>
+        <p>{t.body}</p>
       </div>
     </div>
   );

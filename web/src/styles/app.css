@@ -1,0 +1,210 @@
+/* Апп бүрхүүл ба газрын зургийн давхаргууд — зөвхөн tokens.css-ийн утга (дизайн систем: ScreenMonitoring). */
+
+.app {
+  display: grid;
+  grid-template-rows: var(--topbar-height) 1fr;
+  height: 100vh;
+  min-height: 0;
+}
+.app__body {
+  position: relative;
+  min-height: 0;
+}
+
+/* Хэрэглэгчийн цэс: <details> — JS-гүй, гараар нээгдэнэ. */
+.app-account {
+  position: relative;
+  margin-left: auto;
+}
+.app-account > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.app-account > summary::-webkit-details-marker {
+  display: none;
+}
+.app-account__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: 20;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 220px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+}
+.app-account__who {
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.app-account__menu .nm-btn {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+/* Газрын зураг дээрх самбарууд */
+.map-status {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 5;
+  margin: 0;
+  display: block;
+  max-width: calc(100% - 80px);
+  padding: var(--space-1) var(--space-3);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-status__live {
+  color: var(--ink-muted);
+}
+.map-error {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 5;
+  max-width: 420px;
+}
+
+.cmd {
+  position: absolute;
+  top: var(--space-3);
+  right: 56px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-height: calc(100% - 2 * var(--space-3));
+}
+.cmd .nm-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cmd .nm-panel__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd .nm-panel__body {
+  display: grid;
+  gap: var(--space-3);
+  overflow-y: auto;
+}
+.cmd p {
+  margin: 0;
+}
+.cmd__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.cmd__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd__item {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.cmd__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cmd__time {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.cmd__resp {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font: 12px/16px var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.cmd__state[data-state='responded'] {
+  color: var(--success);
+  font-weight: 500;
+}
+.cmd__state[data-state='failed'],
+.cmd__err {
+  color: var(--danger);
+}
+.cmd__state[data-state='queued'],
+.cmd__state[data-state='sent'],
+.cmd__state[data-state='cancelled'] {
+  color: var(--ink-muted);
+}
+
+/* MapLibre-ийн popup — дизайн системийн popover. Командын цонхны (.cmd) дээр гарна. */
+.maplibregl-popup {
+  z-index: 7;
+}
+.maplibregl-popup-content {
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-popover);
+  font: 13px/18px var(--font-sans);
+}
+.maplibregl-popup-close-button {
+  width: 24px;
+  height: 24px;
+  color: var(--ink-muted);
+  font-size: 16px;
+}
+.unit-pop {
+  display: grid;
+  gap: 2px;
+}
+.unit-pop__title {
+  font-weight: 600;
+}
+.unit-pop__time {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* Байгууллага хаагдсан үеийн хуудас */
+.blocked {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--space-6);
+  background: var(--canvas);
+}
+.blocked__card {
+  max-width: 480px;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+.blocked__card h1 {
+  margin: 0 0 var(--space-3);
+  font: 600 20px/28px var(--font-sans);
+}
+.blocked__card p {
+  margin: 0;
+  color: var(--ink-muted);
+  line-height: 22px;
+}
