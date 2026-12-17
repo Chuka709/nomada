@@ -224,3 +224,46 @@
   color: var(--ink-muted);
   line-height: 22px;
 }
+
+/* Машинуудын жагсаалт (дизайн систем: ScreenUnits): толгой, хэрэгсэл, гүйдэг хүснэгт, доод мөр. */
+.units-page {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+}
+.units-page__total {
+  font-weight: 400;
+}
+.units-page__table {
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+}
+.units-page__table .nm-table th:first-child,
+.units-page__table .nm-table td:first-child {
+  padding-left: var(--space-6);
+}
+.units-page__table .nm-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+.units-page__msg {
+  margin: var(--space-6);
+}
+.units-page__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-6);
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 18px;
+}
+.units-page__pager {
+  display: flex;
+  gap: var(--space-2);
+}

@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { AccountMenu } from './AccountMenu';
 
-export const NAV = [{ href: '/map', label: 'Газрын зураг' }] as const;
+export const NAV = [
+  { href: '/map', label: 'Газрын зураг' },
+  { href: '/units', label: 'Машинууд' },
+] as const;
 
 /** Имэйлээс 2 үсэг (нэр одоогоор session-д байхгүй). */
 export function initials(email: string): string {
