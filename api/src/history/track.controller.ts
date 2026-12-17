@@ -46,7 +46,11 @@ function decodeCursor(cursor: string): number {
   return n;
 }
 
-const VISIBLE_SQL = `SELECT 1 FROM app.visible_unit_ids($1) v WHERE v.unit_id = $2::uuid`;
+// ACL + асаалтын мэдрэгч: утас холбогдоогүй (`ignition_sensor = 'none'`) бол төхөөрөмжийн `ign` бодит биш —
+// төлөвийн API-тай адил буцаахгүй (зогсолтын тооцоог төөрөгдүүлнэ).
+const VISIBLE_SQL = `
+  SELECT u.ignition_sensor FROM app.visible_unit_ids($1) v JOIN units u ON u.id = v.unit_id
+   WHERE v.unit_id = $2::uuid`;
 
 // Sink-ийн дахин оролдлогын давхардал merge-ээс өмнө харагдаж болно — LIMIT 1 BY device_time (шинэ мөр).
 // Алиас нь баганын нэрээс өөр: ClickHouse-д алиас багана сүүдэрлэж, WHERE-ийг эвдэнэ.
@@ -101,7 +105,7 @@ export interface TrackPoint {
 
 const round1 = (v: number | null): number | null => (v === null ? null : Math.round(v * 10) / 10);
 
-const toPoint = (r: Row): TrackPoint => ({
+const toPoint = (r: Row, ignitionKnown: boolean): TrackPoint => ({
   device_time: new Date(r.t).toISOString(),
   server_time: new Date(r.st).toISOString(),
   position: {
@@ -114,7 +118,7 @@ const toPoint = (r: Row): TrackPoint => ({
     hdop: round1(r.hd),
     valid: r.ok,
   },
-  ignition: r.ign,
+  ignition: ignitionKnown ? r.ign : null,
 });
 
 @Controller('v1/units/:unit_id/track')
@@ -148,9 +152,11 @@ export class TrackController {
     const after = q.after === undefined ? fromMs - 1 : decodeCursor(q.after);
 
     const visible = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<{ '?column?': number }>(VISIBLE_SQL, [p.userId, unitId]),
+      tx.query<{ ignition_sensor: string }>(VISIBLE_SQL, [p.userId, unitId]),
     );
-    if (visible.length === 0) throw new NotFoundException();
+    const unit = visible[0];
+    if (unit === undefined) throw new NotFoundException();
+    const ignitionKnown = unit.ignition_sensor !== 'none';
 
     try {
       const rows = await this.ch.query(
@@ -174,7 +180,7 @@ export class TrackController {
         unit_id: unitId,
         data: keep.flatMap((i) => {
           const r = page[i];
-          return r === undefined ? [] : [toPoint(r)];
+          return r === undefined ? [] : [toPoint(r, ignitionKnown)];
         }),
         next_cursor: rows.length > q.limit && last !== undefined ? encodeCursor(last.t) : null,
       };

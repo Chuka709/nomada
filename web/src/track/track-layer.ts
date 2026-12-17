@@ -1,11 +1,12 @@
 // Газрын зураг дээрх трек: хурдаар өнгөт шугам, эхлэл/төгсгөлийн цэг, тоглуулагчийн байрлал. Машины давхаргын
 // доор (машинууд трекийн дээр харагдана). Өнгө — дизайн системийн token (гэрэл/харанхуй горим).
 import type { GeoJSONSource, LngLatBoundsLike, Map as MlMap } from 'maplibre-gl';
-import { speedSegments, type Track } from './track-api';
+import { speedSegments, type Stop, type Track } from './track-api';
 
 const LINE = 'track-line';
 const ENDS = 'track-ends';
 const HEAD = 'track-head';
+const STOPS = 'track-stops';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 const token = (name: string, fallback: string): string =>
@@ -23,7 +24,7 @@ export interface TrackLayer {
   remove: () => void;
 }
 
-export function showTrack(map: MlMap, tr: Track): TrackLayer {
+export function showTrack(map: MlMap, tr: Track, stops: readonly Stop[]): TrackLayer {
   const before = firstUnitLayer(map);
   const ends: GeoJSON.FeatureCollection =
     tr.length === 0
@@ -39,6 +40,17 @@ export function showTrack(map: MlMap, tr: Track): TrackLayer {
   map.addSource(LINE, { type: 'geojson', data: speedSegments(tr), lineMetrics: false });
   map.addSource(ENDS, { type: 'geojson', data: ends });
   map.addSource(HEAD, { type: 'geojson', data: EMPTY });
+  map.addSource(STOPS, {
+    type: 'geojson',
+    data: {
+      type: 'FeatureCollection',
+      features: stops.map((s) => ({
+        type: 'Feature',
+        properties: { minutes: Math.round((s.end - s.start) / 60_000) },
+        geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+      })),
+    },
+  });
   map.addLayer(
     {
       id: `${LINE}-casing`,
@@ -86,6 +98,21 @@ export function showTrack(map: MlMap, tr: Track): TrackLayer {
           token('--status-moving', '#15803d'),
           token('--ink', '#1a1f1c'),
         ],
+        'circle-stroke-color': token('--surface', '#ffffff'),
+        'circle-stroke-width': 2,
+      },
+    },
+    before,
+  );
+  // Зогсолт: удаан байх тусам том (5 мин → 5 px, 2 цаг+ → 10 px).
+  map.addLayer(
+    {
+      id: STOPS,
+      type: 'circle',
+      source: STOPS,
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['get', 'minutes'], 5, 5, 120, 10],
+        'circle-color': token('--status-stopped', '#2257c9'),
         'circle-stroke-color': token('--surface', '#ffffff'),
         'circle-stroke-width': 2,
       },
@@ -141,8 +168,8 @@ export function showTrack(map: MlMap, tr: Track): TrackLayer {
     },
     remove: () => {
       try {
-        for (const id of [HEAD, ENDS, LINE, `${LINE}-casing`]) if (map.getLayer(id)) map.removeLayer(id);
-        for (const id of [HEAD, ENDS, LINE]) if (map.getSource(id)) map.removeSource(id);
+        for (const id of [HEAD, STOPS, ENDS, LINE, `${LINE}-casing`]) if (map.getLayer(id)) map.removeLayer(id);
+        for (const id of [HEAD, STOPS, ENDS, LINE]) if (map.getSource(id)) map.removeSource(id);
       } catch {
         // Газрын зураг аль хэдийн устсан (unmount) — арилгах зүйлгүй.
       }
