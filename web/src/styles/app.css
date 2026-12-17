@@ -493,3 +493,16 @@ dialog.uf-dialog::backdrop {
   display: flex;
   gap: var(--space-2);
 }
+.units-page__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 auto 0 var(--space-4);
+}
+.units-page__live.is-live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-moving);
+}
