@@ -9,6 +9,8 @@ import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { createPollFallback } from '@/realtime/poll-fallback';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
+import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import { toLogin } from '@/shell/to-login';
 import { loadAllUnits } from './unit-info';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
 import { createUnitsStore } from './units-store';
@@ -54,12 +56,6 @@ const POLLING_LABEL = ' — 10 сек тутам шинэчилнэ';
 const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
 
 const EXPIRE_EVERY_MS = 30_000;
-
-function toLogin(): void {
-  // /auth/login нь Keycloak руу 302 хийдэг route handler — client navigation биш, бүтэн шилжилт хэрэгтэй.
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.assign(`/auth/login?to=${encodeURIComponent(window.location.pathname)}`);
-}
 
 export default function UnitsMap() {
   const [store] = useState(createUnitsStore);
@@ -254,31 +250,5 @@ export default function UnitsMap() {
         )
       )}
     </>
-  );
-}
-
-const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
-  soft_blocked: {
-    title: 'Төлбөрийн хугацаа хэтэрсэн',
-    body:
-      'Үйлчилгээ түр хязгаарлагдлаа. Таны төхөөрөмжүүдийн өгөгдөл хадгалагдсаар байгаа тул төлбөр төлөгдсөний ' +
-      'дараа бүх түүх харагдана. Нэхэмжлэлийн талаар Nomada-гийн санхүүгийн хэлтэст хандана уу.',
-  },
-  suspended: {
-    title: 'Байгууллагын эрх түдгэлзсэн',
-    body: 'Танай байгууллагын Nomada-д нэвтрэх эрх түр түдгэлзсэн байна. Nomada-гийн дэмжлэгт хандана уу.',
-  },
-};
-
-/** Харилцагч блоклогдсон үед газрын зургийн оронд (docs/07 төлбөрийн урсгал, API 402/403). */
-function TenantBlockedNotice({ block }: { block: TenantBlock }) {
-  const t = BLOCK_TEXT[block];
-  return (
-    <div role="alert" className="blocked">
-      <div className="blocked__card">
-        <h1>{t.title}</h1>
-        <p>{t.body}</p>
-      </div>
-    </div>
   );
 }
