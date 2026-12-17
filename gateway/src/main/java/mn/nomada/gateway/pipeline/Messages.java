@@ -27,6 +27,11 @@ import org.traccar.model.Position;
 /** Traccar-ийн {@link Position} → Protobuf гэрээ (schemas/proto/nomada/telemetry/v1). */
 public final class Messages {
 
+  static final String WIALON = "wialon";
+
+  /** Wialon IPS-ийн асаалтын параметр (Traccar атрибутын нэр жижиг үсгээр). */
+  static final String WIALON_IGNITION = "ign";
+
   /** docs/12 «Төхөөрөмжийн цаг»: үүнээс илүү урагш бол FUTURE. */
   static final Duration MAX_FUTURE = Duration.ofMinutes(10);
 
@@ -144,6 +149,12 @@ public final class Messages {
     }
     if (position.getAttributes().get(Position.KEY_IGNITION) instanceof Boolean ignition) {
       record.setIgnition(ignition);
+    } else if (WIALON.equals(raw.getProtocol())
+        && position.getAttributes().get(WIALON_IGNITION) instanceof Number ign) {
+      // Traccar-ийн Wialon IPS decoder параметрийг нэрээр нь л хадгалдаг; асаалтын нийтлэг нэр
+      // `ign`
+      // (0/1). Параметр өөрөө params-д хэвээр үлдэнэ.
+      record.setIgnition(ign.doubleValue() != 0);
     }
     // Түүхий параметрийг хэзээ ч хаяхгүй (дүрэм №2): Traccar-ийн бүх атрибут, өгсөн нэрээр.
     for (Map.Entry<String, Object> attribute : position.getAttributes().entrySet()) {
