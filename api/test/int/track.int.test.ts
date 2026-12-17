@@ -101,6 +101,18 @@ describe('GET /v1/units/{unit_id}/track', () => {
     expect(rest.next_cursor).toBeNull();
   });
 
+  it('асаалтын утас холбогдоогүй машин (ignition_sensor = none) → ignition null', async () => {
+    const a = unit(small, 2);
+    await owner.query(`UPDATE units SET ignition_sensor = 'none' WHERE id = $1`, [a.id]);
+    try {
+      const page = (await app.get(`/v1/units/${a.id}/track?${window()}`, user(small, 'owner'))).json() as Page;
+      expect(page.data.length).toBeGreaterThan(0);
+      expect(page.data.every((d) => d.ignition === null)).toBe(true);
+    } finally {
+      await owner.query(`UPDATE units SET ignition_sensor = 'connected' WHERE id = $1`, [a.id]);
+    }
+  });
+
   it('include_invalid — хүчингүй цэг орно; simplify — шулуун замын дунд цэгүүд хасагдана', async () => {
     const a = unit(small, 2);
     const o = user(small, 'owner');
