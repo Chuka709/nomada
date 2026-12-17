@@ -17,6 +17,7 @@ import {
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
+import type { TenantTx } from '../db/with-tenant';
 import { checkCustomFields, MAX_FIELDS } from './custom-fields';
 import { loadFieldDefs } from './unit-fields.controller';
 import {
@@ -255,11 +256,11 @@ const SELECT = `SELECT u.id::text AS id, u.external_id, u.name, u.plate_number, 
     FROM app.visible_unit_ids($2) v
     JOIN units u ON u.tenant_id = $1 AND u.id = v.unit_id AND u.status <> 'deleted'`;
 
-// Бүлгээр шүүх: сонгосон бүлэг ба дэд бүлгүүд. Өөр tenant-ийн эсвэл үл мэдэгдэх бүлэг → хоосон.
+// Бүлгээр шүүх: сонгосон бүлэг ба ($9 бол) дэд бүлгүүд. Өөр tenant-ийн эсвэл үл мэдэгдэх бүлэг → хоосон.
 const LIST_SQL = `WITH RECURSIVE g AS (
     SELECT id FROM unit_groups WHERE tenant_id = $1 AND id = $3::uuid
     UNION
-    SELECT c.id FROM unit_groups c JOIN g ON c.parent_id = g.id WHERE c.tenant_id = $1
+    SELECT c.id FROM unit_groups c JOIN g ON c.parent_id = g.id WHERE c.tenant_id = $1 AND $9::boolean
   )
   ${SELECT}
    WHERE ($3::uuid IS NULL OR EXISTS (
@@ -272,6 +273,43 @@ const LIST_SQL = `WITH RECURSIVE g AS (
    LIMIT $8`;
 
 const GET_SQL = `${SELECT} WHERE u.id = $3::uuid`;
+
+export interface UnitsPageQuery {
+  groupId: string | null;
+  /** Дэд бүлгүүдийн машиныг оруулах (groupId-тэй үед). */
+  recursive: boolean;
+  updatedSince?: string | null;
+  externalId?: string | null;
+  after?: string | undefined;
+  limit: number;
+  fields?: readonly Field[] | undefined;
+}
+
+/** Харагдах машинуудын хуудас (keyset). `/units` ба `/groups/{id}/units` хоёулаа. */
+export async function queryUnitsPage(
+  tx: TenantTx,
+  p: Principal,
+  q: UnitsPageQuery,
+): Promise<{ data: Partial<UnitView>[]; next_cursor: string | null }> {
+  const after = q.after === undefined ? null : decodeCursor(q.after);
+  const rows = await tx.query<Row>(LIST_SQL, [
+    p.tenantId,
+    p.userId,
+    q.groupId,
+    q.updatedSince ?? null,
+    q.externalId ?? null,
+    after?.ts ?? null,
+    after?.id ?? null,
+    q.limit + 1,
+    q.recursive,
+  ]);
+  const page = rows.slice(0, q.limit);
+  const last = page.at(-1);
+  return {
+    data: page.map((r) => view(r, q.fields)),
+    next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null,
+  };
+}
 
 function view(r: Row, fields: readonly Field[] | undefined): Partial<UnitView> {
   const full: UnitView = {
@@ -434,25 +472,17 @@ export class UnitsController {
   ): Promise<{ data: Partial<UnitView>[]; next_cursor: string | null }> {
     UnitsController.allow(p);
     const q = parse(ListQuery, query);
-    const after = q.after === undefined ? null : decodeCursor(q.after);
-    const rows = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<Row>(LIST_SQL, [
-        p.tenantId,
-        p.userId,
-        q.group_id ?? null,
-        q.updated_since ?? null,
-        q.external_id ?? null,
-        after?.ts ?? null,
-        after?.id ?? null,
-        q.limit + 1,
-      ]),
+    return this.db.withTenant(p.tenantId, (tx) =>
+      queryUnitsPage(tx, p, {
+        groupId: q.group_id ?? null,
+        recursive: true,
+        updatedSince: q.updated_since ?? null,
+        externalId: q.external_id ?? null,
+        after: q.after,
+        limit: q.limit,
+        fields: q.fields,
+      }),
     );
-    const page = rows.slice(0, q.limit);
-    const last = page.at(-1);
-    return {
-      data: page.map((r) => view(r, q.fields)),
-      next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null,
-    };
   }
 
   @Get(':unit_id')

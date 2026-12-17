@@ -432,6 +432,9 @@ paths:
       tags: [Groups]
       operationId: listGroups
       summary: Бүлгийн жагсаалт
+      description: |
+        Нэрээр (дараа нь `id`) эрэмбэлсэн. Эрх `positions.view`. Бүх машин харах эрхтэй хэрэглэгчид байгууллагын бүх
+        бүлэг, бүлгээр хязгаарлагдсанд өөрт оноосон бүлэг ба тэдгээрийн дэд бүлгүүд л харагдана.
       security:
         - ApiKey: []
         - OAuth2: [units:read]
@@ -445,6 +448,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GroupPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
@@ -459,6 +464,7 @@ paths:
       tags: [Groups]
       operationId: getGroup
       summary: Нэг бүлэг
+      description: Харах эрхгүй эсвэл өөр байгууллагын бүлэг → 404.
       security:
         - ApiKey: []
         - OAuth2: [units:read]
@@ -469,6 +475,8 @@ paths:
             application/json:
               schema:
                 $ref: './components/resources.yaml#/components/schemas/Group'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
@@ -504,6 +512,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnitPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
