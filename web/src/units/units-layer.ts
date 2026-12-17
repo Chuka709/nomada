@@ -5,16 +5,21 @@
 import type { FilterSpecification, GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-gl';
 import { attachClusterImages, ringImageExpression } from './cluster-image';
 import { attachIconImages } from './icon-image';
+import { SPIDER_MAX, spiderOffsets } from './spider';
 import { toFeatureCollection, type UnitsStore } from './units-store';
 
 export const UNITS_SOURCE = 'units';
 const PINNED_SOURCE = 'units-pinned';
+const SPIDER_SOURCE = 'units-spider';
+const SPIDER_LEG_LAYER = 'units-spider-leg';
 export const UNITS_LAYER = 'units-circle';
 export const TYPE_LAYER = 'units-type';
 const TYPE_ICON_LAYER = 'units-type-icon';
 const TYPE_PIP_LAYER = 'units-type-pip';
 export const CLUSTER_LAYER = 'units-cluster';
 const PIN = '-pinned';
+const SPIDER = '-spider';
+const SUFFIX = /-(pinned|spider)$/;
 
 /** Бүлэглэх хамгийн их zoom ба радиус (px) — түүнээс ойр машин бүр тусдаа. */
 export const CLUSTER_MAX_ZOOM = 15;
@@ -28,7 +33,8 @@ const VIEW_LAYERS: Record<UnitsView, readonly string[]> = {
   status: [UNITS_LAYER],
   type: [TYPE_LAYER, TYPE_ICON_LAYER, TYPE_PIP_LAYER],
 };
-const allUnitLayers = (): string[] => [...VIEW_LAYERS.status, ...VIEW_LAYERS.type].flatMap((id) => [id, id + PIN]);
+const allUnitLayers = (): string[] =>
+  [...VIEW_LAYERS.status, ...VIEW_LAYERS.type].flatMap((id) => [id, id + PIN, id + SPIDER]);
 
 export interface UnitsLayer {
   setView: (view: UnitsView) => void;
@@ -109,7 +115,7 @@ export function attachUnitsLayer(
   const split = (): ReturnType<typeof splitPinned<ReturnType<typeof toFeatureCollection>>> =>
     splitPinned(toFeatureCollection(store.getState().units, store.getState().info), pinned);
   const visible = (v: UnitsView, id: string): 'visible' | 'none' =>
-    VIEW_LAYERS[v].includes(id.replace(PIN, '')) ? 'visible' : 'none';
+    VIEW_LAYERS[v].includes(id.replace(SUFFIX, '')) ? 'visible' : 'none';
 
   const first = split();
   map.addSource(UNITS_SOURCE, {
@@ -121,6 +127,7 @@ export function attachUnitsLayer(
     clusterProperties: { moving: countOf('moving'), stopped: countOf('stopped') },
   });
   map.addSource(PINNED_SOURCE, { type: 'geojson', data: first.pinnedFc });
+  map.addSource(SPIDER_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 
   const addUnitLayers = (source: string, suffix: string, filter?: FilterSpecification): void => {
     const f = filter ? { filter } : {};
@@ -213,6 +220,15 @@ export function attachUnitsLayer(
     paint: { 'text-color': token('--ink', '#18201b') },
   });
   addUnitLayers(UNITS_SOURCE, '', NOT_CLUSTER);
+  // Дэлгэсэн машинууд: төв рүү нимгэн шугам + машин.
+  map.addLayer({
+    id: SPIDER_LEG_LAYER,
+    type: 'line',
+    source: SPIDER_SOURCE,
+    filter: ['==', ['geometry-type'], 'LineString'],
+    paint: { 'line-color': token('--ink-muted', '#5b635d'), 'line-width': 1, 'line-opacity': 0.7 },
+  });
+  addUnitLayers(SPIDER_SOURCE, SPIDER, ['==', ['geometry-type'], 'Point']);
   // Сонгосон машин бүх зүйлийн дээр.
   addUnitLayers(PINNED_SOURCE, PIN);
 
@@ -246,8 +262,13 @@ export function attachUnitsLayer(
       status?: string;
       speed?: number;
       time?: string;
+      true_lon?: number;
+      true_lat?: number;
     };
-    const [lon, lat] = f.geometry.coordinates as [number, number];
+    const [lon, lat] =
+      p.true_lon !== undefined && p.true_lat !== undefined
+        ? [p.true_lon, p.true_lat]
+        : (f.geometry.coordinates as [number, number]);
     // Нэр байхгүй (бүртгэл ачаалагдаагүй) бол ID-ийн эхний хэсэг.
     const title = p.name ? p.name : (p.id ?? '').slice(0, 8);
     popup(
@@ -262,7 +283,51 @@ export function attachUnitsLayer(
     );
     if (p.id) onSelect?.(p.id);
   };
-  // Бөмбөлөг дээр дарахад тэр бүлэг задрах хүртэл томруулна.
+  // Дэлгэсэн бүлэг: тэр бөмбөлгийг нууж, машинуудыг төвийг тойруулан харуулна. Zoom өөрчлөгдөх, хоосон газар
+  // дарах эсвэл машин сонгоход хаагдана (пикселийн офсет zoom-оос хамаарна).
+  let spiderOpen = false;
+  const closeSpider = (): void => {
+    if (!spiderOpen) return;
+    spiderOpen = false;
+    void map.getSource<GeoJSONSource>(SPIDER_SOURCE)?.setData({ type: 'FeatureCollection', features: [] });
+    map.setFilter(CLUSTER_LAYER, IS_CLUSTER);
+  };
+  const openSpider = (clusterId: number, center: [number, number]): void => {
+    const source = map.getSource<GeoJSONSource>(UNITS_SOURCE);
+    if (!source) return;
+    source
+      .getClusterLeaves(clusterId, SPIDER_MAX, 0)
+      .then((leaves) => {
+        closeSpider();
+        const c = map.project(center);
+        const offsets = spiderOffsets(leaves.length);
+        const features: GeoJSON.Feature[] = [];
+        leaves.forEach((leaf, i) => {
+          const [dx, dy] = offsets[i] ?? [0, 0];
+          const at = map.unproject([c.x + dx, c.y + dy]);
+          const pos: [number, number] = [at.lng, at.lat];
+          features.push({
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'LineString', coordinates: [center, pos] },
+          });
+          // Жинхэнэ байрлал — popup тэнд нээгдэнэ (машин сонгоход дэлгэсэн нь хаагдаж, машин буцаж очно).
+          features.push({
+            type: 'Feature',
+            properties: { ...leaf.properties, true_lon: center[0], true_lat: center[1] },
+            geometry: { type: 'Point', coordinates: pos },
+          });
+        });
+        void map.getSource<GeoJSONSource>(SPIDER_SOURCE)?.setData({ type: 'FeatureCollection', features });
+        map.setFilter(CLUSTER_LAYER, ['all', ['has', 'point_count'], ['!=', ['get', 'cluster_id'], clusterId]]);
+        spiderOpen = true;
+      })
+      .catch(() => {
+        // Бүлэг шинэчлэлтээр алга болсон — юу ч хийхгүй.
+      });
+  };
+  // Бөмбөлөг дээр дарахад тэр бүлэг задрах хүртэл томруулна. Хамгийн их zoom-д ч задрахгүй (машинууд нэг цэг
+  // дээр) бол тойруулж дэлгэнэ.
   const onClusterClick = (e: MapLayerMouseEvent): void => {
     const f = e.features?.[0];
     const id = (f?.properties as { cluster_id?: number } | undefined)?.cluster_id;
@@ -272,7 +337,8 @@ export function attachUnitsLayer(
       .getSource<GeoJSONSource>(UNITS_SOURCE)
       ?.getClusterExpansionZoom(id)
       .then((zoom) => {
-        map.easeTo({ center, zoom: Math.min(zoom, CLUSTER_MAX_ZOOM + 1) });
+        if (zoom > CLUSTER_MAX_ZOOM || map.getZoom() >= CLUSTER_MAX_ZOOM) openSpider(id, center);
+        else map.easeTo({ center, zoom });
       })
       .catch(() => {
         // Бүлэг шинэчлэлтээр алга болсон — юу ч хийхгүй.
@@ -284,9 +350,17 @@ export function attachUnitsLayer(
   const unpointer = (): void => {
     map.getCanvas().style.cursor = '';
   };
-  const clickable = [UNITS_LAYER, TYPE_LAYER].flatMap((id) => [id, id + PIN]);
+  const clickable = [UNITS_LAYER, TYPE_LAYER].flatMap((id) => [id, id + PIN, id + SPIDER]);
   for (const id of clickable) map.on('click', id, onUnitClick);
   map.on('click', CLUSTER_LAYER, onClusterClick);
+  // Хоосон газар дарахад дэлгэснийг хаана (машин, бөмбөлөг дээр дарсан бол үгүй).
+  const onMapClick = (e: MapLayerMouseEvent): void => {
+    if (!spiderOpen) return;
+    const layers = [...clickable, CLUSTER_LAYER].filter((id) => map.getLayer(id));
+    if (map.queryRenderedFeatures(e.point, { layers }).length === 0) closeSpider();
+  };
+  map.on('click', onMapClick);
+  map.on('zoomstart', closeSpider);
   for (const id of [...clickable, CLUSTER_LAYER]) {
     map.on('mouseenter', id, pointer);
     map.on('mouseleave', id, unpointer);
@@ -307,6 +381,8 @@ export function attachUnitsLayer(
     setPinned: (unitId) => {
       if (unitId === pinned) return;
       pinned = unitId;
+      // Бүлгийн бүрэлдэхүүн өөрчлөгдөнө — дэлгэсэн бүлэг хуучирна.
+      closeSpider();
       if (frame) cancelAnimationFrame(frame);
       if (timer) clearTimeout(timer);
       flush();
@@ -319,6 +395,8 @@ export function attachUnitsLayer(
       detachRings();
       for (const id of clickable) map.off('click', id, onUnitClick);
       map.off('click', CLUSTER_LAYER, onClusterClick);
+      map.off('click', onMapClick);
+      map.off('zoomstart', closeSpider);
       for (const id of [...clickable, CLUSTER_LAYER]) {
         map.off('mouseenter', id, pointer);
         map.off('mouseleave', id, unpointer);
