@@ -14,6 +14,8 @@ import {
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
+import { checkCustomFields, MAX_FIELDS } from './custom-fields';
+import { loadFieldDefs } from './unit-fields.controller';
 import {
   FUEL_TYPES,
   IGNITION_SENSORS,
@@ -144,6 +146,10 @@ const UpdateBody = z
     year: z.number().int().min(1950).max(2100).nullable(),
     fuel_type: z.enum(FUEL_TYPES).nullable(),
     capacity_kg: z.number().int().min(0).max(200000).nullable(),
+    // Нэмэлт талбар: өгсөн түлхүүрүүдийг л солино (бусад хэвээр), null — арилгана. Утгыг тодорхойлолттой тулгана.
+    custom_fields: z.record(z.string().max(40), z.unknown()).refine((o) => Object.keys(o).length <= MAX_FIELDS, {
+      error: `custom_fields: ≤ ${String(MAX_FIELDS)} талбар`,
+    }),
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
@@ -163,7 +169,8 @@ const UPDATABLE = [
   'capacity_kg',
 ] as const;
 
-// Өгсөн баганыг л солино ($4 — өгсөн баганын нэрс, $5… — утга UPDATABLE-ийн дарааллаар). ACL: харагдах машин.
+// Өгсөн баганыг л солино ($4 — өгсөн баганын нэрс, $5… — утга UPDATABLE-ийн дарааллаар; $17/$18 — нэмэлт
+// талбарын бичих утга ба арилгах түлхүүрүүд). ACL: харагдах машин.
 const UPDATE_SQL = `UPDATE units u SET
          name            = CASE WHEN 'name'            = ANY($4::text[]) THEN $5  ELSE u.name END,
          plate_number    = CASE WHEN 'plate_number'    = ANY($4::text[]) THEN $6  ELSE u.plate_number END,
@@ -176,7 +183,9 @@ const UPDATE_SQL = `UPDATE units u SET
          model           = CASE WHEN 'model'           = ANY($4::text[]) THEN $13 ELSE u.model END,
          year            = CASE WHEN 'year'            = ANY($4::text[]) THEN $14::smallint ELSE u.year END,
          fuel_type       = CASE WHEN 'fuel_type'       = ANY($4::text[]) THEN $15 ELSE u.fuel_type END,
-         capacity_kg     = CASE WHEN 'capacity_kg'     = ANY($4::text[]) THEN $16::integer ELSE u.capacity_kg END
+         capacity_kg     = CASE WHEN 'capacity_kg'     = ANY($4::text[]) THEN $16::integer ELSE u.capacity_kg END,
+         custom_fields   = CASE WHEN 'custom_fields'   = ANY($4::text[])
+                                THEN (u.custom_fields || $17::jsonb) - $18::text[] ELSE u.custom_fields END
     FROM app.visible_unit_ids($2) v
    WHERE u.tenant_id = $1 AND u.id = $3::uuid AND v.unit_id = u.id AND u.status <> 'deleted'
    RETURNING 1`;
@@ -261,7 +270,8 @@ export class UnitsController {
   }
 
   /**
-   * OpenAPI `updateUnit` (M01, M06): нэр, дугаар, төрөл, icon, өнгө, асаалтын мэдрэгч, марк/загвар/он/түлш/даац.
+   * OpenAPI `updateUnit` (M01, M06): нэр, дугаар, төрөл, icon, өнгө, асаалтын мэдрэгч, марк/загвар/он/түлш/даац,
+   * нэмэлт талбар.
    * Эрх `units.configure`; машин хэрэглэгчид харагдах ёстой (ACL) — харагдахгүй эсвэл устгасан бол 404.
    */
   @Patch(':unit_id')
@@ -274,14 +284,23 @@ export class UnitsController {
     const id = uuidParam.safeParse(unitParam);
     if (!id.success) throw new BadRequestException('unit_id: UUID биш');
     const b: UpdateBody = parse(UpdateBody, body);
-    const cols = UPDATABLE.filter((c) => b[c] !== undefined);
+    const cols: string[] = UPDATABLE.filter((c) => b[c] !== undefined);
+    if (b.custom_fields !== undefined) cols.push('custom_fields');
     const row = await this.db.withTenant(p.tenantId, async (tx) => {
+      let custom: { set: Record<string, unknown>; remove: string[] } = { set: {}, remove: [] };
+      if (b.custom_fields !== undefined) {
+        const checked = checkCustomFields(await loadFieldDefs(tx, p.tenantId), b.custom_fields);
+        if ('errors' in checked) throw new BadRequestException(checked.errors.join('; '));
+        custom = checked;
+      }
       const updated = await tx.query(UPDATE_SQL, [
         p.tenantId,
         p.userId,
         id.data,
         cols,
         ...UPDATABLE.map((c) => b[c] ?? null),
+        JSON.stringify(custom.set),
+        custom.remove,
       ]);
       if (updated.length === 0) return undefined;
       const rows = await tx.query<Row>(GET_SQL, [p.tenantId, p.userId, id.data]);

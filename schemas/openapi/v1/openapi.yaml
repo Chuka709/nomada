@@ -195,7 +195,7 @@ paths:
     patch:
       tags: [Units]
       operationId: updateUnit
-      summary: Машины нэр, дугаар, icon, өнгө, асаалтын мэдрэгч засах
+      summary: Машины нэр, дугаар, icon, өнгө, асаалтын мэдрэгч, үзүүлэлт, нэмэлт талбар засах
       description: |
         Зөвхөн өгсөн талбар өөрчлөгдөнө; `null` — арилгана. Эрх `units.configure`; хэрэглэгчид харагдахгүй эсвэл
         устгасан машин → 404.
@@ -214,6 +214,124 @@ paths:
             application/json:
               schema:
                 $ref: './components/resources.yaml#/components/schemas/Unit'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-fields:
+    get:
+      tags: [Units]
+      operationId: listUnitFields
+      summary: Машины нэмэлт талбарын тодорхойлолт
+      description: Байгууллагын тодорхойлсон талбарууд (`position`, дараа нь `key`-ээр). Эрх `positions.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/UnitFieldDef'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Units]
+      operationId: createUnitField
+      summary: Нэмэлт талбар үүсгэх
+      description: |
+        Эрх `units.configure`. Нэг байгууллагад ≤ 50 талбар (давбал 409). `key` ба `type` дараа нь өөрчлөгдөхгүй.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitFieldCreate'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-fields/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UnitFieldKey'
+    patch:
+      tags: [Units]
+      operationId: updateUnitField
+      summary: Нэмэлт талбарын нэр, сонголт, дараалал засах
+      description: Эрх `units.configure`. `options` зөвхөн `select` төрөлд.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitFieldUpdate'
+      responses:
+        '200':
+          description: Засагдсан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Units]
+      operationId: deleteUnitField
+      summary: Нэмэлт талбар устгах
+      description: Эрх `units.configure`. Тэр талбарын утгыг бүх машины `custom_fields`-ээс арилгана.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
@@ -1568,6 +1686,94 @@ components:
           type: [integer, 'null']
           minimum: 0
           maximum: 200000
+        custom_fields:
+          type: object
+          description: |
+            Нэмэлт талбарын утга (`/unit-fields`-ийн тодорхойлолтоор шалгана). Өгсөн түлхүүр л өөрчлөгдөнө, `null` —
+            арилгана. Тодорхойлогдоогүй түлхүүр эсвэл төрөл таарахгүй бол 400.
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean, 'null']
+    UnitFieldKey:
+      type: string
+      pattern: '^[a-z][a-z0-9_]{0,39}$'
+      description: '`custom_fields`-ийн түлхүүр (`driver_phone`).'
+    UnitFieldType:
+      type: string
+      description: |
+        `text` (≤ 500), `number`, `boolean`, `date` (`YYYY-MM-DD`), `select` (`options`-ийн нэг утга).
+      enum: [text, number, boolean, date, select]
+    UnitFieldDef:
+      type: object
+      required: [key, label, type, options, position]
+      properties:
+        key:
+          $ref: '#/components/schemas/UnitFieldKey'
+        label:
+          type: string
+          maxLength: 100
+        type:
+          $ref: '#/components/schemas/UnitFieldType'
+        options:
+          type: [array, 'null']
+          description: Зөвхөн `select` төрөлд.
+          items:
+            type: string
+            maxLength: 100
+        position:
+          type: integer
+          minimum: 0
+          maximum: 999
+    UnitFieldCreate:
+      type: object
+      additionalProperties: false
+      required: [key, label, type]
+      properties:
+        key:
+          $ref: '#/components/schemas/UnitFieldKey'
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          $ref: '#/components/schemas/UnitFieldType'
+        options:
+          type: array
+          description: '`select` төрөлд заавал, бусдад хориотой. Давхардалгүй.'
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        position:
+          type: integer
+          minimum: 0
+          maximum: 999
+          default: 0
+    UnitFieldUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        options:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        position:
+          type: integer
+          minimum: 0
+          maximum: 999
     DeviceUpdate:
       type: object
       additionalProperties: false
