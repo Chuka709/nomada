@@ -241,6 +241,8 @@ const GROUPS_OK_SQL = `WITH RECURSIVE allowed AS (
 const ADD_MEMBERS_SQL = `INSERT INTO unit_group_members (tenant_id, unit_id, group_id)
   SELECT $1, $2::uuid, g FROM unnest($3::uuid[]) AS g ON CONFLICT DO NOTHING`;
 
+const TREE_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('unit_groups:' || $1, 0))`;
+
 // Харагдах бүлгүүдээс шинэ жагсаалтад ороогүй гишүүнчлэлийг хасна ($5 — бүх бүлэг харагдана).
 const DROP_MEMBERS_SQL = `WITH RECURSIVE allowed AS (
     SELECT ug.group_id AS id FROM user_unit_groups ug WHERE ug.tenant_id = $1 AND ug.user_id = $2
@@ -478,6 +480,8 @@ export class UnitsController {
       ]);
       if (updated.length === 0) return undefined;
       if (groups !== undefined) {
+        // Бүлгийн модны өөрчлөлттэй (устгах, зөөх) дараалуулна — зэрэг устгасан бүлэгт FK алдаа (500) гарахгүй.
+        await tx.query(TREE_LOCK_SQL, [p.tenantId]);
         if (groups.length > 0) {
           const ok = await tx.query<{ n: number }>(GROUPS_OK_SQL, [p.tenantId, p.userId, groups, p.unitAccess === 'all']);
           if (ok[0]?.n !== groups.length) throw new BadRequestException('group_ids: үл мэдэгдэх эсвэл эрхгүй бүлэг');
