@@ -616,3 +616,88 @@ dialog.gu-dialog {
   padding: 0 var(--space-3);
   cursor: pointer;
 }
+
+/* M01 явсан зам: доод талын самбар (тоглуулагч). Командын самбар баруун дээд талд — давхцахгүй. */
+.track {
+  position: absolute;
+  left: var(--space-3);
+  right: 56px;
+  bottom: var(--space-6, 24px);
+  z-index: 6;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  max-width: 980px;
+  margin: 0 auto;
+}
+.track__bar,
+.track__player {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.track__title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+.track__period {
+  width: auto;
+}
+.track__speed {
+  width: 72px;
+}
+.track__status {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track__range {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--brand);
+}
+.track__now {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.track__legend {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.track__sw {
+  display: inline-block;
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  margin-left: var(--space-2);
+}
+.track__sw--0 {
+  background: var(--status-moving);
+}
+.track__sw--1 {
+  background: var(--warning);
+}
+.track__sw--2 {
+  background: var(--danger);
+}
+.units-page__track {
+  color: var(--brand);
+  font-size: 13px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.units-page__track:hover {
+  text-decoration: underline;
+}

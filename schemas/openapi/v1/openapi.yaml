@@ -855,7 +855,9 @@ paths:
       tags: [History]
       operationId: getUnitTrack
       summary: Явсан зам
-      description: Нэг хүсэлтэд ≤ 31 хоног. Урт хугацаа, олон машинд асинхрон экспорт (P2).
+      description: |
+        Нэг хүсэлтэд ≤ 31 хоног. Урт хугацаа, олон машинд асинхрон экспорт (P2). `simplify` хуудас бүрт тусдаа
+        хийгдэнэ (хуудасны эхний ба сүүлийн цэг үлдэнэ). Эрх — `positions.view`; харах эрхгүй машин 404.
       security:
         - ApiKey: []
         - OAuth2: [tracks:read]
@@ -877,7 +879,14 @@ paths:
             type: boolean
             default: false
         - $ref: './components/common.yaml#/components/parameters/After'
-        - $ref: './components/common.yaml#/components/parameters/Limit'
+        - name: limit
+          in: query
+          description: Хуудасны цэгийн тоо (трек урт тул бусад жагсаалтаас том). `simplify`-ийн дараа цөөн байж болно.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 2000
       responses:
         '200':
           description: '`device_time`-аар өсөхөөр эрэмбэлсэн.'
