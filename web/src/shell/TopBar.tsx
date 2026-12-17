@@ -28,6 +28,24 @@ export function TopBar({ current, email }: { current: string; email: string }) {
           </Link>
         ))}
       </nav>
+      <Link
+        href="/settings/unit-fields"
+        className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link"
+        aria-label="Тохиргоо"
+        title="Тохиргоо"
+        aria-current={current.startsWith('/settings') ? 'page' : undefined}
+      >
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path
+            d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </svg>
+      </Link>
       <AccountMenu initials={initials(email)}>
         <div className="app-account__who">{email}</div>
         <form action="/auth/logout" method="post">

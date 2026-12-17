@@ -52,7 +52,9 @@
   font: 600 14px/20px var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 .nm-btn svg {
   width: 16px;
@@ -276,6 +278,12 @@ button.nm-select::after {
 }
 button.nm-select:hover {
   border-color: var(--ink-muted);
+}
+.nm-input:disabled,
+.nm-select:disabled {
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+  cursor: not-allowed;
 }
 .nm-input::placeholder {
   color: var(--ink-muted);
@@ -547,7 +555,8 @@ button.nm-select:hover {
   gap: var(--space-1);
 }
 .nm-marker .nm-glyph {
-  filter: drop-shadow(0 0 0 var(--on-status)) drop-shadow(0 0 1px var(--on-status)) drop-shadow(0 0 1px var(--on-status));
+  filter: drop-shadow(0 0 0 var(--on-status)) drop-shadow(0 0 1px var(--on-status))
+    drop-shadow(0 0 1px var(--on-status));
 }
 .nm-marker__label {
   padding: 0 var(--space-1);
@@ -574,7 +583,9 @@ button.nm-select:hover {
   color: var(--ink);
   font: 600 13px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 2px var(--ink), var(--shadow-panel);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    var(--shadow-panel);
 }
 
 /* ---------- Tooltip ---------- */
@@ -820,13 +831,21 @@ svg.nm-ui {
 }
 .nm-marker .nm-unitbadge {
   --s: 28px;
-  box-shadow: 0 0 0 2px var(--surface-raised), var(--shadow-panel);
+  box-shadow:
+    0 0 0 2px var(--surface-raised),
+    var(--shadow-panel);
 }
 .nm-marker .nm-unitbadge[data-status='offline'] {
-  box-shadow: inset 0 0 0 1.5px var(--status-offline), 0 0 0 2px var(--surface-raised), var(--shadow-panel);
+  box-shadow:
+    inset 0 0 0 1.5px var(--status-offline),
+    0 0 0 2px var(--surface-raised),
+    var(--shadow-panel);
 }
 .nm-marker[data-selected='true'] .nm-unitbadge {
-  box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--brand), var(--shadow-panel);
+  box-shadow:
+    0 0 0 2px var(--surface-raised),
+    0 0 0 4px var(--brand),
+    var(--shadow-panel);
 }
 
 /* Colour view: the disc carries the unit's own colour (chosen at registration), the corner pip carries status.
@@ -873,10 +892,16 @@ svg.nm-ui {
   height: 8px;
 }
 .nm-marker .nm-unitbadge[data-color] {
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 0 0 2px var(--surface-raised), var(--shadow-panel);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.18),
+    0 0 0 2px var(--surface-raised),
+    var(--shadow-panel);
 }
 .nm-marker[data-selected='true'] .nm-unitbadge[data-color] {
-  box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--brand), var(--shadow-panel);
+  box-shadow:
+    0 0 0 2px var(--surface-raised),
+    0 0 0 4px var(--brand),
+    var(--shadow-panel);
 }
 
 /* Colour swatches (registration form) */
@@ -896,7 +921,10 @@ svg.nm-ui {
   cursor: pointer;
 }
 .nm-swatch[aria-checked='true'] {
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2), 0 0 0 2px var(--surface), 0 0 0 4px var(--ink);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.2),
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--ink);
 }
 
 /* Sidebar list in the type view: the first column grows to the badge. */
