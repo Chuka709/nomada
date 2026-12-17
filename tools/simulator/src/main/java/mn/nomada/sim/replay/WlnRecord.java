@@ -82,11 +82,15 @@ public record WlnRecord(long timeMs, String ipsRecord) {
         }
       }
     }
-    // Teltonika-гийн асаалт (AVL ID 239)-ыг Wialon IPS-ийн нийтлэг `ign` болгоно — эс тэгвээс
-    // gateway
+    // Teltonika-гийн асаалт (AVL ID 239) → Wialon IPS-ийн нийтлэг `ign`. Эс тэгвээс gateway
     // асаалтыг мэдэхгүй, аялал/зогсолтыг Wialon-той харьцуулах боломжгүй.
     if (!hasIgnition && teltonikaIgnition != null) {
       params.add("ign:1:" + teltonikaIgnition);
+    }
+    // Байршилгүй мөр (0, 0): хиймэл дагуулыг 0 болгож gateway-д хүчингүй (valid = false) гэж
+    // мэдэгдэнэ — эс тэгвээс Гвинейн булан дахь цэг аялалд орно.
+    if (lat == 0 && lon == 0) {
+      satellites = "0";
     }
     ZonedDateTime t = Instant.ofEpochSecond(seconds).atZone(ZoneOffset.UTC);
     String record =

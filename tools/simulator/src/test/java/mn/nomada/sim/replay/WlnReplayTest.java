@@ -55,6 +55,13 @@ class WlnReplayTest {
   }
 
   @Test
+  void zeroPositionIsSentAsInvalid() {
+    WlnRecord r = WlnRecord.parse("REG;1765000000;0;0;0;0;ALT:0.0;SATS:12,ign:1;;;");
+    assertNotNull(r);
+    assertEquals("0", r.ipsRecord().split(";", -1)[9]);
+  }
+
+  @Test
   void rejectsBrokenLines() {
     assertNull(WlnRecord.parse("REG;x;1;2;3;4"));
     assertNull(WlnRecord.parse("REG;1765000000;200;47;0;0;"));
