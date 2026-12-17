@@ -3,14 +3,38 @@
 // зураг store-ийг шууд сонсоно. Дараа нь Centrifugo-гоор шинэчлэлийг багцалж store руу; бодит цаг байхгүй үед
 // 10 сек тутмын polling (docs/12). React state-д зөвхөн тоо, холболтын төлөв ба алдааны мессеж.
 import type { Map as MlMap } from 'maplibre-gl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import CommandPanel from '@/commands/CommandPanel';
 import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { createPollFallback } from '@/realtime/poll-fallback';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
-import { attachUnitsLayer } from './units-layer';
+import { loadAllUnits } from './unit-info';
+import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
 import { createUnitsStore } from './units-store';
+
+// Харагдацын сонголт хөтөчид (localStorage). Сервер дээр үргэлж `type` — hydration-ийн дараа хадгалсныг уншина.
+const VIEW_KEY = 'nomada.map.view';
+const viewListeners = new Set<() => void>();
+const readView = (): UnitsView => {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'status' ? 'status' : 'type';
+  } catch {
+    return 'type';
+  }
+};
+const subscribeView = (cb: () => void): (() => void) => {
+  viewListeners.add(cb);
+  return () => viewListeners.delete(cb);
+};
+const writeView = (v: UnitsView): void => {
+  try {
+    window.localStorage.setItem(VIEW_KEY, v);
+  } catch {
+    // Хувийн горимд хадгалахгүй байж болно.
+  }
+  for (const cb of viewListeners) cb();
+};
 
 const LIVE_LABEL: Record<RealtimeStatus, string> = {
   connecting: 'бодит цаг: холбогдож байна…',
@@ -34,7 +58,9 @@ function toLogin(): void {
 
 export default function UnitsMap() {
   const [store] = useState(createUnitsStore);
-  const detach = useRef<(() => void) | undefined>(undefined);
+  const layer = useRef<UnitsLayer | undefined>(undefined);
+  // «Төрөл» (өнгөт icon) эсвэл «Төлөв» — хэрэглэгчийн сонголт хөтөчид хадгалагдана.
+  const view = useSyncExternalStore(subscribeView, readView, () => 'type' as const);
   const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
@@ -55,6 +81,16 @@ export default function UnitsMap() {
       store.getState().expire(Date.now());
     }, EXPIRE_EVERY_MS);
     const poll = createPollFallback(store, toLogin);
+    // Бүртгэл (нэр, icon, өнгө) — амжилтгүй бол анхдагч icon/өнгөөр үргэлжилнэ, газрын зургийг зогсоохгүй.
+    loadAllUnits()
+      .then((list) => {
+        if (!cancelled) store.getState().setInfo(list);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled && !(err instanceof AuthRequiredError) && !(err instanceof TenantBlockedError)) {
+          console.warn('Машинуудын бүртгэл ачаалагдсангүй — анхдагч icon-оор харуулна:', err);
+        }
+      });
     const onStatus = (s: RealtimeStatus): void => {
       if (cancelled) return;
       setLive(s);
@@ -102,8 +138,8 @@ export default function UnitsMap() {
       clearInterval(sweep);
       poll.stop();
       disconnect?.();
-      detach.current?.();
-      detach.current = undefined;
+      layer.current?.detach();
+      layer.current = undefined;
     };
   }, [store]);
 
@@ -112,24 +148,49 @@ export default function UnitsMap() {
       void import('maplibre-gl').then(({ Popup }) => {
         if (!alive.current) return;
         const popup = new Popup({ closeButton: true, maxWidth: '280px' });
-        detach.current = attachUnitsLayer(
+        layer.current = attachUnitsLayer(
           map,
           store,
           (html, at) => {
             popup.setLngLat(at).setHTML(html).addTo(map);
           },
           setSelected,
+          readView(),
         );
       });
     },
     [store],
   );
 
+  // Давхаргыг сонголттой нийцүүлнэ (сервер `type`-аар зурсны дараа хадгалсан `status` уншигдах үед ч).
+  useEffect(() => {
+    layer.current?.setView(view);
+  }, [view]);
+
   if (blocked) return <TenantBlockedNotice block={blocked} />;
 
   return (
     <>
       <MongoliaMap onReady={onReady} />
+      <div className="nm-segmented map-view" role="group" aria-label="Машиныг харуулах">
+        {(
+          [
+            ['type', 'Төрөл'],
+            ['status', 'Төлөв'],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            onClick={() => {
+              writeView(v);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {selected && (
         <CommandPanel
           key={selected}

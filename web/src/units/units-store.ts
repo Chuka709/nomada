@@ -2,18 +2,30 @@
 // `subscribe`-аар сонсож, `GeoJSONSource.setData`-аар шинэчилнэ. Centrifugo-гийн шинэчлэл ч энд `upsert` хийнэ.
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { createStore } from 'zustand/vanilla';
+import { unitColor } from '@/ui/unit-visuals';
+import { iconImageId } from './icon-image';
+import { iconOf, type UnitInfo } from './unit-info';
 import { lastSeenMs, ONLINE_WINDOW_MS, statusOf, type UnitState, type UnitStatus } from './unit-state';
 
 export interface UnitProps {
   id: string;
+  /** Нэр (бүртгэл ачаалагдаагүй бол хоосон). */
+  name: string;
+  plate: string;
   status: UnitStatus;
   speed: number;
   course: number;
   time: string;
+  /** Машины өнгө (дугуй) ба icon-ы бэх — «Төрөл» харагдац. */
+  color: string;
+  img: string;
 }
 
 interface UnitsState {
   units: ReadonlyMap<string, UnitState>;
+  /** Бүртгэлийн мэдээлэл (нэр, icon, өнгө) — төлөвөөс тусдаа, ховор өөрчлөгдөнө. */
+  info: ReadonlyMap<string, UnitInfo>;
+  setInfo: (list: readonly UnitInfo[]) => void;
   /** Бүхэлд нь солино (эхний ачаалал). */
   replaceAll: (list: readonly UnitState[]) => void;
   /**
@@ -33,6 +45,10 @@ const timeOf = (u: UnitState): number => (u.device_time ? Date.parse(u.device_ti
 export const createUnitsStore = () =>
   createStore<UnitsState>()((set, get) => ({
     units: new Map(),
+    info: new Map(),
+    setInfo: (list) => {
+      set({ info: new Map(list.map((u) => [u.id, u])) });
+    },
     replaceAll: (list) => {
       set({ units: new Map(list.map((u) => [u.unit_id, u])) });
     },
@@ -73,20 +89,29 @@ export const createUnitsStore = () =>
 export type UnitsStore = ReturnType<typeof createUnitsStore>;
 
 /** Байршилтай машинууд → MapLibre-ийн GeoJSON. Байршилгүй (`never_connected`) машин газрын зурагт гарахгүй. */
-export function toFeatureCollection(units: ReadonlyMap<string, UnitState>): FeatureCollection<Point, UnitProps> {
+export function toFeatureCollection(
+  units: ReadonlyMap<string, UnitState>,
+  info: ReadonlyMap<string, UnitInfo> = new Map(),
+): FeatureCollection<Point, UnitProps> {
   const features: Feature<Point, UnitProps>[] = [];
   for (const u of units.values()) {
     if (!u.position) continue;
+    const i = info.get(u.unit_id);
+    const c = unitColor(i?.color);
     features.push({
       type: 'Feature',
       id: u.unit_id,
       geometry: { type: 'Point', coordinates: [u.position.lon, u.position.lat] },
       properties: {
         id: u.unit_id,
+        name: i?.name ?? '',
+        plate: i?.plate_number ?? '',
         status: statusOf(u),
         speed: Math.round(u.position.speed_kmh ?? 0),
         course: u.position.course_deg ?? 0,
         time: u.device_time ?? '',
+        color: c.hex,
+        img: iconImageId(iconOf(i), c.ink),
       },
     });
   }
