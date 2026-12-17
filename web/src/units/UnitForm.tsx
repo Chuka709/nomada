@@ -50,7 +50,7 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
       .then(([unit, defs]) => {
         if (cancelled) return;
         const values = unit ? fromUnit(unit, defs) : { ...EMPTY, custom: {} };
-        const base = unit ? toPayload(values, defs) : null;
+        const base = unit ? toPayload(values, defs, true) : null;
         setLoaded({ values, initial: base?.ok ? base.body : null, defs });
         setV(values);
       })

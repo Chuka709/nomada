@@ -99,10 +99,14 @@ type Payload = Record<string, unknown>;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Маягтын утгыг API-ийн бие болгоно. Алдаатай бол талбар бүрийн мессеж. */
+/**
+ * Маягтын утгыг API-ийн бие болгоно. Алдаатай бол талбар бүрийн мессеж. `lenient` — засах үеийн анхны утгад: хуучин
+ * (одоо хүчингүй) утгатай ч хөрвүүлнэ, эс бөгөөс өөрчлөлтийн diff буруу болно.
+ */
 export function toPayload(
   v: FormValues,
   defs: readonly FieldDef[],
+  lenient = false,
 ): { ok: true; body: Payload } | { ok: false; errors: Errors } {
   const errors: Errors = {};
   const t = (s: string): string | null => (s.trim() === '' ? null : s.trim());
@@ -153,7 +157,7 @@ export function toPayload(
       custom[d.key] = raw;
     }
   }
-  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  if (!lenient && Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
     body: {

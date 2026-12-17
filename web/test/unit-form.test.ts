@@ -82,6 +82,16 @@ describe('машины маягт', () => {
     });
   });
 
+  it('засах: хуучин (хасагдсан) сонголттой машин — анхны утга хөрвөж, хоосолсон талбар null-аар явна', () => {
+    const values = fromUnit({ ...unit, custom_fields: { company: 'Хуучин ХХК' } }, defs);
+    expect(toPayload(values, defs).ok).toBe(false);
+    const base = toPayload(values, defs, true);
+    if (!base.ok) throw new Error('base');
+    const next = toPayload({ ...values, plate_number: '', custom: { ...values.custom, company: '' } }, defs);
+    if (!next.ok) throw new Error('next');
+    expect(diffPayload(next.body, base.body)).toEqual({ plate_number: null, custom_fields: { company: null } });
+  });
+
   it('хадгалах: шинэ → POST, засах → PATCH; API-ийн алдааны текстийг харуулна', async () => {
     const ok = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(unit), { status: 200 })));
     await saveUnit(null, { name: 'x' }, ok);
