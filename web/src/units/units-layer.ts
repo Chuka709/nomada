@@ -1,23 +1,41 @@
-// Машины давхарга: circle layer (HTML marker биш — docs/15), store өөрчлөгдөхөд кадр тутамд нэг л удаа setData.
+// Машины давхарга: circle layer (HTML marker биш — docs/15), store өөрчлөгдөхөд setData-г хязгаарлана.
 // «Төрөл» харагдац (дизайн систем UnitBadge): дугуйн өнгө = машины өнгө, icon = төрөл, булангийн цэг = төлөв.
-import type { GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-gl';
+// Бүлэглэлт: ойролцоо машинууд нэг бөмбөлөг (тоо + төлөвийн цагираг). Сонгосон машин бүлэгт орохгүй —
+// тусдаа «pinned» source-д байна.
+import type { FilterSpecification, GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-gl';
+import { attachClusterImages, ringImageExpression } from './cluster-image';
 import { attachIconImages } from './icon-image';
 import { toFeatureCollection, type UnitsStore } from './units-store';
 
 export const UNITS_SOURCE = 'units';
+const PINNED_SOURCE = 'units-pinned';
 export const UNITS_LAYER = 'units-circle';
 export const TYPE_LAYER = 'units-type';
 const TYPE_ICON_LAYER = 'units-type-icon';
 const TYPE_PIP_LAYER = 'units-type-pip';
+export const CLUSTER_LAYER = 'units-cluster';
+const PIN = '-pinned';
+
+/** Бүлэглэх хамгийн их zoom ба радиус (px) — түүнээс ойр машин бүр тусдаа. */
+export const CLUSTER_MAX_ZOOM = 15;
+export const CLUSTER_RADIUS = 50;
+/** Ийм олон машинтай бол setData-г 1 сек-д нэг удаа (бүлэглэлтийг дахин тооцох ачаалал). */
+export const THROTTLE_ABOVE = 1000;
+export const THROTTLE_MS = 1000;
 
 export type UnitsView = 'status' | 'type';
-const LAYERS_OF: Record<UnitsView, readonly string[]> = {
+const VIEW_LAYERS: Record<UnitsView, readonly string[]> = {
   status: [UNITS_LAYER],
   type: [TYPE_LAYER, TYPE_ICON_LAYER, TYPE_PIP_LAYER],
 };
+const allUnitLayers = (): string[] => [...VIEW_LAYERS.status, ...VIEW_LAYERS.type].flatMap((id) => [id, id + PIN]);
 
 export interface UnitsLayer {
   setView: (view: UnitsView) => void;
+  /** Бүлэглэлтийг асаах/унтраах. */
+  setClustered: (on: boolean) => void;
+  /** Бүлэгт оруулахгүй (үргэлж харагдах) машин — сонгосон машин. */
+  setPinned: (unitId: string | null) => void;
   detach: () => void;
 }
 
@@ -35,13 +53,31 @@ export function statusPaint(read: (name: string) => string): unknown[] {
   ];
 }
 const cssVar = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name);
+const token = (name: string, fallback: string): string => cssVar(name).trim() || fallback;
 const STATUS_LABEL: Record<string, string> = { moving: 'Явж байна', stopped: 'Зогссон', offline: 'Холбогдоогүй' };
 /** Холболтгүй машин бүдэг — хуучирсан байршил «амьд» мэт харагдахгүй (дизайн систем). */
 const OFFLINE_DIM = ['match', ['get', 'status'], 'offline', 0.55, 1];
+const NOT_CLUSTER: FilterSpecification = ['!', ['has', 'point_count']];
+const IS_CLUSTER: FilterSpecification = ['has', 'point_count'];
+
+/** Бүлгийн бөмбөлөгт төлөв бүрийн тоо (clusterProperties). */
+const countOf = (status: string): unknown[] => ['+', ['case', ['==', ['get', 'status'], status], 1, 0]];
+
+/** GeoJSON-ийг бүлэглэх ба pinned хэсэгт хуваана. */
+export function splitPinned<T extends { features: { properties: { id: string } }[] }>(
+  fc: T,
+  pinned: string | null,
+): { rest: T; pinnedFc: T } {
+  if (!pinned) return { rest: fc, pinnedFc: { ...fc, features: [] } };
+  return {
+    rest: { ...fc, features: fc.features.filter((f) => f.properties.id !== pinned) },
+    pinnedFc: { ...fc, features: fc.features.filter((f) => f.properties.id === pinned) },
+  };
+}
 
 /**
- * Давхаргуудыг нэмж, store-ийг сонсоно. `view` — эхний харагдац; `setView`-ээр солино. `onSelect` — машин дээр
- * дарахад. `detach` нь сонсохоо болино.
+ * Давхаргуудыг нэмж, store-ийг сонсоно. `view` — эхний харагдац; `clustered` — бүлэглэх эсэх. `onSelect` —
+ * машин дээр дарахад.
  */
 export function attachUnitsLayer(
   map: MlMap,
@@ -49,82 +85,168 @@ export function attachUnitsLayer(
   popup: (html: string, at: [number, number]) => void,
   onSelect?: (unitId: string) => void,
   view: UnitsView = 'type',
+  clustered = true,
 ): UnitsLayer {
-  const detachImages = attachIconImages(map);
-  const surface = cssVar('--surface-raised').trim() || '#ffffff';
-  const data = (): ReturnType<typeof toFeatureCollection> =>
-    toFeatureCollection(store.getState().units, store.getState().info);
-  const visible = (v: UnitsView, id: string): 'visible' | 'none' => (LAYERS_OF[v].includes(id) ? 'visible' : 'none');
-  map.addSource(UNITS_SOURCE, { type: 'geojson', data: data() });
-  map.addLayer({
-    id: UNITS_LAYER,
-    type: 'circle',
-    source: UNITS_SOURCE,
-    layout: { visibility: visible(view, UNITS_LAYER) },
-    paint: {
-      'circle-color': statusPaint(cssVar) as unknown as string,
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4, 10, 7, 14, 9],
-      'circle-stroke-color': surface,
-      'circle-stroke-width': 1.5,
+  const surface = token('--surface-raised', '#ffffff');
+  // Шинэ зураг нэмэгдвэл (MapLibre 6 тэр tile-ийг зураггүй байрлуулсан байж болно) дараагийн кадрт дахин setData.
+  // Зураг нэг л удаа нэмэгддэг тул давталт үүсэхгүй.
+  const relayout = (): void => {
+    schedule();
+  };
+  const detachImages = attachIconImages(map, relayout);
+  const detachRings = attachClusterImages(
+    map,
+    {
+      moving: token('--status-moving', '#15803d'),
+      stopped: token('--status-stopped', '#2257c9'),
+      offline: token('--status-offline', '#6b736d'),
+      surface,
     },
+    relayout,
+  );
+  let pinned: string | null = null;
+  let current = view;
+  const split = (): ReturnType<typeof splitPinned<ReturnType<typeof toFeatureCollection>>> =>
+    splitPinned(toFeatureCollection(store.getState().units, store.getState().info), pinned);
+  const visible = (v: UnitsView, id: string): 'visible' | 'none' =>
+    VIEW_LAYERS[v].includes(id.replace(PIN, '')) ? 'visible' : 'none';
+
+  const first = split();
+  map.addSource(UNITS_SOURCE, {
+    type: 'geojson',
+    data: first.rest,
+    cluster: clustered,
+    clusterMaxZoom: CLUSTER_MAX_ZOOM,
+    clusterRadius: CLUSTER_RADIUS,
+    clusterProperties: { moving: countOf('moving'), stopped: countOf('stopped') },
   });
+  map.addSource(PINNED_SOURCE, { type: 'geojson', data: first.pinnedFc });
+
+  const addUnitLayers = (source: string, suffix: string, filter?: FilterSpecification): void => {
+    const f = filter ? { filter } : {};
+    map.addLayer({
+      id: UNITS_LAYER + suffix,
+      type: 'circle',
+      source,
+      ...f,
+      layout: { visibility: visible(view, UNITS_LAYER) },
+      paint: {
+        'circle-color': statusPaint(cssVar) as unknown as string,
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4, 10, 7, 14, 9],
+        'circle-stroke-color': surface,
+        'circle-stroke-width': 1.5,
+      },
+    });
+    map.addLayer({
+      id: TYPE_LAYER + suffix,
+      type: 'circle',
+      source,
+      ...f,
+      layout: { visibility: visible(view, TYPE_LAYER) },
+      paint: {
+        'circle-color': ['get', 'color'],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 5, 9, 9, 12, 13],
+        'circle-stroke-color': token('--border-strong', '#8a918c'),
+        'circle-stroke-width': 1,
+        'circle-opacity': OFFLINE_DIM as unknown as number,
+        'circle-stroke-opacity': OFFLINE_DIM as unknown as number,
+      },
+    });
+    // Icon жижиг дугуйнд уншигдахгүй — 9-өөс дээш zoom-д л.
+    map.addLayer({
+      id: TYPE_ICON_LAYER + suffix,
+      type: 'symbol',
+      source,
+      ...f,
+      minzoom: 9,
+      layout: {
+        visibility: visible(view, TYPE_ICON_LAYER),
+        'icon-image': ['get', 'img'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 12, 1.1],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: { 'icon-opacity': OFFLINE_DIM as unknown as number },
+    });
+    map.addLayer({
+      id: TYPE_PIP_LAYER + suffix,
+      type: 'circle',
+      source,
+      ...f,
+      layout: { visibility: visible(view, TYPE_PIP_LAYER) },
+      paint: {
+        'circle-color': statusPaint(cssVar) as unknown as string,
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 2.5, 9, 3.5, 12, 4.5],
+        'circle-translate': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          4,
+          ['literal', [4, -4]],
+          9,
+          ['literal', [7, -7]],
+          12,
+          ['literal', [10, -10]],
+        ],
+        'circle-stroke-color': surface,
+        'circle-stroke-width': 1.5,
+      },
+    });
+  };
+
+  // Бүлгийн бөмбөлөг: зураг (гадаргуу + төлөвийн цагираг) ба тоо нэг symbol layer-т.
   map.addLayer({
-    id: TYPE_LAYER,
-    type: 'circle',
-    source: UNITS_SOURCE,
-    layout: { visibility: visible(view, TYPE_LAYER) },
-    paint: {
-      'circle-color': ['get', 'color'],
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 5, 9, 9, 12, 13],
-      'circle-stroke-color': cssVar('--border-strong').trim() || '#8a918c',
-      'circle-stroke-width': 1,
-      'circle-opacity': OFFLINE_DIM as unknown as number,
-      'circle-stroke-opacity': OFFLINE_DIM as unknown as number,
-    },
-  });
-  // Icon жижиг дугуйнд уншигдахгүй — 9-өөс дээш zoom-д л.
-  map.addLayer({
-    id: TYPE_ICON_LAYER,
+    id: CLUSTER_LAYER,
     type: 'symbol',
     source: UNITS_SOURCE,
-    minzoom: 9,
+    filter: IS_CLUSTER,
     layout: {
-      visibility: visible(view, TYPE_ICON_LAYER),
-      'icon-image': ['get', 'img'],
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 12, 1.1],
+      'icon-image': ringImageExpression() as unknown as string,
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
+      'text-field': ['get', 'point_count_abbreviated'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': ['step', ['get', 'point_count'], 12, 100, 13],
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
     },
-    paint: { 'icon-opacity': OFFLINE_DIM as unknown as number },
+    paint: { 'text-color': token('--ink', '#18201b') },
   });
-  map.addLayer({
-    id: TYPE_PIP_LAYER,
-    type: 'circle',
-    source: UNITS_SOURCE,
-    layout: { visibility: visible(view, TYPE_PIP_LAYER) },
-    paint: {
-      'circle-color': statusPaint(cssVar) as unknown as string,
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 2.5, 9, 3.5, 12, 4.5],
-      'circle-translate': ['interpolate', ['linear'], ['zoom'], 4, ['literal', [4, -4]], 9, ['literal', [7, -7]], 12, ['literal', [10, -10]]],
-      'circle-stroke-color': surface,
-      'circle-stroke-width': 1.5,
-    },
-  });
+  addUnitLayers(UNITS_SOURCE, '', NOT_CLUSTER);
+  // Сонгосон машин бүх зүйлийн дээр.
+  addUnitLayers(PINNED_SOURCE, PIN);
 
-  // Олон шинэчлэл нэг кадрт ирвэл setData нэг л удаа (docs/15).
+  // setData: цөөн машинтай бол кадр тутамд нэг удаа; олон бол 1 сек-д нэг удаа (бүлэглэлт дахин тооцоологдоно).
   let frame = 0;
-  const unsubscribe = store.subscribe(() => {
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      void map.getSource<GeoJSONSource>(UNITS_SOURCE)?.setData(data());
-    });
-  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastSet = 0;
+  const flush = (): void => {
+    frame = 0;
+    timer = undefined;
+    lastSet = Date.now();
+    const s = split();
+    void map.getSource<GeoJSONSource>(UNITS_SOURCE)?.setData(s.rest);
+    void map.getSource<GeoJSONSource>(PINNED_SOURCE)?.setData(s.pinnedFc);
+  };
+  const schedule = (): void => {
+    if (frame || timer) return;
+    const wait = store.getState().units.size > THROTTLE_ABOVE ? lastSet + THROTTLE_MS - Date.now() : 0;
+    if (wait > 0) timer = setTimeout(flush, wait);
+    else frame = requestAnimationFrame(flush);
+  };
+  const unsubscribe = store.subscribe(schedule);
 
-  const onClick = (e: MapLayerMouseEvent): void => {
+  const onUnitClick = (e: MapLayerMouseEvent): void => {
     const f = e.features?.[0];
     if (!f || f.geometry.type !== 'Point') return;
-    const p = f.properties as { id?: string; name?: string; plate?: string; status?: string; speed?: number; time?: string };
+    const p = f.properties as {
+      id?: string;
+      name?: string;
+      plate?: string;
+      status?: string;
+      speed?: number;
+      time?: string;
+    };
     const [lon, lat] = f.geometry.coordinates as [number, number];
     // Нэр байхгүй (бүртгэл ачаалагдаагүй) бол ID-ийн эхний хэсэг.
     const title = p.name ? p.name : (p.id ?? '').slice(0, 8);
@@ -140,31 +262,64 @@ export function attachUnitsLayer(
     );
     if (p.id) onSelect?.(p.id);
   };
+  // Бөмбөлөг дээр дарахад тэр бүлэг задрах хүртэл томруулна.
+  const onClusterClick = (e: MapLayerMouseEvent): void => {
+    const f = e.features?.[0];
+    const id = (f?.properties as { cluster_id?: number } | undefined)?.cluster_id;
+    if (!f || f.geometry.type !== 'Point' || id === undefined) return;
+    const center = f.geometry.coordinates as [number, number];
+    map
+      .getSource<GeoJSONSource>(UNITS_SOURCE)
+      ?.getClusterExpansionZoom(id)
+      .then((zoom) => {
+        map.easeTo({ center, zoom: Math.min(zoom, CLUSTER_MAX_ZOOM + 1) });
+      })
+      .catch(() => {
+        // Бүлэг шинэчлэлтээр алга болсон — юу ч хийхгүй.
+      });
+  };
   const pointer = (): void => {
     map.getCanvas().style.cursor = 'pointer';
   };
   const unpointer = (): void => {
     map.getCanvas().style.cursor = '';
   };
-  const clickable = [UNITS_LAYER, TYPE_LAYER];
-  for (const id of clickable) {
-    map.on('click', id, onClick);
+  const clickable = [UNITS_LAYER, TYPE_LAYER].flatMap((id) => [id, id + PIN]);
+  for (const id of clickable) map.on('click', id, onUnitClick);
+  map.on('click', CLUSTER_LAYER, onClusterClick);
+  for (const id of [...clickable, CLUSTER_LAYER]) {
     map.on('mouseenter', id, pointer);
     map.on('mouseleave', id, unpointer);
   }
 
   return {
     setView: (v) => {
-      for (const id of [...LAYERS_OF.status, ...LAYERS_OF.type]) {
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible(v, id));
+      current = v;
+      for (const id of allUnitLayers()) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible(current, id));
       }
+    },
+    setClustered: (on) => {
+      void map
+        .getSource<GeoJSONSource>(UNITS_SOURCE)
+        ?.setClusterOptions({ cluster: on, clusterMaxZoom: CLUSTER_MAX_ZOOM, clusterRadius: CLUSTER_RADIUS });
+    },
+    setPinned: (unitId) => {
+      if (unitId === pinned) return;
+      pinned = unitId;
+      if (frame) cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
+      flush();
     },
     detach: () => {
       unsubscribe();
       if (frame) cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
       detachImages();
-      for (const id of clickable) {
-        map.off('click', id, onClick);
+      detachRings();
+      for (const id of clickable) map.off('click', id, onUnitClick);
+      map.off('click', CLUSTER_LAYER, onClusterClick);
+      for (const id of [...clickable, CLUSTER_LAYER]) {
         map.off('mouseenter', id, pointer);
         map.off('mouseleave', id, unpointer);
       }

@@ -65,12 +65,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Төрөл/Төлөв сонголт — төлөвийн мөрийн доор (доод буланд MapLibre-ийн лого, attribution байдаг). */
-.map-view {
+/* Төрөл/Төлөв ба «Бүлэглэх» — төлөвийн мөрийн доор (доод буланд MapLibre-ийн лого, attribution байдаг). */
+.map-tools {
   position: absolute;
   left: var(--space-3);
   top: calc(var(--space-3) + 40px);
   z-index: 5;
+  display: flex;
+  gap: var(--space-2);
+}
+.map-tools .nm-segmented {
   box-shadow: var(--shadow-panel);
 }
 .unit-pop__plate {

@@ -1,91 +1,73 @@
-"use client";
+'use client';
 // Суурь газрын зураг + машины давхарга. Эхний төлөвийг `/api/v1/states`-оос татаж store-д хийнэ; газрын
 // зураг store-ийг шууд сонсоно. Дараа нь Centrifugo-гоор шинэчлэлийг багцалж store руу; бодит цаг байхгүй үед
 // 10 сек тутмын polling (docs/12). React state-д зөвхөн тоо, холболтын төлөв ба алдааны мессеж.
-import type { Map as MlMap } from "maplibre-gl";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import CommandPanel from "@/commands/CommandPanel";
-import MongoliaMap from "@/map/MongoliaMap";
-import { connectRealtime, type RealtimeStatus } from "@/realtime/connect";
-import { createPollFallback } from "@/realtime/poll-fallback";
-import {
-  AuthRequiredError,
-  loadAllStates,
-  type TenantBlock,
-  TenantBlockedError,
-} from "./load-states";
-import { loadAllUnits } from "./unit-info";
-import {
-  attachUnitsLayer,
-  type UnitsLayer,
-  type UnitsView,
-} from "./units-layer";
-import { createUnitsStore } from "./units-store";
+import type { Map as MlMap } from 'maplibre-gl';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import CommandPanel from '@/commands/CommandPanel';
+import MongoliaMap from '@/map/MongoliaMap';
+import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
+import { createPollFallback } from '@/realtime/poll-fallback';
+import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
+import { loadAllUnits } from './unit-info';
+import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
+import { createUnitsStore } from './units-store';
 
-// Харагдацын сонголт хөтөчид (localStorage). Сервер дээр үргэлж `type` — hydration-ийн дараа хадгалсныг уншина.
-const VIEW_KEY = "nomada.map.view";
-const viewListeners = new Set<() => void>();
-const readView = (): UnitsView => {
+// Газрын зургийн сонголтууд хөтөчид (localStorage). Сервер дээр үргэлж анхдагч утга — hydration-ийн дараа
+// хадгалсныг уншина.
+const VIEW_KEY = 'nomada.map.view';
+const CLUSTER_KEY = 'nomada.map.cluster';
+const prefListeners = new Set<() => void>();
+const readPref = (key: string): string | null => {
   try {
-    return window.localStorage.getItem(VIEW_KEY) === "status"
-      ? "status"
-      : "type";
+    return window.localStorage.getItem(key);
   } catch {
-    return "type";
+    return null;
   }
 };
-const subscribeView = (cb: () => void): (() => void) => {
-  viewListeners.add(cb);
-  return () => viewListeners.delete(cb);
+const readView = (): UnitsView => (readPref(VIEW_KEY) === 'status' ? 'status' : 'type');
+/** Анхдагчаар асаалттай — зөвхөн хэрэглэгч унтраасан бол `off`. */
+const readClustered = (): boolean => readPref(CLUSTER_KEY) !== 'off';
+const subscribePrefs = (cb: () => void): (() => void) => {
+  prefListeners.add(cb);
+  return () => prefListeners.delete(cb);
 };
-const writeView = (v: UnitsView): void => {
+const writePref = (key: string, value: string): void => {
   try {
-    window.localStorage.setItem(VIEW_KEY, v);
+    window.localStorage.setItem(key, value);
   } catch {
     // Хувийн горимд хадгалахгүй байж болно.
   }
-  for (const cb of viewListeners) cb();
+  for (const cb of prefListeners) cb();
 };
 
 const LIVE_LABEL: Record<RealtimeStatus, string> = {
-  connecting: "бодит цаг: холбогдож байна…",
-  live: "бодит цаг ●",
-  reconnecting: "бодит цаг: дахин холбогдож байна…",
-  forbidden: "бодит цагийн шинэчлэлгүй (эрх хүрэхгүй)",
-  error: "бодит цаг тасарсан",
+  connecting: 'бодит цаг: холбогдож байна…',
+  live: 'бодит цаг ●',
+  reconnecting: 'бодит цаг: дахин холбогдож байна…',
+  forbidden: 'бодит цагийн шинэчлэлгүй (эрх хүрэхгүй)',
+  error: 'бодит цаг тасарсан',
 };
 /** Бодит цаг байхгүй (polling ажиллаж буй) үед төлөвийн мөрөнд нэмнэ. */
-const POLLING_LABEL = " — 10 сек тутам шинэчилнэ";
+const POLLING_LABEL = ' — 10 сек тутам шинэчилнэ';
 /** Эхний холболтоос бусад бүх «live биш» төлөвт polling (эрхгүй ч гэсэн — эхний төлөв хуучрахгүй). */
-const needsPolling = (s: RealtimeStatus): boolean =>
-  s !== "live" && s !== "connecting";
+const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
 
 const EXPIRE_EVERY_MS = 30_000;
 
 function toLogin(): void {
   // /auth/login нь Keycloak руу 302 хийдэг route handler — client navigation биш, бүтэн шилжилт хэрэгтэй.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.assign(
-    `/auth/login?to=${encodeURIComponent(window.location.pathname)}`,
-  );
+  window.location.assign(`/auth/login?to=${encodeURIComponent(window.location.pathname)}`);
 }
 
 export default function UnitsMap() {
   const [store] = useState(createUnitsStore);
   const layer = useRef<UnitsLayer | undefined>(undefined);
   // «Төрөл» (өнгөт icon) эсвэл «Төлөв» — хэрэглэгчийн сонголт хөтөчид хадгалагдана.
-  const view = useSyncExternalStore(
-    subscribeView,
-    readView,
-    () => "type" as const,
-  );
-  const [summary, setSummary] = useState<string>("Машинуудыг ачаалж байна…");
+  const view = useSyncExternalStore(subscribePrefs, readView, () => 'type' as const);
+  const clustered = useSyncExternalStore(subscribePrefs, readClustered, () => true);
+  const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [live, setLive] = useState<RealtimeStatus | null>(null);
@@ -111,15 +93,8 @@ export default function UnitsMap() {
         if (!cancelled) store.getState().setInfo(list);
       })
       .catch((err: unknown) => {
-        if (
-          !cancelled &&
-          !(err instanceof AuthRequiredError) &&
-          !(err instanceof TenantBlockedError)
-        ) {
-          console.warn(
-            "Машинуудын бүртгэл ачаалагдсангүй — анхдагч icon-оор харуулна:",
-            err,
-          );
+        if (!cancelled && !(err instanceof AuthRequiredError) && !(err instanceof TenantBlockedError)) {
+          console.warn('Машинуудын бүртгэл ачаалагдсангүй — анхдагч icon-оор харуулна:', err);
         }
       });
     const onStatus = (s: RealtimeStatus): void => {
@@ -134,13 +109,8 @@ export default function UnitsMap() {
         if (cancelled) return;
         store.getState().replaceAll(states);
         const placed = states.filter((s) => s.position).length;
-        setSummary(
-          `${String(states.length)} машин, ${String(placed)} нь газрын зураг дээр`,
-        );
-        if (rejected > 0)
-          console.warn(
-            `${String(rejected)} машины төлөв хэлбэр буруу тул алгассан`,
-          );
+        setSummary(`${String(states.length)} машин, ${String(placed)} нь газрын зураг дээр`);
+        if (rejected > 0) console.warn(`${String(rejected)} машины төлөв хэлбэр буруу тул алгассан`);
         // Эхний төлөвийн дараа: эрт ирсэн шинэчлэлийг replaceAll дарахгүй.
         // Бодит цагийн алдаа машинуудын жагсаалтыг «ачаалж чадсангүй» болгохгүй — зөвхөн төлөвийн мөрөнд.
         return connectRealtime(store, onStatus, toLogin)
@@ -149,8 +119,8 @@ export default function UnitsMap() {
             else disconnect = stop;
           })
           .catch((err: unknown) => {
-            console.error("Бодит цагийн холболт амжилтгүй:", err);
-            onStatus("error");
+            console.error('Бодит цагийн холболт амжилтгүй:', err);
+            onStatus('error');
           });
       })
       .catch((err: unknown) => {
@@ -160,15 +130,13 @@ export default function UnitsMap() {
           return;
         }
         if (err instanceof TenantBlockedError) {
-          setSummary("");
+          setSummary('');
           setBlocked(err.block);
           return;
         }
         console.error(err);
-        setSummary("");
-        setError(
-          err instanceof Error ? err.message : "Машинуудыг ачаалж чадсангүй",
-        );
+        setSummary('');
+        setError(err instanceof Error ? err.message : 'Машинуудыг ачаалж чадсангүй');
       });
     return () => {
       cancelled = true;
@@ -183,9 +151,9 @@ export default function UnitsMap() {
 
   const onReady = useCallback(
     (map: MlMap) => {
-      void import("maplibre-gl").then(({ Popup }) => {
+      void import('maplibre-gl').then(({ Popup }) => {
         if (!alive.current) return;
-        const popup = new Popup({ closeButton: true, maxWidth: "280px" });
+        const popup = new Popup({ closeButton: true, maxWidth: '280px' });
         layer.current = attachUnitsLayer(
           map,
           store,
@@ -194,6 +162,7 @@ export default function UnitsMap() {
           },
           setSelected,
           readView(),
+          readClustered(),
         );
       });
     },
@@ -204,6 +173,13 @@ export default function UnitsMap() {
   useEffect(() => {
     layer.current?.setView(view);
   }, [view]);
+  useEffect(() => {
+    layer.current?.setClustered(clustered);
+  }, [clustered]);
+  // Сонгосон машин бүлэгт нуугдахгүй.
+  useEffect(() => {
+    layer.current?.setPinned(selected);
+  }, [selected]);
 
   if (blocked) return <TenantBlockedNotice block={blocked} />;
 
@@ -212,28 +188,38 @@ export default function UnitsMap() {
       <MongoliaMap onReady={onReady} />
       {/* Алдааны үед машин байхгүй тул сонголт хэрэггүй — мөн алдааны мэдэгдэлтэй давхцахгүй. */}
       {!error && (
-        <div
-          className="nm-segmented map-view"
-          role="group"
-          aria-label="Машиныг харуулах"
-        >
-          {(
-            [
-              ["type", "Төрөл"],
-              ["status", "Төлөв"],
-            ] as const
-          ).map(([v, label]) => (
+        <div className="map-tools">
+          <div className="nm-segmented" role="group" aria-label="Машиныг харуулах">
+            {(
+              [
+                ['type', 'Төрөл'],
+                ['status', 'Төлөв'],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => {
+                  writePref(VIEW_KEY, v);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="nm-segmented">
             <button
-              key={v}
               type="button"
-              aria-pressed={view === v}
+              aria-pressed={clustered}
+              title="Ойролцоо машинуудыг нэг бөмбөлөг болгож тоог харуулна"
               onClick={() => {
-                writeView(v);
+                writePref(CLUSTER_KEY, clustered ? 'off' : 'on');
               }}
             >
-              {label}
+              Бүлэглэх
             </button>
-          ))}
+          </div>
         </div>
       )}
       {selected && (
@@ -259,7 +245,7 @@ export default function UnitsMap() {
             {summary}
             {live && (
               <span className="map-status__live">
-                {" · "}
+                {' · '}
                 {LIVE_LABEL[live]}
                 {polling && POLLING_LABEL}
               </span>
@@ -273,14 +259,14 @@ export default function UnitsMap() {
 
 const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
   soft_blocked: {
-    title: "Төлбөрийн хугацаа хэтэрсэн",
+    title: 'Төлбөрийн хугацаа хэтэрсэн',
     body:
-      "Үйлчилгээ түр хязгаарлагдлаа. Таны төхөөрөмжүүдийн өгөгдөл хадгалагдсаар байгаа тул төлбөр төлөгдсөний " +
-      "дараа бүх түүх харагдана. Нэхэмжлэлийн талаар Nomada-гийн санхүүгийн хэлтэст хандана уу.",
+      'Үйлчилгээ түр хязгаарлагдлаа. Таны төхөөрөмжүүдийн өгөгдөл хадгалагдсаар байгаа тул төлбөр төлөгдсөний ' +
+      'дараа бүх түүх харагдана. Нэхэмжлэлийн талаар Nomada-гийн санхүүгийн хэлтэст хандана уу.',
   },
   suspended: {
-    title: "Байгууллагын эрх түдгэлзсэн",
-    body: "Танай байгууллагын Nomada-д нэвтрэх эрх түр түдгэлзсэн байна. Nomada-гийн дэмжлэгт хандана уу.",
+    title: 'Байгууллагын эрх түдгэлзсэн',
+    body: 'Танай байгууллагын Nomada-д нэвтрэх эрх түр түдгэлзсэн байна. Nomada-гийн дэмжлэгт хандана уу.',
   },
 };
 
