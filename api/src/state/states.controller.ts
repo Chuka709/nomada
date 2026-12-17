@@ -58,8 +58,9 @@ const PAGE_SQL = `WITH RECURSIVE g AS (
     UNION
     SELECT c.id FROM unit_groups c JOIN g ON c.parent_id = g.id WHERE c.tenant_id = $1
   )
-  SELECT v.unit_id::text AS id
+  SELECT v.unit_id::text AS id, u.ignition_sensor
     FROM app.visible_unit_ids($2) v
+    JOIN units u ON u.tenant_id = $1 AND u.id = v.unit_id
    WHERE ($3::uuid IS NULL OR EXISTS (
            SELECT 1 FROM unit_group_members m JOIN g ON g.id = m.group_id
             WHERE m.tenant_id = $1 AND m.unit_id = v.unit_id))
@@ -75,7 +76,8 @@ const INACTIVE_SQL = `WITH RECURSIVE g AS (
     UNION
     SELECT c.id FROM unit_groups c JOIN g ON c.parent_id = g.id WHERE c.tenant_id = $1
   )
-  SELECT v.unit_id::text AS id, (extract(epoch FROM d.installed_at) * 1000)::bigint::text AS installed_ms
+  SELECT v.unit_id::text AS id, un.ignition_sensor,
+         (extract(epoch FROM d.installed_at) * 1000)::bigint::text AS installed_ms
     FROM app.visible_unit_ids($2) v
     JOIN units un ON un.tenant_id = $1 AND un.id = v.unit_id AND un.status = 'active'
     JOIN LATERAL (SELECT max(d.installed_at) AS installed_at FROM devices d
@@ -87,6 +89,11 @@ const INACTIVE_SQL = `WITH RECURSIVE g AS (
      AND ($4::uuid IS NULL OR v.unit_id > $4::uuid)
    ORDER BY v.unit_id
    LIMIT $5`;
+
+/** Асаалтын утас холбогдоогүй машин (`units.ignition_sensor = 'none'`): төхөөрөмжийн `ign` бодит биш — харуулахгүй. */
+function withSensor(state: UnitState, unit: { ignition_sensor: string } | undefined): UnitState {
+  return unit?.ignition_sensor === 'none' ? { ...state, ignition: null } : state;
+}
 
 @Controller('v1/states')
 export class StatesController {
@@ -138,14 +145,21 @@ export class StatesController {
     const afterId = after === undefined ? null : decodeCursor(after);
 
     const rows = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<{ id: string }>(PAGE_SQL, [p.tenantId, p.userId, groupId ?? null, afterId, limit + 1]),
+      tx.query<{ id: string; ignition_sensor: string }>(PAGE_SQL, [
+        p.tenantId,
+        p.userId,
+        groupId ?? null,
+        afterId,
+        limit + 1,
+      ]),
     );
-    const page = rows.slice(0, limit).map((r) => r.id);
+    const units = rows.slice(0, limit);
+    const page = units.map((r) => r.id);
     const raw = await this.states(p.tenantId, page, res);
     const now = Date.now();
     const last = page.at(-1);
     return {
-      data: page.map((id, i) => toUnitState(id, raw[i] ?? { pos: null, seenMs: null }, now)),
+      data: units.map((u, i) => withSensor(toUnitState(u.id, raw[i] ?? { pos: null, seenMs: null }, now), u)),
       next_cursor: rows.length > limit && last !== undefined ? encodeCursor(last) : null,
     };
   }
@@ -176,7 +190,7 @@ export class StatesController {
     while (more && found.length < limit && scanned < INACTIVE_SCAN_MAX) {
       const take = Math.min(INACTIVE_CHUNK, INACTIVE_SCAN_MAX - scanned);
       const rows = await this.db.withTenant(p.tenantId, (tx) =>
-        tx.query<{ id: string; installed_ms: string }>(INACTIVE_SQL, [
+        tx.query<{ id: string; ignition_sensor: string; installed_ms: string }>(INACTIVE_SQL, [
           p.tenantId,
           p.userId,
           groupId ?? null,
@@ -191,7 +205,7 @@ export class StatesController {
       for (const [i, id] of ids.entries()) {
         scanned += 1;
         cursor = id;
-        const state = toUnitState(id, raw[i] ?? { pos: null, seenMs: null }, now);
+        const state = withSensor(toUnitState(id, raw[i] ?? { pos: null, seenMs: null }, now), page[i]);
         // Чимээгүй эхэлсэн цаг: сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуу нь.
         const last = state.connection.last_message_at;
         const since = Math.max(last === null ? 0 : Date.parse(last), Number(page[i]?.installed_ms ?? 0));

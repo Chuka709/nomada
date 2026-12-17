@@ -59,6 +59,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/units/:unit_id/raw-packets': 'tenant',
   'GET /v1/units': 'tenant',
   'GET /v1/units/:unit_id': 'tenant',
+  'PATCH /v1/units/:unit_id': 'tenant',
 };
 
 /** src/**\/*.controller.ts (admin-аас бусад) → "METHOD /path". */
@@ -125,6 +126,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
 
     const calls: [string, () => ReturnType<TestApp['get']>][] = [
       ['GET unit', () => app.get(u(vu.id), a)],
+      ['PATCH unit', () => app.patch(u(vu.id), a, { name: 'hacked', ignition_sensor: 'none' })],
       ['GET devices', () => app.get(`${u(vu.id)}/devices`, a)],
       ['POST devices', () => app.post(`${u(vu.id)}/devices`, a, { device_identifier: '869999000000777', protocol: 'gt06' })],
       ['PATCH device', () => app.patch(`${u(vu.id)}/devices/${vd.id}`, a, { sim_operator: 'x' })],

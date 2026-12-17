@@ -105,6 +105,18 @@ components:
             - trailer
             - motorcycle
             - other
+        icon:
+          description: Газрын зураг, жагсаалтын icon. `null` — `type`-аас анхдагч.
+          oneOf:
+            - $ref: '#/components/schemas/UnitIcon'
+            - type: 'null'
+        color:
+          description: Машины өнгө (тэмдгийн дугуйн өнгө). `null` — саарал.
+          oneOf:
+            - $ref: '#/components/schemas/UnitColor'
+            - type: 'null'
+        ignition_sensor:
+          $ref: '#/components/schemas/IgnitionSensor'
         active:
           type: boolean
           description: false бол өгөгдөл хүлээн авахгүй (төлбөр, түр зогсоолт).
@@ -125,6 +137,79 @@ components:
           $ref: './common.yaml#/components/schemas/Timestamp'
         updated_at:
           $ref: './common.yaml#/components/schemas/Timestamp'
+
+    UnitIcon:
+      type: string
+      description: Дизайн системийн icon-ы түлхүүр. Шинэ утга нэмэгдэж болно — танихгүй утгыг `type`-аар харуулна.
+      enum:
+        - car
+        - suv
+        - offroad
+        - minivan
+        - bus
+        - truck
+        - delivery
+        - semi
+        - loading
+        - trailer
+        - container
+        - cargo
+        - excavator
+        - bulldozer
+        - tractor
+        - forklift
+        - crane-truck
+        - tower-crane
+        - fire-truck
+        - ambulance
+        - generator
+        - motorcycle
+        - moped
+        - e-scooter
+        - bicycle
+        - plane
+        - helicopter
+        - drone
+        - ship
+        - ferry
+        - boat
+        - sailboat
+        - train
+        - sleigh
+        - person
+        - pedestrian
+        - horse
+        - reindeer
+        - dog
+        - phone
+        - pin
+
+    UnitColor:
+      type: string
+      enum:
+        - white
+        - silver
+        - black
+        - red
+        - orange
+        - yellow
+        - green
+        - teal
+        - blue
+        - navy
+        - purple
+        - pink
+        - brown
+        - beige
+
+    IgnitionSensor:
+      type: string
+      description: |
+        Асаалтын утас холбогдсон эсэх. `none` бол төлөвийн `ignition` үргэлж `null`, аялал/зогсолтыг хөдөлгөөнөөр
+        тооцно (төхөөрөмжийн түүхий `ign` параметр хадгалагдсан хэвээр).
+      enum:
+        - connected
+        - none
 
     Group:
       type: object
