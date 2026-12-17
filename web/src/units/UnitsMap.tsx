@@ -11,6 +11,7 @@ import { createPollFallback } from '@/realtime/poll-fallback';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
+import TrackPanel from '@/track/TrackPanel';
 import { loadAllUnits } from './unit-info';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
 import { createUnitsStore } from './units-store';
@@ -70,6 +71,8 @@ export default function UnitsMap() {
   const [polling, setPolling] = useState(false);
   // Командын цонхонд сонгосон машин (зөвхөн ID — байршил React state-д биш).
   const [selected, setSelected] = useState<string | null>(null);
+  // Трекийн давхаргад газрын зураг хэрэгтэй (onReady-ээс).
+  const [map, setMap] = useState<MlMap | null>(null);
 
   // Компонент амьд эсэх: map-ийн `onReady` → async import дуусахаас өмнө unmount болбол (map устсан) давхарга нэмэхгүй.
   const alive = useRef(false);
@@ -149,6 +152,7 @@ export default function UnitsMap() {
     (map: MlMap) => {
       void import('maplibre-gl').then(({ Popup }) => {
         if (!alive.current) return;
+        setMap(map);
         const popup = new Popup({ closeButton: true, maxWidth: '280px' });
         layer.current = attachUnitsLayer(
           map,
@@ -217,6 +221,18 @@ export default function UnitsMap() {
             </button>
           </div>
         </div>
+      )}
+      {selected && (
+        <TrackPanel
+          key={`track-${selected}`}
+          unitId={selected}
+          unitName={store.getState().info.get(selected)?.name ?? null}
+          map={map}
+          onAuthRequired={toLogin}
+          onClose={() => {
+            setSelected(null);
+          }}
+        />
       )}
       {selected && (
         <CommandPanel

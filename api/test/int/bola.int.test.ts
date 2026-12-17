@@ -65,6 +65,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/units/:unit_id/commands': 'tenant',
   'DELETE /v1/units/:unit_id/commands/:command_id': 'tenant',
   'GET /v1/units/:unit_id/raw-packets': 'tenant',
+  'GET /v1/units/:unit_id/track': 'tenant',
   'GET /v1/units': 'tenant',
   'POST /v1/units': 'tenant',
   'GET /v1/units/:unit_id': 'tenant',
@@ -152,6 +153,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       ['POST command', () => app.post(`${u(vu.id)}/commands`, a, { command: 'location' })],
       ['DELETE command', () => app.delete(`${u(vu.id)}/commands/${NIL}`, a)],
       ['GET raw-packets', () => app.get(`${u(vu.id)}/raw-packets?${window()}`, a)],
+      ['GET track', () => app.get(`${u(vu.id)}/track?${window()}`, a)],
     ];
     const got: Record<string, number> = {};
     for (const [name, call] of calls) got[name] = (await call()).statusCode;
