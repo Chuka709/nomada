@@ -25,12 +25,23 @@ final class WialonReplayClient implements AutoCloseable {
   WialonReplayClient(String host, int port, String imei, String password, Duration timeout)
       throws IOException {
     socket = new Socket();
-    int ms = Math.toIntExact(timeout.toMillis());
-    socket.connect(new InetSocketAddress(host, port), ms);
-    socket.setSoTimeout(ms);
-    socket.setTcpNoDelay(true);
-    in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-    out = socket.getOutputStream();
+    try {
+      int ms = Math.toIntExact(timeout.toMillis());
+      socket.connect(new InetSocketAddress(host, port), ms);
+      socket.setSoTimeout(ms);
+      socket.setTcpNoDelay(true);
+      in =
+          new BufferedReader(
+              new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+      out = socket.getOutputStream();
+      login(imei, password);
+    } catch (IOException | RuntimeException e) {
+      socket.close();
+      throw e;
+    }
+  }
+
+  private void login(String imei, String password) throws IOException {
     String reply;
     try {
       reply = exchange(WialonCodec.login(imei, password));
