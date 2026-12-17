@@ -119,6 +119,65 @@ export async function deleteGroup(id: string, fetchFn: typeof fetch = fetch): Pr
   await call(`groups/${encodeURIComponent(id)}`, { method: 'DELETE' }, fetchFn);
 }
 
+export const BriefUnit = z.object({
+  id: z.string(),
+  name: z.string(),
+  plate_number: z.string().nullable().optional(),
+  active: z.boolean().optional(),
+  group_ids: z.array(z.string()),
+});
+export type BriefUnit = z.infer<typeof BriefUnit>;
+const UnitPage = z.object({ data: z.array(BriefUnit), next_cursor: z.string().nullable() });
+
+/** Харагдах бүх машин (бүлэг оноох сонголтод), хуудсаар; хамгаалалтаар 20 000 хүртэл. */
+export async function listBriefUnits(fetchFn: typeof fetch = fetch): Promise<BriefUnit[]> {
+  const out: BriefUnit[] = [];
+  let after: string | null = null;
+  for (let i = 0; i < 20; i += 1) {
+    const q: string = after ? `&after=${encodeURIComponent(after)}` : '';
+    const page = parse(
+      UnitPage,
+      await call(`units?limit=1000&fields=id,name,plate_number,active,group_ids${q}`, {}, fetchFn),
+    );
+    out.push(...page.data);
+    after = page.next_cursor;
+    if (!after) break;
+  }
+  return out;
+}
+
+/** Бүлэгт машин нэмнэ (API нэг удаад ≤ 500 — хэсэглэнэ). Нэмэгдсэн тоог буцаана. */
+export async function addGroupUnits(
+  id: string,
+  unitIds: readonly string[],
+  fetchFn: typeof fetch = fetch,
+): Promise<number> {
+  let added = 0;
+  for (let i = 0; i < unitIds.length; i += 500) {
+    const body = await call(
+      `groups/${encodeURIComponent(id)}/units`,
+      json('POST', { unit_ids: unitIds.slice(i, i + 500) }),
+      fetchFn,
+    );
+    added += parse(z.object({ added: z.number().int() }), body).added;
+  }
+  return added;
+}
+
+export async function removeGroupUnit(id: string, unitId: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(`groups/${encodeURIComponent(id)}/units/${encodeURIComponent(unitId)}`, { method: 'DELETE' }, fetchFn);
+}
+
+const unitCollator = new Intl.Collator('mn', { sensitivity: 'base', numeric: true });
+
+/** Нэр эсвэл улсын дугаараар хайлт (том жижиг үсэг, зай харгалзахгүй), нэрээр эрэмбэлсэн. */
+export function matchUnits(units: readonly BriefUnit[], q: string): BriefUnit[] {
+  const needle = q.trim().toLowerCase().replace(/\s+/g, '');
+  const hit = (u: BriefUnit) =>
+    needle === '' || `${u.name} ${u.plate_number ?? ''}`.toLowerCase().replace(/\s+/g, '').includes(needle);
+  return units.filter(hit).sort((a, b) => unitCollator.compare(a.name, b.name));
+}
+
 /** `/v1/me`: бүлэг засах эрх (`units.configure`) ба машины хандалт. Алдаа бол зөвхөн харах. */
 export async function loadAccess(fetchFn: typeof fetch = fetch): Promise<Access> {
   try {
