@@ -1,8 +1,11 @@
 'use client';
-// Машинуудын жагсаалт (дизайн систем: ScreenUnits). Бүртгэл + сүүлийн төлөв + нэмэлт талбар нэг удаа ачаалагдана;
-// хайлт, төлөвийн шүүлтүүр, хуудаслалт клиент талд. «Төрөл» харагдац — машины өнгө/icon, «Төлөв» — зөвхөн тэмдэг.
+// Машинуудын жагсаалт (дизайн систем: ScreenUnits). Бүртгэл + нэмэлт талбар нэг удаа ачаалагдана; төлөв нь газрын
+// зурагтай ижил store-д (Centrifugo эсвэл 10 сек polling, 15 мин-аар offline) — төлөв, шүүлтүүрийн тоо, «сүүлийн
+// мессеж» хуудсыг дахин ачаалахгүйгээр шинэчлэгдэнэ. Эрэмбэ нэрээр тул мөрүүд үсрэхгүй. Хайлт, хуудаслалт клиент талд. «Төрөл» харагдац — машины өнгө/icon, «Төлөв» — зөвхөн тэмдэг.
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
+import { createPollFallback } from '@/realtime/poll-fallback';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
@@ -27,6 +30,8 @@ import {
   UnitRecord,
   type UnitRow,
 } from './units-list';
+import { createUnitsStore } from './units-store';
+import type { UnitState } from './unit-state';
 
 const PAGE_SIZE = 50;
 /** Нэмэлт талбараас хүснэгтэд харуулах багана (дарааллаар эхнийх нь). Бусад нь машины хуудсанд. */
@@ -38,7 +43,17 @@ const FILTER_LABEL: Record<StatusFilter, string> = {
   never: UNIT_STATUS_LABEL.never,
 };
 
-type Loaded = { rows: UnitRow[]; fields: FieldDef[]; at: number };
+type Loaded = { records: UnitRecord[]; fields: FieldDef[] };
+
+const EXPIRE_EVERY_MS = 30_000;
+const NO_UNITS: ReadonlyMap<string, UnitState> = new Map();
+const LIVE_LABEL: Partial<Record<RealtimeStatus, string>> = {
+  live: 'Бодит цагт шинэчлэгдэнэ',
+  reconnecting: 'Дахин холбогдож байна — 10 сек тутам шинэчилнэ',
+  forbidden: '10 сек тутам шинэчилнэ',
+  error: '10 сек тутам шинэчилнэ',
+};
+const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
 
 export default function UnitsTable() {
   const [data, setData] = useState<Loaded | null>(null);
@@ -49,16 +64,51 @@ export default function UnitsTable() {
   const [view, setView] = useState<'type' | 'status'>('type');
   const [page, setPage] = useState(0);
   const [canEdit, setCanEdit] = useState(false);
+  const [store] = useState(createUnitsStore);
+  const units = useSyncExternalStore(
+    store.subscribe,
+    () => store.getState().units,
+    () => NO_UNITS,
+  );
+  const [now, setNow] = useState(() => Date.now());
+  const [live, setLive] = useState<RealtimeStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    let disconnect: (() => void) | undefined;
+    // «Сүүлийн мессеж»-ийн нас ба 15 мин-аар offline (API-тай ижил дүрэм).
+    const tick = setInterval(() => {
+      const t = Date.now();
+      store.getState().expire(t);
+      setNow(t);
+    }, EXPIRE_EVERY_MS);
+    const poll = createPollFallback(store, toLogin);
+    const onStatus = (s: RealtimeStatus): void => {
+      if (cancelled) return;
+      setLive(s);
+      if (needsPolling(s)) poll.start();
+      else poll.stop();
+    };
     void canConfigureUnits().then((ok) => {
       if (!cancelled) setCanEdit(ok);
     });
     Promise.all([loadUnitRows(RECORD_FIELDS, UnitRecord), loadAllStates(), loadFieldDefs()])
       .then(([records, { states }, fields]) => {
         if (cancelled) return;
-        setData({ rows: sortRows(buildRows(records, states)), fields, at: Date.now() });
+        store.getState().replaceAll(states);
+        // Нэрээр нэг удаа эрэмбэлнэ — төлөв өөрчлөгдөхөд мөрийн байр солигдохгүй.
+        setData({ records: sortRows(buildRows(records, [])).map((r) => r.rec), fields });
+        setNow(Date.now());
+        // Бодит цагийн алдаа жагсаалтыг унагахгүй — polling-д шилжинэ.
+        return connectRealtime(store, onStatus, toLogin)
+          .then((stop) => {
+            if (cancelled) stop();
+            else disconnect = stop;
+          })
+          .catch((err: unknown) => {
+            console.error('Бодит цагийн холболт амжилтгүй:', err);
+            onStatus('error');
+          });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -75,11 +125,15 @@ export default function UnitsTable() {
       });
     return () => {
       cancelled = true;
+      clearInterval(tick);
+      poll.stop();
+      disconnect?.();
     };
-  }, []);
+  }, [store]);
 
-  const counts = useMemo(() => countByStatus(data?.rows ?? []), [data]);
-  const shown = useMemo(() => filterRows(data?.rows ?? [], q, status), [data, q, status]);
+  const rows = useMemo<UnitRow[]>(() => (data ? buildRows(data.records, [...units.values()]) : []), [data, units]);
+  const counts = useMemo(() => countByStatus(rows), [rows]);
+  const shown = useMemo(() => filterRows(rows, q, status), [rows, q, status]);
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const slice = shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
@@ -93,7 +147,7 @@ export default function UnitsTable() {
         <h1>
           Машинууд{' '}
           {data ? (
-            <span className="nm-muted nm-num units-page__total">{data.rows.length.toLocaleString('mn-MN')}</span>
+            <span className="nm-muted nm-num units-page__total">{rows.length.toLocaleString('mn-MN')}</span>
           ) : null}
         </h1>
         {canEdit ? (
@@ -179,7 +233,7 @@ export default function UnitsTable() {
           <p className="nm-muted units-page__msg" role="status">
             Ачаалж байна…
           </p>
-        ) : data.rows.length === 0 ? (
+        ) : rows.length === 0 ? (
           <p className="nm-muted units-page__msg">Танд харах эрхтэй машин алга байна.</p>
         ) : (
           <table className="nm-table" aria-label="Машинууд">
@@ -204,12 +258,12 @@ export default function UnitsTable() {
             </thead>
             <tbody>
               {slice.map((r) => (
-                <Row key={r.rec.id} r={r} view={view} customCols={customCols} now={data.at} canEdit={canEdit} />
+                <Row key={r.rec.id} r={r} view={view} customCols={customCols} now={now} canEdit={canEdit} />
               ))}
             </tbody>
           </table>
         )}
-        {data && data.rows.length > 0 && shown.length === 0 ? (
+        {data && rows.length > 0 && shown.length === 0 ? (
           <p className="nm-muted units-page__msg">Хайлтад тохирох машин алга.</p>
         ) : null}
       </div>
@@ -219,6 +273,11 @@ export default function UnitsTable() {
           <span className="nm-num">
             {shown.length}-аас {current * PAGE_SIZE + 1}–{current * PAGE_SIZE + slice.length}
           </span>
+          {live && LIVE_LABEL[live] ? (
+            <span className={live === 'live' ? 'units-page__live is-live' : 'units-page__live'}>
+              {LIVE_LABEL[live]}
+            </span>
+          ) : null}
           {pages > 1 ? (
             <span className="units-page__pager">
               <button
