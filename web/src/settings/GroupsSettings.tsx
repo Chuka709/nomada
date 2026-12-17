@@ -357,7 +357,11 @@ function GroupDialog({
     if (n === '') errs.name = 'Нэр оруулна уу';
     else if (n.length > 200) errs.name = '200 тэмдэгтээс ихгүй';
     if (c.length > 128) errs.code = '128 тэмдэгтээс ихгүй';
-    if (parentId === '' && !allowRoot) errs.parent = 'Дээд бүлэг сонгоно уу';
+    // Бүлгээр хязгаарлагдсан хэрэглэгч: шинэ бүлэг эсвэл үндсэн түвшинд зөөхөд дээд бүлэг заавал. Өөрт оноосон
+    // (дээд бүлэг нь харагдахгүй → parent_id: null) бүлгийн нэрийг солиход шаардахгүй.
+    if (parentId === '' && !allowRoot && (group === null || group.parent_id !== null)) {
+      errs.parent = 'Дээд бүлэг сонгоно уу';
+    }
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     const input: GroupInput = {
