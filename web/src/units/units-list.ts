@@ -65,21 +65,32 @@ export interface UnitRow {
   haystack: string;
 }
 
+// Хайлтын текст зөвхөн бүртгэлээс — бодит цагийн шинэчлэл бүрт (1 сек) дахин бүтээхгүй.
+const haystacks = new WeakMap<UnitRecord, string>();
+function haystackOf(rec: UnitRecord): string {
+  let h = haystacks.get(rec);
+  if (h === undefined) {
+    const custom = Object.values(rec.custom_fields ?? {}).filter((v) => typeof v === 'string');
+    h = [rec.name, rec.plate_number, rec.make, rec.model, ...custom]
+      .filter((v): v is string => typeof v === 'string' && v !== '')
+      .join(' ')
+      .toLocaleLowerCase('mn');
+    haystacks.set(rec, h);
+  }
+  return h;
+}
+
 export function buildRows(records: readonly UnitRecord[], states: readonly UnitState[]): UnitRow[] {
   const byId = new Map(states.map((s) => [s.unit_id, s]));
   return records.map((rec) => {
     const s = byId.get(rec.id);
     const status: ListStatus = !s || s.connection.status === 'never_connected' ? 'never' : statusOf(s);
-    const custom = Object.values(rec.custom_fields ?? {}).filter((v) => typeof v === 'string');
     return {
       rec,
       status,
       course: s?.position?.course_deg ?? 0,
       lastSeen: s ? lastSeenMs(s) : null,
-      haystack: [rec.name, rec.plate_number, rec.make, rec.model, ...custom]
-        .filter((v): v is string => typeof v === 'string' && v !== '')
-        .join(' ')
-        .toLocaleLowerCase('mn'),
+      haystack: haystackOf(rec),
     };
   });
 }
