@@ -58,6 +58,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/units/:unit_id/commands/:command_id': 'tenant',
   'GET /v1/units/:unit_id/raw-packets': 'tenant',
   'GET /v1/units': 'tenant',
+  'POST /v1/units': 'tenant',
   'GET /v1/units/:unit_id': 'tenant',
   'PATCH /v1/units/:unit_id': 'tenant',
   'GET /v1/unit-fields': 'tenant',
@@ -160,6 +161,17 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       expect(res.statusCode, path).toBe(200);
       expect((res.json() as { data: unknown[] }).data, path).toEqual([]);
     }
+  });
+
+  it('машин бүртгэх: өөр tenant-ийн бүлэгт → 400, хохирогчийн өгөгдөл өөрчлөгдөхгүй', async () => {
+    const before = await victimSnapshot();
+    const g = victim.groups[0];
+    if (!g) throw new Error('seed-д бүлэг алга');
+    const res = await app.post('/v1/units', ownerOf(attacker), { name: 'bola-unit', group_ids: [g.id] });
+    expect(res.statusCode).toBe(400);
+    expect(await victimSnapshot()).toEqual(before);
+    const left = await owner.query('SELECT 1 FROM units WHERE name = $1', ['bola-unit']);
+    expect(left.rowCount).toBe(0);
   });
 
   it('нэмэлт талбар: өөр tenant-ийн key → 404/харагдахгүй; ижил key-ийг өөрийн tenant-д үүсгэнэ', async () => {

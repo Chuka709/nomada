@@ -163,6 +163,39 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+    post:
+      tags: [Units]
+      operationId: createUnit
+      summary: Машин бүртгэх
+      description: |
+        Эрх `units.configure`. `type` өгөөгүй бол `car`, `ignition_sensor` — `connected`. 409 — `external_id`
+        давхардсан эсвэл байгууллагын машины хязгаар (`unit_limit`) хүрсэн.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitCreate'
+      responses:
+        '201':
+          description: Бүртгэгдсэн
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Unit'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units/{unit_id}:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -1694,6 +1727,79 @@ components:
           maxProperties: 50
           additionalProperties:
             type: [string, number, boolean, 'null']
+    UnitCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        plate_number:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 20
+        vin:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 17
+        type:
+          type: string
+          enum: [car, truck, bus, special, trailer, motorcycle, other]
+        icon:
+          oneOf:
+            - $ref: './components/resources.yaml#/components/schemas/UnitIcon'
+            - type: 'null'
+        color:
+          oneOf:
+            - $ref: './components/resources.yaml#/components/schemas/UnitColor'
+            - type: 'null'
+        ignition_sensor:
+          $ref: './components/resources.yaml#/components/schemas/IgnitionSensor'
+        make:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        model:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        year:
+          type: [integer, 'null']
+          minimum: 1950
+          maximum: 2100
+        fuel_type:
+          oneOf:
+            - $ref: './components/resources.yaml#/components/schemas/FuelType'
+            - type: 'null'
+        capacity_kg:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 200000
+        custom_fields:
+          type: object
+          description: |
+            Нэмэлт талбарын утга (`/unit-fields`-ийн тодорхойлолтоор шалгана; `null` — утгагүй). Тодорхойлогдоогүй
+            түлхүүр эсвэл төрөл таарахгүй бол 400.
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean, 'null']
+        external_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Гадаад системийн дугаар (байгууллага дотор давтагдахгүй; давхардвал 409).
+        group_ids:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          description: |
+            Машиныг оруулах бүлгүүд. Бүлгийн эрхтэй хэрэглэгч өөрийн бүлгийн аль нэгийг заавал өгнө (өөрөө харахгүй машин
+            үүсгэхгүйн тулд).
+          items:
+            type: string
+            format: uuid
     UnitFieldKey:
       type: string
       pattern: '^[a-z][a-z0-9_]{0,39}$'
