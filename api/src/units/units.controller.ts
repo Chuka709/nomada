@@ -2,13 +2,16 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ConflictException,
   ForbiddenException,
   Get,
   Header,
+  HttpCode,
   Inject,
   NotFoundException,
   Param,
   Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -132,8 +135,7 @@ const ListQuery = z.object({
 const GetQuery = z.object({ fields: fieldsParam.optional() });
 
 // OpenAPI `updateUnit`: өгсөн талбарыг л өөрчилнө; null — арилгана (name, type, ignition_sensor-оос бусад).
-const UpdateBody = z
-  .strictObject({
+const UNIT_SHAPE = {
     name: z.string().trim().min(1).max(200),
     plate_number: z.string().trim().min(1).max(20).nullable(),
     vin: z.string().trim().min(1).max(17).nullable(),
@@ -150,9 +152,29 @@ const UpdateBody = z
     custom_fields: z.record(z.string().max(40), z.unknown()).refine((o) => Object.keys(o).length <= MAX_FIELDS, {
       error: `custom_fields: ≤ ${String(MAX_FIELDS)} талбар`,
     }),
-  })
+};
+const UpdateBody = z
+  .strictObject(UNIT_SHAPE)
   .partial()
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
+
+// OpenAPI `createUnit`: нэр заавал, бусад нь сонголттой. group_ids — машиныг оруулах бүлгүүд (ACL-д: бүлгийн эрхтэй
+// хэрэглэгч өөрт харагдах бүлэгт л үүсгэнэ).
+const CreateBody = z
+  .strictObject({
+    ...UNIT_SHAPE,
+    external_id: z.string().trim().min(1).max(128),
+    group_ids: z.array(uuidParam).max(20).refine((g) => new Set(g).size === g.length, { error: 'group_ids: давхардсан' }),
+  })
+  .partial()
+  .extend({
+    name: z
+      .string({ error: (iss) => (iss.input === undefined ? 'name: заавал' : 'name: текст байх ёстой') })
+      .trim()
+      .min(1, { error: 'name: хоосон байж болохгүй' })
+      .max(200),
+  });
+type CreateBody = z.infer<typeof CreateBody>;
 type UpdateBody = z.infer<typeof UpdateBody>;
 const UPDATABLE = [
   'name',
@@ -189,6 +211,31 @@ const UPDATE_SQL = `UPDATE units u SET
     FROM app.visible_unit_ids($2) v
    WHERE u.tenant_id = $1 AND u.id = $3::uuid AND v.unit_id = u.id AND u.status <> 'deleted'
    RETURNING 1`;
+
+// Шинэ машин. type/ignition_sensor өгөөгүй бол баганын анхдагч. unit_limit-ийг сан мөрдүүлнэ (trigger,
+// units_tenant_unit_limit), external_id-ийн давхардлыг unique index (units_external_id_key).
+const INSERT_SQL = `INSERT INTO units (tenant_id, external_id, name, plate_number, vin, type, icon, color,
+                     ignition_sensor, make, model, year, fuel_type, capacity_kg, custom_fields)
+   VALUES ($1, $2, $3, $4, $5, COALESCE($6, 'car'), $7, $8, COALESCE($9, 'connected'), $10, $11,
+           $12::smallint, $13, $14::integer, $15::jsonb)
+   RETURNING id::text AS id`;
+
+// Бүлэг: tenant-д байгаа, бүлгийн эрхтэй хэрэглэгчид өөрийн бүлэг (дэд бүлгийн хамт) — app.visible_unit_ids-тэй
+// ижил мод. Тоолоод өгсөнтэй тулгана.
+const GROUPS_OK_SQL = `WITH RECURSIVE allowed AS (
+    SELECT ug.group_id AS id FROM user_unit_groups ug WHERE ug.tenant_id = $1 AND ug.user_id = $2
+    UNION
+    SELECT c.id FROM unit_groups c JOIN allowed a ON c.parent_id = a.id WHERE c.tenant_id = $1
+  )
+  SELECT count(*)::int AS n FROM unit_groups g
+   WHERE g.tenant_id = $1 AND g.id = ANY($3::uuid[])
+     AND ($4::boolean OR g.id IN (SELECT id FROM allowed))`;
+
+const ADD_MEMBERS_SQL = `INSERT INTO unit_group_members (tenant_id, unit_id, group_id)
+  SELECT $1, $2::uuid, g FROM unnest($3::uuid[]) AS g`;
+
+const pgError = (err: unknown): { code?: string; constraint?: string } =>
+  typeof err === 'object' && err !== null ? err : {};
 
 // Cursor: "<updated_at>|<id>" base64url — keyset, OFFSET-гүй.
 const encodeCursor = (r: Row): string => Buffer.from(`${r.updated_ts}|${r.id}`, 'utf8').toString('base64url');
@@ -267,6 +314,75 @@ export class UnitsController {
 
   private static allow(p: Principal): void {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+  }
+
+  /**
+   * OpenAPI `createUnit` (M06): машин бүртгэх. Эрх `units.configure`. Бүлгийн эрхтэй хэрэглэгч машиныг өөрийн
+   * бүлгийн аль нэгэнд заавал оруулна (эс бөгөөс өөрөө харахгүй машин үүснэ). 409 — external_id давхардсан эсвэл
+   * байгууллагын машины хязгаар (unit_limit) хүрсэн.
+   */
+  @Post()
+  @HttpCode(201)
+  async create(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<Partial<UnitView>> {
+    if (!p.permissions.includes('units.configure')) throw new ForbiddenException();
+    const b: CreateBody = parse(CreateBody, body);
+    const groups = b.group_ids ?? [];
+    if (p.unitAccess === 'groups' && groups.length === 0) {
+      throw new BadRequestException('group_ids: таны эрх бүлгээр хязгаарлагдсан тул машиныг бүлэгт оруулна уу');
+    }
+    try {
+      const row = await this.db.withTenant(p.tenantId, async (tx) => {
+        if (groups.length > 0) {
+          const ok = await tx.query<{ n: number }>(GROUPS_OK_SQL, [
+            p.tenantId,
+            p.userId,
+            groups,
+            p.unitAccess === 'all',
+          ]);
+          if (ok[0]?.n !== groups.length) throw new BadRequestException('group_ids: үл мэдэгдэх эсвэл эрхгүй бүлэг');
+        }
+        let custom: Record<string, unknown> = {};
+        if (b.custom_fields !== undefined) {
+          const checked = checkCustomFields(await loadFieldDefs(tx, p.tenantId), b.custom_fields);
+          if ('errors' in checked) throw new BadRequestException(checked.errors.join('; '));
+          custom = checked.set;
+        }
+        const inserted = await tx.query<{ id: string }>(INSERT_SQL, [
+          p.tenantId,
+          b.external_id ?? null,
+          b.name,
+          b.plate_number ?? null,
+          b.vin ?? null,
+          b.type ?? null,
+          b.icon ?? null,
+          b.color ?? null,
+          b.ignition_sensor ?? null,
+          b.make ?? null,
+          b.model ?? null,
+          b.year ?? null,
+          b.fuel_type ?? null,
+          b.capacity_kg ?? null,
+          JSON.stringify(custom),
+        ]);
+        const id = inserted[0]?.id;
+        if (!id) throw new Error('units INSERT мөр буцаасангүй');
+        if (groups.length > 0) await tx.query(ADD_MEMBERS_SQL, [p.tenantId, id, groups]);
+        const rows = await tx.query<Row>(GET_SQL, [p.tenantId, p.userId, id]);
+        // Харагдахгүй бол rollback — commit-ийн дараа 500 буцааж давхар машин үүсгэхгүй.
+        if (!rows[0]) throw new Error('шинэ машин хэрэглэгчид харагдсангүй');
+        return rows[0];
+      });
+      return view(row, undefined);
+    } catch (err) {
+      const e = pgError(err);
+      if (e.code === '23505' && e.constraint === 'units_external_id_key') {
+        throw new ConflictException('external_id: ийм дугаартай машин бүртгэлтэй');
+      }
+      if (e.code === '23514' && e.constraint === 'units_tenant_unit_limit') {
+        throw new ConflictException('Байгууллагын машины хязгаарт хүрсэн. Хязгаар нэмүүлэхээр Nomada-д хандана уу');
+      }
+      throw err;
+    }
   }
 
   /**
