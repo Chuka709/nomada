@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   ForbiddenException,
   Get,
@@ -7,11 +8,13 @@ import {
   Inject,
   NotFoundException,
   Param,
+  Patch,
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
+import { IGNITION_SENSORS, type IgnitionSensor, UNIT_COLOR_KEYS, UNIT_ICON_KEYS, UNIT_TYPES } from './appearance';
 
 // OpenAPI `listUnits` / `getUnit` (M01, M09): хэрэглэгчийн харах эрхтэй машинууд (app.visible_unit_ids — ACL-ийн
 // ганц тодорхойлолт). Устгасан (сагсанд) машин гарахгүй. Эрх — `positions.view` (газрын зураг харж буй хүн
@@ -25,6 +28,9 @@ const FIELDS = [
   'plate_number',
   'vin',
   'type',
+  'icon',
+  'color',
+  'ignition_sensor',
   'active',
   'group_ids',
   'custom_fields',
@@ -40,6 +46,9 @@ export interface UnitView {
   plate_number: string | null;
   vin: string | null;
   type: string;
+  icon: string | null;
+  color: string | null;
+  ignition_sensor: IgnitionSensor;
   active: boolean;
   group_ids: string[];
   custom_fields: Record<string, unknown>;
@@ -54,6 +63,9 @@ interface Row {
   plate_number: string | null;
   vin: string | null;
   type: string;
+  icon: string | null;
+  color: string | null;
+  ignition_sensor: IgnitionSensor;
   status: string;
   group_ids: string[];
   custom_fields: Record<string, unknown>;
@@ -95,6 +107,35 @@ const ListQuery = z.object({
 
 const GetQuery = z.object({ fields: fieldsParam.optional() });
 
+// OpenAPI `updateUnit`: өгсөн талбарыг л өөрчилнө; null — арилгана (name, type, ignition_sensor-оос бусад).
+const UpdateBody = z
+  .strictObject({
+    name: z.string().trim().min(1).max(200),
+    plate_number: z.string().trim().min(1).max(20).nullable(),
+    vin: z.string().trim().min(1).max(17).nullable(),
+    type: z.enum(UNIT_TYPES),
+    icon: z.enum(UNIT_ICON_KEYS).nullable(),
+    color: z.enum(UNIT_COLOR_KEYS).nullable(),
+    ignition_sensor: z.enum(IGNITION_SENSORS),
+  })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
+type UpdateBody = z.infer<typeof UpdateBody>;
+const UPDATABLE = ['name', 'plate_number', 'vin', 'type', 'icon', 'color', 'ignition_sensor'] as const;
+
+// Өгсөн баганыг л солино ($4 — өгсөн баганын нэрс, $5… — утга UPDATABLE-ийн дарааллаар). ACL: харагдах машин.
+const UPDATE_SQL = `UPDATE units u SET
+         name            = CASE WHEN 'name'            = ANY($4::text[]) THEN $5  ELSE u.name END,
+         plate_number    = CASE WHEN 'plate_number'    = ANY($4::text[]) THEN $6  ELSE u.plate_number END,
+         vin             = CASE WHEN 'vin'             = ANY($4::text[]) THEN $7  ELSE u.vin END,
+         type            = CASE WHEN 'type'            = ANY($4::text[]) THEN $8  ELSE u.type END,
+         icon            = CASE WHEN 'icon'            = ANY($4::text[]) THEN $9  ELSE u.icon END,
+         color           = CASE WHEN 'color'           = ANY($4::text[]) THEN $10 ELSE u.color END,
+         ignition_sensor = CASE WHEN 'ignition_sensor' = ANY($4::text[]) THEN $11 ELSE u.ignition_sensor END
+    FROM app.visible_unit_ids($2) v
+   WHERE u.tenant_id = $1 AND u.id = $3::uuid AND v.unit_id = u.id AND u.status <> 'deleted'
+   RETURNING 1`;
+
 // Cursor: "<updated_at>|<id>" base64url — keyset, OFFSET-гүй.
 const encodeCursor = (r: Row): string => Buffer.from(`${r.updated_ts}|${r.id}`, 'utf8').toString('base64url');
 function decodeCursor(cursor: string): { ts: string; id: string } {
@@ -105,7 +146,8 @@ function decodeCursor(cursor: string): { ts: string; id: string } {
   return { ts, id };
 }
 
-const SELECT = `SELECT u.id::text AS id, u.external_id, u.name, u.plate_number, u.vin, u.type, u.status,
+const SELECT = `SELECT u.id::text AS id, u.external_id, u.name, u.plate_number, u.vin, u.type, u.icon, u.color,
+         u.ignition_sensor, u.status,
          u.custom_fields, u.created_at, u.updated_at, u.updated_at::text AS updated_ts,
          COALESCE((SELECT array_agg(m.group_id::text ORDER BY m.group_id) FROM unit_group_members m
                     WHERE m.tenant_id = u.tenant_id AND m.unit_id = u.id), '{}') AS group_ids
@@ -138,6 +180,9 @@ function view(r: Row, fields: readonly Field[] | undefined): Partial<UnitView> {
     plate_number: r.plate_number,
     vin: r.vin,
     type: r.type,
+    icon: r.icon,
+    color: r.color,
+    ignition_sensor: r.ignition_sensor,
     active: r.status === 'active',
     group_ids: r.group_ids,
     custom_fields: r.custom_fields,
@@ -163,6 +208,37 @@ export class UnitsController {
 
   private static allow(p: Principal): void {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+  }
+
+  /**
+   * OpenAPI `updateUnit` (M01): нэр, дугаар, төрөл, icon, өнгө, асаалтын мэдрэгч. Эрх `units.configure`; машин
+   * хэрэглэгчид харагдах ёстой (ACL) — харагдахгүй эсвэл устгасан бол 404.
+   */
+  @Patch(':unit_id')
+  async update(
+    @CurrentPrincipal() p: Principal,
+    @Param('unit_id') unitParam: string,
+    @Body() body: unknown,
+  ): Promise<Partial<UnitView>> {
+    if (!p.permissions.includes('units.configure')) throw new ForbiddenException();
+    const id = uuidParam.safeParse(unitParam);
+    if (!id.success) throw new BadRequestException('unit_id: UUID биш');
+    const b: UpdateBody = parse(UpdateBody, body);
+    const cols = UPDATABLE.filter((c) => b[c] !== undefined);
+    const row = await this.db.withTenant(p.tenantId, async (tx) => {
+      const updated = await tx.query(UPDATE_SQL, [
+        p.tenantId,
+        p.userId,
+        id.data,
+        cols,
+        ...UPDATABLE.map((c) => b[c] ?? null),
+      ]);
+      if (updated.length === 0) return undefined;
+      const rows = await tx.query<Row>(GET_SQL, [p.tenantId, p.userId, id.data]);
+      return rows[0];
+    });
+    if (!row) throw new NotFoundException();
+    return view(row, undefined);
   }
 
   @Get()

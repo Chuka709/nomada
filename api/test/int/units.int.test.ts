@@ -153,3 +153,54 @@ describe('GET /v1/units/{unit_id}', () => {
     expect((await api.get('/v1/units/nope', user(small, 'owner'))).statusCode).toBe(400);
   });
 });
+
+describe('PATCH /v1/units/{unit_id}', () => {
+  it('icon, өнгө, асаалтын мэдрэгч, дугаар; null — арилгана; GET-д харагдана', async () => {
+    const u = small.units[1];
+    if (!u) throw new Error('машин алга');
+    const o = user(small, 'owner');
+    const res = await api.patch(`/v1/units/${u.id}`, o, {
+      icon: 'excavator',
+      color: 'yellow',
+      ignition_sensor: 'none',
+      plate_number: '1234УБА',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      id: u.id,
+      name: u.name,
+      icon: 'excavator',
+      color: 'yellow',
+      ignition_sensor: 'none',
+      plate_number: '1234УБА',
+    });
+    const cleared = await api.patch(`/v1/units/${u.id}`, o, { icon: null, color: null, ignition_sensor: 'connected' });
+    expect(cleared.json()).toMatchObject({ icon: null, color: null, ignition_sensor: 'connected', plate_number: '1234УБА' });
+    const got = (await api.get(`/v1/units/${u.id}?fields=icon,color,ignition_sensor`, o)).json() as Record<string, unknown>;
+    expect(got).toEqual({ id: u.id, icon: null, color: null, ignition_sensor: 'connected' });
+  });
+
+  it('units.configure эрхгүй → 403; харагдахгүй/өөр tenant → 404; буруу утга → 400', async () => {
+    const u = small.units[2];
+    if (!u) throw new Error('машин алга');
+    expect((await api.patch(`/v1/units/${u.id}`, user(small, 'dispatcher'), { color: 'red' })).statusCode).toBe(403);
+    expect((await api.patch(`/v1/units/${u.id}`, user(medium, 'owner'), { color: 'red' })).statusCode).toBe(404);
+
+    const o = user(small, 'owner');
+    for (const body of [
+      {},
+      { icon: 'unicorn' },
+      { color: 'lime' },
+      { ignition_sensor: 'maybe' },
+      { ignition_sensor: null },
+      { name: '' },
+      { name: null },
+      { type: 'tank' },
+      { status: 'deleted' },
+      { plate_number: 'x'.repeat(21) },
+    ]) {
+      expect((await api.patch(`/v1/units/${u.id}`, o, body)).statusCode, JSON.stringify(body)).toBe(400);
+    }
+    expect((await api.patch('/v1/units/nope', o, { color: 'red' })).statusCode).toBe(400);
+  });
+});

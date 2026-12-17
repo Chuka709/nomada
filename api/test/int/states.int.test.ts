@@ -69,6 +69,7 @@ beforeAll(async () => {
     device_time: new Date(now - 5_000).toISOString(),
     server_time: new Date(now - 4_000).toISOString(),
     protocol: 'teltonika',
+    ignition: true,
   });
   for (const u of small.units.slice(0, 5)) {
     await valkey.hset(stateKey(small.tenant.id, u.id), { pos, device_ms: String(now - 5_000), seen_ms: String(now) });
@@ -110,6 +111,20 @@ describe('GET /v1/states', () => {
     const foreignGroup = small.groups[0];
     if (!foreignGroup) throw new Error('бүлэг алга');
     expect(await all(medium, 'owner', `&group_id=${foreignGroup.id}`)).toEqual([]);
+  });
+
+  it('асаалтын утас холбогдоогүй машин (ignition_sensor = none) → ignition null', async () => {
+    const [on, off] = small.units;
+    if (!on || !off) throw new Error('машин алга');
+    await owner.query(`UPDATE units SET ignition_sensor = 'none' WHERE id = $1`, [off.id]);
+    try {
+      const page = (await api.get('/v1/states?limit=1000', user(small, 'owner'))).json() as Page;
+      const ign = (id: string) => (page.data.find((s) => s.unit_id === id) as { ignition?: unknown } | undefined)?.ignition;
+      expect(ign(on.id)).toBe(true);
+      expect(ign(off.id)).toBeNull();
+    } finally {
+      await owner.query(`UPDATE units SET ignition_sensor = 'connected' WHERE id = $1`, [off.id]);
+    }
   });
 
   it('positions.view эрхгүй → 403', async () => {

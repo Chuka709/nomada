@@ -192,6 +192,38 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Units]
+      operationId: updateUnit
+      summary: Машины нэр, дугаар, icon, өнгө, асаалтын мэдрэгч засах
+      description: |
+        Зөвхөн өгсөн талбар өөрчлөгдөнө; `null` — арилгана. Эрх `units.configure`; хэрэглэгчид харагдахгүй эсвэл
+        устгасан машин → 404.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitUpdate'
+      responses:
+        '200':
+          description: Засагдсан машин
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Unit'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
   /groups:
     get:
@@ -1486,6 +1518,36 @@ components:
       description: |
         Загварын сангийн id (`GET /device-models`). Байхгүй эсвэл хуучирсан загвар, протокол зөрвөл 400.
       examples: [teltonika-fmb920]
+    UnitUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        plate_number:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 20
+        vin:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 17
+        type:
+          type: string
+          enum: [car, truck, bus, special, trailer, motorcycle, other]
+        icon:
+          oneOf:
+            - $ref: './components/resources.yaml#/components/schemas/UnitIcon'
+            - type: 'null'
+        color:
+          oneOf:
+            - $ref: './components/resources.yaml#/components/schemas/UnitColor'
+            - type: 'null'
+        ignition_sensor:
+          $ref: './components/resources.yaml#/components/schemas/IgnitionSensor'
     DeviceUpdate:
       type: object
       additionalProperties: false
