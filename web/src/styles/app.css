@@ -532,3 +532,61 @@ dialog.uf-dialog::backdrop {
   display: grid;
   gap: var(--space-1);
 }
+
+/* Бүлгийн машинууд (цонх). */
+dialog.gu-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+.gu-dialog .nm-dialog__body {
+  display: grid;
+  gap: var(--space-2);
+}
+.gu-dialog__hint {
+  margin: 0;
+  font-size: 12px;
+}
+.gu-dialog__lists {
+  display: grid;
+  gap: var(--space-4);
+  max-height: min(52vh, 460px);
+  overflow: auto;
+}
+.gu-dialog__h {
+  margin: 0 0 var(--space-1);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.gu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.gu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 2px var(--space-3);
+}
+.gu-row + .gu-row {
+  border-top: 1px solid var(--border);
+}
+.gu-row__name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.gu-row__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  cursor: pointer;
+}

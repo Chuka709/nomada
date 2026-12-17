@@ -8,14 +8,19 @@ import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import {
   type Access,
+  addGroupUnits,
+  type BriefUnit,
   buildTree,
   createGroup,
   deleteGroup,
   type Group,
   type GroupInput,
   GroupsError,
+  listBriefUnits,
   listGroups,
   loadAccess,
+  matchUnits,
+  removeGroupUnit,
   subtreeOf,
   updateGroup,
 } from '@/units/groups-api';
@@ -30,6 +35,7 @@ type Editing =
   | { mode: 'new'; parent: Group | null }
   | { mode: 'edit'; group: Group }
   | { mode: 'delete'; group: Group; children: number }
+  | { mode: 'units'; group: Group }
   | null;
 
 export default function GroupsSettings() {
@@ -170,7 +176,18 @@ export default function GroupsSettings() {
                 <td className={g.external_id ? undefined : 'nm-muted'}>
                   {g.external_id ? <code className="uf-table__key">{g.external_id}</code> : '—'}
                 </td>
-                <td className="is-num nm-num">{g.unit_count}</td>
+                <td className="is-num">
+                  <button
+                    type="button"
+                    className="nm-btn nm-btn--ghost nm-btn--sm nm-num"
+                    aria-label={`«${g.name}» бүлгийн машинууд (${String(g.unit_count)})`}
+                    onClick={() => {
+                      open({ mode: 'units', group: g });
+                    }}
+                  >
+                    {g.unit_count}
+                  </button>
+                </td>
                 {access.canEdit && (
                   <td className="is-num uf-table__actions">
                     <button
@@ -208,6 +225,17 @@ export default function GroupsSettings() {
         </table>
       )}
 
+      {editing?.mode === 'units' && (
+        <UnitsDialog
+          group={editing.group}
+          canEdit={access.canEdit}
+          onClose={() => {
+            setEditing(null);
+            void refresh();
+          }}
+          onError={handle}
+        />
+      )}
       {editing?.mode === 'delete' && (
         <DeleteDialog
           group={editing.group}
@@ -475,6 +503,227 @@ function GroupDialog({
           </button>
         </div>
       </form>
+    </dialog>
+  );
+}
+
+const SHOWN = 200;
+
+/** Бүлгийн шууд гишүүн машинууд ба бусад харагдах машин: хайх, нэмэх, хасах. Хаахад бүлгийн тоо шинэчлэгдэнэ. */
+function UnitsDialog({
+  group,
+  canEdit,
+  onClose,
+  onError,
+}: {
+  group: Group;
+  canEdit: boolean;
+  onClose: () => void;
+  onError: (err: unknown) => string;
+}) {
+  const ref = useModal(onClose);
+  const id = useId();
+  const [units, setUnits] = useState<BriefUnit[] | null>(null);
+  const [q, setQ] = useState('');
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listBriefUnits().then(
+      (list) => {
+        if (!cancelled) setUnits(list);
+      },
+      (err: unknown) => {
+        if (!cancelled) setError(onError(err));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [onError]);
+
+  const members = useMemo(
+    () =>
+      matchUnits(
+        (units ?? []).filter((u) => u.group_ids.includes(group.id)),
+        q,
+      ),
+    [units, group.id, q],
+  );
+  const others = useMemo(
+    () =>
+      matchUnits(
+        (units ?? []).filter((u) => !u.group_ids.includes(group.id)),
+        q,
+      ),
+    [units, group.id, q],
+  );
+  const total = units?.filter((u) => u.group_ids.includes(group.id)).length ?? group.unit_count;
+
+  const setMember = (ids: ReadonlySet<string>, on: boolean) => {
+    setUnits((list) =>
+      (list ?? []).map((u) =>
+        ids.has(u.id)
+          ? {
+              ...u,
+              group_ids: on ? [...new Set([...u.group_ids, group.id])] : u.group_ids.filter((x) => x !== group.id),
+            }
+          : u,
+      ),
+    );
+  };
+  const add = () => {
+    const ids = [...picked];
+    setBusy(true);
+    setError(null);
+    addGroupUnits(group.id, ids).then(
+      (n) => {
+        setMember(new Set(ids), true);
+        setPicked(new Set());
+        setStatus(`${String(n)} машин нэмэгдлээ`);
+        setBusy(false);
+      },
+      (err: unknown) => {
+        setError(onError(err));
+        setBusy(false);
+      },
+    );
+  };
+  const remove = (u: BriefUnit) => {
+    setBusy(true);
+    setError(null);
+    removeGroupUnit(group.id, u.id).then(
+      () => {
+        setMember(new Set([u.id]), false);
+        setStatus(`«${u.name}» бүлгээс гарлаа`);
+        setBusy(false);
+      },
+      (err: unknown) => {
+        setError(onError(err));
+        setBusy(false);
+      },
+    );
+  };
+  const toggle = (uid: string) => {
+    setPicked((s) => {
+      const next = new Set(s);
+      if (next.has(uid)) next.delete(uid);
+      else next.add(uid);
+      return next;
+    });
+  };
+
+  const label = (u: BriefUnit) => (
+    <span className="gu-row__name">
+      <span className={u.active === false ? 'nm-muted' : 'nm-strong'}>{u.name}</span>
+      {u.plate_number && <span className="nm-num nm-muted">{u.plate_number}</span>}
+      {u.active === false && <span className="nm-tag">Зогсоосон</span>}
+    </span>
+  );
+
+  return (
+    <dialog ref={ref} className="nm-dialog uf-dialog gu-dialog" aria-labelledby={`${id}-t`}>
+      <div className="nm-dialog__body">
+        <h2 className="nm-dialog__title" id={`${id}-t`}>
+          «{group.name}» · {total} машин
+        </h2>
+        <p className="nm-muted gu-dialog__hint">Зөвхөн энэ бүлгийн шууд гишүүд. Дэд бүлгийн машинууд тэнд харагдана.</p>
+        <input
+          className="nm-input"
+          type="search"
+          value={q}
+          autoFocus
+          placeholder="Нэр эсвэл улсын дугаараар хайх"
+          aria-label="Машин хайх"
+          onChange={(e) => {
+            setQ(e.target.value);
+          }}
+        />
+        <p className="settings-main__notice" role="status" aria-live="polite">
+          {status}
+        </p>
+        {error && (
+          <p className="uf-dialog__error" role="alert">
+            {error}
+          </p>
+        )}
+        {units === null && !error && <p className="nm-muted">Ачаалж байна…</p>}
+        {units !== null && (
+          <div className="gu-dialog__lists">
+            <section aria-label="Бүлгийн машинууд">
+              <h3 className="gu-dialog__h">Энэ бүлэгт · {members.length}</h3>
+              {members.length === 0 ? (
+                <p className="nm-muted">{q ? 'Хайлтад тохирох машин алга' : 'Машин алга'}</p>
+              ) : (
+                <ul className="gu-list">
+                  {members.slice(0, SHOWN).map((u) => (
+                    <li key={u.id} className="gu-row">
+                      {label(u)}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="nm-btn nm-btn--ghost nm-btn--sm uf-table__del"
+                          disabled={busy}
+                          aria-label={`«${u.name}»-г бүлгээс хасах`}
+                          onClick={() => {
+                            remove(u);
+                          }}
+                        >
+                          Хасах
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {members.length > SHOWN && (
+                <p className="nm-muted">Эхний {SHOWN} харагдаж байна — хайлтаар нарийсгана уу</p>
+              )}
+            </section>
+            {canEdit && (
+              <section aria-label="Нэмэх боломжтой машинууд">
+                <h3 className="gu-dialog__h">Нэмэх · {others.length}</h3>
+                {others.length === 0 ? (
+                  <p className="nm-muted">{q ? 'Хайлтад тохирох машин алга' : 'Бүх машин энэ бүлэгт байна'}</p>
+                ) : (
+                  <ul className="gu-list">
+                    {others.slice(0, SHOWN).map((u) => (
+                      <li key={u.id} className="gu-row">
+                        <label className="gu-row__pick">
+                          <input
+                            type="checkbox"
+                            checked={picked.has(u.id)}
+                            onChange={() => {
+                              toggle(u.id);
+                            }}
+                          />
+                          {label(u)}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {others.length > SHOWN && (
+                  <p className="nm-muted">Эхний {SHOWN} харагдаж байна — хайлтаар нарийсгана уу</p>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="nm-dialog__footer">
+        <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
+          Хаах
+        </button>
+        {canEdit && (
+          <button type="button" className="nm-btn nm-btn--primary" disabled={busy || picked.size === 0} onClick={add}>
+            {picked.size > 0 ? `${String(picked.size)} машин нэмэх` : 'Машин нэмэх'}
+          </button>
+        )}
+      </div>
     </dialog>
   );
 }

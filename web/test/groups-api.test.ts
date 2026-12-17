@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, createGroup, type Group, GroupsError, listGroups, loadAccess, subtreeOf } from '@/units/groups-api';
+import {
+  addGroupUnits,
+  buildTree,
+  createGroup,
+  type Group,
+  GroupsError,
+  listGroups,
+  loadAccess,
+  matchUnits,
+  subtreeOf,
+} from '@/units/groups-api';
 
 const g = (id: string, name: string, parent_id: string | null = null, unit_count = 0): Group => ({
   id,
@@ -80,5 +90,27 @@ describe('API', () => {
       unitAccess: 'all',
     });
     expect(await loadAccess(respond(500, {}))).toEqual({ canEdit: false, unitAccess: 'groups' });
+  });
+});
+
+describe('гишүүнчлэл', () => {
+  it('matchUnits: нэр эсвэл дугаараар, зай/том үсэг харгалзахгүй, монгол эрэмбээр', () => {
+    const u = (id: string, name: string, plate: string | null) => ({ id, name, plate_number: plate, group_ids: [] });
+    const list = [u('1', 'Өмнөд 2', '1234 УБА'), u('2', 'Ачаа 1', '5678 УНА'), u('3', 'Экскаватор', null)];
+    expect(matchUnits(list, '').map((x) => x.id)).toEqual(['2', '1', '3']);
+    expect(matchUnits(list, '1234уба').map((x) => x.id)).toEqual(['1']);
+    expect(matchUnits(list, '  экс ').map((x) => x.id)).toEqual(['3']);
+  });
+
+  it('addGroupUnits: 500-аар хэсэглэж, нэмэгдсэн тоог нийлүүлнэ', async () => {
+    const sizes: number[] = [];
+    const fetchFn: typeof fetch = (_input, init) => {
+      const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { unit_ids: string[] };
+      sizes.push(body.unit_ids.length);
+      return Promise.resolve(new Response(JSON.stringify({ added: body.unit_ids.length - 1 }), { status: 200 }));
+    };
+    const ids = Array.from({ length: 1001 }, (_, i) => `u${String(i)}`);
+    expect(await addGroupUnits('g', ids, fetchFn)).toBe(998);
+    expect(sizes).toEqual([500, 500, 1]);
   });
 });
