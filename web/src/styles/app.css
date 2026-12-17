@@ -506,3 +506,29 @@ dialog.uf-dialog::backdrop {
   border-radius: 50%;
   background: var(--status-moving);
 }
+
+/* Тохиргоо → Машины бүлэг: мод хэлбэрийн хүснэгт. */
+.gr-table__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.gr-table__branch {
+  width: 10px;
+  height: 10px;
+  margin-inline-start: -14px;
+  border-inline-start: 1px solid var(--border-strong);
+  border-block-end: 1px solid var(--border-strong);
+  border-end-start-radius: 3px;
+  transform: translateY(-3px);
+}
+.gr-table__sub {
+  font-size: 12px;
+}
+.gr-dialog__list {
+  margin: 0;
+  padding-inline-start: 1.2em;
+  color: var(--ink-muted);
+  display: grid;
+  gap: var(--space-1);
+}

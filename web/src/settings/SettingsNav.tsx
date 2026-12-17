@@ -2,7 +2,13 @@
 import Link from 'next/link';
 
 export const SETTINGS_NAV = [
-  { group: 'Байгууллага', items: [{ href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' }] },
+  {
+    group: 'Байгууллага',
+    items: [
+      { href: '/settings/groups', label: 'Машины бүлэг' },
+      { href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' },
+    ],
+  },
 ] as const;
 
 export function SettingsNav({ current }: { current: string }) {
