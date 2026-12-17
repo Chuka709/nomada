@@ -35,7 +35,7 @@ import {
 } from './unit-form';
 import { type FieldDef, FUEL_LABEL, loadFieldDefs } from './units-list';
 
-type Loaded = { values: FormValues; initial: Record<string, unknown> | null; defs: FieldDef[]; groups: Group[] };
+type Loaded = { values: FormValues; initial: Record<string, unknown> | null; defs: FieldDef[]; groups: Group[] | null };
 
 export default function UnitForm({ unitId }: { unitId: string | null }) {
   const router = useRouter();
@@ -48,13 +48,16 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([unitId ? loadUnit(unitId) : Promise.resolve(null), loadFieldDefs(), listGroups()])
+    Promise.all([unitId ? loadUnit(unitId) : Promise.resolve(null), loadFieldDefs(), listGroups().catch(() => null)])
       .then(([unit, defs, groups]) => {
         if (cancelled) return;
         const values = unit ? fromUnit(unit, defs) : { ...EMPTY, custom: {}, groups: [] };
-        // Харагдахгүй бүлгийн гишүүнчлэлийг маягтад оруулахгүй (API хэвээр үлдээнэ).
-        const visible = new Set(groups.map((g) => g.id));
-        values.groups = values.groups.filter((g) => visible.has(g));
+        // Харагдахгүй бүлгийн гишүүнчлэлийг маягтад оруулахгүй (API хэвээр үлдээнэ). Бүлэг ачаалж чадаагүй бол
+        // бүлгийг хэвээр нь үлдээнэ — анхны утгатай ижил тул илгээгдэхгүй, бусад талбарыг засаж болно.
+        if (groups) {
+          const visible = new Set(groups.map((g) => g.id));
+          values.groups = values.groups.filter((g) => visible.has(g));
+        }
         const base = unit ? toPayload(values, defs, true) : null;
         setLoaded({ values, initial: base?.ok ? base.body : null, defs, groups });
         setV(values);
@@ -295,14 +298,21 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
             </Section>
 
             <Section title="Бүлэг" text="Хэрэглэгчийн эрх, шүүлтүүр, тайланд. Хэд хэдэн бүлэгт оруулж болно.">
-              <GroupPicker
-                groups={loaded.groups}
-                value={v.groups}
-                error={errors.groups}
-                onChange={(g) => {
-                  set('groups', g);
-                }}
-              />
+              {loaded.groups === null ? (
+                <p className="nm-field__error" role="status">
+                  Бүлгийн жагсаалтыг ачаалж чадсангүй — бүлэг өөрчлөгдөхгүй. Бусад талбарыг хадгалж болно; бүлгийг
+                  хуудсыг дахин ачаалж засна.
+                </p>
+              ) : (
+                <GroupPicker
+                  groups={loaded.groups}
+                  value={v.groups}
+                  error={errors.groups}
+                  onChange={(g) => {
+                    set('groups', g);
+                  }}
+                />
+              )}
             </Section>
 
             {loaded.defs.length > 0 ? (

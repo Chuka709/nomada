@@ -389,6 +389,8 @@ export class UnitsController {
     try {
       const row = await this.db.withTenant(p.tenantId, async (tx) => {
         if (groups.length > 0) {
+          // PATCH-тай адил: зэрэг устгасан бүлэгт нэмэхэд FK алдаа (500) гарахгүй.
+          await tx.query(TREE_LOCK_SQL, [p.tenantId]);
           const ok = await tx.query<{ n: number }>(GROUPS_OK_SQL, [
             p.tenantId,
             p.userId,
