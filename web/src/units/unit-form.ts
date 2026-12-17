@@ -32,6 +32,7 @@ export const ApiUnit = z.object({
   fuel_type: z.string().nullable(),
   capacity_kg: z.number().nullable(),
   custom_fields: z.record(z.string(), z.unknown()),
+  group_ids: z.array(z.string()).default([]),
 });
 export type ApiUnit = z.infer<typeof ApiUnit>;
 
@@ -51,6 +52,8 @@ export interface FormValues {
   capacity_t: string;
   /** Нэмэлт талбар: текст, тоо, огноо, сонголт — мөр; boolean — 'true' | 'false' | ''. */
   custom: Record<string, string>;
+  /** Бүлгийн ID (зөвхөн хэрэглэгчид харагдах бүлгүүд — маягт ачаалахад шүүнэ). */
+  groups: string[];
 }
 
 export const EMPTY: FormValues = {
@@ -67,6 +70,7 @@ export const EMPTY: FormValues = {
   fuel_type: '',
   capacity_t: '',
   custom: {},
+  groups: [],
 };
 
 const str = (v: string | null | undefined): string => v ?? '';
@@ -91,10 +95,13 @@ export function fromUnit(u: ApiUnit, defs: readonly FieldDef[]): FormValues {
     fuel_type: str(u.fuel_type),
     capacity_t: u.capacity_kg === null ? '' : String(u.capacity_kg / 1000),
     custom,
+    groups: [...u.group_ids],
   };
 }
 
 export type Errors = Partial<Record<string, string>>;
+/** API-ийн хязгаар (`group_ids` ≤ 20). */
+export const MAX_GROUPS = 20;
 type Payload = Record<string, unknown>;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -132,6 +139,7 @@ export function toPayload(
     capacity = Math.round(tons * 1000);
     if (!Number.isFinite(tons) || capacity < 0 || capacity > 200_000) errors.capacity_t = '0–200 тонн';
   }
+  if (v.groups.length > MAX_GROUPS) errors.groups = `Хамгийн ихдээ ${String(MAX_GROUPS)} бүлэг`;
   const custom: Record<string, unknown> = {};
   for (const d of defs) {
     const raw = (v.custom[d.key] ?? '').trim();
@@ -174,6 +182,7 @@ export function toPayload(
       fuel_type: t(v.fuel_type),
       capacity_kg: capacity,
       custom_fields: custom,
+      group_ids: [...new Set(v.groups)].sort(),
     },
   };
 }
@@ -191,6 +200,10 @@ export function diffPayload(next: Payload, prev: Payload | null): Payload | null
         Object.entries(nc).filter(([ck, cv]) => (prev ? (pc[ck] ?? null) !== cv : cv !== null)),
       );
       if (Object.keys(changed).length > 0) out[k] = changed;
+    } else if (k === 'group_ids') {
+      // Массив: агуулгаар харьцуулна; шинэ машинд хоосон бол илгээхгүй.
+      const next = (v as string[]).join(',');
+      if (prev ? ((prev[k] as string[] | undefined) ?? []).join(',') !== next : next !== '') out[k] = v;
     } else if (prev ? prev[k] !== v : v !== null) {
       out[k] = v;
     }
@@ -208,11 +221,12 @@ export class UnitSaveError extends Error {
   }
 }
 
-/** API (Nest `{message}`) эсвэл BFF (`{error:{message}}`)-ийн алдааны текст. */
+/** API (problem+json `{detail}`, Nest `{message}`) эсвэл BFF (`{error:{message}}`)-ийн алдааны текст. */
 function messageOf(body: unknown): string | null {
   const r = z
     .union([
       z.object({ error: z.object({ message: z.string() }) }).transform((x) => x.error.message),
+      z.object({ detail: z.string() }).transform((x) => x.detail),
       z
         .object({ message: z.union([z.string(), z.array(z.string())]) })
         .transform((x) => (Array.isArray(x.message) ? x.message.join(', ') : x.message)),

@@ -23,6 +23,7 @@ const unit: ApiUnit = {
   fuel_type: 'diesel',
   capacity_kg: 25000,
   custom_fields: { company: 'А ХХК', insured: true },
+  group_ids: ['g2', 'g1'],
 };
 
 describe('машины маягт', () => {
@@ -92,6 +93,24 @@ describe('машины маягт', () => {
     expect(diffPayload(next.body, base.body)).toEqual({ plate_number: null, custom_fields: { company: null } });
   });
 
+  it('бүлэг: агуулгаар харьцуулна (дараалал хамаагүй); шинэ машинд хоосон бол илгээхгүй; 20-оос олон → алдаа', () => {
+    const values = fromUnit(unit, defs);
+    const base = toPayload(values, defs);
+    if (!base.ok) throw new Error('base');
+    const same = toPayload({ ...values, groups: ['g1', 'g2'] }, defs);
+    if (!same.ok) throw new Error('same');
+    expect(diffPayload(same.body, base.body)).toBeNull();
+    const next = toPayload({ ...values, groups: ['g3'] }, defs);
+    if (!next.ok) throw new Error('next');
+    expect(diffPayload(next.body, base.body)).toEqual({ group_ids: ['g3'] });
+
+    const fresh = toPayload({ ...EMPTY, name: 'x' }, []);
+    if (!fresh.ok) throw new Error('fresh');
+    expect(diffPayload(fresh.body, null)).toEqual({ name: 'x', type: 'car', ignition_sensor: 'connected' });
+    const many = toPayload({ ...EMPTY, name: 'x', groups: Array.from({ length: 21 }, (_, i) => `g${String(i)}`) }, []);
+    expect(many.ok ? null : many.errors.groups).toBe('Хамгийн ихдээ 20 бүлэг');
+  });
+
   it('хадгалах: шинэ → POST, засах → PATCH; API-ийн алдааны текстийг харуулна', async () => {
     const ok = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(unit), { status: 200 })));
     await saveUnit(null, { name: 'x' }, ok);
@@ -108,6 +127,15 @@ describe('машины маягт', () => {
     );
     await expect(saveUnit(null, { name: 'x' }, conflict)).rejects.toEqual(
       new UnitSaveError('Байгууллагын машины хязгаарт хүрсэн', 409),
+    );
+    // API-ийн problem+json — `detail` (өмнө нь «HTTP 400» гэж харагддаг байсан).
+    const bad = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ status: 400, detail: 'group_ids: эрхгүй бүлэг' }), { status: 400 }),
+      ),
+    );
+    await expect(saveUnit(unit.id, { name: 'x' }, bad)).rejects.toEqual(
+      new UnitSaveError('group_ids: эрхгүй бүлэг', 400),
     );
   });
 });

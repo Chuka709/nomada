@@ -17,6 +17,7 @@ import { toLogin } from '@/shell/to-login';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { UnitIcon } from '@/ui/UnitIcon';
 import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS } from '@/ui/unit-visuals';
+import { buildTree, type Group, listGroups } from './groups-api';
 import { defaultIcon } from './unit-info';
 import {
   diffPayload,
@@ -26,6 +27,7 @@ import {
   FUEL_TYPES,
   fromUnit,
   loadUnit,
+  MAX_GROUPS,
   saveUnit,
   toPayload,
   UNIT_TYPES,
@@ -33,7 +35,7 @@ import {
 } from './unit-form';
 import { type FieldDef, FUEL_LABEL, loadFieldDefs } from './units-list';
 
-type Loaded = { values: FormValues; initial: Record<string, unknown> | null; defs: FieldDef[] };
+type Loaded = { values: FormValues; initial: Record<string, unknown> | null; defs: FieldDef[]; groups: Group[] };
 
 export default function UnitForm({ unitId }: { unitId: string | null }) {
   const router = useRouter();
@@ -46,12 +48,15 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([unitId ? loadUnit(unitId) : Promise.resolve(null), loadFieldDefs()])
-      .then(([unit, defs]) => {
+    Promise.all([unitId ? loadUnit(unitId) : Promise.resolve(null), loadFieldDefs(), listGroups()])
+      .then(([unit, defs, groups]) => {
         if (cancelled) return;
-        const values = unit ? fromUnit(unit, defs) : { ...EMPTY, custom: {} };
+        const values = unit ? fromUnit(unit, defs) : { ...EMPTY, custom: {}, groups: [] };
+        // Харагдахгүй бүлгийн гишүүнчлэлийг маягтад оруулахгүй (API хэвээр үлдээнэ).
+        const visible = new Set(groups.map((g) => g.id));
+        values.groups = values.groups.filter((g) => visible.has(g));
         const base = unit ? toPayload(values, defs, true) : null;
-        setLoaded({ values, initial: base?.ok ? base.body : null, defs });
+        setLoaded({ values, initial: base?.ok ? base.body : null, defs, groups });
         setV(values);
       })
       .catch((err: unknown) => {
@@ -287,6 +292,17 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
                   )}
                 </Field>
               </div>
+            </Section>
+
+            <Section title="Бүлэг" text="Хэрэглэгчийн эрх, шүүлтүүр, тайланд. Хэд хэдэн бүлэгт оруулж болно.">
+              <GroupPicker
+                groups={loaded.groups}
+                value={v.groups}
+                error={errors.groups}
+                onChange={(g) => {
+                  set('groups', g);
+                }}
+              />
             </Section>
 
             {loaded.defs.length > 0 ? (
@@ -645,5 +661,52 @@ function ColorField({ value, onChange }: { value: string; onChange: (k: string) 
       </div>
       <span className="nm-field__hint">Машины бодит өнгө — газрын зураг, жагсаалтаас шууд танина</span>
     </div>
+  );
+}
+
+function GroupPicker({
+  groups,
+  value,
+  error,
+  onChange,
+}: {
+  groups: readonly Group[];
+  value: readonly string[];
+  error: string | undefined;
+  onChange: (g: string[]) => void;
+}) {
+  const tree = useMemo(() => buildTree(groups), [groups]);
+  const id = useId();
+  if (groups.length === 0) {
+    return (
+      <p className="nm-muted">
+        Бүлэг алга. <Link href="/settings/groups">Тохиргоо → Машины бүлэг</Link>-ээс үүсгэнэ.
+      </p>
+    );
+  }
+  const picked = new Set(value);
+  return (
+    <fieldset className="unit-form__groups" aria-describedby={`${id}-h`} aria-invalid={error ? true : undefined}>
+      <legend className="nm-sr">Бүлэг</legend>
+      <ul>
+        {tree.map(({ group: g, depth }) => (
+          <li key={g.id} style={{ paddingInlineStart: `${String(depth * 20)}px` }}>
+            <label>
+              <input
+                type="checkbox"
+                checked={picked.has(g.id)}
+                onChange={() => {
+                  onChange(picked.has(g.id) ? value.filter((x) => x !== g.id) : [...value, g.id]);
+                }}
+              />
+              <span>{g.name}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <span className={error ? 'nm-field__error' : 'nm-field__hint'} id={`${id}-h`}>
+        {error ?? (value.length > 0 ? `${String(value.length)} бүлэг сонгосон` : `Хамгийн ихдээ ${String(MAX_GROUPS)}`)}
+      </span>
+    </fieldset>
   );
 }
