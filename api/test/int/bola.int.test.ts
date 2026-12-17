@@ -60,6 +60,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/units': 'tenant',
   'GET /v1/units/:unit_id': 'tenant',
   'PATCH /v1/units/:unit_id': 'tenant',
+  'GET /v1/unit-fields': 'tenant',
+  'POST /v1/unit-fields': 'tenant',
+  'PATCH /v1/unit-fields/:key': 'tenant',
+  'DELETE /v1/unit-fields/:key': 'tenant',
 };
 
 /** src/**\/*.controller.ts (admin-аас бусад) → "METHOD /path". */
@@ -156,6 +160,31 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       expect(res.statusCode, path).toBe(200);
       expect((res.json() as { data: unknown[] }).data, path).toEqual([]);
     }
+  });
+
+  it('нэмэлт талбар: өөр tenant-ийн key → 404/харагдахгүй; ижил key-ийг өөрийн tenant-д үүсгэнэ', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    await owner.query(`DELETE FROM unit_field_defs WHERE key = 'bola_field'`);
+    expect((await app.post('/v1/unit-fields', v, { key: 'bola_field', label: 'V', type: 'text' })).statusCode).toBe(201);
+
+    expect((await app.patch('/v1/unit-fields/bola_field', a, { label: 'hacked' })).statusCode).toBe(404);
+    expect((await app.delete('/v1/unit-fields/bola_field', a)).statusCode).toBe(404);
+    const listed = (await app.get('/v1/unit-fields', a)).json() as { data: { key: string }[] };
+    expect(listed.data.map((d) => d.key)).not.toContain('bola_field');
+    // Хохирогчийн тодорхойлолтоор халдагчийн машинд утга бичигдэхгүй.
+    const { unit: au } = firstUnitWithDevice(attacker);
+    expect((await app.patch(`/v1/units/${au.id}`, a, { custom_fields: { bola_field: 'x' } })).statusCode).toBe(400);
+    expect((await app.post('/v1/unit-fields', a, { key: 'bola_field', label: 'A', type: 'number' })).statusCode).toBe(201);
+
+    const { rows } = await owner.query<{ tenant_id: string; label: string; type: string }>(
+      `SELECT tenant_id::text, label, type FROM unit_field_defs WHERE key = 'bola_field' ORDER BY label`,
+    );
+    expect(rows).toEqual([
+      { tenant_id: attacker.tenant.id, label: 'A', type: 'number' },
+      { tenant_id: victim.tenant.id, label: 'V', type: 'text' },
+    ]);
+    await owner.query(`DELETE FROM unit_field_defs WHERE key = 'bola_field'`);
   });
 
   it('CSV импорт: өөр tenant-ийн unit_id → машин олдсонгүй, юу ч бичигдэхгүй', async () => {
