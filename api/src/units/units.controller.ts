@@ -14,7 +14,14 @@ import {
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
-import { IGNITION_SENSORS, type IgnitionSensor, UNIT_COLOR_KEYS, UNIT_ICON_KEYS, UNIT_TYPES } from './appearance';
+import {
+  FUEL_TYPES,
+  IGNITION_SENSORS,
+  type IgnitionSensor,
+  UNIT_COLOR_KEYS,
+  UNIT_ICON_KEYS,
+  UNIT_TYPES,
+} from './appearance';
 
 // OpenAPI `listUnits` / `getUnit` (M01, M09): хэрэглэгчийн харах эрхтэй машинууд (app.visible_unit_ids — ACL-ийн
 // ганц тодорхойлолт). Устгасан (сагсанд) машин гарахгүй. Эрх — `positions.view` (газрын зураг харж буй хүн
@@ -31,6 +38,11 @@ const FIELDS = [
   'icon',
   'color',
   'ignition_sensor',
+  'make',
+  'model',
+  'year',
+  'fuel_type',
+  'capacity_kg',
   'active',
   'group_ids',
   'custom_fields',
@@ -49,6 +61,11 @@ export interface UnitView {
   icon: string | null;
   color: string | null;
   ignition_sensor: IgnitionSensor;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  fuel_type: string | null;
+  capacity_kg: number | null;
   active: boolean;
   group_ids: string[];
   custom_fields: Record<string, unknown>;
@@ -66,6 +83,11 @@ interface Row {
   icon: string | null;
   color: string | null;
   ignition_sensor: IgnitionSensor;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  fuel_type: string | null;
+  capacity_kg: number | null;
   status: string;
   group_ids: string[];
   custom_fields: Record<string, unknown>;
@@ -117,11 +139,29 @@ const UpdateBody = z
     icon: z.enum(UNIT_ICON_KEYS).nullable(),
     color: z.enum(UNIT_COLOR_KEYS).nullable(),
     ignition_sensor: z.enum(IGNITION_SENSORS),
+    make: z.string().trim().min(1).max(64).nullable(),
+    model: z.string().trim().min(1).max(64).nullable(),
+    year: z.number().int().min(1950).max(2100).nullable(),
+    fuel_type: z.enum(FUEL_TYPES).nullable(),
+    capacity_kg: z.number().int().min(0).max(200000).nullable(),
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
 type UpdateBody = z.infer<typeof UpdateBody>;
-const UPDATABLE = ['name', 'plate_number', 'vin', 'type', 'icon', 'color', 'ignition_sensor'] as const;
+const UPDATABLE = [
+  'name',
+  'plate_number',
+  'vin',
+  'type',
+  'icon',
+  'color',
+  'ignition_sensor',
+  'make',
+  'model',
+  'year',
+  'fuel_type',
+  'capacity_kg',
+] as const;
 
 // Өгсөн баганыг л солино ($4 — өгсөн баганын нэрс, $5… — утга UPDATABLE-ийн дарааллаар). ACL: харагдах машин.
 const UPDATE_SQL = `UPDATE units u SET
@@ -131,7 +171,12 @@ const UPDATE_SQL = `UPDATE units u SET
          type            = CASE WHEN 'type'            = ANY($4::text[]) THEN $8  ELSE u.type END,
          icon            = CASE WHEN 'icon'            = ANY($4::text[]) THEN $9  ELSE u.icon END,
          color           = CASE WHEN 'color'           = ANY($4::text[]) THEN $10 ELSE u.color END,
-         ignition_sensor = CASE WHEN 'ignition_sensor' = ANY($4::text[]) THEN $11 ELSE u.ignition_sensor END
+         ignition_sensor = CASE WHEN 'ignition_sensor' = ANY($4::text[]) THEN $11 ELSE u.ignition_sensor END,
+         make            = CASE WHEN 'make'            = ANY($4::text[]) THEN $12 ELSE u.make END,
+         model           = CASE WHEN 'model'           = ANY($4::text[]) THEN $13 ELSE u.model END,
+         year            = CASE WHEN 'year'            = ANY($4::text[]) THEN $14::smallint ELSE u.year END,
+         fuel_type       = CASE WHEN 'fuel_type'       = ANY($4::text[]) THEN $15 ELSE u.fuel_type END,
+         capacity_kg     = CASE WHEN 'capacity_kg'     = ANY($4::text[]) THEN $16::integer ELSE u.capacity_kg END
     FROM app.visible_unit_ids($2) v
    WHERE u.tenant_id = $1 AND u.id = $3::uuid AND v.unit_id = u.id AND u.status <> 'deleted'
    RETURNING 1`;
@@ -147,7 +192,7 @@ function decodeCursor(cursor: string): { ts: string; id: string } {
 }
 
 const SELECT = `SELECT u.id::text AS id, u.external_id, u.name, u.plate_number, u.vin, u.type, u.icon, u.color,
-         u.ignition_sensor, u.status,
+         u.ignition_sensor, u.make, u.model, u.year, u.fuel_type, u.capacity_kg, u.status,
          u.custom_fields, u.created_at, u.updated_at, u.updated_at::text AS updated_ts,
          COALESCE((SELECT array_agg(m.group_id::text ORDER BY m.group_id) FROM unit_group_members m
                     WHERE m.tenant_id = u.tenant_id AND m.unit_id = u.id), '{}') AS group_ids
@@ -183,6 +228,11 @@ function view(r: Row, fields: readonly Field[] | undefined): Partial<UnitView> {
     icon: r.icon,
     color: r.color,
     ignition_sensor: r.ignition_sensor,
+    make: r.make,
+    model: r.model,
+    year: r.year,
+    fuel_type: r.fuel_type,
+    capacity_kg: r.capacity_kg,
     active: r.status === 'active',
     group_ids: r.group_ids,
     custom_fields: r.custom_fields,
@@ -211,8 +261,8 @@ export class UnitsController {
   }
 
   /**
-   * OpenAPI `updateUnit` (M01): нэр, дугаар, төрөл, icon, өнгө, асаалтын мэдрэгч. Эрх `units.configure`; машин
-   * хэрэглэгчид харагдах ёстой (ACL) — харагдахгүй эсвэл устгасан бол 404.
+   * OpenAPI `updateUnit` (M01, M06): нэр, дугаар, төрөл, icon, өнгө, асаалтын мэдрэгч, марк/загвар/он/түлш/даац.
+   * Эрх `units.configure`; машин хэрэглэгчид харагдах ёстой (ACL) — харагдахгүй эсвэл устгасан бол 404.
    */
   @Patch(':unit_id')
   async update(

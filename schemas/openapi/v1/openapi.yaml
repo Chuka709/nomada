@@ -1548,6 +1548,26 @@ components:
             - type: 'null'
         ignition_sensor:
           $ref: './components/resources.yaml#/components/schemas/IgnitionSensor'
+        make:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        model:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        year:
+          type: [integer, 'null']
+          minimum: 1950
+          maximum: 2100
+        fuel_type:
+          oneOf:
+            - $ref: './components/resources.yaml#/components/schemas/FuelType'
+            - type: 'null'
+        capacity_kg:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 200000
     DeviceUpdate:
       type: object
       additionalProperties: false

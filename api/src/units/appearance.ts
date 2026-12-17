@@ -74,3 +74,6 @@ export const UNIT_TYPES = ['car', 'truck', 'bus', 'special', 'trailer', 'motorcy
 /** `none`: асаалтын утас холбогдоогүй — API асаалтыг харуулахгүй (түүхий `ign` ClickHouse-д хэвээр). */
 export const IGNITION_SENSORS = ['connected', 'none'] as const;
 export type IgnitionSensor = (typeof IGNITION_SENSORS)[number];
+
+/** Түлшний төрөл (M05 зарцуулалт, CO₂ тайлан). */
+export const FUEL_TYPES = ['gasoline', 'diesel', 'lpg', 'cng', 'electric', 'hybrid', 'other'] as const;
