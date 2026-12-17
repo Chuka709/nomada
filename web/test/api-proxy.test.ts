@@ -36,7 +36,12 @@ describe('API proxy', () => {
 
   it('Bearer token нэмж дамжуулна, статус ба content-type хэвээр', async () => {
     const fetchFn = vi.fn<typeof fetch>(() =>
-      Promise.resolve(new Response('{"data":[]}', { status: 200, headers: { 'content-type': 'application/json', 'x-internal': '1' } })),
+      Promise.resolve(
+        new Response('{"data":[]}', {
+          status: 200,
+          headers: { 'content-type': 'application/json', 'x-internal': '1' },
+        }),
+      ),
     );
     const r = await proxy(env, await req(), fetchFn);
     expect(r.response.status).toBe(200);
@@ -67,7 +72,9 @@ describe('API proxy', () => {
     const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
     const evil = new Headers({ origin: 'https://evil.example' });
     const segments = ['units', 'u1', 'commands', 'c1'];
-    expect((await proxy(env, await req({ method: 'DELETE', segments, headers: evil }), fetchFn)).response.status).toBe(403);
+    expect((await proxy(env, await req({ method: 'DELETE', segments, headers: evil }), fetchFn)).response.status).toBe(
+      403,
+    );
     expect(fetchFn).not.toHaveBeenCalled();
 
     const same = new Headers({ origin: new URL(env.APP_URL).origin });
@@ -77,6 +84,25 @@ describe('API proxy', () => {
     expect(url).toBe('http://api.test:3100/v1/units/u1/commands/c1');
     expect(init?.method).toBe('DELETE');
     expect(init?.body).toBeUndefined();
+  });
+
+  it('PATCH: өөр сайтаас → 403, ижил сайтаас → body, content-type-тэй дамжуулна', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response('{}', { status: 200 })));
+    const segments = ['units', 'u1'];
+    const body = () => Promise.resolve('{"name":"x"}');
+    const evil = new Headers({ origin: 'https://evil.example', 'content-type': 'application/json' });
+    expect(
+      (await proxy(env, await req({ method: 'PATCH', segments, headers: evil, body }), fetchFn)).response.status,
+    ).toBe(403);
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    const same = new Headers({ origin: new URL(env.APP_URL).origin, 'content-type': 'application/json' });
+    await proxy(env, await req({ method: 'PATCH', segments, search: '', headers: same, body }), fetchFn);
+    const [url, init] = fetchFn.mock.calls[0] ?? [];
+    expect(url).toBe('http://api.test:3100/v1/units/u1');
+    expect(init?.method).toBe('PATCH');
+    expect(init?.body).toBe('{"name":"x"}');
+    expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
   });
 
   it('API хариу өгөхгүй → 504, холбогдохгүй → 502', async () => {

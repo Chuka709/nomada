@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from 'vitest';
+import { type ApiUnit, diffPayload, EMPTY, fromUnit, saveUnit, toPayload, UnitSaveError } from '@/units/unit-form';
+import type { FieldDef } from '@/units/units-list';
+
+const defs: FieldDef[] = [
+  { key: 'company', label: 'Компани', type: 'select', options: ['А ХХК', 'Б ХХК'], position: 0 },
+  { key: 'seats', label: 'Суудал', type: 'number', options: null, position: 1 },
+  { key: 'insured', label: 'Даатгалтай', type: 'boolean', options: null, position: 2 },
+  { key: 'until', label: 'Дуусах', type: 'date', options: null, position: 3 },
+];
+const unit: ApiUnit = {
+  id: '00000000-0000-4000-8000-000000000001',
+  name: 'Ачааны 12',
+  plate_number: '1234 УБА',
+  vin: null,
+  type: 'truck',
+  icon: null,
+  color: 'red',
+  ignition_sensor: 'connected',
+  make: 'Howo',
+  model: null,
+  year: 2019,
+  fuel_type: 'diesel',
+  capacity_kg: 25000,
+  custom_fields: { company: 'А ХХК', insured: true },
+};
+
+describe('машины маягт', () => {
+  it('шинэ: хоосон утгыг илгээхгүй, тоог хөрвүүлнэ (тонн → кг, он)', () => {
+    const p = toPayload(
+      { ...EMPTY, name: '  Экскаватор 3 ', year: '2016', capacity_t: '31,6', custom: { seats: '2', insured: 'false' } },
+      defs,
+    );
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(diffPayload(p.body, null)).toEqual({
+      name: 'Экскаватор 3',
+      type: 'car',
+      ignition_sensor: 'connected',
+      year: 2016,
+      capacity_kg: 31600,
+      custom_fields: { seats: 2, insured: false },
+    });
+  });
+
+  it('буруу утга бүрт талбарын мессеж', () => {
+    const p = toPayload(
+      {
+        ...EMPTY,
+        name: ' ',
+        year: '1800',
+        capacity_t: 'x',
+        vin: 'A'.repeat(18),
+        custom: { company: 'В ХХК', seats: 'олон', until: '2026-02-30x' },
+      },
+      defs,
+    );
+    expect(p.ok).toBe(false);
+    if (p.ok) return;
+    expect(Object.keys(p.errors).sort()).toEqual(
+      ['capacity_t', 'custom.company', 'custom.seats', 'custom.until', 'name', 'vin', 'year'].sort(),
+    );
+  });
+
+  it('засах: зөвхөн өөрчлөгдсөнийг; хоосолсныг null; өөрчлөлтгүй бол null', () => {
+    const values = fromUnit(unit, defs);
+    expect(values.capacity_t).toBe('25');
+    expect(values.custom).toEqual({ company: 'А ХХК', seats: '', insured: 'true', until: '' });
+    const base = toPayload(values, defs);
+    if (!base.ok) throw new Error('base');
+    expect(diffPayload(base.body, base.body)).toBeNull();
+
+    const next = toPayload(
+      { ...values, plate_number: '', color: 'blue', custom: { ...values.custom, company: '' } },
+      defs,
+    );
+    if (!next.ok) throw new Error('next');
+    expect(diffPayload(next.body, base.body)).toEqual({
+      plate_number: null,
+      color: 'blue',
+      custom_fields: { company: null },
+    });
+  });
+
+  it('хадгалах: шинэ → POST, засах → PATCH; API-ийн алдааны текстийг харуулна', async () => {
+    const ok = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(unit), { status: 200 })));
+    await saveUnit(null, { name: 'x' }, ok);
+    expect(ok.mock.calls[0]?.[0]).toBe('/api/v1/units');
+    expect(ok.mock.calls[0]?.[1]?.method).toBe('POST');
+    await saveUnit(unit.id, { name: 'x' }, ok);
+    expect(ok.mock.calls[1]?.[0]).toBe(`/api/v1/units/${unit.id}`);
+    expect(ok.mock.calls[1]?.[1]?.method).toBe('PATCH');
+
+    const conflict = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ message: 'Байгууллагын машины хязгаарт хүрсэн' }), { status: 409 }),
+      ),
+    );
+    await expect(saveUnit(null, { name: 'x' }, conflict)).rejects.toEqual(
+      new UnitSaveError('Байгууллагын машины хязгаарт хүрсэн', 409),
+    );
+  });
+});

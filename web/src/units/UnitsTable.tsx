@@ -1,12 +1,14 @@
 'use client';
 // Машинуудын жагсаалт (дизайн систем: ScreenUnits). Бүртгэл + сүүлийн төлөв + нэмэлт талбар нэг удаа ачаалагдана;
 // хайлт, төлөвийн шүүлтүүр, хуудаслалт клиент талд. «Төрөл» харагдац — машины өнгө/icon, «Төлөв» — зөвхөн тэмдэг.
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
+import { canConfigureUnits } from './unit-form';
 import { iconOf, loadUnitRows } from './unit-info';
 import {
   buildRows,
@@ -46,9 +48,13 @@ export default function UnitsTable() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [view, setView] = useState<'type' | 'status'>('type');
   const [page, setPage] = useState(0);
+  const [canEdit, setCanEdit] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    void canConfigureUnits().then((ok) => {
+      if (!cancelled) setCanEdit(ok);
+    });
     Promise.all([loadUnitRows(RECORD_FIELDS, UnitRecord), loadAllStates(), loadFieldDefs()])
       .then(([records, { states }, fields]) => {
         if (cancelled) return;
@@ -90,6 +96,11 @@ export default function UnitsTable() {
             <span className="nm-muted nm-num units-page__total">{data.rows.length.toLocaleString('mn-MN')}</span>
           ) : null}
         </h1>
+        {canEdit ? (
+          <Link href="/units/new" className="nm-btn nm-btn--primary">
+            Машин бүртгэх
+          </Link>
+        ) : null}
       </div>
       <div className="nm-toolbar">
         <div className="nm-search">
@@ -188,7 +199,7 @@ export default function UnitsTable() {
             </thead>
             <tbody>
               {slice.map((r) => (
-                <Row key={r.rec.id} r={r} view={view} customCols={customCols} now={data.at} />
+                <Row key={r.rec.id} r={r} view={view} customCols={customCols} now={data.at} canEdit={canEdit} />
               ))}
             </tbody>
           </table>
@@ -238,11 +249,13 @@ function Row({
   view,
   customCols,
   now,
+  canEdit,
 }: {
   r: UnitRow;
   view: 'type' | 'status';
   customCols: FieldDef[];
   now: number;
+  canEdit: boolean;
 }) {
   const { rec } = r;
   const glyph = r.status;
@@ -255,7 +268,13 @@ function Row({
             <UnitBadge icon={iconOf(rec)} color={rec.color} status={glyph} course={r.course} size="sm" />
           ) : null}
           <span>
-            {rec.name}
+            {canEdit ? (
+              <Link href={`/units/${rec.id}`} className="units-page__name">
+                {rec.name}
+              </Link>
+            ) : (
+              rec.name
+            )}
             {rec.plate_number ? <small className="nm-num">{rec.plate_number}</small> : null}
           </span>
         </span>

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
-async function handle(method: 'GET' | 'POST' | 'DELETE', req: NextRequest, ctx: Ctx): Promise<Response> {
+async function handle(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', req: NextRequest, ctx: Ctx): Promise<Response> {
   const { path } = await ctx.params;
   const r: ProxyResult = await proxy(serverEnv(), {
     method,
@@ -25,4 +25,5 @@ async function handle(method: 'GET' | 'POST' | 'DELETE', req: NextRequest, ctx: 
 
 export const GET = (req: NextRequest, ctx: Ctx): Promise<Response> => handle('GET', req, ctx);
 export const POST = (req: NextRequest, ctx: Ctx): Promise<Response> => handle('POST', req, ctx);
+export const PATCH = (req: NextRequest, ctx: Ctx): Promise<Response> => handle('PATCH', req, ctx);
 export const DELETE = (req: NextRequest, ctx: Ctx): Promise<Response> => handle('DELETE', req, ctx);

@@ -32,8 +32,11 @@ const TYPE_ICON: Record<string, string> = {
   trailer: 'trailer',
   motorcycle: 'motorcycle',
 };
+export function defaultIcon(type: string | undefined): string {
+  return TYPE_ICON[type ?? ''] ?? 'pin';
+}
 export function iconOf(info: UnitInfo | undefined): string {
-  return info?.icon ?? TYPE_ICON[info?.type ?? ''] ?? 'pin';
+  return info?.icon ?? defaultIcon(info?.type);
 }
 
 export class UnitsInfoError extends Error {

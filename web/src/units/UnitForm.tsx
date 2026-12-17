@@ -1,0 +1,649 @@
+'use client';
+// Машин бүртгэх/засах (M06, дизайн систем: ScreenUnitForm + IconPicker). Хэсгүүд: үндсэн мэдээлэл (газрын зураг
+// дээрх харагдацын урьдчилсан зурагтай), үзүүлэлт, нэмэлт талбар. Жолооч, төхөөрөмж — тус тусын API бэлэн болоход.
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type SyntheticEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { toLogin } from '@/shell/to-login';
+import { UnitBadge } from '@/ui/UnitBadge';
+import { UnitIcon } from '@/ui/UnitIcon';
+import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS } from '@/ui/unit-visuals';
+import { defaultIcon } from './unit-info';
+import {
+  diffPayload,
+  EMPTY,
+  type Errors,
+  type FormValues,
+  FUEL_TYPES,
+  fromUnit,
+  loadUnit,
+  saveUnit,
+  toPayload,
+  UNIT_TYPES,
+  UnitSaveError,
+} from './unit-form';
+import { type FieldDef, FUEL_LABEL, loadFieldDefs } from './units-list';
+
+type Loaded = { values: FormValues; initial: Record<string, unknown> | null; defs: FieldDef[] };
+
+export default function UnitForm({ unitId }: { unitId: string | null }) {
+  const router = useRouter();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [v, setV] = useState<FormValues>(EMPTY);
+  const [errors, setErrors] = useState<Errors>({});
+  const [fatal, setFatal] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([unitId ? loadUnit(unitId) : Promise.resolve(null), loadFieldDefs()])
+      .then(([unit, defs]) => {
+        if (cancelled) return;
+        const values = unit ? fromUnit(unit, defs) : { ...EMPTY, custom: {} };
+        const base = unit ? toPayload(values, defs) : null;
+        setLoaded({ values, initial: base?.ok ? base.body : null, defs });
+        setV(values);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof UnitSaveError && err.status === 401) {
+          toLogin();
+          return;
+        }
+        setFatal(
+          err instanceof UnitSaveError && err.status === 404
+            ? 'Машин олдсонгүй эсвэл харах эрх танд алга'
+            : err instanceof Error
+              ? err.message
+              : 'Ачаалж чадсангүй',
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [unitId]);
+
+  const set = <K extends keyof FormValues>(k: K, value: FormValues[K]): void => {
+    setV((prev) => ({ ...prev, [k]: value }));
+    setErrors((prev) => ({ ...prev, [k]: undefined }));
+  };
+  const setCustom = (key: string, value: string): void => {
+    setV((prev) => ({ ...prev, custom: { ...prev.custom, [key]: value } }));
+    setErrors((prev) => ({ ...prev, [`custom.${key}`]: undefined }));
+  };
+
+  const submit = async (e: SyntheticEvent<HTMLFormElement>): Promise<void> => {
+    e.preventDefault();
+    if (!loaded || saving) return;
+    const p = toPayload(v, loaded.defs);
+    if (!p.ok) {
+      setErrors(p.errors);
+      return;
+    }
+    const body = diffPayload(p.body, loaded.initial);
+    if (!body) {
+      router.push('/units');
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await saveUnit(unitId, body);
+      router.push('/units');
+      router.refresh();
+    } catch (err) {
+      if (err instanceof UnitSaveError && err.status === 401) {
+        toLogin();
+        return;
+      }
+      setSaveError(err instanceof Error ? err.message : 'Хадгалж чадсангүй');
+      setSaving(false);
+    }
+  };
+
+  const title = unitId ? 'Машин засах' : 'Машин бүртгэх';
+  const shownIcon = v.icon || defaultIcon(v.type);
+
+  return (
+    <form className="unit-form" onSubmit={(e) => void submit(e)} noValidate aria-label={title}>
+      <div className="nm-pagehead">
+        <h1>
+          <span className="nm-crumbs" aria-label="Зам">
+            <Link href="/units">Машинууд</Link>
+            <span aria-hidden="true">/</span>
+          </span>{' '}
+          {unitId && loaded ? loaded.values.name : title}
+        </h1>
+      </div>
+
+      <div className="unit-form__wrap">
+        {fatal ? (
+          <div className="nm-notice nm-notice--danger unit-form__msg" role="alert">
+            <div>
+              <div className="nm-notice__title">Нээж чадсангүй</div>
+              {fatal}
+            </div>
+          </div>
+        ) : !loaded ? (
+          <p className="nm-muted unit-form__msg" role="status">
+            Ачаалж байна…
+          </p>
+        ) : (
+          <div className="unit-form__sheet">
+            <Section title="Үндсэн мэдээлэл" text="Диспетчер газрын зураг, жагсаалтаас машинаа шууд танихуйц.">
+              <figure className="unit-form__preview" aria-label="Газрын зураг дээр ингэж харагдана">
+                <UnitBadge icon={shownIcon} color={v.color || null} size="lg" />
+                <figcaption>
+                  <b>{v.name.trim() || 'Машины нэр'}</b>
+                  <span className="nm-muted">Газрын зураг дээр ингэж харагдана</span>
+                </figcaption>
+              </figure>
+              <div className="nm-formgrid">
+                <Field label="Нэр" error={errors.name} wide hint="Богино, танигдахуйц: «Экскаватор 3», «Ачааны 12»">
+                  {(id, err) => (
+                    <input
+                      id={id}
+                      className="nm-input"
+                      value={v.name}
+                      maxLength={200}
+                      required
+                      autoFocus={!unitId}
+                      aria-invalid={err}
+                      onChange={(e) => {
+                        set('name', e.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+                <Field label="Төрөл" hint="Тайлан, хурдны дүрэмд ашиглана">
+                  {(id) => (
+                    <select
+                      id={id}
+                      className="nm-select"
+                      value={v.type}
+                      onChange={(e) => {
+                        set('type', e.target.value);
+                      }}
+                    >
+                      {UNIT_TYPES.map(([k, l]) => (
+                        <option key={k} value={k}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+                <IconField
+                  value={v.icon}
+                  fallback={defaultIcon(v.type)}
+                  onChange={(k) => {
+                    set('icon', k);
+                  }}
+                />
+                <ColorField
+                  value={v.color}
+                  onChange={(k) => {
+                    set('color', k);
+                  }}
+                />
+                <Field label="Улсын дугаар" optional error={errors.plate_number}>
+                  {(id, err) => (
+                    <input
+                      id={id}
+                      className="nm-input nm-num"
+                      value={v.plate_number}
+                      maxLength={20}
+                      aria-invalid={err}
+                      onChange={(e) => {
+                        set('plate_number', e.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+                <Field
+                  label="Асаалтын мэдрэгч"
+                  hint={
+                    v.ignition_sensor === 'none'
+                      ? 'Асаалтын мэдээг үл тоож, хөдөлгөөнөөр аялал, зогсолтыг тооцно'
+                      : 'Төхөөрөмжийн асаалтын утас холбогдсон'
+                  }
+                >
+                  {(id) => (
+                    <select
+                      id={id}
+                      className="nm-select"
+                      value={v.ignition_sensor}
+                      onChange={(e) => {
+                        set('ignition_sensor', e.target.value === 'none' ? 'none' : 'connected');
+                      }}
+                    >
+                      <option value="connected">Холбогдсон</option>
+                      <option value="none">Холбогдоогүй</option>
+                    </select>
+                  )}
+                </Field>
+              </div>
+            </Section>
+
+            <Section title="Үзүүлэлт" text="Тайлан, засвар үйлчилгээ, түлшний тооцоонд.">
+              <div className="nm-formgrid">
+                <TextField label="Марк" k="make" v={v} errors={errors} set={set} max={64} />
+                <TextField label="Загвар" k="model" v={v} errors={errors} set={set} max={64} />
+                <TextField label="Үйлдвэрлэсэн он" k="year" v={v} errors={errors} set={set} numeric />
+                <Field label="Түлш" optional>
+                  {(id) => (
+                    <select
+                      id={id}
+                      className="nm-select"
+                      value={v.fuel_type}
+                      onChange={(e) => {
+                        set('fuel_type', e.target.value);
+                      }}
+                    >
+                      <option value="">—</option>
+                      {FUEL_TYPES.map((f) => (
+                        <option key={f} value={f}>
+                          {FUEL_LABEL[f] ?? f}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+                <TextField
+                  label="VIN / арлын дугаар"
+                  k="vin"
+                  v={v}
+                  errors={errors}
+                  set={set}
+                  max={17}
+                  mono
+                  hint="17 тэмдэгт"
+                />
+                <Field label="Даац" optional error={errors.capacity_t}>
+                  {(id, err) => (
+                    <span className="unit-form__unit">
+                      <input
+                        id={id}
+                        className="nm-input nm-num"
+                        inputMode="decimal"
+                        value={v.capacity_t}
+                        aria-invalid={err}
+                        onChange={(e) => {
+                          set('capacity_t', e.target.value);
+                        }}
+                      />
+                      <span>тн</span>
+                    </span>
+                  )}
+                </Field>
+              </div>
+            </Section>
+
+            {loaded.defs.length > 0 ? (
+              <Section title="Нэмэлт талбар" text="Танай байгууллагын тодорхойлсон талбарууд.">
+                <div className="nm-formgrid">
+                  {loaded.defs.map((d) => (
+                    <CustomInput
+                      key={d.key}
+                      def={d}
+                      value={v.custom[d.key] ?? ''}
+                      error={errors[`custom.${d.key}`]}
+                      onChange={(x) => {
+                        setCustom(d.key, x);
+                      }}
+                    />
+                  ))}
+                </div>
+              </Section>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <div className="nm-formbar">
+        {saveError ? (
+          <span className="nm-field__error unit-form__barmsg" role="alert">
+            {saveError}
+          </span>
+        ) : Object.values(errors).some(Boolean) ? (
+          <span className="nm-field__error unit-form__barmsg" role="alert">
+            Улаанаар тэмдэглэсэн талбаруудыг засна уу
+          </span>
+        ) : null}
+        <Link href="/units" className="nm-btn nm-btn--secondary">
+          Цуцлах
+        </Link>
+        <button type="submit" className="nm-btn nm-btn--primary" disabled={!loaded || saving}>
+          {saving ? 'Хадгалж байна…' : unitId ? 'Хадгалах' : 'Машин бүртгэх'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
+    <section className="nm-formsec">
+      <div>
+        <h2>{title}</h2>
+        <p>{text}</p>
+      </div>
+      <div>{children}</div>
+    </section>
+  );
+}
+
+function Field({
+  label,
+  hint,
+  error,
+  optional,
+  wide,
+  children,
+}: {
+  label: string;
+  hint?: string | undefined;
+  error?: string | undefined;
+  optional?: boolean;
+  wide?: boolean;
+  children: (id: string, invalid: boolean) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={wide ? 'nm-field is-wide' : 'nm-field'}>
+      <label className="nm-field__label" htmlFor={id}>
+        {label}
+        {optional ? <span className="nm-opt"> · заавал биш</span> : null}
+      </label>
+      {children(id, Boolean(error))}
+      {error ? (
+        <span className="nm-field__error">{error}</span>
+      ) : hint ? (
+        <span className="nm-field__hint">{hint}</span>
+      ) : null}
+    </div>
+  );
+}
+
+type TextKey = 'make' | 'model' | 'year' | 'vin';
+function TextField({
+  label,
+  k,
+  v,
+  errors,
+  set,
+  max,
+  numeric,
+  mono,
+  hint,
+}: {
+  label: string;
+  k: TextKey;
+  v: FormValues;
+  errors: Errors;
+  set: (k: TextKey, value: string) => void;
+  max?: number;
+  numeric?: boolean;
+  mono?: boolean;
+  hint?: string | undefined;
+}) {
+  return (
+    <Field label={label} optional error={errors[k]} hint={hint}>
+      {(id, err) => (
+        <input
+          id={id}
+          className={`nm-input${numeric ? ' nm-num' : ''}${mono ? ' nm-mono' : ''}`}
+          value={v[k]}
+          maxLength={max}
+          inputMode={numeric ? 'numeric' : undefined}
+          aria-invalid={err}
+          onChange={(e) => {
+            set(k, e.target.value);
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
+function CustomInput({
+  def,
+  value,
+  error,
+  onChange,
+}: {
+  def: FieldDef;
+  value: string;
+  error?: string | undefined;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Field label={def.label} optional error={error}>
+      {(id, err) =>
+        def.type === 'select' || def.type === 'boolean' ? (
+          <select
+            id={id}
+            className="nm-select"
+            value={value}
+            aria-invalid={err}
+            onChange={(e) => {
+              onChange(e.target.value);
+            }}
+          >
+            <option value="">—</option>
+            {def.type === 'boolean' ? (
+              <>
+                <option value="true">Тийм</option>
+                <option value="false">Үгүй</option>
+              </>
+            ) : (
+              (def.options ?? []).map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))
+            )}
+          </select>
+        ) : (
+          <input
+            id={id}
+            className={`nm-input${def.type === 'number' || def.type === 'date' ? ' nm-num' : ''}`}
+            type={def.type === 'date' ? 'date' : 'text'}
+            inputMode={def.type === 'number' ? 'decimal' : undefined}
+            maxLength={def.type === 'text' ? 500 : undefined}
+            value={value}
+            aria-invalid={err}
+            onChange={(e) => {
+              onChange(e.target.value);
+            }}
+          />
+        )
+      }
+    </Field>
+  );
+}
+
+/** Icon сонгогч (дизайн систем: IconPicker): хайлт, ангиллаар, Esc/гадна дарахад хаагдана. */
+function IconField({ value, fallback, onChange }: { value: string; fallback: string; onChange: (k: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+  const labelId = useId();
+  const shown = value && isUnitIconKey(value) ? value : fallback;
+  const label = isUnitIconKey(shown) ? UNIT_ICONS[shown].label : shown;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent): void => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const groups = useMemo(() => {
+    const f = q.trim().toLocaleLowerCase('mn');
+    return UNIT_ICON_CATEGORIES.map((c) => ({
+      ...c,
+      icons: c.icons.filter(
+        (k) =>
+          !f ||
+          UNIT_ICONS[k].label.toLocaleLowerCase('mn').includes(f) ||
+          k.includes(f) ||
+          c.label.toLocaleLowerCase('mn').includes(f),
+      ),
+    })).filter((c) => c.icons.length > 0);
+  }, [q]);
+
+  return (
+    <div className="nm-field unit-form__iconfield" ref={root}>
+      <span className="nm-field__label" id={labelId}>
+        Газрын зураг дээрх icon
+      </span>
+      <button
+        type="button"
+        className="nm-iconselect"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-labelledby={`${labelId} ${labelId}-v`}
+        onClick={() => {
+          setOpen((o) => !o);
+        }}
+      >
+        <span className="nm-unitbadge" data-status="none">
+          <UnitIcon icon={shown} />
+        </span>
+        <span id={`${labelId}-v`}>
+          {label}
+          {value ? null : <span className="nm-muted"> · төрлөөс</span>}
+        </span>
+        <svg
+          className="nm-chevron"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          aria-hidden="true"
+        >
+          <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <span className="nm-field__hint">Техник, мотоцикл, онгоц, ажилтан гэх мэт</span>
+      {open ? (
+        <div className="nm-iconpicker unit-form__picker" role="dialog" aria-label="Icon сонгох">
+          <div className="nm-iconpicker__head">
+            <div className="nm-search">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" />
+                <path d="m10.5 10.5 3 3" strokeLinecap="round" />
+              </svg>
+              <input
+                className="nm-input"
+                placeholder="Хайх: кран, морь, онгоц"
+                aria-label="Icon хайх"
+                autoComplete="off"
+                autoFocus
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                }}
+              />
+            </div>
+          </div>
+          <div className="nm-iconpicker__body">
+            {groups.length === 0 ? <p className="nm-muted">Тохирох icon алга</p> : null}
+            {groups.map((c) => (
+              <div key={c.key}>
+                <div className="nm-iconpicker__group" id={`${labelId}-${c.key}`}>
+                  {c.label}
+                </div>
+                <div className="nm-iconpicker__grid" role="radiogroup" aria-labelledby={`${labelId}-${c.key}`}>
+                  {c.icons.map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      className="nm-iconopt"
+                      aria-checked={k === value}
+                      aria-label={UNIT_ICONS[k].label}
+                      title={UNIT_ICONS[k].label}
+                      onClick={() => {
+                        onChange(k);
+                        setOpen(false);
+                      }}
+                    >
+                      <UnitIcon icon={k} size={22} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="nm-iconpicker__foot">
+            {value ? (
+              <button
+                type="button"
+                className="nm-btn nm-btn--ghost nm-btn--sm"
+                onClick={() => {
+                  onChange('');
+                  setOpen(false);
+                }}
+              >
+                Төрлийн анхдагч icon
+              </button>
+            ) : (
+              <span>Одоо: төрлийн анхдагч</span>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ColorField({ value, onChange }: { value: string; onChange: (k: string) => void }) {
+  const labelId = useId();
+  const current = UNIT_COLORS.find((c) => c.key === value);
+  return (
+    <div className="nm-field is-wide">
+      <span className="nm-field__label" id={labelId}>
+        Өнгө <span className="nm-opt">· {current ? current.label : 'сонгоогүй'}</span>
+      </span>
+      <div className="nm-swatches" role="radiogroup" aria-labelledby={labelId}>
+        {UNIT_COLORS.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            role="radio"
+            className="nm-swatch"
+            aria-checked={c.key === value}
+            aria-label={c.label}
+            title={c.label}
+            style={{ '--unit-color': c.hex } as CSSProperties}
+            onClick={() => {
+              onChange(c.key === value ? '' : c.key);
+            }}
+          />
+        ))}
+      </div>
+      <span className="nm-field__hint">Машины бодит өнгө — газрын зураг, жагсаалтаас шууд танина</span>
+    </div>
+  );
+}
