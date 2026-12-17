@@ -63,6 +63,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'PATCH /v1/units/:unit_id': 'tenant',
   'GET /v1/unit-fields': 'tenant',
   'POST /v1/unit-fields': 'tenant',
+  'PUT /v1/unit-fields/order': 'tenant',
   'PATCH /v1/unit-fields/:key': 'tenant',
   'DELETE /v1/unit-fields/:key': 'tenant',
 };

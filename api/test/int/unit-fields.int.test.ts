@@ -65,6 +65,30 @@ describe('/v1/unit-fields', () => {
     expect((await api.patch('/v1/unit-fields/company', user(medium, 'owner'), { label: 'x' })).statusCode).toBe(404);
   });
 
+  it('дараалал: нэг хүсэлтээр бүгдийг; дутуу/илүү түлхүүр → 409, юу ч өөрчлөгдөхгүй; эрхгүй → 403', async () => {
+    const o = user(medium, 'owner');
+    for (const key of ['ra', 'rb', 'rc']) {
+      expect((await api.post('/v1/unit-fields', o, { key, label: key, type: 'text', position: 0 })).statusCode).toBe(201);
+    }
+    const res = await api.put('/v1/unit-fields/order', o, { keys: ['rc', 'ra', 'rb'] });
+    expect(res.statusCode).toBe(200);
+    const data = (res.json() as { data: { key: string; position: number }[] }).data;
+    expect(data.map((d) => [d.key, d.position])).toEqual([
+      ['rc', 10],
+      ['ra', 20],
+      ['rb', 30],
+    ]);
+    expect((await api.put('/v1/unit-fields/order', o, { keys: ['ra', 'rb'] })).statusCode).toBe(409);
+    expect((await api.put('/v1/unit-fields/order', o, { keys: ['ra', 'rb', 'rc', 'zz'] })).statusCode).toBe(409);
+    expect((await api.put('/v1/unit-fields/order', o, { keys: ['ra', 'ra', 'rb'] })).statusCode).toBe(400);
+    const after = (await api.get('/v1/unit-fields', o)).json() as { data: { key: string }[] };
+    expect(after.data.map((d) => d.key)).toEqual(['rc', 'ra', 'rb']);
+    expect((await api.put('/v1/unit-fields/order', user(medium, 'viewer'), { keys: ['ra', 'rb', 'rc'] })).statusCode).toBe(
+      403,
+    );
+    for (const key of ['ra', 'rb', 'rc']) await api.delete(`/v1/unit-fields/${key}`, o);
+  });
+
   it('units.configure эрхгүй → 403 (унших эрхтэй ч); буруу тодорхойлолт → 400', async () => {
     const d = user(small, 'dispatcher');
     expect((await api.get('/v1/unit-fields', d)).statusCode).toBe(200);

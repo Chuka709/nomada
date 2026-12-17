@@ -13,6 +13,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
@@ -21,7 +22,7 @@ import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { CreateFieldBody, type FieldDef, fieldKey, MAX_FIELDS, UpdateFieldBody } from './custom-fields';
 
-// OpenAPI `listUnitFields` / `createUnitField` / `updateUnitField` / `deleteUnitField` (M06): машины нэмэлт
+// OpenAPI `listUnitFields` / `createUnitField` / `reorderUnitFields` / `updateUnitField` / `deleteUnitField` (M06): машины нэмэлт
 // талбарын тодорхойлолт. Унших — `positions.view` (маягт, жагсаалт харуулах), бичих — `units.configure`.
 
 const COLS = 'key, label, type, options, position';
@@ -31,6 +32,18 @@ const INSERT_SQL = `INSERT INTO unit_field_defs (tenant_id, key, label, type, op
 const LOCK_SQL = `SELECT ${COLS} FROM unit_field_defs WHERE tenant_id = $1 AND key = $2 FOR UPDATE`;
 const UPDATE_SQL = `UPDATE unit_field_defs SET label = $3, options = $4, position = $5
   WHERE tenant_id = $1 AND key = $2 RETURNING ${COLS}`;
+
+// Дарааллыг нэг transaction-аар: keys[i] → position (i + 1) * 10. Бүх түлхүүрийг яг нэг удаа өгнө.
+const ReorderBody = z.strictObject({
+  keys: z
+    .array(fieldKey)
+    .min(1)
+    .max(MAX_FIELDS)
+    .refine((k) => new Set(k).size === k.length, { error: 'keys: давхардсан' }),
+});
+const REORDER_SQL = `UPDATE unit_field_defs d SET position = o.n * 10
+  FROM unnest($2::text[]) WITH ORDINALITY AS o(key, n)
+  WHERE d.tenant_id = $1 AND d.key = o.key`;
 
 const isUniqueViolation = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
@@ -93,6 +106,24 @@ export class UnitFieldsController {
       if (isUniqueViolation(err)) throw new ConflictException(`'${b.key}' түлхүүртэй талбар байна`);
       throw err;
     }
+  }
+
+  /** Дарааллыг бүхэлд нь солино (хагас өөрчлөгдөхгүй). Түлхүүрүүд одоогийн тодорхойлолттой яг таарах ёстой. */
+  @Put('order')
+  async reorder(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<{ data: FieldDef[] }> {
+    UnitFieldsController.need(p, 'units.configure');
+    const { keys } = parse(ReorderBody, body);
+    const data = await this.db.withTenant(p.tenantId, async (tx) => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended('unit_field_defs:' || $1, 0))`, [p.tenantId]);
+      const cur = await loadFieldDefs(tx, p.tenantId);
+      const known = new Set(cur.map((d) => d.key));
+      if (cur.length !== keys.length || keys.some((k) => !known.has(k))) {
+        throw new ConflictException('Талбарын жагсаалт өөрчлөгдсөн байна. Хуудсыг шинэчилнэ үү');
+      }
+      await tx.query(REORDER_SQL, [p.tenantId, keys]);
+      return loadFieldDefs(tx, p.tenantId);
+    });
+    return { data };
   }
 
   @Patch(':key')
