@@ -270,11 +270,12 @@ components:
           type: string
           maxLength: 200
         parent_id:
-          description: Дээд бүлэг; `null` бол үндсэн түвшин.
+          description: Дээд бүлэг; `null` бол үндсэн түвшин эсвэл дээд бүлэг нь хэрэглэгчид харагдахгүй.
           oneOf:
             - $ref: './common.yaml#/components/schemas/Uuid'
             - type: 'null'
         unit_count:
+          description: Шууд гишүүн машины тоо (дэд бүлгийнхийг оруулахгүй).
           type: integer
           minimum: 0
         created_at:

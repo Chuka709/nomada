@@ -47,6 +47,9 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/device-models': 'scoped',
   'GET /v1/device-models/:model_id': 'scoped',
   'GET /v1/states': 'tenant',
+  'GET /v1/groups': 'tenant',
+  'GET /v1/groups/:group_id': 'tenant',
+  'GET /v1/groups/:group_id/units': 'tenant',
   'GET /v1/states/inactive': 'tenant',
   'POST /v1/devices/import': 'tenant',
   'GET /v1/units/:unit_id/devices': 'tenant',
@@ -162,6 +165,17 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       expect(res.statusCode, path).toBe(200);
       expect((res.json() as { data: unknown[] }).data, path).toEqual([]);
     }
+  });
+
+  it('бүлэг: өөр tenant-ийн бүлэг → 404, жагсаалтад гарахгүй', async () => {
+    const a = ownerOf(attacker);
+    const g = victim.groups[0];
+    if (!g) throw new Error('seed-д бүлэг алга');
+    expect((await app.get(`/v1/groups/${g.id}`, a)).statusCode).toBe(404);
+    expect((await app.get(`/v1/groups/${g.id}/units`, a)).statusCode).toBe(404);
+    const list = (await app.get('/v1/groups?limit=1000', a)).json() as { data: { id: string }[] };
+    const mine = new Set(attacker.groups.map((x) => x.id));
+    expect(list.data.every((x) => mine.has(x.id))).toBe(true);
   });
 
   it('машин бүртгэх: өөр tenant-ийн бүлэгт → 400, хохирогчийн өгөгдөл өөрчлөгдөхгүй', async () => {
