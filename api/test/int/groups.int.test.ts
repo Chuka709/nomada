@@ -122,4 +122,111 @@ describe('/v1/groups', () => {
     expect(deep).toEqual(rows.map((r) => r.id).sort());
     expect((await api.get(`/v1/groups/${parent.id}/units?recursive=maybe`, o)).statusCode).toBe(400);
   });
+
+  it('бичих: үүсгэх, нэр/дээд бүлэг солих, давталтгүй, external_id давхардал, дэд бүлэгтэйг устгахгүй', async () => {
+    const o = user('owner');
+    const made: string[] = [];
+    try {
+      const root = await api.post('/v1/groups', o, { name: '  Туршилт-эх ', external_id: 'grp-test-root' });
+      expect(root.statusCode).toBe(201);
+      const r = root.json() as G;
+      made.push(r.id);
+      expect(r).toMatchObject({ name: 'Туршилт-эх', parent_id: null, unit_count: 0 });
+      const child = (await api.post('/v1/groups', o, { name: 'Туршилт-дэд', parent_id: r.id })).json() as G;
+      made.push(child.id);
+      expect(child.parent_id).toBe(r.id);
+
+      expect((await api.patch(`/v1/groups/${r.id}`, o, { name: 'Туршилт-эх 2' })).json()).toMatchObject({
+        name: 'Туршилт-эх 2',
+      });
+      // Давталт: өөрийгөө эсвэл дэд бүлгээ дээд бүлэг болгох.
+      expect((await api.patch(`/v1/groups/${r.id}`, o, { parent_id: child.id })).statusCode).toBe(400);
+      expect((await api.patch(`/v1/groups/${r.id}`, o, { parent_id: r.id })).statusCode).toBe(400);
+      // external_id давхардал, хоосон нэр, үл мэдэгдэх дээд бүлэг, хоосон body.
+      expect((await api.post('/v1/groups', o, { name: 'x', external_id: 'grp-test-root' })).statusCode).toBe(409);
+      expect((await api.post('/v1/groups', o, { name: '  ' })).statusCode).toBe(400);
+      const nil = '00000000-0000-4000-8000-000000000000';
+      expect((await api.post('/v1/groups', o, { name: 'x', parent_id: nil })).statusCode).toBe(400);
+      expect((await api.patch(`/v1/groups/${r.id}`, o, {})).statusCode).toBe(400);
+
+      expect((await api.delete(`/v1/groups/${r.id}`, o)).statusCode).toBe(409);
+      // Дэд бүлгийг үндсэн түвшинд зөөгөөд эхийг устгана.
+      expect((await api.patch(`/v1/groups/${child.id}`, o, { parent_id: null })).json()).toMatchObject({
+        parent_id: null,
+      });
+      expect((await api.delete(`/v1/groups/${r.id}`, o)).statusCode).toBe(204);
+      expect((await api.get(`/v1/groups/${r.id}`, o)).statusCode).toBe(404);
+      expect((await api.delete(`/v1/groups/${child.id}`, o)).statusCode).toBe(204);
+    } finally {
+      await owner.query('DELETE FROM unit_groups WHERE tenant_id = $1 AND id = ANY($2::uuid[])', [
+        t.tenant.id,
+        made.reverse(),
+      ]);
+    }
+  });
+
+  it('гишүүнчлэл: машин нэмэх (давтахад 0), хасах, үл мэдэгдэх машин → 400, units.configure эрхгүй → 403', async () => {
+    const o = user('owner');
+    const g = (await api.post('/v1/groups', o, { name: 'Туршилт-гишүүн' })).json() as G;
+    try {
+      const units = t.units.filter((u) => u.status === 'active').slice(0, 2);
+      const ids = units.map((u) => u.id);
+      expect((await api.post(`/v1/groups/${g.id}/units`, o, { unit_ids: ids })).json()).toEqual({ added: 2 });
+      expect((await api.post(`/v1/groups/${g.id}/units`, o, { unit_ids: ids })).json()).toEqual({ added: 0 });
+      expect(((await api.get(`/v1/groups/${g.id}`, o)).json() as G).unit_count).toBe(2);
+      const nil = '00000000-0000-4000-8000-000000000000';
+      expect((await api.post(`/v1/groups/${g.id}/units`, o, { unit_ids: [nil] })).statusCode).toBe(400);
+      expect((await api.post(`/v1/groups/${g.id}/units`, o, { unit_ids: [ids[0], ids[0]] })).statusCode).toBe(400);
+      expect((await api.delete(`/v1/groups/${g.id}/units/${ids[0] ?? ''}`, o)).statusCode).toBe(204);
+      expect((await api.delete(`/v1/groups/${g.id}/units/${ids[0] ?? ''}`, o)).statusCode).toBe(404);
+      expect(((await api.get(`/v1/groups/${g.id}`, o)).json() as G).unit_count).toBe(1);
+
+      const v = user('viewer');
+      expect((await api.post('/v1/groups', v, { name: 'x', parent_id: g.id })).statusCode).toBe(403);
+      expect((await api.post(`/v1/groups/${g.id}/units`, v, { unit_ids: ids })).statusCode).toBe(403);
+    } finally {
+      await owner.query('DELETE FROM unit_groups WHERE tenant_id = $1 AND id = $2', [t.tenant.id, g.id]);
+    }
+  });
+
+  it('бүлгээр хязгаарлагдсан, тохируулах эрхтэй: зөвхөн өөрийн модонд, оноосон бүлгээ зөөх/устгахгүй', async () => {
+    const v = user('viewer');
+    const granted = v.groupIds[0];
+    const hidden = t.groups.find((g) => g.id !== granted && g.parentId !== granted);
+    if (!granted || !hidden) throw new Error('seed');
+    // Харагчийг түр паркийн менежер болгоно (бүлгийн хязгаар хэвээр).
+    const { rows } = await owner.query<{ role_id: string }>('SELECT role_id::text FROM users WHERE id = $1', [v.id]);
+    await owner.query(
+      `UPDATE users SET role_id = (SELECT id FROM roles WHERE tenant_id = $1 AND builtin = 'fleet_manager') WHERE id = $2`,
+      [t.tenant.id, v.id],
+    );
+    const made: string[] = [];
+    try {
+      expect((await api.post('/v1/groups', v, { name: 'Үндсэн' })).statusCode).toBe(400);
+      expect((await api.post('/v1/groups', v, { name: 'x', parent_id: hidden.id })).statusCode).toBe(400);
+      const sub = await api.post('/v1/groups', v, { name: 'Харагчийн дэд', parent_id: granted });
+      expect(sub.statusCode).toBe(201);
+      made.push((sub.json() as G).id);
+      expect((await api.patch(`/v1/groups/${granted}`, v, { parent_id: made[0] })).statusCode).toBe(403);
+      expect((await api.patch(`/v1/groups/${granted}`, v, { parent_id: null })).statusCode).toBe(403);
+      expect((await api.delete(`/v1/groups/${granted}`, v)).statusCode).toBe(403);
+      expect((await api.patch(`/v1/groups/${made[0] ?? ''}`, v, { parent_id: null })).statusCode).toBe(400);
+      expect((await api.patch(`/v1/groups/${hidden.id}`, v, { name: 'x' })).statusCode).toBe(404);
+      // Харагдахгүй машиныг нэмэх → 400.
+      const visible = new Set(
+        ((await api.get('/v1/units?limit=1000&fields=id', v)).json() as { data: { id: string }[] }).data.map((u) => u.id),
+      );
+      const foreign = t.units.find((u) => u.status === 'active' && !visible.has(u.id));
+      if (foreign) {
+        expect((await api.post(`/v1/groups/${made[0] ?? ''}/units`, v, { unit_ids: [foreign.id] })).statusCode).toBe(400);
+      }
+      expect((await api.delete(`/v1/groups/${made[0] ?? ''}`, v)).statusCode).toBe(204);
+      made.length = 0;
+    } finally {
+      await owner.query('UPDATE users SET role_id = $2 WHERE id = $1', [v.id, rows[0]?.role_id]);
+      if (made.length > 0) {
+        await owner.query('DELETE FROM unit_groups WHERE tenant_id = $1 AND id = ANY($2::uuid[])', [t.tenant.id, made]);
+      }
+    }
+  });
 });
