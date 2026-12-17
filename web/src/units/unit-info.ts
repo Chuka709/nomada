@@ -1,0 +1,68 @@
+// Машины бүртгэлийн мэдээлэл (нэр, дугаар, төрөл, icon, өнгө) — `/api/v1/units` (BFF proxy). Төлөвөөс тусдаа:
+// байршил секунд тутам өөрчлөгддөг, бүртгэл ховор. Ачаалж чадахгүй бол газрын зураг анхдагч icon/өнгөөр ажилласаар.
+import { z } from 'zod';
+import { AuthRequiredError, MAX_PAGES, PAGE_LIMIT, REQUEST_TIMEOUT_MS, tenantBlockOf, TenantBlockedError } from './load-states';
+
+export const UnitInfo = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  plate_number: z.string().nullable().optional(),
+  type: z.string().optional(),
+  icon: z.string().nullable().optional(),
+  color: z.string().nullable().optional(),
+});
+export type UnitInfo = z.infer<typeof UnitInfo>;
+
+const Page = z.object({ data: z.array(z.unknown()), next_cursor: z.string().nullable() });
+const FIELDS = 'name,plate_number,type,icon,color';
+
+/** `icon` хоосон бол төрлөөс (API-ийн `type`) анхдагч icon — дизайн системийн IconPicker-тэй ижил. */
+const TYPE_ICON: Record<string, string> = {
+  car: 'car',
+  truck: 'truck',
+  bus: 'bus',
+  special: 'excavator',
+  trailer: 'trailer',
+  motorcycle: 'motorcycle',
+};
+export function iconOf(info: UnitInfo | undefined): string {
+  return info?.icon ?? TYPE_ICON[info?.type ?? ''] ?? 'pin';
+}
+
+export class UnitsInfoError extends Error {
+  constructor(message: string, options?: { cause: unknown }) {
+    super(message, options);
+    this.name = 'UnitsInfoError';
+  }
+}
+
+export async function loadAllUnits(
+  fetchFn: typeof fetch = fetch,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<UnitInfo[]> {
+  const out: UnitInfo[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const qs = new URLSearchParams({ limit: String(PAGE_LIMIT), fields: FIELDS });
+    if (cursor) qs.set('after', cursor);
+    let res: Response;
+    try {
+      res = await fetchFn(`/api/v1/units?${qs.toString()}`, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+    } catch (err) {
+      throw new UnitsInfoError('Машинуудын бүртгэлийг татаж чадсангүй', { cause: err });
+    }
+    if (res.status === 401) throw new AuthRequiredError();
+    const block = await tenantBlockOf(res);
+    if (block) throw new TenantBlockedError(block);
+    if (!res.ok) throw new UnitsInfoError(`Машинуудын бүртгэл: HTTP ${String(res.status)}`);
+    const p = Page.safeParse(await res.json().catch(() => null));
+    if (!p.success) throw new UnitsInfoError('Машинуудын бүртгэл: хариуны хэлбэр буруу');
+    for (const row of p.data.data) {
+      const r = UnitInfo.safeParse(row);
+      if (r.success) out.push(r.data);
+    }
+    cursor = p.data.next_cursor;
+    if (!cursor) return out;
+  }
+  throw new UnitsInfoError(`Машинуудын бүртгэл: ${String(MAX_PAGES)}-аас олон хуудас`);
+}

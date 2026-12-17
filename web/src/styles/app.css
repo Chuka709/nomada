@@ -65,6 +65,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Төрөл/Төлөв сонголт — төлөвийн мөрийн доор (доод буланд MapLibre-ийн лого, attribution байдаг). */
+.map-view {
+  position: absolute;
+  left: var(--space-3);
+  top: calc(var(--space-3) + 40px);
+  z-index: 5;
+  box-shadow: var(--shadow-panel);
+}
+.unit-pop__plate {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
 .map-status__live {
   color: var(--ink-muted);
 }
