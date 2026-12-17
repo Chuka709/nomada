@@ -39,13 +39,19 @@ function draw(icon: string, ink: string): ImageData | null {
   return ctx.getImageData(0, 0, px, px);
 }
 
-/** Дутуу icon-ыг зурж нэмнэ. Буцаах функц нь сонсохоо болино. */
-export function attachIconImages(map: MlMap): () => void {
+/**
+ * Дутуу icon-ыг зурж нэмнэ. `onAdded` — зураг нэмэгдсэний дараа: MapLibre тэр tile-ийг зураггүйгээр байрлуулчихсан
+ * байж болох тул дуудагч source-оо дахин setData хийнэ. Буцаах функц нь сонсохоо болино.
+ */
+export function attachIconImages(map: MlMap, onAdded?: () => void): () => void {
   const onMissing = (e: { id: string }): void => {
     const parsed = parseIconImageId(e.id);
     if (!parsed || map.hasImage(e.id)) return;
     const img = draw(parsed.icon, parsed.ink);
-    if (img) map.addImage(e.id, img, { pixelRatio: RATIO });
+    if (img) {
+      map.addImage(e.id, img, { pixelRatio: RATIO });
+      onAdded?.();
+    }
   };
   map.on('styleimagemissing', onMissing);
   return () => {
