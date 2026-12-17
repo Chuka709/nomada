@@ -244,38 +244,51 @@ export const STOP_MAX_SPEED = 3;
 /** Зогссон төхөөрөмж мэдээлэл ховор илгээдэг: энэ зайнаас бага шилжсэн цоорхой бол зогсолт. */
 const STOP_GAP_M = 150;
 
-/** Хөдөлгөөнгүй цэгийн дараах энэ хугацаанаас урт цоорхой — зогссон төхөөрөмж ховор илгээдэг. */
+/** Ийм урт мэдээлэлгүй завсар — зогссон төхөөрөмж ховор илгээдэг: дундаж хурдаар нь шийднэ. */
 const STOP_GAP_MS = 2 * 60_000;
-/** Ойрхон хоёр зогсолтын хоорондох ийм богино «хөдөлгөөн» — GPS-ийн хэлбэлзэл: нэгтгэнэ. */
+/** Ойрхон (≤ 50 м) хоёр зогсолтын хоорондох ийм богино «хөдөлгөөн» — GPS-ийн хурдны алдаа: нэгтгэнэ. */
 const STOP_MERGE_MS = 2 * 60_000;
+const STOP_MERGE_M = 50;
 
 /**
- * Зогсолтууд (Wialon-ы «удаан зогсолт»-той ижил): эхний цэгээсээ 150 м дотор үлдсэн, хурд < 3 км/ц (эсвэл асаалт
- * унтарсан) дараалсан цэгүүд; эсвэл ийм цэгийн дараах урт цоорхой (зогссон төхөөрөмж ховор илгээнэ). Төгсгөл —
- * сүүлийн зогссон цэг. 150 м дотор, 2 мин-аас богино завсартай зогсолтууд нэг болно. Нийт ≥ 5 мин. Хурд мэдэгдэхгүй
- * цэгийг хөдөлгөөнгүй гэж үзэхгүй.
+ * Зогсолтууд (Wialon-ы «удаан зогсолт»-той тулгасан):
+ * - хурд < 3 км/ц (эсвэл асаалт унтарсан), зогсолтын төв цэгээс 150 м дотор үлдсэн дараалсан цэгүүд;
+ * - 2 мин+ мэдээлэлгүй завсар — дундаж хурд нь < 3 км/ц бол зогсолт (зогссон төхөөрөмж ховор илгээдэг, сүүлийн
+ *   цэгийн хурд нь тоормослох мөчийнх байж болно; GPS хэдэн зуун метр «гүйж» болно), төв цэг завсрын дараах цэг
+ *   болно. Хурдан хөдөлж байхдаа тасарсан холболт (дундаж ≥ 3 км/ц) зогсолт биш;
+ * - 50 м дотор, 2 мин-аас богино завсартай зогсолтууд нэг болно.
+ * Төгсгөл — зогсолтод орсон сүүлийн цэг. Нийт ≥ 5 мин. Хурд мэдэгдэхгүй цэгийг хөдөлгөөнгүй гэж үзэхгүй.
  */
 export function findStops(tr: Track, minMs = STOP_MIN_MS): Stop[] {
   const still = (i: number): boolean => (tr.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || tr.ign[i] === 0;
-  const near = (a: number, b: number): boolean =>
-    haversineKm(tr.lat[a] ?? 0, tr.lon[a] ?? 0, tr.lat[b] ?? 0, tr.lon[b] ?? 0) * 1000 < STOP_GAP_M;
+  const distM = (a: number, b: number): number =>
+    haversineKm(tr.lat[a] ?? 0, tr.lon[a] ?? 0, tr.lat[b] ?? 0, tr.lon[b] ?? 0) * 1000;
+  // j → j+1 нь 2 мин+ завсар, дундаж хурд < 3 км/ц.
+  const quietGap = (j: number): boolean => {
+    const gapMs = (tr.t[j + 1] ?? 0) - (tr.t[j] ?? 0);
+    return j + 1 < tr.length && gapMs >= STOP_GAP_MS && (distM(j, j + 1) / gapMs) * 3600 < STOP_MAX_SPEED;
+  };
   const runs: Stop[] = [];
   let i = 0;
   while (i < tr.length) {
-    if (!still(i)) {
+    if (!still(i) && !quietGap(i)) {
       i += 1;
       continue;
     }
     let j = i;
-    while (
-      j + 1 < tr.length &&
-      near(i, j + 1) &&
-      (still(j + 1) || (tr.t[j + 1] ?? 0) - (tr.t[j] ?? 0) >= STOP_GAP_MS)
-    ) {
-      j += 1;
+    let anchor = i;
+    while (j + 1 < tr.length) {
+      const k = j + 1;
+      if ((tr.t[k] ?? 0) - (tr.t[j] ?? 0) >= STOP_GAP_MS) {
+        if (!quietGap(j)) break;
+        anchor = k;
+      } else if (!still(k) || distM(anchor, k) >= STOP_GAP_M) {
+        break;
+      }
+      j = k;
     }
     const prev = runs.at(-1);
-    if (prev && (tr.t[i] ?? 0) - prev.end <= STOP_MERGE_MS && near(prev.i0, i)) {
+    if (prev && (tr.t[i] ?? 0) - prev.end <= STOP_MERGE_MS && distM(prev.i1, i) < STOP_MERGE_M) {
       prev.i1 = j;
       prev.end = tr.t[j] ?? 0;
     } else {

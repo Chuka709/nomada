@@ -132,6 +132,16 @@ describe('трек', () => {
     const jitter = make([40, 0, 0, 0, 0, 30, 0, 0, 0, 0, 40]);
     for (let i = 0; i < jitter.length; i++) jitter.lon[i] = i >= 1 && i <= 9 ? 106.93 + (i === 5 ? 0.0005 : 0) : 106.9;
     expect(findStops(jitter).map((s) => [s.i0, s.i1, Math.round((s.end - s.start) / 60_000)])).toEqual([[1, 9, 8]]);
+    // Тоормослох мөчийн хурд (5 км/ц) → 7 мин мэдээлэлгүй, 15 м шилжсэн — зогсолт (testdata 6000 ХОҮ, 12/16 14:16).
+    const quiet = make([40, 5, 7, 40]);
+    quiet.lon[2] = (quiet.lon[1] ?? 0) + 0.0002;
+    quiet.t.set([8 * 60_000, 8.5 * 60_000], 2);
+    expect(findStops(quiet).map((s) => [s.i0, s.i1])).toEqual([[1, 2]]);
+    // 80 км/ц-аар явж байхдаа 11 мин холболт тасарсан (17 км) — зогсолт биш (Wialon үүнийг зогсолт гэдэг).
+    const lost = make([80, 80, 80]);
+    lost.t[2] = 12 * 60_000;
+    lost.lon[2] = (lost.lon[1] ?? 0) + 0.23;
+    expect(findStops(lost)).toEqual([]);
     // Хурд мэдэгдэхгүй — зогсолт биш.
     expect(findStops(make(Array.from({ length: 10 }, () => null)))).toEqual([]);
   });
