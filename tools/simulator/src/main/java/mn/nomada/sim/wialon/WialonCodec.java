@@ -58,9 +58,18 @@ public final class WialonCodec {
   }
 
   public static String blackBox(List<Fix> fixes) {
-    StringBuilder body = new StringBuilder();
+    List<String> records = new ArrayList<>(fixes.size());
     for (Fix f : fixes) {
-      body.append(record(f)).append('|');
+      records.add(record(f));
+    }
+    return blackBoxRecords(records);
+  }
+
+  /** Бэлэн бичлэгүүдээс (CRC-гүй, 16 талбар) {@code #B#} мөр — дахин тоглуулалтад. */
+  public static String blackBoxRecords(List<String> records) {
+    StringBuilder body = new StringBuilder();
+    for (String r : records) {
+      body.append(r).append('|');
     }
     return "#B#" + body + hex(crc16(body.toString())) + "\r\n";
   }

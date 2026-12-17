@@ -32,7 +32,7 @@ import picocli.CommandLine.Option;
     name = "simulator",
     mixinStandardHelpOptions = true,
     exitCodeOnInvalidInput = Main.EXIT_ERROR,
-    subcommands = {Main.Run.class, Main.Sink.class, CanaryCommand.class},
+    subcommands = {Main.Run.class, Main.Sink.class, CanaryCommand.class, ReplayCommand.class},
     description =
         "GPS төхөөрөмжийн симулятор (Teltonika, GT06, Wialon IPS, H02, GPS103, Ruptela, Meitrack, Fifotrack). Дэлгэрэнгүй: docs/17-local-development.md")
 public final class Main implements Runnable {
