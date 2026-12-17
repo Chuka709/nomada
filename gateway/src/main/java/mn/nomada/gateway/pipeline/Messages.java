@@ -151,9 +151,8 @@ public final class Messages {
       record.setIgnition(ignition);
     } else if (WIALON.equals(raw.getProtocol())
         && position.getAttributes().get(WIALON_IGNITION) instanceof Number ign) {
-      // Traccar-ийн Wialon IPS decoder параметрийг нэрээр нь л хадгалдаг; асаалтын нийтлэг нэр
-      // `ign`
-      // (0/1). Параметр өөрөө params-д хэвээр үлдэнэ.
+      // Traccar-ийн Wialon IPS decoder параметрийг нэрээр нь л хадгалдаг. Асаалт нь `ign` (0/1);
+      // параметр өөрөө params-д хэвээр үлдэнэ.
       record.setIgnition(ign.doubleValue() != 0);
     }
     // Түүхий параметрийг хэзээ ч хаяхгүй (дүрэм №2): Traccar-ийн бүх атрибут, өгсөн нэрээр.
