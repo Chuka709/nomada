@@ -267,3 +267,94 @@
   display: flex;
   gap: var(--space-2);
 }
+.units-page__name {
+  color: inherit;
+  text-decoration: none;
+}
+.units-page__name:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+/* Машин бүртгэх/засах (дизайн систем: ScreenUnitForm): толгой, гүйдэг хуудас, доод үйлдлийн мөр. */
+.unit-form {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-height: 0;
+  background: var(--canvas);
+}
+.unit-form .nm-crumbs a {
+  color: var(--ink-muted);
+  font-weight: 400;
+  text-decoration: none;
+}
+.unit-form .nm-crumbs a:hover {
+  color: var(--brand);
+}
+.unit-form__wrap {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-6);
+}
+.unit-form__sheet {
+  max-width: 960px;
+  margin: var(--space-4) auto var(--space-6);
+  padding: 0 var(--space-6);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.unit-form__msg {
+  max-width: 960px;
+  margin: var(--space-6) auto;
+}
+.unit-form__preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 15px, var(--border) 15px 16px),
+    repeating-linear-gradient(90deg, transparent 0 15px, var(--border) 15px 16px), var(--canvas);
+}
+.unit-form__preview figcaption {
+  display: grid;
+}
+.unit-form__preview figcaption span {
+  font-size: 12px;
+  line-height: 16px;
+}
+.unit-form__unit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.unit-form__unit .nm-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.unit-form__unit span {
+  color: var(--ink-muted);
+}
+.unit-form__iconfield {
+  position: relative;
+}
+.unit-form__picker {
+  position: absolute;
+  top: 60px;
+  left: 0;
+  z-index: 10;
+}
+.unit-form__barmsg {
+  margin-right: auto;
+  align-self: center;
+}
+
+/* Холбоос хэлбэрийн товч (Next Link → <a class="nm-btn">): хөтчийн доогуур зураасгүй. */
+a.nm-btn {
+  text-decoration: none;
+}

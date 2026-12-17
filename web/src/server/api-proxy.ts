@@ -32,7 +32,7 @@ export interface ProxyResult {
 }
 
 export interface ProxyRequest {
-  method: 'GET' | 'POST' | 'DELETE';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   segments: readonly string[];
   search: string;
   headers: Headers;
@@ -62,7 +62,7 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   }
 
   let body: string | undefined;
-  if (req.method === 'POST') {
+  if (req.method === 'POST' || req.method === 'PATCH') {
     body = await req.body();
     if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) return json(413, 'too_large', 'Хүсэлт хэт том');
   }
@@ -83,7 +83,10 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
     });
   } catch (err) {
     const timeout = err instanceof DOMException && err.name === 'TimeoutError';
-    console.error(`API ${timeout ? 'timeout' : 'холбогдож чадсангүй'}: ${req.method} /v1/${req.segments.join('/')}`, err);
+    console.error(
+      `API ${timeout ? 'timeout' : 'холбогдож чадсангүй'}: ${req.method} /v1/${req.segments.join('/')}`,
+      err,
+    );
     return timeout
       ? json(504, 'upstream_timeout', 'API хариу өгсөнгүй', cookie)
       : json(502, 'upstream_unavailable', 'API-д холбогдож чадсангүй', cookie);
