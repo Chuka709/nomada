@@ -229,6 +229,7 @@ export default function GroupsSettings() {
         <UnitsDialog
           group={editing.group}
           canEdit={access.canEdit}
+          unitAccess={access.unitAccess}
           onClose={() => {
             setEditing(null);
             void refresh();
@@ -513,11 +514,13 @@ const SHOWN = 200;
 function UnitsDialog({
   group,
   canEdit,
+  unitAccess,
   onClose,
   onError,
 }: {
   group: Group;
   canEdit: boolean;
+  unitAccess: Access['unitAccess'];
   onClose: () => void;
   onError: (err: unknown) => string;
 }) {
@@ -595,17 +598,22 @@ function UnitsDialog({
   const remove = (u: BriefUnit) => {
     setBusy(true);
     setError(null);
-    removeGroupUnit(group.id, u.id).then(
-      () => {
-        setMember(new Set([u.id]), false);
-        setStatus(`«${u.name}» бүлгээс гарлаа`);
-        setBusy(false);
-      },
-      (err: unknown) => {
-        setError(onError(err));
-        setBusy(false);
-      },
-    );
+    removeGroupUnit(group.id, u.id)
+      // Бүлгээр хязгаарлагдсан хэрэглэгч хассаны дараа машиныг харахаа больж болно — жагсаалтыг API-аас дахин авч,
+      // харагдахгүй болсныг «Нэмэх» жагсаалтаас хасна (эс бөгөөс дахин нэмэхэд алдаа гарна).
+      .then(() => (unitAccess === 'groups' ? listBriefUnits() : null))
+      .then(
+        (fresh) => {
+          if (fresh) setUnits(fresh);
+          else setMember(new Set([u.id]), false);
+          setStatus(`«${u.name}» бүлгээс гарлаа`);
+          setBusy(false);
+        },
+        (err: unknown) => {
+          setError(onError(err));
+          setBusy(false);
+        },
+      );
   };
   const toggle = (uid: string) => {
     setPicked((s) => {
