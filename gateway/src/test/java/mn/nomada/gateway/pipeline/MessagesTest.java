@@ -100,6 +100,33 @@ class MessagesTest {
   }
 
   @Test
+  void wialonIgnParamBecomesIgnition() {
+    Messages messages = Teltonika.messages();
+    Frame frame = new Frame(new byte[] {1}, Instant.now(), 0, "p", "t".repeat(32), "1.2.3.4:5");
+    var raw = messages.raw(frame, "wialon", Teltonika.IMEI, null);
+
+    Position on = new Position("wialon");
+    on.set("ign", 1.0);
+    var record = messages.record(raw, 0, on);
+    assertTrue(record.hasIgnition());
+    assertTrue(record.getIgnition());
+    assertEquals(1.0, record.getParamsOrThrow("ign").getDoubleValue(), "параметр хэвээр");
+
+    Position off = new Position("wialon");
+    off.set("ign", 0.0);
+    assertFalse(messages.record(raw, 0, off).getIgnition());
+
+    Position none = new Position("wialon");
+    assertFalse(messages.record(raw, 0, none).hasIgnition(), "ign байхгүй бол тодорхойгүй");
+
+    // Бусад протоколд `ign` нэртэй дурын параметрийг асаалт гэж үзэхгүй.
+    Position other = new Position("teltonika");
+    other.set("ign", 1.0);
+    var teltonika = messages.raw(frame, "teltonika", Teltonika.IMEI, null);
+    assertFalse(messages.record(teltonika, 0, other).hasIgnition());
+  }
+
+  @Test
   void networkIsKeptInParams() {
     Position position = new Position("teltonika");
     position.setNetwork(new Network(CellTower.from(428, 99, 1234, 56789L)));
