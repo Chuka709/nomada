@@ -32,7 +32,7 @@ export interface ProxyResult {
 }
 
 export interface ProxyRequest {
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   segments: readonly string[];
   search: string;
   headers: Headers;
@@ -62,7 +62,7 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   }
 
   let body: string | undefined;
-  if (req.method === 'POST' || req.method === 'PATCH') {
+  if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT') {
     body = await req.body();
     if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) return json(413, 'too_large', 'Хүсэлт хэт том');
   }

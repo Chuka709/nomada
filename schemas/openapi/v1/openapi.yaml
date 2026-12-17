@@ -318,6 +318,57 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /unit-fields/order:
+    put:
+      tags: [Units]
+      operationId: reorderUnitFields
+      summary: Нэмэлт талбарын дараалал
+      description: |
+        Эрх `units.configure`. Бүх талбарын түлхүүрийг шинэ дарааллаар яг нэг удаа өгнө; `position` нь 10, 20, …
+        болно (нэг transaction). Түлхүүрүүд одоогийн тодорхойлолттой таарахгүй бол (зэрэг нэмсэн/устгасан) 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keys]
+              properties:
+                keys:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items:
+                    $ref: '#/components/schemas/UnitFieldKey'
+      responses:
+        '200':
+          description: Шинэ дарааллаар
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /unit-fields/{key}:
     parameters:
       - name: key

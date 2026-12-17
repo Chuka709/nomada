@@ -19,6 +19,7 @@ import {
   MAX_OPTIONS,
   parseOptions,
   reorder,
+  saveOrder,
   suggestKey,
   updateField,
 } from '@/units/unit-fields-api';
@@ -85,17 +86,16 @@ export default function UnitFieldsSettings() {
   }, [apply, fail]);
 
   const move = async (from: number, to: number) => {
-    const changes = reorder(defs, from, to);
-    if (changes.length === 0) return;
+    const keys = reorder(defs, from, to);
+    if (!keys) return;
     setBusy(true);
     setNotice(null);
     try {
-      // Дараалан: зэрэг илгээвэл нэг нь алдаа өгөхөд хагас өөрчлөгдсөн байдлыг refresh засна.
-      for (const c of changes) await updateField(c.key, { position: c.position });
+      apply(await saveOrder(keys));
     } catch (err) {
       setNotice(handle(err));
-    } finally {
       await refresh();
+    } finally {
       setBusy(false);
     }
   };
