@@ -110,6 +110,12 @@ describe('POST /v1/units', () => {
     }
   });
 
+  it('нэргүй → 400 ойлгомжтой мессежтэй', async () => {
+    const res = await api.post('/v1/units', user(small, 'owner'), { plate_number: '1111 УБА' });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.stringify(res.json())).toContain('name: заавал');
+  });
+
   it('өөр tenant-ийн бүлэг → 400 (машин үүсэхгүй)', async () => {
     const foreign = medium.groups[0];
     if (!foreign) throw new Error('seed бүлэггүй');

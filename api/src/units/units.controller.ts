@@ -167,7 +167,13 @@ const CreateBody = z
     group_ids: z.array(uuidParam).max(20).refine((g) => new Set(g).size === g.length, { error: 'group_ids: давхардсан' }),
   })
   .partial()
-  .required({ name: true });
+  .extend({
+    name: z
+      .string({ error: (iss) => (iss.input === undefined ? 'name: заавал' : 'name: текст байх ёстой') })
+      .trim()
+      .min(1, { error: 'name: хоосон байж болохгүй' })
+      .max(200),
+  });
 type CreateBody = z.infer<typeof CreateBody>;
 type UpdateBody = z.infer<typeof UpdateBody>;
 const UPDATABLE = [
