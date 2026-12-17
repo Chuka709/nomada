@@ -11,16 +11,23 @@ export const metadata: Metadata = { title: 'Газрын зураг — Nomada' 
 export const dynamic = 'force-dynamic';
 
 // Server Component (docs/14): нэвтрээгүй бол Keycloak руу. Газрын зураг өөрөө client компонент.
-export default async function MapPage() {
+export default async function MapPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const unit = (await searchParams).unit;
+  // `?unit=<id>` — машинуудын жагсаалтаас «Явсан зам»: тэр машиныг сонгосон байдлаар нээнэ.
+  const initialUnit = typeof unit === 'string' && /^[0-9a-f-]{36}$/i.test(unit) ? unit.toLowerCase() : null;
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await readSession(serverEnv(), raw);
-  if (!session) redirect('/auth/login?to=/map');
+  if (!session) redirect(`/auth/login?to=${encodeURIComponent(initialUnit ? `/map?unit=${initialUnit}` : '/map')}`);
 
   return (
     <div className="app">
       <TopBar current="/map" email={session.email || session.sub} />
       <main className="app__body">
-        <UnitsMap />
+        <UnitsMap initialUnit={initialUnit} />
       </main>
     </div>
   );

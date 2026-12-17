@@ -254,6 +254,9 @@ export default function UnitsTable() {
                 <th scope="col" className="is-num">
                   Сүүлийн мессеж
                 </th>
+                <th scope="col">
+                  <span className="nm-sr">Явсан зам</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -358,6 +361,12 @@ function Row({
       })}
       <td className="is-num" title={r.lastSeen ? new Date(r.lastSeen).toLocaleString('mn-MN') : undefined}>
         {r.lastSeen ? formatAge(r.lastSeen, now) : <span className="nm-muted">—</span>}
+      </td>
+      <td>
+        {/* Газрын зурагт байхгүй (төлөвгүй) машины замыг ч эндээс нээнэ. */}
+        <Link href={`/map?unit=${encodeURIComponent(rec.id)}`} className="units-page__track">
+          Явсан зам
+        </Link>
       </td>
     </tr>
   );

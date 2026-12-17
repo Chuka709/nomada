@@ -58,7 +58,7 @@ const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'conn
 
 const EXPIRE_EVERY_MS = 30_000;
 
-export default function UnitsMap() {
+export default function UnitsMap({ initialUnit = null }: { initialUnit?: string | null }) {
   const [store] = useState(createUnitsStore);
   const layer = useRef<UnitsLayer | undefined>(undefined);
   // «Төрөл» (өнгөт icon) эсвэл «Төлөв» — хэрэглэгчийн сонголт хөтөчид хадгалагдана.
@@ -70,7 +70,7 @@ export default function UnitsMap() {
   const [live, setLive] = useState<RealtimeStatus | null>(null);
   const [polling, setPolling] = useState(false);
   // Командын цонхонд сонгосон машин (зөвхөн ID — байршил React state-д биш).
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialUnit);
   // Трекийн давхаргад газрын зураг хэрэгтэй (onReady-ээс).
   const [map, setMap] = useState<MlMap | null>(null);
 

@@ -692,3 +692,12 @@ dialog.gu-dialog {
 .track__sw--2 {
   background: var(--danger);
 }
+.units-page__track {
+  color: var(--brand);
+  font-size: 13px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.units-page__track:hover {
+  text-decoration: underline;
+}
