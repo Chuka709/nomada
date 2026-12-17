@@ -8,6 +8,7 @@ import { toLogin } from '@/shell/to-login';
 import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
+import { LIST_COLUMNS as MAX_CUSTOM_COLUMNS } from './unit-fields-api';
 import { canConfigureUnits } from './unit-form';
 import { iconOf, loadUnitRows } from './unit-info';
 import {
@@ -29,7 +30,6 @@ import {
 
 const PAGE_SIZE = 50;
 /** Нэмэлт талбараас хүснэгтэд харуулах багана (дарааллаар эхнийх нь). Бусад нь машины хуудсанд. */
-const MAX_CUSTOM_COLUMNS = 3;
 const FILTER_LABEL: Record<StatusFilter, string> = {
   all: 'Бүгд',
   moving: UNIT_STATUS_LABEL.moving,
@@ -97,9 +97,14 @@ export default function UnitsTable() {
           ) : null}
         </h1>
         {canEdit ? (
-          <Link href="/units/new" className="nm-btn nm-btn--primary">
-            Машин бүртгэх
-          </Link>
+          <div className="units-page__actions">
+            <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
+              Нэмэлт талбар
+            </Link>
+            <Link href="/units/new" className="nm-btn nm-btn--primary">
+              Машин бүртгэх
+            </Link>
+          </div>
         ) : null}
       </div>
       <div className="nm-toolbar">
