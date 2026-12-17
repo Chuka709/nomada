@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import UnitsMap from '@/units/UnitsMap';
+import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 
@@ -16,28 +17,11 @@ export default async function MapPage() {
   if (!session) redirect('/auth/login?to=/map');
 
   return (
-    <main style={{ height: '100vh', position: 'relative' }}>
-      <UnitsMap />
-      <form
-        action="/auth/logout"
-        method="post"
-        style={{
-          position: 'absolute',
-          top: 10,
-          left: 10,
-          display: 'flex',
-          gap: 8,
-          alignItems: 'center',
-          padding: '6px 10px',
-          background: 'rgba(255,255,255,0.92)',
-          borderRadius: 6,
-          boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
-          font: '13px system-ui, sans-serif',
-        }}
-      >
-        <span>{session.email || session.sub}</span>
-        <button type="submit">Гарах</button>
-      </form>
-    </main>
+    <div className="app">
+      <TopBar current="/map" email={session.email || session.sub} />
+      <main className="app__body">
+        <UnitsMap />
+      </main>
+    </div>
   );
 }

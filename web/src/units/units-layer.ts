@@ -5,7 +5,20 @@ import { toFeatureCollection, type UnitsStore } from './units-store';
 export const UNITS_SOURCE = 'units';
 export const UNITS_LAYER = 'units-circle';
 
-const STATUS_COLOR = ['match', ['get', 'status'], 'moving', '#16a34a', 'stopped', '#2563eb', '#9ca3af'] as const;
+/** Төлөвийн өнгө дизайн системийн token-оос (MapLibre CSS хувьсагч уншдаггүй тул нэг удаа тооцоолж өгнө). */
+export function statusPaint(read: (name: string) => string): unknown[] {
+  const v = (name: string, fallback: string): string => read(name).trim() || fallback;
+  return [
+    'match',
+    ['get', 'status'],
+    'moving',
+    v('--status-moving', '#15803d'),
+    'stopped',
+    v('--status-stopped', '#2257c9'),
+    v('--status-offline', '#6b736d'),
+  ];
+}
+const cssVar = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name);
 const STATUS_LABEL: Record<string, string> = { moving: 'Явж байна', stopped: 'Зогссон', offline: 'Холбогдоогүй' };
 
 /** Давхаргыг нэмж, store-ийг сонсоно. Буцаах функц нь сонсохоо больж давхаргыг авна. `onSelect` — машин дээр дарахад. */
@@ -21,9 +34,9 @@ export function attachUnitsLayer(
     type: 'circle',
     source: UNITS_SOURCE,
     paint: {
-      'circle-color': STATUS_COLOR as unknown as string,
+      'circle-color': statusPaint(cssVar) as unknown as string,
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4, 10, 7, 14, 9],
-      'circle-stroke-color': '#ffffff',
+      'circle-stroke-color': cssVar('--surface-raised').trim() || '#ffffff',
       'circle-stroke-width': 1.5,
     },
   });
@@ -44,10 +57,11 @@ export function attachUnitsLayer(
     const p = f.properties as { id?: string; status?: string; speed?: number; time?: string };
     const [lon, lat] = f.geometry.coordinates as [number, number];
     popup(
-      `<strong>${escapeHtml(p.id ?? '')}</strong><br>${escapeHtml(STATUS_LABEL[p.status ?? ''] ?? '')}` +
+      `<div class="unit-pop"><div class="unit-pop__title" title="${escapeHtml(p.id ?? '')}">${escapeHtml((p.id ?? '').slice(0, 8))}</div>` +
+        `<div>${escapeHtml(STATUS_LABEL[p.status ?? ''] ?? '')}` +
         // Холбогдоогүй машины сүүлийн хурд одоогийнх биш — харуулахгүй.
-        (p.status === 'offline' ? '' : ` · ${String(p.speed ?? 0)} км/ц`) +
-        `<br><small>${escapeHtml(formatTime(p.time))}</small>`,
+        (p.status === 'offline' ? '' : ` · <span class="nm-num">${String(p.speed ?? 0)}</span> км/ц`) +
+        `</div><div class="unit-pop__time nm-num">${escapeHtml(formatTime(p.time))}</div></div>`,
       [lon, lat],
     );
     if (p.id) onSelect?.(p.id);

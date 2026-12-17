@@ -152,81 +152,79 @@ export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props)
   if (load.kind === 'forbidden') return null;
 
   return (
-    <section
-      aria-label="Командууд"
-      style={{
-        position: 'absolute',
-        top: 52,
-        right: 10,
-        width: 320,
-        maxHeight: 'calc(100% - 72px)',
-        overflowY: 'auto',
-        padding: '10px 12px',
-        borderRadius: 8,
-        font: '13px system-ui, sans-serif',
-        background: 'rgba(255,255,255,0.97)',
-        boxShadow: '0 1px 6px rgba(0,0,0,0.25)',
-      }}
-    >
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={unitId}>
+    <section aria-label="Командууд" className="nm-panel cmd">
+      <header className="nm-panel__header">
+        <span className="nm-panel__title" title={unitId}>
           Команд · {unitId.slice(0, 8)}
-        </strong>
-        <button type="button" onClick={onClose} aria-label="Хаах" style={{ border: 0, background: 'none', cursor: 'pointer' }}>
-          ✕
+        </span>
+        <button type="button" className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm" onClick={onClose} aria-label="Хаах">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="m4 4 8 8M12 4l-8 8" strokeLinecap="round" />
+          </svg>
         </button>
       </header>
+      <div className="nm-panel__body">
+        {load.kind === 'loading' && <p role="status" className="nm-muted">Ачаалж байна…</p>}
+        {load.kind === 'error' && load.message && <p role="alert" className="cmd__err">{load.message}</p>}
+        {load.kind === 'ready' && load.commands.length === 0 && (
+          <p className="nm-muted">Төхөөрөмжийн загвар тодорхойгүй эсвэл команд дэмждэггүй.</p>
+        )}
+        {load.kind === 'ready' && load.commands.length > 0 && (
+          <div className="cmd__actions">
+            {load.commands.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="nm-btn nm-btn--secondary nm-btn--sm"
+                disabled={busy || open}
+                onClick={() => {
+                  send(c);
+                }}
+              >
+                {COMMAND_LABEL[c] ?? c}
+              </button>
+            ))}
+          </div>
+        )}
+        {open && <p className="nm-muted">Өмнөх командын хариуг хүлээж байна…</p>}
+        {message && <p role="alert" className="cmd__err">{message}</p>}
 
-      {load.kind === 'loading' && <p role="status">Ачаалж байна…</p>}
-      {load.kind === 'error' && load.message && <p role="alert" style={{ color: '#9b1c1c' }}>{load.message}</p>}
-      {load.kind === 'ready' && load.commands.length === 0 && (
-        <p>Төхөөрөмжийн загвар тодорхойгүй эсвэл команд дэмждэггүй.</p>
-      )}
-      {load.kind === 'ready' && load.commands.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '8px 0' }}>
-          {load.commands.map((c) => (
-            <button key={c} type="button" disabled={busy || open} onClick={() => { send(c); }}>
-              {COMMAND_LABEL[c] ?? c}
-            </button>
-          ))}
-        </div>
-      )}
-      {open && <p style={{ margin: '4px 0', color: '#555' }}>Өмнөх командын хариуг хүлээж байна…</p>}
-      {message && <p role="alert" style={{ color: '#9b1c1c' }}>{message}</p>}
-
-      {history.items.length > 0 && (
-        <ol style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
-          {history.items.map((c) => (
-            <li key={c.id} style={{ borderTop: '1px solid #eee', padding: '6px 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span>{COMMAND_LABEL[c.command] ?? c.command}</span>
-                <span style={{ color: statusColor(c) }}>{STATUS_LABEL[c.status]}</span>
-              </div>
-              <small style={{ color: '#666' }}>{formatTime(c.responded_at ?? c.sent_at ?? c.created_at)}</small>
-              {c.response && (
-                <pre style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', wordBreak: 'break-all', font: '12px ui-monospace, monospace' }}>
-                  {c.response}
-                </pre>
-              )}
-              {c.error && <div style={{ color: '#9b1c1c' }}>{c.error}</div>}
-              {c.status === 'queued' && isOpen(c, history.at) && (
-                <button type="button" disabled={busy} onClick={() => { cancel(c.id); }} style={{ marginTop: 4 }}>
-                  Цуцлах
-                </button>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
+        {history.items.length > 0 && (
+          <ol className="cmd__list">
+            {history.items.map((c) => (
+              <li key={c.id} className="cmd__item">
+                <div className="cmd__row">
+                  <span>{COMMAND_LABEL[c.command] ?? c.command}</span>
+                  <span className="cmd__state" data-state={c.status}>
+                    {STATUS_LABEL[c.status]}
+                  </span>
+                </div>
+                <span className="cmd__time nm-num">{formatTime(c.responded_at ?? c.sent_at ?? c.created_at)}</span>
+                {c.response && <pre className="cmd__resp">{c.response}</pre>}
+                {c.error && <div className="cmd__err">{c.error}</div>}
+                {c.status === 'queued' && isOpen(c, history.at) && (
+                  <div>
+                    <button
+                      type="button"
+                      className="nm-btn nm-btn--ghost nm-btn--sm"
+                      disabled={busy}
+                      onClick={() => {
+                        cancel(c.id);
+                      }}
+                    >
+                      Цуцлах
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
     </section>
   );
 }
 
-function statusColor(c: DeviceCommand): string {
-  if (c.status === 'responded') return '#15803d';
-  if (c.status === 'failed') return '#b91c1c';
-  return '#555';
-}
 
 function formatTime(iso: string): string {
   const d = new Date(iso);

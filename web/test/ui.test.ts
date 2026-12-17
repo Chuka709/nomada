@@ -1,7 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { initials } from '@/shell/TopBar';
 import { UnitBadge } from '@/ui/UnitBadge';
+import { statusPaint } from '@/units/units-layer';
 import { UnitIcon } from '@/ui/UnitIcon';
 import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS, unitColor } from '@/ui/unit-visuals';
 
@@ -45,6 +47,26 @@ describe('unit visuals', () => {
     expect(html).toContain('class="nm-unitbadge__st"');
     expect(html).toContain('data-status="moving"');
     expect(html).toContain('aria-label="Ачааны 12, Явж буй"');
+  });
+
+  it('takes map status colours from tokens and falls back when a token is missing', () => {
+    const tokens: Record<string, string> = { '--status-moving': ' #111111', '--status-stopped': '#222222' };
+    expect(statusPaint((n) => tokens[n] ?? '')).toEqual([
+      'match',
+      ['get', 'status'],
+      'moving',
+      '#111111',
+      'stopped',
+      '#222222',
+      '#6b736d',
+    ]);
+  });
+
+  it('derives avatar initials from the email', () => {
+    expect(initials('bat.erdene@example.mn')).toBe('BE');
+    expect(initials('dispatch@example.mn')).toBe('DI');
+    expect(initials('a@example.mn')).toBe('A');
+    expect(initials('@example.mn')).toBe('?');
   });
 
   it('is hidden from screen readers without a label and has no pip without a status', () => {
