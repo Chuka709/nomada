@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  findStops,
   loadTrack,
   positionAt,
   presetRange,
   speedBand,
+  speedPath,
   speedSegments,
   type Track,
   TrackError,
@@ -109,5 +111,36 @@ describe('трек', () => {
       [2, 3],
     ]);
     expect(speedSegments(make([10])).features).toEqual([]);
+  });
+
+  it('findStops: удаан/асаалтгүй цэгүүд, урт цоорхой — зогсолт; богино, хөдөлгөөнтэй — үгүй', () => {
+    // Минут тутам: 0–2 явна, 3–9 зогссон (6 мин; 10 нь алс), 10–12 явна, 13 зогсоод 2 цаг цоорхой, 14 тэндээсээ хөдөлнө.
+    const tr = make([40, 40, 40, 0, 0, 0, 0, 0, 0, 0, 40, 40, 40, 0, 30]);
+    for (let i = 0; i < tr.length; i++) {
+      const stopped = (i >= 3 && i <= 9) || i >= 13;
+      tr.lon[i] = stopped ? (i <= 9 ? 106.93 : 106.95) : 106.9 + i * 0.01;
+    }
+    tr.t[14] = (tr.t[13] ?? 0) + 2 * 3600_000;
+    const stops = findStops(tr);
+    expect(stops.map((s) => [s.i0, s.i1, Math.round((s.end - s.start) / 60_000)])).toEqual([
+      [3, 9, 6],
+      [13, 14, 120],
+    ]);
+    // 3 минутын зогсолт — 5 минутаас богино.
+    expect(findStops(make([40, 0, 0, 0, 40]))).toEqual([]);
+    // 4 мин зогсоод 1 мин хэлбэлзэж (30 км/ц, ойрхон), дахин 4 мин — нэг 9 минутын зогсолт.
+    const jitter = make([40, 0, 0, 0, 0, 30, 0, 0, 0, 0, 40]);
+    for (let i = 0; i < jitter.length; i++) jitter.lon[i] = i >= 1 && i <= 9 ? 106.93 + (i === 5 ? 0.0005 : 0) : 106.9;
+    expect(findStops(jitter).map((s) => [s.i0, s.i1, Math.round((s.end - s.start) / 60_000)])).toEqual([[1, 9, 8]]);
+    // Хурд мэдэгдэхгүй — зогсолт биш.
+    expect(findStops(make(Array.from({ length: 10 }, () => null)))).toEqual([]);
+  });
+
+  it('speedPath: хэсэг бүрийн дээд хурд, графикийн дээд хязгаар ≥ 60', () => {
+    const { d, max } = speedPath(make([0, 120, 0, 0]), 100, 10, 4);
+    expect(max).toBe(120);
+    expect(d.startsWith('M0 10')).toBe(true);
+    expect(d).toContain('L37.5 0.0');
+    expect(speedPath(make([5]), 100, 10).d).toBe('');
   });
 });

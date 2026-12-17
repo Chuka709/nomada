@@ -6,11 +6,13 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TenantBlockedError } from '@/units/load-states';
 import {
+  findStops,
   loadTrack,
   positionAt,
   type Preset,
   PRESETS,
   presetRange,
+  speedPath,
   type Track,
   TrackError,
   trackStats,
@@ -18,6 +20,9 @@ import {
 import { showTrack, type TrackLayer } from './track-layer';
 
 const SPEEDS = [1, 2, 4, 8, 16, 32, 64] as const;
+/** Хурдны графикийн viewBox (SVG нь өргөнөөрөө сунана). */
+const CHART_W = 1000;
+const CHART_H = 32;
 /** ×1 үед 1 секундэд замын 60 секунд. */
 const BASE_RATE = 60;
 
@@ -68,19 +73,22 @@ export default function TrackPanel({
 
   const track = load.kind === 'ready' ? load.track : null;
   const stats = useMemo(() => (track ? trackStats(track) : null), [track]);
+  const stops = useMemo(() => (track ? findStops(track) : []), [track]);
+  const chart = useMemo(() => (track ? speedPath(track, CHART_W, CHART_H) : null), [track]);
+  const [showStops, setShowStops] = useState(false);
   const start = track && track.length > 0 ? (track.t[0] ?? 0) : 0;
   const end = track && track.length > 0 ? (track.t[track.length - 1] ?? 0) : 0;
 
   // Зам зурах / арилгах.
   useEffect(() => {
     if (!map || !track) return;
-    const l = showTrack(map, track);
+    const l = showTrack(map, track, stops);
     layer.current = l;
     return () => {
       l.remove();
       layer.current = null;
     };
-  }, [map, track]);
+  }, [map, track, stops]);
 
   // Тоглуулагчийн толгой.
   useEffect(() => {
@@ -196,6 +204,7 @@ export default function TrackPanel({
             <>
               {stats.distanceKm.toLocaleString('mn-MN', { maximumFractionDigits: 1 })} км · {fmtDur(stats.durationMs)}
               {stats.maxSpeed !== null && ` · дээд ${String(Math.round(stats.maxSpeed))} км/ц`} ·{' '}
+              {stops.length > 0 && `${String(stops.length)} зогсолт · `}
               {track.length.toLocaleString('mn-MN')} цэг
               {track.truncated && ' (хэт олон цэг — эхний хэсэг)'}
             </>
@@ -261,19 +270,41 @@ export default function TrackPanel({
               </option>
             ))}
           </select>
-          <input
-            type="range"
-            className="track__range"
-            min={start}
-            max={end}
-            step={1000}
-            value={cursor}
-            aria-label="Цагийн шугам"
-            aria-valuetext={fmtTime(cursor)}
-            onChange={(e) => {
-              setCursor(Number(e.target.value));
-            }}
-          />
+          <div className="track__timeline">
+            {chart && chart.d && (
+              <svg
+                className="track__chart"
+                viewBox={`0 0 ${String(CHART_W)} ${String(CHART_H)}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {stops.map((s) => (
+                  <rect
+                    key={s.start}
+                    className="track__chart-stop"
+                    x={((s.start - start) / Math.max(1, end - start)) * CHART_W}
+                    width={Math.max(2, ((s.end - s.start) / Math.max(1, end - start)) * CHART_W)}
+                    y={0}
+                    height={CHART_H}
+                  />
+                ))}
+                <path className="track__chart-speed" d={chart.d} />
+              </svg>
+            )}
+            <input
+              type="range"
+              className="track__range"
+              min={start}
+              max={end}
+              step={1000}
+              value={cursor}
+              aria-label="Цагийн шугам"
+              aria-valuetext={fmtTime(cursor)}
+              onChange={(e) => {
+                setCursor(Number(e.target.value));
+              }}
+            />
+          </div>
           <span className="track__now nm-num">
             {fmtTime(cursor)}
             {headSpeed !== undefined && !Number.isNaN(headSpeed) && ` · ${String(Math.round(headSpeed))} км/ц`}
@@ -282,10 +313,49 @@ export default function TrackPanel({
         </div>
       )}
       {track && track.length > 1 && (
-        <p className="track__legend" aria-label="Шугамын өнгө">
-          <i className="track__sw track__sw--0" /> &lt; 60 км/ц <i className="track__sw track__sw--1" /> 60–90{' '}
-          <i className="track__sw track__sw--2" /> &gt; 90
-        </p>
+        <div className="track__foot">
+          <p className="track__legend" aria-label="Шугамын өнгө">
+            <i className="track__sw track__sw--0" /> &lt; 60 км/ц <i className="track__sw track__sw--1" /> 60–90{' '}
+            <i className="track__sw track__sw--2" /> &gt; 90 <i className="track__dot" /> зогсолт ≥ 5 мин
+          </p>
+          {stops.length > 0 && (
+            <button
+              type="button"
+              className="nm-btn nm-btn--ghost nm-btn--sm"
+              aria-expanded={showStops}
+              aria-controls={`${id}-stops`}
+              onClick={() => {
+                setShowStops((v) => !v);
+              }}
+            >
+              Зогсолт ({stops.length})
+            </button>
+          )}
+        </div>
+      )}
+      {showStops && stops.length > 0 && (
+        <ol className="track__stops" id={`${id}-stops`}>
+          {stops.map((s) => (
+            <li key={s.start}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPlaying(false);
+                  setCursor(s.start);
+                  map?.flyTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
+                }}
+              >
+                <span className="nm-num">
+                  {fmtTime(s.start)}–
+                  {fmtTime(s.end).slice(0, 5) === fmtTime(s.start).slice(0, 5)
+                    ? fmtTime(s.end).slice(6)
+                    : fmtTime(s.end)}
+                </span>
+                <span>{fmtDur(s.end - s.start)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );

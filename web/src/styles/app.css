@@ -660,8 +660,6 @@ dialog.gu-dialog {
   text-overflow: ellipsis;
 }
 .track__range {
-  flex: 1;
-  min-width: 120px;
   accent-color: var(--brand);
 }
 .track__now {
@@ -700,4 +698,74 @@ dialog.gu-dialog {
 }
 .units-page__track:hover {
   text-decoration: underline;
+}
+.track__timeline {
+  position: relative;
+  flex: 1;
+  min-width: 120px;
+  display: grid;
+}
+.track__timeline > * {
+  grid-area: 1 / 1;
+}
+.track__chart {
+  width: 100%;
+  height: 32px;
+  align-self: center;
+  pointer-events: none;
+}
+.track__chart-speed {
+  fill: color-mix(in srgb, var(--brand) 22%, transparent);
+  stroke: var(--brand);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.track__chart-stop {
+  fill: color-mix(in srgb, var(--status-stopped) 16%, transparent);
+}
+.track__timeline .track__range {
+  align-self: center;
+  width: 100%;
+  margin: 0;
+  background: transparent;
+}
+.track__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.track__dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-left: var(--space-2);
+  background: var(--status-stopped);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.track__stops {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.track__stops button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.track__stops button:hover {
+  background: var(--surface-hover);
 }

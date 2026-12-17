@@ -227,3 +227,89 @@ const line = (
   properties: { band },
   geometry: { type: 'LineString', coordinates },
 });
+
+export interface Stop {
+  /** Эхний ба сүүлийн цэгийн индекс. */
+  i0: number;
+  i1: number;
+  start: number;
+  end: number;
+  lat: number;
+  lon: number;
+}
+
+/** Зогсолт гэж тооцох доод хугацаа ба хурд. */
+export const STOP_MIN_MS = 5 * 60_000;
+export const STOP_MAX_SPEED = 3;
+/** Зогссон төхөөрөмж мэдээлэл ховор илгээдэг: энэ зайнаас бага шилжсэн цоорхой бол зогсолт. */
+const STOP_GAP_M = 150;
+
+/** Хөдөлгөөнгүй цэгийн дараах энэ хугацаанаас урт цоорхой — зогссон төхөөрөмж ховор илгээдэг. */
+const STOP_GAP_MS = 2 * 60_000;
+/** Ойрхон хоёр зогсолтын хоорондох ийм богино «хөдөлгөөн» — GPS-ийн хэлбэлзэл: нэгтгэнэ. */
+const STOP_MERGE_MS = 2 * 60_000;
+
+/**
+ * Зогсолтууд (Wialon-ы «удаан зогсолт»-той ижил): эхний цэгээсээ 150 м дотор үлдсэн, хурд < 3 км/ц (эсвэл асаалт
+ * унтарсан) дараалсан цэгүүд; эсвэл ийм цэгийн дараах урт цоорхой (зогссон төхөөрөмж ховор илгээнэ). Төгсгөл —
+ * сүүлийн зогссон цэг. 150 м дотор, 2 мин-аас богино завсартай зогсолтууд нэг болно. Нийт ≥ 5 мин. Хурд мэдэгдэхгүй
+ * цэгийг хөдөлгөөнгүй гэж үзэхгүй.
+ */
+export function findStops(tr: Track, minMs = STOP_MIN_MS): Stop[] {
+  const still = (i: number): boolean => (tr.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || tr.ign[i] === 0;
+  const near = (a: number, b: number): boolean =>
+    haversineKm(tr.lat[a] ?? 0, tr.lon[a] ?? 0, tr.lat[b] ?? 0, tr.lon[b] ?? 0) * 1000 < STOP_GAP_M;
+  const runs: Stop[] = [];
+  let i = 0;
+  while (i < tr.length) {
+    if (!still(i)) {
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (
+      j + 1 < tr.length &&
+      near(i, j + 1) &&
+      (still(j + 1) || (tr.t[j + 1] ?? 0) - (tr.t[j] ?? 0) >= STOP_GAP_MS)
+    ) {
+      j += 1;
+    }
+    const prev = runs.at(-1);
+    if (prev && (tr.t[i] ?? 0) - prev.end <= STOP_MERGE_MS && near(prev.i0, i)) {
+      prev.i1 = j;
+      prev.end = tr.t[j] ?? 0;
+    } else {
+      runs.push({ i0: i, i1: j, start: tr.t[i] ?? 0, end: tr.t[j] ?? 0, lat: tr.lat[i] ?? 0, lon: tr.lon[i] ?? 0 });
+    }
+    i = j + 1;
+  }
+  return runs.filter((s) => s.end - s.start >= minMs);
+}
+
+/**
+ * Хурдны графикийн SVG path (`w`×`h`): цагийг `buckets` хэсэгт хувааж хэсэг бүрийн дээд хурдыг авна (250k цэгт ч
+ * хурдан). Хурд мэдэгдэхгүй хэсэг — 0.
+ */
+export function speedPath(tr: Track, w: number, h: number, buckets = 400): { d: string; max: number } {
+  if (tr.length < 2) return { d: '', max: 0 };
+  const t0 = tr.t[0] ?? 0;
+  const span = Math.max(1, (tr.t[tr.length - 1] ?? 0) - t0);
+  const vals = new Float32Array(buckets);
+  for (let i = 0; i < tr.length; i++) {
+    const s = tr.speed[i] ?? Number.NaN;
+    if (Number.isNaN(s)) continue;
+    const b = Math.min(buckets - 1, Math.floor((((tr.t[i] ?? 0) - t0) / span) * buckets));
+    if (s > (vals[b] ?? 0)) vals[b] = s;
+  }
+  let max = 0;
+  for (const v of vals) if (v > max) max = v;
+  const top = Math.max(max, 60);
+  const pts: string[] = [`M0 ${String(h)}`];
+  for (let b = 0; b < buckets; b++) {
+    const x = ((b + 0.5) / buckets) * w;
+    const y = h - ((vals[b] ?? 0) / top) * h;
+    pts.push(`L${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  pts.push(`L${String(w)} ${String(h)} Z`);
+  return { d: pts.join(' '), max };
+}
