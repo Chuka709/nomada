@@ -154,8 +154,14 @@ const UNIT_SHAPE = {
       error: `custom_fields: ≤ ${String(MAX_FIELDS)} талбар`,
     }),
 };
+const groupIds = z
+  .array(uuidParam)
+  .max(20)
+  .refine((g) => new Set(g).size === g.length, { error: 'group_ids: давхардсан' });
+// group_ids (засахад): хэрэглэгчид харагдах бүлгүүдийн гишүүнчлэлийг энэ жагсаалтаар солино; харагдахгүй бүлгийн
+// гишүүнчлэл хэвээр.
 const UpdateBody = z
-  .strictObject(UNIT_SHAPE)
+  .strictObject({ ...UNIT_SHAPE, group_ids: groupIds })
   .partial()
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
 
@@ -165,7 +171,7 @@ const CreateBody = z
   .strictObject({
     ...UNIT_SHAPE,
     external_id: z.string().trim().min(1).max(128),
-    group_ids: z.array(uuidParam).max(20).refine((g) => new Set(g).size === g.length, { error: 'group_ids: давхардсан' }),
+    group_ids: groupIds,
   })
   .partial()
   .extend({
@@ -233,7 +239,19 @@ const GROUPS_OK_SQL = `WITH RECURSIVE allowed AS (
      AND ($4::boolean OR g.id IN (SELECT id FROM allowed))`;
 
 const ADD_MEMBERS_SQL = `INSERT INTO unit_group_members (tenant_id, unit_id, group_id)
-  SELECT $1, $2::uuid, g FROM unnest($3::uuid[]) AS g`;
+  SELECT $1, $2::uuid, g FROM unnest($3::uuid[]) AS g ON CONFLICT DO NOTHING`;
+
+const TREE_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('unit_groups:' || $1, 0))`;
+
+// Харагдах бүлгүүдээс шинэ жагсаалтад ороогүй гишүүнчлэлийг хасна ($5 — бүх бүлэг харагдана).
+const DROP_MEMBERS_SQL = `WITH RECURSIVE allowed AS (
+    SELECT ug.group_id AS id FROM user_unit_groups ug WHERE ug.tenant_id = $1 AND ug.user_id = $2
+    UNION
+    SELECT c.id FROM unit_groups c JOIN allowed a ON c.parent_id = a.id WHERE c.tenant_id = $1
+  )
+  DELETE FROM unit_group_members m
+   WHERE m.tenant_id = $1 AND m.unit_id = $3::uuid AND NOT (m.group_id = ANY($4::uuid[]))
+     AND ($5::boolean OR m.group_id IN (SELECT id FROM allowed))`;
 
 const pgError = (err: unknown): { code?: string; constraint?: string } =>
   typeof err === 'object' && err !== null ? err : {};
@@ -440,6 +458,10 @@ export class UnitsController {
     const b: UpdateBody = parse(UpdateBody, body);
     const cols: string[] = UPDATABLE.filter((c) => b[c] !== undefined);
     if (b.custom_fields !== undefined) cols.push('custom_fields');
+    const groups = b.group_ids;
+    if (groups?.length === 0 && p.unitAccess === 'groups') {
+      throw new BadRequestException('group_ids: таны эрх бүлгээр хязгаарлагдсан тул машин дор хаяж нэг бүлэгт байна');
+    }
     const row = await this.db.withTenant(p.tenantId, async (tx) => {
       let custom: { set: Record<string, unknown>; remove: string[] } = { set: {}, remove: [] };
       if (b.custom_fields !== undefined) {
@@ -457,6 +479,16 @@ export class UnitsController {
         custom.remove,
       ]);
       if (updated.length === 0) return undefined;
+      if (groups !== undefined) {
+        // Бүлгийн модны өөрчлөлттэй (устгах, зөөх) дараалуулна — зэрэг устгасан бүлэгт FK алдаа (500) гарахгүй.
+        await tx.query(TREE_LOCK_SQL, [p.tenantId]);
+        if (groups.length > 0) {
+          const ok = await tx.query<{ n: number }>(GROUPS_OK_SQL, [p.tenantId, p.userId, groups, p.unitAccess === 'all']);
+          if (ok[0]?.n !== groups.length) throw new BadRequestException('group_ids: үл мэдэгдэх эсвэл эрхгүй бүлэг');
+        }
+        await tx.query(DROP_MEMBERS_SQL, [p.tenantId, p.userId, id.data, groups, p.unitAccess === 'all']);
+        await tx.query(ADD_MEMBERS_SQL, [p.tenantId, id.data, groups]);
+      }
       const rows = await tx.query<Row>(GET_SQL, [p.tenantId, p.userId, id.data]);
       return rows[0];
     });

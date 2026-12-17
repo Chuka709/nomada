@@ -155,6 +155,53 @@ describe('GET /v1/units/{unit_id}', () => {
 });
 
 describe('PATCH /v1/units/{unit_id}', () => {
+  it('group_ids: бүлгийг солино; бүлгээр хязгаарлагдсан — харагдахгүй бүлгийн гишүүнчлэл хэвээр, хоосон/эрхгүй → 400', async () => {
+    const [root, second, hidden] = medium.groups;
+    if (!root || !second || !hidden) throw new Error('seed: бүлэг дутуу');
+    const m = medium.members.find((x) => x.groupId === root.id);
+    if (!m) throw new Error('seed: root-д машин алга');
+    const uid = m.unitId;
+    const groupsOf = async (): Promise<string[]> =>
+      (
+        await owner.query<{ g: string }>(
+          'SELECT group_id::text AS g FROM unit_group_members WHERE tenant_id = $1 AND unit_id = $2 ORDER BY 1',
+          [medium.tenant.id, uid],
+        )
+      ).rows.map((r) => r.g);
+    const original = await groupsOf();
+    const o = user(medium, 'owner');
+    const v = user(medium, 'viewer');
+    const { rows } = await owner.query<{ role_id: string }>('SELECT role_id::text FROM users WHERE id = $1', [v.id]);
+    try {
+      const both = [root.id, hidden.id].sort();
+      const res = await api.patch(`/v1/units/${uid}`, o, { group_ids: both });
+      expect(res.statusCode).toBe(200);
+      expect([...(res.json() as { group_ids: string[] }).group_ids].sort()).toEqual(both);
+      expect((await api.patch(`/v1/units/${uid}`, o, { group_ids: [] })).statusCode).toBe(200);
+      expect(await groupsOf()).toEqual([]);
+      expect((await api.patch(`/v1/units/${uid}`, o, { group_ids: [root.id, root.id] })).statusCode).toBe(400);
+
+      // Харагч: түр паркийн менежер (бүлгийн хязгаар хэвээр, root ба дэд бүлэг second харагдана).
+      await owner.query(
+        `UPDATE users SET role_id = (SELECT id FROM roles WHERE tenant_id = $1 AND builtin = 'fleet_manager') WHERE id = $2`,
+        [medium.tenant.id, v.id],
+      );
+      await api.patch(`/v1/units/${uid}`, o, { group_ids: both });
+      expect((await api.patch(`/v1/units/${uid}`, v, { group_ids: [second.id] })).statusCode).toBe(200);
+      expect(await groupsOf()).toEqual([hidden.id, second.id].sort());
+      expect((await api.patch(`/v1/units/${uid}`, v, { group_ids: [] })).statusCode).toBe(400);
+      expect((await api.patch(`/v1/units/${uid}`, v, { group_ids: [hidden.id] })).statusCode).toBe(400);
+      expect(await groupsOf()).toEqual([hidden.id, second.id].sort());
+    } finally {
+      await owner.query('UPDATE users SET role_id = $2 WHERE id = $1', [v.id, rows[0]?.role_id]);
+      await owner.query('DELETE FROM unit_group_members WHERE tenant_id = $1 AND unit_id = $2', [medium.tenant.id, uid]);
+      await owner.query(
+        'INSERT INTO unit_group_members (tenant_id, unit_id, group_id) SELECT $1, $2, unnest($3::uuid[])',
+        [medium.tenant.id, uid, original],
+      );
+    }
+  });
+
   it('icon, өнгө, асаалтын мэдрэгч, дугаар; null — арилгана; GET-д харагдана', async () => {
     const u = small.units[1];
     if (!u) throw new Error('машин алга');
