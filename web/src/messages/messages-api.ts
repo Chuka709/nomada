@@ -43,7 +43,7 @@ export const messageKey = (m: Message): string => `${m.packet_id}:${String(m.rec
 const Page = z.object({ data: z.array(Message), next_cursor: z.string().nullable() });
 export type MessagePage = z.infer<typeof Page>;
 const Params = z.object({
-  data: z.array(z.object({ name: z.string(), count: z.number() })),
+  data: z.array(z.object({ name: z.string(), count: z.number(), numeric: z.boolean().optional() })),
   truncated: z.boolean(),
 });
 
@@ -108,8 +108,30 @@ export function loadMessages(
   return getJson(`${base(unitId)}?${q.toString()}`, Page, opts);
 }
 
-const loadParams = (unitId: string, range: Range, opts: Opts): Promise<z.infer<typeof Params>> =>
+export const loadParams = (unitId: string, range: Range, opts: Opts = {}): Promise<z.infer<typeof Params>> =>
   getJson(`${base(unitId)}/params?${new URLSearchParams(windowOf(range)).toString()}`, Params, opts);
+
+const Series = z.object({
+  data: z.array(z.object({ time: z.string(), min: z.number(), max: z.number(), last: z.number() })),
+});
+export interface SeriesPoint {
+  t: number;
+  min: number;
+  max: number;
+  last: number;
+}
+
+/** Нэг тоон параметрийн график (хэсэг бүрийн бага, их, сүүлийн утга). */
+export async function loadSeries(
+  unitId: string,
+  range: Range,
+  name: string,
+  opts: Opts & { points?: number } = {},
+): Promise<SeriesPoint[]> {
+  const q = new URLSearchParams({ ...windowOf(range), name, points: String(opts.points ?? 500) });
+  const s = await getJson(`${base(unitId)}/series?${q.toString()}`, Series, opts);
+  return s.data.map((d) => ({ t: Date.parse(d.time), min: d.min, max: d.max, last: d.last }));
+}
 
 /** Бутархайн хөвөгч таслалын сүүлийг (3.8810000000000002) цэвэрлэнэ; бүхэл тоо (IMEI гэх мэт) яг хэвээр. */
 export const formatParam = (v: number | string): string =>

@@ -5,6 +5,7 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TenantBlockedError } from '@/units/load-states';
+import SensorLane from './SensorLane';
 import {
   findStops,
   loadTrack,
@@ -310,6 +311,14 @@ export default function TrackPanel({
             {headSpeed !== undefined && !Number.isNaN(headSpeed) && ` · ${String(Math.round(headSpeed))} км/ц`}
             {headIgn === 1 ? ' · асаалттай' : headIgn === 0 ? ' · унтарсан' : ''}
           </span>
+          <SensorLane
+            key={`${unitId}:${String(start)}:${String(end)}`}
+            unitId={unitId}
+            start={start}
+            end={end}
+            cursor={cursor}
+            onAuthRequired={onAuthRequired}
+          />
         </div>
       )}
       {track && track.length > 1 && (

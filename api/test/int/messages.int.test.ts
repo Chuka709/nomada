@@ -140,22 +140,42 @@ describe('GET /v1/units/{unit_id}/messages', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       data: [
-        { name: 'big', count: 1 },
-        { name: 'io_239', count: 2 },
-        { name: 'pwr_ext', count: 2 },
-        { name: 'second', count: 1 },
-        { name: 'tag', count: 1 },
+        { name: 'big', count: 1, numeric: true },
+        { name: 'io_239', count: 2, numeric: true },
+        { name: 'pwr_ext', count: 2, numeric: true },
+        { name: 'second', count: 1, numeric: true },
+        { name: 'tag', count: 1, numeric: false },
       ],
       truncated: false,
     });
   });
 
-  it.each(['', '/params'])('%s: буруу хугацаа 400, өөр tenant 404, ClickHouse унтарсан 503', async (sub) => {
+  it('series: хэсэг бүрийн бага, их, сүүлийн утга; NaN, текст, өөр tenant орохгүй', async () => {
     const v = user(small, 'viewer');
-    const long = `from=${encodeURIComponent(iso(0))}&to=${encodeURIComponent(iso(32 * 1440))}`;
+    const s = async (qs: string): Promise<unknown> => {
+      const res = await app.get(`${path}/series?${window}&${qs}`, v);
+      expect(res.statusCode).toBe(200);
+      return (res.json() as { data: unknown }).data;
+    };
+    // 30 мин / 30 = минут тутам; / 10 = 3 минут тутам (0 ба 2-р минут нэг хэсэгт).
+    expect(await s('name=io_239&points=30')).toEqual([
+      { time: iso(0), min: 1, max: 1, last: 1 },
+      { time: iso(2), min: 0, max: 0, last: 0 },
+    ]);
+    expect(await s('name=io_239&points=10')).toEqual([{ time: iso(2), min: 0, max: 1, last: 0 }]);
+    expect(await s('name=pwr_ext')).toEqual([{ time: iso(0), min: 23.452, max: 23.452, last: 23.452 }]);
+    for (const none of ['tag', 'secret', 'outside', "x'%20OR%201"]) expect(await s(`name=${none}`)).toEqual([]);
+    expect((await app.get(`${path}/series?${window}`, v)).statusCode).toBe(400);
+    expect((await app.get(`${path}/series?${window}&name=a&points=5000`, v)).statusCode).toBe(400);
+  });
+
+  it.each(['', '/params', '/series'])('%s: буруу хугацаа 400, өөр tenant 404, ClickHouse унтарсан 503', async (sub) => {
+    const v = user(small, 'viewer');
+    const name = sub === '/series' ? '&name=io_239' : '';
+    const long = `from=${encodeURIComponent(iso(0))}&to=${encodeURIComponent(iso(32 * 1440))}${name}`;
     expect((await app.get(`${path}${sub}?${long}`, v)).statusCode).toBe(400);
     expect((await app.get(`${path}${sub}`, v)).statusCode).toBe(400);
-    expect((await app.get(`${path}${sub}?${window}`, user(medium, 'owner'))).statusCode).toBe(404);
-    expect((await chDown.get(`${path}${sub}?${window}`, v)).statusCode).toBe(503);
+    expect((await app.get(`${path}${sub}?${window}${name}`, user(medium, 'owner'))).statusCode).toBe(404);
+    expect((await chDown.get(`${path}${sub}?${window}${name}`, v)).statusCode).toBe(503);
   });
 });

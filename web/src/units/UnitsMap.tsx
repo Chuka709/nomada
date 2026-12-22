@@ -241,6 +241,7 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
         <CommandPanel
           key={selected}
           unitId={selected}
+          unitName={store.getState().info.get(selected)?.name ?? null}
           onClose={() => {
             setSelected(null);
           }}

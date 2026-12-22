@@ -33,6 +33,11 @@ const MessagesQuery = Window.extend({
   limit: z.coerce.number().int().min(1).max(5000).default(200),
 });
 
+const SeriesQuery = Window.extend({
+  name: z.string().min(1).max(128),
+  points: z.coerce.number().int().min(10).max(2000).default(500),
+});
+
 // Cursor эрэмбээ агуулна: `asc`-ийн cursor-ыг `desc`-д өгвөл буруу хуудас биш, 400.
 type Order = 'asc' | 'desc';
 // Нэг мөчид өөр агуулгатай хэд хэдэн мессеж байж болно (ADR-0010) тул түлхүүр нь (device_time, dedupe_hash).
@@ -78,12 +83,28 @@ const DESC_SQL = `${SELECT}
    AND (device_time, dedupe_hash) < (fromUnixTimestamp64Milli({after:Int64}), {hash:UInt64})
  ORDER BY device_time DESC, dedupe_hash DESC, inserted_at DESC LIMIT 1 BY device_time, dedupe_hash LIMIT {limit:UInt32} FORMAT JSONEachRow`;
 
-const PARAMS_SQL = `SELECT toString(name) AS n, uniqExact(device_time, dedupe_hash) AS c
+const PARAMS_SQL = `SELECT toString(name) AS n, uniqExact(device_time, dedupe_hash) AS c,
+    max(mapContains(params_float, name) OR mapContains(params_int, name)) AS num
   FROM positions
   ARRAY JOIN arrayConcat(mapKeys(params_float), mapKeys(params_int), mapKeys(params_str)) AS name
  WHERE tenant_id = {tenant:UUID} AND unit_id = {unit:UUID}
    AND device_time >= fromUnixTimestamp64Milli({from:Int64}) AND device_time < fromUnixTimestamp64Milli({to:Int64})
  GROUP BY n ORDER BY n LIMIT {limit:UInt32} FORMAT JSONEachRow`;
+
+// Хугацааг тэнцүү хэсэгт хувааж хэсэг бүрийн бага, их, сүүлийн утга: богино огцом өөрчлөлт графикт алдагдахгүй.
+// NaN/Inf (мэдрэгчийн алдаа) орохгүй. Давхардсан мөр эдгээр утгыг өөрчлөхгүй.
+const SERIES_SQL = `SELECT max(ms) AS t, min(v) AS lo, max(v) AS hi, argMax(v, (ms, dedupe_hash)) AS last
+  FROM (
+    SELECT toUnixTimestamp64Milli(device_time) AS ms, dedupe_hash,
+           if(mapContains(params_float, {name:String}), params_float[{name:String}],
+              toFloat64(params_int[{name:String}])) AS v
+      FROM positions
+     WHERE tenant_id = {tenant:UUID} AND unit_id = {unit:UUID}
+       AND device_time >= fromUnixTimestamp64Milli({from:Int64}) AND device_time < fromUnixTimestamp64Milli({to:Int64})
+       AND (mapContains(params_float, {name:String}) OR mapContains(params_int, {name:String}))
+  )
+ WHERE isFinite(v)
+ GROUP BY intDiv(ms - {from:Int64}, {step:Int64}) ORDER BY t FORMAT JSONEachRow`;
 
 const num = z.coerce.number();
 const numOrNull = z.union([z.null(), z.coerce.number()]);
@@ -112,7 +133,8 @@ const Row = z.object({
   ps: strMap,
 });
 type Row = z.infer<typeof Row>;
-const ParamRow = z.object({ n: z.string(), c: num });
+const ParamRow = z.object({ n: z.string(), c: num, num: flag });
+const SeriesRow = z.object({ t: num, lo: num, hi: num, last: num });
 
 type ParamValue = number | string;
 export interface UnitMessage {
@@ -222,7 +244,7 @@ export class MessagesController {
     @CurrentPrincipal() p: Principal,
     @Param('unit_id') unitParam: string,
     @Query() query: unknown,
-  ): Promise<{ data: { name: string; count: number }[]; truncated: boolean }> {
+  ): Promise<{ data: { name: string; count: number; numeric: boolean }[]; truncated: boolean }> {
     const { unitId, from, to } = this.parse(p, unitParam, Window, query);
     await this.ignitionKnown(p, unitId);
     const rows = await this.read(
@@ -237,8 +259,36 @@ export class MessagesController {
       ParamRow,
     );
     return {
-      data: rows.slice(0, MAX_PARAM_NAMES).map((r) => ({ name: r.n, count: r.c })),
+      data: rows.slice(0, MAX_PARAM_NAMES).map((r) => ({ name: r.n, count: r.c, numeric: r.num })),
       truncated: rows.length > MAX_PARAM_NAMES,
+    };
+  }
+
+  /** OpenAPI `getUnitMessageSeries`: нэг тоон параметрийн график. Байхгүй нэр — хоосон цуваа. */
+  @Get('series')
+  @Header('Cache-Control', 'no-store')
+  async series(
+    @CurrentPrincipal() p: Principal,
+    @Param('unit_id') unitParam: string,
+    @Query() query: unknown,
+  ): Promise<{ name: string; data: { time: string; min: number; max: number; last: number }[] }> {
+    const { unitId, q, from, to } = this.parse(p, unitParam, SeriesQuery, query);
+    await this.ignitionKnown(p, unitId);
+    const rows = await this.read(
+      SERIES_SQL,
+      {
+        tenant: p.tenantId,
+        unit: unitId,
+        from: String(from),
+        to: String(to),
+        name: q.name,
+        step: String(Math.ceil((to - from) / q.points)),
+      },
+      SeriesRow,
+    );
+    return {
+      name: q.name,
+      data: rows.map((r) => ({ time: new Date(r.t).toISOString(), min: r.lo, max: r.hi, last: r.last })),
     };
   }
 
