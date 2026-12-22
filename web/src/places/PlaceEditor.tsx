@@ -9,6 +9,10 @@ import { MAX_RADIUS } from '@/geofences/geofence-api';
 import { typing } from '@/geofences/GeofenceEditor';
 import { boundsOf, circleRing, DEFAULT_WIDTH } from '@/geofences/geometry';
 import type { EditorProps } from '@/geofences/MapItemsView';
+import { CustomInput } from '@/ui/fields';
+import { customDiff, customPayload, customValues } from '@/units/unit-form';
+import { placeFields } from '@/units/unit-fields-api';
+import type { FieldDef } from '@/units/units-list';
 import {
   createPlace,
   DEFAULT_PLACE_COLOR,
@@ -50,11 +54,30 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
   const [coords, setCoords] = useState<string | null>(null);
   const [badCoords, setBadCoords] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; at?: string }>({});
+  // Нэмэлт талбар: тодорхойлолт ачаалагдаагүй бол бусад мэдээллийг хадгалж болно, утгууд хэвээр үлдэнэ.
+  const [defs, setDefs] = useState<FieldDef[]>([]);
+  const [defsFailed, setDefsFailed] = useState(false);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const layer = useRef<EditorLayer | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    placeFields.list().then(
+      (d) => {
+        if (!cancelled) setDefs(d);
+      },
+      () => {
+        if (!cancelled) setDefsFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     if (!map) return;
     const l = attachEditorLayer(map, (a) => {
@@ -101,6 +124,11 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
     const v = texts[k].trim();
     if (v !== (place?.[k] ?? '')) patch[k] = v === '' ? null : v;
   }
+  const stored = customValues(place?.custom_fields ?? {}, defs);
+  const values = { ...stored, ...typed };
+  const custom = customPayload(values, defs);
+  const customChanged = customDiff(custom.custom, place ? customPayload(stored, defs).custom : null);
+  if (Object.keys(customChanged).length > 0) patch.custom_fields = customChanged;
   const changed = Object.keys(patch).length > 0;
   useEffect(() => {
     if (!changed) return;
@@ -133,13 +161,21 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
     if (b) map?.fitBounds(b, { padding: 80, maxZoom: 16, duration: 600 });
   };
 
-  const submit = (e: SyntheticEvent) => {
+  const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const errs: typeof errors = {};
     if (name.trim() === '') errs.name = 'Нэр оруулна уу';
     if (!at) errs.at = 'Газрын зураг дээр дарж байршлыг тавина уу';
     setErrors(errs);
-    if (!at || badCoords || Object.keys(errs).length > 0) return;
+    setCustomErrors(custom.errors);
+    if (!at || badCoords || Object.keys(errs).length > 0 || Object.keys(custom.errors).length > 0) {
+      // Урт маягтад алдаа харагдахгүй үлдэхээс сэргийлнэ.
+      const form = e.currentTarget;
+      requestAnimationFrame(() => {
+        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
     if (place && !changed) {
       onCancel();
       return;
@@ -158,6 +194,7 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
           phone: orNull('phone'),
           description: orNull('description'),
           color,
+          ...(patch.custom_fields ? { custom_fields: patch.custom_fields } : {}),
         })
     ).then(onSaved, (err: unknown) => {
       setError(onError(err));
@@ -256,6 +293,19 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
             />
           </div>
         ))}
+        {defs.map((d) => (
+          <CustomInput
+            key={d.key}
+            def={d}
+            value={values[d.key] ?? ''}
+            error={customErrors[d.key]}
+            onChange={(v) => {
+              setTyped((t) => ({ ...t, [d.key]: v }));
+              setCustomErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== d.key)));
+            }}
+          />
+        ))}
+        {defsFailed && <p className="nm-field__hint">Нэмэлт талбар ачаалагдсангүй. Бусад мэдээллийг хадгалж болно.</p>}
         <ColorField value={color} onChange={setColor} />
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-desc`}>

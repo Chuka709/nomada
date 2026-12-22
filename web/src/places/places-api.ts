@@ -12,6 +12,7 @@ export const Place = z.object({
   phone: z.string().nullable().optional(),
   color: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
+  custom_fields: z.record(z.string(), z.unknown()).optional(),
 });
 export type Place = z.infer<typeof Place>;
 
@@ -43,6 +44,8 @@ export interface PlaceInput {
   phone: string | null;
   color: string | null;
   description: string | null;
+  /** Засахад зөвхөн өөрчлөгдсөн түлхүүр; `null` — арилгана. */
+  custom_fields?: Record<string, unknown>;
 }
 
 export async function createPlace(p: PlaceInput, fetchFn: typeof fetch = fetch): Promise<Place> {

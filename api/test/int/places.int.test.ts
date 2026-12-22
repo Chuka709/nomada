@@ -40,6 +40,46 @@ afterAll(async () => {
   await owner.end();
 });
 
+describe('/v1/places custom_fields', () => {
+  it('тодорхойлолттой тулгана (POST, PATCH, batch); null арилгана; талбар устгахад утга арилна', async () => {
+    const o = user('dispatcher');
+    await owner.query('DELETE FROM place_field_defs WHERE tenant_id = $1', [t.tenant.id]);
+    const defs = [
+      { key: 'manager', label: 'Хариуцсан хүн', type: 'text' },
+      { key: 'zone', label: 'Бүс', type: 'select', options: ['Хойд', 'Урд'] },
+    ];
+    for (const d of defs) expect((await api.post('/v1/place-fields', o, d)).statusCode).toBe(201);
+    expect((await api.post('/v1/place-fields', user('viewer'), { ...defs[0], key: 'x' })).statusCode).toBe(403);
+    expect((await api.get('/v1/place-fields', user('viewer'))).json()).toMatchObject({ data: defs });
+
+    const made = await api.post('/v1/places', o, { ...base, custom_fields: { manager: ' Бат ', zone: 'Хойд' } });
+    expect(made.statusCode).toBe(201);
+    const p = made.json() as P & { custom_fields: unknown };
+    expect(p.custom_fields).toEqual({ manager: 'Бат', zone: 'Хойд' });
+    const path = `/v1/places/${p.id}`;
+    expect((await api.patch(path, o, { name: 'int нэр' })).json()).toMatchObject({ custom_fields: p.custom_fields });
+    const upd = await api.patch(path, o, { custom_fields: { zone: null } });
+    expect((upd.json() as typeof p).custom_fields).toEqual({ manager: 'Бат' });
+
+    for (const custom_fields of [{ nope: 'x' }, { zone: 'Баруун' }, { manager: 5 }]) {
+      expect((await api.patch(path, o, { custom_fields })).statusCode, JSON.stringify(custom_fields)).toBe(400);
+      expect((await api.post('/v1/places', o, { ...base, custom_fields })).statusCode).toBe(400);
+    }
+    const bad = await api.post('/v1/places/batch', o, {
+      items: [
+        { ...base, custom_fields: { zone: 'Урд' } },
+        { ...base, custom_fields: { zone: 'Баруун' } },
+      ],
+    });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json()).toMatchObject({ errors: [{ index: 1, field: 'custom_fields' }] });
+
+    expect((await api.delete('/v1/place-fields/manager', o)).statusCode).toBe(204);
+    expect(((await api.get(path, o)).json() as typeof p).custom_fields).toEqual({});
+    await owner.query('DELETE FROM place_field_defs WHERE tenant_id = $1', [t.tenant.id]);
+  });
+});
+
 describe('/v1/places', () => {
   it('үүсгэх → унших → засах → устгах', async () => {
     const o = user('dispatcher');

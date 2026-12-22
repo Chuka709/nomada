@@ -5,7 +5,7 @@ import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 import { SettingsNav } from '@/settings/SettingsNav';
-import UnitFieldsSettings from '@/settings/UnitFieldsSettings';
+import FieldsSettings from '@/settings/FieldsSettings';
 
 export const metadata: Metadata = { title: 'Машины нэмэлт талбар — Nomada' };
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export default async function UnitFieldsPage() {
       <main className="app__body settings">
         <SettingsNav current={PATH} />
         <div className="settings__main">
-          <UnitFieldsSettings />
+          <FieldsSettings kind="unit" />
         </div>
       </main>
     </div>

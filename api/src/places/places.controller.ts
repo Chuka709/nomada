@@ -18,8 +18,11 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
-import { parseBatch, rejectBatch, takenErrors } from '../common/batch';
+import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
+import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
+import { fieldDefsForWrite, PLACE_FIELDS } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
+import type { TenantTx } from '../db/with-tenant';
 
 // OpenAPI `listPlaces` … `deletePlace` (M01, POI): харилцагч, агуулах зэрэг цэг. Харах — `positions.view`, өөрчлөх —
 // `geofences.edit` (геозонтой нэг эрх). Tenant-ийн хэмжээнд хамаарна (машины бүлгийн ACL-д хамаарахгүй).
@@ -30,7 +33,7 @@ export const MAX_PLACES = 10_000;
 
 const COLS = `id::text AS id, external_id, name,
          json_build_object('lat', ST_Y(location), 'lon', ST_X(location)) AS location,
-         radius_m, address, phone, color, description, created_at, updated_at`;
+         radius_m, address, phone, color, description, custom_fields, created_at, updated_at`;
 const LIST_SQL = `SELECT ${COLS} FROM places
    WHERE tenant_id = $1
      AND ($2::text IS NULL OR external_id = $2)
@@ -42,8 +45,8 @@ const COUNT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('places:' 
 const COUNT_SQL = 'SELECT count(*)::int AS n FROM places WHERE tenant_id = $1';
 const TAKEN_SQL = 'SELECT external_id FROM places WHERE tenant_id = $1 AND external_id = ANY($2::text[])';
 const INSERT_SQL = `INSERT INTO places
-    (tenant_id, external_id, name, location, radius_m, address, phone, color, description)
-  VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($4::float8, $5::float8), 4326), $6, $7, $8, $9, $10)
+    (tenant_id, external_id, name, location, radius_m, address, phone, color, description, custom_fields)
+  VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($4::float8, $5::float8), 4326), $6, $7, $8, $9, $10, $11::jsonb)
   RETURNING ${COLS}`;
 const UPDATE_SQL = `UPDATE places SET
          external_id = CASE WHEN 'external_id' = ANY($3::text[]) THEN $4 ELSE external_id END,
@@ -54,7 +57,8 @@ const UPDATE_SQL = `UPDATE places SET
          address     = CASE WHEN 'address'     = ANY($3::text[]) THEN $9 ELSE address END,
          phone       = CASE WHEN 'phone'       = ANY($3::text[]) THEN $10 ELSE phone END,
          color       = CASE WHEN 'color'       = ANY($3::text[]) THEN $11 ELSE color END,
-         description = CASE WHEN 'description' = ANY($3::text[]) THEN $12 ELSE description END
+         description = CASE WHEN 'description' = ANY($3::text[]) THEN $12 ELSE description END,
+         custom_fields = (custom_fields || $13::jsonb) - $14::text[]
    WHERE tenant_id = $1 AND id = $2::uuid
   RETURNING ${COLS}`;
 const DELETE_SQL = 'DELETE FROM places WHERE tenant_id = $1 AND id = $2::uuid RETURNING 1';
@@ -80,6 +84,8 @@ const SHAPE = {
     .regex(/^#[0-9a-fA-F]{6}$/, { error: 'color: #rrggbb' })
     .nullable(),
   description: text('description', 2000).nullable(),
+  // Өгсөн түлхүүрүүдийг л солино, `null` — арилгана.
+  custom_fields: customFieldsInput,
 };
 const UpdateBody = z
   .strictObject(SHAPE)
@@ -97,7 +103,11 @@ const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
 
-const insertArgs = (tenantId: string, b: z.infer<typeof CreateBody>): unknown[] => [
+const insertArgs = (
+  tenantId: string,
+  b: z.infer<typeof CreateBody>,
+  custom: Record<string, unknown>,
+): unknown[] => [
   tenantId,
   b.external_id ?? null,
   b.name,
@@ -108,6 +118,7 @@ const insertArgs = (tenantId: string, b: z.infer<typeof CreateBody>): unknown[] 
   b.phone ?? null,
   b.color ?? null,
   b.description ?? null,
+  JSON.stringify(custom),
 ];
 
 const isUniqueViolation = (err: unknown): boolean =>
@@ -123,6 +134,7 @@ interface PlaceRow {
   phone: string | null;
   color: string | null;
   description: string | null;
+  custom_fields: Record<string, unknown>;
   created_at: Date;
   updated_at: Date;
 }
@@ -140,6 +152,17 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const r = schema.safeParse(input);
   if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
   return r.data;
+}
+
+async function checkedCustom(
+  tx: TenantTx,
+  tenantId: string,
+  input: Record<string, unknown> | undefined,
+): Promise<{ set: Record<string, unknown>; remove: string[] }> {
+  if (input === undefined) return { set: {}, remove: [] };
+  const r = checkCustomFields(await fieldDefsForWrite(tx, tenantId, PLACE_FIELDS), input);
+  if ('errors' in r) throw new BadRequestException(r.errors.join('; '));
+  return r;
 }
 
 const encodeCursor = (r: PlaceRow): string =>
@@ -220,7 +243,8 @@ export class PlacesController {
         await tx.query(COUNT_LOCK_SQL, [p.tenantId]);
         const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
         if ((c?.n ?? 0) >= MAX_PLACES) throw new ConflictException(`цэг ${String(MAX_PLACES)}-аас олон байж болохгүй`);
-        const [row] = await tx.query<PlaceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
+        const custom = await checkedCustom(tx, p.tenantId, b.custom_fields);
+        const [row] = await tx.query<PlaceRow>(INSERT_SQL, insertArgs(p.tenantId, b, custom.set));
         if (!row) throw new Error('цэг үүссэнгүй');
         res.header('Location', `/v1/places/${row.id}`);
         return view(row);
@@ -247,10 +271,18 @@ export class PlacesController {
           p.tenantId,
           items.flatMap((b) => b.external_id ?? []),
         ]);
-        rejectBatch(takenErrors(items, taken));
+        const errors: BatchError[] = takenErrors(items, taken);
+        const defs = items.some((b) => b.custom_fields) ? await fieldDefsForWrite(tx, p.tenantId, PLACE_FIELDS) : [];
+        const customs = items.map((b, index) => {
+          const checked = checkCustomFields(defs, b.custom_fields ?? {});
+          if ('set' in checked) return checked.set;
+          errors.push({ index, field: 'custom_fields', message: checked.errors.join('; ') });
+          return {};
+        });
+        rejectBatch(errors);
         const data: PlaceView[] = [];
-        for (const b of items) {
-          const [row] = await tx.query<PlaceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
+        for (const [i, b] of items.entries()) {
+          const [row] = await tx.query<PlaceRow>(INSERT_SQL, insertArgs(p.tenantId, b, customs[i] ?? {}));
           if (!row) throw new Error('цэг үүссэнгүй');
           data.push(view(row));
         }
@@ -272,8 +304,9 @@ export class PlacesController {
     const id = placeId(raw);
     const b = parse(UpdateBody, body);
     try {
-      const [row] = await this.db.withTenant(p.tenantId, (tx) =>
-        tx.query<PlaceRow>(UPDATE_SQL, [
+      const [row] = await this.db.withTenant(p.tenantId, async (tx) => {
+        const custom = await checkedCustom(tx, p.tenantId, b.custom_fields);
+        return tx.query<PlaceRow>(UPDATE_SQL, [
           p.tenantId,
           id,
           Object.keys(b),
@@ -286,8 +319,10 @@ export class PlacesController {
           b.phone ?? null,
           b.color ?? null,
           b.description ?? null,
-        ]),
-      );
+          JSON.stringify(custom.set),
+          custom.remove,
+        ]);
+      });
       if (!row) throw new NotFoundException();
       return view(row);
     } catch (err) {
