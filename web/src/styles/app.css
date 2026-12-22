@@ -92,36 +92,111 @@
   max-width: 420px;
 }
 
-.cmd {
+/* Сонгосон машины самбар (дизайн: ScreenMonitoring .detail) */
+.unit-panel {
   position: absolute;
   top: var(--space-3);
   right: 56px;
   z-index: 6;
   display: flex;
   flex-direction: column;
-  width: 340px;
+  width: 360px;
   max-width: calc(100% - 56px - var(--space-3));
   max-height: calc(100% - 2 * var(--space-3));
 }
-.cmd .nm-panel__header {
+.unit-panel[data-track='true'] {
+  max-height: calc(100% - 260px);
+}
+.unit-panel .nm-panel__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
-.cmd .nm-panel__title {
+.unit-panel__name {
+  flex: 1;
+  min-width: 0;
+}
+.unit-panel__name > * {
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cmd .nm-panel__body {
-  display: grid;
-  gap: var(--space-3);
-  overflow-y: auto;
-}
-.cmd p {
+.unit-panel p {
   margin: 0;
 }
+.unit-panel__tabs {
+  display: flex;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.unit-panel__tabs button {
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-muted);
+  font: 500 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+.unit-panel__tabs button[aria-pressed='true'] {
+  border-bottom-color: var(--brand);
+  color: var(--ink);
+}
+.unit-panel__body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  overflow: auto;
+}
+.unit-panel__kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  gap: var(--space-2);
+}
+.unit-panel__kpis > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.unit-panel__kpis span,
+.unit-panel__kpis small {
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+.unit-panel__kpis b {
+  font: 600 16px/24px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.unit-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.unit-panel__actions .nm-btn--secondary[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+@media (max-width: 640px) {
+  /* Утсан дээр зам тоглуулах үед газрын зураг харагдах ёстой: самбар замыг хаасны дараа буцаж гарна. */
+  .unit-panel[data-track='true'] {
+    display: none;
+  }
+}
+/* Хулганын товч мэдээлэл заагчийг саатуулахгүй. */
+.maplibregl-popup:has(.unit-pop) {
+  pointer-events: none;
+}
+
 .cmd__actions {
   display: flex;
   flex-wrap: wrap;
