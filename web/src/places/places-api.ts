@@ -89,6 +89,14 @@ export function matchPlaces(list: readonly Place[], q: string): Place[] {
     .sort((a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
 }
 
+/** «7700-0000, 9911-2233» → дугаар бүр тусдаа залгах холбоостой. */
+export const phoneNumbers = (text: string): { label: string; href: string }[] =>
+  text
+    .split(/[,;/]/)
+    .map((p) => p.trim())
+    .filter((p) => /\d/.test(p))
+    .map((label) => ({ label, href: `tel:${label.replace(/[^\d+]/g, '')}` }));
+
 /** «47.9184, 106.9177» (Google Maps-ийн хуулдаг дараалал) → байршил; буруу бол `null`. */
 export function parseCoordinates(text: string): { lat: number; lon: number } | null {
   const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(text);

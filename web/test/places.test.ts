@@ -5,6 +5,7 @@ import {
   listPlaces,
   matchPlaces,
   parseCoordinates,
+  phoneNumbers,
   type Place,
   toOverlay,
 } from '../src/places/places-api';
@@ -48,6 +49,14 @@ describe('цэг', () => {
     expect(matchPlaces(l, '1234').map((p) => p.id)).toEqual(['1']);
     expect(matchPlaces(l, 'бзд').map((p) => p.id)).toEqual(['2']);
     expect(matchPlaces(l, 'wh').map((p) => p.id)).toEqual(['2']);
+  });
+
+  it('утас: хэд хэдэн дугаарыг нийлүүлэхгүй', () => {
+    expect(phoneNumbers('7700-0000, +976 9911 2233')).toEqual([
+      { label: '7700-0000', href: 'tel:77000000' },
+      { label: '+976 9911 2233', href: 'tel:+97699112233' },
+    ]);
+    expect(phoneNumbers('')).toEqual([]);
   });
 
   it('шинэ цэг: нэг даралтаар тавигдана', () => {

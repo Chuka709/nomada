@@ -2,7 +2,7 @@
 import { formatLength } from '@/geofences/geometry';
 import { MapItemsView, type MapItemType } from '@/geofences/MapItemsView';
 import PlaceEditor from './PlaceEditor';
-import { deletePlace, listPlaces, matchPlaces, type Place, toOverlay } from './places-api';
+import { deletePlace, listPlaces, matchPlaces, phoneNumbers, type Place, toOverlay } from './places-api';
 
 const TYPE: MapItemType<Place> = {
   prefix: 'places',
@@ -18,11 +18,11 @@ const TYPE: MapItemType<Place> = {
   details: (p) => (
     <>
       {p.address && <p className="nm-muted">Радиус {formatLength(p.radius_m)}</p>}
-      {p.phone && (
-        <p>
-          <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}>{p.phone}</a>
+      {phoneNumbers(p.phone ?? '').map((n) => (
+        <p key={n.label}>
+          <a href={n.href}>{n.label}</a>
         </p>
-      )}
+      ))}
     </>
   ),
   Editor: PlaceEditor,
