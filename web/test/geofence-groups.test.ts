@@ -29,6 +29,20 @@ describe('saveGeofenceGroup', () => {
     ]);
     expect([...(calls[0]?.body.geofence_ids as string[]), ...(calls[1]?.body.add as string[])]).toEqual(ids(9000));
   });
+  it('шинэ бүлэг дундаа тасарвал хагас бүлгийг буцааж устгана', async () => {
+    const methods: string[] = [];
+    const fetchFn = vi.fn((_: string, init: RequestInit) => {
+      methods.push(init.method ?? '');
+      return Promise.resolve(
+        init.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : new Response(JSON.stringify({ id: 'new', name: 'X' }), { status: init.method === 'PATCH' ? 503 : 201 }),
+      );
+    });
+    const run = saveGeofenceGroup(null, { name: 'X', add: ids(6000), remove: [] }, fetchFn as unknown as typeof fetch);
+    await expect(run).rejects.toThrow('503');
+    expect(methods).toEqual(['POST', 'PATCH', 'DELETE']);
+  });
   it('засах: нэр, нэмэх нэг хүсэлтэд, хасах тусдаа', async () => {
     const { calls, fetchFn } = server();
     await saveGeofenceGroup('new', { name: 'Y', add: ['a'], remove: ['b'] }, fetchFn);

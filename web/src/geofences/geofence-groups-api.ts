@@ -39,8 +39,14 @@ export async function saveGeofenceGroup(
       group = parse(GeofenceGroup, await call(path(group.id), part, fetchFn));
     }
   };
-  await send('add', change.add.slice(MAX_CHANGES));
-  await send('remove', change.remove);
+  try {
+    await send('add', change.add.slice(MAX_CHANGES));
+    await send('remove', change.remove);
+  } catch (err) {
+    // Хагас үүссэн бүлэг үлдвэл дахин хадгалахад нэр нь давхардана.
+    if (id === null) await deleteGeofenceGroup(group.id, fetchFn).catch(() => undefined);
+    throw err;
+  }
   return group;
 }
 
