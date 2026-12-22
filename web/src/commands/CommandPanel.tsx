@@ -25,14 +25,14 @@ const FAST_WINDOW_MS = 30_000;
 /** Дараагийн асуулт хүртэлх хугацаа: sent эсвэл 30 сек-ээс шинэ queued байвал хурдан. */
 export function pollDelay(items: readonly DeviceCommand[], nowMs: number): number {
   const fast = items.some(
-    (c) =>
-      isOpen(c, nowMs) && (c.status === 'sent' || Date.parse(c.created_at) + FAST_WINDOW_MS > nowMs),
+    (c) => isOpen(c, nowMs) && (c.status === 'sent' || Date.parse(c.created_at) + FAST_WINDOW_MS > nowMs),
   );
   return fast ? POLL_FAST_MS : POLL_SLOW_MS;
 }
 
 interface Props {
   unitId: string;
+  unitName: string | null;
   onClose: () => void;
   onAuthRequired: () => void;
 }
@@ -44,7 +44,7 @@ type Load =
   | { kind: 'error'; message: string };
 
 /** Машин солигдоход эцэг `key={unitId}`-ээр шинээр үүсгэнэ — төлөвийг effect дотор цэвэрлэх шаардлагагүй. */
-export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props) {
+export default function CommandPanel({ unitId, unitName, onClose, onAuthRequired }: Props) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   // Түүх ба түүнийг татсан цаг: «нээлттэй» эсэхийг render дотор Date.now()-гүйгээр тооцно.
   const [history, setHistoryState] = useState<{ items: DeviceCommand[]; at: number }>({ items: [], at: 0 });
@@ -99,19 +99,22 @@ export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props)
   useEffect(() => {
     if (!open) return;
     const ac = new AbortController();
-    const timer = setTimeout(() => {
-      listCommands(unitId)
-        .then((items) => {
-          if (ac.signal.aborted) return;
-          setMessage(null);
-          setHistory(() => items);
-        })
-        .catch((err: unknown) => {
-          if (ac.signal.aborted) return;
-          setMessage(fail(err, 'Командын түүхийг шинэчилж чадсангүй'));
-          setHistory((items) => items);
-        });
-    }, pollDelay(history.items, history.at));
+    const timer = setTimeout(
+      () => {
+        listCommands(unitId)
+          .then((items) => {
+            if (ac.signal.aborted) return;
+            setMessage(null);
+            setHistory(() => items);
+          })
+          .catch((err: unknown) => {
+            if (ac.signal.aborted) return;
+            setMessage(fail(err, 'Командын түүхийг шинэчилж чадсангүй'));
+            setHistory((items) => items);
+          });
+      },
+      pollDelay(history.items, history.at),
+    );
     return () => {
       ac.abort();
       clearTimeout(timer);
@@ -155,17 +158,38 @@ export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props)
     <section aria-label="Командууд" className="nm-panel cmd">
       <header className="nm-panel__header">
         <span className="nm-panel__title" title={unitId}>
-          Команд · {unitId.slice(0, 8)}
+          Команд · {unitName ?? unitId.slice(0, 8)}
         </span>
-        <button type="button" className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm" onClick={onClose} aria-label="Хаах">
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+        <button
+          type="button"
+          className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
+          onClick={onClose}
+          aria-label="Хаах"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
             <path d="m4 4 8 8M12 4l-8 8" strokeLinecap="round" />
           </svg>
         </button>
       </header>
       <div className="nm-panel__body">
-        {load.kind === 'loading' && <p role="status" className="nm-muted">Ачаалж байна…</p>}
-        {load.kind === 'error' && load.message && <p role="alert" className="cmd__err">{load.message}</p>}
+        {load.kind === 'loading' && (
+          <p role="status" className="nm-muted">
+            Ачаалж байна…
+          </p>
+        )}
+        {load.kind === 'error' && load.message && (
+          <p role="alert" className="cmd__err">
+            {load.message}
+          </p>
+        )}
         {load.kind === 'ready' && load.commands.length === 0 && (
           <p className="nm-muted">Төхөөрөмжийн загвар тодорхойгүй эсвэл команд дэмждэггүй.</p>
         )}
@@ -187,7 +211,11 @@ export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props)
           </div>
         )}
         {open && <p className="nm-muted">Өмнөх командын хариуг хүлээж байна…</p>}
-        {message && <p role="alert" className="cmd__err">{message}</p>}
+        {message && (
+          <p role="alert" className="cmd__err">
+            {message}
+          </p>
+        )}
 
         {history.items.length > 0 && (
           <ol className="cmd__list">
@@ -224,7 +252,6 @@ export default function CommandPanel({ unitId, onClose, onAuthRequired }: Props)
     </section>
   );
 }
-
 
 function formatTime(iso: string): string {
   const d = new Date(iso);

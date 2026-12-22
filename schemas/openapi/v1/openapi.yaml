@@ -1000,6 +1000,58 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/messages/series:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [History]
+      operationId: getUnitMessageSeries
+      summary: Параметрийн график
+      description: |
+        Нэг тоон параметрийн цуваа. Хугацааг `points` тэнцүү хэсэгт хувааж, утгатай хэсэг бүрийн бага, их, сүүлийн
+        утгыг буцаана. Текст параметр, байхгүй нэр — хоосон цуваа; NaN, Inf орохгүй. Нэрсийг `/messages/params`-аас.
+      security:
+        - ApiKey: []
+        - OAuth2: [tracks:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - name: name
+          in: query
+          required: true
+          description: Параметрийн нэр (жишээ нь `pwr_ext`).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: points
+          in: query
+          description: Хэсгийн тоо.
+          schema:
+            type: integer
+            minimum: 10
+            maximum: 2000
+            default: 500
+      responses:
+        '200':
+          description: Цагаар өсөхөөр.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitMessageSeries'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units/{unit_id}/devices:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -2195,6 +2247,28 @@ components:
             Төхөөрөмжийн түүхий параметр. JSON тоонд нарийвчлал алдах (том бүхэл) болон NaN/Inf утга текстээр ирнэ.
           additionalProperties:
             type: [number, string]
+    UnitMessageSeries:
+      type: object
+      required: [name, data]
+      properties:
+        name:
+          type: string
+        data:
+          type: array
+          items:
+            type: object
+            required: [time, min, max, last]
+            properties:
+              time:
+                type: string
+                format: date-time
+                description: Хэсгийн сүүлийн бичлэгийн `device_time`.
+              min:
+                type: number
+              max:
+                type: number
+              last:
+                type: number
     UnitMessageParams:
       type: object
       required: [data, truncated]
@@ -2203,12 +2277,15 @@ components:
           type: array
           items:
             type: object
-            required: [name, count]
+            required: [name, count, numeric]
             properties:
               name:
                 type: string
               count:
                 type: integer
+              numeric:
+                type: boolean
+                description: Тоон параметр — `/messages/series`-ээр график авч болно.
         truncated:
           type: boolean
           description: 500-аас олон нэр байсан тул таслагдсан.
