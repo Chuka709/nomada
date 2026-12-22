@@ -26,6 +26,9 @@ message AlertRule {
   repeated string unit_group_ids = 10;
   // Сонгосон геозон ба геозоны бүлгийн бүх гишүүн (давхардалгүй).
   repeated string geofence_ids = 11;
+  // Хамгийн сүүлд унтраалттай байсан хувилбар (0 = байгаагүй). Унтрааж асаасныг машин мэдээ илгээхээс өмнө
+  // болсон ч мэдэж, төлөвийг шинээр эхлүүлнэ.
+  int32 last_disabled_version = 12;
 }
 
 // Topic: geofences (compacted). Түлхүүр: geofence_id. Устгасан геозонд tombstone (app.emit_geofences).

@@ -82,19 +82,19 @@ INSERT INTO alert_rule_versions (tenant_id, rule_id, version, changed_by, rule) 
   ('aa000000-0000-7000-8000-000000000001', 'aa000000-0000-7000-8000-0000000000e1', 1,
    'aa000000-0000-7000-8000-000000000301', '{}');
 SELECT pg_temp.expect_eq((pg_temp.last('alert.rules', 'aa000000-0000-7000-8000-0000000000e1')
-  LIKE '%Rule1%warning%Asia/Ulaanbaatar%"min_duration_s": 0%aa000000-0000-7000-8000-0000000000a1')::text, 'true',
+  LIKE '%Rule1%warning%Asia/Ulaanbaatar%"min_duration_s": 0%aa000000-0000-7000-8000-0000000000a1%')::text, 'true',
   'дүрэм: нэр, түвшин, цагийн бүс, хэлбэр, машины бүлэг');
 INSERT INTO geofence_group_members (tenant_id, group_id, geofence_id) VALUES
   ('aa000000-0000-7000-8000-000000000001', 'aa000000-0000-7000-8000-0000000000c1', 'aa000000-0000-7000-8000-0000000000f1');
 SELECT pg_temp.expect_eq((pg_temp.last('alert.rules', 'aa000000-0000-7000-8000-0000000000e1')
-  LIKE '%aa000000-0000-7000-8000-0000000000f1')::text, 'true', 'геозоны бүлгийн гишүүн нэмэгдэхэд дүрэм дахин бичигдэнэ');
+  LIKE '%aa000000-0000-7000-8000-0000000000f1%')::text, 'true', 'геозоны бүлгийн гишүүн нэмэгдэхэд дүрэм дахин бичигдэнэ');
 UPDATE geofences SET radius_m = 250 WHERE id = 'aa000000-0000-7000-8000-0000000000f1';
 SELECT pg_temp.expect_eq((pg_temp.last('geofences', 'aa000000-0000-7000-8000-0000000000f1')
   LIKE '%"kind" : "circle"%106.9,47.9%"radius_m" : 250%')::text, 'true', 'геозон: хэлбэр');
 DELETE FROM geofences WHERE id = 'aa000000-0000-7000-8000-0000000000f1';
 SELECT pg_temp.expect_eq(pg_temp.last('geofences', 'aa000000-0000-7000-8000-0000000000f1'), '∅', 'устгасан геозон: tombstone');
 SELECT pg_temp.expect_eq((pg_temp.last('alert.rules', 'aa000000-0000-7000-8000-0000000000e1')
-  LIKE '%aa000000-0000-7000-8000-0000000000f1')::text, 'false', 'устгасан геозон дүрмээс ч хасагдана');
+  LIKE '%aa000000-0000-7000-8000-0000000000f1%')::text, 'false', 'устгасан геозон дүрмээс ч хасагдана');
 
 -- ignition_disabled = 1 (талбар 4: tag 0x20)
 UPDATE units SET ignition_sensor = 'none' WHERE id = 'aa000000-0000-7000-8000-000000000101';
@@ -160,9 +160,16 @@ SET LOCAL ROLE gps_app;
 UPDATE alert_rules SET enabled = false, version = 2 WHERE id = 'aa000000-0000-7000-8000-0000000000e1';
 INSERT INTO alert_rule_versions (tenant_id, rule_id, version, changed_by, rule) VALUES
   ('aa000000-0000-7000-8000-000000000001', 'aa000000-0000-7000-8000-0000000000e1', 2,
-   'aa000000-0000-7000-8000-000000000301', '{}');
+   'aa000000-0000-7000-8000-000000000301', '{"enabled": false}');
 SELECT pg_temp.expect_eq(pg_temp.last('alert.rules', 'aa000000-0000-7000-8000-0000000000e1'), '∅', 'унтраасан дүрэм: tombstone');
 SELECT pg_temp.expect_eq((SELECT count(*)::text FROM alerts WHERE ended_at IS NULL), '0', 'үргэлжилж буй анхааруулга хаагдана');
+UPDATE alert_rules SET enabled = true, version = 3 WHERE id = 'aa000000-0000-7000-8000-0000000000e1';
+INSERT INTO alert_rule_versions (tenant_id, rule_id, version, changed_by, rule) VALUES
+  ('aa000000-0000-7000-8000-000000000001', 'aa000000-0000-7000-8000-0000000000e1', 3,
+   'aa000000-0000-7000-8000-000000000301', '{"enabled": true}');
+-- талбар 12: tag 0x60
+SELECT pg_temp.expect_eq((SELECT right(payload::text, 4) FROM outbox WHERE topic = 'alert.rules'
+   AND message_key = 'aa000000-0000-7000-8000-0000000000e1' ORDER BY id DESC LIMIT 1), '6002', 'дахин асаасан: сүүлд унтраасан хувилбар');
 SELECT pg_temp.expect_error($$INSERT INTO alert_actions (tenant_id, alert_id, alert_started_at, type, user_id)
   VALUES ('ba000000-0000-7000-8000-000000000001', gen_random_uuid(), now(), 'acknowledged',
           'aa000000-0000-7000-8000-000000000301')$$, '42501', 'A, B-ийн нэрээр үйлдэл бичихгүй');

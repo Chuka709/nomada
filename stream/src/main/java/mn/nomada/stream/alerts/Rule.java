@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import mn.nomada.schemas.alert.v1.AlertRule;
@@ -35,7 +36,7 @@ final class Rule {
 
   /**
    * Тооцоонд нөлөөлөх хэсгийн hash: нэр, хамрах хүрээ, геозон өөрчлөгдөхөд машины төлөв хэвээр
-   * үлдэж, нөхцөл өөрчлөгдвөл шинээр эхэлнэ.
+   * үлдэж, нөхцөл өөрчлөгдвөл эсвэл унтрааж асаавал шинээр эхэлнэ.
    */
   final int logicHash;
 
@@ -69,7 +70,7 @@ final class Rule {
     this.version = r.getVersion();
     this.name = r.getName();
     this.severity = r.getSeverity();
-    this.logicHash = r.getSpecJson().hashCode() * 31 + r.getTimezone().hashCode();
+    this.logicHash = Objects.hash(r.getSpecJson(), r.getTimezone(), r.getLastDisabledVersion());
     String match = spec.path("match").asText();
     if (!match.equals("all") && !match.equals("any")) {
       throw new IllegalArgumentException("match: " + match);

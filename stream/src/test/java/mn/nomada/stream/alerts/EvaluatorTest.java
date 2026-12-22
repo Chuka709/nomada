@@ -183,6 +183,20 @@ class EvaluatorTest {
   }
 
   @Test
+  void quickDisableAndEnableStartsNewAlert() {
+    AlertRule.Builder b = rule(speedSpec(80, 0, 900));
+    UnitState s = new UnitState();
+    run(s, List.of(Rule.compile(b.build(), List.of(), true)), point(1000, 90));
+    // Унтрааж (2), асаах (3) хооронд машин мэдээ илгээгээгүй.
+    Rule again = Rule.compile(b.setVersion(3).setLastDisabledVersion(2).build(), List.of(), true);
+    List<AlertEvent> events = run(s, List.of(again), point(2000, 90));
+    assertEquals(2, events.size());
+    assertTrue(events.get(0).hasEndedAt());
+    assertFalse(events.get(1).hasEndedAt());
+    assertEquals(3, events.get(1).getRuleVersion());
+  }
+
+  @Test
   void waitsForMissingGeofence() {
     String spec =
         "{\"match\":\"all\",\"conditions\":[{\"type\":\"geofence\",\"state\":\"outside\"}],"

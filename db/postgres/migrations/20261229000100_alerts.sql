@@ -58,6 +58,9 @@ CREATE FUNCTION app.emit_alert_rules(p_tenant uuid, p_rules uuid[]) RETURNS inte
                                     JOIN public.geofence_group_members m
                                       ON m.tenant_id = fg.tenant_id AND m.group_id = fg.group_id
                                    WHERE fg.tenant_id = p_tenant AND fg.rule_id = r.id) z), '')
+             || app.pb_varint(12, coalesce((SELECT max(v.version) FROM public.alert_rule_versions v
+                                             WHERE v.tenant_id = p_tenant AND v.rule_id = r.id
+                                               AND v.rule ->> 'enabled' = 'false'), 0))
            END
       FROM (SELECT DISTINCT unnest(p_rules) AS id) x
       LEFT JOIN public.alert_rules r
