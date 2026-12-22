@@ -1,5 +1,7 @@
 {
   "realm": "gps",
+  "displayName": "Nomada",
+  "loginTheme": "nomada",
   "enabled": true,
   "registrationAllowed": false,
   "editUsernameAllowed": false,

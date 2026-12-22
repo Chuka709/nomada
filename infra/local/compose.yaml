@@ -58,7 +58,9 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin_local
       JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx512m"
-    volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+      - ../keycloak/themes/nomada:/opt/keycloak/themes/nomada:ro
     ports: ["127.0.0.1:8180:8180"]
     mem_limit: 900m
 

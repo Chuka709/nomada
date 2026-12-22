@@ -1,0 +1,112 @@
+/* Өнгө: web/src/styles/tokens.css-тэй ижил. */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../fonts/ibm-plex-sans-cyrillic-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../fonts/ibm-plex-sans-cyrillic-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../fonts/ibm-plex-sans-cyrillic-ext-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../fonts/ibm-plex-sans-cyrillic-ext-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
+:root {
+  --nm-canvas: #f3f4f1;
+  --nm-surface: #ffffff;
+  --nm-brand: #0b6b61;
+  --nm-brand-hover: #08574f;
+  --nm-link: #0b6b61;
+  --nm-logo: url("../img/logo-latin-color.svg");
+  --keycloak-card-top-color: transparent;
+}
+:root.pf-v5-theme-dark {
+  --nm-canvas: #0f1211;
+  --nm-surface: #171b19;
+  --nm-brand: #1d7a6d;
+  --nm-brand-hover: #18695e;
+  --nm-link: #3fb7a6;
+  --nm-logo: url("../img/logo-latin-dark.svg");
+}
+.login-pf body {
+  background: var(--nm-canvas);
+  --pf-v5-global--FontFamily--text: "IBM Plex Sans", sans-serif;
+  --pf-v5-global--FontFamily--heading: "IBM Plex Sans", sans-serif;
+  font-family: "IBM Plex Sans", sans-serif;
+}
+/* Realm-ийн нэр уншигч програмд үлдэнэ, нүдэнд лого харагдана. */
+#kc-header-wrapper {
+  width: 176px;
+  height: 39px;
+  margin: 0 auto 24px;
+  overflow: hidden;
+  font-size: 0;
+  background: var(--nm-logo) center / contain no-repeat;
+}
+.pf-v5-c-login__main {
+  background: var(--nm-surface);
+  border-radius: 10px;
+}
+.login-pf .pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--nm-brand);
+  --pf-v5-c-button--m-primary--Color: #ffffff;
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--nm-brand-hover);
+  --pf-v5-c-button--m-primary--hover--Color: #ffffff;
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--nm-brand-hover);
+  --pf-v5-c-button--m-primary--focus--Color: #ffffff;
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--nm-brand-hover);
+  --pf-v5-c-button--m-primary--active--Color: #ffffff;
+}
+.login-pf #kc-page-title {
+  font-size: 24px;
+  font-weight: 600;
+}
+.login-pf a:not(.pf-v5-c-button) {
+  color: var(--nm-link);
+}
+.login-pf .pf-v5-c-form-control:focus-within::after {
+  border-block-end-color: var(--nm-link);
+}
+/* Дизайн системийн адил: 2 px хүрээ. */
+.login-pf .pf-v5-c-button:focus-visible,
+.login-pf a:focus-visible {
+  outline: 2px solid var(--nm-link);
+  outline-offset: 2px;
+}

@@ -1,5 +1,6 @@
 {
   "realm": "nomada-staff",
+  "loginTheme": "nomada",
   "displayName": "Nomada — платформын ажилтан (зөвхөн local)",
   "enabled": true,
   "registrationAllowed": false,
