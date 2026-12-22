@@ -15,7 +15,8 @@ const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/alert-rul
     name: string;
     rule: RuleSpec;
     zones?: string[];
-    points: [number, number, number, number | null, boolean | null][];
+    points: [number, number | null, number | null, number | null, boolean | null, (number | null)?, string?][];
+    until?: number;
     expect: [number, number, number | null][];
   }[];
 };
@@ -28,9 +29,19 @@ describe('evaluate: schemas/alert-rules/cases.json', () => {
       if (!z) throw new Error(k);
       return toShape(z);
     });
-    const points = c.points.map(([s, lat, lon, spd, ign]) => ({ t: t0 + s * 1000, lat, lon, spd, ign }));
+    const points = c.points.map(([s, lat, lon, spd, ign, pwr, alarm]) => ({
+      t: t0 + s * 1000,
+      lat: lat ?? 0,
+      lon: lon ?? 0,
+      spd,
+      ign,
+      pwr: pwr ?? null,
+      alarm: alarm ?? null,
+      fix: lat !== null,
+    }));
+    const until = c.until === undefined ? undefined : t0 + c.until * 1000;
     const rel = (t: number | null): number | null => (t === null ? null : (t - t0) / 1000);
-    const got = evaluate(points, c.rule, zones, file.timezone).map((e) => [rel(e.start), rel(e.fired), rel(e.end)]);
+    const got = evaluate(points, c.rule, zones, file.timezone, until).map((e) => [rel(e.start), rel(e.fired), rel(e.end)]);
     expect(got).toEqual(c.expect);
   });
 

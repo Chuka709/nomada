@@ -16,12 +16,15 @@ const SHOWN_EXAMPLES = 10;
 
 export function PreviewPanel({
   result,
+  byGaps,
   stale,
   busy,
   disabled,
   onRun,
 }: {
   result: Preview | null;
+  /** Холболт тасрах дүрэм: түүхэнд зөвхөн цагийн завсар үлддэг. */
+  byGaps: boolean;
   /** Туршсанаас хойш дүрэм өөрчлөгдсөн. */
   stale: boolean;
   busy: boolean;
@@ -32,6 +35,7 @@ export function PreviewPanel({
     <aside className="ar-preview" aria-label="Түүхээр турших">
       <h2>Түүхээр турших</h2>
       <p className="nm-muted">Сүүлийн 7 хоногт энэ дүрэм байсан бол хэдэн анхааруулга гарах байсан бэ?</p>
+      {byGaps && <p className="nm-muted">Төхөөрөмж дараа нь нөхөж илгээсэн бол тасарсан нь энд харагдахгүй.</p>}
       <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" disabled={disabled} onClick={onRun}>
         {busy ? 'Тооцож байна…' : result ? 'Дахин турших' : 'Турших'}
       </button>
@@ -77,7 +81,7 @@ function Result({ r }: { r: Preview }) {
       )}
       {r.units_without_ignition > 0 && (
         <p className="nm-muted">
-          {number(r.units_without_ignition)} машинаас асаалтын мэдээлэл ирдэггүй тул асаалтын нөхцөл ажиллахгүй.
+          {number(r.units_without_ignition)} машинд асаалт холбогдоогүй бололтой тул энэ нөхцөл ажиллахгүй.
         </p>
       )}
       {v.noisy && (

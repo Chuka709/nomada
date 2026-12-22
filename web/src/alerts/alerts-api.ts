@@ -23,7 +23,7 @@ export const Alert = z.object({
   started_at: z.iso.datetime(),
   fired_at: z.iso.datetime(),
   ended_at: z.iso.datetime().nullable(),
-  location: z.object({ lat: z.number(), lon: z.number() }),
+  location: z.object({ lat: z.number(), lon: z.number() }).nullable(),
   max_speed_kmh: z.number().nullable(),
   late: z.boolean(),
   acknowledged_at: z.iso.datetime().nullable(),

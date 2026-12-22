@@ -118,6 +118,10 @@ describe('GET /v1/alerts', () => {
     const to = new Date(Date.now() - 15 * 60_000).toISOString();
     expect(await ids(`?from=${from}&to=${to}`)).toEqual([b]);
     expect(first.data[0]).toMatchObject({ rule_name: 'Хурд', max_speed_kmh: 96, location: { lat: 47.9, lon: 106.9 } });
+    const noFix = await add(seen, 0, 'critical');
+    await owner.query('UPDATE alerts SET latitude = NULL, longitude = NULL WHERE id = $1', [noFix]);
+    expect((await api.get(`${PATH}/${noFix}`, boss)).json()).toMatchObject({ location: null });
+    await owner.query('DELETE FROM alerts WHERE id = $1', [noFix]);
   });
 
   it('буруу шүүлтүүр, cursor → 400', async () => {

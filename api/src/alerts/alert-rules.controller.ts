@@ -21,7 +21,7 @@ import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { RulePreview, type PreviewView } from './rule-preview';
-import { CreateBody, PreviewBody, type RuleInput, type RuleLogic, UpdateBody, Uuid } from './rule-schema';
+import { CreateBody, PreviewBody, type RuleInput, type RuleLogic, ruleProblem, UpdateBody, Uuid } from './rule-schema';
 
 // OpenAPI `listAlertRules` … `previewAlertRule` (M02, ADR-0019). Харах — `positions.view`, өөрчлөх, турших —
 // `geofences.edit`. Бүлгээр хязгаарлагдсан хэрэглэгч: өөрт харагдах машин/бүлэгт хамаатай дүрмийг харна, зөвхөн хүрээ нь
@@ -229,6 +229,13 @@ async function loadEditable(tx: TenantTx, p: Principal, id: string): Promise<Rul
   return r.row;
 }
 
+/** Талбар тус бүрдээ зөв ч хослол нь утгагүй дүрэм. */
+function sound<R extends RuleLogic>(rule: R): R {
+  const problem = ruleProblem(rule);
+  if (problem !== null) throw new UnprocessableEntityException(problem);
+  return rule;
+}
+
 @Controller('v1/alert-rules')
 export class AlertRulesController {
   constructor(
@@ -264,7 +271,7 @@ export class AlertRulesController {
     @Res({ passthrough: true }) res: { header(name: string, value: string): unknown },
   ): Promise<AlertRuleView> {
     AlertRulesController.edit(p);
-    const rule = parse(CreateBody, body);
+    const rule = sound(parse(CreateBody, body));
     return this.named(() =>
       this.db.withTenant(p.tenantId, async (tx) => {
         await assertScope(tx, p, rule.scope);
@@ -290,7 +297,7 @@ export class AlertRulesController {
   async preview(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<PreviewView> {
     AlertRulesController.edit(p);
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
-    const rule = parse(PreviewBody, body);
+    const rule = sound(parse(PreviewBody, body));
     return this.previewer.run(p, rule, async (tx) => {
       await assertScope(tx, p, rule.scope);
       const c = zoneCondition(rule);
@@ -322,7 +329,7 @@ export class AlertRulesController {
           throw new ConflictException('Дүрмийг өөр хүн өөрчилсөн байна. Хуудсыг шинэчлээд дахин оролдоно уу');
         }
         // JSON-д undefined байхгүй: ирсэн талбар бүр утгатай.
-        const rule: RuleInput = { ...toRule(row), ...(patch as Partial<RuleInput>) };
+        const rule: RuleInput = sound({ ...toRule(row), ...(patch as Partial<RuleInput>) });
         if (patch.scope) await assertScope(tx, p, patch.scope);
         await tx.query(UPDATE_SQL, [p.tenantId, id, ...values(rule)]);
         if (patch.scope ?? patch.conditions) await writeLinks(tx, p.tenantId, id, rule);

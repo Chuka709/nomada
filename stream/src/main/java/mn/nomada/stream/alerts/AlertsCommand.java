@@ -195,11 +195,13 @@ public final class AlertsCommand implements Runnable {
                 popupMaxAge,
                 Clock.systemUTC(),
                 stats);
-        KafkaStreams streams = new KafkaStreams(AlertTopology.build(book, stats), config());
+        ConsumerLag lag = new ConsumerLag(bootstrap, List.of(applicationId, sinkGroup), meters);
+        KafkaStreams streams =
+            new KafkaStreams(
+                AlertTopology.build(book, stats, () -> lag.lag(applicationId)), config());
         StallWatchdog watchdog =
             new StallWatchdog(
-                bootstrap, applicationId, stallTimeout, restoreActivity::get, this::fail);
-        ConsumerLag lag = new ConsumerLag(bootstrap, List.of(applicationId, sinkGroup), meters)) {
+                bootstrap, applicationId, stallTimeout, restoreActivity::get, this::fail)) {
       BatchingConsumer consumer =
           new BatchingConsumer(
               "alerts",

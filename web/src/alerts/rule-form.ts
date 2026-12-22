@@ -11,6 +11,11 @@ export const CONDITION_LABEL: Record<Condition['type'], string> = {
   geofence: 'Геозон',
   stopped: 'Зогссон',
   ignition: 'Асаалт',
+  moving: 'Хөдөлгөөн',
+  towing: 'Чирэх',
+  power_cut: 'Тэжээл тасрах',
+  sos: 'SOS товч',
+  offline: 'Холболт тасрах',
 };
 export const DAY_LABEL = ['Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя', 'Ня'] as const;
 
@@ -21,11 +26,36 @@ export const newCondition = (type: Condition['type']): Condition => {
     case 'geofence':
       return { type, state: 'inside', geofence_ids: [], geofence_group_ids: [] };
     case 'stopped':
+    case 'moving':
+    case 'towing':
+    case 'power_cut':
+    case 'sos':
       return { type };
     case 'ignition':
       return { type, on: true };
+    case 'offline':
+      return { type, moving_min: 10, stopped_min: 24 * 60 };
   }
 };
+
+/** Шууд мэдэгдэх нөхцөл: хүлээлгэхгүй, давтагдсаныг нь ч нуухгүй. */
+export const isUrgent = (cs: readonly Condition[]): boolean =>
+  cs.some((c) => c.type === 'sos' || c.type === 'power_cut');
+/** Өөрийн хугацаатай, ганцаараа байдаг нөхцөл. */
+export const isOffline = (cs: readonly Condition[]): boolean => cs.some((c) => c.type === 'offline');
+/** Нэмж болох нөхцөлүүд. */
+export function addable(cs: readonly Condition[]): Condition['type'][] {
+  if (isOffline(cs)) return [];
+  return (Object.keys(CONDITION_LABEL) as Condition['type'][]).filter(
+    (t) => !cs.some((c) => c.type === t) && (t !== 'offline' || cs.length === 0),
+  );
+}
+/** Нөхцөлд үйлчлэхгүй тохиргоог арилгана: сервер ийм дүрмийг хүлээж авахгүй. */
+export function withConditions(r: RuleInput, conditions: Condition[]): RuleInput {
+  if (isOffline(conditions)) return { ...r, conditions, min_duration_s: 0, schedule: null };
+  if (isUrgent(conditions)) return { ...r, conditions, min_duration_s: 0, cooldown_s: 0 };
+  return { ...r, conditions };
+}
 
 export interface Template {
   key: string;
@@ -92,6 +122,51 @@ export const TEMPLATES: readonly Template[] = [
     text: 'Хөдөлгүүр асах эсвэл унтрах үед',
     rule: { ...base, name: 'Хөдөлгүүр ассан', severity: 'info', conditions: [newCondition('ignition')], cooldown_s: 0 },
   },
+  {
+    key: 'after-hours',
+    title: 'Ажлын бус цагт явах',
+    text: 'Шөнө, амралтын өдөр машин хөдөлбөл',
+    rule: {
+      ...base,
+      name: 'Ажлын бус цагт явсан',
+      conditions: [newCondition('moving')],
+      min_duration_s: 60,
+      schedule: [
+        { days: [1, 2, 3, 4, 5], from: '20:00', to: '07:00' },
+        { days: [6, 7], from: '00:00', to: '00:00' },
+      ],
+    },
+  },
+  {
+    key: 'offline',
+    title: 'Холболт тасрах',
+    text: 'Төхөөрөмжөөс мэдээлэл ирэхээ больвол',
+    rule: { ...base, name: 'Холболт тасарсан', conditions: [newCondition('offline')] },
+  },
+  {
+    key: 'power',
+    title: 'Тэжээл тасрах',
+    text: 'Төхөөрөмжийг салгах, аккумуляторыг авахад',
+    rule: {
+      ...base,
+      name: 'Тэжээл тасарсан',
+      severity: 'critical',
+      conditions: [newCondition('power_cut')],
+      cooldown_s: 0,
+    },
+  },
+  {
+    key: 'towing',
+    title: 'Чирэх, ачих',
+    text: 'Хөдөлгүүр унтраалттай байхад машин шилжвэл',
+    rule: { ...base, name: 'Машиныг чирсэн', severity: 'critical', conditions: [newCondition('towing')] },
+  },
+  {
+    key: 'sos',
+    title: 'SOS товч',
+    text: 'Жолооч яаралтай тусламжийн товч дарвал',
+    rule: { ...base, name: 'SOS', severity: 'critical', conditions: [newCondition('sos')], cooldown_s: 0 },
+  },
 ];
 
 export const toInput = (r: AlertRule): RuleInput => ({
@@ -115,8 +190,12 @@ export const toLogic = ({ match, conditions, scope, schedule, min_duration_s, co
 });
 
 export type Errors = Partial<
-  Record<'name' | 'conditions' | 'speed' | 'geofence' | 'scope' | 'schedule' | 'duration', string>
+  Record<'name' | 'conditions' | 'speed' | 'geofence' | 'offline' | 'scope' | 'schedule' | 'duration', string>
 >;
+
+export const MAX_MOVING_MIN = 1440;
+export const MAX_STOPPED_MIN = 7 * 1440;
+const within = (v: number, min: number, max: number): boolean => Number.isInteger(v) && v >= min && v <= max;
 
 /** Нэр нь туршихад хамаагүй. */
 export function validate(r: RuleInput): Errors {
@@ -130,6 +209,12 @@ export function validate(r: RuleInput): Errors {
     }
     if (c.type === 'geofence' && c.geofence_ids.length + c.geofence_group_ids.length === 0) {
       e.geofence = 'Геозон эсвэл бүлэг сонгоно уу';
+    }
+    if (
+      c.type === 'offline' &&
+      !(within(c.moving_min, 5, MAX_MOVING_MIN) && within(c.stopped_min, 5, MAX_STOPPED_MIN))
+    ) {
+      e.offline = 'Явж байхад 5 минутаас 24 цаг, зогсож байхад 5 минутаас 7 хоног';
     }
   }
   if (Number.isNaN(r.min_duration_s + r.cooldown_s)) e.duration = 'Бүхэл тоо, 24 цагаас ихгүй';
@@ -164,6 +249,16 @@ export function conditionText(c: Condition): string {
       return 'зогссон';
     case 'ignition':
       return c.on ? 'асаалттай' : 'унтраалттай';
+    case 'moving':
+      return 'хөдөлсөн';
+    case 'towing':
+      return 'унтраалттай байхад шилжсэн';
+    case 'power_cut':
+      return 'тэжээл тасарсан';
+    case 'sos':
+      return 'SOS товч дарсан';
+    case 'offline':
+      return `мэдээлэл ирээгүй: явж байхад ${durationText(c.moving_min * 60)}, зогсож байхад ${durationText(c.stopped_min * 60)}`;
   }
 }
 /** Жагсаалтын хоёр дахь мөр: «80 км/ц-ээс хурдан · 30 сек-ээс удаан». */

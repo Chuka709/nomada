@@ -18,6 +18,12 @@ import {
   toInput,
   toLogic,
   validate,
+  addable,
+  isOffline,
+  isUrgent,
+  MAX_MOVING_MIN,
+  MAX_STOPPED_MIN,
+  withConditions,
 } from './rule-form';
 import {
   type AlertRule,
@@ -30,8 +36,6 @@ import {
   updateRule,
   type Window,
 } from './rules-api';
-
-const TYPES: Condition['type'][] = ['speed', 'geofence', 'stopped', 'ignition'];
 
 interface Lists {
   units: BriefUnit[];
@@ -156,7 +160,12 @@ export function RuleEditor({
   };
   const logic = toLogic(form);
   const logicKey = JSON.stringify(logic);
-  const unused = TYPES.filter((t) => !form.conditions.some((c) => c.type === t));
+  const unused = addable(form.conditions);
+  const urgent = isUrgent(form.conditions);
+  const offline = isOffline(form.conditions);
+  const setConditions = (conditions: Condition[]) => {
+    setForm((f) => f && withConditions(f, conditions));
+  };
 
   const check = (ignoreName: boolean): boolean => {
     const e = validate(form);
@@ -231,7 +240,7 @@ export function RuleEditor({
                         className="nm-btn nm-btn--ghost nm-btn--sm"
                         aria-label={`«${CONDITION_LABEL[c.type]}» нөхцөлийг хасах`}
                         onClick={() => {
-                          set({ conditions: form.conditions.filter((_, k) => k !== i) });
+                          setConditions(form.conditions.filter((_, k) => k !== i));
                         }}
                       >
                         Хасах
@@ -259,7 +268,7 @@ export function RuleEditor({
                     type="button"
                     className="nm-btn nm-btn--secondary nm-btn--sm"
                     onClick={() => {
-                      set({ conditions: [...form.conditions, newCondition(t)] });
+                      setConditions([...form.conditions, newCondition(t)]);
                     }}
                   >
                     {CONDITION_LABEL[t]}
@@ -267,14 +276,16 @@ export function RuleEditor({
                 ))}
               </div>
             )}
-            <DurationField
-              label="Хэр удаан үргэлжилбэл"
-              hint="0 бол шууд мэдэгдэнэ"
-              value={form.min_duration_s}
-              onChange={(min_duration_s) => {
-                set({ min_duration_s });
-              }}
-            />
+            {!urgent && !offline && (
+              <DurationField
+                label="Хэр удаан үргэлжилбэл"
+                hint="0 бол шууд мэдэгдэнэ"
+                value={form.min_duration_s}
+                onChange={(min_duration_s) => {
+                  set({ min_duration_s });
+                }}
+              />
+            )}
           </fieldset>
 
           <fieldset className="ar-sec">
@@ -321,16 +332,18 @@ export function RuleEditor({
             )}
           </fieldset>
 
-          <fieldset className="ar-sec">
-            <legend>Хэзээ</legend>
-            <ScheduleFields
-              value={form.schedule}
-              error={errors.schedule}
-              onChange={(schedule) => {
-                set({ schedule });
-              }}
-            />
-          </fieldset>
+          {!offline && (
+            <fieldset className="ar-sec">
+              <legend>Хэзээ</legend>
+              <ScheduleFields
+                value={form.schedule}
+                error={errors.schedule}
+                onChange={(schedule) => {
+                  set({ schedule });
+                }}
+              />
+            </fieldset>
+          )}
 
           <fieldset className="ar-sec">
             <legend>Анхааруулга</legend>
@@ -366,14 +379,18 @@ export function RuleEditor({
                 ))}
               </div>
             </div>
-            <DurationField
-              label="Дахин мэдэгдэх завсар"
-              hint="Нэг машинд анхааруулга дууссанаас хойш энэ хугацаанд давтан мэдэгдэхгүй"
-              value={form.cooldown_s}
-              onChange={(cooldown_s) => {
-                set({ cooldown_s });
-              }}
-            />
+            {urgent ? (
+              <p className="nm-muted ar-note">Энэ анхааруулгыг хүлээлгэхгүй, тохиолдол бүрд мэдэгдэнэ.</p>
+            ) : (
+              <DurationField
+                label="Дахин мэдэгдэх завсар"
+                hint="Нэг машинд анхааруулга дууссанаас хойш энэ хугацаанд давтан мэдэгдэхгүй"
+                value={form.cooldown_s}
+                onChange={(cooldown_s) => {
+                  set({ cooldown_s });
+                }}
+              />
+            )}
           </fieldset>
 
           {error && (
@@ -392,6 +409,7 @@ export function RuleEditor({
         </form>
         <PreviewPanel
           result={tested?.result ?? null}
+          byGaps={offline}
           stale={tested !== null && tested.logic !== logicKey}
           busy={busy === 'test'}
           disabled={busy !== null}
@@ -519,6 +537,48 @@ function ConditionFields({
           <p className="nm-muted ar-note">Асаалтын мэдрэгч холбоогүй машинд ажиллахгүй</p>
         </>
       );
+    case 'moving':
+      return <p className="nm-muted ar-note">Машин хөдөлсөн үед. 5 минутаас удаан зогсвол дууссанд тооцно</p>;
+    case 'towing':
+      return (
+        <p className="nm-muted ar-note">
+          Хөдөлгүүр унтраалттай байхад 200 м-ээс хол шилжвэл. Асаалтын утас холбоогүй машинд ажиллахгүй
+        </p>
+      );
+    case 'power_cut':
+      return (
+        <p className="nm-muted ar-note">
+          Төхөөрөмж машины тэжээлээс салсан үед. Дотоод зайтай, тэжээлээ хэмждэг эсвэл дохио өгдөг төхөөрөмжид ажиллана
+        </p>
+      );
+    case 'sos':
+      return <p className="nm-muted ar-note">Төхөөрөмжид SOS товч холбосон байх шаардлагатай</p>;
+    case 'offline':
+      return (
+        <>
+          <DurationField
+            label="Явж байхад"
+            hint="Сүлжээгүй замд богино хугацаагаар тасрах нь хэвийн"
+            value={c.moving_min * 60}
+            max={MAX_MOVING_MIN * 60}
+            units={LONG_UNITS}
+            onChange={(s) => {
+              onChange({ ...c, moving_min: s / 60 });
+            }}
+          />
+          <DurationField
+            label="Зогсож байхад"
+            hint="Зарим төхөөрөмж зогсоход цөөн мэдээлэл илгээдэг"
+            value={c.stopped_min * 60}
+            max={MAX_STOPPED_MIN * 60}
+            units={LONG_UNITS}
+            onChange={(s) => {
+              onChange({ ...c, stopped_min: s / 60 });
+            }}
+          />
+          {errors.offline && <span className="nm-field__error">{errors.offline}</span>}
+        </>
+      );
   }
 }
 
@@ -527,24 +587,29 @@ const UNITS = [
   { s: 60, label: 'минут' },
   { s: 3600, label: 'цаг' },
 ];
+const LONG_UNITS = UNITS.slice(1);
 const MAX_S = 86_400;
 
 function DurationField({
   label,
   hint,
   value,
+  max = MAX_S,
+  units = UNITS,
   onChange,
 }: {
   label: string;
   hint: string;
   value: number;
+  max?: number;
+  units?: typeof UNITS;
   onChange: (s: number) => void;
 }) {
   const [unit, setUnit] = useState(() => (value === 0 ? 60 : ([3600, 60].find((s) => value % s === 0) ?? 1)));
   const [text, setText] = useState(String(value / unit));
   const parsed = (raw: string, u: number): number | null => {
     const v = Number(raw);
-    return raw.trim() !== '' && Number.isInteger(v) && v >= 0 && v * u <= MAX_S ? v * u : null;
+    return raw.trim() !== '' && Number.isInteger(v) && v >= 0 && v * u <= max ? v * u : null;
   };
   const invalid = parsed(text, unit) === null;
   const apply = (raw: string, u: number) => {
@@ -553,7 +618,7 @@ function DurationField({
     onChange(parsed(raw, u) ?? NaN);
   };
   return (
-    <Field label={label} hint={hint} error={invalid ? 'Бүхэл тоо, 24 цагаас ихгүй' : undefined}>
+    <Field label={label} hint={hint} error={invalid ? `Бүхэл тоо, ${String(max / 3600)} цагаас ихгүй` : undefined}>
       {(id) => (
         <span className="ar-duration">
           <input
@@ -575,7 +640,7 @@ function DurationField({
               apply(text, Number(e.target.value));
             }}
           >
-            {UNITS.map((u) => (
+            {units.map((u) => (
               <option key={u.s} value={u.s}>
                 {u.label}
               </option>

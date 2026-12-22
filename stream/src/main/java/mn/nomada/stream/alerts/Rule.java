@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import mn.nomada.schemas.alert.v1.AlertRule;
+import org.jspecify.annotations.Nullable;
 
 /** Тооцоход бэлэн дүрэм. Өөрчлөгдөхгүй, thread-үүд хуваалцана. */
 final class Rule {
@@ -24,6 +25,16 @@ final class Rule {
     record Stopped() implements Condition {}
 
     record Ignition(boolean on) implements Condition {}
+
+    record Moving() implements Condition {}
+
+    record Towing() implements Condition {}
+
+    record PowerCut() implements Condition {}
+
+    record Sos() implements Condition {}
+
+    record Offline(long movingMs, long stoppedMs) implements Condition {}
   }
 
   private static final ObjectMapper JSON = new ObjectMapper();
@@ -56,8 +67,15 @@ final class Rule {
   final boolean usesSpeed;
   final boolean usesStop;
   final boolean usesZone;
+  final boolean usesMove;
 
-  /** Хурд, зогсолтгүй дүрэм нь шилжилт: эхний цэгээс хойш өөрчлөлт хартал мэдэгдэхгүй. */
+  /** Байршилгүй бичлэгээс ч шалгана. */
+  final boolean usesSignals;
+
+  /** Мэдээлэл ирэхгүй болсныг таймераар шалгана; ийм дүрэмд өөр нөхцөл байхгүй. */
+  final Condition.@Nullable Offline offline;
+
+  /** Геозон, асаалтын дүрэм нь шилжилт: эхний цэгээс хойш өөрчлөлт хартал мэдэгдэхгүй. */
   final boolean armedFromStart;
 
   private final boolean allUnits;
@@ -84,7 +102,23 @@ final class Rule {
     this.usesSpeed = conditions.stream().anyMatch(Condition.Speed.class::isInstance);
     this.usesStop = conditions.stream().anyMatch(Condition.Stopped.class::isInstance);
     this.usesZone = conditions.stream().anyMatch(Condition.Geofence.class::isInstance);
-    this.armedFromStart = usesSpeed || usesStop;
+    this.usesMove = conditions.stream().anyMatch(Condition.Moving.class::isInstance);
+    this.usesSignals =
+        conditions.stream()
+            .anyMatch(c -> c instanceof Condition.Sos || c instanceof Condition.PowerCut);
+    this.offline =
+        conditions.stream()
+            .filter(Condition.Offline.class::isInstance)
+            .map(Condition.Offline.class::cast)
+            .findFirst()
+            .orElse(null);
+    if (offline != null && conditions.size() > 1) {
+      throw new IllegalArgumentException("offline нөхцөл ганцаараа байна");
+    }
+    this.armedFromStart =
+        conditions.stream()
+            .anyMatch(
+                c -> !(c instanceof Condition.Geofence) && !(c instanceof Condition.Ignition));
     this.ready = !usesZone || (zonesComplete && !zones.isEmpty());
     this.allUnits = r.getAllUnits();
     this.units = Set.copyOf(r.getUnitIdsList());
@@ -110,6 +144,14 @@ final class Rule {
             case "geofence" -> new Condition.Geofence(c.path("state").asText().equals("inside"));
             case "stopped" -> new Condition.Stopped();
             case "ignition" -> new Condition.Ignition(c.path("on").asBoolean());
+            case "moving" -> new Condition.Moving();
+            case "towing" -> new Condition.Towing();
+            case "power_cut" -> new Condition.PowerCut();
+            case "sos" -> new Condition.Sos();
+            case "offline" ->
+                new Condition.Offline(
+                    c.path("moving_min").asLong() * 60_000,
+                    c.path("stopped_min").asLong() * 60_000);
             default -> throw new IllegalArgumentException("нөхцөл: " + type);
           });
     }

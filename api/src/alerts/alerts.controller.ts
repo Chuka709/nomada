@@ -124,8 +124,8 @@ interface AlertRow {
   started_at: Date;
   fired_at: Date;
   ended_at: Date | null;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   max_speed_kmh: number | null;
   late: boolean;
   acknowledged_at: Date | null;
@@ -167,7 +167,7 @@ interface AlertView {
   started_at: string;
   fired_at: string;
   ended_at: string | null;
-  location: { lat: number; lon: number };
+  location: { lat: number; lon: number } | null;
   max_speed_kmh: number | null;
   late: boolean;
   acknowledged_at: string | null;
@@ -199,7 +199,7 @@ const view = (r: AlertRow): AlertView => ({
   started_at: r.started_at.toISOString(),
   fired_at: r.fired_at.toISOString(),
   ended_at: r.ended_at?.toISOString() ?? null,
-  location: { lat: r.latitude, lon: r.longitude },
+  location: r.latitude === null || r.longitude === null ? null : { lat: r.latitude, lon: r.longitude },
   max_speed_kmh: r.max_speed_kmh === null ? null : Math.round(r.max_speed_kmh * 10) / 10,
   late: r.late,
   acknowledged_at: r.acknowledged_at?.toISOString() ?? null,

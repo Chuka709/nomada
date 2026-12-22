@@ -22,6 +22,15 @@ const Condition = z.discriminatedUnion(
       .refine((c) => c.geofence_ids.length + c.geofence_group_ids.length > 0, { error: 'геозон эсвэл бүлэг сонгоно уу' }),
     z.strictObject({ type: z.literal('stopped') }),
     z.strictObject({ type: z.literal('ignition'), on: z.boolean() }),
+    z.strictObject({ type: z.literal('moving') }),
+    z.strictObject({ type: z.literal('towing') }),
+    z.strictObject({ type: z.literal('power_cut') }),
+    z.strictObject({ type: z.literal('sos') }),
+    z.strictObject({
+      type: z.literal('offline'),
+      moving_min: z.number().int().min(5).max(1440),
+      stopped_min: z.number().int().min(5).max(10_080),
+    }),
   ],
   { error: 'conditions: нөхцөлийн төрөл буруу' },
 );
@@ -46,6 +55,25 @@ const Scope = z
   .refine((s) => s.all === (s.unit_ids.length + s.group_ids.length === 0), {
     error: 'scope: бүх машин эсвэл дор хаяж нэг машин, бүлэг',
   });
+
+/** SOS, тэжээл тасрахыг хүлээлгэхгүй, давтагдсаныг нь ч нуухгүй (ADR-0019 §3); холболт — өөрийн хугацаатай, таймераар. */
+export function ruleProblem(r: {
+  conditions: { type: string }[];
+  schedule: unknown;
+  min_duration_s: number;
+  cooldown_s: number;
+}): string | null {
+  const has = (...types: string[]): boolean => r.conditions.some((c) => types.includes(c.type));
+  if (has('offline')) {
+    if (r.conditions.length > 1) return 'conditions: «Холболт тасрах» нөхцөлийг бусадтай хослуулахгүй';
+    if (r.schedule !== null) return 'schedule: «Холболт тасрах» дүрэмд цагийн хуваарь хэрэглэхгүй';
+    if (r.min_duration_s !== 0) return 'min_duration_s: «Холболт тасрах» дүрэмд 0 байна';
+  }
+  if (has('sos', 'power_cut') && r.min_duration_s + r.cooldown_s !== 0) {
+    return 'min_duration_s, cooldown_s: SOS, тэжээл тасрах дүрэмд 0 байна';
+  }
+  return null;
+}
 
 /** Туршихад ч, хадгалахад ч хэрэгтэй хэсэг. */
 const LOGIC = {

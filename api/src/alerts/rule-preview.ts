@@ -15,7 +15,7 @@ import type { Principal } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { type Episode, evaluateSteps, type Point } from './evaluate';
+import { type Episode, evaluateSteps, type Point, usesSignals } from './evaluate';
 import type { RuleLogic } from './rule-schema';
 import { type GeofenceShape, toShape } from './zones';
 
@@ -64,28 +64,38 @@ const ZONES_SQL = `SELECT f.kind, ST_AsGeoJSON(f.geometry, 7)::json AS geometry,
    LIMIT $4`;
 const TZ_SQL = 'SELECT timezone FROM tenants WHERE id = $1';
 
-const SPAN = `tenant_id = {tenant:UUID} AND has_position AND valid AND quality IN ('', 'OK')
+const FIX = `(has_position AND valid AND quality IN ('', 'OK'))`;
+const SPAN = `tenant_id = {tenant:UUID} AND (${FIX} OR {signals:Bool})
    AND device_time >= fromUnixTimestamp64Milli({from:Int64}) AND device_time < fromUnixTimestamp64Milli({to:Int64})`;
 const COUNT_SQL = `SELECT unit_id AS id, count() AS n FROM positions
  WHERE ${SPAN} AND unit_id IN {units:Array(UUID)}
  GROUP BY unit_id FORMAT JSONEachRow`;
 const POINTS_SQL = `SELECT toUnixTimestamp64Milli(device_time) AS t, latitude AS lat, longitude AS lon,
-    speed_kmh AS spd, ignition AS ign
+    speed_kmh AS spd, ignition AS ign, ${FIX} AS fix,
+    multiIf(NOT {signals:Bool}, NULL, mapContains(params_float, 'power'), params_float['power'],
+      mapContains(params_float, 'pwr_ext'), params_float['pwr_ext'],
+      mapContains(params_int, 'power'), toFloat64(params_int['power']),
+      mapContains(params_int, 'pwr_ext'), toFloat64(params_int['pwr_ext']), NULL) AS pwr,
+    if({signals:Bool}, concat(params_str['alarm'], ',', params_str['command']), '') AS alarm
   FROM positions
  WHERE ${SPAN} AND unit_id = {unit:UUID}
- ORDER BY device_time ASC, inserted_at DESC
- LIMIT 1 BY device_time
+ ORDER BY device_time ASC, fix DESC, inserted_at DESC
+ LIMIT 1 BY device_time, alarm
  LIMIT {limit:UInt32}
  FORMAT JSONEachRow`;
 
 const num = z.coerce.number();
 const CountRow = z.object({ id: z.string(), n: num });
+const Bool = z.union([z.boolean(), z.number().transform((v) => v !== 0)]);
 const PointRow: z.ZodType<Point> = z.object({
   t: num,
   lat: num,
   lon: num,
   spd: z.union([z.null(), num]),
-  ign: z.union([z.null(), z.boolean(), z.number().transform((v) => v !== 0)]),
+  ign: z.union([z.null(), Bool]),
+  fix: Bool,
+  pwr: z.union([z.null(), num]),
+  alarm: z.string(),
 });
 
 interface UnitRow {
@@ -112,8 +122,8 @@ export interface PreviewView {
     started_at: string;
     notified_at: string;
     ended_at: string | null;
-    lat: number;
-    lon: number;
+    lat: number | null;
+    lon: number | null;
     max_speed_kmh: number | null;
   }[];
 }
@@ -159,7 +169,7 @@ export class RulePreview {
 
     const to = Date.now();
     const from = to - DAYS * 86_400_000;
-    const params = { tenant: p.tenantId, from: String(from), to: String(to) };
+    const params = { tenant: p.tenantId, from: String(from), to: String(to), signals: String(usesSignals(rule)) };
     const counts = new Map(
       units.length === 0
         ? []
@@ -177,6 +187,8 @@ export class RulePreview {
       budget -= n;
     }
 
+    const usesTowing = rule.conditions.some((c) => c.type === 'towing');
+    const usesIgnition = usesTowing || rule.conditions.some((c) => c.type === 'ignition');
     const deadline = Date.now() + MAX_WORK_MS;
     const found: { unit: UnitRow; hasIgnition: boolean; episodes: Episode[] }[] = [];
     const queue = [...picked];
@@ -185,13 +197,12 @@ export class RulePreview {
         const rows = await this.ch.query(POINTS_SQL, { ...params, unit: u.id, limit: String(MAX_POINTS) }, PointRow);
         const { ignition } = u;
         const points = ignition ? rows : rows.map((r) => ({ ...r, ign: null }));
-        const hasIgnition = points.some((r) => r.ign !== null);
-        found.push({ unit: u, hasIgnition, episodes: await unblocked(evaluateSteps(points, rule, zones, timezone), deadline) });
+        const hasIgnition = points.some((r) => (usesTowing ? r.ign === true : r.ign !== null));
+        found.push({ unit: u, hasIgnition, episodes: await unblocked(evaluateSteps(points, rule, zones, timezone, to), deadline) });
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
 
-    const usesIgnition = rule.conditions.some((c) => c.type === 'ignition');
     return {
       from: new Date(from).toISOString(),
       to: new Date(to).toISOString(),

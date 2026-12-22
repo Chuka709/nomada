@@ -214,14 +214,17 @@ class AlertsKafkaIntegrationTest {
       }
       for (int i = 0; i < 10; i++) {
         String spec =
-            i < 4
-                ? EvaluatorTest.speedSpec(80 + 5 * i, 0, 60)
-                : "{\"match\":\"all\",\"conditions\":[{\"type\":\"geofence\",\"state\":\""
-                    + (i % 2 == 0 ? "inside" : "outside")
-                    + "\"},{\"type\":\"speed\",\"over_kmh\":"
-                    + (60 + i)
-                    + "}],\"schedule\":[{\"days\":[1,2,3,4,5,6,7],\"from\":\"00:00\",\"to\":\"00:00\"}],"
-                    + "\"min_duration_s\":0,\"cooldown_s\":60}";
+            i == 0
+                ? "{\"match\":\"all\",\"conditions\":[{\"type\":\"offline\",\"moving_min\":10,"
+                    + "\"stopped_min\":1440}],\"schedule\":null,\"min_duration_s\":0,\"cooldown_s\":0}"
+                : i < 4
+                    ? EvaluatorTest.speedSpec(75 + 5 * i, 0, 60)
+                    : "{\"match\":\"all\",\"conditions\":[{\"type\":\"geofence\",\"state\":\""
+                        + (i % 2 == 0 ? "inside" : "outside")
+                        + "\"},{\"type\":\"speed\",\"over_kmh\":"
+                        + (60 + i)
+                        + "}],\"schedule\":[{\"days\":[1,2,3,4,5,6,7],\"from\":\"00:00\",\"to\":\"00:00\"}],"
+                        + "\"min_duration_s\":0,\"cooldown_s\":60}";
         AlertRule.Builder r =
             EvaluatorTest.rule(spec)
                 .setRuleId(String.format("33333333-3333-4333-8333-%012x", i))
@@ -242,7 +245,8 @@ class AlertsKafkaIntegrationTest {
       command.stateDir = state.toString();
       Properties config = command.config();
       try (RecordingSink sink = new RecordingSink(pg, http, stats);
-          KafkaStreams streams = new KafkaStreams(AlertTopology.build(book, stats), config)) {
+          KafkaStreams streams =
+              new KafkaStreams(AlertTopology.build(book, stats, () -> 0), config)) {
         sink.thread.start();
         streams.start();
         while (streams.state() != KafkaStreams.State.RUNNING) {

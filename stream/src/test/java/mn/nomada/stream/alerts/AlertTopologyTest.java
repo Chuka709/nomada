@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
 import java.util.List;
 import java.util.Properties;
 import mn.nomada.schemas.alert.v1.AlertEvent;
 import mn.nomada.schemas.alert.v1.Geofence;
+import mn.nomada.schemas.telemetry.v1.ParamValue;
 import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.schemas.unit.v1.UnitGroups;
@@ -38,6 +40,7 @@ class AlertTopologyTest {
   private final RuleBook book = new RuleBook();
   private final RuleBook.Copy copy = new RuleBook.Copy();
   private final AlertStats stats = new AlertStats(new SimpleMeterRegistry());
+  private long lag;
   private TopologyTestDriver driver;
   private TestInputTopic<String, byte[]> in;
   private TestOutputTopic<String, byte[]> out;
@@ -47,7 +50,7 @@ class AlertTopologyTest {
     Properties p = new Properties();
     p.put(StreamsConfig.APPLICATION_ID_CONFIG, "alerts-test");
     p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "unused:9092");
-    driver = new TopologyTestDriver(AlertTopology.build(book, stats), p);
+    driver = new TopologyTestDriver(AlertTopology.build(book, stats, () -> lag), p, TestRecords.T0);
     in =
         driver.createInputTopic(
             Topics.TELEMETRY_CLEAN, new StringSerializer(), new ByteArraySerializer());
@@ -183,5 +186,96 @@ class AlertTopologyTest {
     copy.compile();
     send(at(40, 0));
     assertEquals(0, events().size());
+  }
+
+  private static mn.nomada.schemas.alert.v1.AlertRule only(String condition) {
+    return EvaluatorTest.rule(
+            "{\"match\":\"all\",\"conditions\":["
+                + condition
+                + "],\"schedule\":null,\"min_duration_s\":0,\"cooldown_s\":0}")
+        .build();
+  }
+
+  private static final String OFFLINE =
+      "{\"type\":\"offline\",\"moving_min\":10,\"stopped_min\":1440}";
+
+  @Test
+  void sosWithoutPosition() throws Exception {
+    rule(only("{\"type\":\"sos\"}"));
+    TelemetryRecord.Builder r =
+        TestRecords.at(0)
+            .clearPosition()
+            .setQuality(PositionQuality.POSITION_QUALITY_NO_POSITION)
+            .putParams("alarm", ParamValue.newBuilder().setStringValue("sos").build());
+    send(r);
+    AlertEvent e = events().getFirst();
+    assertFalse(e.hasLatitude());
+    assertFalse(e.getLate());
+    // Байршил мэдэгдсэний дараа GPS алдагдвал сүүлийн байрлалаар.
+    send(at(600, 0));
+    send(r.setDeviceTime(TestRecords.ts(TestRecords.T0.plusSeconds(1200))));
+    List<AlertEvent> next = events();
+    assertTrue(next.get(0).hasEndedAt());
+    assertEquals(47.9184, next.get(1).getLatitude());
+  }
+
+  @Test
+  void silentUnitIsReportedOnceAndEndsWhenItReturns() throws Exception {
+    rule(only(OFFLINE));
+    send(at(0, 60));
+    driver.advanceWallClockTime(Duration.ofMinutes(9));
+    assertEquals(0, events().size());
+    driver.advanceWallClockTime(Duration.ofMinutes(2));
+    AlertEvent e = events().getFirst();
+    assertEquals(TestRecords.ts(TestRecords.T0), e.getStartedAt());
+    assertEquals(TestRecords.ts(TestRecords.T0.plusMillis(600_300)), e.getFiredAt());
+    assertFalse(e.getLate());
+    driver.advanceWallClockTime(Duration.ofMinutes(20));
+    assertEquals(0, events().size());
+    // Хар хайрцгийн хуучин бичлэг ч холболт сэргэснийг илтгэнэ.
+    send(at(-60, 60).setServerTime(TestRecords.ts(TestRecords.T0.plusSeconds(1900))));
+    AlertEvent end = events().getFirst();
+    assertEquals(e.getAlertId(), end.getAlertId());
+    assertEquals(TestRecords.ts(TestRecords.T0.plusSeconds(1900)), end.getEndedAt());
+  }
+
+  @Test
+  void doesNotBlameUnitsWhileWeAreBehind() throws Exception {
+    rule(only(OFFLINE));
+    send(at(0, 60));
+    lag = 100_000;
+    driver.advanceWallClockTime(Duration.ofMinutes(15));
+    lag = -1;
+    driver.advanceWallClockTime(Duration.ofMinutes(1));
+    assertEquals(0, events().size());
+    lag = 0;
+    // Гүйцмэгц биш: эхний тойрогт бусад partition-тойгоо мэдээллээ нийлүүлнэ.
+    driver.advanceWallClockTime(Duration.ofMinutes(1));
+    assertEquals(0, events().size());
+    driver.advanceWallClockTime(Duration.ofMinutes(1));
+    // Дараа нь мэдсэн тул хоцорсон: төвд орно, цонх гарахгүй.
+    assertTrue(events().getFirst().getLate());
+  }
+
+  @Test
+  void holdsWhenEveryoneGoesSilentTogether() throws Exception {
+    rule(only(OFFLINE));
+    for (int i = 0; i < 4; i++) {
+      String unit = UNIT.substring(0, 35) + i;
+      in.pipeInput(unit, at(i, 60).setUnitId(unit).build().toByteArray());
+    }
+    driver.advanceWallClockTime(Duration.ofMinutes(30));
+    driver.advanceWallClockTime(Duration.ofMinutes(1));
+    assertEquals(0, events().size());
+    assertEquals(4, stats.held.values().stream().mapToInt(Integer::intValue).sum());
+    // Үлдсэн нь эргэж ирсэн ч нэг нь ирээгүй бол тэр нь үнэхээр тасарсан.
+    for (int i = 1; i < 4; i++) {
+      String unit = UNIT.substring(0, 35) + i;
+      in.pipeInput(unit, at(1800, 60).setUnitId(unit).build().toByteArray());
+    }
+    driver.advanceWallClockTime(Duration.ofSeconds(60));
+    List<AlertEvent> e = events();
+    assertEquals(1, e.size());
+    assertEquals(UNIT.substring(0, 35) + 0, e.getFirst().getUnitId());
   }
 }
