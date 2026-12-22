@@ -357,6 +357,10 @@ button.nm-select:hover {
   border-radius: var(--radius-lg);
   color: var(--ink);
 }
+/* Icon-гүй мэдэгдэл: бичвэр 20 px-ийн icon баганад шахагдахгүй. */
+.nm-notice:not(:has(> svg)) {
+  grid-template-columns: 1fr auto;
+}
 .nm-notice svg {
   width: 20px;
   height: 20px;
