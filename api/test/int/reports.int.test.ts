@@ -147,6 +147,42 @@ describe('тайлан гаргах', () => {
     expect((await owner.query('SELECT 1 FROM report_runs')).rowCount).toBe(0);
   });
 
+  it('хурд, геозон, моточас, холболт, үйл явдал, сүүлийн мэдээлэл', async () => {
+    const zone = '019c0000-0000-7000-8000-0000000000f1';
+    const rule = '019c0000-0000-7000-8000-0000000000d1';
+    await owner.query(
+      `INSERT INTO geofences (id, tenant_id, name, kind, geometry, radius_m) VALUES ($1, $2, 'Тайлангийн геозон', 'circle', ST_SetSRID(ST_MakePoint(106.9, 47.9), 4326), 200)`,
+      [zone, t.tenant.id],
+    );
+    await owner.query(`INSERT INTO alert_rules (id, tenant_id, name, severity, match, conditions, min_duration_s, cooldown_s, all_units, enabled)
+      VALUES ($1, $2, 'Тайлангийн дүрэм', 'critical', 'all', '[{"type":"speed","over_kmh":40}]', 0, 0, true, false)`, [rule, t.tenant.id]);
+    await owner.query(`INSERT INTO alert_rule_versions (tenant_id, rule_id, version, changed_by, rule) VALUES ($1, $2, 1, $3, '{}') ON CONFLICT DO NOTHING`, [t.tenant.id, rule, boss.id]);
+    await owner.query(`INSERT INTO alerts (tenant_id, id, started_at, fired_at, ended_at, rule_id, rule_version, rule_name, severity, unit_id, latitude, longitude, max_speed_kmh, late)
+      VALUES ($1, '019c0000-0000-7000-8000-0000000000e1', $2, $2, $3, $4, 1, 'Тайлангийн дүрэм', 'critical', $5, 47.9, 106.9, 44, false)`,
+      [t.tenant.id, new Date(BASE + 660_000), new Date(BASE + 720_000), rule, seen.id]);
+    try {
+      const run = await create(boss, {
+        tables: ['speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data'], speed_limit_kmh: 39, geofence_ids: [zone, zone],
+      });
+      await start();
+      const done = await until(boss, run.id, 'done');
+      expect(done.result?.tables.map((x) => [x.key, x.rows])).toEqual([
+        ['speeding', 1], ['geofence_visits', 1], ['engine_hours', 1], ['connection', 2], ['events', 1], ['last_data', 1],
+      ]);
+      const row = async (table: string) => ((await api.get(`${RUNS}/${run.id}/tables/${table}`, boss)).json() as { data: unknown[][] }).data[0]?.slice(2);
+      expect(await row('speeding')).toEqual([BASE + 630_000, BASE + 690_000, 60_000, 39, 44, 36, 0.6, expect.stringContaining('106.90000')]);
+      expect(await row('geofence_visits')).toEqual(['Тайлангийн геозон', BASE, BASE + 630_000, 630_000, 0.3, 'Хугацааны эхэнд дотор байсан']);
+      expect((await row('engine_hours'))?.at(-1)).toContain('асаалтын мэдээлэл илгээгээгүй');
+      expect(await row('events')).toEqual(['Тайлангийн дүрэм', 'Ноцтой', BASE + 660_000, BASE + 720_000, 60_000, 44, '47.90000, 106.90000', null, null]);
+      expect((await row('last_data'))?.slice(0, 4)).toEqual([BASE + 1_320_000, expect.any(Number), 'Зогссон', BASE + 720_000]);
+    } finally {
+      await owner.query('DELETE FROM alerts WHERE rule_id = $1', [rule]);
+      await owner.query('DELETE FROM alert_rule_versions WHERE rule_id = $1', [rule]);
+      await owner.query('DELETE FROM alert_rules WHERE id = $1', [rule]);
+      await owner.query('DELETE FROM geofences WHERE id = $1', [zone]);
+    }
+  });
+
   it('мэдээлэлгүй өдөр: хоосон хүснэгт', async () => {
     const run = await create(boss, { from_date: '2026-10-01', to_date: '2026-10-02' });
     await start();
@@ -195,6 +231,25 @@ describe('эрх, хязгаар', () => {
     }
   });
 
+  it('байршил харах эрхгүй: геозон, анхааруулга, сүүлийн байршлыг тайлангаар ч авахгүй', async () => {
+    const run = await create(limited, { tables: ['last_data'] });
+    await start();
+    await until(limited, run.id, 'done');
+    const role = await owner.query<{ role_id: string }>(`DELETE FROM role_permissions rp USING users u
+      WHERE u.id = $1 AND rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id AND rp.permission = 'positions.view' RETURNING rp.role_id`, [limited.id]);
+    expect(role.rows).toHaveLength(1);
+    try {
+      for (const k of ['geofence_visits', 'events', 'last_data']) {
+        expect((await api.post(RUNS, limited, order({ tables: ['summary', k] }))).statusCode).toBe(403);
+      }
+      expect((await api.get(`${RUNS}/${run.id}/tables/last_data`, limited)).statusCode).toBe(403);
+      expect((await api.get(`${RUNS}/${run.id}/file?format=xlsx`, limited)).statusCode).toBe(403);
+      await create(limited, { tables: ['summary', 'speeding', 'engine_hours', 'connection'] });
+    } finally {
+      await owner.query(`INSERT INTO role_permissions (tenant_id, role_id, permission) VALUES ($1, $2, 'positions.view')`, [t.tenant.id, role.rows[0]?.role_id]);
+    }
+  });
+
   it('буруу хүсэлт', async () => {
     const status = async (x: object) => (await api.post(RUNS, boss, order(x))).statusCode;
     expect(await status({ tables: [] })).toBe(400);
@@ -203,6 +258,10 @@ describe('эрх, хязгаар', () => {
     expect(await status({ from_date: '2026-11-03' })).toBe(400);
     expect(await status({ from_date: '2026-08-01' })).toBe(422);
     expect(await status({ scope: { unit_ids: [other.units[0]?.id] } })).toBe(422);
+    expect(await status({ speed_limit_kmh: 4 })).toBe(400);
+    expect(await status({ speed_limit_kmh: 80.5 })).toBe(400);
+    const foreign = await owner.query<{ id: string }>('SELECT id FROM geofences WHERE tenant_id = $1 LIMIT 1', [other.tenant.id]);
+    expect(await status({ tables: ['geofence_visits'], geofence_ids: [foreign.rows[0]?.id] })).toBe(422);
     expect((await api.get(`${RUNS}/x`, boss)).statusCode).toBe(400);
   });
 

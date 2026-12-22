@@ -84,6 +84,9 @@ export function dateError(from: string, to: string): string | null {
   if ((b - a) / 86_400_000 >= MAX_DAYS) return `Нэг тайлан ${String(MAX_DAYS)} хоногоос урт байж болохгүй`;
   return null;
 }
+/** Серверийн хязгаартай ижил: 5–200, бүхэл. */
+export const limitError = (v: string): string | null =>
+  /^\d{1,3}$/.test(v.trim()) && Number(v) >= 5 && Number(v) <= 200 ? null : 'Хурдны хязгаар 5–200 км/ц байна';
 export const period = (r: Pick<ReportRun, 'from_date' | 'to_date'>): string =>
   r.from_date === r.to_date ? r.from_date : `${r.from_date} – ${r.to_date}`;
 

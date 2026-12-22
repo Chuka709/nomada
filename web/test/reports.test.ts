@@ -1,6 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cellText, dateError, dateTime, duration, number, presetDates, statusText } from '@/reports/report-format';
-import { createRun, downloadFile, type ReportRun } from '@/reports/reports-api';
+import {
+  cellText,
+  dateError,
+  dateTime,
+  duration,
+  limitError,
+  number,
+  presetDates,
+  statusText,
+} from '@/reports/report-format';
+import { createRun, downloadFile, type ReportRun, TABLES } from '@/reports/reports-api';
 
 const TZ = 'Asia/Ulaanbaatar';
 
@@ -44,6 +53,14 @@ describe('хугацаа', () => {
     expect(dateError('2026-01-02', '2026-01-01')).not.toBeNull();
     expect(dateError('', '2026-01-01')).not.toBeNull();
   });
+});
+
+it('хурдны хязгаар', () => {
+  expect(['5', '80', ' 200 '].map(limitError)).toEqual([null, null, null]);
+  for (const v of ['', '4', '201', '80.5', '-9', 'x']) expect(limitError(v)).not.toBeNull();
+});
+it('хүснэгтийн нэр давтагдахгүй', () => {
+  expect(new Set(TABLES).size).toBe(12);
 });
 
 describe('API', () => {

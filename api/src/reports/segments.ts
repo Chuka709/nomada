@@ -62,10 +62,23 @@ export function distanceM(p: Points, a: number, b: number): number {
 const time = (p: Points, i: number): number => p.t[i] ?? 0;
 export const spanMs = (p: Points, r: Run): number => time(p, r.i1) - time(p, r.i0);
 
+const UNWIRED_SPEED = 20;
+const UNWIRED_POINTS = 5;
+/** Нэг ч удаа асаагүй мөртлөө явсан: асаалтын утас нь холбогдоогүй, «унтраалттай» нь бодит биш. */
+export function ignitionUnwired(p: Points): boolean {
+  let driven = 0;
+  for (let i = 0; i < p.length; i++) {
+    if (p.ign[i] === 1) return false;
+    if (p.ign[i] === 0 && (p.speed[i] ?? 0) >= UNWIRED_SPEED) driven += 1;
+  }
+  return driven >= UNWIRED_POINTS;
+}
+
 /** Хөдөлгөөнгүй бүх хэсэг, хугацаа харгалзахгүй. */
 function stillRuns(p: Points): Run[] {
   const n = p.length;
-  const still = (i: number): boolean => (p.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || p.ign[i] === 0;
+  const wired = !ignitionUnwired(p);
+  const still = (i: number): boolean => (p.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || (wired && p.ign[i] === 0);
   // Зогссон төхөөрөмж ховор илгээдэг: 2 мин+ завсрын дундаж хурд < 3 км/ц бол зогсолт.
   const quiet = (j: number): boolean => {
     if (j + 1 >= n) return false;

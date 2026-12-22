@@ -2496,6 +2496,7 @@ paths:
         Эрх — `reports.view`. Дараалалд орж, тусдаа процесс тооцно: `GET /reports/runs/{run_id}`-аар `status`-ийг асууна.
         Нэг тайлан ≤ 500 машин, ≤ 93 хоног; байгууллагад нэг зэрэг нэг тайлан тооцогдож, дараалалд ≤ 20 (429).
         Өдрийн зааг байгууллагын цагийн бүсээр.
+        `geofence_visits`, `events`, `last_data` хүснэгтэд нэмээд `positions.view` эрх хэрэгтэй (403).
       security:
         - OAuth2: []
       requestBody:
@@ -4507,8 +4508,21 @@ components:
     ReportTableKey:
       type: string
       description: |
-        Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал.
-      enum: [summary, daily, trips, stops, short_stops, unfinished_trips]
+        Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал, хурд хэтрэлт,
+        геозонд очсон, моточас (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл.
+      enum:
+        - summary
+        - daily
+        - trips
+        - stops
+        - short_stops
+        - unfinished_trips
+        - speeding
+        - geofence_visits
+        - engine_hours
+        - connection
+        - events
+        - last_data
     ReportRow:
       type: array
       description: |
@@ -4550,6 +4564,19 @@ components:
           type: string
           format: date
           description: Энэ өдөр орно.
+        speed_limit_kmh:
+          type: integer
+          minimum: 5
+          maximum: 200
+          default: 80
+          description: "`speeding` хүснэгтэд: үүнээс дээш хурдтай, дор хаяж 2 дараалсан цэг."
+        geofence_ids:
+          type: array
+          maxItems: 500
+          default: []
+          description: "`geofence_visits` хүснэгтэд. Хоосон бол байгууллагын бүх геозон."
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
     ReportRun:
       type: object
       required:

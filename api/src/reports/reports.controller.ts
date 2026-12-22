@@ -9,7 +9,7 @@ import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { fileKey, PAGE_ROWS, pageKey, ReportResult, RowsSchema, type RunRef } from './result';
-import { type Row, TABLES } from './tables';
+import { type Row, POSITION_TABLES, TABLES } from './tables';
 import { dayCount } from './zone';
 
 // OpenAPI `createReportRun` … `getReportFile` (M03, ADR-0020). Эрх — `reports.view`; тайланг зөвхөн захиалсан хүн үзнэ.
@@ -32,7 +32,16 @@ const CreateBody = z.strictObject({
   }),
   from_date: z.iso.date({ error: 'from_date: YYYY-MM-DD' }),
   to_date: z.iso.date({ error: 'to_date: YYYY-MM-DD' }),
+  /** `speeding` хүснэгтэд. */
+  speed_limit_kmh: z.int().min(5).max(200, { error: 'speed_limit_kmh: 5–200' }).default(80),
+  /** `geofence_visits` хүснэгтэд. Хоосон бол бүх геозон. */
+  geofence_ids: z
+    .array(Uuid)
+    .max(500, { error: 'geofence_ids: 500-аас олон геозон' })
+    .default([])
+    .transform((v) => [...new Set(v)]),
 });
+const FOUND_ZONES_SQL = 'SELECT count(*)::int AS n FROM geofences WHERE tenant_id = $1 AND id = ANY($2::uuid[])';
 
 const UNITS_SQL = `WITH RECURSIVE g AS (
     SELECT id FROM unit_groups WHERE tenant_id = $1 AND id = ANY($4::uuid[])
@@ -50,8 +59,8 @@ const LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('report_runs:' |
 const OPEN_SQL = `SELECT count(*)::int AS n FROM report_runs WHERE tenant_id = $1 AND status IN ('queued', 'running')`;
 const COLS = `id::text AS id, tables, scope_label, cardinality(unit_ids) AS units_total, units_done, from_date::text AS from_date,
     to_date::text AS to_date, timezone, status, attempts, error, result, created_at, finished_at, expires_at`;
-const INSERT_SQL = `INSERT INTO report_runs (tenant_id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone)
-  VALUES ($1, $2, $3, $4::uuid[], $5, $6::date, $7::date, $8) RETURNING ${COLS}`;
+const INSERT_SQL = `INSERT INTO report_runs (tenant_id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone, options)
+  VALUES ($1, $2, $3, $4::uuid[], $5, $6::date, $7::date, $8, $9::jsonb) RETURNING ${COLS}`;
 const LIST_SQL = `SELECT ${COLS} FROM report_runs WHERE tenant_id = $1 AND created_by = $2 AND expires_at > now()
   ORDER BY created_at DESC, id LIMIT 50`;
 const GET_SQL = `SELECT ${COLS} FROM report_runs WHERE tenant_id = $1 AND created_by = $2 AND id = $3::uuid AND expires_at > now()`;
@@ -124,12 +133,17 @@ export class ReportsController {
   private static allow(p: Principal): void {
     if (!p.permissions.includes('reports.view')) throw new ForbiddenException();
   }
+  private static allowTables(p: Principal, tables: readonly string[]): void {
+    if (p.permissions.includes('positions.view') || !tables.some((t) => POSITION_TABLES.has(t))) return;
+    throw new ForbiddenException('Геозонд очсон, үйл явдал, сүүлийн мэдээлэл хүснэгтэд байршил харах эрх хэрэгтэй');
+  }
 
   @Post()
   @HttpCode(202)
   async create(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<RunView> {
     ReportsController.allow(p);
     const b = parse(CreateBody, body);
+    ReportsController.allowTables(p, b.tables);
     if (b.to_date < b.from_date) throw new BadRequestException('to_date нь from_date-ээс өмнө байна');
     if (dayCount(b.from_date, b.to_date) > MAX_DAYS) {
       throw new UnprocessableEntityException(`Нэг тайлан ${String(MAX_DAYS)} хоногоос урт байж болохгүй`);
@@ -142,6 +156,14 @@ export class ReportsController {
       if (units.length > MAX_UNITS) {
         throw new UnprocessableEntityException(`Нэг тайланд ${String(MAX_UNITS)}-аас олон машин орохгүй. Бүлгээр хувааж гаргана уу`);
       }
+      const options = {
+        ...(b.tables.includes('speeding') ? { speed_limit_kmh: b.speed_limit_kmh } : {}),
+        ...(b.tables.includes('geofence_visits') ? { geofence_ids: b.geofence_ids } : {}),
+      };
+      if (options.geofence_ids?.length) {
+        const [found] = await tx.query<{ n: number }>(FOUND_ZONES_SQL, [p.tenantId, options.geofence_ids]);
+        if (found?.n !== options.geofence_ids.length) throw new UnprocessableEntityException('Сонгосон геозоны зарим нь олдсонгүй');
+      }
       // Зэрэг ирсэн захиалга хязгаарыг давахгүй.
       await tx.query(LOCK_SQL, [p.tenantId]);
       const [open] = await tx.query<{ n: number }>(OPEN_SQL, [p.tenantId]);
@@ -149,7 +171,7 @@ export class ReportsController {
       const [tenant] = await tx.query<{ timezone: string }>(TZ_SQL, [p.tenantId]);
       const [row] = await tx.query<RunRow>(INSERT_SQL, [
         p.tenantId, p.userId, b.tables, units.map((u) => u.id), await this.label(tx, p, b.scope, units), b.from_date, b.to_date,
-        tenant?.timezone,
+        tenant?.timezone, JSON.stringify(options),
       ]);
       if (!row) throw new Error('тайлан нэмэгдсэнгүй');
       return view(row);
@@ -232,6 +254,7 @@ export class ReportsController {
   /** Бэлэн тайлан, мөн машин бүрийг харах эрх хэвээр эсэх. */
   private async ready(p: Principal, raw: string): Promise<RunView & { result: ReportResult; ref: RunRef }> {
     const row = await this.load(p, raw);
+    ReportsController.allowTables(p, row.tables);
     const run = view(row);
     if (run.result === null) throw new ConflictException('Тайлан бэлэн болоогүй байна');
     const revoked = await this.db.withTenant(p.tenantId, (tx) => tx.query(REVOKED_SQL, [p.tenantId, p.userId, run.id]));

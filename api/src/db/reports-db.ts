@@ -1,7 +1,9 @@
 import { Pool } from 'pg';
 import { z } from 'zod';
+import { toShape } from '../alerts/zones';
 import type { ReportResult } from '../reports/result';
-import { TABLES } from '../reports/tables';
+import type { ReportZone } from '../reports/signals';
+import { type AlertRow, TABLES } from '../reports/tables';
 import { assertSafeFunctionLogin } from './platform-login';
 
 export interface ReportsDbOptions {
@@ -25,7 +27,21 @@ const Job = z.object({
   units: z.array(z.object({ id: z.string(), name: z.string(), plate: z.string().nullable(), ignition: z.boolean() })),
   units_hidden: z.number(),
 });
-export type ReportJob = z.infer<typeof Job>;
+/** `report_runs.options`. Хуучин мөрд хоосон. */
+export const ReportOptions = z.object({
+  speed_limit_kmh: z.number().default(80),
+  geofence_ids: z.array(z.string()).default([]),
+});
+export type ReportJob = z.infer<typeof Job> & { options: z.infer<typeof ReportOptions> };
+/** Эх өгөгдлийг уншиж чадсангүй: түр саатал, дахин оролдоно. */
+export class ReportsDbUnavailableError extends Error {}
+const ZoneRow = z.object({
+  name: z.string(),
+  kind: z.enum(['polygon', 'circle', 'corridor']),
+  geometry: z.object({ type: z.string(), coordinates: z.unknown() }),
+  radius_m: z.number().nullable(),
+  width_m: z.number().nullable(),
+});
 export type Finish = { ok: true; result: ReportResult; keys: string[] } | { ok: false; error: string; retry: boolean };
 
 /** `reports` процессын сан (ADR-0020 §3): `gps_reports`-д зөвшөөрсөн функцээс өөр эрхгүй. */
@@ -55,7 +71,46 @@ export class ReportsDb {
 
   async claim(): Promise<ReportJob | null> {
     const { rows } = await this.#pool.query('SELECT * FROM app.claim_report_run()');
-    return rows[0] === undefined ? null : Job.parse(rows[0]);
+    if (rows[0] === undefined) return null;
+    const job = Job.parse(rows[0]);
+    const o = await this.#pool.query<{ o: unknown }>('SELECT app.report_options($1, $2, $3) AS o', [job.tenant_id, job.id, job.attempt]);
+    return { ...job, options: ReportOptions.parse(o.rows[0]?.o ?? {}) };
+  }
+
+  async zones(j: ReportJob): Promise<ReportZone[]> {
+    const rows = await this.#read('SELECT * FROM app.report_geofences($1, $2, $3)', [j.tenant_id, j.id, j.attempt]);
+    return rows.map((r) => {
+      const z = ZoneRow.parse(r);
+      return { ...toShape(z), name: z.name };
+    });
+  }
+
+  async alerts(j: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<AlertRow[]> {
+    const rows = (await this.#read('SELECT * FROM app.report_alerts($1, $2, $3, $4, $5, $6, $7)', [
+      j.tenant_id, j.id, j.attempt, unitId, new Date(from), new Date(to), limit,
+    ])) as {
+      rule_name: string; severity: string; started_at: Date; ended_at: Date | null; max_speed_kmh: number | null;
+      latitude: number; longitude: number; acknowledged_at: Date | null; acknowledged_by: string | null;
+    }[];
+    return rows.map((r) => ({
+      rule: r.rule_name,
+      severity: r.severity,
+      start: r.started_at.getTime(),
+      end: r.ended_at?.getTime() ?? null,
+      maxSpeed: r.max_speed_kmh,
+      lat: r.latitude,
+      lon: r.longitude,
+      acknowledgedAt: r.acknowledged_at?.getTime() ?? null,
+      acknowledgedBy: r.acknowledged_by,
+    }));
+  }
+
+  async #read(sql: string, params: unknown[]): Promise<unknown[]> {
+    try {
+      return (await this.#pool.query<Record<string, unknown>>(sql, params)).rows;
+    } catch (err) {
+      throw new ReportsDbUnavailableError('тайлангийн эх өгөгдөл уншсангүй', { cause: err });
+    }
   }
 
   /** false — цуцлагдсан эсвэл өөр процесс авсан. */

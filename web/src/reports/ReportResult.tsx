@@ -208,7 +208,7 @@ function TableView({ run, table, onError }: { run: ReportRun; table: ReportTable
     );
   }
   if (table.rows === 0) return <p className="nm-muted units-page__msg">Энэ хугацаанд бичлэг алга.</p>;
-  const cls = (type: string): string | undefined => (isNumeric(type) ? 'nm-num' : undefined);
+  const cls = (type: string): string | undefined => (isNumeric(type) ? 'is-num nm-num' : undefined);
   const pages = Math.max(1, shown?.pages ?? 1);
   return (
     <>

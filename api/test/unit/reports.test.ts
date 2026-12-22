@@ -7,7 +7,9 @@ import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/fi
 import { decodePoints } from '../../src/reports/point-reader';
 import { ReportRejected, runReport } from '../../src/reports/run-report';
 import { type Points, segment, spanMs } from '../../src/reports/segments';
-import { DEFS, type ReportUnit, type Row, TABLES, Totals, unitRows } from '../../src/reports/tables';
+import { engineSpans, gaps, ignitionFault, type ReportZone, speeding, visitFinder } from '../../src/reports/signals';
+import { toShape } from '../../src/alerts/zones';
+import { type AlertRow, DEFS, type Extras, type ReportUnit, type Row, TABLES, Totals, unitRows } from '../../src/reports/tables';
 import { dayCount, dayStarts, Zone } from '../../src/reports/zone';
 
 type Sample = [number, number, number | null, boolean | null];
@@ -64,6 +66,9 @@ describe('Zone', () => {
 });
 
 const zone = new Zone('Asia/Ulaanbaatar');
+const extras = (x: Partial<Extras> = {}): Extras => ({
+  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
+});
 const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true };
 const cell = (table: keyof typeof DEFS, row: Row | undefined, key: string) => row?.[DEFS[table].columns.findIndex((c) => c.key === key)];
 
@@ -74,7 +79,7 @@ describe('хүснэгт', () => {
     Date.parse('2026-12-14T15:45:00Z'),
   );
   const days = dayStarts(zone, '2026-12-14', '2026-12-15');
-  const rows = unitRows(unit, p, zone, days, new Set(TABLES));
+  const rows = unitRows(unit, p, zone, days, new Set(TABLES), extras());
 
   it('бүх мөр баганатайгаа тохирно', () => {
     for (const k of TABLES) for (const r of rows[k] ?? []) expect(r).toHaveLength(DEFS[k].columns.length);
@@ -90,13 +95,13 @@ describe('хүснэгт', () => {
   it('7 хоног холбоогүй хөдөлсөн: явсан хугацаа, дундаж хурдад орохгүй; GPS-ийн үсрэлт дээд хурд биш', () => {
     const wk = 7 * 86_400;
     const q = points([[0, 0, 40, null], [60, 600, 294, null], [120, 1200, 40, null], [wk, 600_000, 40, null], [wk + 60, 600_600, 40, null]], days[0]);
-    const r = unitRows(unit, q, zone, dayStarts(zone, '2026-12-14', '2026-12-22'), new Set(TABLES));
+    const r = unitRows(unit, q, zone, dayStarts(zone, '2026-12-14', '2026-12-22'), new Set(TABLES), extras());
     const [s, t] = [r.summary?.[0], r.trips?.[0]];
     expect(['km', 'silent_km', 'drive', 'silent', 'avg', 'max'].map((k) => cell('summary', s, k))).toEqual([600.6, 598.8, 180_000, (wk - 120) * 1000, 36, 40]);
     expect(['duration', 'silent', 'avg', 'max'].map((k) => cell('trips', t, k))).toEqual([(wk + 60) * 1000, (wk - 120) * 1000, 36, 40]);
   });
   it('мэдээлэлгүй машин хураангуйд хоосон мөртэй, бусдад мөргүй', () => {
-    const none = unitRows(unit, points([]), zone, days, new Set(TABLES));
+    const none = unitRows(unit, points([]), zone, days, new Set(TABLES), extras());
     expect(none.summary).toHaveLength(1);
     expect(cell('summary', none.summary?.[0], 'km')).toBeNull();
     expect([none.daily, none.trips, none.stops]).toEqual([[], [], []]);
@@ -107,6 +112,109 @@ describe('хүснэгт', () => {
     t.add(['А', null, '2026-12-14', 12, 2, 3_600_000, 60_000, 0, 10, 90, 2, 1]);
     t.add(['Б', null, '2026-12-14', 50, 0, 3_600_000, 0, 60_000, 50, 70, 1, 2]);
     expect(t.row()).toEqual(['Нийт', null, null, 62, 2, 7_200_000, 60_000, 60_000, 30, 90, 3, 3]);
+  });
+});
+
+describe('хурд хэтрэлт', () => {
+  it('≥ 2 дараалсан цэг; яг хязгаар, GPS-ийн үсрэлт, тасарсан мэдээлэл', () => {
+    const p = points([
+      [0, 0, 80, null], [30, 700, 90, null], [60, 1400, 80, null], // ганц цэг
+      [90, 2100, 85, null], [120, 2800, 300, null], [150, 3500, 95, null], [180, 4200, 80.00003, null],
+      [210, 4900, 88, null], [810, 18_000, 89, null], [840, 18_700, 87, null], // 10 минут тасарсан: өмнөх ганц цэг орохгүй
+    ]);
+    expect(speeding(p, 80)).toEqual([{ i0: 3, i1: 5, max: 95 }, { i0: 8, i1: 9, max: 89 }]);
+    const r = unitRows(unit, p, zone, dayStarts(zone, '2026-12-14', '2026-12-14'), new Set(TABLES), extras()).speeding?.[0];
+    expect(['duration', 'limit', 'max', 'avg', 'km'].map((k) => cell('speeding', r, k))).toEqual([60_000, 80, 95, 84, 1.4]);
+  });
+});
+
+describe('геозонд очсон', () => {
+  const circle = (name: string, m: number, radius_m: number): ReportZone => ({
+    ...toShape({ kind: 'circle', geometry: { type: 'Point', coordinates: [file.lon, file.lat0 + m / M_PER_DEG] }, radius_m, width_m: null }), name,
+  });
+  it('орох, 50 м хүртэл хэлбэлзэхэд гарахгүй, гарах, давхцсан геозон', () => {
+    const find = visitFinder([circle('Агуулах', 1000, 200), circle('Хот', 0, 5000)]);
+    const p = points([[0, 0, 40, null], [60, 700, 40, null], [90, 900, 5, null], [150, 1230, 5, null], [200, 1100, 5, null], [260, 1300, 40, null], [600, 9000, 90, null]]);
+    expect(find(p)).toEqual([
+      { zone: 'Хот', i0: 0, i1: 5, fromStart: true, toEnd: false }, // 340 секунд холбоогүй: дотор байсан сүүлийн цэг
+      { zone: 'Агуулах', i0: 2, i1: 5, fromStart: false, toEnd: false },
+    ]);
+  });
+  it('төгсгөлд дотор хэвээр; геозонгүй', () => {
+    const p = points([[0, 0, 40, null], [30, 1000, 0, null], [60, 1000, 0, null]]);
+    expect(visitFinder([circle('А', 1000, 100)])(p)).toEqual([{ zone: 'А', i0: 1, i1: 2, fromStart: false, toEnd: true }]);
+    expect(visitFinder([])(p)).toEqual([]);
+  });
+});
+
+describe('моточас', () => {
+  it('хөдөлгөөн, сул зогсолт; утгагүй бичлэг 5 мин хүртэл; тасарсан үе орохгүй', () => {
+    const p = points([
+      [0, 0, 0, true], [60, 0, 0, null], [120, 0, 0, null], [150, 300, 40, true], [210, 900, 40, null], [240, 1200, 0, false],
+      [300, 1200, 0, true], [1200, 1200, 0, true], [1260, 1200, 0, false],
+    ]);
+    const spans = engineSpans(p, segment(p)).map((x) => [(x.from - T0) / 1000, (x.to - T0) / 1000, x.idle]);
+    expect(spans).toEqual([[0, 120, true], [120, 240, false], [1200, 1260, true]]);
+  });
+  it('шөнө дундыг давсан асаалт хоёр өдөрт хуваагдаж, нэг удаа асаасан', () => {
+    const start = Date.parse('2026-12-14T15:58:00Z');
+    const p = points([[0, 0, 40, true], [60, 600, 40, true], [180, 1800, 40, true], [240, 2400, 40, false]], start);
+    const r = unitRows(unit, p, zone, dayStarts(zone, '2026-12-14', '2026-12-15'), new Set(TABLES), extras()).engine_hours;
+    expect(r?.map((x) => ['date', 'engine', 'starts'].map((k) => cell('engine_hours', x, k)))).toEqual([['2026-12-14', 120_000, 1], ['2026-12-15', 120_000, 0]]);
+  });
+  it('мэдрэгч ашиглагдахгүй бол 0 биш, шалтгаан', () => {
+    const driven = points(Array.from({ length: 6 }, (_, i): Sample => [i * 30, i * 400, 50, false]));
+    const none = points([[0, 0, 40, null], [30, 300, 40, null]]);
+    expect([ignitionFault(driven, true), ignitionFault(none, true), ignitionFault(driven, false)]).toEqual(['unwired', 'silent', 'off']);
+    expect(ignitionFault(points([[0, 0, 0, false], [600, 0, 0, false]]), true)).toBeNull();
+    const [r] = unitRows(unit, driven, zone, dayStarts(zone, '2026-12-14', '2026-12-14'), new Set(TABLES), extras()).engine_hours ?? [];
+    expect(cell('engine_hours', r, 'engine')).toBeNull();
+    expect(cell('engine_hours', r, 'note')).toContain('холбогдоогүй');
+  });
+});
+
+describe('холболтын асуудал', () => {
+  const H = 3600;
+  it('явж байхад 5 мин, зогсоход 2 цаг; ирмэг; GPS-гүй бичлэг', () => {
+    const p = points([[H, 0, 40, null], [H + 200, 2000, 40, null], [H + 600, 9000, 40, null], [H + 630, 9000, 0, null], [2.5 * H, 9000, 0, null], [5 * H, 9000, 0, null]]);
+    const bad = Float64Array.from([T0 + 3 * H * 1000, T0 + 4 * H * 1000]);
+    const list = gaps(p, bad, T0, T0 + 8 * H * 1000).map((g) => [(g.from - T0) / 1000, (g.to - T0) / 1000, g.moving, g.noFix]);
+    expect(list).toEqual([[H + 200, H + 600, true, 0], [2.5 * H, 5 * H, false, 2], [5 * H, 8 * H, false, 0]]);
+  });
+  it('шалтгаан: GPS эсвэл холбоо', () => {
+    const p = points([[0, 0, 0, null], [10 * H, 0, 0, null]]);
+    const note = (n: number): unknown => {
+      const bad = Float64Array.from({ length: n }, (_, i) => T0 + (i + 1) * 60_000);
+      const x = extras({ bad, until: T0 + 10 * H * 1000 });
+      return cell('connection', unitRows(unit, p, zone, [T0, T0 + 86_400_000], new Set(TABLES), x).connection?.[0], 'note');
+    };
+    expect([0, 1, 10].map(note)).toEqual(['Мэдээлэл ирээгүй', 'Мэдээлэл бараг ирээгүй (GPS-гүй 1 бичлэг)', 'GPS байршил тогтоогоогүй (10 бичлэг)']);
+  });
+  it('мэдээлэл огт ирээгүй; тайлангийн хугацаа ирээдүйд', () => {
+    const empty = points([]);
+    expect(gaps(empty, new Float64Array(), T0, T0 + 86_400_000)).toHaveLength(1);
+    expect(gaps(empty, new Float64Array(), T0, T0 - 1)).toEqual([]);
+    const r = unitRows(unit, empty, zone, dayStarts(zone, '2026-12-14', '2026-12-14'), new Set(TABLES), extras()).connection?.[0];
+    expect(['start', 'end'].map((k) => cell('connection', r, k))).toEqual([null, null]);
+    expect(cell('connection', r, 'note')).toBe('Энэ хугацаанд байршил ирээгүй. Мэдээлэл ирээгүй');
+  });
+});
+
+describe('үйл явдал, сүүлийн мэдээлэл', () => {
+  const p = points([[0, 0, 40, null], [30, 300, 0, null], [630, 300, 0, null]]);
+  const day = dayStarts(zone, '2026-12-14', '2026-12-14');
+  it('дууссан ба үргэлжилж буй', () => {
+    const a: AlertRow = { rule: 'Хурд', severity: 'critical', start: T0, end: T0 + 60_000, maxSpeed: 91.26, lat: 47.9, lon: 106.9, acknowledgedAt: null, acknowledgedBy: null };
+    const rows = unitRows(unit, p, zone, day, new Set(TABLES), extras({ alerts: [a, { ...a, severity: 'info', end: null }] })).events;
+    expect(rows?.map((r) => ['severity', 'duration', 'max'].map((k) => cell('events', r, k)))).toEqual([['Ноцтой', 60_000, 91.3], ['Мэдээлэл', null, 91.3]]);
+    const t = new Totals(DEFS.events);
+    t.add(rows?.[0] ?? []);
+    expect(t.row()).toBeNull();
+  });
+  it('зогссон цаг, хэр удсан, GPS алдагдсан', () => {
+    const r = unitRows(unit, p, zone, day, new Set(TABLES), extras({ until: T0 + 3_630_000, bad: Float64Array.of(T0 + 700_000) })).last_data?.[0];
+    expect(['last', 'age', 'state', 'since', 'ignition'].map((k) => cell('last_data', r, k))).toEqual([T0 + 630_000, 3_000_000, 'Зогссон', T0 + 30_000, null]);
+    expect(cell('last_data', r, 'note')).toContain('GPS');
   });
 });
 
@@ -160,10 +268,17 @@ describe('runReport', () => {
   const job: ReportJob = {
     tenant_id: 't', id: 'r', attempt: 1, tenant_name: 'A', tables: ['summary', 'stops'], scope_label: 'Бүх машин',
     from_date: '2026-12-14', to_date: '2026-12-14', timezone: 'Asia/Ulaanbaatar', created_at: new Date(), units_hidden: 1,
+    options: { speed_limit_kmh: 80, geofence_ids: [] },
     units: Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: `M${String(i)}`, plate: null, ignition: true })),
   };
   const still = points([[0, 0, 0, null], [600, 0, 0, null]]);
   const o = { signal: new AbortController().signal, onProgress: () => undefined };
+  /** Сонгоогүй хүснэгтийн эх өгөгдлийг уншихгүй. */
+  const unused = {
+    badTimes: () => Promise.reject(new Error('badTimes')),
+    zones: () => Promise.reject(new Error('zones')),
+    alerts: () => Promise.reject(new Error('alerts')),
+  };
 
   it('машины дарааллыг хадгалж, хуудас ба файл бичнэ', async () => {
     const put = new Map<string, Buffer>();
@@ -171,6 +286,7 @@ describe('runReport', () => {
     const r = await runReport(
       job,
       {
+        ...unused,
         // Сүүлийнх нь түрүүлж ирсэн ч дараалал хэвээр.
         points: async (_, id) => {
           await new Promise((done) => setTimeout(done, 10 - Number(id)));
@@ -188,16 +304,33 @@ describe('runReport', () => {
     expect(page.map((x) => x[0])).toEqual(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6']);
     unzip(put.get('reports/t/r/1/report.xlsx') ?? Buffer.alloc(22));
   });
+  it('сонгосон хүснэгтийн эх өгөгдөл машин бүрээр', async () => {
+    const seen: string[] = [];
+    const r = await runReport(
+      { ...job, tables: ['geofence_visits', 'events', 'last_data'], units: job.units.slice(0, 2) },
+      {
+        points: () => Promise.resolve(still),
+        badTimes: (_, id) => Promise.resolve(void seen.push(`bad${id}`)).then(() => new Float64Array()),
+        zones: () => Promise.resolve([]),
+        alerts: (_, id) => Promise.resolve(void seen.push(`ev${id}`)).then(() => []),
+        put: () => Promise.resolve(),
+      },
+      [],
+      o,
+    );
+    expect(seen.sort()).toEqual(['bad0', 'bad1', 'ev0', 'ev1']);
+    expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2]);
+  });
   it('бичилт унавал тайлан унана', async () => {
-    const io = { points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };
+    const io = { ...unused, points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };
     await expect(runReport(job, io, [], o)).rejects.toThrow('S3');
   });
   it('уншилтын алдаа, цуцлалт', async () => {
     const put = () => Promise.resolve();
-    const io = { points: () => Promise.reject(new ReportRejected('too_many_points')), put };
+    const io = { ...unused, points: () => Promise.reject(new ReportRejected('too_many_points')), put };
     await expect(runReport(job, io, [], o)).rejects.toMatchObject({ code: 'too_many_points' });
     const ctl = new AbortController();
-    const slow = { points: () => Promise.resolve(still), put };
+    const slow = { ...unused, points: () => Promise.resolve(still), put };
     await expect(
       runReport(job, slow, [], { signal: ctl.signal, onProgress: () => { ctl.abort(new Error('цуцалсан')); } }),
     ).rejects.toThrow('цуцалсан');

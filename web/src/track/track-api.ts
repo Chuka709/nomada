@@ -277,6 +277,18 @@ const STOP_GAP_MS = 2 * 60_000;
 const STOP_MERGE_MS = 2 * 60_000;
 const STOP_MERGE_M = 50;
 
+const UNWIRED_SPEED = 20;
+const UNWIRED_POINTS = 5;
+/** Нэг ч удаа асаагүй мөртлөө явсан: асаалтын утас нь холбогдоогүй, «унтраалттай» нь бодит биш. */
+function ignitionUnwired(tr: Track): boolean {
+  let driven = 0;
+  for (let i = 0; i < tr.length; i++) {
+    if (tr.ign[i] === 1) return false;
+    if (tr.ign[i] === 0 && (tr.speed[i] ?? 0) >= UNWIRED_SPEED) driven += 1;
+  }
+  return driven >= UNWIRED_POINTS;
+}
+
 /**
  * Зогсолтууд (Wialon-ы «удаан зогсолт»-той тулгасан):
  * - хурд < 3 км/ц (эсвэл асаалт унтарсан), зогсолтын төв цэгээс 150 м дотор үлдсэн дараалсан цэгүүд;
@@ -287,7 +299,8 @@ const STOP_MERGE_M = 50;
  * Төгсгөл — зогсолтод орсон сүүлийн цэг. Нийт ≥ 5 мин. Хурд мэдэгдэхгүй цэгийг хөдөлгөөнгүй гэж үзэхгүй.
  */
 export function findStops(tr: Track, minMs = STOP_MIN_MS): Stop[] {
-  const still = (i: number): boolean => (tr.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || tr.ign[i] === 0;
+  const wired = !ignitionUnwired(tr);
+  const still = (i: number): boolean => (tr.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || (wired && tr.ign[i] === 0);
   const distM = (a: number, b: number): number =>
     haversineKm(tr.lat[a] ?? 0, tr.lon[a] ?? 0, tr.lat[b] ?? 0, tr.lon[b] ?? 0) * 1000;
   // j → j+1 нь 2 мин+ завсар, дундаж хурд < 3 км/ц.
