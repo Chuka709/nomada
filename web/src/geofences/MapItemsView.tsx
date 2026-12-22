@@ -12,9 +12,10 @@ import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
 import { canEditGeofences, DEFAULT_COLOR, type Geofence, GeofencesError } from './geofence-api';
 import { attachGeofenceLayer, type GeofenceLayer } from './geofence-layer';
 import { geofenceBounds } from './geometry';
+import ImportPanel, { type ImportTarget } from './ImportPanel';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' };
-type Mode<T> = { type: 'list' } | { type: 'edit'; item: T | null };
+type Mode<T> = { type: 'list' } | { type: 'import' } | { type: 'edit'; item: T | null };
 
 export interface MapItem {
   id: string;
@@ -45,6 +46,8 @@ export interface MapItemType<T extends MapItem> {
   searchLabel: string;
   details?: (item: T) => ReactNode;
   Editor: (props: EditorProps<T>) => ReactNode;
+  /** Файлаас уншсан нэг багцыг бүртгэнэ (бүгд эсвэл юу ч үгүй). */
+  toImport: ImportTarget<T>;
 }
 
 /** Жагсаалтад нэг дор зурах мөр: 10 000 геозонтой ч хурдан; үлдсэнийг хайлтаар нарийсгана. */
@@ -106,7 +109,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
   }, [type, loaded, failed]);
 
   const overlays = useMemo(() => list.map((x) => type.overlay(x)), [list, type]);
-  const editing = mode.type === 'edit';
+  const editing = mode.type !== 'list';
   // Засаж буй геозоныг засварлагчийн давхарга зурна. Засах үед бусад геозон дарагдахгүй (зураг зурахад саад болно).
   const editingId = mode.type === 'edit' ? mode.item?.id : undefined;
   useEffect(() => {
@@ -173,6 +176,9 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
   const onReady = useCallback((m: MlMap) => {
     setMap(m);
   }, []);
+  const added = useCallback((items: T[]) => {
+    setList((l) => [...l, ...items]);
+  }, []);
   const closeEditor = useCallback(() => {
     setMode({ type: 'list' });
   }, []);
@@ -206,6 +212,21 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
               closeEditor();
             }}
           />
+        ) : mode.type === 'import' ? (
+          <ImportPanel
+            target={type.toImport}
+            existing={list}
+            map={map}
+            onError={messageOf}
+            onAdded={added}
+            onClose={(reload) => {
+              if (reload) {
+                setLoad({ state: 'loading' });
+                type.list().then(loaded, failed);
+              }
+              closeEditor();
+            }}
+          />
         ) : (
           <>
             <header className="geo__head">
@@ -213,16 +234,31 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                 {type.title} {load.state === 'ready' && <span className="nm-muted nm-num">{list.length}</span>}
               </h1>
               {canEdit && load.state === 'ready' && (
-                <button
-                  type="button"
-                  className="nm-btn nm-btn--primary nm-btn--sm"
-                  disabled={!map}
-                  onClick={() => {
-                    edit(null);
-                  }}
-                >
-                  {type.newLabel}
-                </button>
+                <span className="geo__headbtns">
+                  <button
+                    type="button"
+                    className="nm-btn nm-btn--secondary nm-btn--sm"
+                    disabled={!map}
+                    title="KML, KMZ, GeoJSON файлаас нэмэх"
+                    onClick={() => {
+                      setNotice(null);
+                      setSelected(null);
+                      setMode({ type: 'import' });
+                    }}
+                  >
+                    Импорт
+                  </button>
+                  <button
+                    type="button"
+                    className="nm-btn nm-btn--primary nm-btn--sm"
+                    disabled={!map}
+                    onClick={() => {
+                      edit(null);
+                    }}
+                  >
+                    {type.newLabel}
+                  </button>
+                </span>
               )}
             </header>
             <p className="geo__notice" role="status" aria-live="polite">
@@ -283,7 +319,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                         >
                           <span
                             className="geo__dot"
-                            style={{ background: g.color ?? DEFAULT_COLOR }}
+                            style={{ background: type.overlay(g).color ?? DEFAULT_COLOR }}
                             aria-hidden="true"
                           />
                           <span className="geo__name">{g.name}</span>

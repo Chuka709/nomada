@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { DatabaseService } from '../db/database.service';
 
 // OpenAPI `listPlaces` … `deletePlace` (M01, POI): харилцагч, агуулах зэрэг цэг. Харах — `positions.view`, өөрчлөх —
@@ -39,6 +40,7 @@ const LIST_SQL = `SELECT ${COLS} FROM places
 const GET_SQL = `SELECT ${COLS} FROM places WHERE tenant_id = $1 AND id = $2::uuid`;
 const COUNT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('places:' || $1, 0))`;
 const COUNT_SQL = 'SELECT count(*)::int AS n FROM places WHERE tenant_id = $1';
+const TAKEN_SQL = 'SELECT external_id FROM places WHERE tenant_id = $1 AND external_id = ANY($2::text[])';
 const INSERT_SQL = `INSERT INTO places
     (tenant_id, external_id, name, location, radius_m, address, phone, color, description)
   VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($4::float8, $5::float8), 4326), $6, $7, $8, $9, $10)
@@ -94,6 +96,19 @@ const ListQuery = z.object({
   after: z.string().max(1024).optional(),
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
+
+const insertArgs = (tenantId: string, b: z.infer<typeof CreateBody>): unknown[] => [
+  tenantId,
+  b.external_id ?? null,
+  b.name,
+  b.location.lon,
+  b.location.lat,
+  b.radius_m,
+  b.address ?? null,
+  b.phone ?? null,
+  b.color ?? null,
+  b.description ?? null,
+];
 
 const isUniqueViolation = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && 'code' in err && err.code === '23505';
@@ -205,21 +220,41 @@ export class PlacesController {
         await tx.query(COUNT_LOCK_SQL, [p.tenantId]);
         const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
         if ((c?.n ?? 0) >= MAX_PLACES) throw new ConflictException(`цэг ${String(MAX_PLACES)}-аас олон байж болохгүй`);
-        const [row] = await tx.query<PlaceRow>(INSERT_SQL, [
-          p.tenantId,
-          b.external_id ?? null,
-          b.name,
-          b.location.lon,
-          b.location.lat,
-          b.radius_m,
-          b.address ?? null,
-          b.phone ?? null,
-          b.color ?? null,
-          b.description ?? null,
-        ]);
+        const [row] = await tx.query<PlaceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
         if (!row) throw new Error('цэг үүссэнгүй');
         res.header('Location', `/v1/places/${row.id}`);
         return view(row);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');
+      throw err;
+    }
+  }
+
+  @Post('batch')
+  @HttpCode(201)
+  async createMany(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<{ data: PlaceView[] }> {
+    PlacesController.edit(p);
+    const items = parseBatch(CreateBody, body);
+    try {
+      return await this.db.withTenant(p.tenantId, async (tx) => {
+        await tx.query(COUNT_LOCK_SQL, [p.tenantId]);
+        const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
+        if ((c?.n ?? 0) + items.length > MAX_PLACES) {
+          throw new ConflictException(`цэг ${String(MAX_PLACES)}-аас олон байж болохгүй`);
+        }
+        const taken = await tx.query<{ external_id: string }>(TAKEN_SQL, [
+          p.tenantId,
+          items.flatMap((b) => b.external_id ?? []),
+        ]);
+        rejectBatch(takenErrors(items, taken));
+        const data: PlaceView[] = [];
+        for (const b of items) {
+          const [row] = await tx.query<PlaceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
+          if (!row) throw new Error('цэг үүссэнгүй');
+          data.push(view(row));
+        }
+        return { data };
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');

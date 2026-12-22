@@ -2,7 +2,17 @@
 import { formatLength } from '@/geofences/geometry';
 import { MapItemsView, type MapItemType } from '@/geofences/MapItemsView';
 import PlaceEditor from './PlaceEditor';
-import { deletePlace, listPlaces, matchPlaces, phoneNumbers, type Place, toOverlay } from './places-api';
+import {
+  createPlaces,
+  DEFAULT_PLACE_COLOR,
+  deletePlace,
+  listPlaces,
+  matchPlaces,
+  phoneNumbers,
+  type Place,
+  type PlaceInput,
+  toOverlay,
+} from './places-api';
 
 const TYPE: MapItemType<Place> = {
   prefix: 'places',
@@ -26,6 +36,25 @@ const TYPE: MapItemType<Place> = {
     </>
   ),
   Editor: PlaceEditor,
+  toImport: {
+    kinds: ['circle'],
+    color: DEFAULT_PLACE_COLOR,
+    other: 'Талбай, шугамыг «Геозон» хуудсанд импортолно.',
+    body: (c) => {
+      const [lon, lat] = c.geometry.type === 'Point' ? c.geometry.coordinates : [0, 0];
+      return {
+        name: c.name,
+        location: { lat, lon },
+        radius_m: c.radius_m,
+        external_id: c.external_id,
+        address: c.address,
+        phone: c.phone,
+        color: c.color,
+        description: c.description,
+      };
+    },
+    send: (items) => createPlaces(items as PlaceInput[]),
+  },
 };
 
 export default function PlacesView() {

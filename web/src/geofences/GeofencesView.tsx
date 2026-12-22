@@ -1,5 +1,14 @@
 'use client';
-import { deleteGeofence, type Geofence, KIND_LABEL, listGeofences, matchGeofences } from './geofence-api';
+import {
+  createGeofences,
+  DEFAULT_COLOR,
+  deleteGeofence,
+  type Geofence,
+  type GeofenceBatchItem,
+  KIND_LABEL,
+  listGeofences,
+  matchGeofences,
+} from './geofence-api';
 import GeofenceEditor from './GeofenceEditor';
 import { formatArea, formatLength, pathLength, ringArea } from './geometry';
 import { MapItemsView, type MapItemType } from './MapItemsView';
@@ -33,6 +42,22 @@ const TYPE: MapItemType<Geofence> = {
   overlay: (g) => g,
   summary,
   Editor: GeofenceEditor,
+  toImport: {
+    kinds: ['polygon', 'circle', 'corridor'],
+    color: DEFAULT_COLOR,
+    other: '',
+    body: (c) => ({
+      name: c.name,
+      kind: c.kind,
+      geometry: c.geometry,
+      color: c.color,
+      description: c.description,
+      ...(c.external_id ? { external_id: c.external_id } : {}),
+      ...(c.kind === 'circle' ? { radius_m: c.radius_m } : {}),
+      ...(c.kind === 'corridor' ? { width_m: c.width_m } : {}),
+    }),
+    send: (items) => createGeofences(items as GeofenceBatchItem[]),
+  },
 };
 
 export default function GeofencesView() {

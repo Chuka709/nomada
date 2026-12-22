@@ -972,3 +972,72 @@ dialog.gu-dialog {
     flex: none;
   }
 }
+/* Файлаас импортлох (M01) */
+.geo__headbtns {
+  display: flex;
+  gap: var(--space-2);
+}
+.geo-import__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.geo-import__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.geo-import__file:focus-visible + .geo-import__pick .nm-btn {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.geo-import__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.geo-import__all,
+.geo-import__rows label {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: center;
+  gap: 0 var(--space-2);
+  padding: var(--space-2) 0;
+  cursor: pointer;
+}
+.geo-import__rows label {
+  grid-template-columns: 16px 10px 1fr;
+}
+.geo-import__rows .geo__meta {
+  grid-column: 3;
+}
+.geo-import__all input,
+.geo-import__rows input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.geo-import__rows {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.geo-import__rows li {
+  border-top: 1px solid var(--border);
+}
+.geo-import__skipped {
+  font-size: 13px;
+}
+.geo-import__skipped summary {
+  cursor: pointer;
+}
+.geo-import__done {
+  display: grid;
+  gap: var(--space-3);
+}
+.geo-import__done p {
+  margin: 0;
+}

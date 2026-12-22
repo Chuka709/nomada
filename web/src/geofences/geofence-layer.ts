@@ -37,7 +37,7 @@ export interface GeofenceLayer {
 
 export interface LayerOptions {
   /** Нэг газрын зурагт хэд хэдэн төрөл (геозон, цэг) зэрэг харуулахад source/давхаргын нэр давхцахгүй. */
-  prefix?: 'geofences' | 'places';
+  prefix?: 'geofences' | 'places' | 'import';
   /** Холоос харахад ч алга болохгүй төвийн цэг (жижиг радиустай цэгүүдэд). */
   dots?: boolean;
   onClick?: ((id: string) => void) | undefined;

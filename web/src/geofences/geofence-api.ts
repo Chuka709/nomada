@@ -52,6 +52,10 @@ const messageOf = (body: unknown): string | null => {
   return r.success ? r.data.slice(0, 300) : null;
 };
 
+const BatchErrors = z.object({
+  errors: z.array(z.object({ index: z.number().int().min(0), message: z.string() })).min(1),
+});
+
 export async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Promise<unknown> {
   let res: Response;
   try {
@@ -67,6 +71,8 @@ export async function call(path: string, init: RequestInit, fetchFn: typeof fetc
   if (block) throw new TenantBlockedError(block);
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
+    const rows = res.status === 422 ? BatchErrors.safeParse(body) : null;
+    if (rows?.success) throw new BatchRejected(rows.data.errors);
     const message =
       res.status === 403 ? 'Харах эсвэл засах эрх танд алга' : (messageOf(body) ?? `HTTP ${String(res.status)}`);
     throw new GeofencesError(message, res.status);
@@ -111,10 +117,23 @@ export interface GeofenceInput {
   color: string | null;
   description: string | null;
 }
+/** `POST …/batch`-ийн нэг мөрийн алдаа; `index` — илгээсэн жагсаалтын дугаар. */
+export class BatchRejected extends Error {
+  constructor(readonly rows: { index: number; message: string }[]) {
+    super('Зарим мөр буруу');
+    this.name = 'BatchRejected';
+  }
+}
 export type GeofencePatch = Partial<Omit<GeofenceInput, 'kind'>>;
 
 export async function createGeofence(g: GeofenceInput, fetchFn: typeof fetch = fetch): Promise<Geofence> {
   return parse(Geofence, await call('geofences', json('POST', g), fetchFn));
+}
+
+export type GeofenceBatchItem = GeofenceInput & { external_id?: string };
+export async function createGeofences(items: GeofenceBatchItem[], fetchFn: typeof fetch = fetch): Promise<Geofence[]> {
+  return parse(z.object({ data: z.array(Geofence) }), await call('geofences/batch', json('POST', { items }), fetchFn))
+    .data;
 }
 
 export async function updateGeofence(

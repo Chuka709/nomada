@@ -1574,6 +1574,64 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /geofences/batch:
+    post:
+      tags: [Geofences]
+      operationId: createGeofencesBatch
+      summary: Геозон олноор үүсгэх (файлын импорт)
+      description: |
+        Бүгд эсвэл юу ч үгүй: буруу мөр байвал юу ч бичихгүй, мөр бүрийн алдааг `index`-тэй нь (422) буцаана.
+        Эрх `geofences.edit`. Нэг удаад ≤ 200. `external_id` давхардвал мөн 422.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: './components/resources.yaml#/components/schemas/GeofenceCreate'
+      responses:
+        '201':
+          description: Үүссэн, `items`-ийн дарааллаар.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/Geofence'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          description: Зарим мөр буруу. Юу ч бичигдээгүй.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BatchProblem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /geofences/{geofence_id}:
     parameters:
       - name: geofence_id
@@ -1735,6 +1793,64 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /places/batch:
+    post:
+      tags: [Places]
+      operationId: createPlacesBatch
+      summary: Цэг олноор үүсгэх (файлын импорт)
+      description: |
+        Бүгд эсвэл юу ч үгүй: буруу мөр байвал юу ч бичихгүй, мөр бүрийн алдааг `index`-тэй нь (422) буцаана.
+        Эрх `geofences.edit`. Нэг удаад ≤ 200. `external_id` давхардвал мөн 422.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: './components/resources.yaml#/components/schemas/PlaceCreate'
+      responses:
+        '201':
+          description: Үүссэн, `items`-ийн дарааллаар.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/Place'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          description: Зарим мөр буруу. Юу ч бичигдээгүй.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BatchProblem'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
@@ -2409,6 +2525,26 @@ components:
           type: [string, 'null']
           format: date-time
           description: null бол идэвхтэй.
+    BatchProblem:
+      allOf:
+        - $ref: './components/common.yaml#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [index, field, message]
+                properties:
+                  index:
+                    type: integer
+                    minimum: 0
+                    description: "`items` доторх дугаар, 0-ээс."
+                  field:
+                    type: string
+                  message:
+                    type: string
     ImportErrors:
       type: object
       required: [message, errors]

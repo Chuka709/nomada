@@ -48,6 +48,9 @@ export interface PlaceInput {
 export async function createPlace(p: PlaceInput, fetchFn: typeof fetch = fetch): Promise<Place> {
   return parse(Place, await call('places', json('POST', p), fetchFn));
 }
+export async function createPlaces(items: PlaceInput[], fetchFn: typeof fetch = fetch): Promise<Place[]> {
+  return parse(z.object({ data: z.array(Place) }), await call('places/batch', json('POST', { items }), fetchFn)).data;
+}
 export async function updatePlace(
   id: string,
   patch: Partial<PlaceInput>,
