@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { proxy, type ProxyResult } from '@/server/api-proxy';
+import { isImage, proxy, type ProxyResult } from '@/server/api-proxy';
 import { serverEnv } from '@/server/env';
 import { SESSION_COOKIE } from '@/server/session';
 
@@ -19,7 +19,7 @@ async function handle(
     search: req.nextUrl.search,
     headers: req.headers,
     sessionCookie: req.cookies.get(SESSION_COOKIE)?.value,
-    body: () => req.text(),
+    body: () => (isImage(req.headers.get('content-type')) ? req.arrayBuffer() : req.text()),
   });
   if (!r.cookie) return r.response;
   const res = new NextResponse(r.response.body, { status: r.response.status, headers: r.response.headers });

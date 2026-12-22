@@ -2000,6 +2000,180 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /places/{place_id}/photos:
+    parameters:
+      - name: place_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Places]
+      operationId: listPlacePhotos
+      summary: Цэгийн зургийн жагсаалт
+      description: Нэмсэн дарааллаар. Эрх `positions.view`.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 10
+                    items:
+                      $ref: '#/components/schemas/PlacePhoto'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Places]
+      operationId: addPlacePhoto
+      summary: Цэгт зураг нэмэх
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Төрлийг агуулгаар нь шалгана. Нэг цэгт ≤ 10 зураг, байгууллагад
+        нийт ≤ 5 GB (давбал 409). Файлыг өөрчлөхгүй хадгална: EXIF байршил зэрэг мэдээллийг илгээхээс өмнө арилгана уу.
+        Эрх `geofences.edit`.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Нэмсэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacePhoto'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /places/{place_id}/photos/{photo_id}:
+    parameters:
+      - name: place_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Places]
+      operationId: getPlacePhoto
+      summary: Зургийн файл
+      description: Эрх `positions.view`.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Places]
+      operationId: deletePlacePhoto
+      summary: Зураг устгах
+      description: Эрх `geofences.edit`.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /place-fields:
     get:
       tags: [Places]
@@ -2981,6 +3155,23 @@ components:
           items:
             type: string
             format: uuid
+    PlacePhoto:
+      type: object
+      required: [id, content_type, size_bytes, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+        created_at:
+          type: string
+          format: date-time
     UnitFieldKey:
       type: string
       pattern: '^[a-z][a-z0-9_]{0,39}$'

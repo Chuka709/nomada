@@ -27,6 +27,7 @@
 |---|---|---|---|
 | `make dev-up` | PostgreSQL, PgBouncer, Valkey, Keycloak | ~2.5 GB | API, вэб, админ, тариф, логистик |
 | `make dev-up-telemetry` | + Kafka, ClickHouse, Centrifugo | ~6 GB | Gateway, stream, газрын зураг, тайлан |
+| `make dev-up-storage` | Суурь + S3 | ~3 GB | Зураг, файл |
 | `make dev-up-all` | + S3, Kafka UI, Mailpit, Grafana LGTM | ~8–9 GB | Бүрэн шалгалт, ажиглалт |
 
 Санах ойн тоо нь контейнерийн `mem_limit`-ийн нийлбэр (дээд хязгаар). Үүн дээр компьютер дээрх код нэмэгдэнэ: gateway + stream (JVM) ~1 GB, NestJS ~0.5 GB, Next.js dev ~1–2 GB, IDE, хөтөч, Claude Code.
@@ -73,7 +74,7 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 | Kafka 4 (KRaft, 1 node) | 9092 | Topic автоматаар үүсэхгүй — `seed.sh` prod-той ижил нэр, partition-оор үүсгэнэ |
 | ClickHouse 25.8 | 8123 (HTTP), 9009 (native) | 2 GB хязгаартай; асуулга 1 GB, 30 сек |
 | Centrifugo v6 | 8000 | WebSocket |
-| S3 (SeaweedFS) | 8333 | Зөвхөн S3 API. Production сонголт: ADR 0007 |
+| S3 (SeaweedFS) | 8333 | Зөвхөн S3 API: цэгийн зураг. `make dev-up-storage`; асаагаагүй бол зураг нэмэх, харах нь 503, бусад нь хэвийн. Bucket-ийг API үүсгэнэ (`S3_CREATE_BUCKET=true`, зөвхөн local). Production сонголт: ADR 0007 |
 | Kafka UI | 8081 | Topic, мессеж харах |
 | Газрын зургийн tile (nginx) | 8082 | `make dev-map` (`map` профайл) — PMTiles, хэв маяг, фонт |
 | Mailpit | 8025 (UI), 1025 (SMTP) | И-мэйлийг гадагш илгээхгүй баривчилна |

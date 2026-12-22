@@ -108,6 +108,32 @@ describe('API proxy', () => {
     },
   );
 
+  it('зураг: байтаар дамжуулна, хувийн кэш ба хамгаалалтын header хэвээр; JSON-д том хязгаар үйлчлэхгүй', async () => {
+    const headers = {
+      'content-type': 'image/jpeg',
+      'cache-control': 'private, max-age=3600',
+      'x-content-type-options': 'nosniff',
+    };
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response('x', { status: 200, headers })));
+    const got = await proxy(env, await req({ segments: ['places', 'p', 'photos', 'x'] }), fetchFn);
+    expect(Object.fromEntries(got.response.headers)).toEqual(headers);
+
+    const origin = new URL(env.APP_URL).origin;
+    const post = (type: string, body: string | ArrayBuffer) =>
+      req({
+        method: 'POST',
+        headers: new Headers({ origin, 'content-type': type }),
+        body: () => Promise.resolve(body),
+      });
+    const bytes = new Uint8Array(1024 * 1024).buffer;
+    expect((await proxy(env, await post('image/jpeg', bytes), fetchFn)).response.status).toBe(200);
+    expect(fetchFn.mock.calls.at(-1)?.[1]?.body).toBe(bytes);
+    const tooBig = new Uint8Array(5 * 1024 * 1024 + 1).buffer;
+    expect((await proxy(env, await post('image/jpeg', tooBig), fetchFn)).response.status).toBe(413);
+    expect((await proxy(env, await post('application/json', 'x'.repeat(300_000)), fetchFn)).response.status).toBe(413);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
   it('API хариу өгөхгүй → 504, холбогдохгүй → 502', async () => {
     const slow: typeof fetch = (_u, init) =>
       new Promise((_r, reject) => {

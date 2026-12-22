@@ -45,6 +45,19 @@ const EnvSchema = z.object({
   CLICKHOUSE_PASSWORD: z.string().default(''),
   CLICKHOUSE_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(3_000),
   CLICKHOUSE_STATE_LOOKBACK_DAYS: z.coerce.number().int().min(1).max(730).default(30),
+  // Объект сан (ADR-0007): зөвхөн S3 API. Local: SeaweedFS (`make dev-up-storage`).
+  S3_ENDPOINT: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8333'),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/)
+    .default('nomada-files'),
+  S3_ACCESS_KEY_ID: z.string().min(1).default('nomada'),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).default('nomada_s3_local'),
+  // Нэг үйлдлийн нийт хугацаа (давталттай). Вэбийн proxy-гийн API_TIMEOUT_MS (10 с)-ээс бага.
+  S3_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(6_000),
+  // Зөвхөн local/тест: bucket байхгүй бол үүсгэнэ. Production-д bucket-ийг дэд бүтэц үүсгэнэ.
+  S3_CREATE_BUCKET: z.stringbool().default(false),
   OIDC_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(120).default(30),
   // Centrifugo-гийн client.token.hmac_secret_key (local: infra/local/centrifugo/config.json). Нууц — хэвлэхгүй.
   CENTRIFUGO_TOKEN_HMAC_SECRET: z.string().min(16),

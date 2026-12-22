@@ -23,6 +23,8 @@ import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { fieldDefsForWrite, PLACE_FIELDS } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { ObjectStorage } from '../storage/object-storage';
+import { photoKey } from './place-photos.controller';
 
 // OpenAPI `listPlaces` … `deletePlace` (M01, POI): харилцагч, агуулах зэрэг цэг. Харах — `positions.view`, өөрчлөх —
 // `geofences.edit` (геозонтой нэг эрх). Tenant-ийн хэмжээнд хамаарна (машины бүлгийн ACL-д хамаарахгүй).
@@ -61,6 +63,9 @@ const UPDATE_SQL = `UPDATE places SET
          custom_fields = (custom_fields || $13::jsonb) - $14::text[]
    WHERE tenant_id = $1 AND id = $2::uuid
   RETURNING ${COLS}`;
+// Зураг нэмэхтэй дараалуулна (place-photos.controller): түгжээний дараа уншсан зургууд бүрэн.
+const DELETE_LOCK_SQL = 'SELECT 1 FROM places WHERE tenant_id = $1 AND id = $2::uuid FOR UPDATE';
+const PHOTOS_SQL = 'SELECT id::text AS id FROM place_photos WHERE tenant_id = $1 AND place_id = $2::uuid';
 const DELETE_SQL = 'DELETE FROM places WHERE tenant_id = $1 AND id = $2::uuid RETURNING 1';
 
 const text = (field: string, max: number) =>
@@ -186,7 +191,10 @@ function placeId(raw: string): string {
 
 @Controller('v1/places')
 export class PlacesController {
-  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(ObjectStorage) private readonly storage: ObjectStorage,
+  ) {}
 
   private static read(p: Principal): void {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
@@ -336,7 +344,13 @@ export class PlacesController {
   async remove(@CurrentPrincipal() p: Principal, @Param('place_id') raw: string): Promise<void> {
     PlacesController.edit(p);
     const id = placeId(raw);
-    const rows = await this.db.withTenant(p.tenantId, (tx) => tx.query(DELETE_SQL, [p.tenantId, id]));
-    if (rows.length === 0) throw new NotFoundException();
+    const photos = await this.db.withTenant(p.tenantId, async (tx) => {
+      const found = await tx.query(DELETE_LOCK_SQL, [p.tenantId, id]);
+      if (found.length === 0) throw new NotFoundException();
+      const rows = await tx.query<{ id: string }>(PHOTOS_SQL, [p.tenantId, id]);
+      await tx.query(DELETE_SQL, [p.tenantId, id]);
+      return rows;
+    });
+    await this.storage.removeQuietly(photos.map((x) => photoKey(p.tenantId, id, x.id)));
   }
 }
