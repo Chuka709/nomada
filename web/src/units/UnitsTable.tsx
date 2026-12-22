@@ -255,7 +255,7 @@ export default function UnitsTable() {
                   Сүүлийн мессеж
                 </th>
                 <th scope="col">
-                  <span className="nm-sr">Явсан зам</span>
+                  <span className="nm-sr">Түүх</span>
                 </th>
               </tr>
             </thead>
@@ -366,6 +366,9 @@ function Row({
         {/* Газрын зурагт байхгүй (төлөвгүй) машины замыг ч эндээс нээнэ. */}
         <Link href={`/map?unit=${encodeURIComponent(rec.id)}`} className="units-page__track">
           Явсан зам
+        </Link>
+        <Link href={`/units/${rec.id}/messages`} className="units-page__track units-page__msgs">
+          Мессеж
         </Link>
       </td>
     </tr>
