@@ -1,0 +1,419 @@
+'use client';
+// Газрын зураг дээр бүртгэдэг зүйлсийн (геозон, цэг) хуудас, дизайн P6: зүүн самбарт жагсаалт эсвэл засварлагч,
+// баруун талд газрын зураг.
+// Засах эрхгүй (`geofences.edit`) хэрэглэгч зөвхөн харна.
+import type { Map as MlMap } from 'maplibre-gl';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import MongoliaMap from '@/map/MongoliaMap';
+import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import { toLogin } from '@/shell/to-login';
+import { useModal } from '@/ui/use-modal';
+import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
+import { canEditGeofences, DEFAULT_COLOR, type Geofence, GeofencesError } from './geofence-api';
+import { attachGeofenceLayer, type GeofenceLayer } from './geofence-layer';
+import { geofenceBounds } from './geometry';
+
+type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' };
+type Mode<T> = { type: 'list' } | { type: 'edit'; item: T | null };
+
+export interface MapItem {
+  id: string;
+  name: string;
+  external_id?: string | null | undefined;
+  color?: string | null | undefined;
+  description?: string | null | undefined;
+}
+export interface EditorProps<T> {
+  item: T | null;
+  map: MlMap | null;
+  onCancel: () => void;
+  onSaved: (item: T) => void;
+  onError: (err: unknown) => string;
+}
+/** Геозон ба цэгийн ялгаа. Модулийн түвшний тогтмол объект байна (effect-ийн хамаарал). */
+export interface MapItemType<T extends MapItem> {
+  prefix: 'geofences' | 'places';
+  title: string;
+  newLabel: string;
+  empty: string;
+  list: () => Promise<T[]>;
+  remove: (id: string) => Promise<void>;
+  match: (list: readonly T[], q: string) => T[];
+  /** Газрын зурагт зурах хэлбэр. */
+  overlay: (item: T) => Geofence;
+  summary: (item: T) => string;
+  searchLabel: string;
+  details?: (item: T) => ReactNode;
+  Editor: (props: EditorProps<T>) => ReactNode;
+}
+
+/** Жагсаалтад нэг дор зурах мөр: 10 000 геозонтой ч хурдан; үлдсэнийг хайлтаар нарийсгана. */
+const VISIBLE_ROWS = 200;
+
+export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T> }) {
+  const { Editor } = type;
+  const [map, setMap] = useState<MlMap | null>(null);
+  const [list, setList] = useState<T[]>([]);
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [blocked, setBlocked] = useState<TenantBlock | null>(null);
+  const [canEdit, setCanEdit] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode<T>>({ type: 'list' });
+  const [deleting, setDeleting] = useState<T | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const layer = useRef<GeofenceLayer | null>(null);
+  const rows = useRef<HTMLUListElement>(null);
+
+  const messageOf = useCallback((err: unknown): string => {
+    if (err instanceof TenantBlockedError) {
+      setBlocked(err.block);
+      return '';
+    }
+    if (err instanceof GeofencesError) {
+      if (err.status === 401) toLogin();
+      return err.message;
+    }
+    return 'Алдаа гарлаа. Дахин оролдоно уу';
+  }, []);
+  const loaded = useCallback((l: T[]) => {
+    setList(l);
+    setLoad({ state: 'ready' });
+  }, []);
+  const failed = useCallback(
+    (err: unknown) => {
+      setLoad({ state: 'error', message: messageOf(err) });
+    },
+    [messageOf],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    type.list().then(
+      (l) => {
+        if (!cancelled) loaded(l);
+      },
+      (err: unknown) => {
+        if (!cancelled) failed(err);
+      },
+    );
+    void canEditGeofences().then((ok) => {
+      if (!cancelled) setCanEdit(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [type, loaded, failed]);
+
+  const overlays = useMemo(() => list.map((x) => type.overlay(x)), [list, type]);
+  const editing = mode.type === 'edit';
+  // Засаж буй геозоныг засварлагчийн давхарга зурна. Засах үед бусад геозон дарагдахгүй (зураг зурахад саад болно).
+  const editingId = mode.type === 'edit' ? mode.item?.id : undefined;
+  useEffect(() => {
+    if (!map) return;
+    const l = attachGeofenceLayer(map, {
+      prefix: type.prefix,
+      dots: type.prefix === 'places',
+      onClick: editing
+        ? undefined
+        : (id) => {
+            setSelected(id);
+          },
+    });
+    layer.current = l;
+    return () => {
+      layer.current = null;
+      l.detach();
+    };
+  }, [map, editing, type]);
+  useEffect(() => {
+    layer.current?.setData(overlays.filter((g) => g.id !== editingId));
+  }, [map, editing, overlays, editingId, type]);
+  useEffect(() => {
+    layer.current?.setSelected(selected);
+    rows.current?.querySelector('[aria-expanded="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [map, editing, selected]);
+
+  const focus = useCallback(
+    (g: T) => {
+      const b = geofenceBounds(type.overlay(g));
+      if (b) map?.fitBounds(b, { padding: 80, maxZoom: 16, duration: 600 });
+    },
+    [map, type],
+  );
+  // Эхний ачаалалд бүх геозоныг багтаана.
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (!map || fitted.current || load.state !== 'ready') return;
+    fitted.current = true;
+    let all = null as ReturnType<typeof geofenceBounds>;
+    // Зураг бэлэн болохоос өмнө мөр сонгосон бол зөвхөн түүнийг.
+    const picked = overlays.filter((g) => g.id === selected);
+    for (const g of picked.length > 0 ? picked : overlays) {
+      const b = geofenceBounds(g);
+      if (!b) continue;
+      all = all
+        ? [
+            [Math.min(all[0][0], b[0][0]), Math.min(all[0][1], b[0][1])],
+            [Math.max(all[1][0], b[1][0]), Math.max(all[1][1], b[1][1])],
+          ]
+        : b;
+    }
+    if (all) map.fitBounds(all, { padding: 60, maxZoom: picked.length > 0 ? 16 : 14, duration: 0 });
+  }, [map, overlays, load.state, selected]);
+
+  const found = useMemo(() => type.match(list, query), [type, list, query]);
+  // Газрын зургаас сонгосон нь эхний мөрүүдэд багтаагүй бол дээр нь гаргана.
+  const shown = useMemo(() => {
+    const top = found.slice(0, VISIBLE_ROWS);
+    const sel = selected === null || top.some((g) => g.id === selected) ? null : list.find((g) => g.id === selected);
+    return sel ? [sel, ...top] : top;
+  }, [found, list, selected]);
+
+  const onReady = useCallback((m: MlMap) => {
+    setMap(m);
+  }, []);
+  const closeEditor = useCallback(() => {
+    setMode({ type: 'list' });
+  }, []);
+  const closeDelete = useCallback(() => {
+    setDeleting(null);
+  }, []);
+  const edit = (g: T | null) => {
+    setNotice(null);
+    if (g) focus(g);
+    else setSelected(null);
+    setMode({ type: 'edit', item: g });
+  };
+
+  if (blocked) return <TenantBlockedNotice block={blocked} />;
+
+  return (
+    <div className="geo">
+      <aside className="geo__side" aria-label={type.title}>
+        {mode.type === 'edit' ? (
+          <Editor
+            key={mode.item?.id ?? 'new'}
+            item={mode.item}
+            map={map}
+            onError={messageOf}
+            onCancel={closeEditor}
+            onSaved={(g) => {
+              setList((l) => [...l.filter((x) => x.id !== g.id), g]);
+              setNotice(mode.item ? `«${g.name}» хадгалагдлаа` : `«${g.name}» нэмэгдлээ`);
+              setQuery('');
+              setSelected(g.id);
+              closeEditor();
+            }}
+          />
+        ) : (
+          <>
+            <header className="geo__head">
+              <h1>
+                {type.title} {load.state === 'ready' && <span className="nm-muted nm-num">{list.length}</span>}
+              </h1>
+              {canEdit && load.state === 'ready' && (
+                <button
+                  type="button"
+                  className="nm-btn nm-btn--primary nm-btn--sm"
+                  disabled={!map}
+                  onClick={() => {
+                    edit(null);
+                  }}
+                >
+                  {type.newLabel}
+                </button>
+              )}
+            </header>
+            <p className="geo__notice" role="status" aria-live="polite">
+              {notice}
+            </p>
+            {load.state === 'loading' && <p className="nm-muted geo__pad">Ачаалж байна…</p>}
+            {load.state === 'error' && (
+              <div className="nm-empty" role="alert">
+                <p>{load.message}</p>
+                <button
+                  type="button"
+                  className="nm-btn nm-btn--secondary nm-btn--sm"
+                  onClick={() => {
+                    setLoad({ state: 'loading' });
+                    type.list().then(loaded, failed);
+                  }}
+                >
+                  Дахин оролдох
+                </button>
+              </div>
+            )}
+            {load.state === 'ready' && list.length === 0 && (
+              <div className="nm-empty">
+                <p className="nm-strong">{type.title} алга</p>
+                <p className="nm-muted">
+                  {canEdit ? type.empty : 'Байгууллагын эзэн, паркийн менежер эсвэл диспетчер нэмж болно.'}
+                </p>
+              </div>
+            )}
+            {load.state === 'ready' && list.length > 0 && (
+              <>
+                <div className="geo__pad">
+                  <input
+                    type="search"
+                    className="nm-input"
+                    placeholder={type.searchLabel}
+                    aria-label={type.searchLabel}
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setSelected(null);
+                    }}
+                  />
+                </div>
+                <ul className="geo__list" ref={rows}>
+                  {shown.map((g) => {
+                    const open = g.id === selected;
+                    return (
+                      <li key={g.id} className={open ? 'is-open' : undefined}>
+                        <button
+                          type="button"
+                          className="geo__row"
+                          aria-expanded={open}
+                          onClick={() => {
+                            setSelected(open ? null : g.id);
+                            if (!open) focus(g);
+                          }}
+                        >
+                          <span
+                            className="geo__dot"
+                            style={{ background: g.color ?? DEFAULT_COLOR }}
+                            aria-hidden="true"
+                          />
+                          <span className="geo__name">{g.name}</span>
+                          <span className="geo__meta nm-num">{type.summary(g)}</span>
+                        </button>
+                        {open && (
+                          <div className="geo__more">
+                            {type.details?.(g)}
+                            {g.description && <p>{g.description}</p>}
+                            {g.external_id && (
+                              <p className="nm-muted">
+                                Код: <code>{g.external_id}</code>
+                              </p>
+                            )}
+                            {canEdit && (
+                              <div className="geo__actions">
+                                <button
+                                  type="button"
+                                  className="nm-btn nm-btn--secondary nm-btn--sm"
+                                  disabled={!map}
+                                  onClick={() => {
+                                    edit(g);
+                                  }}
+                                >
+                                  Засах
+                                </button>
+                                <button
+                                  type="button"
+                                  className="nm-btn nm-btn--ghost nm-btn--sm geo__del"
+                                  onClick={() => {
+                                    setNotice(null);
+                                    setDeleting(g);
+                                  }}
+                                >
+                                  Устгах
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {found.length === 0 && <p className="nm-muted geo__pad">«{query.trim()}» олдсонгүй</p>}
+                {found.length > VISIBLE_ROWS && (
+                  <p className="nm-muted geo__pad">
+                    {found.length}-аас эхний {VISIBLE_ROWS}. Хайлтаар нарийсгана уу.
+                  </p>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </aside>
+      <div className="geo__map">
+        <MongoliaMap onReady={onReady} />
+      </div>
+      {deleting && (
+        <DeleteDialog
+          name={deleting.name}
+          remove={() => type.remove(deleting.id)}
+          onClose={closeDelete}
+          onError={messageOf}
+          onDone={() => {
+            setList((l) => l.filter((x) => x.id !== deleting.id));
+            setSelected(null);
+            setNotice(`«${deleting.name}» устгагдлаа`);
+            closeDelete();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function DeleteDialog({
+  name,
+  remove,
+  onClose,
+  onDone,
+  onError,
+}: {
+  name: string;
+  remove: () => Promise<void>;
+  onClose: () => void;
+  onDone: () => void;
+  onError: (err: unknown) => string;
+}) {
+  const ref = useModal(onClose);
+  const titleId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
+      <div className="nm-dialog__body">
+        <h2 className="nm-dialog__title" id={titleId}>
+          «{name}» — устгах уу?
+        </h2>
+        <p className="nm-muted">Буцаах боломжгүй.</p>
+        {error && (
+          <p className="uf-dialog__error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="nm-dialog__footer">
+        <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
+          Болих
+        </button>
+        <button
+          type="button"
+          className="nm-btn nm-btn--danger"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            remove().then(onDone, (err: unknown) => {
+              // Өөр хэрэглэгч аль хэдийн устгасан — үр дүн ижил.
+              if (err instanceof GeofencesError && err.status === 404) {
+                onDone();
+                return;
+              }
+              setError(onError(err));
+              setBusy(false);
+            });
+          }}
+        >
+          {busy ? 'Устгаж байна…' : 'Устгах'}
+        </button>
+      </div>
+    </dialog>
+  );
+}

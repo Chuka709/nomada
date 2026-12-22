@@ -78,8 +78,9 @@ export function attachEditorLayer(map: MlMap, dispatch: (a: EditorAction) => voi
 
   const nearest = (e: MapMouseEvent | MapTouchEvent): { role: string; index: number } | null => {
     const hits = map.queryRenderedFeatures(e.point, { layers: [HIT] });
-    // Орой ба дунд цэг давхцвал орой давуу.
-    const f = hits.find((h) => h.properties.role !== 'mid') ?? hits[0];
+    // Давхцвал орой (төв) давуу: холоос жижиг тойргийн төв, радиусын бариул нэг цэгт байдаг.
+    const f =
+      hits.find((h) => h.properties.role === 'vertex') ?? hits.find((h) => h.properties.role !== 'mid') ?? hits[0];
     return f ? { role: String(f.properties.role), index: Number(f.properties.index) } : null;
   };
 

@@ -535,6 +535,161 @@ components:
           description: Төрлөөс хамаарах нэмэлт (`geofence_id`, `rule_id`, `speed_kmh` гэх мэт).
           additionalProperties: true
 
+    PlaceLocation:
+      type: object
+      description: WGS84.
+      required:
+        - lat
+        - lon
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+
+    Place:
+      type: object
+      required:
+        - id
+        - name
+        - location
+        - radius_m
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        location:
+          $ref: '#/components/schemas/PlaceLocation'
+        radius_m:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100000
+          description: Машин ирсэнд тооцох зай.
+        address:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 500
+        phone:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        color:
+          type:
+            - string
+            - 'null'
+          pattern: '^#[0-9a-fA-F]{6}$'
+        description:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 2000
+        created_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+        updated_at:
+          $ref: './common.yaml#/components/schemas/Timestamp'
+
+    PlaceCreate:
+      type: object
+      required:
+        - name
+        - location
+      properties:
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        location:
+          $ref: '#/components/schemas/PlaceLocation'
+        radius_m:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100000
+          default: 100
+          description: Машин ирсэнд тооцох зай.
+        address:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 500
+        phone:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        color:
+          type:
+            - string
+            - 'null'
+          pattern: '^#[0-9a-fA-F]{6}$'
+        description:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 2000
+
+    PlacePatch:
+      type: object
+      description: JSON Merge Patch (RFC 7396) — зөвхөн өөрчлөх талбарууд.
+      minProperties: 1
+      properties:
+        external_id:
+          $ref: './common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        location:
+          $ref: '#/components/schemas/PlaceLocation'
+        radius_m:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100000
+          description: Машин ирсэнд тооцох зай.
+        address:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 500
+        phone:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        color:
+          type:
+            - string
+            - 'null'
+          pattern: '^#[0-9a-fA-F]{6}$'
+        description:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 2000
+
     GeofenceGeometry:
       description: |
         GeoJSON геометр (WGS84, `[lon, lat]` дараалал).

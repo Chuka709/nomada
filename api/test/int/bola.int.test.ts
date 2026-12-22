@@ -75,6 +75,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/geofences': 'tenant',
   'PATCH /v1/geofences/:geofence_id': 'tenant',
   'DELETE /v1/geofences/:geofence_id': 'tenant',
+  'GET /v1/places': 'tenant',
+  'GET /v1/places/:place_id': 'tenant',
+  'POST /v1/places': 'tenant',
+  'PATCH /v1/places/:place_id': 'tenant',
+  'DELETE /v1/places/:place_id': 'tenant',
   'GET /v1/unit-fields': 'tenant',
   'POST /v1/unit-fields': 'tenant',
   'PUT /v1/unit-fields/order': 'tenant',
@@ -263,6 +268,23 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect(byCode.data.map((x) => x.name)).toEqual(['a']);
     await owner.query(`DELETE FROM geofences WHERE external_id = 'bola-geo'`);
     expect(await snap()).toEqual(before);
+  });
+
+  it('цэг: өөр tenant-ийнх → 404, жагсаалтад гарахгүй, өөрчлөгдөхгүй; ижил external_id болно', async () => {
+    const a = ownerOf(attacker);
+    const body = { name: 'V', external_id: 'bola-place', location: { lat: 47.9, lon: 106.9 } };
+    const made = await app.post('/v1/places', ownerOf(victim), body);
+    expect(made.statusCode).toBe(201);
+    const v = made.json() as { id: string };
+    const path = `/v1/places/${v.id}`;
+    expect((await app.get(path, a)).statusCode).toBe(404);
+    expect((await app.patch(path, a, { name: 'hacked' })).statusCode).toBe(404);
+    expect((await app.delete(path, a)).statusCode).toBe(404);
+    expect((await app.post('/v1/places', a, { ...body, name: 'A' })).statusCode).toBe(201);
+    const list = (await app.get('/v1/places?external_id=bola-place', a)).json() as { data: { name: string }[] };
+    expect(list.data.map((x) => x.name)).toEqual(['A']);
+    expect((await app.get(path, ownerOf(victim))).json()).toEqual(v);
+    await owner.query(`DELETE FROM places WHERE external_id = 'bola-place'`);
   });
 
   it('машин бүртгэх: өөр tenant-ийн бүлэгт → 400, хохирогчийн өгөгдөл өөрчлөгдөхгүй', async () => {
