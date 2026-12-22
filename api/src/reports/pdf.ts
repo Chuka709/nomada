@@ -120,13 +120,17 @@ function heading(doc: Doc, title: string, note: string, y: number): number {
 function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, start: number): number {
   const cells = rows.map((r) => t.columns.map((c, i) => pdfCell(r[i] ?? null, c, zone)));
   const total = t.total?.map((v, i) => (v === null ? '' : pdfCell(v, t.columns[i] as Column, zone)));
-  // Хамгийн урт утгыг л хэмжинэ: бүх нүдийг хэмжвэл зурахаас удаан.
   const natural = t.columns.map((c, i) => {
-    let longest = total?.[i] ?? '';
-    for (const r of cells) if ((r[i]?.length ?? 0) > longest.length) longest = r[i] ?? '';
-    doc.font('bold').fontSize(SIZE);
+    doc.font('regular').fontSize(SIZE);
+    // Тоо, цагийн өргөн уртаараа ижил: хамгийн уртыг л. Текстийн өргөн үсгээсээ хамаардаг тул давхардалгүй утга бүрийг.
+    const values = new Set(cells.map((r) => r[i] ?? ''));
+    const longest = Math.max(0, ...[...values].map((v) => v.length));
+    let widest = 0;
+    for (const v of values) if (c.type === 'text' || v.length === longest) widest = Math.max(widest, width(doc, v));
+    doc.font('bold');
+    widest = Math.max(widest, width(doc, total?.[i] ?? ''));
     const word = Math.max(...printable(c.label).split(' ').map((w) => width(doc, w)));
-    return Math.max(width(doc, longest), word) + 2 * PAD;
+    return Math.max(widest, word) + 2 * PAD;
   });
   const widths = fit(natural, t.columns.map((c) => c.type === 'text'), INNER);
   const xs = widths.map((_, i) => MARGIN + widths.slice(0, i).reduce((a, b) => a + b, 0));

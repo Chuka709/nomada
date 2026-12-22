@@ -46,7 +46,7 @@ const digitsOf = (totals: readonly number[]): number => (totals.every((v) => Num
 
 function Tip({ chart, at, total, digits }: { chart: ReportChart; at: number; total: number; digits: number }) {
   return (
-    <span className="rep-tip" role="status">
+    <span className="rep-tip">
       <strong>{chart.labels[at]}</strong>
       {chart.series.length > 1 &&
         chart.series.map((s, i) => (

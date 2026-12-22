@@ -166,7 +166,7 @@ export const getPage = async (
 ): Promise<ReportPage> => parse(Page, await call(`${RUNS}/${id}/tables/${table}?page=${String(page)}`, {}, fetchFn));
 
 export const getMap = async (id: string, fetchFn: typeof fetch = fetch): Promise<ReportMapUnit[]> =>
-  parse(z.object({ units: z.array(MapUnit) }), await call(`${RUNS}/${id}/map`, {}, fetchFn)).units;
+  parse(z.object({ units: z.array(MapUnit) }), await call(`${RUNS}/${id}/map`, {}, fetchFn, FILE_TIMEOUT_MS)).units;
 
 const TEMPLATES = 'reports/templates';
 export const listTemplates = async (fetchFn: typeof fetch = fetch): Promise<ReportTemplate[]> =>
