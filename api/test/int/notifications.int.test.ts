@@ -2,7 +2,7 @@
 // webhook хүлээн авагч. Гадагш нэг ч мессеж явахгүй.
 import { createHmac } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { createServer as createTcp, type AddressInfo, type Server as TcpServer } from 'node:net';
+import type { AddressInfo, Server as TcpServer } from 'node:net';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { createPool } from '../../src/db/pool';
@@ -11,6 +11,7 @@ import { loadNotifyEnv } from '../../src/notify/notify-env';
 import { buildSeed, type SeedUnit, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
 import { startApp, type TestApp } from './helpers/app';
+import { fakeSmtp } from './helpers/fake-smtp';
 
 const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
 const t = buildSeed().find((s) => s.groups.length > 2) as TenantSeed;
@@ -49,35 +50,6 @@ let telegram: Server;
 const port = (s: { address(): unknown }): string => String((s.address() as AddressInfo).port);
 const listen = (s: Server | TcpServer): Promise<void> => new Promise((r) => s.listen(0, '127.0.0.1', r));
 
-/** Хамгийн бага SMTP: и-мэйлийг base64/QP задлалгүй түүхийгээр нь хадгална. */
-function fakeSmtp(): TcpServer {
-  return createTcp((sock) => {
-    let data: string | null = null;
-    let buf = '';
-    sock.on('error', () => undefined);
-    sock.write('220 fake\r\n');
-    sock.on('data', (chunk) => {
-      buf += chunk.toString('utf8');
-      let at: number;
-      while ((at = buf.indexOf('\r\n')) >= 0) {
-        const line = buf.slice(0, at);
-        buf = buf.slice(at + 2);
-        if (data !== null) {
-          if (line === '.') {
-            mails.push(data);
-            data = null;
-            sock.write('250 ok\r\n');
-          } else data += `${line}\n`;
-        } else if (/^DATA/i.test(line)) {
-          data = '';
-          sock.write('354 go\r\n');
-        } else if (/^QUIT/i.test(line)) sock.end('221 bye\r\n');
-        else if (/^RCPT TO:<rejected@/i.test(line)) sock.write('550 no such user\r\n');
-        else sock.write('250 ok\r\n');
-      }
-    });
-  });
-}
 const read = (handler: (body: string, path: string, headers: Record<string, unknown>) => [number, unknown]): Server =>
   createServer((req, res) => {
     let body = '';
@@ -144,7 +116,7 @@ beforeAll(async () => {
   });
   rule = (made.json() as { id: string }).id;
 
-  smtp = fakeSmtp();
+  smtp = fakeSmtp(mails);
   hook = read((body, path, headers) => {
     hits.push({ path, headers, body });
     return [hookStatus, {}];

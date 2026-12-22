@@ -106,6 +106,7 @@ describe('API', () => {
   const run = {
     id: 'r',
     tables: ['trips'],
+    schedule_name: null,
     scope_label: 'Бүх машин',
     units_total: 5,
     units_done: 2,

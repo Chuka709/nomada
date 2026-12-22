@@ -2,6 +2,7 @@
 
 // Тайлан (M03, ADR-0020): зүүн талд миний тайлангууд, баруун талд шинэ захиалга эсвэл сонгосон тайлан. Тооцоог сервер
 // дараалалд хийдэг тул хуудсаа хаасан ч үргэлжилнэ; нээлттэй байхад төлөвийг асууж шинэчилнэ.
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
@@ -108,16 +109,21 @@ export default function ReportsView({ selected }: { selected: string | null }) {
   return (
     <div className="reports">
       <aside className="rep-side" aria-label="Миний тайлангууд">
-        <button
-          type="button"
-          className="nm-btn nm-btn--primary rep-side__new"
-          aria-current={run === null ? 'true' : undefined}
-          onClick={() => {
-            select(null);
-          }}
-        >
-          Шинэ тайлан
-        </button>
+        <div className="rep-side__top">
+          <button
+            type="button"
+            className="nm-btn nm-btn--primary rep-side__new"
+            aria-current={run === null ? 'true' : undefined}
+            onClick={() => {
+              select(null);
+            }}
+          >
+            Шинэ тайлан
+          </button>
+          <Link href="/reports/schedules" className="nm-btn nm-btn--secondary">
+            Хуваарь
+          </Link>
+        </div>
         {runs === null ? (
           <p className="nm-muted rep-side__msg">Ачаалж байна…</p>
         ) : runs.length === 0 ? (
@@ -134,9 +140,12 @@ export default function ReportsView({ selected }: { selected: string | null }) {
                     select(r.id);
                   }}
                 >
-                  <span className="rep-item__name">{r.scope_label}</span>
+                  <span className="rep-item__name">{r.schedule_name ?? r.scope_label}</span>
                   <span className={`rep-item__status is-${r.status}`}>{statusText(r)}</span>
-                  <span className="nm-muted rep-item__period">{period(r)}</span>
+                  <span className="nm-muted rep-item__period">
+                    {period(r)}
+                    {r.schedule_name === null ? '' : ' · хуваариар'}
+                  </span>
                 </button>
               </li>
             ))}

@@ -1,12 +1,12 @@
-import type { Channel, Message, Outcome, Send } from './types';
+import type { Outcome } from './types';
 
-export interface WorkerDb {
-  claim(channel: Channel, limit: number): Promise<Message[]>;
-  finish(messageId: string, r: Outcome, ms: number): Promise<string>;
+export interface WorkerDb<M> {
+  claim(limit: number): Promise<M[]>;
+  finish(m: M, r: Outcome, ms: number): Promise<string>;
 }
-export interface WorkerOptions {
-  channel: Channel;
-  send: Send;
+export interface WorkerOptions<M> {
+  channel: string;
+  send: (m: M) => Promise<Outcome>;
   concurrency: number;
   pollMs: number;
   log: (level: 'warn' | 'info', text: string) => void;
@@ -19,7 +19,7 @@ const MAX_PAUSE_MS = 60_000;
  * Нэг сувгийн давталт. Суваг бүр тусдаа тул SMTP гацсан ч Telegram, webhook саадгүй. Үйлчилгээ өөрөө (хүлээн авагч
  * биш) дараалан 5 удаа унавал түр завсарлана: мөрүүдийн оролдлогыг дэмий барахгүй.
  */
-export class ChannelWorker {
+export class ChannelWorker<M extends { message_id: string }> {
   readonly counts = { sent: 0, retry: 0, failed: 0, stale: 0 };
   lastClaimAt = Date.now();
   #stopped = false;
@@ -29,11 +29,11 @@ export class ChannelWorker {
   readonly #inflight = new Set<Promise<void>>();
 
   constructor(
-    private readonly db: WorkerDb,
-    private readonly o: WorkerOptions,
+    private readonly db: WorkerDb<M>,
+    private readonly o: WorkerOptions<M>,
   ) {}
 
-  get channel(): Channel {
+  get channel(): string {
     return this.o.channel;
   }
   get paused(): boolean {
@@ -57,7 +57,7 @@ export class ChannelWorker {
         continue;
       }
       try {
-        const got = await this.db.claim(this.o.channel, room);
+        const got = await this.db.claim(room);
         this.lastClaimAt = Date.now();
         dbFailures = 0;
         for (const m of got) {
@@ -84,7 +84,7 @@ export class ChannelWorker {
     this.#wake?.();
   }
 
-  async #deliver(m: Message): Promise<void> {
+  async #deliver(m: M): Promise<void> {
     const started = Date.now();
     let r: Outcome;
     try {
@@ -96,7 +96,7 @@ export class ChannelWorker {
     if (!r.ok && r.service) this.#serviceFailed(r);
     else this.#failures = 0;
     try {
-      const result = await this.db.finish(m.message_id, r, Date.now() - started);
+      const result = await this.db.finish(m, r, Date.now() - started);
       if (result in this.counts) this.counts[result as keyof typeof this.counts] += 1;
       if (!r.ok) {
         this.o.log('info', `${this.o.channel}: ${m.message_id} ${result}: ${r.error}${r.code === null ? '' : ` ${String(r.code)}`}`);

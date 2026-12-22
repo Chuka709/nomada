@@ -96,6 +96,8 @@ export interface TemplateInput extends Pick<
 const Run = z.object({
   id: z.string(),
   tables: z.array(z.string()),
+  /** Хуваариар гарсан бол загварын нэр. */
+  schedule_name: z.string().nullable(),
   scope_label: z.string(),
   units_total: z.number(),
   units_done: z.number(),
@@ -180,6 +182,59 @@ export const saveTemplate = async (
   parse(Template, await call(id ? `${TEMPLATES}/${id}` : TEMPLATES, json(id ? 'PUT' : 'POST', t), fetchFn));
 export const deleteTemplate = async (id: string, fetchFn: typeof fetch = fetch): Promise<void> => {
   await call(`${TEMPLATES}/${id}`, { method: 'DELETE' }, fetchFn);
+};
+
+const Schedule = z.object({
+  id: z.string(),
+  template_id: z.string(),
+  template_name: z.string(),
+  frequency: z.enum(['daily', 'weekly', 'monthly']),
+  weekday: z.number().nullable(),
+  month_day: z.number().nullable(),
+  hour: z.number(),
+  timezone: z.string(),
+  enabled: z.boolean(),
+  next_run_at: z.string().nullable(),
+  last_run_at: z.string().nullable(),
+  author: z.string().nullable(),
+  recipients: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      /** Сүүлийн илгээлт. */
+      state: z.enum(['sent', 'pending', 'failed']).nullable(),
+      error: z.string().nullable(),
+    }),
+  ),
+  can_edit: z.boolean(),
+  mine: z.boolean(),
+});
+export type ReportSchedule = z.infer<typeof Schedule>;
+export interface ScheduleInput extends Pick<
+  ReportSchedule,
+  'template_id' | 'frequency' | 'weekday' | 'month_day' | 'hour' | 'enabled'
+> {
+  recipient_ids: string[];
+}
+const Person = z.object({ id: z.string(), name: z.string(), email: z.string(), me: z.boolean() });
+export type ReportPerson = z.infer<typeof Person>;
+
+const SCHEDULES = 'reports/schedules';
+export const listSchedules = async (fetchFn: typeof fetch = fetch): Promise<ReportSchedule[]> =>
+  parse(z.object({ data: z.array(Schedule) }), await call(SCHEDULES, {}, fetchFn)).data;
+export const listRecipients = async (fetchFn: typeof fetch = fetch): Promise<ReportPerson[]> =>
+  parse(z.object({ data: z.array(Person) }), await call('reports/recipients', {}, fetchFn)).data;
+export const saveSchedule = async (
+  s: ScheduleInput,
+  id: string | null,
+  fetchFn: typeof fetch = fetch,
+): Promise<ReportSchedule> =>
+  parse(Schedule, await call(id ? `${SCHEDULES}/${id}` : SCHEDULES, json(id ? 'PUT' : 'POST', s), fetchFn));
+export const deleteSchedule = async (id: string, fetchFn: typeof fetch = fetch): Promise<void> => {
+  await call(`${SCHEDULES}/${id}`, { method: 'DELETE' }, fetchFn);
+};
+export const leaveSchedule = async (id: string, fetchFn: typeof fetch = fetch): Promise<void> => {
+  await call(`${SCHEDULES}/${id}/recipients/me`, { method: 'DELETE' }, fetchFn);
 };
 
 /** Файлыг санах ойд татна: алдааг (эрх хасагдсан, сан унтарсан) хуудсан дээр харуулахын тулд. */

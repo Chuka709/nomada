@@ -15,6 +15,8 @@ const Schema = z.object({
   /** Зэрэг ажиллах тайлан (өөр өөр байгууллагынх). */
   REPORTS_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
   REPORTS_POLL_MS: z.coerce.number().int().min(50).max(60_000).default(1_000),
+  /** Хуваарийн цаг болсныг шалгах давтамж. */
+  REPORTS_SCHEDULE_POLL_MS: z.coerce.number().int().min(50).max(300_000).default(15_000),
   REPORTS_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(1_800_000).default(300_000),
   REPORTS_HOST: z.string().default('127.0.0.1'),
   REPORTS_PORT: z.coerce.number().int().min(0).max(65_535).default(9404),

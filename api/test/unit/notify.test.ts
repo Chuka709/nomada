@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
-import { compose, html, plain, webhookBody } from '../../src/notify/messages';
+import { compose, composeReport, html, plain, webhookBody } from '../../src/notify/messages';
 import { guardedLookup, isPublicIp, webhookUrlProblem } from '../../src/notify/net-guard';
 import { loadNotifyEnv } from '../../src/notify/notify-env';
 import { open, seal } from '../../src/notify/secret-box';
@@ -109,9 +109,23 @@ describe('агуулга', () => {
     expect(plain(t)).toContain('Цаг: 2026-12-22 14:05');
     expect(plain(t)).toContain('Дээд хурд: 96 км/ц');
     expect(plain(t)).toContain(`${WEB}/alerts?id=a1`);
-    const page = html(t, WEB);
+    const page = html(t, { label: 'Тохиргоо', url: `${WEB}/x` });
     expect(page).toContain('Хурд &#60;80&#62;');
     for (const text of [plain(t), page]) expect(text).not.toMatch(/47\.9|106\.9/);
+  });
+  it('хуваарьт тайлан: гарсан, гараагүй', () => {
+    const r = {
+      message_id: 'r1', id: 'r1', tenant_id: 't', attempt: 1, email: 'a@x.mn', name: 'А', schedule_name: 'Өглөөний <гүйлт>',
+      scope_label: 'Бүх машин', from_date: '2026-12-22', to_date: '2026-12-22', units: 5, done: true,
+    };
+    const ok = composeReport(r, WEB);
+    expect(ok.subject).toBe('Тайлан: Өглөөний <гүйлт>, 2026-12-22');
+    expect(plain(ok)).toContain('Машин: Бүх машин (нийт 5)');
+    expect(ok.link.url).toBe(`${WEB}/reports?id=r1`);
+    expect(html(ok, { label: 'x', url: WEB })).toContain('Өглөөний &#60;гүйлт&#62;');
+    const bad = composeReport({ ...r, done: false, from_date: '2026-12-15', scope_label: '2885', units: 1 }, WEB);
+    expect(bad.subject).toBe('Тайлан гарсангүй: Өглөөний <гүйлт>, 2026-12-15 – 2026-12-22');
+    expect(plain(bad)).toContain('Машин: 2885\n');
   });
   it('нэгтгэсэн, зогссон webhook, туршилт', () => {
     const many = compose(message({ total: 12, items: Array.from({ length: 10 }, () => item()) }), WEB);
@@ -209,13 +223,13 @@ describe('Telegram', () => {
 });
 
 describe('давталт', () => {
-  const run = async (send: () => Promise<Outcome>, until: (w: ChannelWorker) => boolean, count = 100) => {
+  const run = async (send: () => Promise<Outcome>, until: (w: ChannelWorker<Message>) => boolean, count = 100) => {
     let left = count;
     const limits: number[] = [];
-    const finish = vi.fn((_id: string, r: Outcome) => Promise.resolve(r.ok ? 'sent' : 'retry'));
+    const finish = vi.fn((_m: Message, r: Outcome) => Promise.resolve(r.ok ? 'sent' : 'retry'));
     const w = new ChannelWorker(
       {
-        claim: (_c, limit) => {
+        claim: (limit) => {
           limits.push(limit);
           const n = Math.min(limit, left);
           left -= n;

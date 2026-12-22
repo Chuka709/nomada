@@ -1,6 +1,6 @@
 import { Pool } from 'pg';
 import type { TelegramLinks } from '../notify/telegram';
-import { type Channel, Message, type Outcome } from '../notify/types';
+import { type Channel, Message, type Outcome, ReportMail } from '../notify/types';
 import { assertSafeFunctionLogin } from './platform-login';
 
 export interface NotifyDbOptions {
@@ -61,6 +61,18 @@ export class NotifyDb implements TelegramLinks {
     return rows[0]?.r ?? 'stale';
   }
 
+  async claimReports(limit: number): Promise<ReportMail[]> {
+    const { rows } = await this.#pool.query('SELECT * FROM app.claim_report_mails($1)', [limit]);
+    return rows.map((r) => ReportMail.parse(r));
+  }
+
+  async finishReport(m: ReportMail, r: Outcome): Promise<string> {
+    const { rows } = await this.#pool.query<{ r: string }>('SELECT app.finish_report_mail($1, $2, $3, $4, $5, $6) AS r', [
+      m.tenant_id, m.id, m.attempt, r.ok, r.ok ? false : (r.permanent ?? false), r.ok ? null : r.error,
+    ]);
+    return rows[0]?.r ?? 'stale';
+  }
+
   async link(codeHash: Buffer, chat: string, name: string): Promise<string | null> {
     const { rows } = await this.#pool.query<{ t: string | null }>('SELECT app.link_telegram($1, $2, $3) AS t', [codeHash, chat, name]);
     return rows[0]?.t ?? null;
@@ -73,7 +85,8 @@ export class NotifyDb implements TelegramLinks {
 
   async backlog(): Promise<Backlog[]> {
     const { rows } = await this.#pool.query<Backlog>(
-      'SELECT channel, pending::int AS pending, oldest_s FROM app.notification_backlog() ORDER BY channel',
+      `SELECT channel, pending::int AS pending, oldest_s FROM app.notification_backlog()
+       UNION ALL SELECT 'report_email', pending::int, oldest_s FROM app.report_mail_backlog() ORDER BY channel`,
     );
     return rows;
   }

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createPool } from '../../src/db/pool';
-import { buildSeed, type SeedDevice, type SeedUnit, type TenantSeed } from '../../src/seed/data';
+import { buildSeed, type SeedDevice, type SeedUnit, type TenantSeed, type SeedUser } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
 import { startApp, type TestApp } from './helpers/app';
 
@@ -96,6 +96,12 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/reports/runs/:run_id/tables/:table': 'tenant',
   'GET /v1/reports/runs/:run_id/file': 'tenant',
   'GET /v1/reports/runs/:run_id/map': 'tenant',
+  'GET /v1/reports/recipients': 'tenant',
+  'GET /v1/reports/schedules': 'tenant',
+  'POST /v1/reports/schedules': 'tenant',
+  'PUT /v1/reports/schedules/:schedule_id': 'tenant',
+  'DELETE /v1/reports/schedules/:schedule_id': 'tenant',
+  'DELETE /v1/reports/schedules/:schedule_id/recipients/me': 'tenant',
   'GET /v1/reports/templates': 'tenant',
   'POST /v1/reports/templates': 'tenant',
   'PUT /v1/reports/templates/:template_id': 'tenant',
@@ -598,6 +604,32 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     }).toEqual({ list: { data: [] }, put: 404, delete: 404 });
     expect((await app.get('/v1/reports/templates', v)).json()).toMatchObject({ data: [{ name: 'bola-загвар' }] });
     expect((await app.delete(path, v)).statusCode).toBe(204);
+  });
+
+  it('хуваарьт тайлан: өөр tenant-ийн хуваарь, загвар, хүн рүү хүрэхгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const template = async (who: SeedUser): Promise<string> =>
+      ((await app.post('/v1/reports/templates', who, { name: 'bola', period: 'week', tables: ['summary'], scope: { all: true } })).json() as { id: string }).id;
+    const [tv, ta] = [await template(v), await template(a)];
+    const URL = '/v1/reports/schedules';
+    const body = (template_id: string, who: SeedUser) => ({ template_id, frequency: 'daily', hour: 8, recipient_ids: [who.id] });
+    const made = await app.post(URL, v, body(tv, v));
+    expect(made.statusCode, JSON.stringify(made.json())).toBe(201);
+    const path = `${URL}/${(made.json() as { id: string }).id}`;
+    const people = ((await app.get('/v1/reports/recipients', a)).json() as { data: { id: string }[] }).data.map((x) => x.id);
+    expect(people).toContain(a.id);
+    expect(people).not.toContain(v.id);
+    expect({
+      list: (await app.get(URL, a)).json(),
+      put: (await app.put(path, a, body(ta, a))).statusCode,
+      delete: (await app.delete(path, a)).statusCode,
+      leave: (await app.delete(`${path}/recipients/me`, a)).statusCode,
+      template: (await app.post(URL, a, body(tv, a))).statusCode,
+      person: (await app.post(URL, a, body(ta, v))).statusCode,
+    }).toEqual({ list: { data: [] }, put: 404, delete: 404, leave: 404, template: 422, person: 422 });
+    expect((await app.get(URL, v)).json()).toMatchObject({ data: [{ template_name: 'bola', recipients: [{ id: v.id }] }] });
+    await owner.query('DELETE FROM report_schedules');
+    await owner.query('DELETE FROM report_templates');
   });
 
   it('цэгийн зураг: өөр tenant-ийн цэг/зураг → 404, хохирогчийн зураг хэвээр', async () => {

@@ -10,6 +10,8 @@ import { ReportCancelled, type ReportIo, ReportRejected, runReport } from './run
 type Log = (level: 'info' | 'warn', text: string) => void;
 const HEARTBEAT_MS = 2_000;
 const CLEANUP_MS = 10 * 60_000;
+/** Нэг transaction-д боловсруулах хуваарь: сангийн хугацааны хязгаарт багтана. */
+const SCHEDULE_BATCH = 5;
 const STUCK_MS = 60_000;
 
 export interface Reporter {
@@ -158,6 +160,26 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     await Promise.all(running);
   };
 
+  const schedule = async (): Promise<void> => {
+    try {
+      while (!stopped && (await db.enqueueDue(SCHEDULE_BATCH)) === SCHEDULE_BATCH);
+    } catch (err) {
+      log('warn', `хуваарь шалгаж чадсангүй: ${describe(err)}`);
+    }
+  };
+  let scheduling = schedule();
+  let scheduleTimer: NodeJS.Timeout | undefined;
+  const scheduleNext = (): void => {
+    void scheduling.then(() => {
+      if (stopped) return;
+      scheduleTimer = setTimeout(() => {
+        scheduling = schedule();
+        scheduleNext();
+      }, env.REPORTS_SCHEDULE_POLL_MS);
+    });
+  };
+  scheduleNext();
+
   const cleanup = async (): Promise<void> => {
     for (const r of await db.expired(100)) {
       if (r.object_keys.length > 0) await storage.removeQuietly(r.object_keys);
@@ -196,6 +218,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
             '# TYPE reports_queued gauge', `reports_queued ${String(b.queued)}`,
             '# TYPE reports_running gauge', `reports_running ${String(b.running)}`,
             '# TYPE reports_oldest_queued_seconds gauge', `reports_oldest_queued_seconds ${String(b.oldest_s)}`,
+            '# TYPE reports_schedule_lag_seconds gauge', `reports_schedule_lag_seconds ${String(b.schedule_lag_s)}`,
             '# TYPE reports_database_up gauge', 'reports_database_up 1',
           ),
         () => lines.push('# TYPE reports_database_up gauge', 'reports_database_up 0'),
@@ -217,8 +240,9 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     async close() {
       stopped = true;
       clearInterval(cleaner);
+      clearTimeout(scheduleTimer);
       wake?.();
-      await main;
+      await Promise.all([main, scheduling]);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       storage.onModuleDestroy();
