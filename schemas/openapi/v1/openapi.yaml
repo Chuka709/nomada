@@ -1518,6 +1518,11 @@ paths:
             type: string
         - $ref: './components/common.yaml#/components/parameters/After'
         - $ref: './components/common.yaml#/components/parameters/Limit'
+        - name: group_id
+          in: query
+          description: Зөвхөн энэ бүлгийн геозон (`/geofence-groups`). Байхгүй бүлэг — хоосон жагсаалт.
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
       responses:
         '200':
           description: OK
@@ -1629,6 +1634,133 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/BatchProblem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /geofence-groups:
+    get:
+      tags: [Geofences]
+      operationId: listGeofenceGroups
+      summary: Геозоны бүлгүүд
+      description: Нэрээр эрэмбэлсэн, бүгд (байгууллагад ≤ 200). Эрх — `positions.view`.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GeofenceGroup'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Geofences]
+      operationId: createGeofenceGroup
+      summary: Геозоны бүлэг үүсгэх
+      description: Эрх `geofences.edit`. Нэр давхардвал (том/жижиг үсэг ялгахгүй) 409, геозон олдохгүй бол 422.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeofenceGroupCreate'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeofenceGroup'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /geofence-groups/{group_id}:
+    parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [Geofences]
+      operationId: updateGeofenceGroup
+      summary: Бүлгийн нэр, геозонуудыг өөрчлөх
+      description: |
+        Эрх `geofences.edit`. `add` — нэмэх (аль хэдийн байвал хэвээр), `remove` — хасах геозонууд; бусад гишүүн хэвээр.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeofenceGroupPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeofenceGroup'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Geofences]
+      operationId: deleteGeofenceGroup
+      summary: Бүлэг устгах
+      description: Эрх `geofences.edit`. Геозонууд нь устахгүй.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      responses:
+        '204':
+          description: Устсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
@@ -2081,6 +2213,61 @@ components:
           type: boolean
           default: false
           description: Машины одоогийн төхөөрөмжийг салгаад суурилуулах (төхөөрөмж солих).
+    GeofenceGroup:
+      type: object
+      required: [id, name, geofence_count, created_at, updated_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        geofence_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    GeofenceGroupCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        geofence_ids:
+          type: array
+          maxItems: 5000
+          description: Бүлэгт орох геозонууд.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+    GeofenceGroupPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        add:
+          type: array
+          maxItems: 5000
+          description: Нэмэх геозонууд.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        remove:
+          type: array
+          maxItems: 5000
+          description: Хасах геозонууд.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
     DeviceCommandCreate:
       type: object
       additionalProperties: false

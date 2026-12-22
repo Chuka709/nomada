@@ -767,9 +767,16 @@ components:
         - name
         - kind
         - geometry
+        - groups
         - created_at
         - updated_at
       properties:
+        groups:
+          type: array
+          maxItems: 200
+          description: Геозоны бүлгүүд (`/geofence-groups`).
+          items:
+            $ref: './common.yaml#/components/schemas/Uuid'
         id:
           $ref: './common.yaml#/components/schemas/Uuid'
         external_id:
@@ -819,6 +826,12 @@ components:
         - kind
         - geometry
       properties:
+        groups:
+          type: array
+          maxItems: 200
+          description: Орох бүлгүүд.
+          items:
+            $ref: './common.yaml#/components/schemas/Uuid'
         external_id:
           $ref: './common.yaml#/components/schemas/ExternalId'
         name:
@@ -853,6 +866,12 @@ components:
       description: JSON Merge Patch (RFC 7396) — зөвхөн өөрчлөх талбарууд.
       minProperties: 1
       properties:
+        groups:
+          type: array
+          maxItems: 200
+          description: Бүлгүүдийг бүхэлд нь солино; хоосон жагсаалт — бүх бүлгээс хасна.
+          items:
+            $ref: './common.yaml#/components/schemas/Uuid'
         external_id:
           $ref: './common.yaml#/components/schemas/ExternalId'
         name:

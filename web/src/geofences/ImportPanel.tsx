@@ -4,6 +4,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SizeField } from './fields';
 import { BatchRejected, type Geofence, KIND_LABEL, type Kind, MAX_RADIUS, MAX_WIDTH } from './geofence-api';
+import type { GeofenceGroup } from './geofence-groups-api';
 import { attachGeofenceLayer, type GeofenceLayer } from './geofence-layer';
 import { boundsOf, DEFAULT_WIDTH, formatLength, geofenceBounds } from './geometry';
 import { type Candidate, chunks, ImportError, readImportFile } from './import-file';
@@ -17,7 +18,8 @@ export interface ImportTarget<T> {
   color: string;
   /** Бусад хэлбэр файлд байвал харуулах заавар. */
   other: string;
-  body: (c: Resolved) => unknown;
+  /** `group` — бүгдийг нь оруулах бүлэг. */
+  body: (c: Resolved, group: string | null) => unknown;
   send: (items: unknown[]) => Promise<T[]>;
 }
 
@@ -54,6 +56,7 @@ const Problems = ({ title, list }: { title: ReactNode; list: readonly { name: st
 export default function ImportPanel<T>({
   target,
   existing,
+  groups,
   map,
   onError,
   onAdded,
@@ -61,6 +64,7 @@ export default function ImportPanel<T>({
 }: {
   target: ImportTarget<T>;
   existing: readonly { name: string; external_id?: string | null | undefined }[];
+  groups: readonly GeofenceGroup[];
   map: MlMap | null;
   onError: (err: unknown) => string;
   onAdded: (items: T[]) => void;
@@ -77,6 +81,7 @@ export default function ImportPanel<T>({
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [radius, setRadius] = useState(DEFAULT_POINT_RADIUS);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [group, setGroup] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [reading, setReading] = useState(false);
@@ -156,7 +161,7 @@ export default function ImportPanel<T>({
 
   const submit = async (): Promise<void> => {
     setProgress(0);
-    const bodies = selected.map((r) => target.body(resolve(r.c)));
+    const bodies = selected.map((r) => target.body(resolve(r.c), group || null));
     const result: Done = { added: 0, failed: [], stopped: null };
     let sent = 0;
     try {
@@ -258,6 +263,29 @@ export default function ImportPanel<T>({
                 )}
                 {has('corridor', 'width_m') && (
                   <SizeField label="Замуудын өргөн (м)" value={width} max={MAX_WIDTH} onChange={setWidth} />
+                )}
+                {groups.length > 0 && (
+                  <div className="nm-field">
+                    <label className="nm-field__label" htmlFor={`${id}-group`}>
+                      Бүлэгт оруулах
+                    </label>
+                    <select
+                      id={`${id}-group`}
+                      className="nm-select"
+                      value={group}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setGroup(e.target.value);
+                      }}
+                    >
+                      <option value="">Бүлэггүй</option>
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
                 <div>
                   <label className="geo-import__all">
