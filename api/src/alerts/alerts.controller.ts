@@ -1,0 +1,400 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+  Query,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { DatabaseService } from '../db/database.service';
+import type { TenantTx } from '../db/with-tenant';
+import { Uuid } from './rule-schema';
+
+// OpenAPI `listAlerts` … `setAlertAssignee` (M02, ADR-0019 §6): анхааруулгын төв. Мөрийг stream бичнэ; энд харах
+// (`positions.view`), хүлээн авах, хариуцуулах, тайлбар бичих (`geofences.edit`). Машин бүрийн эрхээр шүүнэ.
+
+export const MAX_ACKNOWLEDGE = 200;
+export const MAX_ACTIONS = 200;
+export const COUNT_CAP = 100;
+
+const Instant = z.iso.datetime({ offset: true, error: 'цаг: ISO-8601 (UTC) байна' });
+const ListQuery = z.strictObject({
+  status: z.enum(['new', 'acknowledged', 'all'], { error: 'status: new | acknowledged | all' }).default('all'),
+  severity: z.enum(['info', 'warning', 'critical'], { error: 'severity: info | warning | critical' }).optional(),
+  unit_id: Uuid.optional(),
+  rule_id: Uuid.optional(),
+  from: Instant.optional(),
+  to: Instant.optional(),
+  after: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+const AcknowledgeBody = z.strictObject({
+  ids: z
+    .array(Uuid)
+    .min(1, 'ids: хоосон байна')
+    .max(MAX_ACKNOWLEDGE, `ids: ${String(MAX_ACKNOWLEDGE)}-аас олон байж болохгүй`),
+});
+const CommentBody = z.strictObject({
+  comment: z.string().trim().min(1, 'comment: хоосон байна').max(1000, 'comment: 1000 тэмдэгтээс урт байж болохгүй'),
+});
+const AssigneeBody = z.strictObject({ user_id: Uuid.nullable() });
+
+const FROM = `FROM alerts a
+    JOIN app.visible_unit_ids($2) v ON v.unit_id = a.unit_id
+    JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id
+    LEFT JOIN users ack ON ack.tenant_id = a.tenant_id AND ack.id = a.acknowledged_by
+    LEFT JOIN users asg ON asg.tenant_id = a.tenant_id AND asg.id = a.assignee_id`;
+const COLS = `a.id::text AS id, a.rule_id::text AS rule_id, a.rule_name, a.severity, a.started_at, a.fired_at, a.ended_at,
+    a.latitude, a.longitude, a.max_speed_kmh, a.late, a.acknowledged_at,
+    a.acknowledged_by::text AS ack_id, ack.display_name AS ack_name,
+    a.assignee_id::text AS asg_id, asg.display_name AS asg_name,
+    u.id::text AS unit_id, u.name AS unit_name, u.plate_number, u.type AS unit_type, u.icon, u.color`;
+const LIST_SQL = `SELECT ${COLS} ${FROM}
+   WHERE a.tenant_id = $1
+     AND ($3 = 'all' OR (a.acknowledged_at IS NULL) = ($3 = 'new'))
+     AND ($4::text IS NULL OR a.severity = $4)
+     AND ($5::uuid IS NULL OR a.unit_id = $5)
+     AND ($6::uuid IS NULL OR a.rule_id = $6)
+     AND ($7::timestamptz IS NULL OR a.fired_at >= $7)
+     AND ($8::timestamptz IS NULL OR a.fired_at < $8)
+     AND ($9::timestamptz IS NULL OR (a.fired_at, a.id) < ($9, $10::uuid))
+   ORDER BY a.fired_at DESC, a.id DESC LIMIT $11`;
+const GET_SQL = `SELECT ${COLS}, a.rule_version, rv.rule ${FROM}
+    JOIN alert_rule_versions rv ON rv.tenant_id = a.tenant_id AND rv.rule_id = a.rule_id AND rv.version = a.rule_version
+   WHERE a.tenant_id = $1 AND a.id = $3::uuid`;
+const ACTIONS_SQL = `SELECT x.id::text AS id, x.type, x.created_at, x.comment, x.user_id::text AS user_id,
+      u.display_name AS user_name, x.assignee_id::text AS asg_id, g.display_name AS asg_name
+    FROM alert_actions x
+    JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id
+    LEFT JOIN users g ON g.tenant_id = x.tenant_id AND g.id = x.assignee_id
+   WHERE x.tenant_id = $1 AND x.alert_id = $2::uuid ORDER BY x.created_at, x.id`;
+// Дэлгэцийн тэмдэг: сүүлийн 24 цагийн, хараагүй, анхаарах шаардлагатай (мэдээлэл түвшний биш).
+const COUNT_SQL = `SELECT count(*)::int AS n FROM (
+    SELECT 1 FROM alerts a JOIN app.visible_unit_ids($2) v ON v.unit_id = a.unit_id
+     WHERE a.tenant_id = $1 AND a.acknowledged_at IS NULL AND a.severity <> 'info'
+       AND a.fired_at > now() - interval '24 hours'
+     LIMIT ${String(COUNT_CAP)}) x`;
+const ACKNOWLEDGE_SQL = `WITH hit AS (
+    UPDATE alerts a SET acknowledged_at = now(), acknowledged_by = $2
+     WHERE a.tenant_id = $1 AND a.id = ANY($3::uuid[]) AND a.acknowledged_at IS NULL
+       AND a.unit_id IN (SELECT v.unit_id FROM app.visible_unit_ids($2) v)
+    RETURNING a.id, a.started_at
+  ), log AS (
+    INSERT INTO alert_actions (tenant_id, alert_id, alert_started_at, type, user_id)
+      SELECT $1, id, started_at, 'acknowledged', $2 FROM hit
+  ) SELECT id::text AS id FROM hit`;
+const LOCK_SQL = `SELECT a.started_at, a.unit_id::text AS unit_id, a.assignee_id::text AS assignee_id,
+      (SELECT count(*)::int FROM alert_actions x WHERE x.tenant_id = a.tenant_id AND x.alert_id = a.id) AS actions
+    FROM alerts a
+   WHERE a.tenant_id = $1 AND a.id = $3::uuid AND a.unit_id IN (SELECT v.unit_id FROM app.visible_unit_ids($2) v)
+     FOR UPDATE OF a`;
+const ACTION_SQL = `INSERT INTO alert_actions (tenant_id, alert_id, alert_started_at, type, user_id, assignee_id, comment)
+  VALUES ($1, $2::uuid, $3, $4, $5::uuid, $6::uuid, $7)`;
+const ASSIGN_SQL = 'UPDATE alerts SET assignee_id = $4::uuid WHERE tenant_id = $1 AND id = $2::uuid AND started_at = $3';
+// Тухайн машиныг харж чадах идэвхтэй хүмүүс (app.visible_unit_ids-тэй ижил дүрэм, машинаас нь эхэлж).
+const ASSIGNEES_SQL = `WITH RECURSIVE g AS (
+    SELECT group_id AS id FROM unit_group_members WHERE tenant_id = $1 AND unit_id = $2::uuid
+    UNION
+    SELECT ug.parent_id FROM unit_groups ug JOIN g ON ug.id = g.id WHERE ug.tenant_id = $1 AND ug.parent_id IS NOT NULL
+  )
+  SELECT u.id::text AS id, u.display_name AS name FROM users u
+   WHERE u.tenant_id = $1 AND u.status = 'active'
+     AND EXISTS (SELECT 1 FROM role_permissions rp
+                  WHERE rp.tenant_id = $1 AND rp.role_id = u.role_id AND rp.permission = 'positions.view')
+     AND (u.unit_access = 'all' OR EXISTS (SELECT 1 FROM user_unit_groups x JOIN g ON g.id = x.group_id
+                                            WHERE x.tenant_id = $1 AND x.user_id = u.id))
+   ORDER BY u.display_name, u.id LIMIT 500`;
+
+interface AlertRow {
+  id: string;
+  rule_id: string;
+  rule_name: string;
+  severity: string;
+  started_at: Date;
+  fired_at: Date;
+  ended_at: Date | null;
+  latitude: number;
+  longitude: number;
+  max_speed_kmh: number | null;
+  late: boolean;
+  acknowledged_at: Date | null;
+  ack_id: string | null;
+  ack_name: string | null;
+  asg_id: string | null;
+  asg_name: string | null;
+  unit_id: string;
+  unit_name: string;
+  plate_number: string | null;
+  unit_type: string;
+  icon: string | null;
+  color: string | null;
+}
+interface DetailRow extends AlertRow {
+  rule_version: number;
+  rule: { match?: unknown; conditions?: unknown };
+}
+interface ActionRow {
+  id: string;
+  type: string;
+  created_at: Date;
+  comment: string | null;
+  user_id: string;
+  user_name: string;
+  asg_id: string | null;
+  asg_name: string | null;
+}
+interface Person {
+  id: string;
+  name: string;
+}
+interface AlertView {
+  id: string;
+  rule_id: string;
+  rule_name: string;
+  severity: string;
+  unit: { id: string; name: string; plate_number: string | null; type: string; icon: string | null; color: string | null };
+  started_at: string;
+  fired_at: string;
+  ended_at: string | null;
+  location: { lat: number; lon: number };
+  max_speed_kmh: number | null;
+  late: boolean;
+  acknowledged_at: string | null;
+  acknowledged_by: Person | null;
+  assignee: Person | null;
+}
+interface AlertDetail extends AlertView {
+  rule_version: number;
+  match: unknown;
+  conditions: unknown;
+  can_act: boolean;
+  actions: { id: string; type: string; at: string; user: Person; assignee: Person | null; comment: string | null }[];
+}
+
+const person = (id: string | null, name: string | null): Person | null => (id === null ? null : { id, name: name ?? '' });
+const view = (r: AlertRow): AlertView => ({
+  id: r.id,
+  rule_id: r.rule_id,
+  rule_name: r.rule_name,
+  severity: r.severity,
+  unit: {
+    id: r.unit_id,
+    name: r.unit_name,
+    plate_number: r.plate_number,
+    type: r.unit_type,
+    icon: r.icon,
+    color: r.color,
+  },
+  started_at: r.started_at.toISOString(),
+  fired_at: r.fired_at.toISOString(),
+  ended_at: r.ended_at?.toISOString() ?? null,
+  location: { lat: r.latitude, lon: r.longitude },
+  max_speed_kmh: r.max_speed_kmh === null ? null : Math.round(r.max_speed_kmh * 10) / 10,
+  late: r.late,
+  acknowledged_at: r.acknowledged_at?.toISOString() ?? null,
+  acknowledged_by: person(r.ack_id, r.ack_name),
+  assignee: person(r.asg_id, r.asg_name),
+});
+
+const canAct = (p: Principal): boolean => p.permissions.includes('geofences.edit');
+function assertRead(p: Principal): void {
+  if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+}
+function assertAct(p: Principal): void {
+  assertRead(p);
+  if (!canAct(p)) throw new ForbiddenException();
+}
+function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+  return r.data;
+}
+function alertId(raw: string): string {
+  const r = Uuid.safeParse(raw);
+  if (!r.success) throw new BadRequestException('alert_id: UUID биш');
+  return r.data;
+}
+
+const encodeCursor = (r: AlertRow): string =>
+  Buffer.from(JSON.stringify([r.fired_at.toISOString(), r.id]), 'utf8').toString('base64url');
+function decodeCursor(cursor: string): [string, string] {
+  try {
+    const v: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    const r = z.tuple([z.iso.datetime(), Uuid]).safeParse(v);
+    if (r.success) return r.data;
+  } catch {
+    // доор
+  }
+  throw new BadRequestException('after: буруу cursor');
+}
+
+async function detail(tx: TenantTx, p: Principal, id: string): Promise<AlertDetail> {
+  const [row] = await tx.query<DetailRow>(GET_SQL, [p.tenantId, p.userId, id]);
+  if (!row) throw new NotFoundException();
+  const actions = await tx.query<ActionRow>(ACTIONS_SQL, [p.tenantId, id]);
+  return {
+    ...view(row),
+    rule_version: row.rule_version,
+    match: row.rule.match ?? 'all',
+    conditions: row.rule.conditions ?? [],
+    can_act: canAct(p),
+    actions: actions.map((x) => ({
+      id: x.id,
+      type: x.type,
+      at: x.created_at.toISOString(),
+      user: { id: x.user_id, name: x.user_name },
+      assignee: person(x.asg_id, x.asg_name),
+      comment: x.comment,
+    })),
+  };
+}
+
+interface Locked {
+  started_at: Date;
+  unit_id: string;
+  assignee_id: string | null;
+  actions: number;
+}
+/** Мөрийг түгжинэ: тайлбарын тоо, хариуцагч зэрэг бичилтэд зөрөхгүй. */
+async function lock(tx: TenantTx, p: Principal, id: string): Promise<Locked> {
+  const [row] = await tx.query<Locked>(LOCK_SQL, [p.tenantId, p.userId, id]);
+  if (!row) throw new NotFoundException();
+  return row;
+}
+function assertRoom(a: Locked): void {
+  if (a.actions >= MAX_ACTIONS) {
+    throw new ConflictException(`Нэг анхааруулгад ${String(MAX_ACTIONS)}-аас олон тэмдэглэл хийж болохгүй`);
+  }
+}
+
+@Controller('v1/alerts')
+export class AlertsController {
+  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(
+    @CurrentPrincipal() p: Principal,
+    @Query() query: unknown,
+  ): Promise<{ data: AlertView[]; next_cursor: string | null }> {
+    assertRead(p);
+    const q = parse(ListQuery, query);
+    const [at, id] = q.after === undefined ? [null, null] : decodeCursor(q.after);
+    const rows = await this.db.withTenant(p.tenantId, (tx) =>
+      tx.query<AlertRow>(LIST_SQL, [
+        p.tenantId,
+        p.userId,
+        q.status,
+        q.severity ?? null,
+        q.unit_id ?? null,
+        q.rule_id ?? null,
+        q.from ?? null,
+        q.to ?? null,
+        at,
+        id,
+        q.limit + 1,
+      ]),
+    );
+    const page = rows.slice(0, q.limit);
+    const last = page.at(-1);
+    return { data: page.map(view), next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null };
+  }
+
+  /** Дээд цэсний тэмдэг. `count` нь COUNT_CAP-д хүрвэл «99+». */
+  @Get('count')
+  @Header('Cache-Control', 'no-store')
+  async count(@CurrentPrincipal() p: Principal): Promise<{ count: number }> {
+    assertRead(p);
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const [r] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId, p.userId]);
+      return { count: r?.n ?? 0 };
+    });
+  }
+
+  /** Хэн нэгэн аль хэдийн хүлээн авсан, эсвэл харагдахгүй нь хариунд орохгүй. */
+  @Post('acknowledge')
+  @HttpCode(200)
+  async acknowledge(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<{ acknowledged_ids: string[] }> {
+    assertAct(p);
+    const { ids } = parse(AcknowledgeBody, body);
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const rows = await tx.query<{ id: string }>(ACKNOWLEDGE_SQL, [p.tenantId, p.userId, ids]);
+      return { acknowledged_ids: rows.map((r) => r.id) };
+    });
+  }
+
+  @Get(':alert_id')
+  @Header('Cache-Control', 'no-store')
+  async get(@CurrentPrincipal() p: Principal, @Param('alert_id') raw: string): Promise<AlertDetail> {
+    assertRead(p);
+    const id = alertId(raw);
+    return this.db.withTenant(p.tenantId, (tx) => detail(tx, p, id));
+  }
+
+  @Post(':alert_id/comments')
+  @HttpCode(201)
+  async comment(
+    @CurrentPrincipal() p: Principal,
+    @Param('alert_id') raw: string,
+    @Body() body: unknown,
+  ): Promise<AlertDetail> {
+    assertAct(p);
+    const id = alertId(raw);
+    const { comment } = parse(CommentBody, body);
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const a = await lock(tx, p, id);
+      assertRoom(a);
+      await tx.query(ACTION_SQL, [p.tenantId, id, a.started_at, 'commented', p.userId, null, comment]);
+      return detail(tx, p, id);
+    });
+  }
+
+  @Get(':alert_id/assignees')
+  @Header('Cache-Control', 'no-store')
+  async assignees(@CurrentPrincipal() p: Principal, @Param('alert_id') raw: string): Promise<{ data: Person[] }> {
+    assertAct(p);
+    const id = alertId(raw);
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const a = await lock(tx, p, id);
+      return { data: await tx.query<Person>(ASSIGNEES_SQL, [p.tenantId, a.unit_id]) };
+    });
+  }
+
+  @Put(':alert_id/assignee')
+  async assign(
+    @CurrentPrincipal() p: Principal,
+    @Param('alert_id') raw: string,
+    @Body() body: unknown,
+  ): Promise<AlertDetail> {
+    assertAct(p);
+    const id = alertId(raw);
+    const { user_id: user } = parse(AssigneeBody, body);
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const a = await lock(tx, p, id);
+      if (a.assignee_id !== user) {
+        assertRoom(a);
+        if (user !== null) {
+          const allowed = await tx.query<Person>(ASSIGNEES_SQL, [p.tenantId, a.unit_id]);
+          if (!allowed.some((x) => x.id === user)) {
+            throw new UnprocessableEntityException('Энэ хүн тухайн машиныг харах эрхгүй эсвэл идэвхгүй байна');
+          }
+        }
+        await tx.query(ASSIGN_SQL, [p.tenantId, id, a.started_at, user]);
+        const type = user === null ? 'unassigned' : 'assigned';
+        await tx.query(ACTION_SQL, [p.tenantId, id, a.started_at, type, p.userId, user, null]);
+      }
+      return detail(tx, p, id);
+    });
+  }
+}

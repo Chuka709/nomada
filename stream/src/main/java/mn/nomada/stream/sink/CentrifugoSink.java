@@ -5,12 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.protobuf.InvalidProtocolBufferException;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -61,10 +55,7 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
   /** Бүлгийн сувгийн namespace (ADR-0011). API-ийн токен олгогчтой ижил нэр. */
   public static final String GROUPS_NAMESPACE = "groups";
 
-  private final HttpClient http;
-  private final URI uri;
-  private final String apiKey;
-  private final Duration timeout;
+  private final CentrifugoClient client;
   private final Duration maxAge;
   private final Clock clock;
   private final Stats stats;
@@ -84,10 +75,7 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
       Clock clock,
       Stats stats,
       @Nullable UnitGroups groups) {
-    this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    this.uri = URI.create(baseUrl.replaceAll("/+$", "") + "/api/batch");
-    this.apiKey = apiKey;
-    this.timeout = timeout;
+    this.client = new CentrifugoClient(baseUrl, apiKey, timeout);
     this.maxAge = maxAge;
     this.clock = clock;
     this.stats = stats;
@@ -161,8 +149,7 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
       }
     }
 
-    ObjectNode body = JSON.createObjectNode();
-    ArrayNode commands = body.putArray("commands");
+    ArrayNode commands = JSON.createArrayNode();
     // Команд бүрийн байршлууд (tenant-ийн сувгийнх л) — амжилттай reply-тайг л тоолно; бүлгийнх
     // нь ижил байршлын хуулбар тул тоолуур, хоцролд давхар орохгүй.
     List<List<TelemetryRecord>> perCommand = new ArrayList<>();
@@ -191,18 +178,8 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
         }
       }
     }
-    body.put("parallel", true);
-
-    JsonNode response = send(JSON.writeValueAsBytes(body));
-    JsonNode replies = response.path("replies");
-    // Дээд түвшний алдаа эсвэл reply-ийн тоо таарахгүй — бүх багцыг дахин оролдоно.
-    if (response.has("error") || !replies.isArray() || replies.size() != commands.size()) {
-      throw new IOException(
-          "Centrifugo: хүлээгээгүй хариу ("
-              + commands.size()
-              + " команд): "
-              + response.toString().substring(0, Math.min(300, response.toString().length())));
-    }
+    // Дээд түвшний алдаа, reply-ийн тоо таарахгүй бол шидэж, бүх багцыг дахин оролдоно.
+    JsonNode replies = client.batch(commands);
     int errors = 0;
     String firstError = "";
     List<TelemetryRecord> published = new ArrayList<>();
@@ -227,27 +204,6 @@ public final class CentrifugoSink implements BatchingConsumer.Handler {
     for (TelemetryRecord r : published) {
       stats.recordRealtimeLatency(sent - Records.instant(r.getServerTime()).toEpochMilli());
     }
-  }
-
-  private JsonNode send(byte[] body) throws IOException, InterruptedException {
-    HttpRequest request =
-        HttpRequest.newBuilder(uri)
-            .timeout(timeout)
-            .header("X-API-Key", apiKey)
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-            .build();
-    HttpResponse<String> response =
-        http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-    if (response.statusCode() != 200) {
-      String text = response.body();
-      throw new IOException(
-          "Centrifugo HTTP "
-              + response.statusCode()
-              + ": "
-              + text.substring(0, Math.min(text.length(), 300)).strip());
-    }
-    return JSON.readTree(response.body());
   }
 
   /** Сувгийн нэрэнд зөвхөн UUID (tenant_id нь registry-ээс; өөр тэмдэгт сувгийг эвдэнэ). */

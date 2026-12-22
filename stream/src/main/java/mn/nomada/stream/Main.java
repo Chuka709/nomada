@@ -7,18 +7,17 @@ import io.valkey.HostAndPort;
 import io.valkey.JedisPooled;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import mn.nomada.stream.alerts.AlertsCommand;
 import mn.nomada.stream.dedupe.DedupeTopology;
 import mn.nomada.stream.dlq.DlqReplayCommand;
 import mn.nomada.stream.dlq.KafkaDlqWriter;
@@ -33,15 +32,13 @@ import mn.nomada.stream.sink.BatchingConsumer;
 import mn.nomada.stream.sink.CentrifugoSink;
 import mn.nomada.stream.sink.ClickHouseSink;
 import mn.nomada.stream.sink.CommandStatusSink;
+import mn.nomada.stream.sink.PgSession;
 import mn.nomada.stream.sink.RawPacketRows;
+import mn.nomada.stream.sink.SinkConsumers;
 import mn.nomada.stream.sink.ValkeySink;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.clients.consumer.RangeAssignor;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.ByteArrayDeserializer;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.processor.StateRestoreListener;
@@ -71,7 +68,7 @@ import picocli.CommandLine.Option;
 @Command(
     name = "stream",
     mixinStandardHelpOptions = true,
-    subcommands = {RelayCommand.class, DlqReplayCommand.class},
+    subcommands = {RelayCommand.class, AlertsCommand.class, DlqReplayCommand.class},
     description = "telemetry.decoded → dedupe, чанар → telemetry.clean → ClickHouse, Valkey")
 public final class Main implements Runnable {
 
@@ -249,10 +246,11 @@ public final class Main implements Runnable {
 
     KafkaDlqWriter dlqWriter = new KafkaDlqWriter(bootstrap);
     List<BatchingConsumer> sinks = new ArrayList<>();
+    SinkConsumers consumers = new SinkConsumers(bootstrap);
     sinks.add(
         new BatchingConsumer(
             "clickhouse",
-            consumer(applicationId + "-clickhouse", chBatch),
+            consumers.group(applicationId + "-clickhouse", chBatch),
             Topics.TELEMETRY_CLEAN,
             chBatch,
             chLinger,
@@ -269,7 +267,7 @@ public final class Main implements Runnable {
     sinks.add(
         new BatchingConsumer(
             "clickhouse-raw",
-            consumer(applicationId + "-clickhouse-raw", chBatch),
+            consumers.group(applicationId + "-clickhouse-raw", chBatch),
             Topics.RAW_PACKETS,
             chBatch,
             chLinger,
@@ -286,7 +284,7 @@ public final class Main implements Runnable {
     sinks.add(
         new BatchingConsumer(
             "clickhouse-undecoded",
-            consumer(applicationId + "-clickhouse-undecoded", chBatch),
+            consumers.group(applicationId + "-clickhouse-undecoded", chBatch),
             Topics.RAW_UNDECODED,
             chBatch,
             chLinger,
@@ -303,7 +301,7 @@ public final class Main implements Runnable {
     sinks.add(
         new BatchingConsumer(
             "valkey",
-            consumer(applicationId + "-valkey", liveBatch),
+            consumers.group(applicationId + "-valkey", liveBatch),
             Topics.TELEMETRY_CLEAN,
             liveBatch,
             liveLinger,
@@ -317,7 +315,7 @@ public final class Main implements Runnable {
       sinks.add(
           new BatchingConsumer(
               "centrifugo",
-              consumer(applicationId + "-centrifugo", liveBatch),
+              consumers.group(applicationId + "-centrifugo", liveBatch),
               Topics.TELEMETRY_CLEAN,
               liveBatch,
               liveLinger,
@@ -337,7 +335,7 @@ public final class Main implements Runnable {
       sinks.add(
           new BatchingConsumer(
               "command-status",
-              consumer(applicationId + "-command-status", 500),
+              consumers.group(applicationId + "-command-status", 500),
               Topics.DEVICE_COMMAND_RESULTS,
               500,
               Duration.ofMillis(200),
@@ -482,17 +480,10 @@ public final class Main implements Runnable {
     // Нууц үгийг аргументаар биш орчноос (ps-д харагдахгүй). Production-д Vault (CLAUDE.md).
     String password =
         System.getenv().getOrDefault("COMMAND_STATUS_PG_PASSWORD", "gps_command_status_local");
-    Properties jdbc = new Properties();
-    jdbc.setProperty("user", commandStatusPgUser);
-    jdbc.setProperty("password", password);
-    jdbc.setProperty("ApplicationName", "nomada-command-status");
-    jdbc.setProperty("connectTimeout", "10");
-    jdbc.setProperty("socketTimeout", "30");
-    jdbc.setProperty("tcpKeepAlive", "true");
-    // PgBouncer (transaction mode)-д server-side prepared statement-гүй.
-    jdbc.setProperty("prepareThreshold", "0");
-    String url = commandStatusPgUrl;
-    return new CommandStatusSink(() -> DriverManager.getConnection(url, jdbc), dlqWriter, stats);
+    return new CommandStatusSink(
+        PgSession.jdbc(commandStatusPgUrl, commandStatusPgUser, password, "nomada-command-status"),
+        dlqWriter,
+        stats);
   }
 
   private Properties streamsConfig() {
@@ -508,31 +499,5 @@ public final class Main implements Runnable {
     p.put(StreamsConfig.producerPrefix(ProducerConfig.LINGER_MS_CONFIG), 5);
     p.put(StreamsConfig.producerPrefix(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG), 120_000);
     return p;
-  }
-
-  private KafkaConsumer<String, byte[]> consumer(String group, int maxPoll) {
-    return new KafkaConsumer<>(
-        Map.<String, Object>of(
-            ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
-            bootstrap,
-            ConsumerConfig.GROUP_ID_CONFIG,
-            group,
-            ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG,
-            false,
-            ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
-            "earliest",
-            // telemetry.clean-ийг transaction-оор бичдэг (EOS) — зөвхөн commit болсныг уншина.
-            ConsumerConfig.ISOLATION_LEVEL_CONFIG,
-            "read_committed",
-            ConsumerConfig.MAX_POLL_RECORDS_CONFIG,
-            maxPoll,
-            // Eager rebalance: BatchingConsumer буферээ хаяж, commit хийсэн offset-оос дахин
-            // уншина.
-            ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG,
-            RangeAssignor.class.getName(),
-            ConsumerConfig.GROUP_PROTOCOL_CONFIG,
-            "classic"),
-        new StringDeserializer(),
-        new ByteArrayDeserializer());
   }
 }

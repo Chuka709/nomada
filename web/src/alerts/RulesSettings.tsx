@@ -130,10 +130,6 @@ export default function RulesSettings() {
         {notice?.text}
       </p>
 
-      {/* ADR-0019 2-р PR: шалгагч, анхааруулгын төв нэмэгдэхэд хасна. */}
-      {load.state === 'ready' && (
-        <p className="nm-tag ar-soon">Бодит цагийн анхааруулга хараахан ажиллаагүй. Одоо дүрмээ бэлдэж, туршиж болно</p>
-      )}
       {load.state === 'blocked' && <TenantBlockedNotice block={load.block} />}
       {load.state === 'loading' && <p className="nm-muted">Ачаалж байна…</p>}
       {load.state === 'error' && (

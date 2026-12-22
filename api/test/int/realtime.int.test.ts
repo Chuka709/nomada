@@ -46,6 +46,19 @@ describe('POST /v1/realtime/token', () => {
     }
   });
 
+  it('purpose=alerts → хэн ч бай зөвхөн өөрийн анхааруулгын суваг (ADR-0019)', async () => {
+    for (const login of ['dispatcher', 'viewer']) {
+      const u = user(medium, login);
+      const res = await api.post('/v1/realtime/token', u, { purpose: 'alerts' });
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as { token: string; channels: string[] };
+      expect(body.channels).toEqual([`alerts:${medium.tenant.id}:${u.id}`]);
+      const { payload } = await jwtVerify(body.token, new TextEncoder().encode(CENTRIFUGO_SECRET));
+      expect(payload['channels']).toEqual(body.channels);
+    }
+    expect((await api.post('/v1/realtime/token', user(medium, 'viewer'), { purpose: 'x' })).statusCode).toBe(400);
+  });
+
   it('бүлгийн эрхтэй хэрэглэгч → зөвхөн олгосон бүлгийн суваг (ADR-0011), tenant-ийн суваг үгүй', async () => {
     for (const t of [small, medium]) {
       const v = user(t, 'viewer');

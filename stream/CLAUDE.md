@@ -61,7 +61,7 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
 
 ## DLQ (`stream.dlq`, docs/12)
 - Алгассан мессеж алдагдахгүй: value = эх байт (өөрчлөлтгүй), key = эх түлхүүр. Header: `dlq.stage`
-  (`dedupe`/`clickhouse`), `dlq.reason` (`protobuf`/`invalid_id`/`invalid`/`rejected`), `dlq.detail` (≤ 500),
+  (`dedupe`/`clickhouse`/`command_status`/`alerts`), `dlq.reason` (`protobuf`/`invalid_id`/`invalid`/`rejected`), `dlq.detail` (≤ 500),
   `dlq.source.topic`/`.partition`/`.offset`, `dlq.at_ms` (`stream/.../dlq/Dlq.java`). Retention 30 хоног.
 - **dedupe:** `telemetry.decoded`-ийн задрахгүй мессеж → topology-ийн салаагаар `stream.dlq` (EOS-ийн нэг
   transaction-д). Partition зогсохгүй.
@@ -145,6 +145,29 @@ PostgreSQL `outbox` → Kafka (`device.registry`, `unit.groups`, `integration.ev
   шилжилтийг шалгана: зөвхөн урагш, давталт өөрчлөхгүй → багцыг дахин оролдох нь аюулгүй.
 - Багц = нэг transaction, мөр бүр savepoint: сангийн утгын алдаа (22xxx/23xxx) → `stream.dlq`
   (`command_status`), холболт/timeout → бүх багцыг дахин. `--command-status-pg-url=` (хоосон) бол унтарна.
+
+## Анхааруулга (`alerts/`, `stream alerts`, ADR-0019)
+Тусдаа процесс (`make dev-alerts`), нэг image: байршлын урсгалыг удаашруулахгүй. Consumer group `nomada-alerts`.
+```
+telemetry.clean ─► Evaluator (unit бүрийн төлөв: KV store) ─► alert.events ─► AlertSink ─► PostgreSQL app.apply_alert_event()
+alert.rules, geofences (outbox relay, compacted) ─► RuleBook (санах ой) ┘                 └─► Centrifugo alerts:<tenant>:<user>
+```
+- `Evaluator` цэвэр функц, цагийг зөвхөн `device_time`-аас авна. API-ийн түүхээр туршилттай (`/v1/alert-rules/preview`)
+  **ижил дүн** гаргах ёстой: хоёулаа нэг туршилтын хэрэгслээр шалгагдана (`EvaluatorTest`). Нэгийг нь өөрчилбөл нөгөөг нь хамт.
+- Нэг нөхцөл биелсэн хугацаа = нэг мөр. `alertId` нь (дүрэм, машин, эхэлсэн цаг)-аас тогтмол гардаг → дахин боловсруулалт
+  давхар мөр үүсгэхгүй. Дүрмийн логик өөрчлөгдвөл (`logicHash`) тухайн дүрмийн төлөв шинээр эхэлнэ.
+- Дүрэм, геозон эхнээсээ дуустал уншигдаагүй бол шалгаж эхлэхгүй. Заасан геозон алга бол тэр дүрэм ажиллахгүй (`ready`).
+- 2 минутаас илүү хоцорсон мэдээлэл → анхааруулга төвд орно, цонх гарахгүй (`late`).
+- Цонх: хүлээн авагчийг илгээх мөчид `app.alert_recipients()`-ээр (машины ACL, эрх) асууна — хуучирсан эрхээр илгээхгүй.
+  Цонх алдагдаж болно; вэб үе үе асууж нөхнө. Мөр бичигдсэний дараа л илгээнэ.
+- Login: `gps_alert_sink`-ийн гишүүн (local: `gps_alerts`, `db-migrate.sh pg up` үүсгэнэ; нууц үг
+  `ALERT_SINK_PG_PASSWORD`). Хүснэгтэд шууд эрхгүй, зөвхөн функц.
+- Метрик `:9402`: `stream_alerts_*_total`, `stream_alerts_evaluate_latency_seconds`, `stream_alerts_popup_latency_seconds`
+  (хоёулаа `server_time`-аас; зорилт p99 < 5 сек).
+- Ачааллын хэмжилт (CI-д ажиллахгүй): `./gradlew test -Dalerts.load=true --tests "*AlertsKafka*"` →
+  `build/alerts-load.txt`. Өөр тесттэй зэрэг бүү ажиллуул.
+  2026-12-22 (local WSL2, 20 000 машин × 10 дүрэм, 400 геозон, 2000 бичлэг/сек, 60 сек, секундэд ~120 анхааруулга; Kafka-гийн
+  өгөгдөл санах ойд): хоцрогдол 0, `server_time` → цонхны хүсэлт p50 0.32, p95 0.47, p99 0.74, max 1.2 сек.
 
 ## Хэмжилт (local WSL2, 1 Kafka broker, 2026-12-14)
 `stream-e2e.sh`, 500 төхөөрөмж × 1 сек:

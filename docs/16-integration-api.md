@@ -33,7 +33,7 @@ Kafka-аар шууд холбох (enterprise, дата төвд хамт ба�
 | Аялал, зогсоол | `GET /v1/units/{id}/trips?from=&to=` | `GET /v1/trips?group_id=&from=&to=` | P1 |
 | Мэдрэгч (түлш, температур, CAN) — утга ба түүх | `GET /v1/units/{id}/sensors`, `…/sensors/{sid}/series` | `POST /v1/sensors/query` | P2 |
 | Түлш: цэнэглэлт, алдагдал, зарцуулалт | `GET /v1/units/{id}/fuel-events` | `GET /v1/fuel-events?group_id=` | P2 |
-| Үйл явдал, анхааруулга | `GET /v1/units/{id}/events` | `GET /v1/events?group_id=&type=` | P1 |
+| Үйл явдал, анхааруулга | `GET /v1/alerts/{id}` | `GET /v1/alerts?unit_id=&rule_id=&severity=`; хүлээн авах `POST /v1/alerts/acknowledge` | P1 |
 | Геозон (GeoJSON), POI | `GET /v1/geofences/{id}` | `GET /v1/geofences`; үүсгэх/засах `POST/PATCH` | P1 |
 | Геозоны оролт/гаралтын түүх | `GET /v1/units/{id}/geofence-visits` | `GET /v1/geofence-visits?geofence_id=` | P2 |
 | Жолооч, жолооч–машины оноолт, жолоодлогын үнэлгээ | `GET /v1/drivers/{id}` | `GET /v1/drivers`, `GET /v1/driver-assignments` | P2 |
@@ -62,7 +62,7 @@ Kafka-аар шууд холбох (enterprise, дата төвд хамт ба�
 | **OAuth 2.0 client credentials** (Keycloak) | Түнш програм, олон tenant-д үйлчлэх интегратор | Богино хугацааны token; tenant эзэн зөвшөөрөл өгнө, хэзээ ч цуцалж болно |
 | **Хуваалцах холбоос** (locator) | Түр зочин (хүлээн авагч, харилцагч) | Нэг/цөөн машин, хугацаатай, зөвхөн байршил; API биш |
 
-Scope-ийн жишээ: `units:read`, `states:read`, `tracks:read`, `trips:read`, `sensors:read`, `events:read`, `geofences:write`, `drivers:read` (**хувь хүний мэдээлэл — тусдаа**), `orders:write`, `commands:send`, `webhooks:manage`, `reports:run`.
+Scope-ийн жишээ: `units:read`, `states:read`, `tracks:read`, `trips:read`, `sensors:read`, `events:read`, `events:write`, `geofences:write`, `drivers:read` (**хувь хүний мэдээлэл — тусдаа**), `orders:write`, `commands:send`, `webhooks:manage`, `reports:run`.
 
 Дүрэм: түлхүүр үүсгэгчийн эрхээс хэтрэхгүй; `commands:send` нь MFA-тай админаар тусад нь идэвхжинэ; «хувийн горим»-ын (ажлын бус цаг) өгөгдөл API-аар **гарахгүй**; түлхүүр 90 хоног ашиглагдаагүй бол автоматаар идэвхгүй.
 

@@ -42,5 +42,14 @@ public final class Topics {
    */
   public static final String DEVICE_COMMAND_RESULTS = "device.command.results";
 
+  /** Идэвхтэй дүрэм ({@code nomada.alert.v1.AlertRule}, түлхүүр = rule_id, compacted; ADR-0019). */
+  public static final String ALERT_RULES = "alert.rules";
+
+  /** Геозоны хэлбэр ({@code nomada.alert.v1.Geofence}, түлхүүр = geofence_id, compacted). */
+  public static final String GEOFENCES = "geofences";
+
+  /** Анхааруулга эхэлсэн, дууссан ({@code nomada.alert.v1.AlertEvent}, түлхүүр = unit_id). */
+  public static final String ALERT_EVENTS = "alert.events";
+
   private Topics() {}
 }

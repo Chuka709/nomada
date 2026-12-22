@@ -10,10 +10,13 @@ option java_package = "mn.nomada.schemas.unit.v1";
 // (db/postgres/migrations/*_unit_groups_outbox.sql), relay энд дамжуулна. Stream нь бүлгийн бодит цагийн
 // сувагт (groups:<tenant_id>:<group_id>) publish хийхэд ашиглана (ADR-0011).
 // Бүлэггүй эсвэл устгасан машинд tombstone (null утга).
-// Анхаар: сан энэ мессежийг SQL-ээр кодлодог (app.unit_groups_payload) — талбар нэмбэл тэнд ч нэмнэ.
+// Асаалтын мэдрэгчгүй бол бүлэггүй машинд ч мөр байна (group_ids хоосон).
+// Анхаар: сан энэ мессежийг SQL-ээр кодлодог (app.unit_groups_payload, app.emit_unit_groups) — талбар нэмбэл тэнд ч нэмнэ.
 message UnitGroups {
   string tenant_id = 1;
   string unit_id = 2;
   // Машин шууд харьяалагдах бүлгүүд ба тэдгээрийн бүх өвөг бүлэг (давхардалгүй, эрэмбэлсэн).
   repeated string group_ids = 3;
+  // Асаалтын утас холбогдоогүй (units.ignition_sensor = 'none'): асаалтын дүрэм энэ машинд ажиллахгүй (ADR-0019).
+  bool ignition_disabled = 4;
 }

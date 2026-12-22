@@ -37,7 +37,9 @@ public final class Dlq {
     DEDUPE("dedupe"),
     CLICKHOUSE("clickhouse"),
     /** Командын үр дүн → PostgreSQL (ADR-0015). */
-    COMMAND_STATUS("command_status");
+    COMMAND_STATUS("command_status"),
+    /** Анхааруулга → PostgreSQL (ADR-0019). */
+    ALERTS("alerts");
 
     final String value;
 

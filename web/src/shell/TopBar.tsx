@@ -1,6 +1,7 @@
 // Дээд цэс (дизайн систем: ScreenMonitoring). Server Component; зөвхөн хэрэглэгчийн цэс client. Цэсэнд зөвхөн бэлэн хуудас гарна:
-// хийгдээгүй хэсэг (Түүх, Анхааруулга, …) 404 руу хөтлөхгүйн тулд нуугдана, хуудас нэмэгдэх бүрт NAV-д нэмнэ.
+// хийгдээгүй хэсэг (Түүх, Тайлан, …) 404 руу хөтлөхгүйн тулд нуугдана, хуудас нэмэгдэх бүрт NAV-д нэмнэ.
 import Link from 'next/link';
+import { AlertsNav } from '@/alerts/AlertsNav';
 import { AccountMenu } from './AccountMenu';
 
 export const NAV = [
@@ -29,6 +30,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
             {n.label}
           </Link>
         ))}
+        <AlertsNav current={current === '/alerts'} user={email} />
       </nav>
       <Link
         href="/settings/unit-fields"

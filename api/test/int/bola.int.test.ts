@@ -89,6 +89,13 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/alert-rules/preview': 'tenant',
   'PATCH /v1/alert-rules/:rule_id': 'tenant',
   'DELETE /v1/alert-rules/:rule_id': 'tenant',
+  'GET /v1/alerts': 'tenant',
+  'GET /v1/alerts/count': 'tenant',
+  'POST /v1/alerts/acknowledge': 'tenant',
+  'GET /v1/alerts/:alert_id': 'tenant',
+  'POST /v1/alerts/:alert_id/comments': 'tenant',
+  'GET /v1/alerts/:alert_id/assignees': 'tenant',
+  'PUT /v1/alerts/:alert_id/assignee': 'tenant',
   'GET /v1/geofence-groups': 'tenant',
   'POST /v1/geofence-groups': 'tenant',
   'PATCH /v1/geofence-groups/:group_id': 'tenant',
@@ -372,6 +379,58 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect(got).toEqual({ list: [], patch: 404, del: 404, create: [422, 422, 422], preview: [0, 0, 422] });
     const kept = await owner.query<{ name: string }>('SELECT name FROM alert_rules WHERE tenant_id = $1', [victim.tenant.id]);
     expect(kept.rows).toEqual([{ name: 'bola-дүрэм' }]);
+    await owner.query('DELETE FROM alert_rule_versions');
+    await owner.query('DELETE FROM alert_rules');
+  });
+
+  it('анхааруулга: өөр tenant-ийнхыг харахгүй, тоонд орохгүй, хүлээн авахгүй, өөрчлөхгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const vu = victim.units[0];
+    if (!vu) throw new Error('seed дутуу');
+    const made = await app.post('/v1/alert-rules', v, {
+      name: 'bola',
+      severity: 'warning',
+      match: 'all',
+      conditions: [{ type: 'speed', over_kmh: 80 }],
+      scope: { all: true },
+      schedule: null,
+      min_duration_s: 0,
+      cooldown_s: 0,
+    });
+    const id = '0a1e0000-0000-4000-8000-00000000b01a';
+    await owner.query(
+      `INSERT INTO alerts (tenant_id, id, rule_id, rule_version, rule_name, severity, unit_id, started_at, fired_at,
+                           latitude, longitude, late)
+       VALUES ($1, $2, $3, 1, 'bola', 'warning', $4, now(), now(), 47.9, 106.9, false)`,
+      [victim.tenant.id, id, (made.json() as { id: string }).id, vu.id],
+    );
+    const got = {
+      list: ((await app.get('/v1/alerts', a)).json() as { data: unknown[] }).data,
+      byUnit: ((await app.get(`/v1/alerts?unit_id=${vu.id}`, a)).json() as { data: unknown[] }).data,
+      count: (await app.get('/v1/alerts/count', a)).json(),
+      ack: (await app.post('/v1/alerts/acknowledge', a, { ids: [id] })).json(),
+      get: (await app.get(`/v1/alerts/${id}`, a)).statusCode,
+      comment: (await app.post(`/v1/alerts/${id}/comments`, a, { comment: 'x' })).statusCode,
+      people: (await app.get(`/v1/alerts/${id}/assignees`, a)).statusCode,
+      assign: (await app.put(`/v1/alerts/${id}/assignee`, a, { user_id: a.id })).statusCode,
+      // Өөрийн анхааруулгыг өөр tenant-ийн хүнд хариуцуулахгүй.
+      assignTheirs: (await app.put(`/v1/alerts/${id}/assignee`, v, { user_id: a.id })).statusCode,
+    };
+    expect(got).toEqual({
+      list: [],
+      byUnit: [],
+      count: { count: 0 },
+      ack: { acknowledged_ids: [] },
+      get: 404,
+      comment: 404,
+      people: 404,
+      assign: 404,
+      assignTheirs: 422,
+    });
+    const kept = await owner.query('SELECT 1 FROM alerts WHERE acknowledged_at IS NULL AND assignee_id IS NULL');
+    expect(kept.rowCount).toBe(1);
+    expect((await owner.query('SELECT 1 FROM alert_actions')).rowCount).toBe(0);
+    await owner.query('DELETE FROM alerts');
     await owner.query('DELETE FROM alert_rule_versions');
     await owner.query('DELETE FROM alert_rules');
   });

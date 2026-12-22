@@ -10,6 +10,10 @@ export const unitsChannel = (tenantId: string): string => `units:${tenantId.toLo
 export const groupChannel = (tenantId: string, groupId: string): string =>
   `groups:${tenantId.toLowerCase()}:${groupId.toLowerCase()}`;
 
+/** stream/…/AlertSink.channel-тэй яг ижил: хэрэглэгчийн хувийн суваг `alerts:<tenant>:<user>` (ADR-0019 §7). */
+export const alertsChannel = (tenantId: string, userId: string): string =>
+  `alerts:${tenantId.toLowerCase()}:${userId.toLowerCase()}`;
+
 /** Нэг токен дахь сувгийн дээд хязгаар: токены хэмжээ, Centrifugo-гийн subscription (ADR-0011). */
 export const MAX_CHANNELS = 200;
 
