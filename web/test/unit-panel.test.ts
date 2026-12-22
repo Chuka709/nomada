@@ -57,9 +57,10 @@ describe('followUnit', () => {
     connection: { status: 'online', last_message_at: null },
   });
   it.each([
-    [1200, [0, 0]],
+    [1200, [-208, 0]],
     [375, [0, 154]],
   ])('өргөн %i: байрлал өөрчлөгдөхөд л зөөнө; эхний удаа ойртуулна; чирэхэд зогсоно', (width, offset) => {
+    vi.stubGlobal('window', { innerWidth: width });
     const store = createUnitsStore();
     const handlers = new Map<string, () => void>();
     const easeTo = vi.fn();
@@ -86,5 +87,6 @@ describe('followUnit', () => {
     store.getState().upsert([at(108, 4)]);
     expect(easeTo).toHaveBeenCalledTimes(2);
     expect(handlers.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });
