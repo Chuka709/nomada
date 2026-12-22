@@ -134,6 +134,7 @@
   --ink-muted: #59615b;
   --ink-inverse: #ffffff;
   --brand: #0b6b61;
+  --brand-dot: #e08a1e; /* зөвхөн логоны цэг */
   --brand-fill: #0b6b61;
   --brand-fill-hover: #08574f;
   --on-brand: #ffffff;
@@ -197,6 +198,7 @@
   --ink-muted: #a3aba5;
   --ink-inverse: #0f1211;
   --brand: #3fb7a6;
+  --brand-dot: #f5b642;
   --brand-fill: #1d7a6d;
   --brand-fill-hover: #18695e;
   --on-brand: #ffffff;

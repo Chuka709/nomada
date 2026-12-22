@@ -1443,6 +1443,9 @@ dialog.gu-dialog {
   .app {
     grid-template-columns: minmax(0, 1fr);
   }
+  .nm-logo .nm-logo__word {
+    display: none;
+  }
   .nm-topbar nav {
     flex: 0 1 auto;
     min-width: 0;

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
 import { AccountMenu } from './AccountMenu';
+import { Logo } from './Logo';
 
 export const NAV = [
   { href: '/map', label: 'Газрын зураг' },
@@ -23,7 +24,7 @@ export function initials(email: string): string {
 export function TopBar({ current, email }: { current: string; email: string }) {
   return (
     <header className="nm-topbar">
-      <span className="nm-topbar__brand">Nomada</span>
+      <Logo />
       <nav aria-label="Үндсэн">
         {NAV.map((n) => (
           <Link key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined}>

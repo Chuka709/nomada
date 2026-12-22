@@ -476,10 +476,23 @@ button.nm-select:hover {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.nm-topbar__brand {
+.nm-logo {
+  display: inline-flex;
   flex: none;
-  font: 600 16px/24px var(--font-sans);
-  letter-spacing: -0.01em;
+}
+.nm-logo svg {
+  display: block;
+  height: 24px;
+  width: auto;
+}
+.nm-logo__mark path {
+  fill: var(--brand);
+}
+.nm-logo__mark circle {
+  fill: var(--brand-dot);
+}
+.nm-logo__word path {
+  fill: var(--ink);
 }
 .nm-topbar nav {
   display: flex;
