@@ -173,6 +173,8 @@ describe('API client', () => {
     } as const;
     const bad = vi.fn<typeof fetch>().mockResolvedValue(res({ detail: 'geometry: огтлолцсон' }, 422));
     await expect(createGeofence(input, bad)).rejects.toMatchObject({ message: 'geometry: огтлолцсон', status: 422 });
+    const denied = vi.fn<typeof fetch>().mockResolvedValue(res({ detail: 'Forbidden' }, 403));
+    await expect(createGeofence(input, denied)).rejects.toThrow('эрх танд алга');
     const odd = vi.fn<typeof fetch>().mockResolvedValue(res({ id: 1 }));
     await expect(createGeofence(input, odd)).rejects.toBeInstanceOf(GeofencesError);
   });

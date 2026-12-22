@@ -13,6 +13,16 @@ const NONE = '';
 export const token = (name: string, fallback: string): string =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
+// Засах, хадгалах бүрт өөрчлөгдөөгүй мянга мянган геозоны хүрээг дахин тооцохгүй.
+const shapes = new WeakMap<Geofence, ReturnType<typeof drawable>>();
+const shapeOf = (g: Geofence): ReturnType<typeof drawable> => {
+  const known = shapes.get(g);
+  if (known) return known;
+  const s = drawable(g);
+  shapes.set(g, s);
+  return s;
+};
+
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 
 /** Нэрийн байрлал: төв (замд — дунд цэг). */
@@ -97,7 +107,7 @@ export function attachGeofenceLayer(map: MlMap, onClick?: (id: string) => void):
           list.map((g) => ({
             type: 'Feature',
             properties: { id: g.id, color: g.color ?? DEFAULT_COLOR },
-            geometry: drawable(g),
+            geometry: shapeOf(g),
           })),
         ),
       );

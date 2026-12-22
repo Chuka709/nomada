@@ -55,6 +55,7 @@ export function GeofenceToggle({ map }: { map: MlMap | null }) {
         aria-pressed={on}
         title={failed && on ? 'Геозон ачаалж чадсангүй. Унтрааж асаагаад дахин оролдоно уу' : 'Геозонуудыг харуулах'}
         onClick={() => {
+          setFailed(false);
           try {
             window.localStorage.setItem(KEY, on ? 'off' : 'on');
           } catch {

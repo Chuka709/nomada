@@ -67,8 +67,9 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
   if (block) throw new TenantBlockedError(block);
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    const fallback = res.status === 403 ? 'Геозон харах, засах эрх танд алга' : `HTTP ${String(res.status)}`;
-    throw new GeofencesError(messageOf(body) ?? fallback, res.status);
+    const message =
+      res.status === 403 ? 'Геозон харах эсвэл засах эрх танд алга' : (messageOf(body) ?? `HTTP ${String(res.status)}`);
+    throw new GeofencesError(message, res.status);
   }
   return body;
 }
