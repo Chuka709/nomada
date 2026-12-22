@@ -16,7 +16,7 @@ export const EVENT_LABEL: Record<string, string> = {
 const ERROR: Record<string, string> = {
   quiet_hours: 'чимээгүй цаг',
   no_access: 'машиныг харах эрхгүй болсон',
-  channel_disabled: 'суваг унтраалттай',
+  channel_off: 'суваг унтраалттай',
   expired: 'хугацаа нь дууссан',
   email_rejected: 'и-мэйл хаягийг сервер хүлээж авсангүй',
   email_service: 'и-мэйлийн үйлчилгээ хариу өгсөнгүй',

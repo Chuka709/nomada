@@ -45,5 +45,9 @@ it('хүргэлтийн үр дүнг хүний үгээр', () => {
   expect(deliveryText({ status: 'sent', error: null })).toBe('Илгээсэн');
   expect(deliveryText({ status: 'skipped', error: 'quiet_hours' })).toBe('Илгээгээгүй: чимээгүй цаг');
   expect(deliveryText({ status: 'failed', error: 'http_status', response_code: 500 })).toContain('HTTP 500');
+  // Сангийн app.claim_notifications(), finish_notification()-ийн кодууд.
+  for (const code of ['quiet_hours', 'channel_off', 'no_access', 'expired', 'telegram_blocked', 'http_status']) {
+    expect(errorText(code), code).not.toBe('дотоод алдаа');
+  }
   expect(errorText('шинэ_код')).toBe('дотоод алдаа');
 });
