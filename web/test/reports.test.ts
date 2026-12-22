@@ -1,15 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
+import { boundsOf } from '@/reports/report-map-layer';
 import {
+  axisScale,
   cellText,
   dateError,
   dateTime,
   duration,
   limitError,
   number,
+  pointOf,
   presetDates,
   statusText,
 } from '@/reports/report-format';
-import { createRun, downloadFile, type ReportRun, TABLES } from '@/reports/reports-api';
+import {
+  createRun,
+  downloadFile,
+  type ReportMapUnit,
+  type ReportRun,
+  saveTemplate,
+  TABLES,
+  type TemplateInput,
+} from '@/reports/reports-api';
 
 const TZ = 'Asia/Ulaanbaatar';
 
@@ -63,6 +74,34 @@ it('хүснэгтийн нэр давтагдахгүй', () => {
   expect(new Set(TABLES).size).toBe(12);
 });
 
+it('тэнхлэг, хүснэгтийн цэг', () => {
+  expect(axisScale(2700, false)).toEqual({ step: 1000, top: 3000 });
+  expect(axisScale(7, true)).toEqual({ step: 2, top: 8 });
+  expect(axisScale(0.02, false).top).toBeCloseTo(0.02);
+  expect(pointOf('47.91851, 106.91770')).toEqual([106.9177, 47.91851]);
+  for (const v of ['47.9', 'x, y', 5, null]) expect(pointOf(v)).toBeNull();
+});
+it('газрын зургийн хүрээ', () => {
+  const unit = {
+    id: '1',
+    name: 'A',
+    lines: [
+      [
+        [106, 47],
+        [107, 48],
+      ],
+    ],
+    gaps: [],
+    stops: [[105, 49, 0, 1]],
+    stops_hidden: 0,
+  };
+  expect(boundsOf([unit as unknown as ReportMapUnit])).toEqual([
+    [105, 47],
+    [107, 49],
+  ]);
+  expect(boundsOf([])).toBeNull();
+});
+
 describe('API', () => {
   const run = {
     id: 'r',
@@ -93,6 +132,25 @@ describe('API', () => {
     );
     expect(statusText(r)).toBe('2/5 машин');
     expect(f.mock.calls[0]?.[0]).toBe('/api/v1/reports/runs');
+  });
+  it('загвар: шинийг POST, байгааг PUT', async () => {
+    const t = {
+      name: 'A',
+      period: 'week',
+      tables: ['trips'],
+      scope: { all: true, unit_ids: [], group_ids: [] },
+      speed_limit_kmh: 80,
+      geofence_ids: [],
+    } satisfies TemplateInput;
+    const f = vi.fn<typeof fetch>(() =>
+      Promise.resolve(Response.json({ ...t, id: '1', author: null, can_edit: true })),
+    );
+    await saveTemplate(t, null, f);
+    expect((await saveTemplate(t, '1', f)).id).toBe('1');
+    expect(f.mock.calls.map((c) => [c[1]?.method, c[0]])).toEqual([
+      ['POST', '/api/v1/reports/templates'],
+      ['PUT', '/api/v1/reports/templates/1'],
+    ]);
   });
   it('файл: алдааны бие файл болж хадгалагдахгүй', async () => {
     const f = (status: number) => () => Promise.resolve(new Response('x', { status }));

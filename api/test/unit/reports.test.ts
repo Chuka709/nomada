@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { ReportJob } from '../../src/db/reports-db';
+import { Charts } from '../../src/reports/charts';
 import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/files';
+import { mapUnit, simplify } from '../../src/reports/map-data';
+import { fit, PDF_TABLE_ROWS, pdfCell, printable, renderPdf, scale } from '../../src/reports/pdf';
 import { decodePoints } from '../../src/reports/point-reader';
 import { ReportRejected, runReport } from '../../src/reports/run-report';
 import { type Points, segment, spanMs } from '../../src/reports/segments';
@@ -147,7 +150,7 @@ describe('геозонд очсон', () => {
   });
 });
 
-describe('моточас', () => {
+describe('мото цаг', () => {
   it('хөдөлгөөн, сул зогсолт; утгагүй бичлэг 5 мин хүртэл; тасарсан үе орохгүй', () => {
     const p = points([
       [0, 0, 0, true], [60, 0, 0, null], [120, 0, 0, null], [150, 300, 40, true], [210, 900, 40, null], [240, 1200, 0, false],
@@ -261,6 +264,96 @@ describe('файл', () => {
     expect(xml).toContain('<v>0.5</v>');
     expect(xml.match(/<row/g)).toHaveLength(4);
     expect(files.get('xl/workbook.xml')).toContain('name="Зогсолт" sheetId="2"');
+  });
+});
+
+describe('график', () => {
+  const row = (table: 'daily' | 'summary' | 'speeding', x: Record<string, string | number>): Row => DEFS[table].columns.map((c) => x[c.key] ?? null);
+  it('өдрийн хоосон зай 0, холбоогүй гүйлт тусдаа, ижил нэртэй машин нийлэхгүй', () => {
+    const c = new Charts(new Set(['daily', 'summary']), ['2026-12-14', '2026-12-15', '2026-12-16']);
+    c.add('daily', '1', [row('daily', { unit: 'A', date: '2026-12-14', km: 10, silent_km: 4 })]);
+    c.add('daily', '2', [row('daily', { unit: 'A', date: '2026-12-14', km: 1 }), row('daily', { unit: 'A', date: '2026-12-16', km: 2 })]);
+    c.add('summary', '1', [row('summary', { unit: 'A', km: 10, silent_km: 4 })]);
+    c.add('summary', '2', [row('summary', { unit: 'A', km: 30 })]);
+    const [day, unit] = c.result();
+    expect(day).toMatchObject({ key: 'km_day', labels: ['2026-12-14', '2026-12-15', '2026-12-16'], values: [[7, 0, 2], [4, 0, 0]], more: 0 });
+    expect(unit).toMatchObject({ key: 'km_unit', labels: ['A', 'A'], values: [[30, 6], [0, 4]] });
+  });
+  it('эхний 20 машин, үлдсэнийг тоогоор; ганц машин, ганц өдөрт график алга', () => {
+    const c = new Charts(new Set(['speeding', 'daily']), ['2026-12-14']);
+    for (let i = 0; i < 25; i++) c.add('speeding', String(i), Array.from({ length: i + 1 }, () => row('speeding', { unit: `M${String(i)}` })));
+    const [only, ...rest] = c.result();
+    expect(rest).toEqual([]);
+    expect([only?.labels.length, only?.labels[0], only?.values[0]?.[0], only?.more]).toEqual([20, 'M24', 25, 5]);
+    const one = new Charts(new Set(['summary']), ['2026-12-14']);
+    one.add('summary', '1', [row('summary', { unit: 'A', km: 5 })]);
+    expect(one.result()).toEqual([]);
+  });
+});
+
+describe('газрын зургийн тойм', () => {
+  const unit: ReportUnit = { id: 'u', name: 'A', plate: null, ignition: true };
+  it('шулуун замын дундах цэгийг хасаж, эргэлтийг үлдээнэ', () => {
+    const p = points([[0, 0, 40, null], [10, 100, 40, null], [20, 200, 40, null], [30, 300, 40, null]]);
+    p.lon[3] = file.lon + 0.01;
+    expect(simplify(p, [0, 1, 2, 3], 15)).toEqual([0, 2, 3]);
+    expect(simplify(p, [0], 15)).toEqual([]);
+  });
+  it('холбоогүй хэсэг тусдаа; зогсолт хугацаатай', () => {
+    const m = mapUnit(unit, points([[0, 0, 0, null], [600, 0, 0, null], [660, 1000, 60, null], [720, 2000, 60, null], [4320, 60000, 60, null], [4380, 61000, 60, null]]), 1);
+    expect(m?.lines).toHaveLength(2);
+    expect(m?.gaps).toHaveLength(1);
+    expect(m?.stops.map((s) => s.slice(2))).toEqual([[T0, T0 + 600_000]]);
+    expect(mapUnit(unit, points([]), 1)).toBeNull();
+  });
+  it('олон машинтай тайланд цэгийн тоо төсвөөс хэтрэхгүй', () => {
+    // Зигзаг: хялбаршуулахад амаргүй.
+    const p = points(Array.from({ length: 20_000 }, (_, i): Sample => [i * 10, i * 100, 40, null]));
+    p.lon.forEach((_, i) => { p.lon[i] = file.lon + (i % 2) * 0.002 + (i % 7) * 0.0005; });
+    expect(mapUnit(unit, p, 500)?.lines.flat().length).toBeLessThanOrEqual(120);
+    expect(mapUnit(unit, p, 1)?.lines.flat().length).toBeLessThanOrEqual(4_000);
+    // Олон богино аялал, олон тасалдал: хэсгийн тоо ч мөн хязгаартай.
+    const many = points(Array.from({ length: 3_000 }, (_, i): Sample => [Math.floor(i / 3) * 1200 + (i % 3) * 400, i * 1500, 40, null]));
+    const m = mapUnit(unit, many, 500);
+    expect((m?.lines.flat().length ?? 0) + (m?.gaps.length ?? 0)).toBeLessThanOrEqual(150);
+  });
+});
+
+describe('PDF', () => {
+  const zone = new Zone('Asia/Ulaanbaatar');
+  const col = (type: 'km' | 'duration' | 'time' | 'text' | 'int') => ({ key: 'k', label: 'K', type });
+  it('утга, фонтод байхгүй тэмдэгт', () => {
+    expect(pdfCell(12345.678, col('km'), zone)).toBe('12\u00a0345.68');
+    expect(pdfCell(-5, col('int'), zone)).toBe('–5');
+    expect(pdfCell(null, col('km'), zone)).toBe('–');
+    expect(pdfCell(T0, col('time'), zone)).toBe('2026-12-14 08:00:00');
+    expect(printable('Өвөрхангай ҮЙЛЧИЛГЭЭ ≥ 5 车😀')).toBe('Өвөрхангай ҮЙЛЧИЛГЭЭ >= 5 ??');
+  });
+  it('тэнхлэг, баганын өргөн', () => {
+    expect(scale(2700, false)).toEqual({ step: 1000, top: 3000 });
+    expect(scale(3, true)).toEqual({ step: 1, top: 3 });
+    expect(scale(0, false).top).toBeGreaterThan(0);
+    expect(fit([100, 50], [true, false], 200)).toEqual([100, 50]);
+    expect(fit([300, 100], [true, false], 300)).toEqual([200, 100]);
+    expect(fit([300, 300], [false, false], 300)).toEqual([150, 150]);
+  });
+  it('урт хүснэгт таслагдаж, график, хоосон хүснэгттэй хамт зурагдана', async () => {
+    const columns = [{ ...col('text'), label: 'Машин' }, { ...col('km'), label: 'Гүйлт, км' }];
+    const rows = Array.from({ length: PDF_TABLE_ROWS + 5 }, (_, i): Row => [`М${String(i)}`, i]);
+    const input = (n: number) => ({
+      title: 'Тайлан', subtitle: 'A', about: [['Байгууллага', 'A']] as [string, string][],
+      charts: [{ key: 'k', title: 'Гүйлт', unit: 'км', kind: 'day' as const, series: ['a', 'b'], labels: ['2026-12-14', '2026-12-15'], values: [[1, 2], [0, 1]], more: 0 }],
+      tables: [{ title: 'Аялал', columns, rows: rows.slice(0, n), total: ['Нийт', 5] as Row, count: n }, { title: 'Хоосон', columns, rows: [], total: null, count: 0 }],
+    });
+    const pages = async (n: number): Promise<number> => {
+      const b = await renderPdf(input(n), zone, new AbortController().signal);
+      expect(b.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      return Number(/\/Count (\d+)/.exec(b.toString('latin1'))?.[1]);
+    };
+    // Тухай, дараа нь график ба хоёр богино хүснэгт нэг хуудсанд.
+    expect(await pages(3)).toBe(2);
+    expect(await pages(PDF_TABLE_ROWS + 5)).toBe(await pages(PDF_TABLE_ROWS));
+    await expect(renderPdf(input(3), zone, AbortSignal.abort())).rejects.toThrow();
   });
 });
 

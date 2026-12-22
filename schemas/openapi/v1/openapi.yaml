@@ -2651,6 +2651,158 @@ paths:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
 
+  /reports/runs/{run_id}/map:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Reports]
+      operationId: getReportMap
+      summary: Тайлангийн машинуудын замын тойм
+      description: Эрх — `reports.view` ба `positions.view`. Мэдээлэлгүй тайланд 404.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportMap'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/templates:
+    get:
+      tags: [Reports]
+      operationId: listReportTemplates
+      summary: Тайлангийн загварууд
+      description: Байгууллагын бүх загвар (≤ 200), нэрээр. Эрх — `reports.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportTemplate'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Reports]
+      operationId: createReportTemplate
+      summary: Загвар хадгалах
+      description: Эрх — `reports.view`. Нэр давхардвал (том/жижиг үсэг ялгахгүй) 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportTemplateInput'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/templates/{template_id}:
+    parameters:
+      - name: template_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [Reports]
+      operationId: updateReportTemplate
+      summary: Загварыг бүхэлд нь солих
+      description: Зохиогч эсвэл `users.manage` эрхтэй хүн.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportTemplateInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Reports]
+      operationId: deleteReportTemplate
+      summary: Загвар устгах
+      description: Зохиогч эсвэл `users.manage` эрхтэй хүн. Гаргасан тайланд нөлөөлөхгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /reports/runs/{run_id}/file:
     parameters:
       - name: run_id
@@ -2663,7 +2815,8 @@ paths:
       operationId: getReportFile
       summary: Тайланг файлаар татах
       description: |
-        `xlsx` — бүх хүснэгт нэг файлд; `csv` — нэг хүснэгт (`table` заавал). Цаг нь байгууллагын цагийн бүсээр.
+        `xlsx` — бүх хүснэгт нэг файлд; `pdf` — хэвлэх хувилбар: график, хүснэгт бүрийн эхний 2 000 мөр (нийт 10 000);
+        `csv` — нэг хүснэгт (`table` заавал). Цаг нь байгууллагын цагийн бүсээр.
       security:
         - OAuth2: []
       parameters:
@@ -2672,7 +2825,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [xlsx, csv]
+            enum: [xlsx, pdf, csv]
         - name: table
           in: query
           schema:
@@ -2682,6 +2835,10 @@ paths:
           description: OK
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
               schema:
                 type: string
                 format: binary
@@ -4509,7 +4666,7 @@ components:
       type: string
       description: |
         Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал, хурд хэтрэлт,
-        геозонд очсон, моточас (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл.
+        геозонд очсон, мото цаг (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл.
       enum:
         - summary
         - daily
@@ -4636,10 +4793,168 @@ components:
         expires_at:
           type: string
           format: date-time
+    ReportSelection:
+      type: object
+      required: [tables, scope]
+      properties:
+        tables:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ReportTableKey'
+        scope:
+          type: object
+          additionalProperties: false
+          properties:
+            all:
+              type: boolean
+              default: false
+            unit_ids:
+              type: array
+              maxItems: 500
+              items:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+            group_ids:
+              type: array
+              maxItems: 200
+              items:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+        speed_limit_kmh:
+          type: integer
+          minimum: 5
+          maximum: 200
+          default: 80
+        geofence_ids:
+          type: array
+          maxItems: 500
+          default: []
+          description: Хоосон бол бүх геозон.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+    ReportTemplateInput:
+      description: Тайлангийн сонголт, өдрийн оронд ажиллуулах мөчөөс тооцох хугацаа.
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/ReportSelection'
+        - type: object
+          required: [name, period]
+          properties:
+            name:
+              type: string
+              minLength: 1
+              maxLength: 100
+            period:
+              $ref: '#/components/schemas/ReportPeriod'
+    ReportPeriod:
+      type: string
+      enum: [yesterday, today, week, month, last_month]
+      description: "`week` — өнөөдрийг оруулаад сүүлийн 7 хоног; `month` — энэ сарын эхнээс."
+    ReportTemplate:
+      allOf:
+        - $ref: '#/components/schemas/ReportSelection'
+        - type: object
+          required: [id, name, period, speed_limit_kmh, geofence_ids, author, can_edit, updated_at]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            period:
+              $ref: '#/components/schemas/ReportPeriod'
+            author:
+              type: [string, 'null']
+              description: Зохиогчийн нэр; хэрэглэгч нь устсан бол null.
+            can_edit:
+              type: boolean
+              description: Зохиогч эсвэл `users.manage` эрхтэй.
+            updated_at:
+              type: string
+              format: date-time
+    ReportChart:
+      type: object
+      description: "`values[цуврал][шошго]`. Хүснэгтийн мөрөөс тооцсон."
+      required: [key, title, unit, kind, series, labels, values, more]
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        unit:
+          type: string
+        kind:
+          type: string
+          enum: [day, unit]
+        series:
+          type: array
+          items:
+            type: string
+        labels:
+          type: array
+          items:
+            type: string
+        values:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+        more:
+          type: integer
+          description: Эхний 20-д багтаагүй машин.
+    ReportMap:
+      type: object
+      description: Хялбаршуулсан зам. Цэг нь `[lon, lat]`.
+      required: [units]
+      properties:
+        units:
+          type: array
+          items:
+            type: object
+            required: [id, name, lines, gaps, stops, stops_hidden]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              lines:
+                type: array
+                items:
+                  type: array
+                  items:
+                    type: array
+                    items:
+                      type: number
+              gaps:
+                type: array
+                description: Холбоогүй үеийн шулуун зураас.
+                items:
+                  type: array
+                  items:
+                    type: array
+                    items:
+                      type: number
+              stops:
+                type: array
+                description: "`[lon, lat, эхлэл мс, төгсгөл мс]`; олон бол хамгийн удаан нь."
+                items:
+                  type: array
+                  items:
+                    type: number
+              stops_hidden:
+                type: integer
     ReportResult:
       type: object
-      required: [units, units_hidden, units_without_data, tables]
+      required: [units, units_hidden, units_without_data, tables, charts, map, pdf]
       properties:
+        charts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportChart'
+        map:
+          type: boolean
+          description: "`/map` байгаа эсэх."
+        pdf:
+          type: boolean
         units:
           type: integer
         units_hidden:

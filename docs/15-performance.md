@@ -71,7 +71,7 @@ Partition: `unit_id` түлхүүр, 64–128 partition-оос эхэлнэ (`do
   `kafka_producer_batch_size_avg`, `kafka_producer_compression_rate_avg` (gateway `/metrics`).
 
 ## ClickHouse
-- **Codec** (багана бүрт): `device_time` → `DoubleDelta, ZSTD(1)`; `lat/lon/speed/voltage` зэрэг float → `Gorilla, ZSTD(1)`; одометр, моточас зэрэг өсдөг тоолуур → `Delta, ZSTD(1)` (эсвэл `T64`); төлөв, протокол, загвар → `LowCardinality(String)`. Delta/DoubleDelta-г Gorilla-тай хослуулахгүй (давхардсан, анхдагчаар хориотой).
+- **Codec** (багана бүрт): `device_time` → `DoubleDelta, ZSTD(1)`; `lat/lon/speed/voltage` зэрэг float → `Gorilla, ZSTD(1)`; одометр, мото цаг зэрэг өсдөг тоолуур → `Delta, ZSTD(1)` (эсвэл `T64`); төлөв, протокол, загвар → `LowCardinality(String)`. Delta/DoubleDelta-г Gorilla-тай хослуулахгүй (давхардсан, анхдагчаар хориотой).
 - **Insert**: sink нь багцалж бичнэ — ≥ 10,000 мөр эсвэл 1 сек тутам. Нэг мөрийн insert хориотой («too many parts»). `async_insert`-ийг зөвхөн багцлах боломжгүй жижиг бичигчид, тэгэхдээ **`wait_for_async_insert=1`**-тэй (0 бол алдаа чимээгүй алга болно).
   - **Хэмжилт** (Шат 0, local): серверийн `query_duration_ms`, `positions`-ийн бүтэн мөр.
 

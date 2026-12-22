@@ -8,6 +8,7 @@ import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
+import { MAX_UNITS, Selection } from './order';
 import { fileKey, PAGE_ROWS, pageKey, ReportResult, RowsSchema, type RunRef } from './result';
 import { type Row, POSITION_TABLES, TABLES } from './tables';
 import { dayCount } from './zone';
@@ -15,31 +16,12 @@ import { dayCount } from './zone';
 // OpenAPI `createReportRun` … `getReportFile` (M03, ADR-0020). Эрх — `reports.view`; тайланг зөвхөн захиалсан хүн үзнэ.
 // Тооцоог `reports` процесс хийнэ, энд зөвхөн дараалалд нэмж, бэлэн үр дүнг дамжуулна.
 
-const MAX_UNITS = 500;
 const MAX_DAYS = 93;
 const MAX_OPEN = 20;
 
-const CreateBody = z.strictObject({
-  tables: z
-    .array(z.enum(TABLES, { error: 'tables: танигдаагүй хүснэгт' }))
-    .min(1, { error: 'tables: дор хаяж нэг хүснэгт сонгоно' })
-    .max(TABLES.length)
-    .transform((v) => TABLES.filter((k) => v.includes(k))),
-  scope: z.strictObject({
-    all: z.boolean().default(false),
-    unit_ids: z.array(Uuid).max(MAX_UNITS, { error: `scope: ${String(MAX_UNITS)}-аас олон машин` }).default([]),
-    group_ids: z.array(Uuid).max(200).default([]),
-  }),
+const CreateBody = Selection.extend({
   from_date: z.iso.date({ error: 'from_date: YYYY-MM-DD' }),
   to_date: z.iso.date({ error: 'to_date: YYYY-MM-DD' }),
-  /** `speeding` хүснэгтэд. */
-  speed_limit_kmh: z.int().min(5).max(200, { error: 'speed_limit_kmh: 5–200' }).default(80),
-  /** `geofence_visits` хүснэгтэд. Хоосон бол бүх геозон. */
-  geofence_ids: z
-    .array(Uuid)
-    .max(500, { error: 'geofence_ids: 500-аас олон геозон' })
-    .default([])
-    .transform((v) => [...new Set(v)]),
 });
 const FOUND_ZONES_SQL = 'SELECT count(*)::int AS n FROM geofences WHERE tenant_id = $1 AND id = ANY($2::uuid[])';
 
@@ -95,7 +77,10 @@ export interface RunView extends Omit<RunRow, 'attempts' | 'result' | 'created_a
   finished_at: string | null;
   expires_at: string;
 }
-const view = (r: RunRow): RunView => ({
+/** Эрхгүй хүнд газрын зургийг санал болгохгүй. */
+const withMap = (r: ReportResult, p: Principal): ReportResult => ({ ...r, map: r.map && seesMap(p) });
+const seesMap = (p: Principal): boolean => p.permissions.includes('positions.view');
+const view = (r: RunRow, p: Principal): RunView => ({
   id: r.id,
   tables: r.tables,
   scope_label: r.scope_label,
@@ -106,7 +91,7 @@ const view = (r: RunRow): RunView => ({
   timezone: r.timezone,
   status: r.status,
   error: r.error,
-  result: r.result === null ? null : ReportResult.parse(r.result),
+  result: r.result === null ? null : withMap(ReportResult.parse(r.result), p),
   created_at: r.created_at.toISOString(),
   finished_at: r.finished_at?.toISOString() ?? null,
   expires_at: r.expires_at.toISOString(),
@@ -119,8 +104,14 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
 }
 const FileQuery = z.discriminatedUnion('format', [
   z.object({ format: z.literal('xlsx') }),
+  z.object({ format: z.literal('pdf') }),
   z.object({ format: z.literal('csv'), table: z.enum(TABLES, { error: 'table: танигдаагүй хүснэгт' }) }),
 ]);
+const FILE_TYPES = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pdf: 'application/pdf',
+  csv: 'text/csv; charset=utf-8',
+};
 const PageQuery = z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1) });
 
 @Controller('v1/reports/runs')
@@ -174,7 +165,7 @@ export class ReportsController {
         tenant?.timezone, JSON.stringify(options),
       ]);
       if (!row) throw new Error('тайлан нэмэгдсэнгүй');
-      return view(row);
+      return view(row, p);
     });
   }
 
@@ -183,14 +174,14 @@ export class ReportsController {
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: RunView[] }> {
     ReportsController.allow(p);
     const rows = await this.db.withTenant(p.tenantId, (tx) => tx.query<RunRow>(LIST_SQL, [p.tenantId, p.userId]));
-    return { data: rows.map(view) };
+    return { data: rows.map((r) => view(r, p)) };
   }
 
   @Get(':run_id')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('run_id') raw: string): Promise<RunView> {
     ReportsController.allow(p);
-    return view(await this.load(p, raw));
+    return view(await this.load(p, raw), p);
   }
 
   /** Дууссан тайланг цуцлахад 409. */
@@ -201,7 +192,7 @@ export class ReportsController {
     const run = await this.load(p, raw);
     const [row] = await this.db.withTenant(p.tenantId, (tx) => tx.query<RunRow>(CANCEL_SQL, [p.tenantId, p.userId, run.id]));
     if (!row) throw new ConflictException('Тайлан аль хэдийн дууссан');
-    return view(row);
+    return view(row, p);
   }
 
   @Get(':run_id/tables/:table')
@@ -223,6 +214,18 @@ export class ReportsController {
     return { page, pages, data: RowsSchema.parse(JSON.parse(body.toString('utf8'))) };
   }
 
+  /** Машинуудын замын тойм. Бүтэн зам харагддаг тул `/units/{id}/track`-тай ижил `positions.view` эрх. */
+  @Get(':run_id/map')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'application/json; charset=utf-8')
+  async map(@CurrentPrincipal() p: Principal, @Param('run_id') raw: string): Promise<StreamableFile> {
+    ReportsController.allow(p);
+    if (!seesMap(p)) throw new ForbiddenException('Байршил харах эрх хэрэгтэй');
+    const run = await this.ready(p, raw);
+    if (!run.result.map) throw new NotFoundException();
+    return new StreamableFile(await this.object(fileKey(run.ref, 'map.json')), { type: 'application/json; charset=utf-8' });
+  }
+
   @Get(':run_id/file')
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -232,10 +235,10 @@ export class ReportsController {
     const run = await this.ready(p, raw);
     const title = q.format === 'csv' ? run.result.tables.find((t) => t.key === q.table)?.title : 'Тайлан';
     if (title === undefined) throw new NotFoundException();
-    const body = await this.object(fileKey(run.ref, q.format === 'csv' ? `${q.table}.csv` : 'report.xlsx'));
+    const body = await this.object(fileKey(run.ref, q.format === 'csv' ? `${q.table}.csv` : `report.${q.format}`));
     const name = `${title} ${run.from_date} – ${run.to_date}.${q.format}`;
     return new StreamableFile(body, {
-      type: q.format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      type: FILE_TYPES[q.format],
       disposition: `attachment; filename="report.${q.format}"; filename*=UTF-8''${encodeURIComponent(name)}`,
       length: body.length,
     });
@@ -255,7 +258,7 @@ export class ReportsController {
   private async ready(p: Principal, raw: string): Promise<RunView & { result: ReportResult; ref: RunRef }> {
     const row = await this.load(p, raw);
     ReportsController.allowTables(p, row.tables);
-    const run = view(row);
+    const run = view(row, p);
     if (run.result === null) throw new ConflictException('Тайлан бэлэн болоогүй байна');
     const revoked = await this.db.withTenant(p.tenantId, (tx) => tx.query(REVOKED_SQL, [p.tenantId, p.userId, run.id]));
     if (revoked.length > 0) throw new ForbiddenException('Энэ тайлангийн зарим машиныг харах эрх тань хасагдсан');

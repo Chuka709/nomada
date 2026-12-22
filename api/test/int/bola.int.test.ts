@@ -95,6 +95,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/reports/runs/:run_id/cancel': 'tenant',
   'GET /v1/reports/runs/:run_id/tables/:table': 'tenant',
   'GET /v1/reports/runs/:run_id/file': 'tenant',
+  'GET /v1/reports/runs/:run_id/map': 'tenant',
+  'GET /v1/reports/templates': 'tenant',
+  'POST /v1/reports/templates': 'tenant',
+  'PUT /v1/reports/templates/:template_id': 'tenant',
+  'DELETE /v1/reports/templates/:template_id': 'tenant',
   'GET /v1/webhooks': 'tenant',
   'POST /v1/webhooks': 'tenant',
   'PATCH /v1/webhooks/:webhook_id': 'tenant',
@@ -566,17 +571,33 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect(made.statusCode, JSON.stringify(made.json())).toBe(202);
     const path = `/v1/reports/runs/${(made.json() as { id: string }).id}`;
     // Бэлэн мэт болгоно: 409 биш 404 байх ёстой.
-    await owner.query(`UPDATE report_runs SET status = 'done', result = '{"units":1,"units_hidden":0,"units_without_data":0,"tables":[]}'`);
+    await owner.query(`UPDATE report_runs SET status = 'done', result = '{"units":1,"units_hidden":0,"units_without_data":0,"tables":[],"map":true}'`);
     expect({
       order: (await app.post('/v1/reports/runs', a, order)).statusCode,
       list: (await app.get('/v1/reports/runs', a)).json(),
       get: (await app.get(path, a)).statusCode,
       table: (await app.get(`${path}/tables/trips`, a)).statusCode,
       file: (await app.get(`${path}/file?format=xlsx`, a)).statusCode,
+      map: (await app.get(`${path}/map`, a)).statusCode,
       cancel: (await app.post(`${path}/cancel`, a)).statusCode,
-    }).toEqual({ order: 422, list: { data: [] }, get: 404, table: 404, file: 404, cancel: 404 });
+    }).toEqual({ order: 422, list: { data: [] }, get: 404, table: 404, file: 404, map: 404, cancel: 404 });
     expect((await app.get(path, v)).statusCode).toBe(200);
     await owner.query('DELETE FROM report_runs');
+  });
+
+  it('тайлангийн загвар: өөр tenant-ийнхийг харахгүй, өөрчлөхгүй, устгахгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const body = { name: 'bola-загвар', period: 'week', tables: ['summary'], scope: { all: true } };
+    const made = await app.post('/v1/reports/templates', v, body);
+    expect(made.statusCode, JSON.stringify(made.json())).toBe(201);
+    const path = `/v1/reports/templates/${(made.json() as { id: string }).id}`;
+    expect({
+      list: (await app.get('/v1/reports/templates', a)).json(),
+      put: (await app.put(path, a, { ...body, name: 'x' })).statusCode,
+      delete: (await app.delete(path, a)).statusCode,
+    }).toEqual({ list: { data: [] }, put: 404, delete: 404 });
+    expect((await app.get('/v1/reports/templates', v)).json()).toMatchObject({ data: [{ name: 'bola-загвар' }] });
+    expect((await app.delete(path, v)).statusCode).toBe(204);
   });
 
   it('цэгийн зураг: өөр tenant-ийн цэг/зураг → 404, хохирогчийн зураг хэвээр', async () => {

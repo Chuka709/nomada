@@ -84,6 +84,19 @@ export function dateError(from: string, to: string): string | null {
   if ((b - a) / 86_400_000 >= MAX_DAYS) return `Нэг тайлан ${String(MAX_DAYS)} хоногоос урт байж болохгүй`;
   return null;
 }
+/** Тэнхлэгийн «цэвэр» алхам (1, 2, 5 × 10ⁿ) ба дээд утга. */
+export function axisScale(max: number, whole: boolean): { step: number; top: number } {
+  const rough = Math.max(max, whole ? 1 : 0.01) / 4;
+  const pow = 10 ** Math.floor(Math.log10(rough));
+  const raw = ([1, 2, 5, 10].find((m) => m * pow >= rough) ?? 10) * pow;
+  const step = whole ? Math.max(1, Math.round(raw)) : raw;
+  return { step, top: Math.max(step, Math.ceil(max / step - 1e-9) * step) };
+}
+/** Хүснэгтийн `lat, lon` текст → `[lon, lat]`. */
+export function pointOf(v: Cell): [number, number] | null {
+  const m = typeof v === 'string' ? /^(-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)$/.exec(v) : null;
+  return m ? [Number(m[2]), Number(m[1])] : null;
+}
 /** Серверийн хязгаартай ижил: 5–200, бүхэл. */
 export const limitError = (v: string): string | null =>
   /^\d{1,3}$/.test(v.trim()) && Number(v) >= 5 && Number(v) <= 200 ? null : 'Хурдны хязгаар 5–200 км/ц байна';

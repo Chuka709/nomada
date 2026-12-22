@@ -119,13 +119,13 @@ export const DEFS: Record<TableKey, TableDef> = {
     sum: ['duration', 'km'],
   },
   engine_hours: {
-    title: 'Моточас',
+    title: 'Мото цаг',
     columns: [
       ...UNIT,
       c('date', 'Өдөр', 'date'),
       c('first', 'Эхэлж асаасан', 'time'),
       c('last', 'Сүүлд унтраасан', 'time'),
-      c('engine', 'Моточас', 'duration'),
+      c('engine', 'Мото цаг', 'duration'),
       c('moving', 'Хөдөлгөөнтэй', 'duration'),
       c('idle', 'Сул зогсолт', 'duration'),
       c('starts', 'Асаалт', 'int'),
@@ -237,6 +237,10 @@ const IGNITION_NOTE: Record<IgnitionFault, string> = {
 };
 const SEVERITY: Record<string, string> = { info: 'Мэдээлэл', warning: 'Анхааруулга', critical: 'Ноцтой' };
 
+/** Мэдрэгчгүй машины «унтраалттай» нь бодит биш: зогсолтод ч тооцохгүй. */
+export const usable = (u: ReportUnit, raw: Points): Points =>
+  u.ignition ? raw : { ...raw, ign: new Int8Array(raw.length).fill(-1) };
+
 /** Нэг машины бүх хүснэгтийн мөр. */
 export function unitRows(
   u: ReportUnit,
@@ -246,8 +250,7 @@ export function unitRows(
   wanted: ReadonlySet<TableKey>,
   x: Extras,
 ): Partial<Record<TableKey, Row[]>> {
-  // Мэдрэгчгүй машины «унтраалттай» нь бодит биш: зогсолтод ч тооцохгүй.
-  const p = u.ignition ? raw : { ...raw, ign: new Int8Array(raw.length).fill(-1) };
+  const p = usable(u, raw);
   const s = segment(p);
   const perDay = daily(p, s, days);
   const who: Row = [u.name, u.plate];
