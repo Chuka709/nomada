@@ -1,0 +1,308 @@
+'use client';
+
+// Тохиргоо → Анхааруулгын дүрэм (M02, ADR-0019): жагсаалт, асаах/унтраах, архивлах; маягт нь RuleEditor.
+import { useCallback, useEffect, useId, useState } from 'react';
+import { canEditGeofences, GeofencesError } from '@/geofences/geofence-api';
+import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import { toLogin } from '@/shell/to-login';
+import { useModal } from '@/ui/use-modal';
+import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
+import { RuleEditor } from './RuleEditor';
+import { ruleText, SEVERITY_LABEL } from './rule-form';
+import { type AlertRule, archiveRule, listRules, updateRule } from './rules-api';
+
+type Load =
+  | { state: 'loading' }
+  | { state: 'error'; message: string }
+  | { state: 'blocked'; block: TenantBlock }
+  | { state: 'ready'; rules: AlertRule[] };
+
+function scopeText({ scope }: AlertRule): string {
+  if (scope.all) return 'Бүх машин';
+  return (
+    [
+      scope.group_ids.length > 0 ? `${String(scope.group_ids.length)} бүлэг` : '',
+      scope.unit_ids.length > 0 ? `${String(scope.unit_ids.length)} машин` : '',
+    ]
+      .filter(Boolean)
+      .join(', ') || 'Машин алга'
+  );
+}
+
+export default function RulesSettings() {
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [canEdit, setCanEdit] = useState(false);
+  const [editing, setEditing] = useState<AlertRule | 'new' | null>(null);
+  const [archiving, setArchiving] = useState<AlertRule | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+
+  const handle = useCallback((err: unknown): string => {
+    if (err instanceof TenantBlockedError) {
+      setLoad({ state: 'blocked', block: err.block });
+      return '';
+    }
+    if (err instanceof GeofencesError) {
+      if (err.status === 401) toLogin();
+      return err.message;
+    }
+    return 'Алдаа гарлаа. Дахин оролдоно уу';
+  }, []);
+  const refresh = useCallback(
+    () =>
+      listRules().then(
+        (rules) => {
+          setLoad({ state: 'ready', rules });
+        },
+        (err: unknown) => {
+          const message = handle(err);
+          setLoad((l) => (l.state === 'blocked' ? l : { state: 'error', message }));
+        },
+      ),
+    [handle],
+  );
+  useEffect(() => {
+    void refresh();
+    void canEditGeofences().then(setCanEdit);
+  }, [refresh]);
+
+  const saved = (text: string) => {
+    setEditing(null);
+    setArchiving(null);
+    setNotice({ text });
+    void refresh();
+  };
+  const toggle = async (r: AlertRule) => {
+    setBusy(r.id);
+    try {
+      await updateRule(r, { enabled: !r.enabled });
+      setNotice({ text: `«${r.name}» дүрмийг ${r.enabled ? 'унтраалаа' : 'асаалаа'}` });
+    } catch (err) {
+      setNotice({ text: handle(err), bad: true });
+    }
+    await refresh();
+    setBusy(null);
+  };
+
+  if (editing !== null && load.state !== 'blocked') {
+    return (
+      <RuleEditor
+        rule={editing === 'new' ? null : editing}
+        onClose={() => {
+          setEditing(null);
+          // «Өөр хүн өөрчилсөн» (409) гарсан бол дараагийн засвар шинэ хувилбараас эхэлнэ.
+          void refresh();
+        }}
+        onSaved={(r) => {
+          saved(editing === 'new' ? `«${r.name}» дүрэм нэмэгдлээ` : `«${r.name}» дүрмийг хадгаллаа`);
+        }}
+        onError={handle}
+      />
+    );
+  }
+
+  const rules = load.state === 'ready' ? load.rules : [];
+  return (
+    <section className="settings-main" aria-labelledby="ar-title">
+      <header className="settings-main__head">
+        <div>
+          <h1 id="ar-title">Анхааруулгын дүрэм</h1>
+          <p className="nm-muted">
+            Ямар үед, аль машинд анхааруулга гарахыг тохируулна. Дүрэм хадгалахын өмнө сүүлийн 7 хоногийн түүхээр туршиж
+            болно.
+          </p>
+        </div>
+        {canEdit && load.state === 'ready' && (
+          <button
+            type="button"
+            className="nm-btn nm-btn--primary nm-btn--sm"
+            onClick={() => {
+              setNotice(null);
+              setEditing('new');
+            }}
+          >
+            Дүрэм нэмэх
+          </button>
+        )}
+      </header>
+
+      <p className={`settings-main__notice${notice?.bad ? ' is-bad' : ''}`} role="status" aria-live="polite">
+        {notice?.text}
+      </p>
+
+      {/* ADR-0019 2-р PR: шалгагч, анхааруулгын төв нэмэгдэхэд хасна. */}
+      {load.state === 'ready' && (
+        <p className="nm-tag ar-soon">Бодит цагийн анхааруулга хараахан ажиллаагүй. Одоо дүрмээ бэлдэж, туршиж болно</p>
+      )}
+      {load.state === 'blocked' && <TenantBlockedNotice block={load.block} />}
+      {load.state === 'loading' && <p className="nm-muted">Ачаалж байна…</p>}
+      {load.state === 'error' && (
+        <div className="nm-empty" role="alert">
+          <p>{load.message}</p>
+          <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
+            Дахин оролдох
+          </button>
+        </div>
+      )}
+      {load.state === 'ready' && rules.length === 0 && (
+        <div className="nm-empty">
+          <p className="nm-strong">Дүрэм алга</p>
+          <p className="nm-muted">
+            {canEdit
+              ? '«Дүрэм нэмэх» дарж бэлэн загвараас эхэлнэ үү: хурд хэтрэх, геозонд орох, удаан зогсох…'
+              : 'Байгууллагын эзэн эсвэл паркийн менежер дүрэм үүсгэж болно.'}
+          </p>
+        </div>
+      )}
+      {rules.length > 0 && (
+        <div className="ar-scroll">
+          <table className="nm-table uf-table ar-table">
+            <thead>
+              <tr>
+                <th>Дүрэм</th>
+                <th>Хамрах машин</th>
+                <th>Түвшин</th>
+                <th>Төлөв</th>
+                {canEdit && (
+                  <th>
+                    <span className="nm-sr">Үйлдэл</span>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {rules.map((r) => (
+                <tr key={r.id} className={r.enabled ? undefined : 'is-off'}>
+                  <td>
+                    <span className="nm-strong">{r.name}</span>
+                    <span className="nm-muted ar-table__text">{ruleText(r)}</span>
+                  </td>
+                  <td>{scopeText(r)}</td>
+                  <td>
+                    <span className={`ar-sev is-${r.severity}`}>{SEVERITY_LABEL[r.severity]}</span>
+                  </td>
+                  <td>
+                    {r.can_edit ? (
+                      <button
+                        type="button"
+                        role="switch"
+                        className="ar-switch"
+                        aria-checked={r.enabled}
+                        aria-label={`«${r.name}» дүрэм`}
+                        disabled={busy !== null}
+                        onClick={() => void toggle(r)}
+                      >
+                        <span aria-hidden="true" />
+                        {r.enabled ? 'Асаалттай' : 'Унтраалттай'}
+                      </button>
+                    ) : r.enabled ? (
+                      'Асаалттай'
+                    ) : (
+                      'Унтраалттай'
+                    )}
+                  </td>
+                  {canEdit && (
+                    <td className="is-num uf-table__actions">
+                      {r.can_edit ? (
+                        <>
+                          <button
+                            type="button"
+                            className="nm-btn nm-btn--ghost nm-btn--sm"
+                            onClick={() => {
+                              setNotice(null);
+                              setEditing(r);
+                            }}
+                          >
+                            Засах
+                          </button>
+                          <button
+                            type="button"
+                            className="nm-btn nm-btn--ghost nm-btn--sm uf-table__del"
+                            onClick={() => {
+                              setNotice(null);
+                              setArchiving(r);
+                            }}
+                          >
+                            Архивлах
+                          </button>
+                        </>
+                      ) : (
+                        <span className="nm-muted">Зөвхөн харах</span>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {archiving && (
+        <ArchiveDialog
+          rule={archiving}
+          onClose={() => {
+            setArchiving(null);
+          }}
+          onDone={() => {
+            saved(`«${archiving.name}» дүрмийг архивлалаа`);
+          }}
+          onError={handle}
+        />
+      )}
+    </section>
+  );
+}
+
+function ArchiveDialog({
+  rule,
+  onClose,
+  onDone,
+  onError,
+}: {
+  rule: AlertRule;
+  onClose: () => void;
+  onDone: () => void;
+  onError: (err: unknown) => string;
+}) {
+  const [close] = useState(() => onClose);
+  const ref = useModal(close);
+  const titleId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
+      <div className="nm-dialog__body">
+        <h2 className="nm-dialog__title" id={titleId}>
+          «{rule.name}» дүрмийг архивлах уу?
+        </h2>
+        <p className="nm-muted">
+          Жагсаалтаас хасагдаж, дахин анхааруулга гаргахгүй. Буцаах боломжгүй. Түр зогсоох бол дүрмээ унтраана уу.
+        </p>
+        {error && (
+          <p className="uf-dialog__error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="nm-dialog__footer">
+        <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
+          Болих
+        </button>
+        <button
+          type="button"
+          className="nm-btn nm-btn--danger"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            archiveRule(rule.id).then(onDone, (err: unknown) => {
+              setError(onError(err));
+              setBusy(false);
+            });
+          }}
+        >
+          {busy ? 'Архивлаж байна…' : 'Архивлах'}
+        </button>
+      </div>
+    </dialog>
+  );
+}

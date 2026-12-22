@@ -1,0 +1,696 @@
+'use client';
+
+// Дүрмийн маягт: загвар → нөхцөл → машин → цаг → мэдэгдэл; баруун талд түүхээр туршсан дүн.
+import { type ReactNode, type SyntheticEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type Geofence, listGeofences } from '@/geofences/geofence-api';
+import { type GeofenceGroup, listGeofenceGroups } from '@/geofences/geofence-groups-api';
+import { Field } from '@/ui/fields';
+import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups, loadAccess } from '@/units/groups-api';
+import { PickList } from './PickList';
+import { PreviewPanel } from './PreviewPanel';
+import {
+  CONDITION_LABEL,
+  DAY_LABEL,
+  type Errors,
+  newCondition,
+  SEVERITY_LABEL,
+  TEMPLATES,
+  toInput,
+  toLogic,
+  validate,
+} from './rule-form';
+import {
+  type AlertRule,
+  type Condition,
+  createRule,
+  type Preview,
+  previewRule,
+  type RuleInput,
+  type Severity,
+  updateRule,
+  type Window,
+} from './rules-api';
+
+const TYPES: Condition['type'][] = ['speed', 'geofence', 'stopped', 'ignition'];
+
+interface Lists {
+  units: BriefUnit[];
+  groups: Group[];
+  zones: Geofence[];
+  zoneGroups: GeofenceGroup[];
+}
+
+export function RuleEditor({
+  rule,
+  onClose,
+  onSaved,
+  onError,
+}: {
+  rule: AlertRule | null;
+  onClose: () => void;
+  onSaved: (r: AlertRule) => void;
+  onError: (err: unknown) => string;
+}) {
+  const [form, setForm] = useState<RuleInput | null>(rule ? toInput(rule) : null);
+  const [lists, setLists] = useState<Lists | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [allowAll, setAllowAll] = useState(true);
+  const [errors, setErrors] = useState<Errors>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'save' | 'test' | null>(null);
+  const [tested, setTested] = useState<{ logic: string; result: Preview } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([listBriefUnits(), listGroups(), listGeofences(), listGeofenceGroups()]).then(
+      ([units, groups, zones, zoneGroups]) => {
+        if (!cancelled) setLists({ units, groups, zones, zoneGroups });
+      },
+      (err: unknown) => {
+        if (!cancelled) setListError(onError(err));
+      },
+    );
+    void loadAccess().then((a) => {
+      if (!cancelled) setAllowAll(a.unitAccess === 'all');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [onError, attempt]);
+
+  const groupOptions = useMemo(
+    () =>
+      buildTree(lists?.groups ?? []).map((n) => ({
+        id: n.group.id,
+        name: n.group.name,
+        note: `${String(n.group.unit_count)} машин`,
+        depth: n.depth,
+      })),
+    [lists],
+  );
+  const unitOptions = useMemo(
+    () =>
+      (lists?.units ?? []).map((u) => ({
+        id: u.id,
+        name: u.name,
+        note: u.plate_number === u.name ? '' : (u.plate_number ?? ''),
+      })),
+    [lists],
+  );
+  const zoneOptions = useMemo(() => (lists?.zones ?? []).map((g) => ({ id: g.id, name: g.name })), [lists]);
+
+  if (listError !== null) {
+    return (
+      <section className="settings-main" aria-labelledby={titleId}>
+        <Head id={titleId} title={rule ? 'Дүрэм засах' : 'Дүрэм нэмэх'} onBack={onClose} />
+        <div className="nm-empty" role="alert">
+          <p>{listError}</p>
+          <button
+            type="button"
+            className="nm-btn nm-btn--secondary nm-btn--sm"
+            onClick={() => {
+              setListError(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Дахин оролдох
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (form === null) {
+    return (
+      <section className="settings-main" aria-labelledby={titleId}>
+        <Head id={titleId} title="Дүрэм нэмэх" onBack={onClose}>
+          Аль тохиолдолд анхааруулга авах вэ? Загвар сонгоод дараагийн алхамд нарийвчилна.
+        </Head>
+        <ul className="ar-templates">
+          {TEMPLATES.map((t) => (
+            <li key={t.key}>
+              <button
+                type="button"
+                onClick={() => {
+                  // Бүлгээр хязгаарлагдсан хэрэглэгч «бүх машин» сонгохгүй.
+                  setForm(allowAll ? t.rule : { ...t.rule, scope: { ...t.rule.scope, all: false } });
+                }}
+              >
+                <span className="nm-strong">{t.title}</span>
+                <span className="nm-muted">{t.text}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  const set = (patch: Partial<RuleInput>) => {
+    setForm((f) => f && { ...f, ...patch });
+  };
+  const setCondition = (i: number, c: Condition) => {
+    set({ conditions: form.conditions.map((x, k) => (k === i ? c : x)) });
+  };
+  const logic = toLogic(form);
+  const logicKey = JSON.stringify(logic);
+  const unused = TYPES.filter((t) => !form.conditions.some((c) => c.type === t));
+
+  const check = (ignoreName: boolean): boolean => {
+    const e = validate(form);
+    if (ignoreName) delete e.name;
+    setErrors(e);
+    if (Object.keys(e).length === 0) return true;
+    requestAnimationFrame(() => {
+      formRef.current?.querySelector('.nm-field__error')?.scrollIntoView({ block: 'center' });
+    });
+    return false;
+  };
+  const submit = (ev: SyntheticEvent) => {
+    ev.preventDefault();
+    if (busy || !check(false)) return;
+    setBusy('save');
+    setError(null);
+    const input = { ...form, name: form.name.trim() };
+    (rule ? updateRule(rule, input) : createRule(input)).then(onSaved, (err: unknown) => {
+      setError(onError(err));
+      setBusy(null);
+    });
+  };
+  const test = () => {
+    if (busy || !check(true)) return;
+    setBusy('test');
+    setError(null);
+    previewRule(logic)
+      .then(
+        (result) => {
+          setTested({ logic: logicKey, result });
+        },
+        (err: unknown) => {
+          setError(onError(err));
+        },
+      )
+      .finally(() => {
+        setBusy(null);
+      });
+  };
+
+  return (
+    <section className="settings-main ar-editor" aria-labelledby={titleId}>
+      <Head id={titleId} title={rule ? 'Дүрэм засах' : 'Дүрэм нэмэх'} onBack={onClose} />
+      <div className="ar-cols">
+        <form ref={formRef} onSubmit={submit} noValidate>
+          <fieldset className="ar-sec">
+            <legend>Ямар үед</legend>
+            {form.conditions.length > 1 && (
+              <div className="nm-segmented" role="group" aria-label="Нөхцөлүүдийг хослуулах">
+                {(['all', 'any'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={form.match === m}
+                    onClick={() => {
+                      set({ match: m });
+                    }}
+                  >
+                    {m === 'all' ? 'Бүгд зэрэг биелэхэд' : 'Аль нэг нь биелэхэд'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <ul className="ar-conds">
+              {form.conditions.map((c, i) => (
+                <li key={c.type}>
+                  <div className="ar-cond__head">
+                    <span className="nm-strong">{CONDITION_LABEL[c.type]}</span>
+                    {form.conditions.length > 1 && (
+                      <button
+                        type="button"
+                        className="nm-btn nm-btn--ghost nm-btn--sm"
+                        aria-label={`«${CONDITION_LABEL[c.type]}» нөхцөлийг хасах`}
+                        onClick={() => {
+                          set({ conditions: form.conditions.filter((_, k) => k !== i) });
+                        }}
+                      >
+                        Хасах
+                      </button>
+                    )}
+                  </div>
+                  <ConditionFields
+                    c={c}
+                    errors={errors}
+                    zones={lists ? zoneOptions : null}
+                    zoneGroups={lists?.zoneGroups ?? []}
+                    onChange={(next) => {
+                      setCondition(i, next);
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+            {unused.length > 0 && (
+              <div className="ar-add">
+                <span className="nm-muted">Нөхцөл нэмэх:</span>
+                {unused.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className="nm-btn nm-btn--secondary nm-btn--sm"
+                    onClick={() => {
+                      set({ conditions: [...form.conditions, newCondition(t)] });
+                    }}
+                  >
+                    {CONDITION_LABEL[t]}
+                  </button>
+                ))}
+              </div>
+            )}
+            <DurationField
+              label="Хэр удаан үргэлжилбэл"
+              hint="0 бол шууд мэдэгдэнэ"
+              value={form.min_duration_s}
+              onChange={(min_duration_s) => {
+                set({ min_duration_s });
+              }}
+            />
+          </fieldset>
+
+          <fieldset className="ar-sec">
+            <legend>Аль машинд</legend>
+            <div className="nm-segmented" role="group" aria-label="Хамрах машин">
+              {[true, false].map((all) => (
+                <button
+                  key={String(all)}
+                  type="button"
+                  aria-pressed={form.scope.all === all}
+                  disabled={all && !allowAll}
+                  title={all && !allowAll ? 'Танд бүх машиныг харах эрх алга' : undefined}
+                  onClick={() => {
+                    set({ scope: { all, unit_ids: [], group_ids: [] } });
+                  }}
+                >
+                  {all ? 'Бүх машин' : 'Сонгосон машин, бүлэг'}
+                </button>
+              ))}
+            </div>
+            {!form.scope.all && (
+              <>
+                {groupOptions.length > 0 && (
+                  <PickList
+                    label="Бүлэг"
+                    hint="Дэд бүлэг болон дараа нэмэгдэх машин ч хамаарна"
+                    options={groupOptions}
+                    value={form.scope.group_ids}
+                    onChange={(group_ids) => {
+                      set({ scope: { ...form.scope, group_ids } });
+                    }}
+                  />
+                )}
+                <PickList
+                  label="Машин"
+                  options={lists ? unitOptions : null}
+                  value={form.scope.unit_ids}
+                  onChange={(unit_ids) => {
+                    set({ scope: { ...form.scope, unit_ids } });
+                  }}
+                />
+                {errors.scope && <span className="nm-field__error">{errors.scope}</span>}
+              </>
+            )}
+          </fieldset>
+
+          <fieldset className="ar-sec">
+            <legend>Хэзээ</legend>
+            <ScheduleFields
+              value={form.schedule}
+              error={errors.schedule}
+              onChange={(schedule) => {
+                set({ schedule });
+              }}
+            />
+          </fieldset>
+
+          <fieldset className="ar-sec">
+            <legend>Анхааруулга</legend>
+            <Field label="Дүрмийн нэр" error={errors.name}>
+              {(id, invalid) => (
+                <input
+                  id={id}
+                  className="nm-input"
+                  value={form.name}
+                  maxLength={220}
+                  aria-invalid={invalid}
+                  onChange={(e) => {
+                    set({ name: e.target.value });
+                  }}
+                />
+              )}
+            </Field>
+            <div className="nm-field">
+              <span className="nm-field__label">Түвшин</span>
+              <div className="nm-segmented" role="group" aria-label="Түвшин">
+                {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={form.severity === s}
+                    onClick={() => {
+                      set({ severity: s });
+                    }}
+                  >
+                    <span className={`ar-dot is-${s}`} aria-hidden="true" />
+                    {SEVERITY_LABEL[s]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <DurationField
+              label="Дахин мэдэгдэх завсар"
+              hint="Нэг машинд анхааруулга дууссанаас хойш энэ хугацаанд давтан мэдэгдэхгүй"
+              value={form.cooldown_s}
+              onChange={(cooldown_s) => {
+                set({ cooldown_s });
+              }}
+            />
+          </fieldset>
+
+          {error && (
+            <p className="uf-dialog__error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="ar-bar">
+            <button type="submit" className="nm-btn nm-btn--primary" disabled={busy !== null}>
+              {busy === 'save' ? 'Хадгалж байна…' : 'Хадгалах'}
+            </button>
+            <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
+              Болих
+            </button>
+          </div>
+        </form>
+        <PreviewPanel
+          result={tested?.result ?? null}
+          stale={tested !== null && tested.logic !== logicKey}
+          busy={busy === 'test'}
+          disabled={busy !== null}
+          onRun={test}
+        />
+      </div>
+    </section>
+  );
+}
+
+function Head({
+  id,
+  title,
+  onBack,
+  children,
+}: {
+  id: string;
+  title: string;
+  onBack: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="ar-head">
+      <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm" onClick={onBack}>
+        ← Дүрмүүд
+      </button>
+      <h1 id={id}>{title}</h1>
+      {children && <p className="nm-muted">{children}</p>}
+    </header>
+  );
+}
+
+function ConditionFields({
+  c,
+  errors,
+  zones,
+  zoneGroups,
+  onChange,
+}: {
+  c: Condition;
+  errors: Errors;
+  zones: { id: string; name: string }[] | null;
+  zoneGroups: readonly GeofenceGroup[];
+  onChange: (c: Condition) => void;
+}) {
+  switch (c.type) {
+    case 'speed':
+      return (
+        <Field label="Хурдны хязгаар, км/ц" error={errors.speed}>
+          {(id, invalid) => (
+            <input
+              id={id}
+              type="number"
+              className="nm-input nm-num ar-short"
+              min={1}
+              max={300}
+              value={Number.isNaN(c.over_kmh) ? '' : c.over_kmh}
+              aria-invalid={invalid}
+              onChange={(e) => {
+                onChange({ ...c, over_kmh: e.target.valueAsNumber });
+              }}
+            />
+          )}
+        </Field>
+      );
+    case 'geofence':
+      return (
+        <>
+          <div className="nm-segmented" role="group" aria-label="Геозонтой харьцах байдал">
+            {(['inside', 'outside'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={c.state === s}
+                onClick={() => {
+                  onChange({ ...c, state: s });
+                }}
+              >
+                {s === 'inside' ? 'Дотор орвол' : 'Гадна гарвал'}
+              </button>
+            ))}
+          </div>
+          {zoneGroups.length > 0 && (
+            <PickList
+              label="Геозоны бүлэг"
+              options={zoneGroups}
+              value={c.geofence_group_ids}
+              onChange={(geofence_group_ids) => {
+                onChange({ ...c, geofence_group_ids });
+              }}
+            />
+          )}
+          <PickList
+            label="Геозон"
+            options={zones}
+            max={500}
+            empty="Геозон алга. Эхлээд «Геозон» цэсэнд зурна уу"
+            value={c.geofence_ids}
+            onChange={(geofence_ids) => {
+              onChange({ ...c, geofence_ids });
+            }}
+          />
+          {errors.geofence && <span className="nm-field__error">{errors.geofence}</span>}
+        </>
+      );
+    case 'stopped':
+      return <p className="nm-muted ar-note">Машин нэг газар (100 м дотор) зогссон үед</p>;
+    case 'ignition':
+      return (
+        <>
+          <div className="nm-segmented" role="group" aria-label="Асаалт">
+            {[true, false].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                aria-pressed={c.on === on}
+                onClick={() => {
+                  onChange({ ...c, on });
+                }}
+              >
+                {on ? 'Асаалттай' : 'Унтраалттай'}
+              </button>
+            ))}
+          </div>
+          <p className="nm-muted ar-note">Асаалтын мэдрэгч холбоогүй машинд ажиллахгүй</p>
+        </>
+      );
+  }
+}
+
+const UNITS = [
+  { s: 1, label: 'секунд' },
+  { s: 60, label: 'минут' },
+  { s: 3600, label: 'цаг' },
+];
+const MAX_S = 86_400;
+
+function DurationField({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: number;
+  onChange: (s: number) => void;
+}) {
+  const [unit, setUnit] = useState(() => (value === 0 ? 60 : ([3600, 60].find((s) => value % s === 0) ?? 1)));
+  const [text, setText] = useState(String(value / unit));
+  const parsed = (raw: string, u: number): number | null => {
+    const v = Number(raw);
+    return raw.trim() !== '' && Number.isInteger(v) && v >= 0 && v * u <= MAX_S ? v * u : null;
+  };
+  const invalid = parsed(text, unit) === null;
+  const apply = (raw: string, u: number) => {
+    setText(raw);
+    setUnit(u);
+    onChange(parsed(raw, u) ?? NaN);
+  };
+  return (
+    <Field label={label} hint={hint} error={invalid ? 'Бүхэл тоо, 24 цагаас ихгүй' : undefined}>
+      {(id) => (
+        <span className="ar-duration">
+          <input
+            id={id}
+            type="number"
+            min={0}
+            className="nm-input nm-num ar-short"
+            value={text}
+            aria-invalid={invalid}
+            onChange={(e) => {
+              apply(e.target.value, unit);
+            }}
+          />
+          <select
+            className="nm-select"
+            aria-label={`${label}: нэгж`}
+            value={unit}
+            onChange={(e) => {
+              apply(text, Number(e.target.value));
+            }}
+          >
+            {UNITS.map((u) => (
+              <option key={u.s} value={u.s}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
+    </Field>
+  );
+}
+
+function ScheduleFields({
+  value,
+  error,
+  onChange,
+}: {
+  value: Window[] | null;
+  error: string | undefined;
+  onChange: (v: Window[] | null) => void;
+}) {
+  const windows = value ?? [];
+  const patch = (i: number, w: Partial<Window>) => {
+    onChange(windows.map((x, k) => (k === i ? { ...x, ...w } : x)));
+  };
+  return (
+    <>
+      <div className="nm-segmented" role="group" aria-label="Идэвхтэй цаг">
+        <button
+          type="button"
+          aria-pressed={value === null}
+          onClick={() => {
+            onChange(null);
+          }}
+        >
+          Үргэлж
+        </button>
+        <button
+          type="button"
+          aria-pressed={value !== null}
+          onClick={() => {
+            if (value === null) onChange([{ days: [1, 2, 3, 4, 5], from: '08:00', to: '18:00' }]);
+          }}
+        >
+          Тодорхой цагт
+        </button>
+      </div>
+      {windows.map((w, i) => (
+        <div key={i} className="ar-window">
+          <div className="ar-days" role="group" aria-label="Өдөр">
+            {DAY_LABEL.map((d, k) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={w.days.includes(k + 1)}
+                onClick={() => {
+                  const day = k + 1;
+                  patch(i, {
+                    days: w.days.includes(day)
+                      ? w.days.filter((x) => x !== day)
+                      : [...w.days, day].sort((a, b) => a - b),
+                  });
+                }}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+          <span className="ar-times">
+            <input
+              type="time"
+              className="nm-input nm-num"
+              aria-label="Эхлэх цаг"
+              value={w.from}
+              onChange={(e) => {
+                patch(i, { from: e.target.value });
+              }}
+            />
+            –
+            <input
+              type="time"
+              className="nm-input nm-num"
+              aria-label="Дуусах цаг"
+              value={w.to}
+              onChange={(e) => {
+                patch(i, { to: e.target.value });
+              }}
+            />
+            {windows.length > 1 && (
+              <button
+                type="button"
+                className="nm-btn nm-btn--ghost nm-btn--sm"
+                onClick={() => {
+                  onChange(windows.filter((_, k) => k !== i));
+                }}
+              >
+                Хасах
+              </button>
+            )}
+          </span>
+          {w.from > w.to && w.to !== '' && <span className="nm-field__hint">Дараагийн өдрийн {w.to} хүртэл</span>}
+          {w.from === w.to && w.from !== '' && <span className="nm-field__hint">Бүтэн 24 цаг</span>}
+        </div>
+      ))}
+      {error && <span className="nm-field__error">{error}</span>}
+      {value !== null && windows.length < 7 && (
+        <button
+          type="button"
+          className="nm-btn nm-btn--secondary nm-btn--sm ar-start"
+          onClick={() => {
+            onChange([...windows, { days: [6, 7], from: '00:00', to: '00:00' }]);
+          }}
+        >
+          Цаг нэмэх
+        </button>
+      )}
+    </>
+  );
+}

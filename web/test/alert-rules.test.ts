@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import {
+  daysText,
+  durationText,
+  newCondition,
+  ruleText,
+  TEMPLATES,
+  toLogic,
+  validate,
+  verdict,
+} from '@/alerts/rule-form';
+import { createRule, listRules, type Preview, previewRule, type RuleInput, updateRule } from '@/alerts/rules-api';
+
+const speed = TEMPLATES[0]?.rule as RuleInput;
+
+describe('validate', () => {
+  it('геозонтойгоос бусад загвар шууд хадгалагдахад бэлэн', () => {
+    for (const t of TEMPLATES) {
+      expect(validate(t.rule), t.key).toEqual(
+        t.rule.conditions.some((c) => c.type === 'geofence') ? { geofence: 'Геозон эсвэл бүлэг сонгоно уу' } : {},
+      );
+    }
+  });
+  it('хоосон хурд, хүрээ, өдөр, цаг, нэр', () => {
+    const bad: RuleInput = {
+      ...speed,
+      name: ' ',
+      conditions: [{ type: 'speed', over_kmh: NaN }],
+      scope: { all: false, unit_ids: [], group_ids: [] },
+      schedule: [{ days: [], from: '08:00', to: '18:00' }],
+    };
+    expect(Object.keys(validate(bad)).sort()).toEqual(['name', 'schedule', 'scope', 'speed']);
+    expect(validate({ ...speed, schedule: [{ days: [1], from: '', to: '18:00' }] })).toHaveProperty('schedule');
+    expect(validate({ ...speed, cooldown_s: NaN })).toHaveProperty('duration');
+    expect(validate({ ...speed, conditions: [] })).toHaveProperty('conditions');
+  });
+});
+
+describe('тайлбар', () => {
+  it('дүрэм', () => {
+    expect(ruleText(speed)).toBe('80 км/ц-ээс хурдан · 30 сек үргэлжилбэл');
+    expect(
+      ruleText({
+        ...speed,
+        match: 'any',
+        conditions: [
+          newCondition('stopped'),
+          { type: 'geofence', state: 'outside', geofence_ids: ['a'], geofence_group_ids: ['b'] },
+        ],
+        min_duration_s: 0,
+        schedule: [{ days: [7, 6], from: '22:00', to: '06:00' }],
+      }),
+    ).toBe('Зогссон эсвэл 1 геозон, 1 бүлэг геозон: гадна · Амралтын өдөр 22:00–06:00');
+  });
+  it('хугацаа, өдөр', () => {
+    expect([0, 45, 90, 3600, 5400].map(durationText)).toEqual([
+      '0 сек',
+      '45 сек',
+      '1 мин 30 сек',
+      '1 цаг',
+      '1 цаг 30 мин',
+    ]);
+    expect(
+      [
+        [1, 2, 3, 4, 5, 6, 7],
+        [5, 4, 3, 2, 1],
+        [3, 1],
+      ].map(daysText),
+    ).toEqual(['Өдөр бүр', 'Ажлын өдөр', 'Да, Лх']);
+  });
+});
+
+describe('verdict', () => {
+  const p = (alerts_total: number, units_checked: number): Preview => ({
+    from: '2026-12-01T00:00:00Z',
+    to: '2026-12-08T00:00:00Z',
+    units_total: 5,
+    units_checked,
+    units_without_ignition: 0,
+    alerts_total,
+    units: [],
+    examples: [],
+  });
+  it('нэг машинд өдөрт 3-аас их бол хэт олон; тооцсон машингүй бол дүгнэлтгүй', () => {
+    expect(verdict(p(42, 2))).toEqual({ perDay: 6, noisy: false });
+    expect(verdict(p(43, 2))?.noisy).toBe(true);
+    expect(verdict(p(0, 0))).toBeNull();
+  });
+});
+
+describe('API', () => {
+  const saved = { id: 'r1', version: 2, can_edit: true, ...speed };
+  const server = (body: unknown, status = 200) => {
+    const seen: { url: string; method: string; body: unknown }[] = [];
+    const fetchFn: typeof fetch = (input, init) => {
+      seen.push({
+        url: input as string,
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+      });
+      return Promise.resolve(new Response(JSON.stringify(body), { status }));
+    };
+    return { seen, fetchFn };
+  };
+  it('жагсаалт, үүсгэх, хувилбартай засах, турших', async () => {
+    const list = server({ data: [saved] });
+    expect(await listRules(list.fetchFn)).toHaveLength(1);
+    const one = server(saved);
+    await createRule(speed, one.fetchFn);
+    await updateRule({ id: 'r1', version: 2 }, { enabled: false }, one.fetchFn);
+    expect(one.seen).toEqual([
+      { url: '/api/v1/alert-rules', method: 'POST', body: speed },
+      { url: '/api/v1/alert-rules/r1', method: 'PATCH', body: { version: 2, enabled: false } },
+    ]);
+    const test = server({}, 429);
+    await expect(previewRule(toLogic(speed), test.fetchFn)).rejects.toMatchObject({ status: 429 });
+    expect(Object.keys(test.seen[0]?.body as object)).not.toContain('name');
+  });
+  it('409: серверийн тайлбарыг харуулна', async () => {
+    const { fetchFn } = server({ detail: 'Дүрмийг өөр хүн өөрчилсөн байна' }, 409);
+    await expect(updateRule({ id: 'r1', version: 1 }, {}, fetchFn)).rejects.toThrow('өөр хүн');
+  });
+});

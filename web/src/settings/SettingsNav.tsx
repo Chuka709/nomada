@@ -10,6 +10,10 @@ export const SETTINGS_NAV = [
       { href: '/settings/place-fields', label: 'Цэгийн нэмэлт талбар' },
     ],
   },
+  {
+    group: 'Мэдэгдэл',
+    items: [{ href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм' }],
+  },
 ] as const;
 
 export function SettingsNav({ current }: { current: string }) {

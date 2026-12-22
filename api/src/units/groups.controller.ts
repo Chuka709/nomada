@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { queryUnitsPage, type UnitView } from './units.controller';
@@ -286,7 +287,7 @@ export class GroupsController {
       const [c] = await tx.query<{ hit: boolean }>(HAS_CHILDREN_SQL, [p.tenantId, id]);
       if (c?.hit) throw new ConflictException('Дэд бүлэгтэй бүлгийг устгах боломжгүй. Эхлээд дэд бүлгүүдийг зөөх эсвэл устгана уу');
       // Гишүүнчлэл ба хэрэглэгчийн бүлгийн эрх FK-аар (ON DELETE CASCADE) хамт устна; машинууд хэвээр.
-      await tx.query(DELETE_SQL, [p.tenantId, id]);
+      await guardRuleUse(() => tx.query(DELETE_SQL, [p.tenantId, id]));
     });
   }
 

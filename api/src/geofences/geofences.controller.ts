@@ -21,6 +21,7 @@ import {
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
+import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { MAX_GEOFENCE_GROUPS } from './geofence-groups.controller';
@@ -388,7 +389,9 @@ export class GeofencesController {
   async remove(@CurrentPrincipal() p: Principal, @Param('geofence_id') raw: string): Promise<void> {
     GeofencesController.edit(p);
     const id = geofenceId(raw);
-    const rows = await this.db.withTenant(p.tenantId, (tx) => tx.query(DELETE_SQL, [p.tenantId, id]));
+    const rows = await guardRuleUse(() =>
+      this.db.withTenant(p.tenantId, (tx) => tx.query(DELETE_SQL, [p.tenantId, id])),
+    );
     if (rows.length === 0) throw new NotFoundException();
   }
 }

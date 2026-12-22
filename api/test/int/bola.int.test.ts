@@ -84,6 +84,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/places': 'tenant',
   'POST /v1/places/batch': 'tenant',
   'POST /v1/geofences/batch': 'tenant',
+  'GET /v1/alert-rules': 'tenant',
+  'POST /v1/alert-rules': 'tenant',
+  'POST /v1/alert-rules/preview': 'tenant',
+  'PATCH /v1/alert-rules/:rule_id': 'tenant',
+  'DELETE /v1/alert-rules/:rule_id': 'tenant',
   'GET /v1/geofence-groups': 'tenant',
   'POST /v1/geofence-groups': 'tenant',
   'PATCH /v1/geofence-groups/:group_id': 'tenant',
@@ -328,6 +333,47 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect(got).toEqual({ patch: 404, add: 404, del: 404, addTheirs: 422, createTheirs: 422, joinTheirs: 422, filter: 0 });
     expect(await snap()).toEqual(before);
     await owner.query(`DELETE FROM geofence_groups WHERE name = 'bola-бүлэг'`);
+  });
+
+  it('анхааруулгын дүрэм: өөр tenant-ийн дүрэм, машин, бүлэг, геозоныг харахгүй, холбохгүй, туршихгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const [vg, vu, vGroup] = [victim.geofences[0], victim.units[0], victim.groups[0]];
+    if (!vg || !vu || !vGroup) throw new Error('seed дутуу');
+    const logic = {
+      match: 'all',
+      conditions: [{ type: 'speed', over_kmh: 80 }],
+      scope: { all: true },
+      schedule: null,
+      min_duration_s: 30,
+      cooldown_s: 900,
+    };
+    const rule = { ...logic, name: 'bola-дүрэм', severity: 'warning' };
+    const made = await app.post('/v1/alert-rules', v, rule);
+    expect(made.statusCode).toBe(201);
+    const path = `/v1/alert-rules/${(made.json() as { id: string }).id}`;
+    const theirs = [
+      { scope: { all: false, unit_ids: [vu.id] } },
+      { scope: { all: false, group_ids: [vGroup.id] } },
+      { conditions: [{ type: 'geofence', state: 'inside', geofence_ids: [vg.id] }] },
+    ];
+    const got = {
+      list: ((await app.get('/v1/alert-rules', a)).json() as { data: unknown[] }).data,
+      patch: (await app.patch(path, a, { version: 1, name: 'hacked' })).statusCode,
+      del: (await app.delete(path, a)).statusCode,
+      create: [] as number[],
+      preview: [] as unknown[],
+    };
+    for (const x of theirs) got.create.push((await app.post('/v1/alert-rules', a, { ...rule, ...x })).statusCode);
+    // Машин, бүлэг: хүрээ хоосон (0 машин); геозон: 422 — хэзээ ч хохирогчийн түүхийг уншихгүй.
+    for (const x of theirs) {
+      const r = await app.post('/v1/alert-rules/preview', a, { ...logic, ...x });
+      got.preview.push(r.statusCode === 200 ? (r.json() as { units_total: number }).units_total : r.statusCode);
+    }
+    expect(got).toEqual({ list: [], patch: 404, del: 404, create: [422, 422, 422], preview: [0, 0, 422] });
+    const kept = await owner.query<{ name: string }>('SELECT name FROM alert_rules WHERE tenant_id = $1', [victim.tenant.id]);
+    expect(kept.rows).toEqual([{ name: 'bola-дүрэм' }]);
+    await owner.query('DELETE FROM alert_rule_versions');
+    await owner.query('DELETE FROM alert_rules');
   });
 
   it('цэг: өөр tenant-ийнх → 404, жагсаалтад гарахгүй, өөрчлөгдөхгүй; ижил external_id болно', async () => {

@@ -1,0 +1,74 @@
+import { z } from 'zod';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const Uuid = z.string().toLowerCase().regex(UUID, { error: 'id: UUID биш' });
+const ids = (max: number) =>
+  z
+    .array(Uuid)
+    .max(max, { error: `жагсаалтад ${String(max)}-аас ихгүй` })
+    .transform((a) => [...new Set(a)].sort());
+
+const Condition = z.discriminatedUnion(
+  'type',
+  [
+    z.strictObject({ type: z.literal('speed'), over_kmh: z.number().int().min(1).max(300) }),
+    z
+      .strictObject({
+        type: z.literal('geofence'),
+        state: z.enum(['inside', 'outside']),
+        geofence_ids: ids(500).default([]),
+        geofence_group_ids: ids(50).default([]),
+      })
+      .refine((c) => c.geofence_ids.length + c.geofence_group_ids.length > 0, { error: 'геозон эсвэл бүлэг сонгоно уу' }),
+    z.strictObject({ type: z.literal('stopped') }),
+    z.strictObject({ type: z.literal('ignition'), on: z.boolean() }),
+  ],
+  { error: 'conditions: нөхцөлийн төрөл буруу' },
+);
+const Conditions = z
+  .array(Condition)
+  .min(1, { error: 'conditions: дор хаяж нэг нөхцөл' })
+  .max(5)
+  .refine((a) => new Set(a.map((c) => c.type)).size === a.length, { error: 'conditions: нэг төрлийн нөхцөл давхардсан' });
+
+const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'schedule: цаг HH:MM' });
+const Window = z.strictObject({
+  days: z
+    .array(z.number().int().min(1).max(7))
+    .min(1, { error: 'schedule: өдөр сонгоно уу' })
+    .transform((a) => [...new Set(a)].sort((x, y) => x - y)),
+  from: Time,
+  to: Time,
+});
+
+const Scope = z
+  .strictObject({ all: z.boolean(), unit_ids: ids(1000).default([]), group_ids: ids(100).default([]) })
+  .refine((s) => s.all === (s.unit_ids.length + s.group_ids.length === 0), {
+    error: 'scope: бүх машин эсвэл дор хаяж нэг машин, бүлэг',
+  });
+
+/** Туршихад ч, хадгалахад ч хэрэгтэй хэсэг. */
+const LOGIC = {
+  match: z.enum(['all', 'any']),
+  conditions: Conditions,
+  scope: Scope,
+  schedule: z.array(Window).min(1).max(7).nullable(),
+  min_duration_s: z.number().int().min(0).max(86_400),
+  cooldown_s: z.number().int().min(0).max(86_400),
+};
+const META = {
+  name: z.string().trim().min(1, { error: 'name: хоосон байж болохгүй' }).max(200),
+  severity: z.enum(['info', 'warning', 'critical']),
+  enabled: z.boolean(),
+};
+
+export const PreviewBody = z.strictObject(LOGIC);
+export const CreateBody = z.strictObject({ ...META, enabled: META.enabled.default(true), ...LOGIC });
+export const UpdateBody = z
+  .strictObject({ ...META, ...LOGIC })
+  .partial()
+  .extend({ version: z.number().int().positive() })
+  .refine((b) => Object.keys(b).length > 1, { error: 'өөрчлөх талбар алга' });
+
+export type RuleInput = z.infer<typeof CreateBody>;
+export type RuleLogic = z.infer<typeof PreviewBody>;

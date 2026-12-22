@@ -1,0 +1,109 @@
+{
+  "$comment": "Анхааруулгын дүрмийн лавлах жишээ (ADR-0019). API-ийн түүхээр турших (api/src/alerts/evaluate.ts) ба stream-ийн шалгагч хоёулаа давна. points: [секунд, өргөрөг, уртраг, хурд км/ц, асаалт]; секунд — start-аас. expect: [эхэлсэн, мэдэгдсэн, дууссан] секунд, null — үргэлжилж буй.",
+  "timezone": "Asia/Ulaanbaatar",
+  "start": "2026-12-14T00:00:00Z",
+  "zones": {
+    "yard": { "kind": "circle", "geometry": { "type": "Point", "coordinates": [106.9, 47.9] }, "radius_m": 100, "width_m": null }
+  },
+  "cases": [
+    {
+      "name": "хурд: 30 секундээс богино хэтрэлт тооцогдохгүй",
+      "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 80 }], "schedule": null, "min_duration_s": 30, "cooldown_s": 900 },
+      "points": [[0, 47.9, 106.9, 70, null], [10, 47.9, 106.9, 85, null], [30, 47.9, 106.9, 79, null], [60, 47.9, 106.9, 70, null]],
+      "expect": []
+    },
+    {
+      "name": "хурд: 5 км/ц-ийн зөрүүнд дуусахгүй, доош буухад дуусна",
+      "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 80 }], "schedule": null, "min_duration_s": 30, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 85, null], [40, 47.9, 106.9, 92, null], [60, 47.9, 106.9, 77, null], [80, 47.9, 106.9, 84, null], [100, 47.9, 106.9, 75, null]],
+      "expect": [[0, 30, 100]]
+    },
+    {
+      "name": "хурд: Float32-ийн бутархай (80.00003) хэтрэлт биш",
+      "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 80 }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 70, null], [10, 47.9, 106.9, 80.00003, null], [20, 47.9, 106.9, 80.00003, null]],
+      "expect": []
+    },
+    {
+      "name": "хурд: яг хязгаар дээр хэтрээгүй",
+      "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 80 }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 80, null], [60, 47.9, 106.9, 80, null]],
+      "expect": []
+    },
+    {
+      "name": "завсарлага: дуусахаас өмнөх шинэ хэтрэлт мэдэгдэхгүй, үргэлжилсээр байвал завсарлага дуусахад мэдэгдэнэ",
+      "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 80 }], "schedule": null, "min_duration_s": 0, "cooldown_s": 300 },
+      "points": [[0, 47.9, 106.9, 90, null], [60, 47.9, 106.9, 60, null], [120, 47.9, 106.9, 90, null], [180, 47.9, 106.9, 60, null], [300, 47.9, 106.9, 90, null], [420, 47.9, 106.9, 90, null], [480, 47.9, 106.9, 60, null]],
+      "expect": [[0, 0, 60], [300, 360, 480]]
+    },
+    {
+      "name": "хурд: мэдээлэл 5 минутаас удаан тасарвал үргэлжилсэнд тооцохгүй",
+      "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 80 }], "schedule": null, "min_duration_s": 30, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 90, null], [600, 47.9, 106.9, 90, null], [620, 47.9, 106.9, 60, null]],
+      "expect": []
+    },
+    {
+      "name": "геозонд орох: гаднаас орж ирэхэд; хилийн 50 м дотор хэлбэлзэхэд дахин мэдэгдэхгүй",
+      "rule": { "match": "all", "conditions": [{ "type": "geofence", "state": "inside" }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "zones": ["yard"],
+      "points": [[0, 47.91, 106.9, 30, null], [60, 47.9005, 106.9, 10, null], [120, 47.9012, 106.9, 5, null], [180, 47.9005, 106.9, 5, null], [240, 47.91, 106.9, 30, null]],
+      "expect": [[60, 60, 240]]
+    },
+    {
+      "name": "геозонд орох: эхнээсээ дотор байсан бол ороогүй",
+      "rule": { "match": "all", "conditions": [{ "type": "geofence", "state": "inside" }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "zones": ["yard"],
+      "points": [[0, 47.9, 106.9, 0, null], [60, 47.9, 106.9, 0, null]],
+      "expect": []
+    },
+    {
+      "name": "геозоноос гарах",
+      "rule": { "match": "all", "conditions": [{ "type": "geofence", "state": "outside" }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "zones": ["yard"],
+      "points": [[0, 47.9, 106.9, 0, null], [60, 47.9012, 106.9, 10, null], [120, 47.91, 106.9, 40, null]],
+      "expect": [[120, 120, null]]
+    },
+    {
+      "name": "удаан зогсолт: цаг тутам мэдээлэл ирдэг машин",
+      "rule": { "match": "all", "conditions": [{ "type": "stopped" }], "schedule": null, "min_duration_s": 7200, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 40, null], [60, 47.9, 106.9, 0, null], [3660, 47.9, 106.9, 0, null], [7260, 47.9001, 106.9, 1, null], [9000, 47.9, 106.9, 30, null]],
+      "expect": [[60, 7260, 9000]]
+    },
+    {
+      "name": "зогсолт: тасарсан хооронд өөр газар шилжсэн бол шинэ зогсолт",
+      "rule": { "match": "all", "conditions": [{ "type": "stopped" }], "schedule": null, "min_duration_s": 3600, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 0, null], [3000, 47.95, 106.9, 0, null], [6000, 47.95, 106.9, 0, null]],
+      "expect": []
+    },
+    {
+      "name": "суулт: зогссон ба асаалттай",
+      "rule": { "match": "all", "conditions": [{ "type": "stopped" }, { "type": "ignition", "on": true }], "schedule": null, "min_duration_s": 600, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 0, true], [300, 47.9, 106.9, 0, true], [700, 47.9, 106.9, 0, true], [900, 47.9, 106.9, 0, false]],
+      "expect": [[0, 600, 900]]
+    },
+    {
+      "name": "асаалт: асах мөчид; мэдээлэлгүй цэг төлөвийг өөрчлөхгүй",
+      "rule": { "match": "all", "conditions": [{ "type": "ignition", "on": true }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 0, false], [60, 47.9, 106.9, 0, true], [120, 47.9, 106.9, 0, null], [180, 47.9, 106.9, 0, false]],
+      "expect": [[60, 60, 180]]
+    },
+    {
+      "name": "асаалтын мэдээлэлгүй машинд асаалтын дүрэм ажиллахгүй",
+      "rule": { "match": "all", "conditions": [{ "type": "ignition", "on": false }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 40, null], [60, 47.9, 106.9, 0, null]],
+      "expect": []
+    },
+    {
+      "name": "аль нэг нөхцөл: хооронд нь шилжихэд нэг анхааруулга",
+      "rule": { "match": "any", "conditions": [{ "type": "speed", "over_kmh": 80 }, { "type": "ignition", "on": true }], "schedule": null, "min_duration_s": 0, "cooldown_s": 0 },
+      "points": [[0, 47.9, 106.9, 90, false], [60, 47.9, 106.9, 90, true], [120, 47.9, 106.9, 40, true], [180, 47.9, 106.9, 0, false]],
+      "expect": [[0, 0, 180]]
+    },
+    {
+      "name": "хуваарь: шөнө дамжсан цонх орон нутгийн цагаар (Даваа 22:00–06:00; эхлэл нь Даваа 08:00)",
+      "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 0 }], "schedule": [{ "days": [1], "from": "22:00", "to": "06:00" }], "min_duration_s": 0, "cooldown_s": 0 },
+      "points": [[50100, 47.9, 106.9, 20, null], [50400, 47.9, 106.9, 20, null], [50700, 47.9, 106.9, 20, null], [78900, 47.9, 106.9, 20, null], [79200, 47.9, 106.9, 20, null]],
+      "expect": [[50400, 50400, 50700], [78900, 78900, 79200]]
+    }
+  ]
+}

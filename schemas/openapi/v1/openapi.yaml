@@ -560,7 +560,7 @@ paths:
       summary: Бүлэг устгах
       description: |
         Эрх `units.configure`. Машинууд устахгүй, зөвхөн гишүүнчлэл ба хэрэглэгчдийн тухайн бүлгийн эрх арилна.
-        Дэд бүлэгтэй бол 409. Бүлгээр хязгаарлагдсан хэрэглэгч өөрт оноосон бүлгээ устгах боломжгүй (403).
+        Дэд бүлэгтэй эсвэл анхааруулгын дүрэмд ашиглагдаж байвал 409. Бүлгээр хязгаарлагдсан хэрэглэгч өөрт оноосон бүлгээ устгах боломжгүй (403).
       security:
         - OAuth2: []
       responses:
@@ -1825,6 +1825,181 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /alert-rules:
+    get:
+      tags: [Events]
+      operationId: listAlertRules
+      summary: Анхааруулгын дүрмүүд
+      description: |
+        Нэрээр эрэмбэлсэн, архивлагдаагүй бүгд (байгууллагад ≤ 200). Эрх — `positions.view`. Бүлгээр хязгаарлагдсан
+        хэрэглэгчид өөрт нь харагдах машин, бүлэгт хамаатай дүрэм л орж, `scope`-д харагдах хэсэг нь л гарна.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AlertRule'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Events]
+      operationId: createAlertRule
+      summary: Дүрэм үүсгэх
+      description: |
+        Эрх `geofences.edit`. Нэр давхардвал (том/жижиг үсэг ялгахгүй) эсвэл 200 дүрэмд хүрсэн бол 409; машин, бүлэг,
+        геозон олдохгүй бол 422.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRuleCreate'
+      responses:
+        '201':
+          description: Үүссэн
+          headers:
+            Location:
+              description: Шинэ дүрмийн URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRule'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alert-rules/preview:
+    post:
+      tags: [Events]
+      operationId: previewAlertRule
+      summary: Дүрмийг сүүлийн 7 хоногийн түүхээр турших
+      description: |
+        Юу ч хадгалахгүй: ийм дүрэм байсан бол хэдэн анхааруулга гарах байсныг буцаана. Эрх `geofences.edit` ба
+        `positions.view`. Олон машинтай бол түүвэрлэнэ (≤ 50 машин) — `units_checked`-ийг `units_total`-той харьцуулна.
+        Байгууллагад нэг дор нэг туршилт (429).
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRulePreviewRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRulePreview'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
+
+  /alert-rules/{rule_id}:
+    parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [Events]
+      operationId: updateAlertRule
+      summary: Дүрэм засах, асаах, унтраах
+      description: |
+        Эрх `geofences.edit`. `version` — хэрэглэгчийн харсан хувилбар; өөр хүн өөрчилсөн бол 409. `conditions`, `scope`,
+        `schedule`-ийг бүхэлд нь солино. Дүрэм танд харагдахгүй машинд ч хамаардаг бол 403.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRulePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRule'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Events]
+      operationId: archiveAlertRule
+      summary: Дүрмийг архивлах
+      description: Эрх `geofences.edit`. Дахин мэдэгдэхгүй; өмнөх анхааруулга, өөрчлөлтийн түүх үлдэнэ.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      responses:
+        '204':
+          description: Архивласан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /geofence-groups:
     get:
       tags: [Geofences]
@@ -1934,7 +2109,7 @@ paths:
       tags: [Geofences]
       operationId: deleteGeofenceGroup
       summary: Бүлэг устгах
-      description: Эрх `geofences.edit`. Геозонууд нь устахгүй.
+      description: Эрх `geofences.edit`. Геозонууд нь устахгүй. Анхааруулгын дүрэмд ашиглагдаж байвал 409.
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
@@ -1949,6 +2124,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
@@ -2031,7 +2208,7 @@ paths:
       tags: [Geofences]
       operationId: deleteGeofence
       summary: Геозон устгах
-      description: Эрх `geofences.edit`. Буцаах боломжгүй.
+      description: Эрх `geofences.edit`. Буцаах боломжгүй. Анхааруулгын дүрэмд ашиглагдаж байвал 409.
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
@@ -2046,6 +2223,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
@@ -2894,6 +3073,368 @@ components:
           type: boolean
           default: false
           description: Машины одоогийн төхөөрөмжийг салгаад суурилуулах (төхөөрөмж солих).
+    AlertCondition:
+      oneOf:
+        - $ref: '#/components/schemas/AlertSpeedCondition'
+        - $ref: '#/components/schemas/AlertGeofenceCondition'
+        - $ref: '#/components/schemas/AlertStoppedCondition'
+        - $ref: '#/components/schemas/AlertIgnitionCondition'
+      discriminator:
+        propertyName: type
+        mapping:
+          speed: '#/components/schemas/AlertSpeedCondition'
+          geofence: '#/components/schemas/AlertGeofenceCondition'
+          stopped: '#/components/schemas/AlertStoppedCondition'
+          ignition: '#/components/schemas/AlertIgnitionCondition'
+    AlertSpeedCondition:
+      type: object
+      additionalProperties: false
+      required: [type, over_kmh]
+      description: Хурд хязгаараас их. Эхэлсний дараа хязгаараас 5 км/ц доош буувал дууссанд тооцно.
+      properties:
+        type:
+          type: string
+          const: speed
+        over_kmh:
+          type: integer
+          minimum: 1
+          maximum: 300
+    AlertGeofenceCondition:
+      type: object
+      additionalProperties: false
+      required: [type, state]
+      description: |
+        Сонгосон геозонуудын аль нэгэнд байгаа (inside) эсвэл алинд нь ч байхгүй (outside). Хилээс 50 м гарсны дараа
+        гарсанд тооцно. Дор хаяж нэг геозон эсвэл бүлэг заавал.
+      properties:
+        type:
+          type: string
+          const: geofence
+        state:
+          type: string
+          enum: [inside, outside]
+        geofence_ids:
+          type: array
+          maxItems: 500
+          description: Геозонууд.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        geofence_group_ids:
+          type: array
+          maxItems: 50
+          description: Геозоны бүлгүүд; дараа нэмэгдсэн геозон ч хамаарна.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+    AlertStoppedCondition:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Зогссон (3 км/ц-ээс доош, 100 м дотор). Удаан зогсолтод `min_duration_s`-тэй хамт.
+      properties:
+        type:
+          type: string
+          const: stopped
+    AlertIgnitionCondition:
+      type: object
+      additionalProperties: false
+      required: [type, on]
+      description: Асаалттай/унтраалттай. Асаалтын мэдрэгчгүй (`ignition_sensor = none`) машинд биелэхгүй.
+      properties:
+        type:
+          type: string
+          const: ignition
+        'on':
+          type: boolean
+    AlertScope:
+      type: object
+      additionalProperties: false
+      required: [all]
+      description: Бүх машин (`all`) эсвэл сонгосон машин, бүлэг (дэд бүлгийг оруулаад).
+      properties:
+        all:
+          type: boolean
+        unit_ids:
+          type: array
+          maxItems: 1000
+          description: Машинууд.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        group_ids:
+          type: array
+          maxItems: 100
+          description: Машины бүлгүүд.
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+    AlertScheduleWindow:
+      type: object
+      additionalProperties: false
+      required: [days, from, to]
+      description: Шөнө дамжсан цонх (`from` > `to`) эхэлсэн өдрөөрөө тооцогдоно; тэнцүү бол 24 цаг.
+      properties:
+        days:
+          type: array
+          minItems: 1
+          maxItems: 7
+          description: 1 — Даваа … 7 — Ням.
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        from:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        to:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+    AlertRule:
+      type: object
+      required: [id, name, severity, enabled, version, can_edit, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        enabled:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+        can_edit:
+          type: boolean
+          description: Нэвтэрсэн хэрэглэгч засаж болох эсэх.
+        match:
+          type: string
+          enum: [all, any]
+          description: all — бүх нөхцөл зэрэг, any — аль нэг нь.
+        conditions:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: Нэг төрлийн нөхцөл нэг л удаа.
+          items:
+            $ref: '#/components/schemas/AlertCondition'
+        scope:
+          $ref: '#/components/schemas/AlertScope'
+        schedule:
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 7
+          description: null — үргэлж. Байгууллагын цагийн бүсээр.
+          items:
+            $ref: '#/components/schemas/AlertScheduleWindow'
+        min_duration_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Нөхцөл ингэж удаан үргэлжилбэл мэдэгдэнэ.
+        cooldown_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Анхааруулга дууссаны дараа энэ хугацаанд ижил машинд дахин мэдэгдэхгүй.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AlertRuleCreate:
+      type: object
+      additionalProperties: false
+      required: [name, severity, match, conditions, scope, schedule, min_duration_s, cooldown_s]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        enabled:
+          type: boolean
+          default: true
+        match:
+          type: string
+          enum: [all, any]
+          description: all — бүх нөхцөл зэрэг, any — аль нэг нь.
+        conditions:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: Нэг төрлийн нөхцөл нэг л удаа.
+          items:
+            $ref: '#/components/schemas/AlertCondition'
+        scope:
+          $ref: '#/components/schemas/AlertScope'
+        schedule:
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 7
+          description: null — үргэлж. Байгууллагын цагийн бүсээр.
+          items:
+            $ref: '#/components/schemas/AlertScheduleWindow'
+        min_duration_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Нөхцөл ингэж удаан үргэлжилбэл мэдэгдэнэ.
+        cooldown_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Анхааруулга дууссаны дараа энэ хугацаанд ижил машинд дахин мэдэгдэхгүй.
+    AlertRulePatch:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        enabled:
+          type: boolean
+        match:
+          type: string
+          enum: [all, any]
+          description: all — бүх нөхцөл зэрэг, any — аль нэг нь.
+        conditions:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: Нэг төрлийн нөхцөл нэг л удаа.
+          items:
+            $ref: '#/components/schemas/AlertCondition'
+        scope:
+          $ref: '#/components/schemas/AlertScope'
+        schedule:
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 7
+          description: null — үргэлж. Байгууллагын цагийн бүсээр.
+          items:
+            $ref: '#/components/schemas/AlertScheduleWindow'
+        min_duration_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Нөхцөл ингэж удаан үргэлжилбэл мэдэгдэнэ.
+        cooldown_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Анхааруулга дууссаны дараа энэ хугацаанд ижил машинд дахин мэдэгдэхгүй.
+    AlertRulePreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [match, conditions, scope, schedule, min_duration_s, cooldown_s]
+      properties:
+        match:
+          type: string
+          enum: [all, any]
+          description: all — бүх нөхцөл зэрэг, any — аль нэг нь.
+        conditions:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: Нэг төрлийн нөхцөл нэг л удаа.
+          items:
+            $ref: '#/components/schemas/AlertCondition'
+        scope:
+          $ref: '#/components/schemas/AlertScope'
+        schedule:
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 7
+          description: null — үргэлж. Байгууллагын цагийн бүсээр.
+          items:
+            $ref: '#/components/schemas/AlertScheduleWindow'
+        min_duration_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Нөхцөл ингэж удаан үргэлжилбэл мэдэгдэнэ.
+        cooldown_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Анхааруулга дууссаны дараа энэ хугацаанд ижил машинд дахин мэдэгдэхгүй.
+    AlertRulePreview:
+      type: object
+      required: [from, to, units_total, units_checked, units_without_ignition, alerts_total, units, examples]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        units_total:
+          type: integer
+          minimum: 0
+          description: Дүрмийн хүрээнд орох машин.
+        units_checked:
+          type: integer
+          minimum: 0
+          description: Түүхээр нь тооцсон машин (мэдээлэлтэй, ≤ 50).
+        units_without_ignition:
+          type: integer
+          minimum: 0
+          description: Мэдрэгчгүй эсвэл асаалтын мэдээлэл ирээгүй тул асаалтын нөхцөл биелэхгүй машин.
+        alerts_total:
+          type: integer
+          minimum: 0
+          description: Тооцсон машинуудад гарах байсан анхааруулга.
+        units:
+          type: array
+          items:
+            type: object
+            required: [unit_id, name, alerts]
+            properties:
+              unit_id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              alerts:
+                type: integer
+                minimum: 0
+        examples:
+          type: array
+          maxItems: 50
+          description: Хамгийн сүүлийнх нь эхэндээ.
+          items:
+            type: object
+            required: [unit_id, started_at, notified_at, ended_at, lat, lon, max_speed_kmh]
+            properties:
+              unit_id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              started_at:
+                type: string
+                format: date-time
+              notified_at:
+                type: string
+                format: date-time
+              ended_at:
+                type: [string, 'null']
+                format: date-time
+              lat:
+                type: number
+              lon:
+                type: number
+              max_speed_kmh:
+                type: [integer, 'null']
     GeofenceGroup:
       type: object
       required: [id, name, geofence_count, created_at, updated_at]
