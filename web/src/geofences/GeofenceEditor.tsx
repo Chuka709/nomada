@@ -1,7 +1,7 @@
 'use client';
 // Геозон үүсгэх/засах самбар. Хэлбэрийг газрын зураг дээр (editor-layer) зурна; төлөв — editorReducer.
 import { type SyntheticEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
-import { ColorField, LeaveDialog, SizeField } from './fields';
+import { ColorField, GroupsField, LeaveDialog, SizeField } from './fields';
 import {
   createGeofence,
   DEFAULT_COLOR,
@@ -68,7 +68,14 @@ function facts(s: Shape): [string, string][] {
 export const typing = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && t.closest('input, textarea, select, dialog') !== null;
 
-export default function GeofenceEditor({ item: geofence, map, onCancel, onSaved, onError }: EditorProps<Geofence>) {
+export default function GeofenceEditor({
+  item: geofence,
+  map,
+  groups,
+  onCancel,
+  onSaved,
+  onError,
+}: EditorProps<Geofence>) {
   const id = useId();
   const [initial] = useState(() => (geofence ? toShape(geofence) : null));
   // Нүхтэй, олон хэсэгтэй олон өнцөгтийн зөвхөн шинж чанарыг засна.
@@ -78,6 +85,10 @@ export default function GeofenceEditor({ item: geofence, map, onCancel, onSaved,
   const [name, setName] = useState(geofence?.name ?? '');
   const [color, setColor] = useState(geofence?.color ?? DEFAULT_COLOR);
   const [description, setDescription] = useState(geofence?.description ?? '');
+  // Харагдах бүлгүүдийн хүрээнд: бүлэг ачаалагдаагүй бол өөрчлөгдөөгүйд тооцогдоно.
+  const [member, setMember] = useState<string[]>(geofence?.groups ?? []);
+  const regrouped =
+    member.length !== (geofence?.groups?.length ?? 0) || member.some((g) => !geofence?.groups?.includes(g));
   const [errors, setErrors] = useState<{ name?: string; shape?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -101,6 +112,7 @@ export default function GeofenceEditor({ item: geofence, map, onCancel, onSaved,
 
   const changed =
     state.past.length > 0 ||
+    regrouped ||
     name.trim() !== (geofence?.name ?? '') ||
     color !== (geofence?.color ?? DEFAULT_COLOR) ||
     description.trim() !== (geofence?.description ?? '');
@@ -170,12 +182,14 @@ export default function GeofenceEditor({ item: geofence, map, onCancel, onSaved,
         ...size,
         color,
         description: d === '' ? null : d,
+        ...(member.length > 0 ? { groups: member } : {}),
       });
     } else {
       const patch: GeofencePatch = {
         ...(n !== geofence.name ? { name: n } : {}),
         ...(color !== (geofence.color ?? DEFAULT_COLOR) ? { color } : {}),
         ...(d !== (geofence.description ?? '') ? { description: d === '' ? null : d } : {}),
+        ...(regrouped ? { groups: member } : {}),
         ...(initial && shape.points !== initial.points ? { geometry: toGeometry(shape) } : {}),
         ...(initial && (shape.radius !== initial.radius || shape.width !== initial.width) ? size : {}),
       };
@@ -334,6 +348,7 @@ export default function GeofenceEditor({ item: geofence, map, onCancel, onSaved,
         )}
 
         <ColorField value={color} onChange={setColor} />
+        <GroupsField groups={groups} value={member} onChange={setMember} />
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-desc`}>
             Тайлбар <span className="nm-opt">· заавал биш</span>

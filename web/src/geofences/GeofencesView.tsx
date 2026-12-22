@@ -40,18 +40,20 @@ const TYPE: MapItemType<Geofence> = {
   remove: (id) => deleteGeofence(id),
   match: matchGeofences,
   overlay: (g) => g,
+  grouped: true,
   summary,
   Editor: GeofenceEditor,
   toImport: {
     kinds: ['polygon', 'circle', 'corridor'],
     color: DEFAULT_COLOR,
     other: '',
-    body: (c) => ({
+    body: (c, group) => ({
       name: c.name,
       kind: c.kind,
       geometry: c.geometry,
       color: c.color,
       description: c.description,
+      ...(group ? { groups: [group] } : {}),
       ...(c.external_id ? { external_id: c.external_id } : {}),
       ...(c.kind === 'circle' ? { radius_m: c.radius_m } : {}),
       ...(c.kind === 'corridor' ? { width_m: c.width_m } : {}),

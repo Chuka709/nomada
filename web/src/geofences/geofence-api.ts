@@ -21,6 +21,7 @@ export const Geofence = z.object({
   width_m: z.number().nullable().optional(),
   color: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
+  groups: z.array(z.string()).optional(),
 });
 export type Geofence = z.infer<typeof Geofence>;
 export type Kind = Geofence['kind'];
@@ -116,6 +117,8 @@ export interface GeofenceInput {
   width_m?: number;
   color: string | null;
   description: string | null;
+  /** Бүлгүүдийг бүхэлд нь солино. */
+  groups?: string[];
 }
 /** `POST …/batch`-ийн нэг мөрийн алдаа; `index` — илгээсэн жагсаалтын дугаар. */
 export class BatchRejected extends Error {

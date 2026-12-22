@@ -10,8 +10,18 @@ import { toLogin } from '@/shell/to-login';
 import { useModal } from '@/ui/use-modal';
 import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
 import { canEditGeofences, DEFAULT_COLOR, type Geofence, GeofencesError } from './geofence-api';
+import {
+  ALL,
+  type GeofenceGroup,
+  groupCounts,
+  inGroup,
+  listGeofenceGroups,
+  NONE,
+  validFilter,
+} from './geofence-groups-api';
 import { attachGeofenceLayer, type GeofenceLayer } from './geofence-layer';
 import { geofenceBounds } from './geometry';
+import GroupsDialog from './GroupsDialog';
 import ImportPanel, { type ImportTarget } from './ImportPanel';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' };
@@ -27,6 +37,7 @@ export interface MapItem {
 export interface EditorProps<T> {
   item: T | null;
   map: MlMap | null;
+  groups: readonly GeofenceGroup[];
   onCancel: () => void;
   onSaved: (item: T) => void;
   onError: (err: unknown) => string;
@@ -40,6 +51,8 @@ export interface MapItemType<T extends MapItem> {
   list: () => Promise<T[]>;
   remove: (id: string) => Promise<void>;
   match: (list: readonly T[], q: string) => T[];
+  /** Бүлэгтэй төрөл (`/v1/geofence-groups`); гишүүнчлэл нь `overlay(item).groups`. */
+  grouped?: boolean;
   /** Газрын зурагт зурах хэлбэр. */
   overlay: (item: T) => Geofence;
   summary: (item: T) => string;
@@ -57,6 +70,10 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
   const { Editor } = type;
   const [map, setMap] = useState<MlMap | null>(null);
   const [list, setList] = useState<T[]>([]);
+  // null — бүлэггүй төрөл эсвэл ачаалагдаагүй: бүлгийн хэсэг харагдахгүй, бусад нь ажиллана.
+  const [groups, setGroups] = useState<GeofenceGroup[] | null>(null);
+  const [picked, setPicked] = useState(ALL);
+  const [managing, setManaging] = useState(false);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [canEdit, setCanEdit] = useState(false);
@@ -100,6 +117,16 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
         if (!cancelled) failed(err);
       },
     );
+    if (type.grouped) {
+      listGeofenceGroups().then(
+        (g) => {
+          if (!cancelled) setGroups(g);
+        },
+        (err: unknown) => {
+          console.warn('Геозоны бүлэг ачаалагдсангүй:', err);
+        },
+      );
+    }
     void canEditGeofences().then((ok) => {
       if (!cancelled) setCanEdit(ok);
     });
@@ -108,7 +135,10 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
     };
   }, [type, loaded, failed]);
 
-  const overlays = useMemo(() => list.map((x) => type.overlay(x)), [list, type]);
+  const filter = validFilter(picked, groups ?? []);
+  const all = useMemo(() => list.map((x) => type.overlay(x)), [list, type]);
+  const overlays = useMemo(() => all.filter((o) => inGroup(o.groups, filter)), [all, filter]);
+  const counts = useMemo(() => groupCounts(all), [all]);
   const editing = mode.type !== 'list';
   // Засаж буй геозоныг засварлагчийн давхарга зурна. Засах үед бусад геозон дарагдахгүй (зураг зурахад саад болно).
   const editingId = mode.type === 'edit' ? mode.item?.id : undefined;
@@ -149,23 +179,26 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
   useEffect(() => {
     if (!map || fitted.current || load.state !== 'ready') return;
     fitted.current = true;
-    let all = null as ReturnType<typeof geofenceBounds>;
+    let box = null as ReturnType<typeof geofenceBounds>;
     // Зураг бэлэн болохоос өмнө мөр сонгосон бол зөвхөн түүнийг.
     const picked = overlays.filter((g) => g.id === selected);
     for (const g of picked.length > 0 ? picked : overlays) {
       const b = geofenceBounds(g);
       if (!b) continue;
-      all = all
+      box = box
         ? [
-            [Math.min(all[0][0], b[0][0]), Math.min(all[0][1], b[0][1])],
-            [Math.max(all[1][0], b[1][0]), Math.max(all[1][1], b[1][1])],
+            [Math.min(box[0][0], b[0][0]), Math.min(box[0][1], b[0][1])],
+            [Math.max(box[1][0], b[1][0]), Math.max(box[1][1], b[1][1])],
           ]
         : b;
     }
-    if (all) map.fitBounds(all, { padding: 60, maxZoom: picked.length > 0 ? 16 : 14, duration: 0 });
+    if (box) map.fitBounds(box, { padding: 60, maxZoom: picked.length > 0 ? 16 : 14, duration: 0 });
   }, [map, overlays, load.state, selected]);
 
-  const found = useMemo(() => type.match(list, query), [type, list, query]);
+  const found = useMemo(
+    () => type.match(filter === ALL ? list : list.filter((x) => inGroup(type.overlay(x).groups, filter)), query),
+    [type, list, query, filter],
+  );
   // Газрын зургаас сонгосон нь эхний мөрүүдэд багтаагүй бол дээр нь гаргана.
   const shown = useMemo(() => {
     const top = found.slice(0, VISIBLE_ROWS);
@@ -185,6 +218,15 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
   const closeDelete = useCallback(() => {
     setDeleting(null);
   }, []);
+  const closeGroups = useCallback(() => {
+    setManaging(false);
+  }, []);
+  // Гишүүнчлэл геозон бүрд байдаг тул хоёуланг дахин татна.
+  const reloadGroups = useCallback(async (): Promise<void> => {
+    const [g, l] = await Promise.all([listGeofenceGroups(), type.list()]);
+    setGroups(g);
+    setList(l);
+  }, [type]);
   const edit = (g: T | null) => {
     setNotice(null);
     if (g) focus(g);
@@ -202,12 +244,14 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
             key={mode.item?.id ?? 'new'}
             item={mode.item}
             map={map}
+            groups={groups ?? []}
             onError={messageOf}
             onCancel={closeEditor}
             onSaved={(g) => {
               setList((l) => [...l.filter((x) => x.id !== g.id), g]);
               setNotice(mode.item ? `«${g.name}» хадгалагдлаа` : `«${g.name}» нэмэгдлээ`);
               setQuery('');
+              if (!inGroup(type.overlay(g).groups, filter)) setPicked(ALL);
               setSelected(g.id);
               closeEditor();
             }}
@@ -216,6 +260,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
           <ImportPanel
             target={type.toImport}
             existing={list}
+            groups={groups ?? []}
             map={map}
             onError={messageOf}
             onAdded={added}
@@ -243,6 +288,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                     onClick={() => {
                       setNotice(null);
                       setSelected(null);
+                      setPicked(ALL);
                       setMode({ type: 'import' });
                     }}
                   >
@@ -302,6 +348,40 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                       setSelected(null);
                     }}
                   />
+                  {groups && (groups.length > 0 || canEdit) && (
+                    <div className="geo-groups__bar">
+                      {groups.length > 0 && (
+                        <select
+                          className="nm-select"
+                          aria-label="Бүлгээр шүүх"
+                          value={filter}
+                          onChange={(e) => {
+                            setPicked(e.target.value);
+                            setSelected(null);
+                          }}
+                        >
+                          <option value={ALL}>Бүх бүлэг</option>
+                          {groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name} ({counts.get(g.id) ?? 0})
+                            </option>
+                          ))}
+                          <option value={NONE}>Бүлэггүй ({counts.get(NONE) ?? 0})</option>
+                        </select>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="nm-btn nm-btn--ghost nm-btn--sm"
+                          onClick={() => {
+                            setManaging(true);
+                          }}
+                        >
+                          {groups.length > 0 ? 'Бүлгүүд' : 'Бүлэг үүсгэх'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <ul className="geo__list" ref={rows}>
                   {shown.map((g) => {
@@ -328,6 +408,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                         {open && (
                           <div className="geo__more">
                             {type.details?.(g)}
+                            <GroupTags ids={type.overlay(g).groups} groups={groups} />
                             {g.description && <p>{g.description}</p>}
                             {g.external_id && (
                               <p className="nm-muted">
@@ -364,7 +445,11 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                     );
                   })}
                 </ul>
-                {found.length === 0 && <p className="nm-muted geo__pad">«{query.trim()}» олдсонгүй</p>}
+                {found.length === 0 && (
+                  <p className="nm-muted geo__pad">
+                    {query.trim() ? `«${query.trim()}» олдсонгүй` : 'Энэ бүлэгт геозон алга'}
+                  </p>
+                )}
                 {found.length > VISIBLE_ROWS && (
                   <p className="nm-muted geo__pad">
                     {found.length}-аас эхний {VISIBLE_ROWS}. Хайлтаар нарийсгана уу.
@@ -378,6 +463,15 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
       <div className="geo__map">
         <MongoliaMap onReady={onReady} />
       </div>
+      {managing && groups && (
+        <GroupsDialog
+          groups={groups}
+          geofences={all}
+          onError={messageOf}
+          onChanged={reloadGroups}
+          onClose={closeGroups}
+        />
+      )}
       {deleting && (
         <DeleteDialog
           name={deleting.name}
@@ -393,6 +487,20 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
         />
       )}
     </div>
+  );
+}
+
+function GroupTags({ ids, groups }: { ids: Geofence['groups']; groups: readonly GeofenceGroup[] | null }) {
+  const names = (groups ?? []).filter((g) => ids?.includes(g.id));
+  if (names.length === 0) return null;
+  return (
+    <p className="geo-groups__tags">
+      {names.map((g) => (
+        <span key={g.id} className="nm-tag">
+          {g.name}
+        </span>
+      ))}
+    </p>
   );
 }
 
