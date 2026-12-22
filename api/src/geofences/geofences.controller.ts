@@ -20,6 +20,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { Geometry, type Kind, kindError } from './geometry';
@@ -47,6 +48,9 @@ const LOCK_SQL = `SELECT kind, radius_m, width_m FROM geofences WHERE tenant_id 
 const COUNT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('geofences:' || $1, 0))`;
 const COUNT_SQL = 'SELECT count(*)::int AS n FROM geofences WHERE tenant_id = $1';
 const VALID_SQL = 'SELECT ST_IsValid(ST_SetSRID(ST_GeomFromGeoJSON($1::text), 4326)) AS ok';
+const INVALID_SQL = `SELECT (i - 1)::int AS index FROM unnest($1::text[]) WITH ORDINALITY AS t(g, i)
+   WHERE NOT ST_IsValid(ST_SetSRID(ST_GeomFromGeoJSON(g), 4326))`;
+const TAKEN_SQL = 'SELECT external_id FROM geofences WHERE tenant_id = $1 AND external_id = ANY($2::text[])';
 const INSERT_SQL = `INSERT INTO geofences
     (tenant_id, external_id, name, kind, geometry, radius_m, width_m, color, description)
   VALUES ($1, $2, $3, $4, ST_SetSRID(ST_GeomFromGeoJSON($5::text), 4326), $6, $7, $8, $9)
@@ -95,6 +99,18 @@ const ListQuery = z.object({
   after: z.string().max(1024).optional(),
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
+
+const insertArgs = (tenantId: string, b: z.infer<typeof CreateBody>): unknown[] => [
+  tenantId,
+  b.external_id ?? null,
+  b.name,
+  b.kind,
+  JSON.stringify(b.geometry),
+  b.radius_m ?? null,
+  b.width_m ?? null,
+  b.color ?? null,
+  b.description ?? null,
+];
 
 const isUniqueViolation = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && 'code' in err && err.code === '23505';
@@ -154,9 +170,10 @@ function geofenceId(raw: string): string {
   return id;
 }
 
+const INVALID_GEOMETRY = 'geometry: хүрээ өөрөө огтлолцсон эсвэл цэгүүд давхацсан байна';
 async function assertValid(tx: TenantTx, g: Geometry): Promise<void> {
   const [r] = await tx.query<{ ok: boolean }>(VALID_SQL, [JSON.stringify(g)]);
-  if (!r?.ok) throw new UnprocessableEntityException('geometry: хүрээ өөрөө огтлолцсон эсвэл цэгүүд давхацсан байна');
+  if (!r?.ok) throw new UnprocessableEntityException(INVALID_GEOMETRY);
 }
 
 @Controller('v1/geofences')
@@ -233,20 +250,47 @@ export class GeofencesController {
         if ((c?.n ?? 0) >= MAX_GEOFENCES) {
           throw new ConflictException(`геозон ${String(MAX_GEOFENCES)}-аас олон байж болохгүй`);
         }
-        const [row] = await tx.query<GeofenceRow>(INSERT_SQL, [
-          p.tenantId,
-          b.external_id ?? null,
-          b.name,
-          b.kind,
-          JSON.stringify(b.geometry),
-          b.radius_m ?? null,
-          b.width_m ?? null,
-          b.color ?? null,
-          b.description ?? null,
-        ]);
+        const [row] = await tx.query<GeofenceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
         if (!row) throw new Error('геозон үүссэнгүй');
         res.header('Location', `/v1/geofences/${row.id}`);
         return view(row);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');
+      throw err;
+    }
+  }
+
+  @Post('batch')
+  @HttpCode(201)
+  async createMany(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<{ data: GeofenceView[] }> {
+    GeofencesController.edit(p);
+    const items = parseBatch(CreateBody, body, (b) =>
+      kindError(b.kind, b.geometry.type, b.radius_m ?? null, b.width_m ?? null),
+    );
+    try {
+      return await this.db.withTenant(p.tenantId, async (tx) => {
+        await tx.query(COUNT_LOCK_SQL, [p.tenantId]);
+        const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
+        if ((c?.n ?? 0) + items.length > MAX_GEOFENCES) {
+          throw new ConflictException(`геозон ${String(MAX_GEOFENCES)}-аас олон байж болохгүй`);
+        }
+        const invalid = await tx.query<{ index: number }>(INVALID_SQL, [items.map((b) => JSON.stringify(b.geometry))]);
+        const taken = await tx.query<{ external_id: string }>(TAKEN_SQL, [
+          p.tenantId,
+          items.flatMap((b) => b.external_id ?? []),
+        ]);
+        rejectBatch([
+          ...invalid.map(({ index }) => ({ index, field: 'geometry', message: INVALID_GEOMETRY })),
+          ...takenErrors(items, taken),
+        ]);
+        const data: GeofenceView[] = [];
+        for (const b of items) {
+          const [row] = await tx.query<GeofenceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
+          if (!row) throw new Error('геозон үүссэнгүй');
+          data.push(view(row));
+        }
+        return { data };
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');
