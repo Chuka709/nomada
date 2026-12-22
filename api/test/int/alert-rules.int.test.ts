@@ -162,6 +162,7 @@ describe('/v1/alert-rules', () => {
       { conditions: [{ type: 'speed', over_kmh: 80 }, { type: 'speed', over_kmh: 90 }] },
       { conditions: [{ type: 'geofence', state: 'inside' }] },
       { conditions: [{ type: 'nope' }] },
+      { conditions: [{ type: 'offline', moving_min: 1, stopped_min: 60 }] },
       { scope: { all: false } },
       { scope: { all: true, unit_ids: [seen.id] } },
       { schedule: [] },
@@ -183,6 +184,24 @@ describe('/v1/alert-rules', () => {
       expect((await api.post(PATH, boss, rule({ name: 'x', ...x }))).statusCode, JSON.stringify(x)).toBe(422);
     }
     expect(await list()).toHaveLength(1);
+  });
+
+  it('SOS, тэжээл, холболт: утгагүй хослол 422, засахад ч', async () => {
+    const offline = { type: 'offline', moving_min: 10, stopped_min: 60 };
+    for (const x of [
+      { conditions: [{ type: 'sos' }] }, // үндсэн дүрэмд 30 сек хугацаатай
+      { conditions: [{ type: 'power_cut' }], min_duration_s: 0, cooldown_s: 60 },
+      { conditions: [offline, { type: 'moving' }], min_duration_s: 0 },
+      { conditions: [offline], min_duration_s: 0, schedule: [{ days: [1], from: '08:00', to: '18:00' }] },
+    ]) {
+      expect((await api.post(PATH, boss, rule(x))).statusCode, JSON.stringify(x)).toBe(422);
+      expect((await api.post(`${PATH}/preview`, boss, { ...logic, ...x })).statusCode).toBe(422);
+    }
+    const sos = await make({ conditions: [{ type: 'sos' }, { type: 'power_cut' }], match: 'any', min_duration_s: 0 });
+    expect((await api.patch(`${PATH}/${sos.id}`, boss, { version: 1, cooldown_s: 60 })).statusCode).toBe(422);
+    await make({ name: 'холболт', conditions: [offline], min_duration_s: 0, cooldown_s: 600 });
+    await make({ name: 'чирэх', conditions: [{ type: 'towing' }] });
+    expect(await list()).toHaveLength(3);
   });
 
   it('бүлгээр хязгаарлагдсан хэрэглэгч: зөвхөн өөрийн машинд; далд машиныг мэдэхгүй', async () => {
@@ -276,6 +295,28 @@ describe('/v1/alert-rules/preview', () => {
     } finally {
       await owner.query('UPDATE units SET ignition_sensor = DEFAULT WHERE id = $1', [seen.id]);
     }
+  });
+
+  it('SOS (байршилгүй бичлэгээс ч), тэжээл, холболт тасралт', async () => {
+    const base = Math.floor(Date.now() / 60_000) * 60_000 - 3_000_000;
+    const row = (s: number, fix: boolean, power: number, alarm: string): string => {
+      const at = new Date(base + s * 1000).toISOString().replace('T', ' ').replace('Z', '');
+      return `('${t.tenant.id}', '${seen.id}', '${at}', '${at}', 'ok', 'teltonika', '019b0000-0000-7000-8001-${String(s).padStart(12, '0')}', 0,
+        ${String(fix)}, ${fix ? '47.9, 106.9, 0' : '0, 0, NULL'}, ${String(fix)}, false, '${fix ? 'OK' : 'NO_POSITION'}', map('power', ${power.toFixed(2)}), map('alarm', '${alarm}'))`;
+    };
+    await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id,
+      record_index, has_position, latitude, longitude, speed_kmh, valid, ignition, quality, params_float, params_str) VALUES
+      ${[row(0, true, 12.4, ''), row(60, true, 0.3, ''), row(90, false, 0.3, 'sos'), row(120, true, 12.4, '')].join(',')}`);
+    const scope = { all: false, unit_ids: [seen.id] };
+    const urgent = { scope, min_duration_s: 0 };
+    const power = await run({ ...urgent, conditions: [{ type: 'power_cut' }] });
+    expect(power.alerts_total).toBe(1);
+    expect(power.examples[0]).toMatchObject({ started_at: new Date(base + 60_000).toISOString() });
+    const sos = await run({ ...urgent, conditions: [{ type: 'sos' }] });
+    expect(sos.alerts_total).toBe(1);
+    expect(sos.examples[0]).toMatchObject({ started_at: new Date(base + 90_000).toISOString(), lat: 47.9, lon: 106.9 });
+    const off = await run({ ...urgent, conditions: [{ type: 'offline', moving_min: 10, stopped_min: 30 }] });
+    expect(off.examples[0]).toMatchObject({ started_at: new Date(base + 120_000).toISOString(), ended_at: null });
   });
 
   it('байхгүй геозон 422, ClickHouse унтарвал 503', async () => {

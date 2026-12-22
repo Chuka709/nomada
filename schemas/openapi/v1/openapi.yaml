@@ -3391,6 +3391,11 @@ components:
         - $ref: '#/components/schemas/AlertGeofenceCondition'
         - $ref: '#/components/schemas/AlertStoppedCondition'
         - $ref: '#/components/schemas/AlertIgnitionCondition'
+        - $ref: '#/components/schemas/AlertMovingCondition'
+        - $ref: '#/components/schemas/AlertTowingCondition'
+        - $ref: '#/components/schemas/AlertPowerCutCondition'
+        - $ref: '#/components/schemas/AlertSosCondition'
+        - $ref: '#/components/schemas/AlertOfflineCondition'
       discriminator:
         propertyName: type
         mapping:
@@ -3398,6 +3403,11 @@ components:
           geofence: '#/components/schemas/AlertGeofenceCondition'
           stopped: '#/components/schemas/AlertStoppedCondition'
           ignition: '#/components/schemas/AlertIgnitionCondition'
+          moving: '#/components/schemas/AlertMovingCondition'
+          towing: '#/components/schemas/AlertTowingCondition'
+          power_cut: '#/components/schemas/AlertPowerCutCondition'
+          sos: '#/components/schemas/AlertSosCondition'
+          offline: '#/components/schemas/AlertOfflineCondition'
     AlertSpeedCondition:
       type: object
       additionalProperties: false
@@ -3457,6 +3467,67 @@ components:
           const: ignition
         'on':
           type: boolean
+    AlertMovingCondition:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: |
+        Хөдөлж байна (8 км/ц-ээс дээш); 5 минут зогсвол дууссанд тооцно. Хуваарьтай хамт — ажлын бус цагийн хөдөлгөөн.
+      properties:
+        type:
+          type: string
+          const: moving
+    AlertTowingCondition:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: |
+        Асаалт унтраалттай байхад 200 м-ээс хол шилжсэн; 10 минут зогсвол дууссан. Асаалт нь нэг ч удаа асаж байгаагүй машинд (утас холбоогүй) биелэхгүй.
+      properties:
+        type:
+          type: string
+          const: towing
+    AlertPowerCutCondition:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: |
+        Төхөөрөмж тэжээлээс салсан: хүчдэл 5 В-оос бага эсвэл төхөөрөмжийн дохио. `min_duration_s`, `cooldown_s` нь 0 байна.
+      properties:
+        type:
+          type: string
+          const: power_cut
+    AlertSosCondition:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: |
+        Яаралтай тусламжийн товч. Байршилгүй бичлэгээс ч гарна. `min_duration_s`, `cooldown_s` нь 0 байна.
+      properties:
+        type:
+          type: string
+          const: sos
+    AlertOfflineCondition:
+      type: object
+      additionalProperties: false
+      required: [type, moving_min, stopped_min]
+      description: |
+        Мэдээлэл ирэхгүй болсон. Дүрэмд ганцаараа байна; `schedule` null, `min_duration_s` 0. Олон машин зэрэг тасарвал
+        манай талын гэмтэл гэж үзэж машин бүрээр мэдэгдэхгүй.
+      properties:
+        type:
+          type: string
+          const: offline
+        moving_min:
+          type: integer
+          minimum: 5
+          maximum: 1440
+          description: Явж байхад нь тасарснаас хойш, минут.
+        stopped_min:
+          type: integer
+          minimum: 5
+          maximum: 10080
+          description: Зогсож байхад нь, минут.
     AlertScope:
       type: object
       additionalProperties: false
@@ -3552,8 +3623,8 @@ components:
           type: [string, 'null']
           format: date-time
         location:
-          description: Эхэлсэн байрлал.
-          type: object
+          description: Эхэлсэн байрлал. null — мэдэгдэхгүй (GPS бариагүй байхад SOS дарсан).
+          type: [object, 'null']
           required: [lat, lon]
           properties:
             lat:
@@ -3898,9 +3969,9 @@ components:
                 type: [string, 'null']
                 format: date-time
               lat:
-                type: number
+                type: [number, 'null']
               lon:
-                type: number
+                type: [number, 'null']
               max_speed_kmh:
                 type: [integer, 'null']
     GeofenceGroup:

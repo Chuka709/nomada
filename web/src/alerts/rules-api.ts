@@ -12,6 +12,11 @@ export const Condition = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('stopped') }),
   z.object({ type: z.literal('ignition'), on: z.boolean() }),
+  z.object({ type: z.literal('moving') }),
+  z.object({ type: z.literal('towing') }),
+  z.object({ type: z.literal('power_cut') }),
+  z.object({ type: z.literal('sos') }),
+  z.object({ type: z.literal('offline'), moving_min: z.number(), stopped_min: z.number() }),
 ]);
 export type Condition = z.infer<typeof Condition>;
 

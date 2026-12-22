@@ -126,7 +126,6 @@ export function AlertDetailPane({
     alert.assignee && !(people ?? []).some((p) => p.id === alert.assignee?.id)
       ? [alert.assignee, ...(people ?? [])]
       : (people ?? []);
-  const { lat, lon } = alert.location;
   return (
     <section className="al-detail" aria-label="Дэлгэрэнгүй">
       <header className="al-detail__head">
@@ -168,7 +167,11 @@ export function AlertDetailPane({
             {error}
           </p>
         )}
-        <AlertMap lat={lat} lon={lon} severity={alert.severity} />
+        {alert.location ? (
+          <AlertMap lat={alert.location.lat} lon={alert.location.lon} severity={alert.severity} />
+        ) : (
+          <p className="al-notice">Байршил мэдэгдэхгүй: төхөөрөмж GPS барихаас өмнө илгээсэн.</p>
+        )}
         <dl className="nm-dl al-facts">
           <dt>Машин</dt>
           <dd>
@@ -201,14 +204,18 @@ export function AlertDetailPane({
               <dd>{alert.max_speed_kmh} км/ц</dd>
             </>
           )}
-          <dt>Байршил</dt>
-          <dd>
-            {lat.toFixed(5)}, {lon.toFixed(5)}
-          </dd>
+          {alert.location && (
+            <>
+              <dt>Байршил</dt>
+              <dd>
+                {alert.location.lat.toFixed(5)}, {alert.location.lon.toFixed(5)}
+              </dd>
+            </>
+          )}
           {alert.late && (
             <>
               <dt>Тэмдэглэл</dt>
-              <dd>Машин мэдээллээ хоцорч илгээсэн тул тухайн үед нь мэдэгдэх боломжгүй байсан</dd>
+              <dd>Хожуу мэдсэн: машин мэдээллээ хоцорч илгээсэн эсвэл систем түр зогссон байсан</dd>
             </>
           )}
           {alert.acknowledged_by && alert.acknowledged_at && (

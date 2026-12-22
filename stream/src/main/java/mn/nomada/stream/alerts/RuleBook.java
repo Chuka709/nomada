@@ -183,6 +183,12 @@ public final class RuleBook {
     return out;
   }
 
+  /** «Холболт тасрах» дүрэм аль нэг байгууллагад байгаа эсэх. */
+  boolean hasOffline() {
+    return copy().byTenant.values().stream()
+        .anyMatch(l -> l.stream().anyMatch(r -> r.offline != null));
+  }
+
   boolean ignitionDisabled(String tenant, String unit) {
     Unit u = unit(copy(), tenant, unit);
     return u != null && u.noIgnition();

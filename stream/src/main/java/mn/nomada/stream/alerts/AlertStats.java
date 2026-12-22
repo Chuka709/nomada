@@ -1,10 +1,13 @@
 package mn.nomada.stream.alerts;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Анхааруулгын тоолуур, хоцрол (Prometheus ба лог). */
 public final class AlertStats {
@@ -22,6 +25,9 @@ public final class AlertStats {
   final Counter popups;
   final Counter popupErrors;
 
+  /** Олон машин зэрэг чимээгүй болсон тул хүлээлгэсэн «холболт тасарсан», partition бүрээр. */
+  final Map<Object, Integer> held = new ConcurrentHashMap<>();
+
   /** Gateway хүлээн авснаас дүрэм шалгаж дуустал. */
   final Timer evaluateLatency;
 
@@ -38,8 +44,13 @@ public final class AlertStats {
     rejected = r.counter("stream_alerts_rejected_total");
     popups = r.counter("stream_alerts_popups_total");
     popupErrors = r.counter("stream_alerts_popup_errors_total");
+    Gauge.builder("stream_alerts_offline_held", held, AlertStats::sum).register(r);
     evaluateLatency = timer(r, "stream_alerts_evaluate_latency_seconds");
     popupLatency = timer(r, "stream_alerts_popup_latency_seconds");
+  }
+
+  private static double sum(Map<Object, Integer> m) {
+    return m.values().stream().mapToInt(Integer::intValue).sum();
   }
 
   private static Timer timer(MeterRegistry r, String name) {

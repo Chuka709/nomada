@@ -1,5 +1,5 @@
 {
-  "$comment": "Анхааруулгын дүрмийн лавлах жишээ (ADR-0019). API-ийн түүхээр турших (api/src/alerts/evaluate.ts) ба stream-ийн шалгагч хоёулаа давна. points: [секунд, өргөрөг, уртраг, хурд км/ц, асаалт]; секунд — start-аас. expect: [эхэлсэн, мэдэгдсэн, дууссан] секунд, null — үргэлжилж буй.",
+  "$comment": "Анхааруулгын дүрмийн лавлах жишээ (ADR-0019). API-ийн түүхээр турших (api/src/alerts/evaluate.ts) ба stream-ийн шалгагч хоёулаа давна. points: [секунд, өргөрөг, уртраг, хурд км/ц, асаалт, тэжээл В?, дохио?]; секунд — start-аас, өргөрөг null — байршилгүй бичлэг. until: «одоо» (холболт тасрах). expect: [эхэлсэн, мэдэгдсэн, дууссан] секунд, null — үргэлжилж буй.",
   "timezone": "Asia/Ulaanbaatar",
   "start": "2026-12-14T00:00:00Z",
   "zones": {
@@ -104,6 +104,110 @@
       "rule": { "match": "all", "conditions": [{ "type": "speed", "over_kmh": 0 }], "schedule": [{ "days": [1], "from": "22:00", "to": "06:00" }], "min_duration_s": 0, "cooldown_s": 0 },
       "points": [[50100, 47.9, 106.9, 20, null], [50400, 47.9, 106.9, 20, null], [50700, 47.9, 106.9, 20, null], [78900, 47.9, 106.9, 20, null], [79200, 47.9, 106.9, 20, null]],
       "expect": [[50400, 50400, 50700], [78900, 78900, 79200]]
+    },
+    {
+      "name": "SOS: 5 минутын доторх давтан дохио нэг анхааруулга, дараагийнх нь шинэ",
+      "rule": {"match": "all", "conditions": [{"type": "sos"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 50, null], [60, 47.9, 106.9, 50, null, null, "sos"], [120, 47.9, 106.9, 0, null, null, "sos"], [300, 47.9, 106.9, 0, null], [420, 47.9, 106.9, 0, null], [900, 47.9, 106.9, 0, null, null, "vibration,sos"]],
+      "expect": [[60, 60, 420], [900, 900, null]]
+    },
+    {
+      "name": "SOS: байршилгүй эхний бичлэгээс ч гарна",
+      "rule": {"match": "all", "conditions": [{"type": "sos"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, null, null, null, null, null, "sos"]],
+      "expect": [[0, 0, null]]
+    },
+    {
+      "name": "тэжээл: хүчдэл 5 В-оос буухад эхэлж, сэргэхэд дуусна",
+      "rule": {"match": "all", "conditions": [{"type": "power_cut"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null, 28], [60, 47.9, 106.9, 0, null, 11.8], [120, 47.9, 106.9, 0, null, 0], [600, 47.9, 106.9, 0, null, 3.2], [700, 47.9, 106.9, 0, null, 27]],
+      "expect": [[120, 120, 700]]
+    },
+    {
+      "name": "тэжээл: хүчдэл нь үргэлж 0 ирдэг төхөөрөмжид ажиллахгүй",
+      "rule": {"match": "all", "conditions": [{"type": "power_cut"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null, 0], [60, 47.9, 106.9, 40, null, 0], [120, 47.9, 106.9, 0, null, 0]],
+      "expect": []
+    },
+    {
+      "name": "тэжээл: хүчдэл хэмждэггүй төхөөрөмж дохиогоо давтаж байвал нэг анхааруулга",
+      "rule": {"match": "all", "conditions": [{"type": "power_cut"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null, null, "tracker"], [60, 47.9, 106.9, 0, null, null, "ac alarm"], [120, 47.9, 106.9, 0, null, null, "tracker"], [400, 47.9, 106.9, 0, null, null, "ac alarm"], [900, 47.9, 106.9, 0, null], [1001, 47.9, 106.9, 0, null]],
+      "expect": [[60, 60, 1001]]
+    },
+    {
+      "name": "тэжээл: сэргэсэн дохиогоор, байршилгүй бичлэгээс ч дуусна",
+      "rule": {"match": "all", "conditions": [{"type": "power_cut"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null, null, "powerCut"], [100, null, null, null, null, null, "powerRestored"]],
+      "expect": [[0, 0, 100]]
+    },
+    {
+      "name": "чирэх: асаалтгүйгээр 200 м шилжихэд эхэлж, 10 минут зогсоход дуусна",
+      "rule": {"match": "all", "conditions": [{"type": "towing"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, true], [60, 47.9, 106.9, 0, false], [120, 47.9, 106.9, 0, false], [180, 47.9027, 106.9, 30, false], [240, 47.9054, 106.9, 30, false], [300, 47.9054, 106.9, 0, false], [900, 47.9054, 106.9, 0, false]],
+      "expect": [[180, 180, 900]]
+    },
+    {
+      "name": "чирэх: асаалт нь огт асаж байгаагүй (утас холбоогүй) машинд ажиллахгүй",
+      "rule": {"match": "all", "conditions": [{"type": "towing"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, false], [60, 47.91, 106.9, 50, false], [120, 47.92, 106.9, 50, false]],
+      "expect": []
+    },
+    {
+      "name": "чирэх: мэдээлэлгүй байхад шилжсэн бол чирсэнд тооцохгүй",
+      "rule": {"match": "all", "conditions": [{"type": "towing"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, true], [60, 47.9, 106.9, 0, false], [3660, 47.95, 106.9, 0, false], [3720, 47.95, 106.9, 0, false]],
+      "expect": []
+    },
+    {
+      "name": "хөдөлгөөн: түр зогсоход дуусахгүй, 5 минут зогсоход дуусна",
+      "rule": {"match": "all", "conditions": [{"type": "moving"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null], [60, 47.9, 106.9, 30, null], [120, 47.9, 106.9, 0, null], [180, 47.9, 106.9, 0, null], [240, 47.9, 106.9, 40, null], [300, 47.9, 106.9, 0, null], [700, 47.9, 106.9, 0, null]],
+      "expect": [[60, 60, 700]]
+    },
+    {
+      "name": "холболт: явж байхад 10 минут мэдээлэл ирээгүй",
+      "rule": {"match": "all", "conditions": [{"type": "offline", "moving_min": 10, "stopped_min": 1440}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 60, null], [60, 47.9, 106.9, 60, null], [760, 47.9, 106.9, 60, null]],
+      "expect": [[60, 660, 760]]
+    },
+    {
+      "name": "холболт: зогсож байхад 24 цаг",
+      "rule": {"match": "all", "conditions": [{"type": "offline", "moving_min": 10, "stopped_min": 1440}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null], [3600, 47.9, 106.9, 0, null], [90010, 47.9, 106.9, 0, null]],
+      "expect": [[3600, 90000, 90010]]
+    },
+    {
+      "name": "холболт: байршилгүй бичлэг ч холболт",
+      "rule": {"match": "all", "conditions": [{"type": "offline", "moving_min": 10, "stopped_min": 1440}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 60, null], [300, null, null, null, null], [800, 47.9, 106.9, 60, null]],
+      "expect": []
+    },
+    {
+      "name": "холболт: одоог хүртэл ирээгүй",
+      "rule": {"match": "all", "conditions": [{"type": "offline", "moving_min": 10, "stopped_min": 1440}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 60, null]],
+      "until": 700,
+      "expect": [[0, 600, null]]
+    },
+    {
+      "name": "SOS: сүүлийн байршилтай ижил секундтэй дохио алдагдахгүй",
+      "rule": {"match": "all", "conditions": [{"type": "sos"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 50, null], [60, 47.9, 106.9, 50, null], [60, 47.9, 106.9, 50, null, null, "sos"], [120, 47.9, 106.9, 50, null], [400, 47.9, 106.9, 50, null]],
+      "expect": [[60, 60, 400]]
+    },
+    {
+      "name": "тэжээл: хүчдэлийн бичлэгтэй ижил секундтэй дохио",
+      "rule": {"match": "all", "conditions": [{"type": "power_cut"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null, 12.4], [0, null, null, null, null, null, "powerCut"], [60, 47.9, 106.9, 0, null, 12.4]],
+      "expect": [[0, 0, 60]]
+    },
+    {
+      "name": "холболт: завсарлагын дундуур дахин тасарвал завсарлага дуусахад мэдэгдэнэ",
+      "rule": {"match": "all", "conditions": [{"type": "offline", "moving_min": 10, "stopped_min": 1440}], "schedule": null, "min_duration_s": 0, "cooldown_s": 900},
+      "points": [[0, 47.9, 106.9, 60, null], [700, 47.9, 106.9, 60, null], [760, 47.9, 106.9, 60, null]],
+      "until": 2000,
+      "expect": [[0, 600, 700], [760, 1600, null]]
     }
   ]
 }

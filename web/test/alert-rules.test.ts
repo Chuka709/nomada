@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addable,
   daysText,
   durationText,
   newCondition,
@@ -8,6 +9,7 @@ import {
   toLogic,
   validate,
   verdict,
+  withConditions,
 } from '@/alerts/rule-form';
 import { createRule, listRules, type Preview, previewRule, type RuleInput, updateRule } from '@/alerts/rules-api';
 
@@ -33,6 +35,25 @@ describe('validate', () => {
     expect(validate({ ...speed, schedule: [{ days: [1], from: '', to: '18:00' }] })).toHaveProperty('schedule');
     expect(validate({ ...speed, cooldown_s: NaN })).toHaveProperty('duration');
     expect(validate({ ...speed, conditions: [] })).toHaveProperty('conditions');
+  });
+});
+
+describe('нөхцөл хослуулах', () => {
+  it('холболт тасрах ганцаараа, хуваарь, хугацаагүй', () => {
+    const r = withConditions({ ...speed, schedule: [{ days: [1], from: '08:00', to: '18:00' }] }, [
+      newCondition('offline'),
+    ]);
+    expect(r).toMatchObject({ schedule: null, min_duration_s: 0, cooldown_s: 900 });
+    expect(addable(r.conditions)).toEqual([]);
+    expect(addable(speed.conditions)).not.toContain('offline');
+    expect(addable([])).toContain('offline');
+    expect(validate({ ...r, conditions: [{ type: 'offline', moving_min: 2, stopped_min: 60 }] })).toHaveProperty(
+      'offline',
+    );
+  });
+  it('SOS, тэжээл: хүлээлгэхгүй', () => {
+    expect(withConditions(speed, [newCondition('sos')])).toMatchObject({ min_duration_s: 0, cooldown_s: 0 });
+    expect(withConditions(speed, [...speed.conditions, newCondition('power_cut')]).cooldown_s).toBe(0);
   });
 });
 

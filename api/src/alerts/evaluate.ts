@@ -7,7 +7,20 @@ export type Condition =
   | { type: 'speed'; over_kmh: number }
   | { type: 'geofence'; state: 'inside' | 'outside' }
   | { type: 'stopped' }
-  | { type: 'ignition'; on: boolean };
+  | { type: 'ignition'; on: boolean }
+  | { type: 'moving' }
+  | { type: 'towing' }
+  | { type: 'power_cut' }
+  | { type: 'sos' }
+  | OfflineCondition;
+/** Мэдээлэл ирэхгүй болсон. Дүрэмд ганцаараа байна. */
+export interface OfflineCondition {
+  type: 'offline';
+  /** Явж байхад мэдээлэл тасарснаас хойш. */
+  moving_min: number;
+  /** Зогсож байхад. */
+  stopped_min: number;
+}
 
 export interface ScheduleWindow {
   /** ISO: 1 — Даваа … 7 — Ням. Шөнө дамжсан цонх эхэлсэн өдрөөрөө тооцогдоно. */
@@ -33,6 +46,12 @@ export interface Point {
   spd: number | null;
   /** null — мэдээлэлгүй эсвэл мэдрэгчгүй машин. */
   ign: boolean | null;
+  /** Гадаад тэжээлийн хүчдэл, В. */
+  pwr?: number | null;
+  /** Төхөөрөмжийн дохио, таслалаар (`sos`, `powerCut`…). */
+  alarm?: string | null;
+  /** false — хүчинтэй байршилгүй: `lat`, `lon`, `spd`-г тооцохгүй, зөвхөн дохио. */
+  fix?: boolean;
 }
 
 export interface Episode {
@@ -42,8 +61,9 @@ export interface Episode {
   fired: number;
   /** null — цонхны төгсгөлд үргэлжилж байсан. */
   end: number | null;
-  lat: number;
-  lon: number;
+  /** null — байршил хараахан мэдэгдээгүй. */
+  lat: number | null;
+  lon: number | null;
   maxSpeed: number | null;
 }
 
@@ -54,6 +74,26 @@ const STOP_RADIUS_M = 100;
 export const ZONE_BUFFER_M = 50;
 /** Ийм завсарт хурд ямар байсныг мэдэхгүй: хурдны нөхцөл тасарсанд тооцогдоно. */
 const GAP_MS = 5 * 60_000;
+
+/** Хөдөлгөөн: ийм удаан зогсвол дууссан (гэрлэн дохио, түгжрэл биш). */
+const MOVE_ENDS_MS = 5 * 60_000;
+/** Ийм завсарт машин хөдөлсөн эсэхийг мэдэхгүй. */
+const MOVE_GAP_MS = 30 * 60_000;
+/** Чирэх: асаалтгүйгээр ийм зай шилжвэл; ийм удаан зогсвол дууссан. */
+const TOW_M = 200;
+const TOW_ENDS_MS = 10 * 60_000;
+/** Тэжээл: үүнээс доош бол салгасан (12/24 В-ийн суларсан зайнаас ялгана). */
+const POWER_MIN_V = 5;
+/** Хүчдэл хэмждэггүй төхөөрөмж тасарсан хэвээр байхад дохиогоо давтдаг; ийм удаан ирэхгүй бол дууссан. */
+const CUT_HOLD_MS = 10 * 60_000;
+/** Товчийг нэг дарахад дохио хэд хэд ирдэг: нэг анхааруулга. */
+const SOS_HOLD_MS = 5 * 60_000;
+// Traccar-ийн нэр (`alarm`) ба GPS103-ийн түүхий команд (`command`, Wialon-оос дамжихад).
+const SOS_ALARMS = new Set(['sos', 'help me']);
+const CUT_ALARMS = new Set(['powercut', 'removing', 'ac alarm']);
+const RESTORED_ALARM = 'powerrestored';
+export const usesSignals = (rule: RuleSpec): boolean =>
+  rule.conditions.some((c) => c.type === 'sos' || c.type === 'power_cut' || c.type === 'offline');
 
 const RAD = Math.PI / 180;
 function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -114,16 +154,21 @@ export function* evaluateSteps(
   rule: RuleSpec,
   zones: readonly GeofenceShape[],
   timeZone: string,
+  /** Түүхийн төгсгөл: сүүлийн цэгээс хойших чимээгүй хугацааг тооцоход. */
+  until?: number,
 ): Generator<undefined, Episode[]> {
+  const offline = rule.conditions.find((c) => c.type === 'offline');
+  if (offline) return silences(points, rule, offline, until);
   const inSchedule = scheduleCheck(rule.schedule, timeZone);
   const uses = (type: Condition['type']): boolean => rule.conditions.some((c) => c.type === type);
   const [useSpeed, useStop, useZone] = [uses('speed'), uses('stopped'), uses('geofence')];
+  const [useMove, useTow, useSignals] = [uses('moving'), uses('towing'), usesSignals(rule)];
   // Орох/гарах, асах/унтрах нь шилжилт: эхний цэгээс хойш өөрчлөлт хараагүй бол үйл явдал болоогүй.
-  let armed = rule.conditions.some((c) => c.type === 'speed' || c.type === 'stopped');
+  let armed = rule.conditions.some((c) => c.type !== 'geofence' && c.type !== 'ignition');
 
   const out: Episode[] = [];
   let open: Episode | null = null;
-  let since: Point | null = null;
+  let since: { t: number; lat: number | null; lon: number | null } | null = null;
   let max: number | null = null;
   let cooldownUntil = -Infinity;
 
@@ -132,6 +177,16 @@ export function* evaluateSteps(
   let stop: Point | null = null;
   let inZone = false;
   let prev: Point | null = null;
+  let moving = false;
+  // Асаалт огт асаж байгаагүй бол утас нь холбогдоогүй: «унтраалттай» гэдэг нь бодит биш.
+  let ignitionWorks = false;
+  let park: Point | null = null;
+  let tow = false;
+  // Хүчдэл нь үргэлж 0 ирдэг төхөөрөмж бий: хэвийн утга нэг удаа ирсний дараа л тасарсныг мэднэ.
+  let powerWorks = false;
+  let powerLow = false;
+  let cutAt = -Infinity;
+  let sosAt = -Infinity;
 
   const close = (t: number): void => {
     if (open) {
@@ -143,10 +198,67 @@ export function* evaluateSteps(
     max = null;
   };
 
+  const apply = (p: Point, at: { lat: number; lon: number } | null): void => {
+    const test = (c: Condition): boolean => {
+      switch (c.type) {
+        case 'speed':
+          return speed !== null && speed > c.over_kmh - (open ? SPEED_HYSTERESIS_KMH : 0);
+        case 'geofence':
+          return inZone === (c.state === 'inside');
+        case 'stopped':
+          return stop !== null;
+        case 'ignition':
+          return ignition === c.on;
+        case 'moving':
+          return moving;
+        case 'towing':
+          return tow;
+        case 'power_cut':
+          return (powerWorks && powerLow) || p.t - cutAt < CUT_HOLD_MS;
+        case 'sos':
+          return p.t - sosAt < SOS_HOLD_MS;
+        case 'offline':
+          return false;
+      }
+    };
+    const met = rule.match === 'all' ? rule.conditions.every(test) : rule.conditions.some(test);
+    if (!met || !inSchedule(p.t)) {
+      if (!met) armed = true;
+      close(p.t);
+      return;
+    }
+    if (!armed) return;
+    since ??= { t: p.t, lat: at?.lat ?? null, lon: at?.lon ?? null };
+    if (p.fix !== false && p.spd !== null) max = Math.max(max ?? 0, p.spd);
+    const due: number = Math.max(since.t + rule.min_duration_s * 1000, cooldownUntil);
+    if (!open && p.t >= due) {
+      open = { start: since.t, fired: due, end: null, lat: since.lat, lon: since.lon, maxSpeed: max };
+      out.push(open);
+    }
+    if (open) open.maxSpeed = max;
+  };
+
   const near = zoneIndex(zones, ZONE_BUFFER_M);
   let n = 0;
   for (const raw of points) {
     if (++n % STEP === 0) yield;
+    // Дохио нь ихэвчлэн сүүлийн байршилтайгаа ижил секундтэй: зөвхөн дохиог нь авна.
+    const again = prev !== null && raw.t <= prev.t;
+    if (useSignals) {
+      const alarms = (raw.alarm ?? '').split(',').map((a) => a.trim().toLowerCase());
+      if (alarms.some((a) => SOS_ALARMS.has(a))) sosAt = raw.t;
+      const pwr = raw.pwr ?? null;
+      if (alarms.includes(RESTORED_ALARM) || (!again && pwr !== null && pwr >= POWER_MIN_V)) cutAt = -Infinity;
+      if (alarms.some((a) => CUT_ALARMS.has(a))) cutAt = raw.t;
+      if (pwr !== null && !again) {
+        powerLow = pwr < POWER_MIN_V;
+        powerWorks ||= !powerLow;
+      }
+    }
+    if (raw.fix === false || again) {
+      if (useSignals) apply(raw, prev);
+      continue;
+    }
     // Хурд Float32-оор хадгалагддаг: яг 80 км/ц нь 80.00003 болж ирдэг тул 0.1 хүртэл тоймлоно.
     const p = raw.spd === null ? raw : { ...raw, spd: Math.round(raw.spd * 10) / 10 };
     if (useSpeed && prev && p.t - prev.t > GAP_MS) {
@@ -155,14 +267,34 @@ export function* evaluateSteps(
     }
     if (p.spd !== null) speed = p.spd;
     if (p.ign !== null) ignition = p.ign;
-    if (useStop) {
+    ignitionWorks ||= ignition === true;
+    const longGap = prev !== null && p.t - prev.t > MOVE_GAP_MS;
+    if (useMove && prev && longGap) {
+      close(prev.t);
+      moving = false;
+    }
+    if (useStop || useMove || useTow) {
       const moved = stop !== null && ((p.spd ?? 0) >= MOVE_FROM_KMH || distanceM(stop, p) > STOP_RADIUS_M);
       if (moved) {
         stop = null;
         // «Аль нэг» нөхцөлтэй дүрэмд бусад нөхцөл нь үргэлжилж болно; «бүгд» бол энэ зогсолт дууссан.
-        if (rule.match === 'all' || rule.conditions.length === 1) close(p.t);
+        if (useStop && (rule.match === 'all' || rule.conditions.length === 1)) close(p.t);
       }
       if (stop === null && p.spd !== null && p.spd < STOP_BELOW_KMH) stop = p;
+    }
+    const still = stop === null ? 0 : p.t - stop.t;
+    if (p.spd !== null && p.spd >= MOVE_FROM_KMH) moving = true;
+    else if (still >= MOVE_ENDS_MS) moving = false;
+    if (ignition !== false || !ignitionWorks) {
+      park = null;
+      tow = false;
+    } else if (park === null || (tow && still >= TOW_ENDS_MS)) {
+      park = p;
+      tow = false;
+    } else if (!tow && distanceM(park, p) > TOW_M) {
+      // Мэдээлэлгүй байхад шилжсэн бол өөрөө явсан байж болно: шинэ байрлалаас эхэлнэ.
+      if (longGap) park = p;
+      else tow = true;
     }
     if (useZone) {
       let d = Infinity;
@@ -174,34 +306,30 @@ export function* evaluateSteps(
       else if (d > ZONE_BUFFER_M) inZone = false;
     }
 
-    const test = (c: Condition): boolean => {
-      switch (c.type) {
-        case 'speed':
-          return speed !== null && speed > c.over_kmh - (open ? SPEED_HYSTERESIS_KMH : 0);
-        case 'geofence':
-          return inZone === (c.state === 'inside');
-        case 'stopped':
-          return stop !== null;
-        case 'ignition':
-          return ignition === c.on;
-      }
-    };
-    const met = rule.match === 'all' ? rule.conditions.every(test) : rule.conditions.some(test);
     prev = p;
-    if (!met || !inSchedule(p.t)) {
-      if (!met) armed = true;
-      close(p.t);
-      continue;
-    }
-    if (!armed) continue;
-    since ??= p;
-    if (p.spd !== null) max = Math.max(max ?? 0, p.spd);
-    const due: number = Math.max(since.t + rule.min_duration_s * 1000, cooldownUntil);
-    if (!open && p.t >= due) {
-      open = { start: since.t, fired: due, end: null, lat: since.lat, lon: since.lon, maxSpeed: max };
-      out.push(open);
-    }
-    if (open) open.maxSpeed = max;
+    apply(p, p);
   }
+  return out;
+}
+
+/** Бичлэг хоорондын чимээгүй хугацаа. Дамжуулалтын явцад stream үүнийг таймераар мэднэ. */
+function silences(points: readonly Point[], rule: RuleSpec, c: OfflineCondition, until?: number): Episode[] {
+  const out: Episode[] = [];
+  let cooldownUntil = -Infinity;
+  let speed: number | null = null;
+  let at: Point | null = null;
+  points.forEach((p, i) => {
+    if (p.fix !== false) {
+      at = p;
+      if (p.spd !== null) speed = p.spd;
+    }
+    const next = points[i + 1]?.t ?? null;
+    const end = next ?? until ?? p.t;
+    const limit = (speed !== null && speed >= MOVE_FROM_KMH ? c.moving_min : c.stopped_min) * 60_000;
+    const fired = Math.max(p.t + limit, cooldownUntil);
+    if (end < fired) return;
+    out.push({ start: p.t, fired, end: next, lat: at?.lat ?? null, lon: at?.lon ?? null, maxSpeed: null });
+    if (next !== null) cooldownUntil = next + rule.cooldown_s * 1000;
+  });
   return out;
 }

@@ -182,8 +182,13 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
     } else {
       ps.setNull(10, Types.TIMESTAMP_WITH_TIMEZONE);
     }
-    ps.setDouble(11, e.getLatitude());
-    ps.setDouble(12, e.getLongitude());
+    if (e.hasLatitude() && e.hasLongitude()) {
+      ps.setDouble(11, e.getLatitude());
+      ps.setDouble(12, e.getLongitude());
+    } else {
+      ps.setNull(11, Types.DOUBLE);
+      ps.setNull(12, Types.DOUBLE);
+    }
     if (e.hasMaxSpeedKmh()) {
       ps.setFloat(13, (float) e.getMaxSpeedKmh());
     } else {

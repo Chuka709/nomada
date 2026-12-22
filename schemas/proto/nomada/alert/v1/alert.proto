@@ -55,8 +55,9 @@ message AlertEvent {
   google.protobuf.Timestamp fired_at = 9;
   // Байхгүй бол үргэлжилж байна.
   google.protobuf.Timestamp ended_at = 10;
-  double latitude = 11;
-  double longitude = 12;
+  // Байхгүй бол байршил мэдэгдэхгүй (GPS бариагүй байхад SOS дарсан).
+  optional double latitude = 11;
+  optional double longitude = 12;
   optional double max_speed_kmh = 13;
   // Төхөөрөмжийн цагаас 2 минутаас их хоцорч ирсэн: төвд орно, цонх гарахгүй.
   bool late = 14;

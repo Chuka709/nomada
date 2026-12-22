@@ -155,6 +155,18 @@ CREATE TABLE alert_actions_200001 PARTITION OF alert_actions FOR VALUES FROM ('2
 SELECT pg_temp.expect_eq(app.maintain_alert_partitions()::text || coalesce(to_regclass('alerts_200001')::text, '')
   || coalesce(to_regclass('alert_actions_200001')::text, ''), '2', 'хуучин хуваалт устсан');
 
+-- ===== Байршилгүй ба устгасан машин =====
+SELECT pg_temp.expect_eq(app.apply_alert_event('aa000000-0000-7000-8000-000000000001', gen_random_uuid(),
+  'aa000000-0000-7000-8000-0000000000e1', 1, 'SOS', 'critical', 'aa000000-0000-7000-8000-000000000101',
+  now(), now(), NULL, NULL, NULL, NULL, false), 'created', 'байршилгүй анхааруулга');
+SELECT pg_temp.expect_error($$SELECT app.apply_alert_event('aa000000-0000-7000-8000-000000000001', gen_random_uuid(),
+  'aa000000-0000-7000-8000-0000000000e1', 1, 'SOS', 'critical', 'aa000000-0000-7000-8000-000000000101',
+  now(), now(), NULL, 47.9, NULL, NULL, false)$$, '23514', 'өргөрөг, уртраг хамт');
+UPDATE units SET status = 'deleted', deleted_at = now() WHERE id = 'aa000000-0000-7000-8000-000000000102';
+SELECT pg_temp.expect_eq(app.apply_alert_event('aa000000-0000-7000-8000-000000000001', gen_random_uuid(),
+  'aa000000-0000-7000-8000-0000000000e1', 1, 'Холболт', 'warning', 'aa000000-0000-7000-8000-000000000102',
+  now(), now(), NULL, 47.9, 106.9, NULL, false), 'stale', 'устгасан машинд анхааруулга үүсэхгүй');
+
 -- ===== Дүрмийг унтраахад =====
 SET LOCAL ROLE gps_app;
 UPDATE alert_rules SET enabled = false, version = 2 WHERE id = 'aa000000-0000-7000-8000-0000000000e1';

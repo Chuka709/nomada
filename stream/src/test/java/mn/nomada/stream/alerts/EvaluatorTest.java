@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import mn.nomada.schemas.alert.v1.AlertEvent;
 import mn.nomada.schemas.alert.v1.AlertRule;
@@ -85,31 +86,49 @@ class EvaluatorTest {
                         true);
                 Map<String, List<Long>> got = new LinkedHashMap<>();
                 byte[] state = null;
+                Consumer<AlertEvent> out =
+                    e ->
+                        got.put(
+                            e.getAlertId(),
+                            List.of(
+                                seconds(e.getStartedAt(), t0),
+                                seconds(e.getFiredAt(), t0),
+                                e.hasEndedAt() ? seconds(e.getEndedAt(), t0) : -1L));
+                List<Rule> rules = List.of(rule);
                 for (JsonNode p : c.path("points")) {
                   long t = t0 + p.get(0).asLong() * 1000;
                   // Цэг бүрийн дараа байт руу хөрвүүлж сэргээнэ: төлөв бүрэн хадгалагддагийг давхар
                   // шалгана.
                   UnitState s = UnitState.fromBytes(state);
-                  Evaluator.step(
-                      s,
-                      TENANT,
-                      UNIT,
-                      new Evaluator.Point(
-                          t,
-                          t,
-                          p.get(1).asDouble(),
-                          p.get(2).asDouble(),
-                          p.get(3).isNull() ? null : p.get(3).asDouble(),
-                          p.get(4).isNull() ? null : p.get(4).asBoolean()),
-                      List.of(rule),
-                      e ->
-                          got.put(
-                              e.getAlertId(),
-                              List.of(
-                                  seconds(e.getStartedAt(), t0),
-                                  seconds(e.getFiredAt(), t0),
-                                  e.hasEndedAt() ? seconds(e.getEndedAt(), t0) : -1L)));
+                  Evaluator.silent(s, UNIT, t, rules, seen -> false, out);
+                  Evaluator.connected(s, t, rules, out);
+                  Signals signals =
+                      Signals.parse(
+                          p.path(5).isNumber() ? p.path(5).asDouble() : null, p.path(6).asText());
+                  if (p.get(1).isNull()) {
+                    Evaluator.signal(s, TENANT, UNIT, t, t, signals, rules, out);
+                  } else {
+                    Evaluator.step(
+                        s,
+                        TENANT,
+                        UNIT,
+                        new Evaluator.Point(
+                            t,
+                            t,
+                            p.get(1).asDouble(),
+                            p.get(2).asDouble(),
+                            p.get(3).isNull() ? null : p.get(3).asDouble(),
+                            p.get(4).isNull() ? null : p.get(4).asBoolean(),
+                            signals),
+                        rules,
+                        out);
+                  }
                   state = s.toBytes();
+                }
+                if (c.has("until")) {
+                  long until = t0 + c.path("until").asLong() * 1000;
+                  Evaluator.silent(
+                      UnitState.fromBytes(state), UNIT, until, rules, seen -> false, out);
                 }
                 List<List<Long>> expected = new ArrayList<>();
                 for (JsonNode e : c.path("expect")) {
@@ -152,6 +171,43 @@ class EvaluatorTest {
     assertFalse(Evaluator.step(s, TENANT, UNIT, point(4000, 10), List.of(r), e -> {}));
     assertFalse(Evaluator.step(s, TENANT, UNIT, point(5000, 10), List.of(r), e -> {}));
     org.junit.jupiter.api.Assertions.assertArrayEquals(before, s.toBytes());
+  }
+
+  @Test
+  void oldSosIsRecordedOnceAtItsOwnTime() {
+    Rule r =
+        Rule.compile(
+            rule("{\"match\":\"all\",\"conditions\":[{\"type\":\"sos\"}],\"schedule\":null,"
+                    + "\"min_duration_s\":0,\"cooldown_s\":0}")
+                .build(),
+            List.of(),
+            true);
+    UnitState s = new UnitState();
+    long now = 3_600_000;
+    run(s, List.of(r), point(now, 50));
+    Signals sos = Signals.parse(null, "sos");
+    List<AlertEvent> e = new ArrayList<>();
+    // Шинээс нь хуучин руу илгээдэг төхөөрөмж: нэг даралтын давтан дохио.
+    for (long t : new long[] {1_000_000, 990_000, 980_000}) {
+      Evaluator.step(
+          s,
+          TENANT,
+          UNIT,
+          new Evaluator.Point(t, now, 47.5, 106.5, 40.0, null, sos),
+          List.of(r),
+          e::add);
+    }
+    assertEquals(2, e.size());
+    assertEquals(1000, e.get(0).getStartedAt().getSeconds());
+    assertEquals(47.5, e.get(0).getLatitude());
+    assertTrue(e.get(0).getLate());
+    assertTrue(e.get(1).hasEndedAt());
+    // Саяхных бол одоо үргэлжилж буй анхааруулга.
+    e.clear();
+    Evaluator.signal(s, TENANT, UNIT, now - 60_000, now, sos, List.of(r), e::add);
+    assertEquals(1, e.size());
+    assertFalse(e.getFirst().hasEndedAt());
+    assertFalse(e.getFirst().getLate());
   }
 
   @Test

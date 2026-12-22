@@ -14,10 +14,15 @@ import org.jspecify.annotations.Nullable;
 /** Нэг машины тооцооны төлөв: бүх дүрэмд нийтлэг хэсэг ба дүрэм тус бүрийнх. RocksDB-д байтаар. */
 final class UnitState {
 
-  private static final int FORMAT = 1;
+  private static final int FORMAT = 2;
 
   /** Цаг ба байрлал. */
-  record Spot(long t, double lat, double lon) {}
+  record Spot(long t, double lat, double lon) {
+    /** Байршил мэдэгдэхгүй (координат нь NaN). */
+    boolean unknown() {
+      return Double.isNaN(lat);
+    }
+  }
 
   /** Дүрэм тус бүрийн төлөв ({@code api/src/alerts/evaluate.ts}-ийн хувьсагчид). */
   static final class RuleState {
@@ -47,6 +52,38 @@ final class UnitState {
   /** Зогссон байрлал; хөдөлмөгц null. */
   @Nullable Spot stop;
 
+  /** Байгууллага: хугацаагаар шалгахад бичлэг байхгүй. */
+  String tenant = "";
+
+  /** Аливаа бичлэгийг gateway хүлээн авсан сүүлийн цаг: холболт. */
+  long lastSeen = Long.MIN_VALUE;
+
+  /** Байршилгүй бичлэгийн (дохио) сүүлийн цаг, төхөөрөмжийнхөөр. */
+  long lastSignalT = Long.MIN_VALUE;
+
+  /** Сүүлийн хүчинтэй байршил. */
+  @Nullable Spot last;
+
+  boolean moving;
+
+  /** Асаалт нэг удаа ч асаж байсан: үгүй бол утас нь холбогдоогүй байж болно. */
+  boolean ignitionWorks;
+
+  /** Асаалтгүй зогссон газар, түүнээс чирсэн эсэх. */
+  @Nullable Spot park;
+
+  boolean tow;
+
+  /** Хэвийн хүчдэл нэг удаа ч ирсэн: хэмждэггүй төхөөрөмж үргэлж 0 илгээдэг. */
+  boolean powerWorks;
+
+  boolean powerLow;
+  long cutAt = Long.MIN_VALUE;
+  long sosAt = Long.MIN_VALUE;
+
+  /** Хожуу ирсэн хуучин SOS: давтан дохиог нь нэгтгэнэ. */
+  long oldSosAt = Long.MIN_VALUE;
+
   final Map<UUID, RuleState> rules = new HashMap<>();
 
   byte[] toBytes() {
@@ -57,6 +94,19 @@ final class UnitState {
       writeDouble(out, speed);
       out.writeByte(ignition == null ? -1 : ignition ? 1 : 0);
       writeSpot(out, stop);
+      out.writeUTF(tenant);
+      out.writeLong(lastSeen);
+      out.writeLong(lastSignalT);
+      writeSpot(out, last);
+      out.writeBoolean(moving);
+      out.writeBoolean(ignitionWorks);
+      writeSpot(out, park);
+      out.writeBoolean(tow);
+      out.writeBoolean(powerWorks);
+      out.writeBoolean(powerLow);
+      out.writeLong(cutAt);
+      out.writeLong(sosAt);
+      out.writeLong(oldSosAt);
       out.writeShort(rules.size());
       for (Map.Entry<UUID, RuleState> e : rules.entrySet()) {
         RuleState r = e.getValue();
@@ -87,7 +137,7 @@ final class UnitState {
     }
     try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
       int format = in.readByte();
-      if (format != FORMAT) {
+      if (format < 1 || format > FORMAT) {
         throw new IllegalStateException("анхааруулгын төлөвийн хувилбар: " + format);
       }
       s.lastT = in.readLong();
@@ -95,6 +145,21 @@ final class UnitState {
       int ign = in.readByte();
       s.ignition = ign < 0 ? null : Boolean.valueOf(ign == 1);
       s.stop = readSpot(in);
+      if (format >= 2) {
+        s.tenant = in.readUTF();
+        s.lastSeen = in.readLong();
+        s.lastSignalT = in.readLong();
+        s.last = readSpot(in);
+        s.moving = in.readBoolean();
+        s.ignitionWorks = in.readBoolean();
+        s.park = readSpot(in);
+        s.tow = in.readBoolean();
+        s.powerWorks = in.readBoolean();
+        s.powerLow = in.readBoolean();
+        s.cutAt = in.readLong();
+        s.sosAt = in.readLong();
+        s.oldSosAt = in.readLong();
+      }
       int n = in.readShort();
       for (int i = 0; i < n; i++) {
         UUID id = new UUID(in.readLong(), in.readLong());

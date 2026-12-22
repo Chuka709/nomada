@@ -62,6 +62,12 @@ public final class ConsumerLag implements AutoCloseable {
     return v == UNKNOWN ? Double.NaN : v;
   }
 
+  /** Сүүлд уншсан нийт хоцрол; сөрөг — мэдэгдэхгүй. */
+  public long lag(String group) {
+    AtomicLong lag = lags.get(group);
+    return lag == null ? UNKNOWN : lag.get();
+  }
+
   public void start(Duration interval) {
     var unused =
         ticker.scheduleWithFixedDelay(this::tick, 0, interval.toMillis(), TimeUnit.MILLISECONDS);

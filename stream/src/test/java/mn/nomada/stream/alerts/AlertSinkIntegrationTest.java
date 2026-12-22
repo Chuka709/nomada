@@ -177,6 +177,30 @@ class AlertSinkIntegrationTest {
   }
 
   @Test
+  void sosWithoutLocationIsStored() throws Exception {
+    handle(event(Instant.now()).clearLatitude().clearLongitude());
+    assertEquals(
+        "1", one("SELECT count(*) FROM alerts WHERE latitude IS NULL AND longitude IS NULL"));
+    assertEquals(1, published.size());
+  }
+
+  @Test
+  void deletedUnitGetsNoNewAlertsButOpenOnesEnd() throws Exception {
+    Instant now = Instant.now();
+    handle(event(now));
+    owner("UPDATE units SET status = 'deleted', deleted_at = now() WHERE id = '" + UNIT + "'");
+    try {
+      handle(
+          event(now.plusSeconds(1)), event(now).setEndedAt(Evaluator.ts(now.toEpochMilli() + 9)));
+      assertEquals("1", one("SELECT count(*) FROM alerts"));
+      assertEquals("1", one("SELECT count(*) FROM alerts WHERE ended_at IS NOT NULL"));
+      assertTrue(dlq.written.isEmpty());
+    } finally {
+      owner("UPDATE units SET status = 'active', deleted_at = NULL WHERE id = '" + UNIT + "'");
+    }
+  }
+
+  @Test
   void popupFailureDoesNotBlockStorage() throws Exception {
     status = 500;
     handle(event(Instant.now()));
