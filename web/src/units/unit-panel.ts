@@ -1,0 +1,30 @@
+// Машины самбарын тооцоо (React-гүй, тестлэгдэхүйц): өнөөдрийн зам, сүүлийн мэдрэгчийн утгууд.
+import type { Message } from '@/messages/messages-api';
+import { sensorLabel, sensorValue } from '@/track/sensor-series';
+import { findStops, type Track, trackStats } from '@/track/track-api';
+
+export interface DaySummary {
+  km: number;
+  /** Нийт хугацаанаас 5 мин+ зогсолтуудыг хассан. */
+  drivingMs: number;
+}
+export function daySummary(tr: Track): DaySummary {
+  const { distanceKm, durationMs } = trackStats(tr);
+  const stopped = findStops(tr).reduce((n, s) => n + s.end - s.start, 0);
+  return { km: distanceKm, drivingMs: Math.max(0, durationMs - stopped) };
+}
+
+/** Диспетчерт хэрэгтэй, бүх протоколд ижил утгатай параметрүүд. Бусад нь «Мессеж» хуудсанд. */
+const SHOWN = ['pwr_ext', 'pwr_int', 'gsm', 'sat'];
+export function sensorRows(params: Message['params']): { name: string; label: string; value: string }[] {
+  return SHOWN.flatMap((name) => {
+    const v = params[name];
+    return typeof v === 'number' ? [{ name, label: sensorLabel(name), value: sensorValue(name, v) }] : [];
+  });
+}
+
+/** «45 мин», «3 ц 05 мин». */
+export function formatHours(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  return m < 60 ? `${String(m)} мин` : `${String(Math.floor(m / 60))} ц ${String(m % 60).padStart(2, '0')} мин`;
+}

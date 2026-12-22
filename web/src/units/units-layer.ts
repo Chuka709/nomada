@@ -3,10 +3,11 @@
 // Бүлэглэлт: ойролцоо машинууд нэг бөмбөлөг (тоо + төлөвийн цагираг). Сонгосон машин бүлэгт орохгүй —
 // тусдаа «pinned» source-д байна.
 import type { FilterSpecification, GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-gl';
+import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { attachClusterImages, ringImageExpression } from './cluster-image';
 import { attachIconImages } from './icon-image';
 import { SPIDER_MAX, spiderOffsets } from './spider';
-import { toFeatureCollection, type UnitsStore } from './units-store';
+import { toFeatureCollection, type UnitProps, type UnitsStore } from './units-store';
 
 export const UNITS_SOURCE = 'units';
 const PINNED_SOURCE = 'units-pinned';
@@ -60,7 +61,6 @@ export function statusPaint(read: (name: string) => string): unknown[] {
 }
 const cssVar = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name);
 const token = (name: string, fallback: string): string => cssVar(name).trim() || fallback;
-const STATUS_LABEL: Record<string, string> = { moving: 'Явж байна', stopped: 'Зогссон', offline: 'Холбогдоогүй' };
 /** Холболтгүй машин бүдэг — хуучирсан байршил «амьд» мэт харагдахгүй (дизайн систем). */
 const OFFLINE_DIM = ['match', ['get', 'status'], 'offline', 0.55, 1];
 const NOT_CLUSTER: FilterSpecification = ['!', ['has', 'point_count']];
@@ -88,7 +88,8 @@ export function splitPinned<T extends { features: { properties: { id: string } }
 export function attachUnitsLayer(
   map: MlMap,
   store: UnitsStore,
-  popup: (html: string, at: [number, number]) => void,
+  /** Хулгана машин дээр очиход товч мэдээлэл; `null` — нуух. */
+  tooltip: (html: string | null, at: [number, number]) => void,
   onSelect?: (unitId: string) => void,
   view: UnitsView = 'type',
   clustered = true,
@@ -253,35 +254,32 @@ export function attachUnitsLayer(
   const unsubscribe = store.subscribe(schedule);
 
   const onUnitClick = (e: MapLayerMouseEvent): void => {
+    const id = (e.features?.[0]?.properties as { id?: string } | undefined)?.id;
+    hideTooltip();
+    if (id) onSelect?.(id);
+  };
+  // Давхцсан машин дээгүүр гүйлгэхэд mouseenter дахин ирэхгүй тул mousemove-оор машин солигдсоныг мэднэ.
+  let hovered: string | null = null;
+  const hideTooltip = (): void => {
+    hovered = null;
+    tooltip(null, [0, 0]);
+  };
+  const onUnitHover = (e: MapLayerMouseEvent): void => {
     const f = e.features?.[0];
     if (!f || f.geometry.type !== 'Point') return;
-    const p = f.properties as {
-      id?: string;
-      name?: string;
-      plate?: string;
-      status?: string;
-      speed?: number;
-      time?: string;
-      true_lon?: number;
-      true_lat?: number;
-    };
-    const [lon, lat] =
-      p.true_lon !== undefined && p.true_lat !== undefined
-        ? [p.true_lon, p.true_lat]
-        : (f.geometry.coordinates as [number, number]);
+    const p = f.properties as Partial<UnitProps>;
+    if (!p.id || p.id === hovered) return;
+    hovered = p.id;
     // Нэр байхгүй (бүртгэл ачаалагдаагүй) бол ID-ийн эхний хэсэг.
-    const title = p.name ? p.name : (p.id ?? '').slice(0, 8);
-    popup(
-      `<div class="unit-pop"><div class="unit-pop__title" title="${escapeHtml(p.id ?? '')}">${escapeHtml(title)}` +
-        (p.plate ? ` <span class="unit-pop__plate nm-num">${escapeHtml(p.plate)}</span>` : '') +
-        `</div>` +
-        `<div>${escapeHtml(STATUS_LABEL[p.status ?? ''] ?? '')}` +
+    tooltip(
+      `<div class="unit-pop"><div class="unit-pop__title">${escapeHtml(p.name || p.id.slice(0, 8))}` +
+        (p.plate && p.plate !== p.name ? ` <span class="unit-pop__plate nm-num">${escapeHtml(p.plate)}</span>` : '') +
+        `</div><div>${escapeHtml(p.status ? UNIT_STATUS_LABEL[p.status] : '')}` +
         // Холбогдоогүй машины сүүлийн хурд одоогийнх биш — харуулахгүй.
         (p.status === 'offline' ? '' : ` · <span class="nm-num">${String(p.speed ?? 0)}</span> км/ц`) +
-        `</div><div class="unit-pop__time nm-num">${escapeHtml(formatTime(p.time))}</div></div>`,
-      [lon, lat],
+        `</div></div>`,
+      f.geometry.coordinates as [number, number],
     );
-    if (p.id) onSelect?.(p.id);
   };
   // Дэлгэсэн бүлэг: тэр бөмбөлгийг нууж, машинуудыг төвийг тойруулан харуулна. Zoom өөрчлөгдөх, хоосон газар
   // дарах эсвэл машин сонгоход хаагдана (пикселийн офсет zoom-оос хамаарна).
@@ -311,10 +309,9 @@ export function attachUnitsLayer(
             properties: {},
             geometry: { type: 'LineString', coordinates: [center, pos] },
           });
-          // Жинхэнэ байрлал — popup тэнд нээгдэнэ (машин сонгоход дэлгэсэн нь хаагдаж, машин буцаж очно).
           features.push({
             type: 'Feature',
-            properties: { ...leaf.properties, true_lon: center[0], true_lat: center[1] },
+            properties: leaf.properties,
             geometry: { type: 'Point', coordinates: pos },
           });
         });
@@ -351,7 +348,11 @@ export function attachUnitsLayer(
     map.getCanvas().style.cursor = '';
   };
   const clickable = [UNITS_LAYER, TYPE_LAYER].flatMap((id) => [id, id + PIN, id + SPIDER]);
-  for (const id of clickable) map.on('click', id, onUnitClick);
+  for (const id of clickable) {
+    map.on('click', id, onUnitClick);
+    map.on('mousemove', id, onUnitHover);
+    map.on('mouseleave', id, hideTooltip);
+  }
   map.on('click', CLUSTER_LAYER, onClusterClick);
   // Хоосон газар дарахад дэлгэснийг хаана (машин, бөмбөлөг дээр дарсан бол үгүй).
   const onMapClick = (e: MapLayerMouseEvent): void => {
@@ -393,7 +394,12 @@ export function attachUnitsLayer(
       if (timer) clearTimeout(timer);
       detachImages();
       detachRings();
-      for (const id of clickable) map.off('click', id, onUnitClick);
+      hideTooltip();
+      for (const id of clickable) {
+        map.off('click', id, onUnitClick);
+        map.off('mousemove', id, onUnitHover);
+        map.off('mouseleave', id, hideTooltip);
+      }
       map.off('click', CLUSTER_LAYER, onClusterClick);
       map.off('click', onMapClick);
       map.off('zoomstart', closeSpider);
@@ -407,10 +413,4 @@ export function attachUnitsLayer(
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
-}
-
-function formatTime(iso: string | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('mn-MN', { hour12: false });
 }

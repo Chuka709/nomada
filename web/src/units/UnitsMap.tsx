@@ -4,7 +4,6 @@
 // 10 сек тутмын polling (docs/12). React state-д зөвхөн тоо, холболтын төлөв ба алдааны мессеж.
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import CommandPanel from '@/commands/CommandPanel';
 import { GeofenceToggle } from '@/geofences/GeofenceToggle';
 import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
@@ -13,7 +12,9 @@ import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError 
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import TrackPanel from '@/track/TrackPanel';
+import { followUnit } from './follow';
 import { loadAllUnits } from './unit-info';
+import UnitPanel from './UnitPanel';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
 import { createUnitsStore } from './units-store';
 
@@ -70,8 +71,11 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [live, setLive] = useState<RealtimeStatus | null>(null);
   const [polling, setPolling] = useState(false);
-  // Командын цонхонд сонгосон машин (зөвхөн ID — байршил React state-д биш).
+  // Сонгосон машин (зөвхөн ID — байршлыг самбар өөрөө store-оос уншина).
   const [selected, setSelected] = useState<string | null>(initialUnit);
+  // «Явсан зам» холбоосоор ирсэн бол тоглуулагч шууд нээлттэй.
+  const [trackOpen, setTrackOpen] = useState(initialUnit !== null);
+  const [following, setFollowing] = useState(false);
   // Трекийн давхаргад газрын зураг хэрэгтэй (onReady-ээс).
   const [map, setMap] = useState<MlMap | null>(null);
 
@@ -154,12 +158,13 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
       void import('maplibre-gl').then(({ Popup }) => {
         if (!alive.current) return;
         setMap(map);
-        const popup = new Popup({ closeButton: true, maxWidth: '280px' });
+        const popup = new Popup({ closeButton: false, closeOnClick: false, maxWidth: '280px', offset: 14 });
         layer.current = attachUnitsLayer(
           map,
           store,
           (html, at) => {
-            popup.setLngLat(at).setHTML(html).addTo(map);
+            if (html === null) popup.remove();
+            else popup.setLngLat(at).setHTML(html).addTo(map);
           },
           setSelected,
           readView(),
@@ -181,6 +186,19 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
   useEffect(() => {
     layer.current?.setPinned(selected);
   }, [selected]);
+
+  // Өөр машин сонгоход шинийг нь дагана; самбар хаахад зогсоно (`close`).
+  useEffect(() => {
+    if (!map || !selected || !following) return;
+    return followUnit(map, store, selected, () => {
+      setFollowing(false);
+    });
+  }, [map, store, selected, following]);
+  const close = (): void => {
+    setSelected(null);
+    setTrackOpen(false);
+    setFollowing(false);
+  };
 
   if (blocked) return <TenantBlockedNotice block={blocked} />;
 
@@ -225,7 +243,7 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
           <GeofenceToggle map={map} kind="places" />
         </div>
       )}
-      {selected && (
+      {selected && trackOpen && (
         <TrackPanel
           key={`track-${selected}`}
           unitId={selected}
@@ -233,18 +251,20 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
           map={map}
           onAuthRequired={toLogin}
           onClose={() => {
-            setSelected(null);
+            setTrackOpen(false);
           }}
         />
       )}
-      {selected && (
-        <CommandPanel
+      {selected && !error && (
+        <UnitPanel
           key={selected}
           unitId={selected}
-          unitName={store.getState().info.get(selected)?.name ?? null}
-          onClose={() => {
-            setSelected(null);
-          }}
+          store={store}
+          following={following}
+          onFollow={setFollowing}
+          trackOpen={trackOpen}
+          onTrack={setTrackOpen}
+          onClose={close}
           onAuthRequired={toLogin}
         />
       )}
