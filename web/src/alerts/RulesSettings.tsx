@@ -19,12 +19,14 @@ type Load =
 
 function scopeText({ scope }: AlertRule): string {
   if (scope.all) return 'Бүх машин';
-  return [
-    scope.group_ids.length > 0 ? `${String(scope.group_ids.length)} бүлэг` : '',
-    scope.unit_ids.length > 0 ? `${String(scope.unit_ids.length)} машин` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
+  return (
+    [
+      scope.group_ids.length > 0 ? `${String(scope.group_ids.length)} бүлэг` : '',
+      scope.unit_ids.length > 0 ? `${String(scope.unit_ids.length)} машин` : '',
+    ]
+      .filter(Boolean)
+      .join(', ') || 'Машин алга'
+  );
 }
 
 export default function RulesSettings() {
@@ -88,6 +90,8 @@ export default function RulesSettings() {
         rule={editing === 'new' ? null : editing}
         onClose={() => {
           setEditing(null);
+          // «Өөр хүн өөрчилсөн» (409) гарсан бол дараагийн засвар шинэ хувилбараас эхэлнэ.
+          void refresh();
         }}
         onSaved={(r) => {
           saved(editing === 'new' ? `«${r.name}» дүрэм нэмэгдлээ` : `«${r.name}» дүрмийг хадгаллаа`);

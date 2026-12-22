@@ -15,7 +15,7 @@ import type { Principal } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { type Episode, evaluate, type Point } from './evaluate';
+import { type Episode, evaluateSteps, type Point } from './evaluate';
 import type { RuleLogic } from './rule-schema';
 import { type GeofenceShape, toShape } from './zones';
 
@@ -26,6 +26,23 @@ const MAX_POINTS = 300_000;
 const MAX_ZONES = 1000;
 const EXAMPLES = 50;
 const PARALLEL = 4;
+/** Вэбийн proxy 10 секундэд таслана: түүнээс өмнө ойлгомжтой хариу өгнө. */
+const MAX_WORK_MS = 8_000;
+const SLICE_MS = 20;
+
+/** Тооцоог богино хэсгээр ажиллуулна: event loop түгжигдвэл API-ийн бүх хүсэлт хүлээнэ. */
+export async function unblocked<T>(steps: Generator<undefined, T>, deadline: number): Promise<T> {
+  for (;;) {
+    const until = performance.now() + SLICE_MS;
+    let r = steps.next();
+    while (!r.done && performance.now() < until) r = steps.next();
+    if (r.done) return r.value;
+    if (Date.now() > deadline) {
+      throw new UnprocessableEntityException('Туршихад хэт их тооцоо шаардлаа. Цөөн машин эсвэл цөөн геозон сонгоно уу');
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+}
 
 // Харагдах машинаас дүрмийн хүрээнд орох нь; олон бол id-ийн hash-аар тогтмол түүвэр.
 const UNITS_SQL = `WITH RECURSIVE g AS (
@@ -160,6 +177,7 @@ export class RulePreview {
       budget -= n;
     }
 
+    const deadline = Date.now() + MAX_WORK_MS;
     const found: { unit: UnitRow; hasIgnition: boolean; episodes: Episode[] }[] = [];
     const queue = [...picked];
     const worker = async (): Promise<void> => {
@@ -168,7 +186,7 @@ export class RulePreview {
         const { ignition } = u;
         const points = ignition ? rows : rows.map((r) => ({ ...r, ign: null }));
         const hasIgnition = points.some((r) => r.ign !== null);
-        found.push({ unit: u, hasIgnition, episodes: evaluate(points, rule, zones, timezone) });
+        found.push({ unit: u, hasIgnition, episodes: await unblocked(evaluateSteps(points, rule, zones, timezone), deadline) });
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));

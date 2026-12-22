@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluate, type RuleSpec, scheduleCheck } from '../../src/alerts/evaluate';
-import { toShape, zoneDistanceM } from '../../src/alerts/zones';
+import { unblocked } from '../../src/alerts/rule-preview';
+import { toShape, zoneDistanceM, zoneIndex } from '../../src/alerts/zones';
 
 type Zone = Parameters<typeof toShape>[0];
 const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/alert-rules/cases.json'), 'utf8')) as {
@@ -73,6 +74,59 @@ describe('zoneDistanceM', () => {
     });
     expect(zoneDistanceM(z, at(47.9004, 106.92), 50)).toBe(0);
     expect(zoneDistanceM(z, at(47.9006, 106.92), 50)).toBeCloseTo(16.7, 0);
+  });
+});
+
+describe('zoneIndex', () => {
+  it('нүдээр шүүсэн ч зай нь бүх геозоноор тооцсонтой ижил', () => {
+    const zones = Array.from({ length: 60 }, (_, i) => {
+      const [lon, lat] = [106.8 + (i % 10) * 0.031, 47.8 + Math.floor(i / 10) * 0.027];
+      return i % 2 === 0
+        ? toShape({ kind: 'circle', radius_m: 100 + i * 40, width_m: null, geometry: { type: 'Point', coordinates: [lon, lat] } })
+        : toShape({
+            kind: 'corridor',
+            radius_m: null,
+            width_m: 200,
+            geometry: { type: 'LineString', coordinates: [[lon, lat], [lon + 0.08, lat + 0.02]] },
+          });
+    });
+    const near = zoneIndex(zones, 50);
+    const nearest = (list: readonly (typeof zones)[number][], p: { lat: number; lon: number }): number =>
+      Math.min(Infinity, ...list.map((z) => zoneDistanceM(z, p, 50)).filter((d) => d <= 50));
+    let hits = 0;
+    let checked = 0;
+    for (let lat = 47.75; lat < 48; lat += 0.0031) {
+      for (let lon = 106.75; lon < 107.25; lon += 0.0043) {
+        const p = { lat, lon };
+        const d = nearest(zones, p);
+        if (nearest(near(p), p) !== d) expect.fail(`${String(lat)},${String(lon)}`);
+        checked += near(p).length;
+        if (d < Infinity) hits++;
+      }
+    }
+    expect(hits).toBeGreaterThan(500);
+    expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe('unblocked', () => {
+  function* work(steps: number): Generator<undefined, string> {
+    for (let i = 0; i < steps; i++) {
+      const until = performance.now() + 5;
+      while (performance.now() < until);
+      yield;
+    }
+    return 'ok';
+  }
+  it('урт тооцооны завсарт бусад ажил ажиллана', async () => {
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 1);
+    expect(await unblocked(work(40), Date.now() + 10_000)).toBe('ok');
+    clearInterval(timer);
+    expect(ticks).toBeGreaterThan(2);
+  });
+  it('хугацаа хэтэрвэл 422', async () => {
+    await expect(unblocked(work(1000), Date.now() + 50)).rejects.toMatchObject({ status: 422 });
   });
 });
 

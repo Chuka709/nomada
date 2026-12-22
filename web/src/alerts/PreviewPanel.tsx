@@ -72,7 +72,7 @@ function Result({ r }: { r: Preview }) {
       </p>
       {r.units_checked < r.units_total && (
         <p className="nm-muted">
-          Нийт {number(r.units_total)} машинаас мэдээлэлтэй {number(r.units_checked)}-ийг тооцсон.
+          Нийт {number(r.units_total)} машинаас {number(r.units_checked)}-ийг тооцсон.
         </p>
       )}
       {r.units_without_ignition > 0 && (

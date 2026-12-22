@@ -49,6 +49,41 @@ export function toShape(g: {
   return { kind: g.kind, lines, reachM, box };
 }
 
+const CELL_DEG = 0.05;
+/**
+ * Цэгийн ойролцоох (`within` м дотор байж болох) геозонууд. Машин дараалан нэг нүдэнд байдаг тул нүд бүрд нэг удаа шүүнэ:
+ * цэг бүрийг мянган геозонтой тулгахгүй.
+ */
+export function zoneIndex(
+  zones: readonly GeofenceShape[],
+  within: number,
+): (p: { lat: number; lon: number }) => readonly GeofenceShape[] {
+  const cells = new Map<string, readonly GeofenceShape[]>();
+  return (p) => {
+    const x = Math.floor(p.lon / CELL_DEG);
+    const y = Math.floor(p.lat / CELL_DEG);
+    const key = `${String(x)}:${String(y)}`;
+    let near = cells.get(key);
+    if (!near) {
+      const [w, s] = [x * CELL_DEG, y * CELL_DEG];
+      const top = Math.min(89, Math.max(Math.abs(s), Math.abs(s + CELL_DEG)));
+      const kx = Math.cos((top * Math.PI) / 180) * M_PER_DEG;
+      near = zones.filter((z) => {
+        const pad = (z.reachM + within) * 1.05;
+        const [zw, zs, ze, zn] = z.box;
+        return (
+          s + CELL_DEG >= zs - pad / M_PER_DEG &&
+          s <= zn + pad / M_PER_DEG &&
+          w + CELL_DEG >= zw - pad / kx &&
+          w <= ze + pad / kx
+        );
+      });
+      cells.set(key, near);
+    }
+    return near;
+  };
+}
+
 /** `within`-ээс хол нь тодорхой бол нарийн тооцохгүй, Infinity. */
 export function zoneDistanceM(z: GeofenceShape, p: { lat: number; lon: number }, within: number): number {
   const kx = Math.cos((p.lat * Math.PI) / 180) * M_PER_DEG;

@@ -1,7 +1,7 @@
 // Дүрмийг цагийн дарааллаарх цэгүүд дээр шалгана (ADR-0019 §3–5). Stream-ийн шалгагч ижил дүрмээр ажиллана: хоёуланг
 // schemas/alert-rules/cases.json-ийн жишээгээр шалгаж, зөрүүг барина. Дүрмийг өөрчилбөл жишээг хамт өөрчилнө.
 import type { GeofenceShape } from './zones';
-import { zoneDistanceM } from './zones';
+import { zoneDistanceM, zoneIndex } from './zones';
 
 export type Condition =
   | { type: 'speed'; over_kmh: number }
@@ -100,12 +100,21 @@ export function scheduleCheck(schedule: ScheduleWindow[] | null, timeZone: strin
 }
 
 /** Нэг машины төлөв. `zones` — геозоны нөхцөлд хамаарах бүх геозон (аль нэгэнд нь байвал «дотор»). */
-export function evaluate(
+export function evaluate(...args: Parameters<typeof evaluateSteps>): Episode[] {
+  const steps = evaluateSteps(...args);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
+/** Мөн адил, гэхдээ `STEP` цэг тутам завсарлана: дуудагч нь завсарт бусад хүсэлтэд хариулах боломж өгнө. */
+const STEP = 256;
+export function* evaluateSteps(
   points: readonly Point[],
   rule: RuleSpec,
   zones: readonly GeofenceShape[],
   timeZone: string,
-): Episode[] {
+): Generator<undefined, Episode[]> {
   const inSchedule = scheduleCheck(rule.schedule, timeZone);
   const uses = (type: Condition['type']): boolean => rule.conditions.some((c) => c.type === type);
   const [useSpeed, useStop, useZone] = [uses('speed'), uses('stopped'), uses('geofence')];
@@ -134,7 +143,10 @@ export function evaluate(
     max = null;
   };
 
+  const near = zoneIndex(zones, ZONE_BUFFER_M);
+  let n = 0;
   for (const raw of points) {
+    if (++n % STEP === 0) yield;
     // Хурд Float32-оор хадгалагддаг: яг 80 км/ц нь 80.00003 болж ирдэг тул 0.1 хүртэл тоймлоно.
     const p = raw.spd === null ? raw : { ...raw, spd: Math.round(raw.spd * 10) / 10 };
     if (useSpeed && prev && p.t - prev.t > GAP_MS) {
@@ -154,7 +166,7 @@ export function evaluate(
     }
     if (useZone) {
       let d = Infinity;
-      for (const z of zones) {
+      for (const z of near(p)) {
         d = Math.min(d, zoneDistanceM(z, p, ZONE_BUFFER_M));
         if (d <= 0) break;
       }
