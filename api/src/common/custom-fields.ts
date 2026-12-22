@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Машины нэмэлт талбар (M06): тодорхойлолт (unit_field_defs) ба утгыг шалгах. Тодорхойлолт tenant бүрт ≤ 50.
+// Байгууллагын нэмэлт талбар (машин — M06, цэг — M01): тодорхойлолт ба утгыг шалгах. Тодорхойлолт tenant бүрт ≤ 50.
 
 export const FIELD_TYPES = ['text', 'number', 'boolean', 'date', 'select'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -43,6 +43,11 @@ function validDate(v: string): boolean {
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
+
+/** Хүсэлтийн `custom_fields` (утгыг `checkCustomFields` шалгана). */
+export const customFieldsInput = z
+  .record(z.string().max(40), z.unknown())
+  .refine((o) => Object.keys(o).length <= MAX_FIELDS, { error: `custom_fields: ≤ ${String(MAX_FIELDS)} талбар` });
 
 /** Нэг утга тодорхойлолтод таарч байвал null, үгүй бол алдааны текст. */
 export function checkValue(def: FieldDef, v: unknown): string | null {

@@ -599,6 +599,12 @@ components:
             - 'null'
           minLength: 1
           maxLength: 2000
+        custom_fields:
+          type: object
+          description: Байгууллагын нэмэлт талбарын утга (`/place-fields`).
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean]
         created_at:
           $ref: './common.yaml#/components/schemas/Timestamp'
         updated_at:
@@ -647,6 +653,12 @@ components:
             - 'null'
           minLength: 1
           maxLength: 2000
+        custom_fields:
+          type: object
+          description: Нэмэлт талбарын утга (`/place-fields`-ийн тодорхойлолтоор шалгана; `null` — утгагүй).
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean, 'null']
 
     PlacePatch:
       type: object
@@ -689,6 +701,12 @@ components:
             - 'null'
           minLength: 1
           maxLength: 2000
+        custom_fields:
+          type: object
+          description: Өгсөн түлхүүр л өөрчлөгдөнө, `null` — арилгана. Тодорхойлогдоогүй түлхүүр, буруу төрөл → 400.
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean, 'null']
 
     GeofenceGeometry:
       description: |

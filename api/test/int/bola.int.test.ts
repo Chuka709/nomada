@@ -89,6 +89,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/geofence-groups/:group_id': 'tenant',
   'PATCH /v1/places/:place_id': 'tenant',
   'DELETE /v1/places/:place_id': 'tenant',
+  'GET /v1/place-fields': 'tenant',
+  'POST /v1/place-fields': 'tenant',
+  'PUT /v1/place-fields/order': 'tenant',
+  'PATCH /v1/place-fields/:key': 'tenant',
+  'DELETE /v1/place-fields/:key': 'tenant',
   'GET /v1/unit-fields': 'tenant',
   'POST /v1/unit-fields': 'tenant',
   'PUT /v1/unit-fields/order': 'tenant',
@@ -390,6 +395,31 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       { tenant_id: victim.tenant.id, label: 'V', type: 'text' },
     ]);
     await owner.query(`DELETE FROM unit_field_defs WHERE key = 'bola_field'`);
+  });
+
+  it('цэгийн нэмэлт талбар: өөр tenant-ийн key → 404/харагдахгүй; ижил key-ийг өөрийн tenant-д үүсгэнэ', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    await owner.query(`DELETE FROM place_field_defs WHERE key = 'bola_field'`);
+    expect((await app.post('/v1/place-fields', v, { key: 'bola_field', label: 'V', type: 'text' })).statusCode).toBe(201);
+
+    expect((await app.patch('/v1/place-fields/bola_field', a, { label: 'hacked' })).statusCode).toBe(404);
+    expect((await app.delete('/v1/place-fields/bola_field', a)).statusCode).toBe(404);
+    const listed = (await app.get('/v1/place-fields', a)).json() as { data: { key: string }[] };
+    expect(listed.data.map((d) => d.key)).not.toContain('bola_field');
+    // Хохирогчийн тодорхойлолтоор халдагчийн цэгт утга бичигдэхгүй.
+    const place = { name: 'bola-cf', location: { lat: 47.9, lon: 106.9 }, custom_fields: { bola_field: 'x' } };
+    expect((await app.post('/v1/places', a, place)).statusCode).toBe(400);
+    expect((await app.post('/v1/place-fields', a, { key: 'bola_field', label: 'A', type: 'number' })).statusCode).toBe(201);
+
+    const { rows } = await owner.query<{ tenant_id: string; label: string; type: string }>(
+      `SELECT tenant_id::text, label, type FROM place_field_defs WHERE key = 'bola_field' ORDER BY label`,
+    );
+    expect(rows).toEqual([
+      { tenant_id: attacker.tenant.id, label: 'A', type: 'number' },
+      { tenant_id: victim.tenant.id, label: 'V', type: 'text' },
+    ]);
+    await owner.query(`DELETE FROM place_field_defs WHERE key = 'bola_field'`);
   });
 
   it('CSV импорт: өөр tenant-ийн unit_id → машин олдсонгүй, юу ч бичигдэхгүй', async () => {

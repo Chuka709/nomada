@@ -16,10 +16,10 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
+import { fieldDefsForWrite, UNIT_FIELDS } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { checkCustomFields, MAX_FIELDS } from './custom-fields';
-import { loadFieldDefs } from './unit-fields.controller';
 import {
   FUEL_TYPES,
   IGNITION_SENSORS,
@@ -150,9 +150,7 @@ const UNIT_SHAPE = {
     fuel_type: z.enum(FUEL_TYPES).nullable(),
     capacity_kg: z.number().int().min(0).max(200000).nullable(),
     // Нэмэлт талбар: өгсөн түлхүүрүүдийг л солино (бусад хэвээр), null — арилгана. Утгыг тодорхойлолттой тулгана.
-    custom_fields: z.record(z.string().max(40), z.unknown()).refine((o) => Object.keys(o).length <= MAX_FIELDS, {
-      error: `custom_fields: ≤ ${String(MAX_FIELDS)} талбар`,
-    }),
+    custom_fields: customFieldsInput,
 };
 const groupIds = z
   .array(uuidParam)
@@ -401,7 +399,7 @@ export class UnitsController {
         }
         let custom: Record<string, unknown> = {};
         if (b.custom_fields !== undefined) {
-          const checked = checkCustomFields(await loadFieldDefs(tx, p.tenantId), b.custom_fields);
+          const checked = checkCustomFields(await fieldDefsForWrite(tx, p.tenantId, UNIT_FIELDS), b.custom_fields);
           if ('errors' in checked) throw new BadRequestException(checked.errors.join('; '));
           custom = checked.set;
         }
@@ -467,7 +465,7 @@ export class UnitsController {
     const row = await this.db.withTenant(p.tenantId, async (tx) => {
       let custom: { set: Record<string, unknown>; remove: string[] } = { set: {}, remove: [] };
       if (b.custom_fields !== undefined) {
-        const checked = checkCustomFields(await loadFieldDefs(tx, p.tenantId), b.custom_fields);
+        const checked = checkCustomFields(await fieldDefsForWrite(tx, p.tenantId, UNIT_FIELDS), b.custom_fields);
         if ('errors' in checked) throw new BadRequestException(checked.errors.join('; '));
         custom = checked;
       }

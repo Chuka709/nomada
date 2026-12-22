@@ -2000,6 +2000,175 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /place-fields:
+    get:
+      tags: [Places]
+      operationId: listPlaceFields
+      summary: Цэгийн нэмэлт талбарын тодорхойлолт
+      description: Байгууллагын тодорхойлсон талбарууд (`position`, дараа нь `key`-ээр). Эрх `positions.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/UnitFieldDef'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Places]
+      operationId: createPlaceField
+      summary: Нэмэлт талбар үүсгэх
+      description: |
+        Эрх `geofences.edit`. Нэг байгууллагад ≤ 50 талбар (давбал 409). `key` ба `type` дараа нь өөрчлөгдөхгүй.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitFieldCreate'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /place-fields/order:
+    put:
+      tags: [Places]
+      operationId: reorderPlaceFields
+      summary: Нэмэлт талбарын дараалал
+      description: |
+        Эрх `geofences.edit`. Бүх талбарын түлхүүрийг шинэ дарааллаар яг нэг удаа өгнө; `position` нь 10, 20, …
+        болно (нэг transaction). Түлхүүрүүд одоогийн тодорхойлолттой таарахгүй бол (зэрэг нэмсэн/устгасан) 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keys]
+              properties:
+                keys:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items:
+                    $ref: '#/components/schemas/UnitFieldKey'
+      responses:
+        '200':
+          description: Шинэ дарааллаар
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /place-fields/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UnitFieldKey'
+    patch:
+      tags: [Places]
+      operationId: updatePlaceField
+      summary: Нэмэлт талбарын нэр, сонголт, дараалал засах
+      description: Эрх `geofences.edit`. `options` зөвхөн `select` төрөлд.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitFieldUpdate'
+      responses:
+        '200':
+          description: Засагдсан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Places]
+      operationId: deletePlaceField
+      summary: Нэмэлт талбар устгах
+      description: Эрх `geofences.edit`. Тэр талбарын утгыг бүх цэгийн `custom_fields`-ээс арилгана.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /places:
     get:
       tags: [Places]

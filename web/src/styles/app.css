@@ -1206,6 +1206,23 @@ dialog.gu-dialog {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.geo__custom {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.geo__custom > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px;
+}
+.geo__custom dt {
+  color: var(--ink-muted);
+}
+.geo__custom dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .geo__meta {
   grid-column: 2;
   font-size: 13px;

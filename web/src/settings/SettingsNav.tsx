@@ -7,6 +7,7 @@ export const SETTINGS_NAV = [
     items: [
       { href: '/settings/groups', label: 'Машины бүлэг' },
       { href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' },
+      { href: '/settings/place-fields', label: 'Цэгийн нэмэлт талбар' },
     ],
   },
 ] as const;

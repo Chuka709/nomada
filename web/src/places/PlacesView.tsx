@@ -1,6 +1,9 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { formatLength } from '@/geofences/geometry';
 import { MapItemsView, type MapItemType } from '@/geofences/MapItemsView';
+import { placeFields } from '@/units/unit-fields-api';
+import { type FieldDef, formatCustom } from '@/units/units-list';
 import PlaceEditor from './PlaceEditor';
 import {
   createPlaces,
@@ -14,13 +17,47 @@ import {
   toOverlay,
 } from './places-api';
 
+// Тодорхойлолтыг цэгийн жагсаалттай хамт нэг удаа ачаална; алдаатай бол утгууд л харагдахгүй.
+let fieldDefs: Promise<FieldDef[]> = Promise.resolve([]);
+
+function CustomValues({ place }: { place: Place }) {
+  const [defs, setDefs] = useState<FieldDef[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void fieldDefs.then((d) => {
+      if (!cancelled) setDefs(d);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const shown = defs.filter((d) => (place.custom_fields?.[d.key] ?? null) !== null);
+  if (shown.length === 0) return null;
+  return (
+    <dl className="geo__custom">
+      {shown.map((d) => (
+        <div key={d.key}>
+          <dt>{d.label}</dt>
+          <dd>{formatCustom(d, place.custom_fields?.[d.key])}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 const TYPE: MapItemType<Place> = {
   prefix: 'places',
   title: 'Цэг',
   newLabel: 'Шинэ цэг',
   searchLabel: 'Нэр, код, хаяг, утсаар хайх',
   empty: 'Харилцагч, агуулах, шатахуун түгээх газар зэрэг машин очдог газруудаа нэмнэ үү.',
-  list: () => listPlaces(),
+  list: () => {
+    fieldDefs = placeFields.list().catch((err: unknown) => {
+      console.warn('Цэгийн нэмэлт талбар ачаалагдсангүй:', err);
+      return [];
+    });
+    return listPlaces();
+  },
   remove: (id) => deletePlace(id),
   match: matchPlaces,
   overlay: toOverlay,
@@ -33,6 +70,7 @@ const TYPE: MapItemType<Place> = {
           <a href={n.href}>{n.label}</a>
         </p>
       ))}
+      <CustomValues place={p} />
     </>
   ),
   Editor: PlaceEditor,

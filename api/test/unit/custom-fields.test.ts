@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkCustomFields, checkValue, CreateFieldBody, type FieldDef } from '../../src/units/custom-fields';
+import { checkCustomFields, checkValue, CreateFieldBody, type FieldDef } from '../../src/common/custom-fields';
 
 const defs: FieldDef[] = [
   { key: 'driver_phone', label: 'Утас', type: 'text', options: null, position: 0 },

@@ -1,28 +1,27 @@
 'use client';
 
-// Тохиргоо → Машины нэмэлт талбар (дизайн систем: CustomFields, ScreenSettings). Жагсаах, нэмэх, засах, дараалал солих,
-// устгах. Засах эрхгүй (units.configure) хэрэглэгч зөвхөн харна. Түлхүүр, төрөл үүсгэсний дараа өөрчлөгдөхгүй.
+// Тохиргоо → Машины/Цэгийн нэмэлт талбар (дизайн систем: CustomFields, ScreenSettings). Жагсаах, нэмэх, засах, дараалал солих,
+// устгах. Засах эрхгүй (машин — units.configure, цэг — geofences.edit) хэрэглэгч зөвхөн харна. Түлхүүр, төрөл үүсгэсний дараа өөрчлөгдөхгүй.
 import { type SyntheticEvent, useCallback, useEffect, useId, useState } from 'react';
+import { canEditGeofences } from '@/geofences/geofence-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { useModal } from '@/ui/use-modal';
 import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
 import { canConfigureUnits } from '@/units/unit-form';
 import {
-  createField,
-  deleteField,
   FIELD_TYPE_LABEL,
+  type FieldsApi,
   FieldsError,
   KEY_RE,
   LIST_COLUMNS,
-  listFields,
   MAX_FIELDS,
   MAX_OPTIONS,
   parseOptions,
+  placeFields,
   reorder,
-  saveOrder,
   suggestKey,
-  updateField,
+  unitFields,
 } from '@/units/unit-fields-api';
 import type { FieldDef } from '@/units/units-list';
 
@@ -35,7 +34,56 @@ type Editing = { mode: 'new' } | { mode: 'edit'; def: FieldDef } | { mode: 'dele
 
 const TYPES = Object.keys(FIELD_TYPE_LABEL) as FieldDef['type'][];
 
-export default function UnitFieldsSettings() {
+interface Kind {
+  api: FieldsApi;
+  canEdit: () => Promise<boolean>;
+  title: string;
+  intro: string;
+  /** Жагсаалтад багана болох эхний талбарын тоо (0 — багана болохгүй). */
+  columns: number;
+  example: string;
+  emptyHint: string;
+  readOnlyHint: string;
+  deleteHint: string;
+  keyHint: string;
+  typeHint: string;
+  staleHint: string;
+}
+const KINDS = {
+  unit: {
+    api: unitFields,
+    canEdit: () => canConfigureUnits(),
+    title: 'Машины нэмэлт талбар',
+    intro: `Байгууллагын өөрийн мэдээлэл — хариуцсан компани, гэрээ, даатгал гэх мэт. Машин бүртгэх маягтад гарч, эхний ${String(LIST_COLUMNS)} нь машинуудын жагсаалтад багана болно.`,
+    columns: LIST_COLUMNS,
+    example: 'Хариуцсан компани',
+    emptyHint: '«Талбар нэмэх» товчоор жишээ нь «Хариуцсан компани» эсвэл «Даатгал дуусах» талбар үүсгэнэ үү.',
+    readOnlyHint: 'Байгууллагын эзэн эсвэл паркийн менежер талбар нэмж болно.',
+    deleteHint: 'Бүх машинаас энэ талбарын утга хамт устна. Буцаах боломжгүй.',
+    keyHint: 'API ба CSV импортод. Нэрээс автоматаар',
+    typeHint: 'Үүсгэсний дараа өөрчлөгдөхгүй — машинуудын утга хүчинтэй хэвээр байна',
+    staleHint: 'Энэ утгатай машинууд утгаа хадгална, засахад дахин сонгоно.',
+  },
+  place: {
+    api: placeFields,
+    canEdit: () => canEditGeofences(),
+    title: 'Цэгийн нэмэлт талбар',
+    intro:
+      'Харилцагч, агуулах зэрэг цэгийн өөрийн мэдээлэл — хариуцсан ажилтан, гэрээний дугаар, ажиллах цаг гэх мэт. Цэг нэмэх маягтад гарч, цэгийг сонгоход харагдана.',
+    columns: 0,
+    example: 'Хариуцсан ажилтан',
+    emptyHint: '«Талбар нэмэх» товчоор жишээ нь «Хариуцсан ажилтан» эсвэл «Ажиллах цаг» талбар үүсгэнэ үү.',
+    readOnlyHint: 'Байгууллагын эзэн, паркийн менежер эсвэл диспетчер талбар нэмж болно.',
+    deleteHint: 'Бүх цэгээс энэ талбарын утга хамт устна. Буцаах боломжгүй.',
+    keyHint: 'API-д хэрэглэнэ. Нэрээс автоматаар',
+    typeHint: 'Үүсгэсний дараа өөрчлөгдөхгүй — цэгүүдийн утга хүчинтэй хэвээр байна',
+    staleHint: 'Энэ утгатай цэгүүд утгаа хадгална, засахад дахин сонгоно.',
+  },
+} satisfies Record<string, Kind>;
+
+export default function FieldsSettings({ kind: name }: { kind: keyof typeof KINDS }) {
+  const kind: Kind = KINDS[name];
+  const { api } = kind;
   const [defs, setDefs] = useState<FieldDef[]>([]);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [canEdit, setCanEdit] = useState(false);
@@ -66,11 +114,11 @@ export default function UnitFieldsSettings() {
     },
     [handle],
   );
-  const refresh = useCallback(() => listFields().then(apply, fail), [apply, fail]);
+  const refresh = useCallback(() => api.list().then(apply, fail), [api, apply, fail]);
 
   useEffect(() => {
     let cancelled = false;
-    listFields().then(
+    api.list().then(
       (list) => {
         if (!cancelled) apply(list);
       },
@@ -78,13 +126,13 @@ export default function UnitFieldsSettings() {
         if (!cancelled) fail(err);
       },
     );
-    void canConfigureUnits().then((ok) => {
+    void kind.canEdit().then((ok) => {
       if (!cancelled) setCanEdit(ok);
     });
     return () => {
       cancelled = true;
     };
-  }, [apply, fail]);
+  }, [api, kind, apply, fail]);
 
   const move = async (from: number, to: number) => {
     const keys = reorder(defs, from, to);
@@ -92,7 +140,7 @@ export default function UnitFieldsSettings() {
     setBusy(true);
     setNotice(null);
     try {
-      apply(await saveOrder(keys));
+      apply(await api.saveOrder(keys));
     } catch (err) {
       setNotice(handle(err));
       await refresh();
@@ -114,11 +162,8 @@ export default function UnitFieldsSettings() {
     <section className="settings-main" aria-labelledby="uf-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="uf-title">Машины нэмэлт талбар</h1>
-          <p className="nm-muted">
-            Байгууллагын өөрийн мэдээлэл — хариуцсан компани, гэрээ, даатгал гэх мэт. Машин бүртгэх маягтад гарч, эхний{' '}
-            {LIST_COLUMNS} нь машинуудын жагсаалтад багана болно.
-          </p>
+          <h1 id="uf-title">{kind.title}</h1>
+          <p className="nm-muted">{kind.intro}</p>
         </div>
         {canEdit && load.state === 'ready' && (
           <button
@@ -153,11 +198,7 @@ export default function UnitFieldsSettings() {
       {load.state === 'ready' && defs.length === 0 && (
         <div className="nm-empty">
           <p className="nm-strong">Нэмэлт талбар алга</p>
-          <p className="nm-muted">
-            {canEdit
-              ? '«Талбар нэмэх» товчоор жишээ нь «Хариуцсан компани» эсвэл «Даатгал дуусах» талбар үүсгэнэ үү.'
-              : 'Байгууллагын эзэн эсвэл паркийн менежер талбар нэмж болно.'}
-          </p>
+          <p className="nm-muted">{canEdit ? kind.emptyHint : kind.readOnlyHint}</p>
         </div>
       )}
       {load.state === 'ready' && defs.length > 0 && (
@@ -172,7 +213,7 @@ export default function UnitFieldsSettings() {
               <th>Нэр</th>
               <th>Түлхүүр</th>
               <th>Төрөл</th>
-              <th>Жагсаалтад</th>
+              {kind.columns > 0 && <th>Жагсаалтад</th>}
               {canEdit && (
                 <th className="is-num">
                   <span className="nm-sr">Үйлдэл</span>
@@ -215,7 +256,9 @@ export default function UnitFieldsSettings() {
                     {d.type === 'select' && d.options ? ` · ${String(d.options.length)}` : ''}
                   </span>
                 </td>
-                <td className={i < LIST_COLUMNS ? undefined : 'nm-muted'}>{i < LIST_COLUMNS ? 'Багана' : '—'}</td>
+                {kind.columns > 0 && (
+                  <td className={i < kind.columns ? undefined : 'nm-muted'}>{i < kind.columns ? 'Багана' : '—'}</td>
+                )}
                 {canEdit && (
                   <td className="is-num uf-table__actions">
                     <button
@@ -248,6 +291,7 @@ export default function UnitFieldsSettings() {
 
       {editing?.mode === 'delete' && (
         <DeleteDialog
+          kind={kind}
           def={editing.def}
           onClose={close}
           onError={handle}
@@ -256,6 +300,7 @@ export default function UnitFieldsSettings() {
       )}
       {(editing?.mode === 'new' || editing?.mode === 'edit') && (
         <FieldDialog
+          kind={kind}
           def={editing.mode === 'edit' ? editing.def : null}
           taken={defs.map((d) => d.key)}
           nextPosition={Math.min(999, (defs.at(-1)?.position ?? 0) + 10)}
@@ -284,11 +329,13 @@ function Chevron({ up = false }: { up?: boolean }) {
 }
 
 function DeleteDialog({
+  kind,
   def,
   onClose,
   onDone,
   onError,
 }: {
+  kind: Kind;
   def: FieldDef;
   onClose: () => void;
   onDone: () => void;
@@ -304,7 +351,7 @@ function DeleteDialog({
         <h2 className="nm-dialog__title" id={titleId}>
           «{def.label}» талбарыг устгах уу?
         </h2>
-        <p className="nm-muted">Бүх машинаас энэ талбарын утга хамт устна. Буцаах боломжгүй.</p>
+        <p className="nm-muted">{kind.deleteHint}</p>
         {error && (
           <p className="uf-dialog__error" role="alert">
             {error}
@@ -321,7 +368,7 @@ function DeleteDialog({
           disabled={busy}
           onClick={() => {
             setBusy(true);
-            deleteField(def.key).then(onDone, (err: unknown) => {
+            kind.api.remove(def.key).then(onDone, (err: unknown) => {
               setError(onError(err));
               setBusy(false);
             });
@@ -335,6 +382,7 @@ function DeleteDialog({
 }
 
 function FieldDialog({
+  kind,
   def,
   taken,
   nextPosition,
@@ -342,6 +390,7 @@ function FieldDialog({
   onDone,
   onError,
 }: {
+  kind: Kind;
   def: FieldDef | null;
   taken: readonly string[];
   nextPosition: number;
@@ -397,14 +446,14 @@ function FieldDialog({
     setError(null);
     const req =
       def === null || patch === null
-        ? createField({
+        ? kind.api.create({
             key: effectiveKey,
             label: name,
             type,
             options: type === 'select' ? options : null,
             position: nextPosition,
           })
-        : updateField(def.key, patch);
+        : kind.api.update(def.key, patch);
     req.then(onDone, (err: unknown) => {
       setError(onError(err));
       setBusy(false);
@@ -427,7 +476,7 @@ function FieldDialog({
                 value={label}
                 maxLength={120}
                 autoFocus
-                placeholder="Жишээ нь: Хариуцсан компани"
+                placeholder={`Жишээ нь: ${kind.example}`}
                 aria-invalid={err('label') ? true : undefined}
                 aria-describedby={err('label') ? `${id}-le` : undefined}
                 onChange={(e) => {
@@ -456,7 +505,7 @@ function FieldDialog({
                 }}
               />
               <span className={err('key') ? 'nm-field__error' : 'nm-field__hint'} id={`${id}-kh`}>
-                {err('key') ?? (def ? 'Үүсгэсний дараа өөрчлөгдөхгүй' : 'API ба CSV импортод. Нэрээс автоматаар')}
+                {err('key') ?? (def ? 'Үүсгэсний дараа өөрчлөгдөхгүй' : kind.keyHint)}
               </span>
             </label>
             <label className="nm-field">
@@ -478,7 +527,7 @@ function FieldDialog({
               </select>
               {def && (
                 <span className="nm-field__hint" id={`${id}-th`}>
-                  Үүсгэсний дараа өөрчлөгдөхгүй — машинуудын утга хүчинтэй хэвээр байна
+                  {kind.typeHint}
                 </span>
               )}
             </label>
@@ -498,7 +547,7 @@ function FieldDialog({
                 <span className={err('options') ? 'nm-field__error' : 'nm-field__hint'} id={`${id}-oh`}>
                   {err('options') ??
                     (removed.length > 0
-                      ? `Хасагдах: ${removed.join(', ')}. Энэ утгатай машинууд утгаа хадгална, засахад дахин сонгоно.`
+                      ? `Хасагдах: ${removed.join(', ')}. ${kind.staleHint}`
                       : `${String(options.length)} сонголт`)}
                 </span>
               </label>

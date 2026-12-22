@@ -76,11 +76,7 @@ export const EMPTY: FormValues = {
 const str = (v: string | null | undefined): string => v ?? '';
 
 export function fromUnit(u: ApiUnit, defs: readonly FieldDef[]): FormValues {
-  const custom: Record<string, string> = {};
-  for (const d of defs) {
-    const v = u.custom_fields[d.key];
-    custom[d.key] = typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
-  }
+  const custom = customValues(u.custom_fields, defs);
   return {
     name: u.name,
     plate_number: str(u.plate_number),
@@ -104,7 +100,54 @@ export type Errors = Partial<Record<string, string>>;
 export const MAX_GROUPS = 20;
 type Payload = Record<string, unknown>;
 
+/** API-ийн утга → маягтын текст. */
+export function customValues(fields: Record<string, unknown>, defs: readonly FieldDef[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const d of defs) {
+    const v = fields[d.key];
+    out[d.key] = typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
+  }
+  return out;
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Нэмэлт талбарын текстийг төрлөөр нь хөрвүүлнэ (хоосон → `null`). Алдаа талбарын түлхүүрээр. */
+export function customPayload(
+  values: Record<string, string>,
+  defs: readonly FieldDef[],
+): { custom: Record<string, unknown>; errors: Record<string, string> } {
+  const custom: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+  for (const d of defs) {
+    const raw = (values[d.key] ?? '').trim();
+    if (raw === '') {
+      custom[d.key] = null;
+      continue;
+    }
+    if (d.type === 'number') {
+      const n = Number(raw.replace(',', '.'));
+      if (!Number.isFinite(n)) errors[d.key] = 'Тоо оруулна уу';
+      custom[d.key] = n;
+    } else if (d.type === 'boolean') {
+      custom[d.key] = raw === 'true';
+    } else {
+      if (d.type === 'date' && (!DATE.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`)))) {
+        errors[d.key] = 'Огноо буруу';
+      } else if (d.type === 'select' && !(d.options ?? []).includes(raw)) errors[d.key] = 'Жагсаалтаас сонгоно уу';
+      else if (d.type === 'text' && raw.length > 500) errors[d.key] = '500 тэмдэгтээс ихгүй';
+      custom[d.key] = raw;
+    }
+  }
+  return { custom, errors };
+}
+
+/** Өөрчлөгдсөн түлхүүрүүд. `prev` байхгүй (шинэ) бол утгатай нь. */
+export const customDiff = (
+  next: Record<string, unknown>,
+  prev: Record<string, unknown> | null,
+): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(next).filter(([k, v]) => (prev ? (prev[k] ?? null) !== v : v !== null)));
 
 /**
  * Маягтын утгыг API-ийн бие болгоно. Алдаатай бол талбар бүрийн мессеж. `lenient` — засах үеийн анхны утгад: хуучин
@@ -140,31 +183,8 @@ export function toPayload(
     if (!Number.isFinite(tons) || capacity < 0 || capacity > 200_000) errors.capacity_t = '0–200 тонн';
   }
   if (v.groups.length > MAX_GROUPS) errors.groups = `Хамгийн ихдээ ${String(MAX_GROUPS)} бүлэг`;
-  const custom: Record<string, unknown> = {};
-  for (const d of defs) {
-    const raw = (v.custom[d.key] ?? '').trim();
-    if (raw === '') {
-      custom[d.key] = null;
-      continue;
-    }
-    const key = `custom.${d.key}`;
-    if (d.type === 'number') {
-      const n = Number(raw.replace(',', '.'));
-      if (!Number.isFinite(n)) errors[key] = 'Тоо оруулна уу';
-      custom[d.key] = n;
-    } else if (d.type === 'boolean') {
-      custom[d.key] = raw === 'true';
-    } else if (d.type === 'date') {
-      if (!DATE.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) errors[key] = 'Огноо буруу';
-      custom[d.key] = raw;
-    } else if (d.type === 'select') {
-      if (!(d.options ?? []).includes(raw)) errors[key] = 'Жагсаалтаас сонгоно уу';
-      custom[d.key] = raw;
-    } else {
-      if (raw.length > 500) errors[key] = '500 тэмдэгтээс ихгүй';
-      custom[d.key] = raw;
-    }
-  }
+  const { custom, errors: customErrors } = customPayload(v.custom, defs);
+  for (const [k, message] of Object.entries(customErrors)) errors[`custom.${k}`] = message;
   if (!lenient && Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -194,10 +214,9 @@ export function diffPayload(next: Payload, prev: Payload | null): Payload | null
   const out: Payload = {};
   for (const [k, v] of Object.entries(next)) {
     if (k === 'custom_fields') {
-      const nc = v as Record<string, unknown>;
-      const pc = (prev?.custom_fields ?? {}) as Record<string, unknown>;
-      const changed = Object.fromEntries(
-        Object.entries(nc).filter(([ck, cv]) => (prev ? (pc[ck] ?? null) !== cv : cv !== null)),
+      const changed = customDiff(
+        v as Record<string, unknown>,
+        prev ? ((prev.custom_fields ?? {}) as Record<string, unknown>) : null,
       );
       if (Object.keys(changed).length > 0) out[k] = changed;
     } else if (k === 'group_ids') {

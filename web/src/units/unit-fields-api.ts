@@ -1,4 +1,4 @@
-// Байгууллагын нэмэлт талбарын тодорхойлолт (M06, `/v1/unit-fields`): жагсаах, нэмэх, засах (нэр, сонголт, дараалал),
+// Байгууллагын нэмэлт талбарын тодорхойлолт (машин — M06 `/v1/unit-fields`, цэг — M01 `/v1/place-fields`): жагсаах, нэмэх, засах (нэр, сонголт, дараалал),
 // устгах. Түлхүүр ба төрөл үүсгэсний дараа өөрчлөгдөхгүй (API, сан хоёулаа мөрдүүлнэ).
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from './load-states';
@@ -66,7 +66,6 @@ const json = (method: string, body: unknown): RequestInit => ({
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
 });
-const keyPath = (key: string): string => `unit-fields/${encodeURIComponent(key)}`;
 
 function parseDef(body: unknown): FieldDef {
   const r = FieldDef.safeParse(body);
@@ -74,29 +73,37 @@ function parseDef(body: unknown): FieldDef {
   return r.data;
 }
 
-export async function listFields(fetchFn: typeof fetch = fetch): Promise<FieldDef[]> {
-  const r = z.object({ data: z.array(FieldDef) }).safeParse(await call('unit-fields', {}, fetchFn));
+function parseList(body: unknown): FieldDef[] {
+  const r = z.object({ data: z.array(FieldDef) }).safeParse(body);
   if (!r.success) throw new FieldsError('Хариуны хэлбэр буруу', 0);
   return r.data.data;
 }
 
 export type NewField = Pick<FieldDef, 'key' | 'label' | 'type' | 'options' | 'position'>;
-export async function createField(def: NewField, fetchFn: typeof fetch = fetch): Promise<FieldDef> {
-  const body = { ...def, ...(def.type === 'select' ? {} : { options: undefined }) };
-  return parseDef(await call('unit-fields', json('POST', body), fetchFn));
-}
+export type FieldPatch = Partial<Pick<FieldDef, 'label' | 'options' | 'position'>>;
 
-export async function updateField(
-  key: string,
-  patch: Partial<Pick<FieldDef, 'label' | 'options' | 'position'>>,
-  fetchFn: typeof fetch = fetch,
-): Promise<FieldDef> {
-  return parseDef(await call(keyPath(key), json('PATCH', patch), fetchFn));
+/** Нэг төрлийн (машин эсвэл цэг) талбарын API. */
+export function fieldsApi(path: 'unit-fields' | 'place-fields') {
+  const keyPath = (key: string): string => `${path}/${encodeURIComponent(key)}`;
+  return {
+    list: async (f: typeof fetch = fetch): Promise<FieldDef[]> => parseList(await call(path, {}, f)),
+    create: async (def: NewField, f: typeof fetch = fetch): Promise<FieldDef> => {
+      const body = { ...def, ...(def.type === 'select' ? {} : { options: undefined }) };
+      return parseDef(await call(path, json('POST', body), f));
+    },
+    update: async (key: string, patch: FieldPatch, f: typeof fetch = fetch): Promise<FieldDef> =>
+      parseDef(await call(keyPath(key), json('PATCH', patch), f)),
+    remove: async (key: string, f: typeof fetch = fetch): Promise<void> => {
+      await call(keyPath(key), { method: 'DELETE' }, f);
+    },
+    /** Дарааллыг нэг хүсэлтээр (сервер нэг transaction-аар) — хагас өөрчлөгдөхгүй. */
+    saveOrder: async (keys: readonly string[], f: typeof fetch = fetch): Promise<FieldDef[]> =>
+      parseList(await call(`${path}/order`, json('PUT', { keys }), f)),
+  };
 }
-
-export async function deleteField(key: string, fetchFn: typeof fetch = fetch): Promise<void> {
-  await call(keyPath(key), { method: 'DELETE' }, fetchFn);
-}
+export type FieldsApi = ReturnType<typeof fieldsApi>;
+export const unitFields = fieldsApi('unit-fields');
+export const placeFields = fieldsApi('place-fields');
 
 /** Нэг талбарыг зөөсний дараах түлхүүрүүдийн шинэ дараалал (буруу индекс бол null). */
 export function reorder(defs: readonly FieldDef[], from: number, to: number): string[] | null {
@@ -105,15 +112,6 @@ export function reorder(defs: readonly FieldDef[], from: number, to: number): st
   if (moved === undefined || to < 0 || to > list.length || from === to) return null;
   list.splice(to, 0, moved);
   return list;
-}
-
-/** Дарааллыг нэг хүсэлтээр (сервер нэг transaction-аар) — хагас өөрчлөгдөхгүй. */
-export async function saveOrder(keys: readonly string[], fetchFn: typeof fetch = fetch): Promise<FieldDef[]> {
-  const r = z
-    .object({ data: z.array(FieldDef) })
-    .safeParse(await call('unit-fields/order', json('PUT', { keys }), fetchFn));
-  if (!r.success) throw new FieldsError('Хариуны хэлбэр буруу', 0);
-  return r.data.data;
 }
 
 const CYR: Record<string, string> = {
