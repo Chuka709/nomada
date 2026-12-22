@@ -21,6 +21,8 @@ declare module 'vitest' {
     valkeyUrl: string;
     /** ClickHouse HTTP (8123), `gps` DB, хэрэглэгч `gps` / CH_PW — Valkey-гүй үеийн сүүлийн төлөв. */
     clickhouseUrl: string;
+    /** Объект сан (S3 API, SeaweedFS). */
+    s3Url: string;
   }
 }
 
@@ -36,6 +38,7 @@ const PG_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(postgis\/postg
 const PGBOUNCER_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(edoburu\/pgbouncer:\S+)/);
 const VALKEY_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(valkey\/valkey:\S+)/);
 const CLICKHOUSE_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(clickhouse\/clickhouse-server:\S+)/);
+const S3_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(chrislusf\/seaweedfs:\S+)/);
 export const CH_PW = 'gps_ch_test';
 const DBMATE_IMAGE = imageFrom('scripts/dev/db-migrate.sh', /DBMATE_IMAGE:-([^}]+)\}/);
 
@@ -88,6 +91,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
       if (!res.ok) throw new Error(`ClickHouse migration ${f}: ${await res.text()}`);
     }
     project.provide('clickhouseUrl', chUrl);
+
+    const s3 = await new GenericContainer(S3_IMAGE)
+      .withCommand(['server', '-s3', '-dir=/data', '-ip.bind=0.0.0.0'])
+      .withExposedPorts(8333)
+      .withWaitStrategy(Wait.forHttp('/', 8333).forStatusCodeMatching((c) => c < 500))
+      .withStartupTimeout(180_000)
+      .start();
+    started.push(s3);
+    project.provide('s3Url', `http://${s3.getHost()}:${String(s3.getMappedPort(8333))}`);
 
     const pg = await new GenericContainer(PG_IMAGE)
       .withNetwork(network)

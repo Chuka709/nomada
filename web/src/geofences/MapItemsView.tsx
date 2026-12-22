@@ -57,7 +57,7 @@ export interface MapItemType<T extends MapItem> {
   overlay: (item: T) => Geofence;
   summary: (item: T) => string;
   searchLabel: string;
-  details?: (item: T) => ReactNode;
+  details?: (item: T, canEdit: boolean) => ReactNode;
   Editor: (props: EditorProps<T>) => ReactNode;
   /** Файлаас уншсан нэг багцыг бүртгэнэ (бүгд эсвэл юу ч үгүй). */
   toImport: ImportTarget<T>;
@@ -407,7 +407,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                         </button>
                         {open && (
                           <div className="geo__more">
-                            {type.details?.(g)}
+                            {type.details?.(g, canEdit)}
                             <GroupTags ids={type.overlay(g).groups} groups={groups} />
                             {g.description && <p>{g.description}</p>}
                             {g.external_id && (

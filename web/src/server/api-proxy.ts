@@ -8,7 +8,16 @@ import { clearedSessionCookie, readSession, sessionCookie, type CookieSpec, type
 
 const SEGMENT = /^[A-Za-z0-9._~-]{1,128}$/;
 const MAX_BODY_BYTES = 256 * 1024;
-const PASS_HEADERS = ['content-type', 'retry-after', 'www-authenticate'];
+/** Зураг (`image/*` бие): API-ийн хязгаартай (MAX_IMAGE_BYTES) ижил. */
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const PASS_HEADERS = [
+  'content-type',
+  'retry-after',
+  'www-authenticate',
+  'x-content-type-options',
+  'content-security-policy',
+];
+export const isImage = (contentType: string | null): boolean => /^image\//i.test(contentType ?? '');
 
 /** `['states']` + `?limit=10` → `http://api/v1/states?limit=10`. `..`, хоосон, тусгай тэмдэгт → null. */
 export function upstreamUrl(apiUrl: string, segments: readonly string[], search: string): string | null {
@@ -37,7 +46,8 @@ export interface ProxyRequest {
   search: string;
   headers: Headers;
   sessionCookie: string | undefined;
-  body: () => Promise<string>;
+  /** Зураг бол байт, бусад нь текст. */
+  body: () => Promise<string | ArrayBuffer>;
 }
 
 export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof fetch = fetch): Promise<ProxyResult> {
@@ -61,14 +71,18 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
     }
   }
 
-  let body: string | undefined;
+  const ct = req.headers.get('content-type');
+  let body: string | ArrayBuffer | undefined;
   if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT') {
+    const max = isImage(ct) ? MAX_IMAGE_BYTES : MAX_BODY_BYTES;
+    // Мэдэгдсэн хэмжээ нь их бол биеийг уншихгүй.
+    if (Number(req.headers.get('content-length') ?? 0) > max) return json(413, 'too_large', 'Хүсэлт хэт том');
     body = await req.body();
-    if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) return json(413, 'too_large', 'Хүсэлт хэт том');
+    const size = typeof body === 'string' ? new TextEncoder().encode(body).length : body.byteLength;
+    if (size > max) return json(413, 'too_large', 'Хүсэлт хэт том');
   }
 
   const headers = new Headers({ authorization: `Bearer ${session.at}`, accept: 'application/json' });
-  const ct = req.headers.get('content-type');
   if (body !== undefined && ct) headers.set('content-type', ct);
 
   let upstream: Response;
@@ -96,6 +110,11 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   for (const h of PASS_HEADERS) {
     const v = upstream.headers.get(h);
     if (v) out.set(h, v);
+  }
+  // Зургийн файл өөрчлөгддөггүй: API-ийн зөвшөөрсөн хувийн кэшийг л дамжуулна, бусад хариу кэшлэгдэхгүй.
+  const cache = upstream.headers.get('cache-control');
+  if (upstream.ok && isImage(upstream.headers.get('content-type')) && cache?.startsWith('private')) {
+    out.set('cache-control', cache);
   }
   return { response: new Response(upstream.body, { status: upstream.status, headers: out }), cookie };
 }

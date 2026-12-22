@@ -89,6 +89,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/geofence-groups/:group_id': 'tenant',
   'PATCH /v1/places/:place_id': 'tenant',
   'DELETE /v1/places/:place_id': 'tenant',
+  'GET /v1/places/:place_id/photos': 'tenant',
+  'POST /v1/places/:place_id/photos': 'tenant',
+  'GET /v1/places/:place_id/photos/:photo_id': 'tenant',
+  'DELETE /v1/places/:place_id/photos/:photo_id': 'tenant',
   'GET /v1/place-fields': 'tenant',
   'POST /v1/place-fields': 'tenant',
   'PUT /v1/place-fields/order': 'tenant',
@@ -395,6 +399,27 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       { tenant_id: victim.tenant.id, label: 'V', type: 'text' },
     ]);
     await owner.query(`DELETE FROM unit_field_defs WHERE key = 'bola_field'`);
+  });
+
+  it('цэгийн зураг: өөр tenant-ийн цэг/зураг → 404, хохирогчийн зураг хэвээр', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const type = { 'content-type': 'image/jpeg' };
+    const at = { lat: 47.9, lon: 106.9 };
+    const made = (await app.post('/v1/places', v, { name: 'bola-photo', location: at })).json() as { id: string };
+    const own = (await app.post('/v1/places', a, { name: 'bola-photo', location: at })).json() as { id: string };
+    const base = `/v1/places/${made.id}/photos`;
+    const photo = (await app.post(base, v, jpeg, type)).json() as { id: string };
+
+    expect((await app.get(base, a)).statusCode).toBe(404);
+    expect((await app.post(base, a, jpeg, type)).statusCode).toBe(404);
+    for (const path of [`${base}/${photo.id}`, `/v1/places/${own.id}/photos/${photo.id}`]) {
+      expect((await app.get(path, a)).statusCode).toBe(404);
+      expect((await app.delete(path, a)).statusCode).toBe(404);
+    }
+    expect((await app.get(`${base}/${photo.id}`, v)).rawPayload.equals(jpeg)).toBe(true);
+    await owner.query(`DELETE FROM places WHERE name = 'bola-photo'`);
   });
 
   it('цэгийн нэмэлт талбар: өөр tenant-ийн key → 404/харагдахгүй; ижил key-ийг өөрийн tenant-д үүсгэнэ', async () => {

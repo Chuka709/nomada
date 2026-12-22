@@ -57,12 +57,17 @@ const BatchErrors = z.object({
   errors: z.array(z.object({ index: z.number().int().min(0), message: z.string() })).min(1),
 });
 
-export async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Promise<unknown> {
+export async function call(
+  path: string,
+  init: RequestInit,
+  fetchFn: typeof fetch,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<unknown> {
   let res: Response;
   try {
     res = await fetchFn(`/api/v1/${path}`, {
       ...init,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: 'no-store',
     });
   } catch {

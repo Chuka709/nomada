@@ -5,6 +5,7 @@ import { MapItemsView, type MapItemType } from '@/geofences/MapItemsView';
 import { placeFields } from '@/units/unit-fields-api';
 import { type FieldDef, formatCustom } from '@/units/units-list';
 import PlaceEditor from './PlaceEditor';
+import { PlacePhotos } from './PlacePhotos';
 import {
   createPlaces,
   DEFAULT_PLACE_COLOR,
@@ -62,7 +63,7 @@ const TYPE: MapItemType<Place> = {
   match: matchPlaces,
   overlay: toOverlay,
   summary: (p) => p.address ?? `радиус ${formatLength(p.radius_m)}`,
-  details: (p) => (
+  details: (p, canEdit) => (
     <>
       {p.address && <p className="nm-muted">Радиус {formatLength(p.radius_m)}</p>}
       {phoneNumbers(p.phone ?? '').map((n) => (
@@ -71,6 +72,7 @@ const TYPE: MapItemType<Place> = {
         </p>
       ))}
       <CustomValues place={p} />
+      <PlacePhotos placeId={p.id} name={p.name} canEdit={canEdit} />
     </>
   ),
   Editor: PlaceEditor,

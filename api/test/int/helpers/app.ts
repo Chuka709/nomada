@@ -14,29 +14,37 @@ import type { SeedUser } from '../../../src/seed/data';
 const ISS = 'http://localhost:8180/realms/gps';
 export const CENTRIFUGO_SECRET = 'int_test_centrifugo_secret';
 
+export interface TestResponse {
+  statusCode: number;
+  json(): unknown;
+  headers: Record<string, unknown>;
+  rawPayload: Buffer;
+}
+
 export interface TestApp {
   post(
     url: string,
     user?: SeedUser,
     body?: unknown,
-  ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
-  delete(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+    extra?: Record<string, string>,
+  ): Promise<TestResponse>;
+  delete(url: string, user?: SeedUser): Promise<TestResponse>;
   patch(
     url: string,
     user: SeedUser,
     body: unknown,
     extra?: Record<string, string>,
-  ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  ): Promise<TestResponse>;
   put(
     url: string,
     user: SeedUser,
     body: unknown,
-  ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  ): Promise<TestResponse>;
   get(
     url: string,
     user?: SeedUser,
     extra?: Record<string, string>,
-  ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  ): Promise<TestResponse>;
   close(): Promise<void>;
 }
 
@@ -57,6 +65,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
         VALKEY_URL: inject('valkeyUrl'),
         CLICKHOUSE_URL: inject('clickhouseUrl'),
         CLICKHOUSE_PASSWORD: 'gps_ch_test',
+        S3_ENDPOINT: inject('s3Url'),
+        S3_CREATE_BUCKET: 'true',
         OIDC_ISSUER: ISS,
         CENTRIFUGO_TOKEN_HMAC_SECRET: CENTRIFUGO_SECRET,
         OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
@@ -84,8 +94,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       return fastify.inject({ method: 'GET', url, headers });
     },
-    async post(url, user, body) {
-      const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
+    async post(url, user, body, extra) {
+      const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       if (body === undefined) return fastify.inject({ method: 'POST', url, headers });
       return fastify.inject({ method: 'POST', url, headers, payload: body as Record<string, unknown> });
     },
