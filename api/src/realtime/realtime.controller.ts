@@ -1,9 +1,10 @@
-import { Controller, ForbiddenException, Header, HttpCode, Inject, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Header, HttpCode, Inject, Post } from '@nestjs/common';
+import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { DatabaseService } from '../db/database.service';
-import { groupChannel, MAX_CHANNELS, type RealtimeToken, signRealtimeToken, unitsChannel } from './realtime-token';
+import { alertsChannel, groupChannel, MAX_CHANNELS, type RealtimeToken, signRealtimeToken, unitsChannel } from './realtime-token';
 
 /**
  * Хэрэглэгчид олгосон бүлгүүдээс өвөг бүлэг нь мөн олгогдсоныг хасна: stream машиныг бүлэг ба бүх өвөг
@@ -28,6 +29,9 @@ const GRANTED_ROOTS_SQL = `
    WHERE NOT EXISTS (SELECT 1 FROM up JOIN granted a ON a.group_id = up.id WHERE up.root = g.group_id)
    ORDER BY g.group_id`;
 
+// Биегүй хүсэлт — байршил (өмнөх клиентүүд).
+const TokenBody = z.strictObject({ purpose: z.enum(['positions', 'alerts']).default('positions') });
+
 @Controller('v1/realtime')
 export class RealtimeController {
   constructor(
@@ -40,14 +44,21 @@ export class RealtimeController {
    * суваг; `groups` → олгосон бүлэг бүрийн `groups:<tenant>:<group>` (дэд бүлгийн машинууд өвгийн сувагт ордог тул
    * өвөг нь олгогдсон бүлгийг хасна). Бүлэггүй эсвэл > MAX_CHANNELS бол 403 (эхний төлөв `GET /v1/states`-ээр).
    * Токен хадгалагдахгүй, хугацаа богино (CENTRIFUGO_TOKEN_TTL_SEC): эрх хасагдсаныг дараагийн токен тусгана.
+   *
+   * `purpose = alerts` → зөвхөн хэрэглэгчийн өөрийн анхааруулгын суваг (ADR-0019): stream хүлээн авагчийг илгээх бүрт
+   * эрхээр нь тооцдог тул бүлгийн хязгаар энд хамаарахгүй.
    */
   @Post('token')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  async token(@CurrentPrincipal() p: Principal): Promise<RealtimeToken & { url: string }> {
+  async token(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<RealtimeToken & { url: string }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+    const parsed = TokenBody.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException('purpose: positions | alerts');
     let channels: string[];
-    if (p.unitAccess === 'all') {
+    if (parsed.data.purpose === 'alerts') {
+      channels = [alertsChannel(p.tenantId, p.userId)];
+    } else if (p.unitAccess === 'all') {
       channels = [unitsChannel(p.tenantId)];
     } else {
       const rows = await this.db.withTenant(p.tenantId, (tx) =>

@@ -38,6 +38,9 @@ TOPICS=(
   "integration.events"   # outbox → webhook dispatcher (docs/16)
   "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)
   "unit.groups"          # unit → бүлэг + өвөг, compacted (ADR-0011, nomada.unit.v1)
+  "alert.rules"          # идэвхтэй дүрэм, compacted (ADR-0019, nomada.alert.v1)
+  "geofences"            # геозоны хэлбэр, compacted (ADR-0019, nomada.alert.v1)
+  "alert.events"         # анхааруулга эхэлсэн/дууссан, retention 7 хоног (ADR-0019)
   "device.commands"      # API → gateway команд, retention 7 хоног (ADR-0015, nomada.device.v1)
   "device.command.results" # gateway → stream: SENT/RESPONDED/FAILED, retention 7 хоног (ADR-0015)
 )
@@ -45,6 +48,9 @@ TOPICS=(
 declare -A TOPIC_CONFIG=(
   [device.registry]="--config cleanup.policy=compact"
   [unit.groups]="--config cleanup.policy=compact"
+  [alert.rules]="--config cleanup.policy=compact"
+  [geofences]="--config cleanup.policy=compact"
+  [alert.events]="--config retention.ms=604800000"
   [device.commands]="--config retention.ms=604800000"   # 7 хоног — командын дээд хугацаа
   [device.command.results]="--config retention.ms=604800000"
   [stream.dlq]="--config retention.ms=2592000000"   # 30 хоног — шинжилж, дахин боловсруулах хугацаа

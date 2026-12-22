@@ -87,6 +87,8 @@ tasks.test {
     maxHeapSize = "1g"
     // Valkey-тэй интеграцийн тест Docker шаардана; байхгүй бол алгасна (@Testcontainers(disabledWithoutDocker)).
     systemProperty("org.slf4j.simpleLogger.defaultLogLevel", "warn")
+    // Анхааруулгын ачааллын хэмжилт (~2 мин, CI-д ажиллахгүй): ./gradlew test -Dalerts.load=true --tests "*AlertsKafka*"
+    System.getProperty("alerts.load")?.let { systemProperty("alerts.load", it) }
 }
 
 spotless {

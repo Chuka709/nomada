@@ -36,23 +36,16 @@ import org.slf4j.LoggerFactory;
  */
 public final class CommandStatusSink implements BatchingConsumer.Handler, AutoCloseable {
 
-  /** Шинэ холболт нээнэ (тестэд солино). */
-  @FunctionalInterface
-  public interface ConnectionFactory {
-    Connection open() throws SQLException;
-  }
-
   private static final Logger LOG = LoggerFactory.getLogger(CommandStatusSink.class);
   private static final String SQL = "SELECT app.apply_command_result(?::uuid, ?::uuid, ?, ?, ?, ?)";
   private static final int QUERY_TIMEOUT_SECONDS = 15;
 
-  private final ConnectionFactory connections;
+  private final PgSession pg;
   private final DlqWriter dlq;
   private final Stats stats;
-  private @Nullable Connection connection;
 
-  public CommandStatusSink(ConnectionFactory connections, DlqWriter dlq, Stats stats) {
-    this.connections = connections;
+  public CommandStatusSink(PgSession.ConnectionFactory connections, DlqWriter dlq, Stats stats) {
+    this.pg = new PgSession(connections);
     this.dlq = dlq;
     this.stats = stats;
   }
@@ -96,7 +89,7 @@ public final class CommandStatusSink implements BatchingConsumer.Handler, AutoCl
 
   private void apply(List<Result> results, List<ProducerRecord<String, byte[]>> dead)
       throws SQLException {
-    Connection c = connection();
+    Connection c = pg.get();
     long applied = 0;
     long stale = 0;
     long unknown = 0;
@@ -128,7 +121,7 @@ public final class CommandStatusSink implements BatchingConsumer.Handler, AutoCl
             }
           }
         } catch (SQLException e) {
-          if (!isDataError(e)) {
+          if (!PgSession.isDataError(e)) {
             throw e;
           }
           c.rollback(sp);
@@ -137,20 +130,13 @@ public final class CommandStatusSink implements BatchingConsumer.Handler, AutoCl
       }
       c.commit();
     } catch (SQLException e) {
-      rollbackQuietly(c);
-      closeQuietly();
+      pg.reset();
       throw e;
     }
     dead.addAll(rejected);
     stats.commandResultsApplied.add(applied);
     stats.commandResultsStale.add(stale);
     stats.commandResultsUnknown.add(unknown);
-  }
-
-  /** Дахин оролдоход өөрчлөгдөхгүй алдаа: буруу утга (22), хязгаарлалт (23). */
-  static boolean isDataError(SQLException e) {
-    String state = e.getSQLState();
-    return state != null && (state.startsWith("22") || state.startsWith("23"));
   }
 
   /** null = зөв; эс бөгөөс шалтгаан ("id…" — UUID биш). */
@@ -194,36 +180,6 @@ public final class CommandStatusSink implements BatchingConsumer.Handler, AutoCl
     return Instant.ofEpochSecond(t.getSeconds(), t.getNanos()).atOffset(ZoneOffset.UTC);
   }
 
-  private Connection connection() throws SQLException {
-    Connection c = connection;
-    if (c == null || c.isClosed()) {
-      c = connections.open();
-      c.setAutoCommit(false);
-      connection = c;
-    }
-    return c;
-  }
-
-  private static void rollbackQuietly(Connection c) {
-    try {
-      c.rollback();
-    } catch (SQLException e) {
-      LOG.debug("command-status: rollback", e);
-    }
-  }
-
-  private void closeQuietly() {
-    Connection c = connection;
-    connection = null;
-    if (c != null) {
-      try {
-        c.close();
-      } catch (SQLException e) {
-        LOG.debug("command-status: холболт хаах", e);
-      }
-    }
-  }
-
   private static ProducerRecord<String, byte[]> toDlq(
       ConsumerRecord<String, byte[]> source, Dlq.Reason reason, String detail) {
     return new ProducerRecord<>(
@@ -243,6 +199,6 @@ public final class CommandStatusSink implements BatchingConsumer.Handler, AutoCl
 
   @Override
   public void close() {
-    closeQuietly();
+    pg.close();
   }
 }

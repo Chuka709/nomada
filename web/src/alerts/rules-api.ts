@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
-const Condition = z.discriminatedUnion('type', [
+export const Condition = z.discriminatedUnion('type', [
   z.object({ type: z.literal('speed'), over_kmh: z.number() }),
   z.object({
     type: z.literal('geofence'),

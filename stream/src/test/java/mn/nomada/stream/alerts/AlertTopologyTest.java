@@ -1,0 +1,187 @@
+package mn.nomada.stream.alerts;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.List;
+import java.util.Properties;
+import mn.nomada.schemas.alert.v1.AlertEvent;
+import mn.nomada.schemas.alert.v1.Geofence;
+import mn.nomada.schemas.telemetry.v1.PositionQuality;
+import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
+import mn.nomada.schemas.unit.v1.UnitGroups;
+import mn.nomada.stream.TestRecords;
+import mn.nomada.stream.Topics;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.apache.kafka.streams.StreamsConfig;
+import org.apache.kafka.streams.TestInputTopic;
+import org.apache.kafka.streams.TestOutputTopic;
+import org.apache.kafka.streams.TopologyTestDriver;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** telemetry.clean → alert.events: дүрмийн хуулбар, чанар, мэдрэгчгүй машин, төлөвийн сан. */
+class AlertTopologyTest {
+
+  private static final String TENANT = TestRecords.TENANT;
+  private static final String UNIT = TestRecords.UNIT;
+  private static final String ZONE = "44444444-4444-4444-8444-444444444444";
+  private static final String GROUP = "55555555-5555-4555-8555-555555555555";
+
+  private final RuleBook book = new RuleBook();
+  private final RuleBook.Copy copy = new RuleBook.Copy();
+  private final AlertStats stats = new AlertStats(new SimpleMeterRegistry());
+  private TopologyTestDriver driver;
+  private TestInputTopic<String, byte[]> in;
+  private TestOutputTopic<String, byte[]> out;
+
+  @BeforeEach
+  void start() {
+    Properties p = new Properties();
+    p.put(StreamsConfig.APPLICATION_ID_CONFIG, "alerts-test");
+    p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "unused:9092");
+    driver = new TopologyTestDriver(AlertTopology.build(book, stats), p);
+    in =
+        driver.createInputTopic(
+            Topics.TELEMETRY_CLEAN, new StringSerializer(), new ByteArraySerializer());
+    out =
+        driver.createOutputTopic(
+            Topics.ALERT_EVENTS, new StringDeserializer(), new ByteArrayDeserializer());
+    book.replace(copy);
+  }
+
+  @AfterEach
+  void stop() {
+    driver.close();
+  }
+
+  private void rule(mn.nomada.schemas.alert.v1.AlertRule rule) {
+    copy.apply(Topics.ALERT_RULES, rule.getRuleId(), rule.toByteArray());
+    copy.compile();
+  }
+
+  private void send(TelemetryRecord.Builder r) {
+    in.pipeInput(UNIT, r.build().toByteArray());
+  }
+
+  private static TelemetryRecord.Builder at(long seconds, double speed) {
+    TelemetryRecord.Builder r =
+        TestRecords.at(seconds).setQuality(PositionQuality.POSITION_QUALITY_OK);
+    r.getPositionBuilder().setSpeedKmh(speed);
+    return r;
+  }
+
+  private List<AlertEvent> events() throws Exception {
+    List<AlertEvent> list = new java.util.ArrayList<>();
+    for (byte[] b : out.readValuesToList()) {
+      list.add(AlertEvent.parseFrom(b));
+    }
+    return list;
+  }
+
+  @Test
+  void startsAndEndsOnce() throws Exception {
+    rule(EvaluatorTest.rule(EvaluatorTest.speedSpec(80, 30, 900)).build());
+    for (int s = 0; s <= 60; s += 10) {
+      send(at(s, 95));
+    }
+    send(at(70, 20));
+    List<AlertEvent> e = events();
+    assertEquals(2, e.size());
+    assertFalse(e.get(0).hasEndedAt());
+    assertTrue(e.get(1).hasEndedAt());
+    assertEquals(UNIT, e.get(0).getUnitId());
+    assertEquals(1, stats.started.count());
+    assertEquals(1, stats.ended.count());
+  }
+
+  @Test
+  void ignoresBadPositionsAndUnitsWithoutRules() throws Exception {
+    send(at(0, 95));
+    assertNull(driver.getKeyValueStore(AlertTopology.STATE_STORE).get(UNIT));
+    rule(EvaluatorTest.rule(EvaluatorTest.speedSpec(80, 0, 0)).build());
+    send(at(10, 95).setQuality(PositionQuality.POSITION_QUALITY_JUMP));
+    assertEquals(0, events().size());
+    send(at(20, 95));
+    assertEquals(1, events().size());
+    // Унтраасан дүрэм: анхааруулга дуусч, төлөв арилна.
+    copy.apply(Topics.ALERT_RULES, EvaluatorTest.RULE, null);
+    copy.compile();
+    send(at(30, 95));
+    assertTrue(events().getFirst().hasEndedAt());
+    assertNull(driver.getKeyValueStore(AlertTopology.STATE_STORE).get(UNIT));
+  }
+
+  @Test
+  void ignitionRuleSkipsUnitsWithoutSensor() throws Exception {
+    rule(
+        EvaluatorTest.rule(
+                "{\"match\":\"all\",\"conditions\":[{\"type\":\"ignition\",\"on\":true}],"
+                    + "\"schedule\":null,\"min_duration_s\":0,\"cooldown_s\":0}")
+            .build());
+    UnitGroups.Builder unit = UnitGroups.newBuilder().setTenantId(TENANT).setUnitId(UNIT);
+    copy.apply(Topics.UNIT_GROUPS, UNIT, unit.setIgnitionDisabled(true).build().toByteArray());
+    send(at(0, 0).setIgnition(false));
+    send(at(10, 0).setIgnition(true));
+    assertEquals(0, events().size());
+    copy.apply(Topics.UNIT_GROUPS, UNIT, unit.setIgnitionDisabled(false).build().toByteArray());
+    send(at(20, 0).setIgnition(false));
+    send(at(30, 0).setIgnition(true));
+    assertEquals(1, events().size());
+  }
+
+  @Test
+  void groupScopeAndGeofenceThatArrivesLater() throws Exception {
+    // Дүрэм геозоноосоо түрүүлж ирсэн: «гарсан» гэж худал мэдэгдэхгүй.
+    rule(
+        EvaluatorTest.rule(
+                "{\"match\":\"all\",\"conditions\":[{\"type\":\"geofence\",\"state\":\"outside\"}],"
+                    + "\"schedule\":null,\"min_duration_s\":0,\"cooldown_s\":0}")
+            .setAllUnits(false)
+            .addUnitGroupIds(GROUP)
+            .addGeofenceIds(ZONE)
+            .build());
+    copy.apply(
+        Topics.UNIT_GROUPS,
+        UNIT,
+        UnitGroups.newBuilder()
+            .setTenantId(TENANT)
+            .setUnitId(UNIT)
+            .addGroupIds(GROUP)
+            .build()
+            .toByteArray());
+    send(at(0, 0));
+    send(at(10, 0));
+    Geofence zone =
+        Geofence.newBuilder()
+            .setTenantId(TENANT)
+            .setGeofenceId(ZONE)
+            .setShapeJson(
+                "{\"kind\":\"circle\",\"geometry\":{\"type\":\"Point\","
+                    + "\"coordinates\":[106.9177,47.9184]},\"radius_m\":200,\"width_m\":null}")
+            .build();
+    copy.apply(Topics.GEOFENCES, ZONE, zone.toByteArray());
+    copy.compile();
+    send(at(20, 0));
+    assertEquals(0, events().size());
+    TelemetryRecord.Builder away = at(30, 40);
+    away.getPositionBuilder().setLatitude(47.93);
+    send(away);
+    assertEquals(1, events().size());
+    // Өөр байгууллагын ижил id-тай мессеж энэ дүрмийг өөрчлөхгүй.
+    copy.apply(
+        Topics.GEOFENCES,
+        ZONE,
+        zone.toBuilder().setTenantId("99999999-9999-4999-8999-999999999999").build().toByteArray());
+    copy.compile();
+    send(at(40, 0));
+    assertEquals(0, events().size());
+  }
+}

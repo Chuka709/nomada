@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package nomada.alert.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.alert.v1";
+
+// Topic: alert.rules (compacted). Түлхүүр: rule_id. Идэвхгүй, архивласан дүрэмд tombstone (ADR-0019 §2).
+// Анхаар: сан энэ мессежийг SQL-ээр кодлодог (app.emit_alert_rules) — талбар нэмбэл тэнд ч нэмнэ.
+message AlertRule {
+  string tenant_id = 1;
+  string rule_id = 2;
+  int32 version = 3;
+  string name = 4;
+  // info, warning, critical
+  string severity = 5;
+  // Байгууллагын цагийн бүс (IANA): хуваарийг үүгээр тооцно.
+  string timezone = 6;
+  // match, conditions, schedule, min_duration_s, cooldown_s: schemas/alert-rules/cases.json-ийн `rule`-тэй ижил хэлбэр.
+  string spec_json = 7;
+  bool all_units = 8;
+  repeated string unit_ids = 9;
+  // Дэд бүлгийн машинд ч хамаарна: unit.groups машины бүх өвөг бүлгийг агуулдаг.
+  repeated string unit_group_ids = 10;
+  // Сонгосон геозон ба геозоны бүлгийн бүх гишүүн (давхардалгүй).
+  repeated string geofence_ids = 11;
+  // Хамгийн сүүлд унтраалттай байсан хувилбар (0 = байгаагүй). Унтрааж асаасныг машин мэдээ илгээхээс өмнө
+  // болсон ч мэдэж, төлөвийг шинээр эхлүүлнэ.
+  int32 last_disabled_version = 12;
+}
+
+// Topic: geofences (compacted). Түлхүүр: geofence_id. Устгасан геозонд tombstone (app.emit_geofences).
+message Geofence {
+  string tenant_id = 1;
+  string geofence_id = 2;
+  // kind, geometry (GeoJSON), radius_m, width_m: schemas/alert-rules/cases.json-ийн `zones`-той ижил хэлбэр.
+  string shape_json = 3;
+}
+
+// Topic: alert.events. Түлхүүр: unit_id. Нэг анхааруулгад хоёр мессеж: эхлэхэд (ended_at-гүй), дуусахад. Аль аль нь бүрэн
+// агуулгатай тул аль нь ч түрүүлж бичигдэж болно.
+message AlertEvent {
+  string tenant_id = 1;
+  // Дүрэм, машин, эхэлсэн цагаас гарна: дахин илгээхэд ижил.
+  string alert_id = 2;
+  string rule_id = 3;
+  int32 rule_version = 4;
+  string rule_name = 5;
+  string severity = 6;
+  string unit_id = 7;
+  google.protobuf.Timestamp started_at = 8;
+  // Мэдэгдэх цаг: хамгийн бага үргэлжлэх хугацаа, завсарлага дууссаны дараа.
+  google.protobuf.Timestamp fired_at = 9;
+  // Байхгүй бол үргэлжилж байна.
+  google.protobuf.Timestamp ended_at = 10;
+  double latitude = 11;
+  double longitude = 12;
+  optional double max_speed_kmh = 13;
+  // Төхөөрөмжийн цагаас 2 минутаас их хоцорч ирсэн: төвд орно, цонх гарахгүй.
+  bool late = 14;
+  // Мэдэгдлийг өдөөсөн бичлэгийг gateway хүлээн авсан цаг: хоцрол хэмжих, хуучирсан цонхыг илгээхгүй байх.
+  google.protobuf.Timestamp server_time = 15;
+}

@@ -1,0 +1,138 @@
+package mn.nomada.stream.alerts;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/** Нэг машины тооцооны төлөв: бүх дүрэмд нийтлэг хэсэг ба дүрэм тус бүрийнх. RocksDB-д байтаар. */
+final class UnitState {
+
+  private static final int FORMAT = 1;
+
+  /** Цаг ба байрлал. */
+  record Spot(long t, double lat, double lon) {}
+
+  /** Дүрэм тус бүрийн төлөв ({@code api/src/alerts/evaluate.ts}-ийн хувьсагчид). */
+  static final class RuleState {
+    final int logicHash;
+    boolean armed;
+    boolean inZone;
+
+    /** Нөхцөл биелж эхэлсэн. */
+    @Nullable Spot since;
+
+    @Nullable Double max;
+    long cooldownUntil = Long.MIN_VALUE;
+
+    /** Мэдэгдсэн, үргэлжилж буй анхааруулгын {@code AlertEvent}: дуусахад нь нөхөж илгээнэ. */
+    byte @Nullable [] open;
+
+    RuleState(int logicHash, boolean armed) {
+      this.logicHash = logicHash;
+      this.armed = armed;
+    }
+  }
+
+  long lastT = Long.MIN_VALUE;
+  @Nullable Double speed;
+  @Nullable Boolean ignition;
+
+  /** Зогссон байрлал; хөдөлмөгц null. */
+  @Nullable Spot stop;
+
+  final Map<UUID, RuleState> rules = new HashMap<>();
+
+  byte[] toBytes() {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream(64 + rules.size() * 48);
+    try (DataOutputStream out = new DataOutputStream(bytes)) {
+      out.writeByte(FORMAT);
+      out.writeLong(lastT);
+      writeDouble(out, speed);
+      out.writeByte(ignition == null ? -1 : ignition ? 1 : 0);
+      writeSpot(out, stop);
+      out.writeShort(rules.size());
+      for (Map.Entry<UUID, RuleState> e : rules.entrySet()) {
+        RuleState r = e.getValue();
+        out.writeLong(e.getKey().getMostSignificantBits());
+        out.writeLong(e.getKey().getLeastSignificantBits());
+        out.writeInt(r.logicHash);
+        out.writeBoolean(r.armed);
+        out.writeBoolean(r.inZone);
+        writeSpot(out, r.since);
+        writeDouble(out, r.max);
+        out.writeLong(r.cooldownUntil);
+        byte[] open = r.open;
+        out.writeInt(open == null ? -1 : open.length);
+        if (open != null) {
+          out.write(open);
+        }
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e); // санах ойд бичихэд гарахгүй
+    }
+    return bytes.toByteArray();
+  }
+
+  static UnitState fromBytes(byte @Nullable [] bytes) {
+    UnitState s = new UnitState();
+    if (bytes == null) {
+      return s;
+    }
+    try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+      int format = in.readByte();
+      if (format != FORMAT) {
+        throw new IllegalStateException("анхааруулгын төлөвийн хувилбар: " + format);
+      }
+      s.lastT = in.readLong();
+      s.speed = readDouble(in);
+      int ign = in.readByte();
+      s.ignition = ign < 0 ? null : Boolean.valueOf(ign == 1);
+      s.stop = readSpot(in);
+      int n = in.readShort();
+      for (int i = 0; i < n; i++) {
+        UUID id = new UUID(in.readLong(), in.readLong());
+        RuleState r = new RuleState(in.readInt(), in.readBoolean());
+        r.inZone = in.readBoolean();
+        r.since = readSpot(in);
+        r.max = readDouble(in);
+        r.cooldownUntil = in.readLong();
+        int len = in.readInt();
+        r.open = len < 0 ? null : in.readNBytes(len);
+        s.rules.put(id, r);
+      }
+      return s;
+    } catch (IOException e) {
+      throw new UncheckedIOException("анхааруулгын төлөв эвдэрсэн", e);
+    }
+  }
+
+  private static void writeSpot(DataOutputStream out, @Nullable Spot s) throws IOException {
+    out.writeBoolean(s != null);
+    if (s != null) {
+      out.writeLong(s.t());
+      out.writeDouble(s.lat());
+      out.writeDouble(s.lon());
+    }
+  }
+
+  private static @Nullable Spot readSpot(DataInputStream in) throws IOException {
+    return in.readBoolean() ? new Spot(in.readLong(), in.readDouble(), in.readDouble()) : null;
+  }
+
+  /** NaN — утгагүй. */
+  private static void writeDouble(DataOutputStream out, @Nullable Double v) throws IOException {
+    out.writeDouble(v == null ? Double.NaN : v);
+  }
+
+  private static @Nullable Double readDouble(DataInputStream in) throws IOException {
+    double v = in.readDouble();
+    return Double.isNaN(v) ? null : v;
+  }
+}

@@ -105,8 +105,24 @@ paths:
 
         Сувгийн мессеж: `{"positions": [{unit_id, lat, lon, speed_kmh?, course_deg?, device_time, server_time, …}]}`,
         нэг мессежид ≤ 500 цэг, at-least-once — клиент одоогийнхоос хуучин `device_time`-ыг алгасна.
+
+        `purpose = alerts` → зөвхөн хэрэглэгчийн өөрийн `alerts:<tenant_id>:<user_id>` суваг (бүлгийн хязгааргүй). Мессеж:
+        `{"alert": {id, rule_name, severity, unit_id, unit_name, started_at, fired_at}}` — дэлгэцийн цонхонд. Баталгаагүй
+        (at-most-once): алдсаныг `GET /alerts`-аас нөхнө.
       security:
         - OAuth2: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                purpose:
+                  type: string
+                  enum: [positions, alerts]
+                  default: positions
       responses:
         '200':
           description: OK
@@ -119,6 +135,8 @@ paths:
             application/json:
               schema:
                 $ref: './components/resources.yaml#/components/schemas/RealtimeToken'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
@@ -1825,6 +1843,299 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /alerts:
+    get:
+      tags: [Events]
+      operationId: listAlerts
+      summary: Анхааруулгын төв
+      description: |
+        Мэдэгдсэн цагаар (`fired_at`) шинээс хуучин руу. Эрх — `positions.view`; зөвхөн хэрэглэгчид харагдах машиных.
+        `late` — хоцорч ирсэн мэдээллээс үүссэн, цонхоор мэдэгдээгүй. 13 сар хадгална.
+      security:
+        - ApiKey: []
+        - OAuth2: [events:read]
+      parameters:
+        - name: status
+          in: query
+          description: '`new` — хүлээн аваагүй.'
+          schema:
+            type: string
+            enum: [new, acknowledged, all]
+            default: all
+        - name: severity
+          in: query
+          schema:
+            $ref: '#/components/schemas/AlertSeverity'
+        - name: unit_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: rule_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: from
+          in: query
+          description: '`fired_at` ≥ (UTC).'
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: '`fired_at` < (UTC).'
+          schema:
+            type: string
+            format: date-time
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alerts/count:
+    get:
+      tags: [Events]
+      operationId: countNewAlerts
+      summary: Хүлээн аваагүй анхааруулгын тоо
+      description: |
+        Сүүлийн 24 цагт мэдэгдсэн, хүлээн аваагүй `warning` ба `critical`. 100-д хүрвэл цааш тоолохгүй. Эрх — `positions.view`.
+      security:
+        - ApiKey: []
+        - OAuth2: [events:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alerts/acknowledge:
+    post:
+      tags: [Events]
+      operationId: acknowledgeAlerts
+      summary: Анхааруулга хүлээн авах
+      description: |
+        Нэг дор ≤ 200. Эрх — `positions.view` ба `geofences.edit`. Өмнө нь хүлээн авсан, олдоогүй, харагдахгүйг алгасна: хариунд энэ
+        хүсэлтээр хүлээн авсан нь л орно.
+      security:
+        - ApiKey: []
+        - OAuth2: [events:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertAcknowledge'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [acknowledged_ids]
+                properties:
+                  acknowledged_ids:
+                    type: array
+                    items:
+                      $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alerts/{alert_id}:
+    parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Events]
+      operationId: getAlert
+      summary: Анхааруулгын дэлгэрэнгүй, түүх
+      description: Эрх — `positions.view`. `match`, `conditions` — мэдэгдэх мөч дэх дүрмийнх.
+      security:
+        - ApiKey: []
+        - OAuth2: [events:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alerts/{alert_id}/comments:
+    parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Events]
+      operationId: commentAlert
+      summary: Анхааруулгад тайлбар бичих
+      description: Эрх — `positions.view` ба `geofences.edit`. Засах, устгах боломжгүй. Нэг анхааруулгад ≤ 200 үйлдэл (409).
+      security:
+        - ApiKey: []
+        - OAuth2: [events:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertCommentCreate'
+      responses:
+        '201':
+          description: Нэмэгдсэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alerts/{alert_id}/assignees:
+    parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Events]
+      operationId: listAlertAssignees
+      summary: Хариуцуулж болох хүмүүс
+      description: Тухайн машиныг харж чаддаг идэвхтэй хэрэглэгчид (≤ 500). Эрх — `positions.view` ба `geofences.edit`.
+      security:
+        - ApiKey: []
+        - OAuth2: [events:write]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AlertPerson'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alerts/{alert_id}/assignee:
+    parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [Events]
+      operationId: setAlertAssignee
+      summary: Анхааруулгыг хариуцуулах
+      description: |
+        `user_id` null бол хариуцагчийг хасна. Эрх — `positions.view` ба `geofences.edit`. Хүн нь идэвхгүй эсвэл машиныг харах эрхгүй бол 422.
+      security:
+        - ApiKey: []
+        - OAuth2: [events:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertAssigneeUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /alert-rules:
     get:
       tags: [Events]
@@ -2806,7 +3117,8 @@ components:
             states:read: Сүүлийн төлөв
             tracks:read: Явсан зам
             trips:read: Аялал, зогсоол
-            events:read: Үйл явдал
+            events:read: Үйл явдал, анхааруулга харах
+            events:write: Анхааруулга хүлээн авах, хариуцуулах, тайлбар бичих
             geofences:read: Геозон, цэг унших
             geofences:write: Геозон, цэг үүсгэх, засах
             drivers:read: Жолоочийн мэдээлэл (хувь хүний мэдээлэл)
@@ -3186,6 +3498,162 @@ components:
         to:
           type: string
           pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+    AlertSeverity:
+      type: string
+      enum: [info, warning, critical]
+    AlertPerson:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+    Alert:
+      type: object
+      required:
+        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, late, acknowledged_at, acknowledged_by, assignee]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        rule_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        rule_name:
+          description: Мэдэгдэх мөч дэх нэр.
+          type: string
+        severity:
+          $ref: '#/components/schemas/AlertSeverity'
+        unit:
+          type: object
+          required: [id, name, plate_number, type, icon, color]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            plate_number:
+              type: [string, 'null']
+            type:
+              type: string
+            icon:
+              type: [string, 'null']
+            color:
+              type: [string, 'null']
+        started_at:
+          description: Нөхцөл биелж эхэлсэн (төхөөрөмжийн цагаар).
+          type: string
+          format: date-time
+        fired_at:
+          description: Мэдэгдсэн — дүрмийн хамгийн бага хугацаа өнгөрсний дараа.
+          type: string
+          format: date-time
+        ended_at:
+          description: null бол үргэлжилж байна.
+          type: [string, 'null']
+          format: date-time
+        location:
+          description: Эхэлсэн байрлал.
+          type: object
+          required: [lat, lon]
+          properties:
+            lat:
+              type: number
+            lon:
+              type: number
+        max_speed_kmh:
+          type: [number, 'null']
+        late:
+          type: boolean
+        acknowledged_at:
+          type: [string, 'null']
+          format: date-time
+        acknowledged_by:
+          oneOf:
+            - $ref: '#/components/schemas/AlertPerson'
+            - type: 'null'
+        assignee:
+          oneOf:
+            - $ref: '#/components/schemas/AlertPerson'
+            - type: 'null'
+    AlertPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alert'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    AlertDetail:
+      allOf:
+        - $ref: '#/components/schemas/Alert'
+        - type: object
+          required: [rule_version, match, conditions, can_act, actions]
+          properties:
+            rule_version:
+              type: integer
+            match:
+              type: string
+              enum: [all, any]
+            conditions:
+              description: AlertRule-ийн `conditions`-тэй ижил хэлбэр.
+              type: array
+              items:
+                type: object
+            can_act:
+              description: Хүлээн авах, хариуцуулах, тайлбар бичих эрхтэй эсэх.
+              type: boolean
+            actions:
+              type: array
+              items:
+                type: object
+                required: [id, type, at, user, assignee, comment]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+                  type:
+                    type: string
+                    enum: [acknowledged, assigned, unassigned, commented]
+                  at:
+                    type: string
+                    format: date-time
+                  user:
+                    $ref: '#/components/schemas/AlertPerson'
+                  assignee:
+                    oneOf:
+                      - $ref: '#/components/schemas/AlertPerson'
+                      - type: 'null'
+                  comment:
+                    type: [string, 'null']
+    AlertAcknowledge:
+      type: object
+      additionalProperties: false
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+    AlertCommentCreate:
+      type: object
+      additionalProperties: false
+      required: [comment]
+      properties:
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    AlertAssigneeUpdate:
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id:
+          type: [string, 'null']
+          format: uuid
     AlertRule:
       type: object
       required: [id, name, severity, enabled, version, can_edit, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]

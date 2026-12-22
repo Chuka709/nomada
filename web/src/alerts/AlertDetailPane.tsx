@@ -1,0 +1,328 @@
+'use client';
+
+// Нэг анхааруулга: байршил, баримт, хариуцагч, тайлбар, түүх.
+import type { Map as MlMap, Marker } from 'maplibre-gl';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import MongoliaMap from '@/map/MongoliaMap';
+import { UnitBadge } from '@/ui/UnitBadge';
+import { defaultIcon } from '@/units/unit-info';
+import { ARRIVED } from './alert-events';
+import { actionText, lengthText, whenText } from './alert-list';
+import {
+  acknowledgeAlerts,
+  type AlertDetail,
+  assignAlert,
+  commentAlert,
+  getAlert,
+  listAssignees,
+  type Person,
+} from './alerts-api';
+import { ruleText, SEVERITY_LABEL } from './rule-form';
+
+const REFRESH_MS = 30_000;
+const MAX_COMMENT = 1000;
+
+export function AlertDetailPane({
+  id,
+  onClose,
+  onChanged,
+  onAcknowledged,
+  onError,
+}: {
+  id: string;
+  onClose: () => void;
+  onChanged: () => void;
+  onAcknowledged: (ids: string[]) => void;
+  onError: (err: unknown) => string;
+}) {
+  const [alert, setAlert] = useState<AlertDetail | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Хэрэглэгчийн үйлдлийн хариу ирсний дараа түүнээс өмнө асуусан хуучин хариуг хаяна.
+  const version = useRef(0);
+
+  const refresh = useCallback(
+    async (quiet: boolean) => {
+      const v = version.current;
+      try {
+        const a = await getAlert(id);
+        if (v !== version.current) return;
+        setAlert(a);
+        setFailed(null);
+      } catch (err) {
+        if (v !== version.current) return;
+        const message = onError(err);
+        if (!quiet) setFailed(message);
+      }
+    },
+    [id, onError],
+  );
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- хариу ирсний дараа л төлөв өөрчилнө
+    void refresh(false);
+    const quietly = () => void refresh(true);
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') quietly();
+    }, REFRESH_MS);
+    window.addEventListener(ARRIVED, quietly);
+    return () => {
+      version.current += 1;
+      clearInterval(timer);
+      window.removeEventListener(ARRIVED, quietly);
+    };
+  }, [refresh]);
+
+  const canAct = alert?.can_act ?? false;
+  useEffect(() => {
+    if (!canAct) return;
+    listAssignees(id).then(setPeople, () => {
+      setPeople([]);
+    });
+  }, [id, canAct]);
+
+  const run = async (f: () => Promise<AlertDetail>): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const a = await f();
+      version.current += 1;
+      setAlert(a);
+      return true;
+    } catch (err) {
+      setError(onError(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!alert) {
+    return (
+      <section className="al-detail al-detail--none" aria-label="Дэлгэрэнгүй">
+        {failed === null ? (
+          <p className="nm-muted">Ачаалж байна…</p>
+        ) : (
+          <div className="nm-empty" role="alert">
+            <p>{failed}</p>
+            <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh(false)}>
+              Дахин оролдох
+            </button>
+            <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm" onClick={onClose}>
+              Хаах
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  const now = new Date();
+  // Хариуцагч жагсаалтад байхгүй болсон ч (эрх нь хасагдсан) нэр нь харагдана.
+  const options =
+    alert.assignee && !(people ?? []).some((p) => p.id === alert.assignee?.id)
+      ? [alert.assignee, ...(people ?? [])]
+      : (people ?? []);
+  const { lat, lon } = alert.location;
+  return (
+    <section className="al-detail" aria-label="Дэлгэрэнгүй">
+      <header className="al-detail__head">
+        <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm al-back" onClick={onClose}>
+          ← Жагсаалт
+        </button>
+        <span className={`al-bar is-${alert.severity}`} aria-hidden="true" />
+        <div>
+          <h2>{alert.rule_name}</h2>
+          <p className="nm-muted nm-num">
+            {SEVERITY_LABEL[alert.severity]} · {whenText(alert.fired_at, now)}
+          </p>
+        </div>
+        <div className="al-detail__act">
+          <Link className="nm-btn nm-btn--secondary nm-btn--sm" href={`/map?unit=${alert.unit.id}`}>
+            Газрын зурагт нээх
+          </Link>
+          {canAct && alert.acknowledged_at === null && (
+            <button
+              type="button"
+              className="nm-btn nm-btn--primary nm-btn--sm"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await acknowledgeAlerts([id]);
+                  onAcknowledged([id]);
+                  return getAlert(id);
+                })
+              }
+            >
+              Хүлээн авах
+            </button>
+          )}
+        </div>
+      </header>
+      <div className="al-detail__body">
+        {error && (
+          <p className="al-notice is-bad" role="alert">
+            {error}
+          </p>
+        )}
+        <AlertMap lat={lat} lon={lon} severity={alert.severity} />
+        <dl className="nm-dl al-facts">
+          <dt>Машин</dt>
+          <dd>
+            <UnitBadge icon={alert.unit.icon ?? defaultIcon(alert.unit.type)} color={alert.unit.color} size="sm" />
+            <Link href={`/units/${alert.unit.id}`}>{alert.unit.name}</Link>
+            {alert.unit.plate_number && <span className="nm-muted">{alert.unit.plate_number}</span>}
+          </dd>
+          {alert.conditions.length > 0 && (
+            <>
+              <dt>Нөхцөл</dt>
+              <dd>
+                {ruleText({
+                  match: alert.match,
+                  conditions: alert.conditions,
+                  scope: { all: true, unit_ids: [], group_ids: [] },
+                  schedule: null,
+                  min_duration_s: 0,
+                  cooldown_s: 0,
+                })}
+              </dd>
+            </>
+          )}
+          <dt>Эхэлсэн</dt>
+          <dd>{whenText(alert.started_at, now)}</dd>
+          <dt>Үргэлжилсэн</dt>
+          <dd>{lengthText(alert)}</dd>
+          {alert.max_speed_kmh !== null && alert.max_speed_kmh > 0 && (
+            <>
+              <dt>Дээд хурд</dt>
+              <dd>{alert.max_speed_kmh} км/ц</dd>
+            </>
+          )}
+          <dt>Байршил</dt>
+          <dd>
+            {lat.toFixed(5)}, {lon.toFixed(5)}
+          </dd>
+          {alert.late && (
+            <>
+              <dt>Тэмдэглэл</dt>
+              <dd>Машин мэдээллээ хоцорч илгээсэн тул тухайн үед нь мэдэгдэх боломжгүй байсан</dd>
+            </>
+          )}
+          {alert.acknowledged_by && alert.acknowledged_at && (
+            <>
+              <dt>Хүлээн авсан</dt>
+              <dd>
+                {alert.acknowledged_by.name}
+                <span className="nm-muted">{whenText(alert.acknowledged_at, now)}</span>
+              </dd>
+            </>
+          )}
+          <dt id="al-assignee">Хариуцагч</dt>
+          <dd>
+            {canAct ? (
+              <select
+                className="nm-select"
+                aria-labelledby="al-assignee"
+                value={alert.assignee?.id ?? ''}
+                disabled={busy || people === null}
+                onChange={(e) => {
+                  const user = e.target.value || null;
+                  void run(() => assignAlert(id, user)).then((ok) => {
+                    if (ok) onChanged();
+                  });
+                }}
+              >
+                <option value="">Хариуцагчгүй</option>
+                {options.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              (alert.assignee?.name ?? 'Хариуцагчгүй')
+            )}
+          </dd>
+        </dl>
+        {alert.actions.length > 0 && (
+          <div>
+            <h3>Түүх</h3>
+            <ol className="al-history">
+              {alert.actions.map((a) => (
+                <li key={a.id}>
+                  <span>
+                    <span className="nm-strong">{a.user.name}</span> {actionText(a)}
+                  </span>
+                  <time className="nm-muted nm-num" dateTime={a.at}>
+                    {whenText(a.at, now)}
+                  </time>
+                  {a.comment && <p>{a.comment}</p>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        {canAct && (
+          <form
+            className="al-comment"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(() => commentAlert(id, comment.trim())).then((ok) => {
+                if (ok) setComment('');
+              });
+            }}
+          >
+            <label className="nm-field">
+              <span className="nm-field__label">Тайлбар нэмэх</span>
+              <textarea
+                className="nm-input"
+                rows={2}
+                maxLength={MAX_COMMENT}
+                placeholder="Жолоочтой ярьсан, шалтгаан…"
+                value={comment}
+                onChange={(e) => {
+                  setComment(e.target.value);
+                }}
+              />
+            </label>
+            <button
+              type="submit"
+              className="nm-btn nm-btn--secondary nm-btn--sm"
+              disabled={busy || comment.trim() === ''}
+            >
+              Хадгалах
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function AlertMap({ lat, lon, severity }: { lat: number; lon: number; severity: AlertDetail['severity'] }) {
+  const marker = useRef<Marker | null>(null);
+  // Байрлал өөрчлөгдөхгүй: өөр анхааруулга сонгоход хэсэг бүхэлдээ шинээр үүснэ (key).
+  const [onReady] = useState(() => (map: MlMap) => {
+    // Жижиг зурагт эх сурвалжийн бичиг дэлгээтэй эхэлбэл байрлалыг дарна; «i» товчоор нээгдэнэ.
+    map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+    void import('maplibre-gl').then((ml) => {
+      const el = document.createElement('span');
+      el.className = `al-pin is-${severity}`;
+      marker.current = new ml.Marker({ element: el }).setLngLat([lon, lat]).addTo(map);
+    });
+  });
+  useEffect(
+    () => () => {
+      marker.current?.remove();
+    },
+    [],
+  );
+  return (
+    <div className="al-map" role="group" aria-label="Анхааруулга эхэлсэн байрлал">
+      <MongoliaMap center={[lon, lat]} zoom={14} show3DButton={false} onReady={onReady} />
+    </div>
+  );
+}

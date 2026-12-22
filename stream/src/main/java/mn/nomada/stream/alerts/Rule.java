@@ -1,0 +1,133 @@
+package mn.nomada.stream.alerts;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import mn.nomada.schemas.alert.v1.AlertRule;
+
+/** Тооцоход бэлэн дүрэм. Өөрчлөгдөхгүй, thread-үүд хуваалцана. */
+final class Rule {
+
+  /** Нэг нөхцөл ({@code schemas/alert-rules/cases.json}). */
+  sealed interface Condition {
+    record Speed(double overKmh) implements Condition {}
+
+    record Geofence(boolean inside) implements Condition {}
+
+    record Stopped() implements Condition {}
+
+    record Ignition(boolean on) implements Condition {}
+  }
+
+  private static final ObjectMapper JSON = new ObjectMapper();
+
+  final UUID id;
+  final String tenant;
+  final int version;
+  final String name;
+  final String severity;
+
+  /**
+   * Тооцоонд нөлөөлөх хэсгийн hash: нэр, хамрах хүрээ, геозон өөрчлөгдөхөд машины төлөв хэвээр
+   * үлдэж, нөхцөл өөрчлөгдвөл эсвэл унтрааж асаавал шинээр эхэлнэ.
+   */
+  final int logicHash;
+
+  final boolean matchAll;
+  final List<Condition> conditions;
+  final Schedule schedule;
+  final long minDurationMs;
+  final long cooldownMs;
+  final ZoneIndex zones;
+
+  /**
+   * Геозон нь хараахан ирээгүй (эсвэл устсан) бол тооцохгүй: дутуу жагсаалтаар «гарсан» гэж худал
+   * мэдэгдэнэ.
+   */
+  final boolean ready;
+
+  final boolean usesSpeed;
+  final boolean usesStop;
+  final boolean usesZone;
+
+  /** Хурд, зогсолтгүй дүрэм нь шилжилт: эхний цэгээс хойш өөрчлөлт хартал мэдэгдэхгүй. */
+  final boolean armedFromStart;
+
+  private final boolean allUnits;
+  private final Set<String> units;
+  private final Set<String> groups;
+
+  private Rule(AlertRule r, JsonNode spec, ZoneIndex zones, boolean zonesComplete) {
+    this.id = UUID.fromString(r.getRuleId());
+    this.tenant = r.getTenantId();
+    this.version = r.getVersion();
+    this.name = r.getName();
+    this.severity = r.getSeverity();
+    this.logicHash = Objects.hash(r.getSpecJson(), r.getTimezone(), r.getLastDisabledVersion());
+    String match = spec.path("match").asText();
+    if (!match.equals("all") && !match.equals("any")) {
+      throw new IllegalArgumentException("match: " + match);
+    }
+    this.matchAll = match.equals("all");
+    this.conditions = conditions(spec.path("conditions"));
+    this.schedule = Schedule.parse(spec.path("schedule"), ZoneId.of(r.getTimezone()));
+    this.minDurationMs = spec.path("min_duration_s").asLong() * 1000;
+    this.cooldownMs = spec.path("cooldown_s").asLong() * 1000;
+    this.zones = zones;
+    this.usesSpeed = conditions.stream().anyMatch(Condition.Speed.class::isInstance);
+    this.usesStop = conditions.stream().anyMatch(Condition.Stopped.class::isInstance);
+    this.usesZone = conditions.stream().anyMatch(Condition.Geofence.class::isInstance);
+    this.armedFromStart = usesSpeed || usesStop;
+    this.ready = !usesZone || (zonesComplete && !zones.isEmpty());
+    this.allUnits = r.getAllUnits();
+    this.units = Set.copyOf(r.getUnitIdsList());
+    this.groups = Set.copyOf(r.getUnitGroupIdsList());
+  }
+
+  /** Танихгүй, эвдэрсэн дүрэмд {@link IllegalArgumentException}. */
+  static Rule compile(AlertRule r, List<Zone> zones, boolean zonesComplete) {
+    try {
+      return new Rule(r, JSON.readTree(r.getSpecJson()), new ZoneIndex(zones), zonesComplete);
+    } catch (JsonProcessingException | java.time.DateTimeException e) {
+      throw new IllegalArgumentException(e.getMessage(), e);
+    }
+  }
+
+  private static List<Condition> conditions(JsonNode nodes) {
+    List<Condition> out = new ArrayList<>();
+    for (JsonNode c : nodes) {
+      String type = c.path("type").asText();
+      out.add(
+          switch (type) {
+            case "speed" -> new Condition.Speed(c.path("over_kmh").asDouble());
+            case "geofence" -> new Condition.Geofence(c.path("state").asText().equals("inside"));
+            case "stopped" -> new Condition.Stopped();
+            case "ignition" -> new Condition.Ignition(c.path("on").asBoolean());
+            default -> throw new IllegalArgumentException("нөхцөл: " + type);
+          });
+    }
+    if (out.isEmpty()) {
+      throw new IllegalArgumentException("нөхцөлгүй дүрэм");
+    }
+    return List.copyOf(out);
+  }
+
+  boolean covers(String unit, Collection<String> unitGroups) {
+    if (allUnits || units.contains(unit)) {
+      return true;
+    }
+    for (String g : unitGroups) {
+      if (groups.contains(g)) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
