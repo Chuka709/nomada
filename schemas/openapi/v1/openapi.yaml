@@ -913,6 +913,93 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/messages:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [History]
+      operationId: listUnitMessages
+      summary: Мессежийн түүх
+      description: |
+        Төхөөрөмжөөс ирсэн бичлэг бүр — байршилгүй, хүчингүйг оролцуулан — түүхий параметртэй нь. Нэг хүсэлтэд
+        ≤ 31 хоног. Эрх — `positions.view`; харах эрхгүй машин 404. Пакетын hex — `/raw-packets`.
+      security:
+        - ApiKey: []
+        - OAuth2: [tracks:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - name: order
+          in: query
+          description: '`device_time`-ийн эрэмбэ. Cursor зөвхөн өөрийн эрэмбэд хүчинтэй.'
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5000
+            default: 200
+      responses:
+        '200':
+          description: '`device_time`-аар эрэмбэлсэн.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitMessagePage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/messages/params:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [History]
+      operationId: listUnitMessageParams
+      summary: Мессежийн параметрийн нэрс
+      description: |
+        Хугацаанд ирсэн параметрийн нэр, хэдэн бичлэгт байгаа (нэрээр эрэмбэлсэн, 500 хүртэл). Экспортын баганыг
+        урьдчилан мэдэхэд.
+      security:
+        - ApiKey: []
+        - OAuth2: [tracks:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+      responses:
+        '200':
+          description: Параметрийн нэрс.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitMessageParams'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units/{unit_id}/devices:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -2042,6 +2129,89 @@ components:
             $ref: './components/resources.yaml#/components/schemas/TrackPoint'
         next_cursor:
           $ref: './components/common.yaml#/components/schemas/NextCursor'
+    UnitMessagePage:
+      type: object
+      required: [unit_id, data, next_cursor]
+      properties:
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnitMessage'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    UnitMessage:
+      type: object
+      description: Нэг `device_time`-тай хэд хэдэн өөр мессеж байж болно.
+      required: [packet_id, record_index, device_time, server_time, protocol, position, quality, ignition, params]
+      properties:
+        packet_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        record_index:
+          type: integer
+          minimum: 0
+          description: Пакет доторх бичлэгийн дугаар (0-ээс).
+        device_time:
+          type: string
+          format: date-time
+        server_time:
+          type: string
+          format: date-time
+          description: Gateway хүлээн авсан цаг.
+        protocol:
+          type: string
+        position:
+          type: [object, 'null']
+          description: null — байршилгүй бичлэг.
+          required: [lat, lon, altitude_m, speed_kmh, course_deg, satellites, hdop, valid]
+          properties:
+            lat:
+              type: number
+            lon:
+              type: number
+            altitude_m:
+              type: [number, 'null']
+            speed_kmh:
+              type: [number, 'null']
+            course_deg:
+              type: [integer, 'null']
+            satellites:
+              type: [integer, 'null']
+            hdop:
+              type: [number, 'null']
+            valid:
+              type: boolean
+        quality:
+          type: [string, 'null']
+          description: >-
+            Байршлын чанарын дүгнэлт: OK, NO_POSITION, NO_FIX, OUT_OF_RANGE, JUMP, SPEED. Шинэ утга нэмэгдэж болно.
+        ignition:
+          type: [boolean, 'null']
+          description: null — мэдэгдэхгүй эсвэл асаалтын утас холбогдоогүй.
+        params:
+          type: object
+          description: >-
+            Төхөөрөмжийн түүхий параметр. JSON тоонд нарийвчлал алдах (том бүхэл) болон NaN/Inf утга текстээр ирнэ.
+          additionalProperties:
+            type: [number, string]
+    UnitMessageParams:
+      type: object
+      required: [data, truncated]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [name, count]
+            properties:
+              name:
+                type: string
+              count:
+                type: integer
+        truncated:
+          type: boolean
+          description: 500-аас олон нэр байсан тул таслагдсан.
     DeviceProtocol:
       type: string
       description: Gateway-ийн протокол. Шинэ протокол нэмэгдэж болно.

@@ -1,0 +1,238 @@
+// M01 «Мессежийн түүх»: `/v1/units/{id}/messages`-аас хуудсаар татах ба CSV болгох. React-гүй, тестлэгдэхүйц.
+import { z } from 'zod';
+import { AuthRequiredError, REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
+
+export const PAGE = 200;
+const EXPORT_PAGE = 5000;
+/** Excel-ийн нэг хуудас 1 048 576 мөр. */
+export const EXPORT_MAX_ROWS = 1_000_000;
+export const MAX_RANGE_MS = 31 * 24 * 3600_000;
+
+export class MessagesError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MessagesError';
+  }
+}
+
+const Message = z.object({
+  packet_id: z.string(),
+  record_index: z.number(),
+  device_time: z.string(),
+  server_time: z.string(),
+  protocol: z.string(),
+  position: z
+    .object({
+      lat: z.number(),
+      lon: z.number(),
+      altitude_m: z.number().nullable(),
+      speed_kmh: z.number().nullable(),
+      course_deg: z.number().nullable(),
+      satellites: z.number().nullable(),
+      hdop: z.number().nullable(),
+      valid: z.boolean(),
+    })
+    .nullable(),
+  quality: z.string().nullable(),
+  ignition: z.boolean().nullable(),
+  params: z.record(z.string(), z.union([z.number(), z.string()])),
+});
+export type Message = z.infer<typeof Message>;
+/** Цаг давтагдаж болно (нэг секундэд хоёр мессеж) — мөрийн түлхүүр нь пакет доторх байр. */
+export const messageKey = (m: Message): string => `${m.packet_id}:${String(m.record_index)}`;
+const Page = z.object({ data: z.array(Message), next_cursor: z.string().nullable() });
+export type MessagePage = z.infer<typeof Page>;
+const Params = z.object({
+  data: z.array(z.object({ name: z.string(), count: z.number() })),
+  truncated: z.boolean(),
+});
+
+export interface Range {
+  from: Date;
+  to: Date;
+}
+export type Order = 'asc' | 'desc';
+interface Opts {
+  fetchFn?: typeof fetch;
+  signal?: AbortSignal;
+}
+
+async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts): Promise<T> {
+  let res: Response;
+  let body: unknown;
+  try {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    res = await (opts.fetchFn ?? fetch)(path, {
+      signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
+      cache: 'no-store',
+    });
+    body = JSON.parse(await res.clone().text()) as unknown;
+  } catch (err) {
+    if (opts.signal?.aborted) throw err;
+    if (!(err instanceof SyntaxError)) {
+      throw new MessagesError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу');
+    }
+    throw new MessagesError('Хариуны хэлбэр буруу');
+  }
+  if (res.status === 401) throw new AuthRequiredError();
+  const block = await tenantBlockOf(res);
+  if (block) throw new TenantBlockedError(block);
+  if (!res.ok) {
+    throw new MessagesError(
+      res.status === 404
+        ? 'Машин олдсонгүй эсвэл харах эрх танд алга'
+        : res.status === 403
+          ? 'Мессежийн түүх харах эрх танд алга'
+          : res.status === 503
+            ? 'Түүхийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин оролдоно уу'
+            : `Мессеж ачаалж чадсангүй (HTTP ${String(res.status)})`,
+    );
+  }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new MessagesError('Хариуны хэлбэр буруу');
+  return parsed.data;
+}
+
+const base = (unitId: string): string => `/api/v1/units/${encodeURIComponent(unitId)}/messages`;
+const windowOf = (r: Range): Record<string, string> => ({ from: r.from.toISOString(), to: r.to.toISOString() });
+
+export function loadMessages(
+  unitId: string,
+  range: Range,
+  order: Order,
+  after: string | null,
+  opts: Opts & { limit?: number } = {},
+): Promise<MessagePage> {
+  const q = new URLSearchParams({ ...windowOf(range), order, limit: String(opts.limit ?? PAGE) });
+  if (after) q.set('after', after);
+  return getJson(`${base(unitId)}?${q.toString()}`, Page, opts);
+}
+
+const loadParams = (unitId: string, range: Range, opts: Opts): Promise<z.infer<typeof Params>> =>
+  getJson(`${base(unitId)}/params?${new URLSearchParams(windowOf(range)).toString()}`, Params, opts);
+
+/** Бутархайн хөвөгч таслалын сүүлийг (3.8810000000000002) цэвэрлэнэ; бүхэл тоо (IMEI гэх мэт) яг хэвээр. */
+export const formatParam = (v: number | string): string =>
+  typeof v !== 'number' ? v : Number.isInteger(v) ? String(v) : String(+v.toPrecision(12));
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+/** Хөтчийн цагийн бүсээр, Excel таних хэлбэр. */
+export function localTime(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** RFC 4180 + CSV injection: төхөөрөмжөөс ирсэн текст Excel-д томьёо болж ажиллахгүй. */
+export function csvCell(v: string | number | boolean | null): string {
+  if (v === null) return '';
+  if (typeof v !== 'string') return String(v);
+  const safe = /^[=+\-@\t\r]/.test(v) && !/^[+-]?\d+(\.\d+)?$/.test(v) ? `'${v}` : v;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+const HEAD = [
+  'Цаг',
+  'Цаг (UTC)',
+  'Хүлээн авсан (UTC)',
+  'Өргөрөг',
+  'Уртраг',
+  'Өндөр, м',
+  'Хурд, км/ц',
+  'Чиглэл, °',
+  'Хиймэл дагуул',
+  'HDOP',
+  'Хүчинтэй',
+  'Чанар',
+  'Асаалт',
+  'Протокол',
+];
+
+export const csvHeader = (params: readonly string[]): string => `${[...HEAD, ...params].map(csvCell).join(',')}\r\n`;
+
+export function csvRow(m: Message, params: readonly string[]): string {
+  const p = m.position;
+  const cells = [
+    localTime(m.device_time),
+    m.device_time,
+    m.server_time,
+    p?.lat ?? null,
+    p?.lon ?? null,
+    p?.altitude_m ?? null,
+    p?.speed_kmh ?? null,
+    p?.course_deg ?? null,
+    p?.satellites ?? null,
+    p?.hdop ?? null,
+    p ? Number(p.valid) : null,
+    m.quality,
+    m.ignition === null ? null : Number(m.ignition),
+    m.protocol,
+    ...params.map((k) => {
+      const v = Object.hasOwn(m.params, k) ? m.params[k] : undefined;
+      return v === undefined ? null : typeof v === 'number' ? formatParam(v) : v;
+    }),
+  ];
+  return `${cells.map(csvCell).join(',')}\r\n`;
+}
+
+export interface ExportResult {
+  /** BOM-той UTF-8 — Excel кириллийг зөв нээнэ. */
+  parts: string[];
+  rows: number;
+  /** EXPORT_MAX_ROWS-д хүрсэн. */
+  rowsTruncated: boolean;
+  /** 500-аас олон нэр — үлдсэн параметрийн багана ороогүй. */
+  paramsTruncated: boolean;
+}
+
+/** Хугацааны бүх мессеж, хуучнаас шинэ рүү. Хуудас бүрийг шууд текст болгоно (бүх объектыг санах ойд барихгүй). */
+export async function exportCsv(
+  unitId: string,
+  range: Range,
+  opts: Opts & { onProgress?: (rows: number) => void; maxRows?: number } = {},
+): Promise<ExportResult> {
+  const names = await loadParams(unitId, range, opts);
+  const params = names.data.map((p) => p.name);
+  const parts = [`\uFEFF${csvHeader(params)}`];
+  const max = opts.maxRows ?? EXPORT_MAX_ROWS;
+  let rows = 0;
+  let cursor: string | null = null;
+  do {
+    const page: MessagePage = await loadMessages(unitId, range, 'asc', cursor, {
+      ...opts,
+      limit: Math.min(EXPORT_PAGE, max - rows),
+    });
+    parts.push(page.data.map((m) => csvRow(m, params)).join(''));
+    rows += page.data.length;
+    cursor = page.next_cursor;
+    opts.onProgress?.(rows);
+  } while (cursor !== null && rows < max);
+  return { parts, rows, rowsTruncated: cursor !== null, paramsTruncated: names.truncated };
+}
+
+/** Windows-д хориотой тэмдэгтгүй файлын нэр. */
+export function csvName(unit: string, r: Range): string {
+  const day = (d: Date): string => localTime(d.toISOString()).slice(0, 16).replace(' ', '_').replace(':', '');
+  // eslint-disable-next-line no-control-regex -- удирдах тэмдэгт файлын нэрэнд хориотой
+  const name = unit.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim() || 'mashin';
+  return `${name}_${day(r.from)}_${day(r.to)}.csv`;
+}
+
+/** `datetime-local` талбарын утга ↔ хугацаа. Алдаа бол хэрэглэгчид харуулах текст. */
+export const toLocalInput = (d: Date): string => localTime(d.toISOString()).slice(0, 16).replace(' ', 'T');
+export function parseRange(from: string, to: string): Range | string {
+  const r = { from: new Date(from), to: new Date(to) };
+  if (Number.isNaN(r.from.getTime()) || Number.isNaN(r.to.getTime())) return 'Эхлэх, дуусах хугацаагаа оруулна уу';
+  if (r.from >= r.to) return 'Дуусах хугацаа эхлэхээс хойш байх ёстой';
+  if (r.to.getTime() - r.from.getTime() > MAX_RANGE_MS) return 'Нэг удаад 31 хүртэл хоног';
+  return r;
+}
+
+/** «pwr, io_2» → аль нэгийг нь агуулсан нэрс. Хоосон бол бүгд. */
+export function filterParams(params: Message['params'], filter: string): [string, number | string][] {
+  const want = filter
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const all = Object.entries(params).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
+  return want.length === 0 ? all : all.filter(([k]) => want.some((w) => k.toLowerCase().includes(w)));
+}
