@@ -3,6 +3,7 @@
 // (`onFilter`). Зөвхөн харагдах мөр DOM-д байна — 20k машинд ч хөнгөн.
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
+import { COMPARE_COLORS, MAX_COMPARE, type Pick } from '@/track/compare';
 import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { buildTree, type Group, listGroups, subtreeOf } from './groups-api';
@@ -54,7 +55,9 @@ export default function UnitSidebar({
   view,
   infoFailed,
   selected,
+  picks,
   onSelect,
+  onCompare,
   onFilter,
   onClose,
 }: {
@@ -62,7 +65,11 @@ export default function UnitSidebar({
   view: UnitsView;
   infoFailed: boolean;
   selected: string | null;
+  /** Зам харьцуулах горимд сонгосон машинууд; `null` — ердийн горим. */
+  picks: readonly Pick[] | null;
+  /** Машин сонгох; харьцуулах горимд — нэмэх/хасах. */
   onSelect: (unitId: string) => void;
+  onCompare: (on: boolean) => void;
   /** Газрын зурагт үлдэх машинууд; `null` — шүүлтгүй. Тогтвортой функц байна. */
   onFilter: (ids: ReadonlySet<string> | null) => void;
   onClose: () => void;
@@ -221,6 +228,33 @@ export default function UnitSidebar({
             </select>
           </div>
         )}
+        <div className="side__compare">
+          <button
+            type="button"
+            className="nm-btn nm-btn--secondary nm-btn--sm"
+            aria-pressed={picks !== null}
+            onClick={() => {
+              onCompare(picks === null);
+            }}
+          >
+            {picks ? 'Харьцуулалтыг дуусгах' : 'Зам харьцуулах'}
+          </button>
+          {picks && (
+            <>
+              <span className="nm-muted" role="status">
+                {picks.length}/{MAX_COMPARE} машин
+              </span>
+              <button
+                type="button"
+                className="nm-btn nm-btn--primary nm-btn--sm side__tomap"
+                disabled={picks.length === 0}
+                onClick={onClose}
+              >
+                Зураг дээр харах
+              </button>
+            </>
+          )}
+        </div>
       </div>
       <div
         className="side__list"
@@ -246,7 +280,18 @@ export default function UnitSidebar({
           >
             {rows.slice(start, end).map((r, i) => (
               <li key={r.info.id} aria-setsize={rows.length} aria-posinset={start + i + 1}>
-                <Row r={r} view={view} now={now} selected={r.info.id === selected} onSelect={onSelect} />
+                <Row
+                  r={r}
+                  view={view}
+                  now={now}
+                  selected={r.info.id === selected}
+                  pick={
+                    picks
+                      ? (picks.find((p) => p.id === r.info.id) ?? (picks.length < MAX_COMPARE ? 'free' : 'full'))
+                      : null
+                  }
+                  onSelect={onSelect}
+                />
               </li>
             ))}
           </ul>
@@ -261,16 +306,20 @@ function Row({
   view,
   now,
   selected,
+  pick,
   onSelect,
 }: {
   r: SideRow;
   view: UnitsView;
   now: number;
   selected: boolean;
+  /** Харьцуулах горим: сонгосон, сонгож болох, дүүрсэн; `null` — ердийн горим. */
+  pick: Pick | 'free' | 'full' | null;
   onSelect: (unitId: string) => void;
 }) {
   const { info, state, status } = r;
   const course = state?.position?.course_deg ?? 0;
+  const picked = pick !== null && typeof pick === 'object' ? pick : null;
   const live = status === 'moving' || status === 'stopped';
   const seen = state ? lastSeenMs(state) : null;
   return (
@@ -278,11 +327,22 @@ function Row({
       type="button"
       className="nm-unit-row"
       aria-current={selected || undefined}
+      role={pick ? 'checkbox' : undefined}
+      aria-checked={pick ? picked !== null : undefined}
+      disabled={pick === 'full'}
       onClick={() => {
         onSelect(info.id);
       }}
     >
-      {view === 'type' ? (
+      {pick ? (
+        <span className="side__pick" style={picked ? { background: COMPARE_COLORS[picked.slot] } : undefined}>
+          {picked && (
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="m4 8.5 2.5 2.5L12 5.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </span>
+      ) : view === 'type' ? (
         <UnitBadge icon={iconOf(info)} color={info.color} status={status} course={course} />
       ) : (
         <StatusGlyph status={status} course={course} />

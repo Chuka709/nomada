@@ -82,6 +82,31 @@
 .side__search .nm-search {
   flex: 1;
 }
+.side__compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+.side__tomap {
+  display: none;
+  margin-left: auto;
+}
+.side__pick {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: #fff;
+}
+.side__list .nm-unit-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .side__list {
   flex: 1;
   min-height: 0;
@@ -892,6 +917,75 @@ dialog.gu-dialog {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+/* Зам харьцуулах: цагийн шугам ба машин бүрийн хурдны мөр нэг баганад — цаг нь таарна. */
+.compare__list {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.compare__row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) 136px 32px;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+.compare__row .track__range {
+  width: 100%;
+  margin: 0;
+}
+.compare__row .track__chart {
+  height: 24px;
+}
+.compare__controls {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.compare__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: 600;
+}
+.compare__name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compare__swatch {
+  flex: none;
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--surface-sunken);
+}
+.compare__speed {
+  fill-opacity: 0.25;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.compare__cursor {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.compare__stats > * {
+  display: block;
+  font-size: 13px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.compare__stats small {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
 .track__chart-stop {
   fill: color-mix(in srgb, var(--status-stopped) 16%, transparent);
 }
@@ -944,6 +1038,21 @@ dialog.gu-dialog {
   line-height: 40px;
 }
 @media (max-width: 640px) {
+  .side__tomap {
+    display: inline-flex;
+  }
+  /* Цагийн шугам ба хурдны мөрүүд бүтэн өргөнөөр доороо — цаг нь таарсан хэвээр. */
+  .compare__row {
+    grid-template-columns: minmax(0, 1fr) auto 32px;
+    row-gap: 0;
+  }
+  .compare__row > :nth-child(2) {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  .compare__controls {
+    grid-template-columns: 32px 88px;
+  }
   .track {
     right: var(--space-3);
   }

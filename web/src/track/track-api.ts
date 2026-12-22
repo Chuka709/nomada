@@ -303,10 +303,17 @@ export function findStops(tr: Track, minMs = STOP_MIN_MS): Stop[] {
  * Хурдны графикийн SVG path (`w`×`h`): цагийг `buckets` хэсэгт хувааж хэсэг бүрийн дээд хурдыг авна (250k цэгт ч
  * хурдан). Хурд мэдэгдэхгүй хэсэг — 0.
  */
-export function speedPath(tr: Track, w: number, h: number, buckets = 400): { d: string; max: number } {
+export function speedPath(
+  tr: Track,
+  w: number,
+  h: number,
+  buckets = 400,
+  /** Нийтлэг цагийн тэнхлэг (олон машин); өгөөгүй бол замын өөрийнх нь хүрээ. */
+  range: { start: number; end: number } = { start: tr.t[0] ?? 0, end: tr.t[tr.length - 1] ?? 0 },
+): { d: string; max: number } {
   if (tr.length < 2) return { d: '', max: 0 };
-  const t0 = tr.t[0] ?? 0;
-  const span = Math.max(1, (tr.t[tr.length - 1] ?? 0) - t0);
+  const t0 = range.start;
+  const span = Math.max(1, range.end - t0);
   const vals = new Float32Array(buckets);
   for (let i = 0; i < tr.length; i++) {
     const s = tr.speed[i] ?? Number.NaN;

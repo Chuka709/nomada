@@ -1,6 +1,7 @@
 // Газрын зураг дээрх трек: хурдаар өнгөт шугам, эхлэл/төгсгөлийн цэг, тоглуулагчийн байрлал. Машины давхаргын
 // доор (машинууд трекийн дээр харагдана). Өнгө — дизайн системийн token (гэрэл/харанхуй горим).
-import type { GeoJSONSource, LngLatBoundsLike, Map as MlMap } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
+import { fitTracks } from './fit';
 import { speedSegments, type Stop, type Track } from './track-api';
 
 const LINE = 'track-line';
@@ -9,11 +10,11 @@ const HEAD = 'track-head';
 const STOPS = 'track-stops';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
-const token = (name: string, fallback: string): string =>
+export const token = (name: string, fallback: string): string =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 /** Машины давхаргын хамгийн доод давхарга — трек түүний доор. */
-function firstUnitLayer(map: MlMap): string | undefined {
+export function firstUnitLayer(map: MlMap): string | undefined {
   return map
     .getStyle()
     .layers.find((l) => 'source' in l && typeof l.source === 'string' && l.source.startsWith('units'))?.id;
@@ -131,26 +132,8 @@ export function showTrack(map: MlMap, tr: Track, stops: readonly Stop[]): TrackL
     },
   });
 
-  if (tr.length > 0) {
-    let minLat = Infinity;
-    let maxLat = -Infinity;
-    let minLon = Infinity;
-    let maxLon = -Infinity;
-    for (let i = 0; i < tr.length; i++) {
-      const la = tr.lat[i] ?? 0;
-      const lo = tr.lon[i] ?? 0;
-      if (la < minLat) minLat = la;
-      if (la > maxLat) maxLat = la;
-      if (lo < minLon) minLon = lo;
-      if (lo > maxLon) maxLon = lo;
-    }
-    const bounds: LngLatBoundsLike = [
-      [minLon, minLat],
-      [maxLon, maxLat],
-    ];
-    // Доод талын тоглуулагч, баруун талын самбарт дарагдахгүй.
-    map.fitBounds(bounds, { padding: { top: 80, bottom: 180, left: 60, right: 420 }, maxZoom: 15, duration: 600 });
-  }
+  // Баруун талд машины самбар нээлттэй.
+  fitTracks(map, [tr], 420);
 
   return {
     setHead: (at) => {
