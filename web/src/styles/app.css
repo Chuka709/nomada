@@ -1052,6 +1052,74 @@ dialog.gu-dialog {
   }
 }
 /* Файлаас импортлох (M01) */
+/* Геозоны бүлэг: шүүлтүүрийн мөр, удирдах цонх, засварлагчийн сонголт, газрын зургийн сонголт. */
+.geo-groups__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.geo-groups__bar .nm-select {
+  flex: 1;
+  min-width: 0;
+}
+.geo-groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.geo-groups li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+}
+.geo-groups__notice {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.geo-groups__pick {
+  max-height: 280px;
+  margin-top: var(--space-1);
+  overflow: auto;
+}
+.geo-groups__checks {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 180px;
+  overflow: auto;
+}
+.geo-groups__checks label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.geo-groups__checks input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.geo-groups__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.geo-groups__map {
+  max-width: 140px;
+  height: var(--control-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px/18px var(--font-sans);
+}
 .geo__headbtns {
   display: flex;
   gap: var(--space-2);

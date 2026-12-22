@@ -83,6 +83,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/places': 'tenant',
   'POST /v1/places/batch': 'tenant',
   'POST /v1/geofences/batch': 'tenant',
+  'GET /v1/geofence-groups': 'tenant',
+  'POST /v1/geofence-groups': 'tenant',
+  'PATCH /v1/geofence-groups/:group_id': 'tenant',
+  'DELETE /v1/geofence-groups/:group_id': 'tenant',
   'PATCH /v1/places/:place_id': 'tenant',
   'DELETE /v1/places/:place_id': 'tenant',
   'GET /v1/unit-fields': 'tenant',
@@ -276,6 +280,43 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect(byCode.data.map((x) => x.name)).toEqual(['a']);
     await owner.query(`DELETE FROM geofences WHERE external_id = 'bola-geo'`);
     expect(await snap()).toEqual(before);
+  });
+
+  it('геозоны бүлэг: өөр tenant-ийн бүлэг, геозоныг харахгүй, холбохгүй, өөрчлөхгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const [vg, ag] = [victim.geofences[0], attacker.geofences[0]];
+    if (!vg || !ag) throw new Error('seed-д геозон алга');
+    const mk = async (who: typeof v, geofence: string): Promise<{ id: string }> => {
+      const r = await app.post('/v1/geofence-groups', who, { name: 'bola-бүлэг', geofence_ids: [geofence] });
+      expect(r.statusCode).toBe(201);
+      return r.json() as { id: string };
+    };
+    const vGroup = await mk(v, vg.id);
+    const aGroup = await mk(a, ag.id);
+    const snap = async (): Promise<unknown> =>
+      (
+        await owner.query(
+          `SELECT (SELECT json_agg(x ORDER BY x.id) FROM geofence_groups x WHERE tenant_id = $1) AS g,
+                  (SELECT json_agg(m ORDER BY m.group_id, m.geofence_id) FROM geofence_group_members m WHERE tenant_id = $1) AS m`,
+          [victim.tenant.id],
+        )
+      ).rows[0];
+    const before = await snap();
+    const path = `/v1/geofence-groups/${vGroup.id}`;
+    const list = (await app.get('/v1/geofence-groups', a)).json() as { data: { id: string }[] };
+    expect(list.data.map((g) => g.id)).toEqual([aGroup.id]);
+    const got = {
+      patch: (await app.patch(path, a, { name: 'hacked' })).statusCode,
+      add: (await app.patch(path, a, { add: [ag.id] })).statusCode,
+      del: (await app.delete(path, a)).statusCode,
+      addTheirs: (await app.patch(`/v1/geofence-groups/${aGroup.id}`, a, { add: [vg.id] })).statusCode,
+      createTheirs: (await app.post('/v1/geofence-groups', a, { name: 'x', geofence_ids: [vg.id] })).statusCode,
+      joinTheirs: (await app.patch(`/v1/geofences/${ag.id}`, a, { groups: [vGroup.id] })).statusCode,
+      filter: ((await app.get(`/v1/geofences?group_id=${vGroup.id}`, a)).json() as { data: unknown[] }).data.length,
+    };
+    expect(got).toEqual({ patch: 404, add: 404, del: 404, addTheirs: 422, createTheirs: 422, joinTheirs: 422, filter: 0 });
+    expect(await snap()).toEqual(before);
+    await owner.query(`DELETE FROM geofence_groups WHERE name = 'bola-бүлэг'`);
   });
 
   it('цэг: өөр tenant-ийнх → 404, жагсаалтад гарахгүй, өөрчлөгдөхгүй; ижил external_id болно', async () => {

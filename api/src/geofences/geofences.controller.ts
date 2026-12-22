@@ -20,9 +20,10 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
-import { parseBatch, rejectBatch, takenErrors } from '../common/batch';
+import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { MAX_GEOFENCE_GROUPS } from './geofence-groups.controller';
 import { Geometry, type Kind, kindError } from './geometry';
 
 // OpenAPI `listGeofences` … `deleteGeofence` (M01): геозон — олон өнцөгт, тойрог, зам (өргөнтэй шугам).
@@ -36,11 +37,16 @@ export const MAX_GEOFENCES = 10_000;
 
 // 7 орон ≈ 1 см.
 const COLS = `id::text AS id, external_id, name, kind, ST_AsGeoJSON(geometry, 7)::json AS geometry,
-         radius_m, width_m, color, description, created_at, updated_at`;
+         radius_m, width_m, color, description,
+         ARRAY(SELECT m.group_id::text FROM geofence_group_members m
+                WHERE m.tenant_id = geofences.tenant_id AND m.geofence_id = geofences.id ORDER BY m.group_id) AS groups,
+         created_at, updated_at`;
 const LIST_SQL = `SELECT ${COLS} FROM geofences
    WHERE tenant_id = $1
      AND ($2::text IS NULL OR external_id = $2)
      AND ($3::text IS NULL OR (name, id) > ($3::text, $4::uuid))
+     AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM geofence_group_members m
+           WHERE m.tenant_id = $1 AND m.group_id = $6::uuid AND m.geofence_id = geofences.id))
    ORDER BY name, id
    LIMIT $5`;
 const GET_SQL = `SELECT ${COLS} FROM geofences WHERE tenant_id = $1 AND id = $2::uuid`;
@@ -66,6 +72,13 @@ const UPDATE_SQL = `UPDATE geofences SET
          description = CASE WHEN 'description' = ANY($3::text[]) THEN $10 ELSE description END
    WHERE tenant_id = $1 AND id = $2::uuid
   RETURNING ${COLS}`;
+// KEY SHARE: шалгаснаас хойш бүлэг зэрэг устахгүй.
+const LOCK_GROUPS_SQL = `SELECT id::text AS id FROM geofence_groups WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+   ORDER BY id FOR KEY SHARE`;
+const LEAVE_GROUPS_SQL = `DELETE FROM geofence_group_members
+   WHERE tenant_id = $1 AND geofence_id = $2::uuid AND group_id <> ALL($3::uuid[])`;
+const JOIN_GROUPS_SQL = `INSERT INTO geofence_group_members (tenant_id, group_id, geofence_id)
+  SELECT $1, x, $2::uuid FROM unnest($3::uuid[]) AS x ON CONFLICT DO NOTHING`;
 const DELETE_SQL = 'DELETE FROM geofences WHERE tenant_id = $1 AND id = $2::uuid RETURNING 1';
 
 const SHAPE = {
@@ -79,6 +92,10 @@ const SHAPE = {
     .regex(/^#[0-9a-fA-F]{6}$/, { error: 'color: #rrggbb' })
     .nullable(),
   description: z.string().trim().max(2000).nullable(),
+  groups: z
+    .array(z.string().toLowerCase().regex(UUID, { error: 'groups: UUID биш' }))
+    .max(MAX_GEOFENCE_GROUPS)
+    .transform((a) => [...new Set(a)].sort()),
 };
 const CreateBody = z.strictObject({
   name: SHAPE.name,
@@ -89,6 +106,7 @@ const CreateBody = z.strictObject({
   width_m: SHAPE.width_m.optional(),
   color: SHAPE.color.optional(),
   description: SHAPE.description.optional(),
+  groups: SHAPE.groups.optional(),
 });
 const UpdateBody = z
   .strictObject(SHAPE)
@@ -96,6 +114,7 @@ const UpdateBody = z
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
 const ListQuery = z.object({
   external_id: z.string().max(128).optional(),
+  group_id: z.string().toLowerCase().regex(UUID, { error: 'group_id: UUID биш' }).optional(),
   after: z.string().max(1024).optional(),
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
@@ -125,6 +144,7 @@ interface GeofenceRow {
   width_m: number | null;
   color: string | null;
   description: string | null;
+  groups: string[];
   created_at: Date;
   updated_at: Date;
 }
@@ -176,6 +196,18 @@ async function assertValid(tx: TenantTx, g: Geometry): Promise<void> {
   if (!r?.ok) throw new UnprocessableEntityException(INVALID_GEOMETRY);
 }
 
+const UNKNOWN_GROUP = 'groups: бүлэг олдсонгүй (устгагдсан байж болно)';
+/** Олдоогүй бүлгийн id-ууд; олдсоныг transaction дуустал түгжинэ. */
+async function missingGroups(tx: TenantTx, tenantId: string, groups: string[]): Promise<Set<string>> {
+  if (groups.length === 0) return new Set();
+  const found = await tx.query<{ id: string }>(LOCK_GROUPS_SQL, [tenantId, groups]);
+  const ids = new Set(found.map((g) => g.id));
+  return new Set(groups.filter((g) => !ids.has(g)));
+}
+async function assertGroups(tx: TenantTx, tenantId: string, groups: string[]): Promise<void> {
+  if ((await missingGroups(tx, tenantId, groups)).size > 0) throw new UnprocessableEntityException(UNKNOWN_GROUP);
+}
+
 @Controller('v1/geofences')
 export class GeofencesController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
@@ -204,6 +236,7 @@ export class GeofencesController {
         after?.name ?? null,
         after?.id ?? null,
         q.limit + 1,
+        q.group_id ?? null,
       ]),
     );
     const page = rows.slice(0, q.limit);
@@ -252,8 +285,11 @@ export class GeofencesController {
         }
         const [row] = await tx.query<GeofenceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
         if (!row) throw new Error('геозон үүссэнгүй');
+        const groups = b.groups ?? [];
+        await assertGroups(tx, p.tenantId, groups);
+        if (groups.length > 0) await tx.query(JOIN_GROUPS_SQL, [p.tenantId, row.id, groups]);
         res.header('Location', `/v1/geofences/${row.id}`);
-        return view(row);
+        return view({ ...row, groups });
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');
@@ -280,15 +316,21 @@ export class GeofencesController {
           p.tenantId,
           items.flatMap((b) => b.external_id ?? []),
         ]);
+        const missing = await missingGroups(tx, p.tenantId, [...new Set(items.flatMap((b) => b.groups ?? []))]);
         rejectBatch([
           ...invalid.map(({ index }) => ({ index, field: 'geometry', message: INVALID_GEOMETRY })),
           ...takenErrors(items, taken),
+          ...items.flatMap((b, index): BatchError[] =>
+            b.groups?.some((g) => missing.has(g)) ? [{ index, field: 'groups', message: UNKNOWN_GROUP }] : [],
+          ),
         ]);
         const data: GeofenceView[] = [];
         for (const b of items) {
           const [row] = await tx.query<GeofenceRow>(INSERT_SQL, insertArgs(p.tenantId, b));
           if (!row) throw new Error('геозон үүссэнгүй');
-          data.push(view(row));
+          const groups = b.groups ?? [];
+          if (groups.length > 0) await tx.query(JOIN_GROUPS_SQL, [p.tenantId, row.id, groups]);
+          data.push(view({ ...row, groups }));
         }
         return { data };
       });
@@ -315,6 +357,11 @@ export class GeofencesController {
         const bad = kindError(cur.kind, type, b.radius_m ?? cur.radius_m, b.width_m ?? cur.width_m);
         if (bad) throw new BadRequestException(bad);
         if (b.geometry) await assertValid(tx, b.geometry);
+        if (b.groups) {
+          await assertGroups(tx, p.tenantId, b.groups);
+          await tx.query(LEAVE_GROUPS_SQL, [p.tenantId, id, b.groups]);
+          await tx.query(JOIN_GROUPS_SQL, [p.tenantId, id, b.groups]);
+        }
         const [row] = await tx.query<GeofenceRow>(UPDATE_SQL, [
           p.tenantId,
           id,

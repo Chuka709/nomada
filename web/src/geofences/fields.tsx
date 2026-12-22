@@ -3,6 +3,7 @@
 import { type CSSProperties, useId, useState } from 'react';
 import { UNIT_COLORS } from '@/ui/unit-visuals';
 import { useModal } from '@/ui/use-modal';
+import type { GeofenceGroup } from './geofence-groups-api';
 
 const COLOR_KEYS = ['teal', 'blue', 'green', 'yellow', 'orange', 'red', 'purple'];
 const COLORS: { hex: string; label: string }[] = UNIT_COLORS.filter((c) => COLOR_KEYS.includes(c.key));
@@ -75,6 +76,40 @@ export function SizeField({
         }}
       />
       {invalid && <span className="nm-field__error">1–{max} метр</span>}
+    </div>
+  );
+}
+
+export function GroupsField({
+  groups,
+  value,
+  onChange,
+}: {
+  groups: readonly GeofenceGroup[];
+  value: readonly string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const id = useId();
+  if (groups.length === 0) return null;
+  return (
+    <div className="nm-field" role="group" aria-labelledby={id}>
+      <span className="nm-field__label" id={id}>
+        Бүлэг <span className="nm-opt">· заавал биш</span>
+      </span>
+      <div className="geo-groups__checks">
+        {groups.map((g) => (
+          <label key={g.id}>
+            <input
+              type="checkbox"
+              checked={value.includes(g.id)}
+              onChange={(e) => {
+                onChange(e.target.checked ? [...value, g.id] : value.filter((x) => x !== g.id));
+              }}
+            />
+            {g.name}
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
