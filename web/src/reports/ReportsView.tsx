@@ -41,7 +41,14 @@ export default function ReportsView({ selected }: { selected: string | null }) {
 
   useEffect(() => {
     let cancelled = false;
-    listRuns().then(
+    const load = async (): Promise<ReportRun[]> => {
+      const list = await listRuns();
+      if (selected === null || list.some((r) => r.id === selected)) return list;
+      // Жагсаалтад сүүлийн 50 л орно: хуучин тайлангийн холбоосыг тусад нь авна. Үгүй бол «олдсонгүй» гэж харуулна.
+      const old = await getRun(selected).catch(() => null);
+      return old ? [...list, old] : list;
+    };
+    load().then(
       (list) => {
         if (!cancelled) setRuns(list);
       },
@@ -54,7 +61,7 @@ export default function ReportsView({ selected }: { selected: string | null }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [selected]);
 
   // Нээлттэй тайлангуудын төлөв. Таб нуугдсан үед асуухгүй.
   const open = (runs ?? [])
@@ -152,7 +159,8 @@ export default function ReportsView({ selected }: { selected: string | null }) {
             }}
             onError={messageOf}
           />
-        ) : id !== null && runs === null ? (
+        ) : runs === null ? (
+          // Маягтыг серверт зурахгүй: «Өчигдөр» нь хөтчийн цагаар бодогдоно, серверийн өдөр өөр байж болно.
           <p className="nm-muted units-page__msg" role="status">
             Ачаалж байна…
           </p>
