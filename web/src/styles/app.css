@@ -769,3 +769,198 @@ dialog.gu-dialog {
 .track__stops button:hover {
   background: var(--surface-hover);
 }
+
+/* Геозон (дизайн P6): зүүн самбар + газрын зураг */
+.geo {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  height: 100%;
+}
+.geo__side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+.geo__map {
+  position: relative;
+  min-height: 0;
+}
+.geo__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.geo__head h1 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+.geo__head .nm-muted {
+  font-weight: 400;
+}
+.geo__pad {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.geo__notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.geo__notice:empty {
+  display: none;
+}
+.geo__list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.geo__list li {
+  border-top: 1px solid var(--border);
+}
+.geo__list li.is-open {
+  background: var(--brand-tint);
+}
+.geo__row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.geo__list li:not(.is-open) .geo__row:hover {
+  background: var(--surface-hover);
+}
+.geo__row:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.geo__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.geo__name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.geo__meta {
+  grid-column: 2;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+.geo__more {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 12px + var(--space-3));
+  font-size: 13px;
+}
+.geo__more p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.geo__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.geo__del {
+  color: var(--danger);
+}
+.geo__form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.geo__fields {
+  display: grid;
+  flex: 1;
+  gap: var(--space-4);
+  align-content: start;
+  padding: var(--space-4);
+  overflow: auto;
+}
+.geo__fields p {
+  margin: 0;
+}
+.geo__desc {
+  height: auto;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+.geo__facts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin: 0;
+  padding: var(--space-2) 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.geo__facts > div {
+  padding: 0 var(--space-3);
+}
+.geo__facts dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.geo__facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.geo__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 800px) {
+  .geo {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 50% 50%;
+  }
+  .geo__map {
+    order: -1;
+  }
+  .geo__side {
+    border-right: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+/* Нарийн дэлгэц: цэс өөрөө гүйлгэгдэж, хуудсыг өргөсгөхгүй. */
+@media (max-width: 640px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nm-topbar nav {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nm-topbar nav a {
+    flex: none;
+  }
+}

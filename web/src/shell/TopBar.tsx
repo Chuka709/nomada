@@ -6,6 +6,7 @@ import { AccountMenu } from './AccountMenu';
 export const NAV = [
   { href: '/map', label: 'Газрын зураг' },
   { href: '/units', label: 'Машинууд' },
+  { href: '/geofences', label: 'Геозон' },
 ] as const;
 
 /** Имэйлээс 2 үсэг (нэр одоогоор session-д байхгүй). */

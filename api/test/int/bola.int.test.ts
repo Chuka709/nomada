@@ -70,6 +70,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/units': 'tenant',
   'GET /v1/units/:unit_id': 'tenant',
   'PATCH /v1/units/:unit_id': 'tenant',
+  'GET /v1/geofences': 'tenant',
+  'GET /v1/geofences/:geofence_id': 'tenant',
+  'POST /v1/geofences': 'tenant',
+  'PATCH /v1/geofences/:geofence_id': 'tenant',
+  'DELETE /v1/geofences/:geofence_id': 'tenant',
   'GET /v1/unit-fields': 'tenant',
   'POST /v1/unit-fields': 'tenant',
   'PUT /v1/unit-fields/order': 'tenant',
@@ -219,6 +224,44 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       underVictim: 400,
       moveUnderVictim: 400,
     });
+    expect(await snap()).toEqual(before);
+  });
+
+  it('геозон: өөр tenant-ийнх → 404, жагсаалтад гарахгүй; ижил external_id-г өөрийн tenant-д үүсгэж болно', async () => {
+    const a = ownerOf(attacker);
+    const g = victim.geofences[0];
+    if (!g) throw new Error('seed-д геозон алга');
+    const snap = async (): Promise<unknown> =>
+      (await owner.query('SELECT json_agg(g ORDER BY g.id) AS g FROM geofences g WHERE tenant_id = $1', [victim.tenant.id]))
+        .rows[0];
+    const before = await snap();
+    const path = `/v1/geofences/${g.id}`;
+    expect((await app.get(path, a)).statusCode).toBe(404);
+    expect((await app.patch(path, a, { name: 'hacked' })).statusCode).toBe(404);
+    expect((await app.delete(path, a)).statusCode).toBe(404);
+    const list = (await app.get('/v1/geofences?limit=1000', a)).json() as { data: { id: string }[] };
+    expect(list.data.length).toBeGreaterThan(0);
+    const theirs = new Set(victim.geofences.map((x) => x.id));
+    expect(list.data.filter((x) => theirs.has(x.id))).toEqual([]);
+
+    await app.post('/v1/geofences', ownerOf(victim), {
+      name: 'v',
+      kind: 'circle',
+      external_id: 'bola-geo',
+      geometry: { type: 'Point', coordinates: [106.9, 47.9] },
+      radius_m: 10,
+    });
+    const own = await app.post('/v1/geofences', a, {
+      name: 'a',
+      kind: 'circle',
+      external_id: 'bola-geo',
+      geometry: { type: 'Point', coordinates: [106.9, 47.9] },
+      radius_m: 10,
+    });
+    expect(own.statusCode).toBe(201);
+    const byCode = (await app.get('/v1/geofences?external_id=bola-geo', a)).json() as { data: { name: string }[] };
+    expect(byCode.data.map((x) => x.name)).toEqual(['a']);
+    await owner.query(`DELETE FROM geofences WHERE external_id = 'bola-geo'`);
     expect(await snap()).toEqual(before);
   });
 

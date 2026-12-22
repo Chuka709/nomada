@@ -1,11 +1,12 @@
 // Бүтэн апп (Nest + Fastify + PgBouncer/RLS + Valkey) ба тестийн JWKS: endpoint-ийн integration тестүүдэд.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { inject } from 'vitest';
 import { AppModule } from '../../../src/app.module';
+import { createHttpAdapter } from '../../../src/common/http-adapter';
 import { ENV } from '../../../src/config/config.module';
 import { loadEnv } from '../../../src/config/env';
 import type { SeedUser } from '../../../src/seed/data';
@@ -24,13 +25,18 @@ export interface TestApp {
     url: string,
     user: SeedUser,
     body: unknown,
+    extra?: Record<string, string>,
   ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   put(
     url: string,
     user: SeedUser,
     body: unknown,
   ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
-  get(url: string, user?: SeedUser): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
+  get(
+    url: string,
+    user?: SeedUser,
+    extra?: Record<string, string>,
+  ): Promise<{ statusCode: number; json(): unknown; headers: Record<string, unknown> }>;
   close(): Promise<void>;
 }
 
@@ -58,7 +64,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       }),
     )
     .compile();
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(createHttpAdapter());
   await app.init();
   const fastify = app.getHttpAdapter().getInstance();
   await fastify.ready();
@@ -74,8 +80,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       .sign(pair.privateKey);
 
   return {
-    async get(url, user) {
-      const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
+    async get(url, user, extra) {
+      const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       return fastify.inject({ method: 'GET', url, headers });
     },
     async post(url, user, body) {
@@ -83,8 +89,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       if (body === undefined) return fastify.inject({ method: 'POST', url, headers });
       return fastify.inject({ method: 'POST', url, headers, payload: body as Record<string, unknown> });
     },
-    async patch(url, user, body) {
-      const headers = { authorization: `Bearer ${await token(user)}` };
+    async patch(url, user, body, extra) {
+      const headers = { authorization: `Bearer ${await token(user)}`, ...extra };
       return fastify.inject({ method: 'PATCH', url, headers, payload: body as Record<string, unknown> });
     },
     async put(url, user, body) {
