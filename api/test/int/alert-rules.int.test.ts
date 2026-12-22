@@ -1,0 +1,314 @@
+// /v1/alert-rules (M02, ADR-0019): CRUD, хувилбар, архив, бүлгийн хязгаартай хэрэглэгч, ашиглагдаж буй геозон/бүлэг,
+// түүхээр турших (ClickHouse).
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { createPool } from '../../src/db/pool';
+import { buildSeed, type SeedUnit, type TenantSeed } from '../../src/seed/data';
+import { runSeed } from '../../src/seed/seed';
+import { startApp, type TestApp } from './helpers/app';
+
+const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
+const t = buildSeed().find((s) => s.groups.length > 2) as TenantSeed;
+const NIL = '00000000-0000-4000-8000-000000000000';
+const PATH = '/v1/alert-rules';
+
+let api: TestApp;
+let chDown: TestApp;
+let owner: Pool;
+const user = (login: string) => {
+  const u = t.users.find((x) => x.email.startsWith(`${login}@`));
+  if (!u) throw new Error(login);
+  return u;
+};
+const boss = user('owner');
+const limited = user('viewer');
+
+interface Rule {
+  id: string;
+  name: string;
+  version: number;
+  enabled: boolean;
+  can_edit: boolean;
+  conditions: unknown[];
+  scope: { all: boolean; unit_ids: string[]; group_ids: string[] };
+}
+interface Preview {
+  units_total: number;
+  units_checked: number;
+  units_without_ignition: number;
+  alerts_total: number;
+  units: { unit_id: string; alerts: number }[];
+  examples: { unit_id: string; ended_at: string | null; max_speed_kmh: number | null }[];
+}
+const logic = {
+  match: 'all',
+  conditions: [{ type: 'speed', over_kmh: 80 }] as unknown[],
+  scope: { all: true } as Record<string, unknown>,
+  schedule: null as unknown,
+  min_duration_s: 30,
+  cooldown_s: 0,
+};
+const rule = (x: Record<string, unknown> = {}) => ({ name: 'Хурд', severity: 'warning', ...logic, ...x });
+const make = async (x: Record<string, unknown> = {}, who = boss): Promise<Rule> => {
+  const r = await api.post(PATH, who, rule(x));
+  expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
+  return r.json() as Rule;
+};
+const list = async (who = boss): Promise<Rule[]> => ((await api.get(PATH, who)).json() as { data: Rule[] }).data;
+
+/** `viewer`-ийн харах / харахгүй машин. */
+let seen: SeedUnit;
+let hidden: SeedUnit;
+let rootGroup: string;
+let otherGroup: string;
+
+async function ch(sql: string): Promise<void> {
+  const res = await fetch(`${inject('clickhouseUrl')}/?database=gps`, {
+    method: 'POST',
+    body: sql,
+    headers: { 'X-ClickHouse-User': 'gps', 'X-ClickHouse-Key': 'gps_ch_test' },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+beforeAll(async () => {
+  owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
+  await runSeed(owner, seedOpts);
+  api = await startApp();
+  chDown = await startApp({ CLICKHOUSE_URL: 'http://127.0.0.1:1' });
+  // Бүлгээр хязгаарлагдсан, дүрэм засах эрхтэй хэрэглэгч.
+  await owner.query('UPDATE users SET role_id = (SELECT role_id FROM users WHERE id = $1) WHERE id = $2', [boss.id, limited.id]);
+  const mine = ((await api.get('/v1/units?limit=1000&fields=id', limited)).json() as { data: { id: string }[] }).data;
+  const ids = new Set(mine.map((u) => u.id));
+  const alive = t.units.filter((u) => u.status === 'active');
+  seen = alive.find((u) => ids.has(u.id)) as SeedUnit;
+  hidden = alive.find((u) => !ids.has(u.id)) as SeedUnit;
+  const groups = ((await api.get('/v1/groups?limit=1000', limited)).json() as { data: { id: string }[] }).data;
+  rootGroup = groups[0]?.id ?? '';
+  otherGroup = t.groups.find((g) => !groups.some((x) => x.id === g.id))?.id ?? '';
+  expect([seen, hidden, rootGroup, otherGroup].every(Boolean)).toBe(true);
+
+  const base = Math.floor(Date.now() / 60_000) * 60_000 - 3_600_000;
+  const at = (s: number): string => new Date(base + s * 1000).toISOString().replace('T', ' ').replace('Z', '');
+  const row = (u: string, s: number, speed: number, quality = 'OK'): string =>
+    `('${t.tenant.id}', '${u}', '${at(s)}', '${at(s)}', 'ok', 'teltonika', '019b0000-0000-7000-8000-${String(s).padStart(12, '0')}', 0, true, 47.9, 106.9, ${String(speed)}, 0, true, true, '${quality}')`;
+  await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id,
+      record_index, has_position, latitude, longitude, speed_kmh, course_deg, valid, ignition, quality) VALUES
+    ${[row(seen.id, 0, 90), row(seen.id, 40, 95), row(seen.id, 41, 300, 'JUMP'), row(seen.id, 60, 40)].join(',')},
+    ${[row(hidden.id, 0, 90), row(hidden.id, 40, 99)].join(',')}`);
+}, 300_000);
+const clean = async (): Promise<void> => {
+  await owner.query('DELETE FROM alert_rule_versions');
+  await owner.query('DELETE FROM alert_rules');
+};
+beforeEach(clean);
+afterAll(async () => {
+  await clean();
+  await owner.query(`UPDATE users u SET role_id = r.id FROM roles r WHERE u.id = $1 AND r.tenant_id = u.tenant_id AND r.builtin = 'viewer'`, [limited.id]);
+  await api.close();
+  await chDown.close();
+  await owner.end();
+});
+
+describe('/v1/alert-rules', () => {
+  it('үүсгэх → засах → архивлах; хувилбар бүр түүхэнд', async () => {
+    const zone = t.geofences[0]?.id;
+    const made = await make({
+      conditions: [{ type: 'geofence', state: 'inside', geofence_ids: [zone] }, { type: 'ignition', on: true }],
+      scope: { all: false, unit_ids: [hidden.id, seen.id, seen.id], group_ids: [rootGroup] },
+      schedule: [{ days: [7, 1, 1], from: '22:00', to: '06:00' }],
+    });
+    expect(made).toMatchObject({
+      version: 1,
+      enabled: true,
+      can_edit: true,
+      conditions: [
+        { type: 'geofence', state: 'inside', geofence_ids: [zone], geofence_group_ids: [] },
+        { type: 'ignition', on: true },
+      ],
+      scope: { all: false, unit_ids: [hidden.id, seen.id].sort(), group_ids: [rootGroup] },
+      schedule: [{ days: [1, 7], from: '22:00', to: '06:00' }],
+    });
+    const path = `${PATH}/${made.id}`;
+    const off = await api.patch(path, boss, { version: 1, enabled: false });
+    // Бусад талбар, холбоос хэвээр.
+    expect(off.json()).toMatchObject({ version: 2, enabled: false, conditions: made.conditions, scope: made.scope });
+    expect((await api.patch(path, boss, { version: 1, name: 'хуучин' })).statusCode).toBe(409);
+    const all = await api.patch(path, boss, { version: 2, scope: { all: true } });
+    expect(all.json()).toMatchObject({ version: 3, scope: { all: true, unit_ids: [], group_ids: [] } });
+
+    expect((await api.delete(path, boss)).statusCode).toBe(204);
+    expect(await list()).toEqual([]);
+    expect((await api.patch(path, boss, { version: 4, enabled: true })).statusCode).toBe(404);
+    const h = await owner.query<{ version: number; archived: boolean; changed_by: string; on: string }>(
+      `SELECT version, archived, changed_by::text, rule->>'enabled' AS on FROM alert_rule_versions ORDER BY version`,
+    );
+    expect(h.rows.map((r) => [r.version, r.archived, r.on])).toEqual([
+      [1, false, 'true'],
+      [2, false, 'false'],
+      [3, false, 'false'],
+      [4, true, 'false'],
+    ]);
+    expect(new Set(h.rows.map((r) => r.changed_by))).toEqual(new Set([boss.id]));
+  });
+
+  it('буруу оролт 400, давхардсан нэр 409, байхгүй холбоос 422', async () => {
+    const bad = [
+      { conditions: [] },
+      { conditions: [{ type: 'speed', over_kmh: 0 }] },
+      { conditions: [{ type: 'speed', over_kmh: 80 }, { type: 'speed', over_kmh: 90 }] },
+      { conditions: [{ type: 'geofence', state: 'inside' }] },
+      { conditions: [{ type: 'nope' }] },
+      { scope: { all: false } },
+      { scope: { all: true, unit_ids: [seen.id] } },
+      { schedule: [] },
+      { schedule: [{ days: [8], from: '08:00', to: '18:00' }] },
+      { schedule: [{ days: [1], from: '8:00', to: '18:00' }] },
+      { min_duration_s: 86_401 },
+      { name: ' ' },
+      { extra: 1 },
+    ];
+    for (const x of bad) expect((await api.post(PATH, boss, rule(x))).statusCode, JSON.stringify(x)).toBe(400);
+    await make();
+    expect((await api.post(PATH, boss, rule({ name: 'хурд' }))).statusCode).toBe(409);
+    for (const x of [
+      { scope: { all: false, unit_ids: [NIL] } },
+      { scope: { all: false, group_ids: [NIL] } },
+      { conditions: [{ type: 'geofence', state: 'inside', geofence_ids: [NIL] }] },
+      { conditions: [{ type: 'geofence', state: 'inside', geofence_group_ids: [NIL] }] },
+    ]) {
+      expect((await api.post(PATH, boss, rule({ name: 'x', ...x }))).statusCode, JSON.stringify(x)).toBe(422);
+    }
+    expect(await list()).toHaveLength(1);
+  });
+
+  it('бүлгээр хязгаарлагдсан хэрэглэгч: зөвхөн өөрийн машинд; далд машиныг мэдэхгүй', async () => {
+    const everyone = await make({ name: 'бүгд' });
+    const mixed = await make({ name: 'холимог', scope: { all: false, unit_ids: [seen.id, hidden.id], group_ids: [otherGroup] } });
+    await make({ name: 'далд', scope: { all: false, unit_ids: [hidden.id] } });
+    const mine = await make({ name: 'минийх', scope: { all: false, unit_ids: [seen.id], group_ids: [rootGroup] } }, limited);
+
+    const got = new Map((await list(limited)).map((r) => [r.name, r]));
+    expect([...got.keys()].sort()).toEqual(['бүгд', 'минийх', 'холимог']);
+    expect(got.get('бүгд')?.can_edit).toBe(false);
+    expect(got.get('холимог')).toMatchObject({ can_edit: false, scope: { all: false, unit_ids: [seen.id], group_ids: [] } });
+    expect(got.get('минийх')?.can_edit).toBe(true);
+
+    for (const id of [everyone.id, mixed.id]) {
+      expect((await api.patch(`${PATH}/${id}`, limited, { version: 1, enabled: false })).statusCode).toBe(403);
+      expect((await api.delete(`${PATH}/${id}`, limited)).statusCode).toBe(403);
+    }
+    for (const scope of [{ all: true }, { all: false, unit_ids: [hidden.id] }, { all: false, group_ids: [otherGroup] }]) {
+      expect((await api.post(PATH, limited, rule({ name: 'x', scope }))).statusCode).toBe(422);
+      expect((await api.patch(`${PATH}/${mine.id}`, limited, { version: 1, scope })).statusCode).toBe(422);
+      expect((await api.post(`${PATH}/preview`, limited, { ...logic, scope })).statusCode).toBe(422);
+    }
+  });
+
+  it('дүрэмд ашиглагдаж буй геозон, бүлгийг устгахгүй; архивласны дараа болно', async () => {
+    const z = (await api.post('/v1/geofences', boss, {
+      name: 'int дүрэм',
+      kind: 'circle',
+      geometry: { type: 'Point', coordinates: [106.9, 47.9] },
+      radius_m: 100,
+    })).json() as { id: string };
+    const g = (await api.post('/v1/geofence-groups', boss, { name: 'int дүрэм' })).json() as { id: string };
+    const ug = (await api.post('/v1/groups', boss, { name: 'int дүрэм' })).json() as { id: string };
+    const r = await make({
+      conditions: [{ type: 'geofence', state: 'outside', geofence_ids: [z.id], geofence_group_ids: [g.id] }],
+      scope: { all: false, group_ids: [ug.id] },
+    });
+    const paths = [`/v1/geofences/${z.id}`, `/v1/geofence-groups/${g.id}`, `/v1/groups/${ug.id}`];
+    for (const p of paths) {
+      const res = await api.delete(p, boss);
+      expect(res.statusCode, p).toBe(409);
+      expect((res.json() as { detail: string }).detail).toContain('дүрэмд ашиглагдаж байна');
+    }
+    await api.delete(`${PATH}/${r.id}`, boss);
+    for (const p of paths) expect((await api.delete(p, boss)).statusCode, p).toBe(204);
+  });
+
+  it('эрх: диспетчер харна; засах эрхгүй бол 403', async () => {
+    const r = await make();
+    await owner.query(`UPDATE users u SET role_id = r.id FROM roles r WHERE u.id = $1 AND r.tenant_id = u.tenant_id AND r.builtin = 'viewer'`, [limited.id]);
+    try {
+      expect((await list(limited)).map((x) => x.can_edit)).toEqual([false]);
+      expect((await api.post(PATH, limited, rule())).statusCode).toBe(403);
+      expect((await api.post(`${PATH}/preview`, limited, logic)).statusCode).toBe(403);
+      expect((await api.delete(`${PATH}/${r.id}`, limited)).statusCode).toBe(403);
+    } finally {
+      await owner.query('UPDATE users SET role_id = (SELECT role_id FROM users WHERE id = $1) WHERE id = $2', [boss.id, limited.id]);
+    }
+  });
+});
+
+describe('/v1/alert-rules/preview', () => {
+  const run = async (x: Record<string, unknown>, who = boss): Promise<Preview> => {
+    const r = await api.post(`${PATH}/preview`, who, { ...logic, ...x });
+    expect(r.statusCode, JSON.stringify(r.json())).toBe(200);
+    return r.json() as Preview;
+  };
+  const both = { all: false, unit_ids: ['', ''] };
+
+  it('машин тус бүрийн тоо; чанаргүй цэг тооцогдохгүй; юу ч хадгалахгүй', async () => {
+    both.unit_ids = [seen.id, hidden.id];
+    const r = await run({ scope: both });
+    expect(r).toMatchObject({ units_total: 2, units_checked: 2, alerts_total: 2 });
+    const mine = r.examples.find((e) => e.unit_id === seen.id);
+    expect(mine?.max_speed_kmh).toBe(95);
+    expect(mine?.ended_at).not.toBeNull();
+    expect(r.examples.find((e) => e.unit_id === hidden.id)?.ended_at).toBeNull();
+    expect((await run({ scope: both, conditions: [{ type: 'speed', over_kmh: 97 }], min_duration_s: 0 })).alerts_total).toBe(1);
+    expect(await list()).toEqual([]);
+  });
+
+  it('хязгаарлагдсан хэрэглэгчийн бүлэгт далд машин орохгүй; мэдрэгчгүй машинд асаалт ажиллахгүй', async () => {
+    const r = await run({ scope: { all: false, group_ids: [rootGroup] } }, limited);
+    expect(r.units.map((u) => u.unit_id)).toEqual([seen.id]);
+    const on = { conditions: [{ type: 'speed', over_kmh: 80 }, { type: 'ignition', on: true }], scope: both };
+    await owner.query(`UPDATE units SET ignition_sensor = 'none' WHERE id = $1`, [seen.id]);
+    try {
+      const x = await run(on);
+      expect(x).toMatchObject({ units_without_ignition: 1, alerts_total: 1 });
+    } finally {
+      await owner.query('UPDATE units SET ignition_sensor = DEFAULT WHERE id = $1', [seen.id]);
+    }
+  });
+
+  it('байхгүй геозон 422, ClickHouse унтарвал 503', async () => {
+    const zone = { conditions: [{ type: 'geofence', state: 'inside', geofence_ids: [NIL] }] };
+    expect((await api.post(`${PATH}/preview`, boss, { ...logic, ...zone })).statusCode).toBe(422);
+    expect((await chDown.post(`${PATH}/preview`, boss, logic)).statusCode).toBe(503);
+  });
+
+  it('нэг байгууллагын зэрэг хоёр дахь туршилт 429; эхнийх дууссаны дараа дахин болно', async () => {
+    // Хариугаа барьж байдаг ClickHouse: эхний туршилт түүнийг хүлээж байх хооронд хоёр дахийг илгээнэ.
+    const held: ServerResponse[] = [];
+    const slow = createServer((_, res) => held.push(res));
+    await new Promise<void>((resolve) => slow.listen(0, '127.0.0.1', resolve));
+    const app = await startApp({ CLICKHOUSE_URL: `http://127.0.0.1:${String((slow.address() as AddressInfo).port)}` });
+    try {
+      const first = app.post(`${PATH}/preview`, boss, logic);
+      await vi.waitFor(() => {
+        expect(held).toHaveLength(1);
+      }, 5_000);
+      expect((await app.post(`${PATH}/preview`, boss, logic)).statusCode).toBe(429);
+      held[0]?.end();
+      expect((await first).json()).toMatchObject({ units_checked: 0, alerts_total: 0 });
+
+      const again = app.post(`${PATH}/preview`, boss, logic);
+      await vi.waitFor(() => {
+        expect(held).toHaveLength(2);
+      }, 5_000);
+      held[1]?.end();
+      expect((await again).statusCode).toBe(200);
+    } finally {
+      slow.closeAllConnections();
+      slow.close();
+      await app.close();
+    }
+  });
+});

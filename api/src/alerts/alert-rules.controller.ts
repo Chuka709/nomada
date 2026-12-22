@@ -1,0 +1,357 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Res,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import type { z } from 'zod';
+import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { DatabaseService } from '../db/database.service';
+import type { TenantTx } from '../db/with-tenant';
+import { RulePreview, type PreviewView } from './rule-preview';
+import { CreateBody, PreviewBody, type RuleInput, type RuleLogic, UpdateBody, Uuid } from './rule-schema';
+
+// OpenAPI `listAlertRules` … `previewAlertRule` (M02, ADR-0019). Харах — `positions.view`, өөрчлөх, турших —
+// `geofences.edit`. Бүлгээр хязгаарлагдсан хэрэглэгч: өөрт харагдах машин/бүлэгт хамаатай дүрмийг харна, зөвхөн хүрээ нь
+// бүхэлдээ өөрт харагдах дүрмийг өөрчилнө.
+
+export const MAX_ALERT_RULES = 200;
+
+const COLS = `r.id::text AS id, r.name, r.severity, r.enabled, r.version, r.match, r.conditions, r.schedule,
+    r.min_duration_s, r.cooldown_s, r.all_units, r.created_at, r.updated_at,
+    ARRAY(SELECT x.unit_id::text FROM alert_rule_units x JOIN units u ON u.tenant_id = x.tenant_id AND u.id = x.unit_id
+           WHERE x.tenant_id = r.tenant_id AND x.rule_id = r.id AND u.status <> 'deleted' ORDER BY 1) AS unit_ids,
+    ARRAY(SELECT x.group_id::text FROM alert_rule_unit_groups x
+           WHERE x.tenant_id = r.tenant_id AND x.rule_id = r.id ORDER BY 1) AS group_ids,
+    ARRAY(SELECT x.geofence_id::text FROM alert_rule_geofences x
+           WHERE x.tenant_id = r.tenant_id AND x.rule_id = r.id ORDER BY 1) AS geofence_ids,
+    ARRAY(SELECT x.group_id::text FROM alert_rule_geofence_groups x
+           WHERE x.tenant_id = r.tenant_id AND x.rule_id = r.id ORDER BY 1) AS geofence_group_ids`;
+const LIST_SQL = `SELECT ${COLS} FROM alert_rules r WHERE r.tenant_id = $1 AND r.archived_at IS NULL ORDER BY r.name, r.id`;
+const GET_SQL = `SELECT ${COLS} FROM alert_rules r
+   WHERE r.tenant_id = $1 AND r.id = $2::uuid AND r.archived_at IS NULL FOR UPDATE OF r`;
+const COUNT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('alert_rules:' || $1, 0))`;
+const COUNT_SQL = 'SELECT count(*)::int AS n FROM alert_rules WHERE tenant_id = $1 AND archived_at IS NULL';
+const INSERT_SQL = `INSERT INTO alert_rules
+    (tenant_id, name, severity, enabled, match, conditions, schedule, min_duration_s, cooldown_s, all_units)
+  VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10) RETURNING id::text AS id`;
+const UPDATE_SQL = `UPDATE alert_rules SET name = $3, severity = $4, enabled = $5, match = $6, conditions = $7::jsonb,
+    schedule = $8::jsonb, min_duration_s = $9, cooldown_s = $10, all_units = $11, version = version + 1
+   WHERE tenant_id = $1 AND id = $2::uuid`;
+const ARCHIVE_SQL = `UPDATE alert_rules SET archived_at = now(), enabled = false, version = version + 1
+   WHERE tenant_id = $1 AND id = $2::uuid`;
+const VERSION_SQL = `INSERT INTO alert_rule_versions (tenant_id, rule_id, version, changed_by, archived, rule)
+  SELECT tenant_id, id, version, $3::uuid, $4, $5::jsonb FROM alert_rules WHERE tenant_id = $1 AND id = $2::uuid`;
+
+// Холбоос: бүгдийг сольж бичнэ. INSERT … SELECT нь өөрийн tenant-ийн, байгаа мөрийг л авна — тоо зөрвөл 422.
+const LINKS = [
+  {
+    clear: 'DELETE FROM alert_rule_units WHERE tenant_id = $1 AND rule_id = $2::uuid',
+    add: `INSERT INTO alert_rule_units SELECT u.tenant_id, $2::uuid, u.id FROM units u
+           WHERE u.tenant_id = $1 AND u.id = ANY($3::uuid[]) AND u.status <> 'deleted' RETURNING 1`,
+    ids: (r: RuleLogic): string[] => r.scope.unit_ids,
+    missing: 'Зарим машин олдсонгүй',
+  },
+  {
+    clear: 'DELETE FROM alert_rule_unit_groups WHERE tenant_id = $1 AND rule_id = $2::uuid',
+    add: `INSERT INTO alert_rule_unit_groups SELECT g.tenant_id, $2::uuid, g.id FROM unit_groups g
+           WHERE g.tenant_id = $1 AND g.id = ANY($3::uuid[]) RETURNING 1`,
+    ids: (r: RuleLogic): string[] => r.scope.group_ids,
+    missing: 'Зарим машины бүлэг олдсонгүй',
+  },
+  {
+    clear: 'DELETE FROM alert_rule_geofences WHERE tenant_id = $1 AND rule_id = $2::uuid',
+    add: `INSERT INTO alert_rule_geofences SELECT g.tenant_id, $2::uuid, g.id FROM geofences g
+           WHERE g.tenant_id = $1 AND g.id = ANY($3::uuid[]) RETURNING 1`,
+    ids: (r: RuleLogic): string[] => zoneCondition(r)?.geofence_ids ?? [],
+    missing: 'Зарим геозон олдсонгүй',
+  },
+  {
+    clear: 'DELETE FROM alert_rule_geofence_groups WHERE tenant_id = $1 AND rule_id = $2::uuid',
+    add: `INSERT INTO alert_rule_geofence_groups SELECT g.tenant_id, $2::uuid, g.id FROM geofence_groups g
+           WHERE g.tenant_id = $1 AND g.id = ANY($3::uuid[]) RETURNING 1`,
+    ids: (r: RuleLogic): string[] => zoneCondition(r)?.geofence_group_ids ?? [],
+    missing: 'Зарим геозоны бүлэг олдсонгүй',
+  },
+] as const;
+
+const VISIBLE_UNITS_SQL = 'SELECT v.unit_id::text AS id FROM app.visible_unit_ids($1) v WHERE v.unit_id = ANY($2::uuid[])';
+const VISIBLE_GROUPS_SQL = `WITH RECURSIVE g AS (
+    SELECT group_id AS id FROM user_unit_groups WHERE tenant_id = $1 AND user_id = $2
+    UNION
+    SELECT c.id FROM unit_groups c JOIN g ON c.parent_id = g.id WHERE c.tenant_id = $1
+  ) SELECT id::text AS id FROM g WHERE id = ANY($3::uuid[])`;
+const FOUND_GEOFENCES_SQL = `SELECT (SELECT count(*)::int FROM geofences WHERE tenant_id = $1 AND id = ANY($2::uuid[])) AS zones,
+    (SELECT count(*)::int FROM geofence_groups WHERE tenant_id = $1 AND id = ANY($3::uuid[])) AS groups`;
+
+type Condition = RuleLogic['conditions'][number];
+type ZoneCondition = Extract<Condition, { type: 'geofence' }>;
+const zoneCondition = (r: Pick<RuleLogic, 'conditions'>): ZoneCondition | undefined =>
+  r.conditions.find((c) => c.type === 'geofence');
+
+interface RuleRow extends Omit<RuleInput, 'scope'> {
+  id: string;
+  version: number;
+  all_units: boolean;
+  unit_ids: string[];
+  group_ids: string[];
+  geofence_ids: string[];
+  geofence_group_ids: string[];
+  created_at: Date;
+  updated_at: Date;
+}
+export interface AlertRuleView extends RuleInput {
+  id: string;
+  version: number;
+  can_edit: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Хадгалсан мөр → дүрэм: геозоны id нь зөвхөн холбоосын хүснэгтэд (нэг үнэн). */
+const toRule = (r: RuleRow): RuleInput => ({
+  name: r.name,
+  severity: r.severity,
+  enabled: r.enabled,
+  match: r.match,
+  conditions: r.conditions.map((c) =>
+    c.type === 'geofence' ? { ...c, geofence_ids: r.geofence_ids, geofence_group_ids: r.geofence_group_ids } : c,
+  ),
+  scope: { all: r.all_units, unit_ids: r.unit_ids, group_ids: r.group_ids },
+  schedule: r.schedule,
+  min_duration_s: r.min_duration_s,
+  cooldown_s: r.cooldown_s,
+});
+const storedConditions = (r: RuleLogic): string =>
+  JSON.stringify(r.conditions.map((c) => (c.type === 'geofence' ? { type: c.type, state: c.state } : c)));
+const values = (r: RuleInput): unknown[] => [
+  r.name,
+  r.severity,
+  r.enabled,
+  r.match,
+  storedConditions(r),
+  r.schedule === null ? null : JSON.stringify(r.schedule),
+  r.min_duration_s,
+  r.cooldown_s,
+  r.scope.all,
+];
+
+function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+  return r.data;
+}
+function ruleId(raw: string): string {
+  const r = Uuid.safeParse(raw);
+  if (!r.success) throw new BadRequestException('rule_id: UUID биш');
+  return r.data;
+}
+const isUniqueViolation = (err: unknown): boolean =>
+  typeof err === 'object' && err !== null && 'code' in err && err.code === '23505';
+
+interface Visible {
+  units: ReadonlySet<string>;
+  groups: ReadonlySet<string>;
+}
+/** `null` — бүх машиныг харах хэрэглэгч. */
+async function visibleTargets(tx: TenantTx, p: Principal, units: string[], groups: string[]): Promise<Visible | null> {
+  if (p.unitAccess === 'all') return null;
+  const u = await tx.query<{ id: string }>(VISIBLE_UNITS_SQL, [p.userId, units]);
+  const g = await tx.query<{ id: string }>(VISIBLE_GROUPS_SQL, [p.tenantId, p.userId, groups]);
+  return { units: new Set(u.map((x) => x.id)), groups: new Set(g.map((x) => x.id)) };
+}
+
+/** Хэрэглэгчид харагдах хэлбэр; түүнд огт хамаагүй дүрэм бол null. Далд машин, бүлгийн id-г гаргахгүй. */
+function view(row: RuleRow, p: Principal, visible: Visible | null): AlertRuleView | null {
+  const rule = toRule(row);
+  let whole = true;
+  if (visible) {
+    const { all, unit_ids, group_ids } = rule.scope;
+    const seen = { unit_ids: unit_ids.filter((x) => visible.units.has(x)), group_ids: group_ids.filter((x) => visible.groups.has(x)) };
+    whole = !all && seen.unit_ids.length === unit_ids.length && seen.group_ids.length === group_ids.length;
+    if (!all && seen.unit_ids.length + seen.group_ids.length === 0) return null;
+    rule.scope = { all, ...seen };
+  }
+  return {
+    id: row.id,
+    ...rule,
+    version: row.version,
+    can_edit: whole && p.permissions.includes('geofences.edit'),
+    created_at: row.created_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+/** Хязгаарлагдсан хэрэглэгч өөрт харагдахгүй машинд дүрэм тавихгүй. */
+async function assertScope(tx: TenantTx, p: Principal, scope: RuleLogic['scope']): Promise<void> {
+  if (p.unitAccess === 'all') return;
+  if (scope.all) throw new UnprocessableEntityException('Танд бүх машинд дүрэм тавих эрх алга. Машин эсвэл бүлэг сонгоно уу');
+  const v = await visibleTargets(tx, p, scope.unit_ids, scope.group_ids);
+  if (v && (v.units.size !== scope.unit_ids.length || v.groups.size !== scope.group_ids.length)) {
+    throw new UnprocessableEntityException('Зарим машин эсвэл бүлэг олдсонгүй');
+  }
+}
+
+async function writeLinks(tx: TenantTx, tenantId: string, id: string, rule: RuleLogic): Promise<void> {
+  for (const link of LINKS) {
+    await tx.query(link.clear, [tenantId, id]);
+    const ids = link.ids(rule);
+    if (ids.length === 0) continue;
+    const added = await tx.query(link.add, [tenantId, id, ids]);
+    if (added.length !== ids.length) throw new UnprocessableEntityException(link.missing);
+  }
+}
+const record = (tx: TenantTx, p: Principal, id: string, rule: RuleInput, archived = false): Promise<unknown> =>
+  tx.query(VERSION_SQL, [p.tenantId, id, p.userId, archived, JSON.stringify(rule)]);
+
+async function load(tx: TenantTx, p: Principal, id: string): Promise<{ row: RuleRow; view: AlertRuleView }> {
+  const [row] = await tx.query<RuleRow>(GET_SQL, [p.tenantId, id]);
+  if (!row) throw new NotFoundException();
+  const v = view(row, p, await visibleTargets(tx, p, row.unit_ids, row.group_ids));
+  if (!v) throw new NotFoundException();
+  return { row, view: v };
+}
+async function loadEditable(tx: TenantTx, p: Principal, id: string): Promise<RuleRow> {
+  const r = await load(tx, p, id);
+  if (!r.view.can_edit) throw new ForbiddenException('Энэ дүрэм танд харагдахгүй машинд ч хамаарна');
+  return r.row;
+}
+
+@Controller('v1/alert-rules')
+export class AlertRulesController {
+  constructor(
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(RulePreview) private readonly previewer: RulePreview,
+  ) {}
+
+  private static edit(p: Principal): void {
+    if (!p.permissions.includes('geofences.edit')) throw new ForbiddenException();
+  }
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(@CurrentPrincipal() p: Principal): Promise<{ data: AlertRuleView[] }> {
+    if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const rows = await tx.query<RuleRow>(LIST_SQL, [p.tenantId]);
+      const visible = await visibleTargets(
+        tx,
+        p,
+        rows.flatMap((r) => r.unit_ids),
+        rows.flatMap((r) => r.group_ids),
+      );
+      return { data: rows.flatMap((r) => view(r, p, visible) ?? []) };
+    });
+  }
+
+  @Post()
+  @HttpCode(201)
+  async create(
+    @CurrentPrincipal() p: Principal,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: { header(name: string, value: string): unknown },
+  ): Promise<AlertRuleView> {
+    AlertRulesController.edit(p);
+    const rule = parse(CreateBody, body);
+    return this.named(() =>
+      this.db.withTenant(p.tenantId, async (tx) => {
+        await assertScope(tx, p, rule.scope);
+        await tx.query(COUNT_LOCK_SQL, [p.tenantId]);
+        const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
+        if ((c?.n ?? 0) >= MAX_ALERT_RULES) {
+          throw new ConflictException(`Дүрэм ${String(MAX_ALERT_RULES)}-аас олон байж болохгүй`);
+        }
+        const [row] = await tx.query<{ id: string }>(INSERT_SQL, [p.tenantId, ...values(rule)]);
+        if (!row) throw new Error('дүрэм үүссэнгүй');
+        await writeLinks(tx, p.tenantId, row.id, rule);
+        await record(tx, p, row.id, rule);
+        res.header('Location', `/v1/alert-rules/${row.id}`);
+        return (await load(tx, p, row.id)).view;
+      }),
+    );
+  }
+
+  /** OpenAPI `previewAlertRule`: хадгалахгүйгээр сүүлийн 7 хоногийн түүхээр турших. */
+  @Post('preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async preview(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<PreviewView> {
+    AlertRulesController.edit(p);
+    if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+    const rule = parse(PreviewBody, body);
+    return this.previewer.run(p, rule, async (tx) => {
+      await assertScope(tx, p, rule.scope);
+      const c = zoneCondition(rule);
+      if (!c) return;
+      const [n] = await tx.query<{ zones: number; groups: number }>(FOUND_GEOFENCES_SQL, [
+        p.tenantId,
+        c.geofence_ids,
+        c.geofence_group_ids,
+      ]);
+      if (n?.zones !== c.geofence_ids.length || n.groups !== c.geofence_group_ids.length) {
+        throw new UnprocessableEntityException('Зарим геозон олдсонгүй');
+      }
+    });
+  }
+
+  @Patch(':rule_id')
+  async update(
+    @CurrentPrincipal() p: Principal,
+    @Param('rule_id') raw: string,
+    @Body() body: unknown,
+  ): Promise<AlertRuleView> {
+    AlertRulesController.edit(p);
+    const id = ruleId(raw);
+    const { version, ...patch } = parse(UpdateBody, body);
+    return this.named(() =>
+      this.db.withTenant(p.tenantId, async (tx) => {
+        const row = await loadEditable(tx, p, id);
+        if (row.version !== version) {
+          throw new ConflictException('Дүрмийг өөр хүн өөрчилсөн байна. Хуудсыг шинэчлээд дахин оролдоно уу');
+        }
+        // JSON-д undefined байхгүй: ирсэн талбар бүр утгатай.
+        const rule: RuleInput = { ...toRule(row), ...(patch as Partial<RuleInput>) };
+        if (patch.scope) await assertScope(tx, p, patch.scope);
+        await tx.query(UPDATE_SQL, [p.tenantId, id, ...values(rule)]);
+        if (patch.scope ?? patch.conditions) await writeLinks(tx, p.tenantId, id, rule);
+        await record(tx, p, id, rule);
+        return (await load(tx, p, id)).view;
+      }),
+    );
+  }
+
+  /** Архивлана: өмнөх анхааруулгууд ямар дүрмээс гарсан нь хадгалагдана; бүлэг, геозоныг чөлөөлнө. */
+  @Delete(':rule_id')
+  @HttpCode(204)
+  async archive(@CurrentPrincipal() p: Principal, @Param('rule_id') raw: string): Promise<void> {
+    AlertRulesController.edit(p);
+    const id = ruleId(raw);
+    await this.db.withTenant(p.tenantId, async (tx) => {
+      const row = await loadEditable(tx, p, id);
+      await tx.query(ARCHIVE_SQL, [p.tenantId, id]);
+      for (const link of LINKS) await tx.query(link.clear, [p.tenantId, id]);
+      await record(tx, p, id, { ...toRule(row), enabled: false }, true);
+    });
+  }
+
+  private async named<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('Ийм нэртэй дүрэм байна');
+      throw err;
+    }
+  }
+}

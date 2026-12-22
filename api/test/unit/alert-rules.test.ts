@@ -1,0 +1,87 @@
+// Дүрмийн шалгалт (ADR-0019): stream-тэй нийтлэг жишээнүүд, геозоны зай, цагийн хуваарь.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { evaluate, type RuleSpec, scheduleCheck } from '../../src/alerts/evaluate';
+import { toShape, zoneDistanceM } from '../../src/alerts/zones';
+
+type Zone = Parameters<typeof toShape>[0];
+const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/alert-rules/cases.json'), 'utf8')) as {
+  timezone: string;
+  start: string;
+  zones: Record<string, Zone>;
+  cases: {
+    name: string;
+    rule: RuleSpec;
+    zones?: string[];
+    points: [number, number, number, number | null, boolean | null][];
+    expect: [number, number, number | null][];
+  }[];
+};
+
+describe('evaluate: schemas/alert-rules/cases.json', () => {
+  const t0 = Date.parse(file.start);
+  it.each(file.cases.map((c) => [c.name, c] as const))('%s', (_, c) => {
+    const zones = (c.zones ?? []).map((k) => {
+      const z = file.zones[k];
+      if (!z) throw new Error(k);
+      return toShape(z);
+    });
+    const points = c.points.map(([s, lat, lon, spd, ign]) => ({ t: t0 + s * 1000, lat, lon, spd, ign }));
+    const rel = (t: number | null): number | null => (t === null ? null : (t - t0) / 1000);
+    const got = evaluate(points, c.rule, zones, file.timezone).map((e) => [rel(e.start), rel(e.fired), rel(e.end)]);
+    expect(got).toEqual(c.expect);
+  });
+
+  it('дээд хурд ба эхэлсэн байрлал', () => {
+    const rule: RuleSpec = {
+      match: 'all',
+      conditions: [{ type: 'speed', over_kmh: 80 }],
+      schedule: null,
+      min_duration_s: 30,
+      cooldown_s: 0,
+    };
+    const at = (s: number, spd: number, lat: number) => ({ t: s * 1000, lat, lon: 106.9, spd, ign: null });
+    const [e] = evaluate([at(0, 99, 47), at(40, 85, 48), at(60, 97, 49), at(80, 20, 50)], rule, [], 'UTC');
+    expect(e).toMatchObject({ lat: 47, maxSpeed: 99 });
+  });
+});
+
+describe('zoneDistanceM', () => {
+  const at = (lat: number, lon: number) => ({ lat, lon });
+  const base = { radius_m: null, width_m: null };
+  it('нүхтэй олон өнцөгт: дотор 0, нүхэнд ба гадна ирмэг хүртэлх зай', () => {
+    const ring = (d: number) => [
+      [106.9 - d, 47.9 - d],
+      [106.9 + d, 47.9 - d],
+      [106.9 + d, 47.9 + d],
+      [106.9 - d, 47.9 + d],
+      [106.9 - d, 47.9 - d],
+    ];
+    const z = toShape({ ...base, kind: 'polygon', geometry: { type: 'Polygon', coordinates: [ring(0.01), ring(0.001)] } });
+    expect(zoneDistanceM(z, at(47.905, 106.9), 50)).toBe(0);
+    expect(zoneDistanceM(z, at(47.9, 106.9), 50)).toBeCloseTo(74.5, 0);
+    expect(zoneDistanceM(z, at(47.9102, 106.9), 50)).toBeCloseTo(22.2, 0);
+    expect(zoneDistanceM(z, at(47.95, 106.9), 50)).toBe(Infinity);
+  });
+  it('зам: өргөний тал', () => {
+    const z = toShape({
+      ...base,
+      kind: 'corridor',
+      width_m: 100,
+      geometry: { type: 'LineString', coordinates: [[106.9, 47.9], [106.95, 47.9]] },
+    });
+    expect(zoneDistanceM(z, at(47.9004, 106.92), 50)).toBe(0);
+    expect(zoneDistanceM(z, at(47.9006, 106.92), 50)).toBeCloseTo(16.7, 0);
+  });
+});
+
+describe('scheduleCheck', () => {
+  it('ижил эхлэл, төгсгөл — бүтэн өдөр; өөр өдөр биш', () => {
+    const on = scheduleCheck([{ days: [6, 7], from: '00:00', to: '00:00' }], 'Asia/Ulaanbaatar');
+    expect(on(Date.parse('2026-12-18T15:59:00Z'))).toBe(false); // Баасан 23:59
+    expect(on(Date.parse('2026-12-18T16:00:00Z'))).toBe(true); // Бямба 00:00
+    expect(on(Date.parse('2026-12-20T15:59:00Z'))).toBe(true); // Ням 23:59
+    expect(on(Date.parse('2026-12-20T16:00:00Z'))).toBe(false);
+  });
+});

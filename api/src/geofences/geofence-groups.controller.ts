@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 
@@ -168,7 +169,9 @@ export class GeofenceGroupsController {
   async remove(@CurrentPrincipal() p: Principal, @Param('group_id') raw: string): Promise<void> {
     GeofenceGroupsController.edit(p);
     const id = groupId(raw);
-    const rows = await this.db.withTenant(p.tenantId, (tx) => tx.query(DELETE_SQL, [p.tenantId, id]));
+    const rows = await guardRuleUse(() =>
+      this.db.withTenant(p.tenantId, (tx) => tx.query(DELETE_SQL, [p.tenantId, id])),
+    );
     if (rows.length === 0) throw new NotFoundException();
   }
 
