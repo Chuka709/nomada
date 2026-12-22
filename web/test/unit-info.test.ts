@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UNIT_ICONS } from '@/ui/unit-visuals';
 import { iconImageId, parseIconImageId } from '@/units/icon-image';
 import { iconOf, loadAllUnits } from '@/units/unit-info';
-import { createUnitsStore, toFeatureCollection } from '@/units/units-store';
+import { countUnits, createUnitsStore, toFeatureCollection } from '@/units/units-store';
 import type { UnitState } from '@/units/unit-state';
 
 const uid = (n: number): string => `019b76e9-ea43-79a3-b257-${n.toString().padStart(12, '0')}`;
@@ -42,9 +42,11 @@ describe('машины бүртгэл → газрын зураг', () => {
   it('нэр, дугаар, өнгө, icon feature-т орно; бүртгэлгүй машин — мөнгөлөг, pin', () => {
     const store = createUnitsStore();
     store.getState().replaceAll([state(1), state(2)]);
-    store.getState().setInfo([
-      { id: uid(1), name: 'Экскаватор 3', plate_number: '1234УБА', type: 'special', icon: null, color: 'yellow' },
-    ]);
+    store
+      .getState()
+      .setInfo([
+        { id: uid(1), name: 'Экскаватор 3', plate_number: '1234УБА', type: 'special', icon: null, color: 'yellow' },
+      ]);
     const [a, b] = toFeatureCollection(store.getState().units, store.getState().info).features;
     expect(a?.properties).toMatchObject({ name: 'Экскаватор 3', plate: '1234УБА' });
     expect(a?.properties.img).toMatch(/^unit-icon:excavator:[0-9a-f]{6}$/);
@@ -52,6 +54,15 @@ describe('машины бүртгэл → газрын зураг', () => {
     expect(b?.properties).toMatchObject({ name: '', plate: '' });
     expect(b?.properties.img).toMatch(/^unit-icon:pin:/);
     expect(b?.properties.color).not.toBe(a?.properties.color);
+  });
+
+  it('идэвхгүй машин газрын зураг ба тоонд орохгүй', () => {
+    const store = createUnitsStore();
+    store.getState().replaceAll([state(1), state(2), { ...state(3), position: null }]);
+    store.getState().setInfo([{ id: uid(1), name: 'a', active: false }]);
+    const { units, info } = store.getState();
+    expect(toFeatureCollection(units, info).features.map((f) => f.properties.id)).toEqual([uid(2)]);
+    expect(countUnits(units, info)).toEqual({ total: 2, placed: 1 });
   });
 
   it('loadAllUnits: cursor-оор, fields-тэй; буруу мөрийг алгасна; 401 → нэвтрэх', async () => {
@@ -67,7 +78,9 @@ describe('машины бүртгэл → газрын зураг', () => {
     };
     const list = await loadAllUnits(fetchFn);
     expect(list.map((u) => u.id)).toEqual([uid(1), uid(2)]);
-    expect(urls[0]).toBe('/api/v1/units?limit=1000&fields=name%2Cplate_number%2Ctype%2Cicon%2Ccolor');
+    expect(urls[0]).toBe(
+      '/api/v1/units?limit=1000&fields=name%2Cplate_number%2Ctype%2Cicon%2Ccolor%2Cactive%2Cgroup_ids',
+    );
     expect(urls[1]).toContain('&after=c1');
 
     const unauth: typeof fetch = () => Promise.resolve(new Response('{}', { status: 401 }));

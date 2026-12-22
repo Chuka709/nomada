@@ -68,7 +68,10 @@ export const createUnitsStore = () =>
         const prevSeen = lastSeenMs(prev);
         if (seen === null || (prevSeen !== null && seen <= prevSeen)) continue;
         next ??= new Map(cur);
-        next.set(u.unit_id, { ...prev, connection: { status: 'online', last_message_at: u.connection.last_message_at ?? null } });
+        next.set(u.unit_id, {
+          ...prev,
+          connection: { status: 'online', last_message_at: u.connection.last_message_at ?? null },
+        });
       }
       if (next) set({ units: next });
     },
@@ -88,7 +91,23 @@ export const createUnitsStore = () =>
 
 export type UnitsStore = ReturnType<typeof createUnitsStore>;
 
-/** Байршилтай машинууд → MapLibre-ийн GeoJSON. Байршилгүй (`never_connected`) машин газрын зурагт гарахгүй. */
+/** Идэвхтэй машины тоо ба түүнээс газрын зурагт байгаа нь. */
+export function countUnits(
+  units: ReadonlyMap<string, UnitState>,
+  info: ReadonlyMap<string, UnitInfo>,
+): { total: number; placed: number } {
+  let total = 0;
+  let placed = 0;
+  for (const u of units.values()) {
+    if (info.get(u.unit_id)?.active === false) continue;
+    total += 1;
+    if (u.position) placed += 1;
+  }
+  return { total, placed };
+}
+
+/** Байршилтай машинууд → MapLibre-ийн GeoJSON. Байршилгүй (`never_connected`) машин газрын зурагт гарахгүй,
+ *  идэвхгүй болгосон (архивласан) машин ч мөн — жагсаалттай ижил. */
 export function toFeatureCollection(
   units: ReadonlyMap<string, UnitState>,
   info: ReadonlyMap<string, UnitInfo> = new Map(),
@@ -97,6 +116,7 @@ export function toFeatureCollection(
   for (const u of units.values()) {
     if (!u.position) continue;
     const i = info.get(u.unit_id);
+    if (i?.active === false) continue;
     const c = unitColor(i?.color);
     features.push({
       type: 'Feature',

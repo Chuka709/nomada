@@ -43,6 +43,8 @@ export interface UnitsLayer {
   setClustered: (on: boolean) => void;
   /** Бүлэгт оруулахгүй (үргэлж харагдах) машин — сонгосон машин. */
   setPinned: (unitId: string | null) => void;
+  /** Зөвхөн эдгээр машин (жагсаалтын шүүлт) ба сонгосон нь харагдана; `null` — бүгд. */
+  setVisible: (ids: ReadonlySet<string> | null) => void;
   detach: () => void;
 }
 
@@ -73,7 +75,11 @@ const countOf = (status: string): unknown[] => ['+', ['case', ['==', ['get', 'st
 export function splitPinned<T extends { features: { properties: { id: string } }[] }>(
   fc: T,
   pinned: string | null,
+  only: ReadonlySet<string> | null = null,
 ): { rest: T; pinnedFc: T } {
+  if (only) {
+    fc = { ...fc, features: fc.features.filter((f) => only.has(f.properties.id) || f.properties.id === pinned) };
+  }
   if (!pinned) return { rest: fc, pinnedFc: { ...fc, features: [] } };
   return {
     rest: { ...fc, features: fc.features.filter((f) => f.properties.id !== pinned) },
@@ -112,9 +118,10 @@ export function attachUnitsLayer(
     relayout,
   );
   let pinned: string | null = null;
+  let only: ReadonlySet<string> | null = null;
   let current = view;
   const split = (): ReturnType<typeof splitPinned<ReturnType<typeof toFeatureCollection>>> =>
-    splitPinned(toFeatureCollection(store.getState().units, store.getState().info), pinned);
+    splitPinned(toFeatureCollection(store.getState().units, store.getState().info), pinned, only);
   const visible = (v: UnitsView, id: string): 'visible' | 'none' =>
     VIEW_LAYERS[v].includes(id.replace(SUFFIX, '')) ? 'visible' : 'none';
 
@@ -378,6 +385,15 @@ export function attachUnitsLayer(
       void map
         .getSource<GeoJSONSource>(UNITS_SOURCE)
         ?.setClusterOptions({ cluster: on, clusterMaxZoom: CLUSTER_MAX_ZOOM, clusterRadius: CLUSTER_RADIUS });
+    },
+    setVisible: (ids) => {
+      if (ids === only) return;
+      // Шүүлт бодит цагаар дахин тооцогдоход бүрэлдэхүүн ижил бол зургийг дахин зурахгүй, дэлгэсэн бүлгийг хаахгүй.
+      const same = ids !== null && only !== null && ids.size === only.size && [...ids].every((x) => only?.has(x));
+      only = ids;
+      if (same) return;
+      closeSpider();
+      schedule();
     },
     setPinned: (unitId) => {
       if (unitId === pinned) return;

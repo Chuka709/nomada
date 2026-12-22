@@ -12,16 +12,20 @@ import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError 
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import TrackPanel from '@/track/TrackPanel';
-import { followUnit } from './follow';
+import { followUnit, mapOffset } from './follow';
 import { loadAllUnits } from './unit-info';
 import UnitPanel from './UnitPanel';
+import UnitSidebar from './UnitSidebar';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
-import { createUnitsStore } from './units-store';
+import { countUnits, createUnitsStore } from './units-store';
 
 // Газрын зургийн сонголтууд хөтөчид (localStorage). Сервер дээр үргэлж анхдагч утга — hydration-ийн дараа
 // хадгалсныг уншина.
 const VIEW_KEY = 'nomada.map.view';
 const CLUSTER_KEY = 'nomada.map.cluster';
+const LIST_KEY = 'nomada.map.list';
+/** app.css-ийн утасны хязгаар: жагсаалт газрын зургийг бүрэн халхална. */
+const NARROW = '(max-width: 640px)';
 const prefListeners = new Set<() => void>();
 const readPref = (key: string): string | null => {
   try {
@@ -33,6 +37,11 @@ const readPref = (key: string): string | null => {
 const readView = (): UnitsView => (readPref(VIEW_KEY) === 'status' ? 'status' : 'type');
 /** Анхдагчаар асаалттай — зөвхөн хэрэглэгч унтраасан бол `off`. */
 const readClustered = (): boolean => readPref(CLUSTER_KEY) !== 'off';
+/** Сонгоогүй бол зөвхөн өргөн дэлгэцэд нээлттэй. */
+const readListOpen = (): boolean => {
+  const v = readPref(LIST_KEY);
+  return v === null ? window.innerWidth >= 1200 : v === 'on';
+};
 const subscribePrefs = (cb: () => void): (() => void) => {
   prefListeners.add(cb);
   return () => prefListeners.delete(cb);
@@ -66,6 +75,9 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
   // «Төрөл» (өнгөт icon) эсвэл «Төлөв» — хэрэглэгчийн сонголт хөтөчид хадгалагдана.
   const view = useSyncExternalStore(subscribePrefs, readView, () => 'type' as const);
   const clustered = useSyncExternalStore(subscribePrefs, readClustered, () => true);
+  const listOpen = useSyncExternalStore(subscribePrefs, readListOpen, () => false);
+  const [infoFailed, setInfoFailed] = useState(false);
+  const visible = useRef<ReadonlySet<string> | null>(null);
   const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
@@ -92,11 +104,22 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
     }, EXPIRE_EVERY_MS);
     const poll = createPollFallback(store, toLogin);
     // Бүртгэл (нэр, icon, өнгө) — амжилтгүй бол анхдагч icon/өнгөөр үргэлжилнэ, газрын зургийг зогсоохгүй.
+    let statesLoaded = false;
+    // Бүртгэл ба төлөвийн аль нь ч түрүүлж ирж болно — хоёуланд нь дахин тоолно.
+    const recount = (): void => {
+      if (!statesLoaded) return;
+      const { units, info } = store.getState();
+      const { total, placed } = countUnits(units, info);
+      setSummary(`${String(total)} машин, ${String(placed)} нь газрын зураг дээр`);
+    };
     loadAllUnits()
       .then((list) => {
-        if (!cancelled) store.getState().setInfo(list);
+        if (cancelled) return;
+        store.getState().setInfo(list);
+        recount();
       })
       .catch((err: unknown) => {
+        if (!cancelled) setInfoFailed(true);
         if (!cancelled && !(err instanceof AuthRequiredError) && !(err instanceof TenantBlockedError)) {
           console.warn('Машинуудын бүртгэл ачаалагдсангүй — анхдагч icon-оор харуулна:', err);
         }
@@ -112,8 +135,8 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
       .then(({ states, rejected }) => {
         if (cancelled) return;
         store.getState().replaceAll(states);
-        const placed = states.filter((s) => s.position).length;
-        setSummary(`${String(states.length)} машин, ${String(placed)} нь газрын зураг дээр`);
+        statesLoaded = true;
+        recount();
         if (rejected > 0) console.warn(`${String(rejected)} машины төлөв хэлбэр буруу тул алгассан`);
         // Эхний төлөвийн дараа: эрт ирсэн шинэчлэлийг replaceAll дарахгүй.
         // Бодит цагийн алдаа машинуудын жагсаалтыг «ачаалж чадсангүй» болгохгүй — зөвхөн төлөвийн мөрөнд.
@@ -170,6 +193,7 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
           readView(),
           readClustered(),
         );
+        layer.current.setVisible(visible.current);
       });
     },
     [store],
@@ -187,6 +211,36 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
     layer.current?.setPinned(selected);
   }, [selected]);
 
+  // Жагсаалтын шүүлт газрын зурагт ч; давхарга бэлэн болоогүй бол `onReady` авна.
+  const onFilter = useCallback((ids: ReadonlySet<string> | null) => {
+    visible.current = ids;
+    layer.current?.setVisible(ids);
+  }, []);
+  // Жагсаалтаас сонгоход газрын зураг тэр машин руу очно (зураг дээр дарахад байрнаасаа хөдлөхгүй). Зураг хараахан
+  // ачаалагдаагүй бол бэлэн болмогц очно.
+  const pendingFocus = useRef<string | null>(null);
+  const focusUnit = useCallback(
+    (m: MlMap, unitId: string) => {
+      const p = store.getState().units.get(unitId)?.position;
+      if (!p) return;
+      m.easeTo({ center: [p.lon, p.lat], zoom: Math.max(m.getZoom(), 13), duration: 600, offset: mapOffset(m) });
+    },
+    [store],
+  );
+  useEffect(() => {
+    if (!map || !pendingFocus.current) return;
+    focusUnit(map, pendingFocus.current);
+    pendingFocus.current = null;
+  }, [map, focusUnit]);
+  const selectFromList = useCallback(
+    (unitId: string) => {
+      setSelected(unitId);
+      if (window.matchMedia(NARROW).matches) writePref(LIST_KEY, 'off');
+      if (map) focusUnit(map, unitId);
+      else pendingFocus.current = unitId;
+    },
+    [map, focusUnit],
+  );
   // Өөр машин сонгоход шинийг нь дагана; самбар хаахад зогсоно (`close`).
   useEffect(() => {
     if (!map || !selected || !following) return;
@@ -203,92 +257,119 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
   if (blocked) return <TenantBlockedNotice block={blocked} />;
 
   return (
-    <>
-      <MongoliaMap onReady={onReady} />
-      {/* Алдааны үед машин байхгүй тул сонголт хэрэггүй — мөн алдааны мэдэгдэлтэй давхцахгүй. */}
-      {!error && (
-        <div className="map-tools">
-          <div className="nm-segmented" role="group" aria-label="Машиныг харуулах">
-            {(
-              [
-                ['type', 'Төрөл'],
-                ['status', 'Төлөв'],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => {
-                  writePref(VIEW_KEY, v);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="nm-segmented">
-            <button
-              type="button"
-              aria-pressed={clustered}
-              title="Ойролцоо машинуудыг нэг бөмбөлөг болгож тоог харуулна"
-              onClick={() => {
-                writePref(CLUSTER_KEY, clustered ? 'off' : 'on');
-              }}
-            >
-              Бүлэглэх
-            </button>
-          </div>
-          <GeofenceToggle map={map} kind="geofences" />
-          <GeofenceToggle map={map} kind="places" />
-        </div>
-      )}
-      {selected && trackOpen && (
-        <TrackPanel
-          key={`track-${selected}`}
-          unitId={selected}
-          unitName={store.getState().info.get(selected)?.name ?? null}
-          map={map}
-          onAuthRequired={toLogin}
+    <div className="monitor">
+      {listOpen && !error && (
+        <UnitSidebar
+          store={store}
+          view={view}
+          infoFailed={infoFailed}
+          selected={selected}
+          onSelect={selectFromList}
+          onFilter={onFilter}
           onClose={() => {
-            setTrackOpen(false);
+            writePref(LIST_KEY, 'off');
           }}
         />
       )}
-      {selected && !error && (
-        <UnitPanel
-          key={selected}
-          unitId={selected}
-          store={store}
-          following={following}
-          onFollow={setFollowing}
-          trackOpen={trackOpen}
-          onTrack={setTrackOpen}
-          onClose={close}
-          onAuthRequired={toLogin}
-        />
-      )}
-      {error ? (
-        <div className="nm-notice nm-notice--danger map-error" role="alert">
-          <div>
-            <div className="nm-notice__title">Машинуудыг ачаалж чадсангүй</div>
-            {error}
-          </div>
-        </div>
-      ) : (
-        summary && (
-          <p className="nm-panel map-status" role="status">
-            {summary}
-            {live && (
-              <span className="map-status__live">
-                {' · '}
-                {LIVE_LABEL[live]}
-                {polling && POLLING_LABEL}
-              </span>
+      <div className="monitor__map">
+        <MongoliaMap onReady={onReady} />
+        {/* Алдааны үед машин байхгүй тул сонголт хэрэггүй — мөн алдааны мэдэгдэлтэй давхцахгүй. */}
+        {!error && (
+          <div className="map-tools">
+            {!listOpen && (
+              <div className="nm-segmented">
+                <button
+                  type="button"
+                  onClick={() => {
+                    writePref(LIST_KEY, 'on');
+                  }}
+                >
+                  Жагсаалт
+                </button>
+              </div>
             )}
-          </p>
-        )
-      )}
-    </>
+            <div className="nm-segmented" role="group" aria-label="Машиныг харуулах">
+              {(
+                [
+                  ['type', 'Төрөл'],
+                  ['status', 'Төлөв'],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => {
+                    writePref(VIEW_KEY, v);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="nm-segmented">
+              <button
+                type="button"
+                aria-pressed={clustered}
+                title="Ойролцоо машинуудыг нэг бөмбөлөг болгож тоог харуулна"
+                onClick={() => {
+                  writePref(CLUSTER_KEY, clustered ? 'off' : 'on');
+                }}
+              >
+                Бүлэглэх
+              </button>
+            </div>
+            <GeofenceToggle map={map} kind="geofences" />
+            <GeofenceToggle map={map} kind="places" />
+          </div>
+        )}
+        {selected && trackOpen && (
+          <TrackPanel
+            key={`track-${selected}`}
+            unitId={selected}
+            unitName={store.getState().info.get(selected)?.name ?? null}
+            map={map}
+            onAuthRequired={toLogin}
+            onClose={() => {
+              setTrackOpen(false);
+            }}
+          />
+        )}
+        {selected && !error && (
+          <UnitPanel
+            key={selected}
+            unitId={selected}
+            store={store}
+            following={following}
+            onFollow={setFollowing}
+            trackOpen={trackOpen}
+            onTrack={setTrackOpen}
+            onClose={close}
+            onAuthRequired={toLogin}
+          />
+        )}
+        {error ? (
+          <div className="nm-notice nm-notice--danger map-error" role="alert">
+            <div>
+              <div className="nm-notice__title">Машинуудыг ачаалж чадсангүй</div>
+              {error}
+            </div>
+          </div>
+        ) : (
+          summary && (
+            <p className="nm-panel map-status" role="status">
+              {summary}
+              {live && (
+                <span className="map-status__live">
+                  {' · '}
+                  {LIVE_LABEL[live]}
+                  {polling && POLLING_LABEL}
+                </span>
+              )}
+            </p>
+          )
+        )}
+      </div>
+    </div>
   );
 }

@@ -1,0 +1,303 @@
+'use client';
+// Газрын зургийн хажуугийн машины жагсаалт (M01, дизайн: ScreenMonitoring .side). Шүүлт газрын зурагт ч үйлчилнэ
+// (`onFilter`). Зөвхөн харагдах мөр DOM-д байна — 20k машинд ч хөнгөн.
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useStore } from 'zustand';
+import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
+import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
+import { buildTree, type Group, listGroups, subtreeOf } from './groups-api';
+import { filterSide, SIDE_FILTERS, type SideFilter, type SideRow, sideUnits, visibleRange } from './sidebar';
+import { iconOf } from './unit-info';
+import { lastSeenMs } from './unit-state';
+import type { UnitsView } from './units-layer';
+import { formatAge } from './units-list';
+import type { UnitsStore } from './units-store';
+
+/** app.css `.side__list .nm-unit-row`-ийн өндөр. */
+const ROW_PX = 48;
+/** Бодит цагийн шинэчлэлд жагсаалтыг үүнээс ойр дахин тооцохгүй. */
+const REFRESH_MS = 1000;
+
+const FILTER_LABEL: Record<SideFilter, string> = {
+  all: 'Бүгд',
+  moving: UNIT_STATUS_LABEL.moving,
+  stopped: UNIT_STATUS_LABEL.stopped,
+  offline: UNIT_STATUS_LABEL.offline,
+};
+
+/** Store-ийн төлөвүүд, `REFRESH_MS` тутамд нэгээс олонгүй. */
+function useThrottledUnits(store: UnitsStore) {
+  const [units, setUnits] = useState(() => store.getState().units);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = 0;
+    const flush = (): void => {
+      timer = undefined;
+      last = Date.now();
+      setUnits(store.getState().units);
+    };
+    const schedule = (): void => {
+      timer ??= setTimeout(flush, Math.max(0, last + REFRESH_MS - Date.now()));
+    };
+    const unsubscribe = store.subscribe(schedule);
+    schedule();
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  }, [store]);
+  return units;
+}
+
+export default function UnitSidebar({
+  store,
+  view,
+  infoFailed,
+  selected,
+  onSelect,
+  onFilter,
+  onClose,
+}: {
+  store: UnitsStore;
+  view: UnitsView;
+  infoFailed: boolean;
+  selected: string | null;
+  onSelect: (unitId: string) => void;
+  /** Газрын зурагт үлдэх машинууд; `null` — шүүлтгүй. Тогтвортой функц байна. */
+  onFilter: (ids: ReadonlySet<string> | null) => void;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const info = useStore(store, (s) => s.info);
+  const states = useThrottledUnits(store);
+  const [text, setText] = useState('');
+  // Олон машинтай үед бичих нь жагсаалтын тооцоог хүлээхгүй.
+  const query = useDeferredValue(text);
+  const [status, setStatus] = useState<SideFilter>('all');
+  const [group, setGroup] = useState('');
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    let cancelled = false;
+    listGroups().then(
+      (g) => {
+        if (!cancelled) setGroups(g);
+      },
+      (err: unknown) => {
+        // Бүлгийн шүүлтүүр л харагдахгүй.
+        console.warn('Машины бүлэг ачаалагдсангүй:', err);
+      },
+    );
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const units = useMemo(() => sideUnits(info.values()), [info]);
+  const tree = useMemo(() => buildTree(groups), [groups]);
+  const inGroups = useMemo(() => (group ? subtreeOf(groups, group) : null), [groups, group]);
+  const { rows, counts } = useMemo(
+    () => filterSide(units, states, { text: query, groups: inGroups, status }),
+    [units, states, query, inGroups, status],
+  );
+  const filtered = query.trim() !== '' || group !== '' || status !== 'all';
+  useEffect(() => {
+    onFilter(filtered ? new Set(rows.map((r) => r.info.id)) : null);
+  }, [filtered, rows, onFilter]);
+  // Жагсаалт хаагдахад газрын зураг бүх машинаа буцааж харуулна — далд шүүлт үлдэхгүй.
+  useEffect(
+    () => () => {
+      onFilter(null);
+    },
+    [onFilter],
+  );
+
+  const list = useRef<HTMLDivElement>(null);
+  const [port, setPort] = useState({ top: 0, height: 800 });
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      setPort((p) => ({ ...p, height: el.clientHeight }));
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+    };
+  }, []);
+  // Шүүлт өөрчлөгдөхөд эхнээс нь.
+  const toTop = (): void => {
+    if (list.current) list.current.scrollTop = 0;
+    setPort((p) => ({ ...p, top: 0 }));
+  };
+  const [start, end] = visibleRange(port.top, port.height, ROW_PX, rows.length);
+
+  return (
+    <aside className="side" aria-label="Машинууд">
+      <div className="side__head">
+        <div className="side__search">
+          <div className="nm-search">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="m10.5 10.5 3 3" strokeLinecap="round" />
+            </svg>
+            <input
+              type="search"
+              className="nm-input"
+              placeholder="Нэр, улсын дугаар"
+              aria-label="Машин хайх"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                toTop();
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            className="nm-btn nm-btn--ghost nm-btn--icon"
+            aria-label="Жагсаалтыг хаах"
+            onClick={onClose}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden="true"
+            >
+              <path d="M10 3 5 8l5 5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <div className="nm-statusfilter" role="group" aria-label="Төлөвөөр шүүх">
+          {SIDE_FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={status === f}
+              title={f === 'offline' ? 'Огт холбогдоогүй машин орсон' : undefined}
+              onClick={() => {
+                setStatus(f);
+                toTop();
+              }}
+            >
+              <b>
+                {f !== 'all' && <StatusGlyph status={f} />}
+                {counts[f]}
+              </b>
+              <span>{FILTER_LABEL[f]}</span>
+            </button>
+          ))}
+        </div>
+        {tree.length > 0 && (
+          <div>
+            <label className="nm-sr" htmlFor={`${id}-g`}>
+              Бүлэг
+            </label>
+            <select
+              id={`${id}-g`}
+              className="nm-select"
+              value={group}
+              onChange={(e) => {
+                setGroup(e.target.value);
+                toTop();
+              }}
+            >
+              <option value="">Бүх бүлэг</option>
+              {tree.map(({ group: g, depth }) => (
+                <option key={g.id} value={g.id}>
+                  {'\u00a0\u00a0'.repeat(depth)}
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <div
+        className="side__list"
+        ref={list}
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop;
+          setPort((p) => ({ ...p, top }));
+        }}
+      >
+        {rows.length === 0 ? (
+          <p className="nm-muted side__empty" role="status">
+            {infoFailed
+              ? 'Машины бүртгэл ачаалагдсангүй. Хуудсаа дахин ачаална уу.'
+              : info.size === 0
+                ? 'Ачаалж байна…'
+                : 'Хайлтад тохирох машин алга.'}
+          </p>
+        ) : (
+          <ul
+            className="nm-unit-list"
+            data-view={view}
+            style={{ paddingTop: start * ROW_PX, paddingBottom: (rows.length - end) * ROW_PX }}
+          >
+            {rows.slice(start, end).map((r, i) => (
+              <li key={r.info.id} aria-setsize={rows.length} aria-posinset={start + i + 1}>
+                <Row r={r} view={view} now={now} selected={r.info.id === selected} onSelect={onSelect} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Row({
+  r,
+  view,
+  now,
+  selected,
+  onSelect,
+}: {
+  r: SideRow;
+  view: UnitsView;
+  now: number;
+  selected: boolean;
+  onSelect: (unitId: string) => void;
+}) {
+  const { info, state, status } = r;
+  const course = state?.position?.course_deg ?? 0;
+  const live = status === 'moving' || status === 'stopped';
+  const seen = state ? lastSeenMs(state) : null;
+  return (
+    <button
+      type="button"
+      className="nm-unit-row"
+      aria-current={selected || undefined}
+      onClick={() => {
+        onSelect(info.id);
+      }}
+    >
+      {view === 'type' ? (
+        <UnitBadge icon={iconOf(info)} color={info.color} status={status} course={course} />
+      ) : (
+        <StatusGlyph status={status} course={course} />
+      )}
+      <span className="side__text">
+        <span className="nm-unit-row__name">{info.name}</span>
+        <span className="nm-unit-row__meta">
+          {info.plate_number && info.plate_number !== info.name ? `${info.plate_number} · ` : ''}
+          {UNIT_STATUS_LABEL[status]}
+        </span>
+      </span>
+      <span className="nm-unit-row__value">
+        {live ? `${String(Math.round(state?.position?.speed_kmh ?? 0))} км/ц` : '—'}
+        <small>{formatAge(seen, now)}</small>
+      </span>
+    </button>
+  );
+}

@@ -50,6 +50,80 @@
 }
 
 /* Газрын зураг дээрх самбарууд */
+/* Хяналтын дэлгэц: жагсаалт + газрын зураг (дизайн: ScreenMonitoring .body, .side) */
+.monitor {
+  display: flex;
+  height: 100%;
+}
+.monitor__map {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--sidebar-width);
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.side__head {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.side__search {
+  display: flex;
+  gap: var(--space-2);
+}
+.side__search .nm-search {
+  flex: 1;
+}
+.side__list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.side__list .nm-unit-list {
+  padding-block: 0;
+}
+.side__list .nm-unit-row {
+  width: 100%;
+  height: 48px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.side__list .nm-unit-row:hover {
+  background: var(--surface-hover);
+}
+.side__list .nm-unit-row[aria-current='true'] {
+  background: var(--brand-tint);
+}
+.side__text,
+.side__text > * {
+  display: block;
+  min-width: 0;
+}
+.side__empty {
+  margin: 0;
+  padding: var(--space-4);
+}
+@media (max-width: 640px) {
+  .side {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    width: auto;
+    border-right: 0;
+  }
+}
+
 .map-status {
   position: absolute;
   top: var(--space-3);
@@ -71,8 +145,15 @@
   left: var(--space-3);
   top: calc(var(--space-3) + 40px);
   z-index: 5;
+  /* Баруун талын томруулах товчнуудтай давхцахгүй. */
+  right: 56px;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
+  pointer-events: none;
+}
+.map-tools > * {
+  pointer-events: auto;
 }
 .map-tools .nm-segmented {
   box-shadow: var(--shadow-panel);
