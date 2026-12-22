@@ -1533,6 +1533,9 @@ paths:
       tags: [Geofences]
       operationId: createGeofence
       summary: Геозон үүсгэх
+      description: |
+        Эрх `geofences.edit`. Байгууллагад 10 000 геозон, нэг геозонд 1 000 цэг хүртэл. `corridor`-ийн `width_m` —
+        замын нийт өргөн (тэнхлэгээс хоёр тийш тал тал нь). Хүрээ өөрөө огтлолцсон бол 422.
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
@@ -1606,6 +1609,9 @@ paths:
       tags: [Geofences]
       operationId: updateGeofence
       summary: Геозон засах
+      description: |
+        Эрх `geofences.edit`. Хэлбэрийг (`kind`) өөрчлөх боломжгүй: геометр одоогийн хэлбэрт таарах ёстой (400).
+        Хүрээ өөрөө огтлолцсон бол 422.
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
@@ -1615,6 +1621,9 @@ paths:
         required: true
         content:
           application/merge-patch+json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/GeofencePatch'
+          application/json:
             schema:
               $ref: './components/resources.yaml#/components/schemas/GeofencePatch'
       responses:
@@ -1636,6 +1645,27 @@ paths:
           $ref: './components/common.yaml#/components/responses/Conflict'
         '422':
           $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Geofences]
+      operationId: deleteGeofence
+      summary: Геозон устгах
+      description: Эрх `geofences.edit`. Буцаах боломжгүй.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      responses:
+        '204':
+          description: Устгасан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 

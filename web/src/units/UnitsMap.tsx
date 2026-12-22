@@ -5,6 +5,7 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import CommandPanel from '@/commands/CommandPanel';
+import { GeofenceToggle } from '@/geofences/GeofenceToggle';
 import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { createPollFallback } from '@/realtime/poll-fallback';
@@ -220,6 +221,7 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
               Бүлэглэх
             </button>
           </div>
+          <GeofenceToggle map={map} />
         </div>
       )}
       {selected && (
