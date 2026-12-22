@@ -6,6 +6,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TenantBlockedError } from '@/units/load-states';
 import { fmtDur, fmtTime } from './format';
+import { loadMatched, type MatchedTrack } from './matched-api';
 import { PlayControls, usePlayback } from './playback';
 import SensorLane from './SensorLane';
 import {
@@ -32,6 +33,19 @@ type Load =
   | { kind: 'ready'; track: Track }
   | { kind: 'error'; message: string };
 
+type Match =
+  | { kind: 'off' }
+  | { kind: 'loading'; part: number }
+  | { kind: 'ready'; result: MatchedTrack }
+  | { kind: 'error'; message: string };
+
+const messageOf = (err: unknown): string =>
+  err instanceof TenantBlockedError
+    ? 'Байгууллагын эрх түр хаагдсан'
+    : err instanceof Error
+      ? err.message
+      : 'Ачаалж чадсангүй';
+
 export default function TrackPanel({
   unitId,
   unitName,
@@ -50,6 +64,8 @@ export default function TrackPanel({
   const [load, setLoad] = useState<Load>({ kind: 'idle' });
   const layer = useRef<TrackLayer | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const [match, setMatch] = useState<Match>({ kind: 'off' });
+  const matchAbort = useRef<AbortController | null>(null);
 
   const track = load.kind === 'ready' ? load.track : null;
   const stats = useMemo(() => (track ? trackStats(track) : null), [track]);
@@ -72,24 +88,64 @@ export default function TrackPanel({
     };
   }, [map, track, stops]);
 
-  // Тоглуулагчийн толгой.
+  // Зам дээр тааруулсан зураас; унтраахад GPS-ийн зам буцна.
+  const matched = match.kind === 'ready' ? match.result : null;
+  useEffect(() => {
+    if (!map || !track) return;
+    layer.current?.setLine(matched?.track ?? track, matched?.offRoad);
+  }, [map, track, stops, matched]);
+
+  // Тоглуулагчийн толгой харагдаж буй зураасаар явна.
   useEffect(() => {
     if (!track) return;
-    layer.current?.setHead(positionAt(track, cursor));
-  }, [track, cursor]);
+    layer.current?.setHead(positionAt(matched?.track ?? track, cursor));
+  }, [track, matched, cursor]);
 
   // Машин солигдох, хаах үед ачаалж буй хүсэлтийг цуцална.
   useEffect(
     () => () => {
       abort.current?.abort();
+      matchAbort.current?.abort();
     },
     [],
   );
+
+  const stopMatch = (): void => {
+    matchAbort.current?.abort();
+    setMatch({ kind: 'off' });
+  };
+  const startMatch = (gps: Track): void => {
+    matchAbort.current?.abort();
+    const ctl = new AbortController();
+    matchAbort.current = ctl;
+    setMatch({ kind: 'loading', part: 0 });
+    loadMatched(unitId, gps, {
+      signal: ctl.signal,
+      onProgress: (part) => {
+        if (!ctl.signal.aborted) setMatch({ kind: 'loading', part });
+      },
+    }).then(
+      (result) => {
+        if (!ctl.signal.aborted) setMatch({ kind: 'ready', result });
+      },
+      (err: unknown) => {
+        if (ctl.signal.aborted) return;
+        if (err instanceof TrackError && err.status === 401) {
+          onAuthRequired();
+          return;
+        }
+        setMatch({ kind: 'error', message: messageOf(err) });
+      },
+    );
+  };
 
   const show = (): void => {
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
+    // Тааруулах горим асаалттай байсан бол шинэ замд үргэлжилнэ.
+    const wantMatch = match.kind !== 'off';
+    stopMatch();
     setPlaying(false);
     setLoad({ kind: 'loading', n: 0 });
     const { from, to } = presetRange(preset, new Date());
@@ -103,6 +159,7 @@ export default function TrackPanel({
         if (ctl.signal.aborted) return;
         setCursor(tr.length > 0 ? (tr.t[0] ?? 0) : 0);
         setLoad({ kind: 'ready', track: tr });
+        if (wantMatch && tr.length > 1) startMatch(tr);
       },
       (err: unknown) => {
         if (ctl.signal.aborted) return;
@@ -110,15 +167,7 @@ export default function TrackPanel({
           onAuthRequired();
           return;
         }
-        setLoad({
-          kind: 'error',
-          message:
-            err instanceof TenantBlockedError
-              ? 'Байгууллагын эрх түр хаагдсан'
-              : err instanceof Error
-                ? err.message
-                : 'Ачаалж чадсангүй',
-        });
+        setLoad({ kind: 'error', message: messageOf(err) });
       },
     );
   };
@@ -248,9 +297,42 @@ export default function TrackPanel({
       {track && track.length > 1 && (
         <div className="track__foot">
           <p className="track__legend" aria-label="Шугамын өнгө">
-            <i className="track__sw track__sw--0" /> &lt; 60 км/ц <i className="track__sw track__sw--1" /> 60–90{' '}
-            <i className="track__sw track__sw--2" /> &gt; 90 <i className="track__dot" /> зогсолт ≥ 5 мин
+            <span>
+              <i className="track__sw track__sw--0" /> &lt; 60 км/ц
+            </span>
+            <span>
+              <i className="track__sw track__sw--1" /> 60–90
+            </span>
+            <span>
+              <i className="track__sw track__sw--2" /> &gt; 90
+            </span>
+            <span>
+              <i className="track__dot" /> зогсолт ≥ 5 мин
+            </span>
+            {matched?.offRoad.includes(1) && (
+              <span>
+                <i className="track__dash" /> зам таараагүй (GPS)
+              </span>
+            )}
           </p>
+          <span className="track__match">
+            <label>
+              <input
+                type="checkbox"
+                className="nm-check"
+                checked={match.kind !== 'off'}
+                onChange={(e) => {
+                  if (e.target.checked) startMatch(track);
+                  else stopMatch();
+                }}
+              />
+              Зам дээр тааруулах
+            </label>
+            <span role="status">
+              {match.kind === 'loading' && `${String(Math.floor(match.part * 100))}%`}
+              {match.kind === 'error' && <span className="nm-field__error">{match.message}</span>}
+            </span>
+          </span>
           {stops.length > 0 && (
             <button
               type="button"

@@ -213,6 +213,10 @@
 .unit-panel[data-track='true'] {
   max-height: calc(100% - 260px);
 }
+/* Зогсолтын жагсаалт нээлттэй бол замын самбар өндөрсөнө: давхцуулахгүй. */
+:has(> .track .track__stops) > .unit-panel[data-track='true'] {
+  max-height: max(180px, calc(100% - 420px));
+}
 .unit-panel .nm-panel__header {
   display: flex;
   align-items: center;
@@ -864,15 +868,21 @@ dialog.gu-dialog {
   font-size: 12px;
   color: var(--ink-muted);
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+}
+.track__legend span {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  white-space: nowrap;
 }
 .track__sw {
   display: inline-block;
   width: 16px;
   height: 4px;
   border-radius: 2px;
-  margin-left: var(--space-2);
 }
 .track__sw--0 {
   background: var(--status-moving);
@@ -1075,16 +1085,35 @@ dialog.gu-dialog {
 }
 .track__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+.track__match {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-size: 12px;
+}
+.track__match label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.track__dash {
+  display: inline-block;
+  width: 18px;
+  border-top: 3px dashed var(--ink-muted);
 }
 .track__dot {
   display: inline-block;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  margin-left: var(--space-2);
   background: var(--status-stopped);
   border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px var(--border);

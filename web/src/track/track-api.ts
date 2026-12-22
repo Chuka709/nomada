@@ -54,6 +54,38 @@ const messageOf = (body: unknown): string | null => {
   return r.success ? r.data.slice(0, 300) : null;
 };
 
+/** Түүхийн API-ийн нэг хүсэлт: хугацааны хязгаар, цуцлалт, алдааг `TrackError` / `TenantBlockedError` болгоно. */
+export async function getTrackJson(
+  path: string,
+  unavailable: string,
+  opts: { fetchFn?: typeof fetch; signal?: AbortSignal },
+): Promise<unknown> {
+  let res: Response;
+  try {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    res = await (opts.fetchFn ?? fetch)(path, {
+      signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
+      cache: 'no-store',
+    });
+  } catch (err) {
+    if (opts.signal?.aborted) throw err;
+    throw new TrackError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+  }
+  const block = await tenantBlockOf(res.clone());
+  if (block) throw new TenantBlockedError(block);
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const fallback =
+      res.status === 404
+        ? 'Машин олдсонгүй эсвэл харах эрх танд алга'
+        : res.status === 503
+          ? unavailable
+          : `HTTP ${String(res.status)}`;
+    throw new TrackError(messageOf(body) ?? fallback, res.status);
+  }
+  return body;
+}
+
 /** Хугацааны хүрээний цэгүүдийг бүгдийг (хуудсаар) татна. `onProgress` — ачаалсан цэгийн тоо. */
 export async function loadTrack(
   unitId: string,
@@ -61,36 +93,17 @@ export async function loadTrack(
   to: Date,
   opts: { fetchFn?: typeof fetch; onProgress?: (n: number) => void; signal?: AbortSignal } = {},
 ): Promise<Track> {
-  const fetchFn = opts.fetchFn ?? fetch;
   const pts: z.infer<typeof Point>[] = [];
   let cursor: string | null = null;
   let pages = 0;
   for (;;) {
     const q = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), limit: String(TRACK_PAGE) });
     if (cursor) q.set('after', cursor);
-    let res: Response;
-    try {
-      const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-      res = await fetchFn(`/api/v1/units/${encodeURIComponent(unitId)}/track?${q.toString()}`, {
-        signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
-        cache: 'no-store',
-      });
-    } catch (err) {
-      if (opts.signal?.aborted) throw err;
-      throw new TrackError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
-    }
-    const block = await tenantBlockOf(res.clone());
-    if (block) throw new TenantBlockedError(block);
-    const body: unknown = await res.json().catch(() => null);
-    if (!res.ok) {
-      const fallback =
-        res.status === 404
-          ? 'Машин олдсонгүй эсвэл харах эрх танд алга'
-          : res.status === 503
-            ? 'Түүхийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин оролдоно уу'
-            : `HTTP ${String(res.status)}`;
-      throw new TrackError(messageOf(body) ?? fallback, res.status);
-    }
+    const body = await getTrackJson(
+      `/api/v1/units/${encodeURIComponent(unitId)}/track?${q.toString()}`,
+      'Түүхийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин оролдоно уу',
+      opts,
+    );
     const page = Page.safeParse(body);
     if (!page.success) throw new TrackError('Хариуны хэлбэр буруу', 0);
     pts.push(...page.data.data);
@@ -195,36 +208,50 @@ export function positionAt(tr: Track, t: number): { lat: number; lon: number; i:
   return { lat: la + (lb - la) * k, lon: oa + (ob - oa) * k, i: lo };
 }
 
+/** `raw` — зам дээр тааруулсан зурагт GPS-ээрээ үлдсэн хэсэг (тасархай). */
+export interface SegmentProps {
+  band: number;
+  raw?: boolean;
+}
+
 /** Хурдны ангилал — шугамын өнгө (0: < 60, 1: 60–90, 2: > 90 км/ц, -1: мэдэгдэхгүй). */
 export const speedBand = (s: number): number => (Number.isNaN(s) ? -1 : s < 60 ? 0 : s <= 90 ? 1 : 2);
 
 /**
  * Шугамыг хурдны ангиллаар хэсэглэнэ: (i → i+1) хэрчмийн ангилал нь i+1 цэгийн хурд. Ижил ангилалтай дараалсан
- * хэрчмүүд нэг LineString (хил дээрх цэг хоёуланд нь — шугам тасрахгүй).
+ * хэрчмүүд нэг LineString (хил дээрх цэг хоёуланд нь — шугам тасрахгүй). `offRoad[i]` = 1 бол тэр хэрчим зам дээр
+ * таараагүй (`raw`).
  */
-export function speedSegments(tr: Track): GeoJSON.FeatureCollection<GeoJSON.LineString, { band: number }> {
-  const features: GeoJSON.Feature<GeoJSON.LineString, { band: number }>[] = [];
+export function speedSegments(
+  tr: Track,
+  offRoad?: Uint8Array,
+): GeoJSON.FeatureCollection<GeoJSON.LineString, SegmentProps> {
+  const features: GeoJSON.Feature<GeoJSON.LineString, SegmentProps>[] = [];
   let coords: [number, number][] = [];
   let band = Number.NaN;
+  let raw = false;
   for (let k = 0; k + 1 < tr.length; k++) {
     const b = speedBand(tr.speed[k + 1] ?? Number.NaN);
-    if (b !== band) {
-      if (coords.length >= 2) features.push(line(coords, band));
+    const r = offRoad?.[k] === 1;
+    if (b !== band || r !== raw) {
+      if (coords.length >= 2) features.push(line(coords, band, raw));
       coords = [[tr.lon[k] ?? 0, tr.lat[k] ?? 0]];
       band = b;
+      raw = r;
     }
     coords.push([tr.lon[k + 1] ?? 0, tr.lat[k + 1] ?? 0]);
   }
-  if (coords.length >= 2) features.push(line(coords, band));
+  if (coords.length >= 2) features.push(line(coords, band, raw));
   return { type: 'FeatureCollection', features };
 }
 
 const line = (
   coordinates: [number, number][],
   band: number,
-): GeoJSON.Feature<GeoJSON.LineString, { band: number }> => ({
+  raw: boolean,
+): GeoJSON.Feature<GeoJSON.LineString, SegmentProps> => ({
   type: 'Feature',
-  properties: { band },
+  properties: raw ? { band, raw } : { band },
   geometry: { type: 'LineString', coordinates },
 });
 
