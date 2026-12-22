@@ -47,6 +47,8 @@ tags:
     description: Үйл явдал, анхааруулга.
   - name: Geofences
     description: Геозон.
+  - name: Places
+    description: Цэг (POI) — харилцагч, агуулах зэрэг байршил.
   - name: Me
     description: Нэвтэрсэн хэрэглэгч.
   - name: Realtime
@@ -1669,6 +1671,162 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /places:
+    get:
+      tags: [Places]
+      operationId: listPlaces
+      summary: Цэгийн жагсаалт
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      parameters:
+        - name: external_id
+          in: query
+          schema:
+            type: string
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacePage'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Places]
+      operationId: createPlace
+      summary: Цэг үүсгэх
+      description: Эрх `geofences.edit`. Байгууллагад 10 000 цэг хүртэл.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/PlaceCreate'
+      responses:
+        '201':
+          description: Үүссэн.
+          headers:
+            Location:
+              description: Шинэ цэгийн URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Place'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /places/{place_id}:
+    parameters:
+      - name: place_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Places]
+      operationId: getPlace
+      summary: Нэг цэг
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Place'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Places]
+      operationId: updatePlace
+      summary: Цэг засах
+      description: Эрх `geofences.edit`.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/PlacePatch'
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/PlacePatch'
+      responses:
+        '200':
+          description: Шинэчилсэн цэг.
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Place'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Places]
+      operationId: deletePlace
+      summary: Цэг устгах
+      description: Эрх `geofences.edit`. Буцаах боломжгүй.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:write]
+      responses:
+        '204':
+          description: Устгасан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
 components:
   securitySchemes:
     ApiKey:
@@ -1691,8 +1849,8 @@ components:
             tracks:read: Явсан зам
             trips:read: Аялал, зогсоол
             events:read: Үйл явдал
-            geofences:read: Геозон унших
-            geofences:write: Геозон үүсгэх, засах
+            geofences:read: Геозон, цэг унших
+            geofences:write: Геозон, цэг үүсгэх, засах
             drivers:read: Жолоочийн мэдээлэл (хувь хүний мэдээлэл)
         clientCredentials:
           tokenUrl: https://auth.nomada.example/realms/gps/protocol/openid-connect/token
@@ -2357,6 +2515,16 @@ components:
           type: array
           items:
             $ref: './components/resources.yaml#/components/schemas/Event'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    PlacePage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: './components/resources.yaml#/components/schemas/Place'
         next_cursor:
           $ref: './components/common.yaml#/components/schemas/NextCursor'
     GeofencePage:

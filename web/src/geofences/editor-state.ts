@@ -34,7 +34,7 @@ export const minPoints = (kind: Kind): number => ({ polygon: 3, circle: 1, corri
 export function startEditor(shape: Shape | null): EditorState {
   return {
     shape: shape ?? { kind: 'polygon', points: [], radius: DEFAULT_RADIUS, width: DEFAULT_WIDTH },
-    drawing: shape === null,
+    drawing: shape === null || shape.points.length === 0,
     selected: null,
     past: [],
     tag: null,

@@ -878,6 +878,10 @@ dialog.gu-dialog {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.geo__more a {
+  color: var(--brand);
+}
 .geo__actions {
   display: flex;
   flex-wrap: wrap;
@@ -959,6 +963,10 @@ dialog.gu-dialog {
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+  /* Гүйлгэдэг цэсэнд одоогийн хуудас харагдаж эхэлнэ (дэмжихгүй хөтөчид эхнээсээ). */
+  .nm-topbar nav a[aria-current] {
+    scroll-initial-target: nearest;
   }
   .nm-topbar nav a {
     flex: none;

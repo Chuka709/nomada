@@ -52,7 +52,7 @@ const messageOf = (body: unknown): string | null => {
   return r.success ? r.data.slice(0, 300) : null;
 };
 
-async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Promise<unknown> {
+export async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Promise<unknown> {
   let res: Response;
   try {
     res = await fetchFn(`/api/v1/${path}`, {
@@ -68,19 +68,19 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const message =
-      res.status === 403 ? 'Геозон харах эсвэл засах эрх танд алга' : (messageOf(body) ?? `HTTP ${String(res.status)}`);
+      res.status === 403 ? 'Харах эсвэл засах эрх танд алга' : (messageOf(body) ?? `HTTP ${String(res.status)}`);
     throw new GeofencesError(message, res.status);
   }
   return body;
 }
 
-function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
+export function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body);
   if (!r.success) throw new GeofencesError('Хариуны хэлбэр буруу', 0);
   return r.data;
 }
 
-const json = (method: string, body: unknown): RequestInit => ({
+export const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),

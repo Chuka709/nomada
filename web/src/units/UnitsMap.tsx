@@ -221,7 +221,8 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
               Бүлэглэх
             </button>
           </div>
-          <GeofenceToggle map={map} />
+          <GeofenceToggle map={map} kind="geofences" />
+          <GeofenceToggle map={map} kind="places" />
         </div>
       )}
       {selected && (

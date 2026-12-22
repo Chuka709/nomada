@@ -3,11 +3,6 @@ import type { GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-g
 import { DEFAULT_COLOR, type Geofence } from './geofence-api';
 import { boundsOf, drawable, type LngLat } from './geometry';
 
-const SRC = 'geofences';
-const LABELS = 'geofence-labels';
-const FILL = 'geofences-fill';
-const LINE = 'geofences-line';
-const TEXT = 'geofences-text';
 const NONE = '';
 
 export const token = (name: string, fallback: string): string =>
@@ -40,7 +35,24 @@ export interface GeofenceLayer {
   detach: () => void;
 }
 
-export function attachGeofenceLayer(map: MlMap, onClick?: (id: string) => void): GeofenceLayer {
+export interface LayerOptions {
+  /** Нэг газрын зурагт хэд хэдэн төрөл (геозон, цэг) зэрэг харуулахад source/давхаргын нэр давхцахгүй. */
+  prefix?: 'geofences' | 'places';
+  /** Холоос харахад ч алга болохгүй төвийн цэг (жижиг радиустай цэгүүдэд). */
+  dots?: boolean;
+  onClick?: ((id: string) => void) | undefined;
+}
+
+export function attachGeofenceLayer(
+  map: MlMap,
+  { prefix = 'geofences', dots = false, onClick }: LayerOptions = {},
+): GeofenceLayer {
+  const SRC = prefix;
+  const LABELS = `${prefix}-labels`;
+  const FILL = `${prefix}-fill`;
+  const LINE = `${prefix}-line`;
+  const DOT = `${prefix}-dot`;
+  const TEXT = `${prefix}-text`;
   const above = map
     .getStyle()
     .layers.find((l) => 'source' in l && typeof l.source === 'string' && /^(units|track)/.test(l.source))?.id;
@@ -65,6 +77,22 @@ export function attachGeofenceLayer(map: MlMap, onClick?: (id: string) => void):
     },
     above,
   );
+  if (dots) {
+    map.addLayer(
+      {
+        id: DOT,
+        type: 'circle',
+        source: LABELS,
+        paint: {
+          'circle-radius': 5,
+          'circle-color': ['get', 'color'],
+          'circle-stroke-color': token('--surface', '#ffffff'),
+          'circle-stroke-width': 2,
+        },
+      },
+      above,
+    );
+  }
   map.addLayer(
     {
       id: TEXT,
@@ -76,6 +104,7 @@ export function attachGeofenceLayer(map: MlMap, onClick?: (id: string) => void):
         'text-font': ['Noto Sans Bold'],
         'text-size': 12,
         'text-max-width': 10,
+        ...(dots ? { 'text-anchor': 'top', 'text-offset': [0, 0.8] } : {}),
       },
       paint: {
         'text-color': token('--ink', '#18201b'),
@@ -95,10 +124,12 @@ export function attachGeofenceLayer(map: MlMap, onClick?: (id: string) => void):
   const leave = (): void => {
     map.getCanvas().style.cursor = '';
   };
+  const targets = dots ? [FILL, DOT] : [FILL];
   if (onClick) {
-    map.on('click', FILL, click);
-    map.on('mouseenter', FILL, enter);
-    map.on('mouseleave', FILL, leave);
+    // Нэг дор олон давхаргад даралт нэг л удаа.
+    map.on('click', targets, click);
+    map.on('mouseenter', targets, enter);
+    map.on('mouseleave', targets, leave);
   }
   return {
     setData: (list) => {
@@ -116,7 +147,13 @@ export function attachGeofenceLayer(map: MlMap, onClick?: (id: string) => void):
           list.flatMap((g) => {
             const at = labelAt(g);
             return at
-              ? [{ type: 'Feature', properties: { name: g.name }, geometry: { type: 'Point', coordinates: at } }]
+              ? [
+                  {
+                    type: 'Feature',
+                    properties: { id: g.id, name: g.name, color: g.color ?? DEFAULT_COLOR },
+                    geometry: { type: 'Point', coordinates: at },
+                  },
+                ]
               : [];
           }),
         ),
@@ -126,16 +163,17 @@ export function attachGeofenceLayer(map: MlMap, onClick?: (id: string) => void):
       const on = ['==', ['get', 'id'], id ?? NONE] as ['==', ['get', string], string];
       map.setPaintProperty(FILL, 'fill-opacity', ['case', on, 0.3, 0.16]);
       map.setPaintProperty(LINE, 'line-width', ['case', on, 4, 2]);
+      if (dots) map.setPaintProperty(DOT, 'circle-radius', ['case', on, 8, 5]);
     },
     detach: () => {
       try {
         if (onClick) {
-          map.off('click', FILL, click);
-          map.off('mouseenter', FILL, enter);
-          map.off('mouseleave', FILL, leave);
+          map.off('click', targets, click);
+          map.off('mouseenter', targets, enter);
+          map.off('mouseleave', targets, leave);
           leave();
         }
-        for (const id of [TEXT, LINE, FILL]) if (map.getLayer(id)) map.removeLayer(id);
+        for (const id of [TEXT, DOT, LINE, FILL]) if (map.getLayer(id)) map.removeLayer(id);
         for (const id of [LABELS, SRC]) if (map.getSource(id)) map.removeSource(id);
       } catch {
         // Газрын зураг аль хэдийн устсан (unmount).

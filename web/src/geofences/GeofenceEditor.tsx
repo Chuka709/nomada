@@ -1,9 +1,7 @@
 'use client';
 // Геозон үүсгэх/засах самбар. Хэлбэрийг газрын зураг дээр (editor-layer) зурна; төлөв — editorReducer.
-import type { Map as MlMap } from 'maplibre-gl';
-import { type CSSProperties, type SyntheticEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
-import { UNIT_COLORS } from '@/ui/unit-visuals';
-import { useModal } from '@/ui/use-modal';
+import { type SyntheticEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
+import { ColorField, LeaveDialog, SizeField } from './fields';
 import {
   createGeofence,
   DEFAULT_COLOR,
@@ -17,6 +15,7 @@ import {
 } from './geofence-api';
 import { attachEditorLayer, type EditorLayer } from './editor-layer';
 import { editorReducer, minPoints, startEditor } from './editor-state';
+import type { EditorProps } from './MapItemsView';
 import {
   circleRing,
   formatArea,
@@ -29,8 +28,6 @@ import {
   toShape,
 } from './geometry';
 
-const COLOR_KEYS = ['teal', 'blue', 'green', 'yellow', 'orange', 'red', 'purple'];
-const COLORS = UNIT_COLORS.filter((c) => COLOR_KEYS.includes(c.key));
 const KINDS: Kind[] = ['polygon', 'circle', 'corridor'];
 
 const HINT: Record<Kind, string> = {
@@ -67,22 +64,11 @@ function facts(s: Shape): [string, string][] {
   ];
 }
 
-const typing = (t: EventTarget | null): boolean =>
+/** Бичиж байх үед газрын зургийн товчлуур (Del, Ctrl+Z) ажиллахгүй. */
+export const typing = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && t.closest('input, textarea, select, dialog') !== null;
 
-export default function GeofenceEditor({
-  geofence,
-  map,
-  onCancel,
-  onSaved,
-  onError,
-}: {
-  geofence: Geofence | null;
-  map: MlMap | null;
-  onCancel: () => void;
-  onSaved: (g: Geofence) => void;
-  onError: (err: unknown) => string;
-}) {
+export default function GeofenceEditor({ item: geofence, map, onCancel, onSaved, onError }: EditorProps<Geofence>) {
   const id = useId();
   const [initial] = useState(() => (geofence ? toShape(geofence) : null));
   // Нүхтэй, олон хэсэгтэй олон өнцөгтийн зөвхөн шинж чанарыг засна.
@@ -211,10 +197,6 @@ export default function GeofenceEditor({
     if (changed) setLeaving(true);
     else onCancel();
   };
-  const swatches = COLORS.some((c) => c.hex === color)
-    ? COLORS.map((c) => ({ hex: c.hex, label: c.label }))
-    : [{ hex: color, label: 'Одоогийн өнгө' }, ...COLORS.map((c) => ({ hex: c.hex, label: c.label }))];
-
   return (
     <form className="geo__form" onSubmit={submit} noValidate>
       <header className="geo__head">
@@ -231,13 +213,13 @@ export default function GeofenceEditor({
             maxLength={200}
             autoFocus
             value={name}
-            aria-invalid={errors.name ? true : undefined}
+            aria-invalid={errors.name && name.trim() === '' ? true : undefined}
             aria-describedby={errors.name ? `${id}-name-err` : undefined}
             onChange={(e) => {
               setName(e.target.value);
             }}
           />
-          {errors.name && (
+          {errors.name && name.trim() === '' && (
             <span className="nm-field__error" id={`${id}-name-err`}>
               {errors.name}
             </span>
@@ -351,28 +333,7 @@ export default function GeofenceEditor({
           </div>
         )}
 
-        <div className="nm-field">
-          <span className="nm-field__label" id={`${id}-color`}>
-            Өнгө
-          </span>
-          <div className="nm-swatches" role="radiogroup" aria-labelledby={`${id}-color`}>
-            {swatches.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                role="radio"
-                className="nm-swatch"
-                aria-checked={c.hex === color}
-                aria-label={c.label}
-                title={c.label}
-                style={{ '--unit-color': c.hex } as CSSProperties}
-                onClick={() => {
-                  setColor(c.hex);
-                }}
-              />
-            ))}
-          </div>
-        </div>
+        <ColorField value={color} onChange={setColor} />
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-desc`}>
             Тайлбар <span className="nm-opt">· заавал биш</span>
@@ -411,71 +372,5 @@ export default function GeofenceEditor({
         />
       )}
     </form>
-  );
-}
-
-/** Бүхэл метр. Бичиж байх үед хоосон/буруу утгыг хэлбэрт хэрэглэхгүй; гадагш гарахад одоогийн утга руу буцна. */
-function SizeField({
-  label,
-  value,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  const id = useId();
-  const [text, setText] = useState<string | null>(null);
-  const invalid = text !== null && !(Number(text) >= 1 && Number(text) <= max);
-  return (
-    <div className="nm-field">
-      <label className="nm-field__label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type="number"
-        className="nm-input nm-num"
-        min={1}
-        max={max}
-        value={text ?? String(Math.round(value))}
-        aria-invalid={invalid ? true : undefined}
-        onChange={(e) => {
-          setText(e.target.value);
-          const v = Number(e.target.value);
-          if (v >= 1 && v <= max) onChange(v);
-        }}
-        onBlur={() => {
-          setText(null);
-        }}
-      />
-      {invalid && <span className="nm-field__error">1–{max} метр</span>}
-    </div>
-  );
-}
-
-function LeaveDialog({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
-  const [stay] = useState(() => onStay);
-  const ref = useModal(stay);
-  const titleId = useId();
-  return (
-    <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
-      <div className="nm-dialog__body">
-        <h2 className="nm-dialog__title" id={titleId}>
-          Хадгалаагүй өөрчлөлтөө орхих уу?
-        </h2>
-        <p className="nm-muted">Зурсан хэлбэр, бичсэн мэдээлэл устана.</p>
-      </div>
-      <div className="nm-dialog__footer">
-        <button type="button" className="nm-btn nm-btn--secondary" onClick={onStay} autoFocus>
-          Үргэлжлүүлэн засах
-        </button>
-        <button type="button" className="nm-btn nm-btn--danger" onClick={onLeave}>
-          Орхих
-        </button>
-      </div>
-    </dialog>
   );
 }
