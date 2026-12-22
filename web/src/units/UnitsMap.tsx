@@ -11,6 +11,8 @@ import { createPollFallback } from '@/realtime/poll-fallback';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
+import { type Pick, togglePick } from '@/track/compare';
+import ComparePanel from '@/track/ComparePanel';
 import TrackPanel from '@/track/TrackPanel';
 import { followUnit, mapOffset } from './follow';
 import { loadAllUnits } from './unit-info';
@@ -88,6 +90,17 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
   // «Явсан зам» холбоосоор ирсэн бол тоглуулагч шууд нээлттэй.
   const [trackOpen, setTrackOpen] = useState(initialUnit !== null);
   const [following, setFollowing] = useState(false);
+  // Зам харьцуулах горим: сонгосон машинууд; null — ердийн горим.
+  const [picks, setPicks] = useState<readonly Pick[] | null>(null);
+  const comparing = useRef(false);
+  useEffect(() => {
+    comparing.current = picks !== null;
+  }, [picks]);
+  /** Газрын зураг ба жагсаалтаас сонгоход нийтлэг: харьцуулах горимд нэмнэ/хасна. */
+  const select = useCallback((unitId: string) => {
+    if (comparing.current) setPicks((cur) => cur && togglePick(cur, unitId));
+    else setSelected(unitId);
+  }, []);
   // Трекийн давхаргад газрын зураг хэрэгтэй (onReady-ээс).
   const [map, setMap] = useState<MlMap | null>(null);
 
@@ -189,14 +202,14 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
             if (html === null) popup.remove();
             else popup.setLngLat(at).setHTML(html).addTo(map);
           },
-          setSelected,
+          select,
           readView(),
           readClustered(),
         );
         layer.current.setVisible(visible.current);
       });
     },
-    [store],
+    [store, select],
   );
 
   // Давхаргыг сонголттой нийцүүлнэ (сервер `type`-аар зурсны дараа хадгалсан `status` уншигдах үед ч).
@@ -234,12 +247,13 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
   }, [map, focusUnit]);
   const selectFromList = useCallback(
     (unitId: string) => {
-      setSelected(unitId);
+      select(unitId);
+      if (comparing.current) return;
       if (window.matchMedia(NARROW).matches) writePref(LIST_KEY, 'off');
       if (map) focusUnit(map, unitId);
       else pendingFocus.current = unitId;
     },
-    [map, focusUnit],
+    [map, focusUnit, select],
   );
   // Өөр машин сонгоход шинийг нь дагана; самбар хаахад зогсоно (`close`).
   useEffect(() => {
@@ -254,6 +268,15 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
     setFollowing(false);
   };
 
+  const compare = (on: boolean): void => {
+    if (on) close();
+    setPicks(on ? [] : null);
+  };
+  const nameOf = useCallback(
+    (unitId: string) => store.getState().info.get(unitId)?.name ?? unitId.slice(0, 8),
+    [store],
+  );
+
   if (blocked) return <TenantBlockedNotice block={blocked} />;
 
   return (
@@ -264,6 +287,8 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
           view={view}
           infoFailed={infoFailed}
           selected={selected}
+          picks={picks}
+          onCompare={compare}
           onSelect={selectFromList}
           onFilter={onFilter}
           onClose={() => {
@@ -322,6 +347,18 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
             <GeofenceToggle map={map} kind="geofences" />
             <GeofenceToggle map={map} kind="places" />
           </div>
+        )}
+        {picks && !error && (
+          <ComparePanel
+            picks={picks}
+            nameOf={nameOf}
+            map={map}
+            onRemove={select}
+            onAuthRequired={toLogin}
+            onClose={() => {
+              compare(false);
+            }}
+          />
         )}
         {selected && trackOpen && (
           <TrackPanel

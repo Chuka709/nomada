@@ -5,6 +5,8 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TenantBlockedError } from '@/units/load-states';
+import { fmtDur, fmtTime } from './format';
+import { PlayControls, usePlayback } from './playback';
 import SensorLane from './SensorLane';
 import {
   findStops,
@@ -20,29 +22,15 @@ import {
 } from './track-api';
 import { showTrack, type TrackLayer } from './track-layer';
 
-const SPEEDS = [1, 2, 4, 8, 16, 32, 64] as const;
 /** Хурдны графикийн viewBox (SVG нь өргөнөөрөө сунана). */
 const CHART_W = 1000;
 const CHART_H = 32;
-/** ×1 үед 1 секундэд замын 60 секунд. */
-const BASE_RATE = 60;
 
 type Load =
   | { kind: 'idle' }
   | { kind: 'loading'; n: number }
   | { kind: 'ready'; track: Track }
   | { kind: 'error'; message: string };
-
-// Хөтчүүд `mn-MN`-ийг бүрэн дэмждэггүй (AM/PM гарна) — гараар: «12/16 13:07».
-const pad = (n: number): string => String(n).padStart(2, '0');
-const fmtTime = (ms: number): string => {
-  const d = new Date(ms);
-  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-const fmtDur = (ms: number): string => {
-  const m = Math.round(ms / 60_000);
-  return m < 60 ? `${String(m)} мин` : `${String(Math.floor(m / 60))} ц ${String(m % 60)} мин`;
-};
 
 export default function TrackPanel({
   unitId,
@@ -60,15 +48,6 @@ export default function TrackPanel({
   const id = useId();
   const [preset, setPreset] = useState<Preset>('today');
   const [load, setLoad] = useState<Load>({ kind: 'idle' });
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(8);
-  // Цагийн шугамын байрлал (мс) — слайдер, шошго. Хөдөлгөөний үед секунд тутам биш, frame бүрт шинэчлэгдэнэ.
-  const [cursor, setCursor] = useState(0);
-  // Тоглуулах давталт сүүлийн утгыг ref-ээс уншина (setState-ийн updater дотор side effect хийхгүй).
-  const cursorRef = useRef(0);
-  useEffect(() => {
-    cursorRef.current = cursor;
-  }, [cursor]);
   const layer = useRef<TrackLayer | null>(null);
   const abort = useRef<AbortController | null>(null);
 
@@ -79,6 +58,8 @@ export default function TrackPanel({
   const [showStops, setShowStops] = useState(false);
   const start = track && track.length > 0 ? (track.t[0] ?? 0) : 0;
   const end = track && track.length > 0 ? (track.t[track.length - 1] ?? 0) : 0;
+  const pb = usePlayback(start, end);
+  const { cursor, setCursor, setPlaying } = pb;
 
   // Зам зурах / арилгах.
   useEffect(() => {
@@ -96,26 +77,6 @@ export default function TrackPanel({
     if (!track) return;
     layer.current?.setHead(positionAt(track, cursor));
   }, [track, cursor]);
-
-  // Тоглуулах: frame бүрт хугацааг урагшлуулна; төгсгөлд зогсоно.
-  useEffect(() => {
-    if (!playing || !track) return;
-    let raf = 0;
-    let last = performance.now();
-    const step = (now: number): void => {
-      const dt = now - last;
-      last = now;
-      const next = Math.min(end, cursorRef.current + dt * BASE_RATE * speed);
-      cursorRef.current = next;
-      setCursor(next);
-      if (next >= end) setPlaying(false);
-      else raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(raf);
-    };
-  }, [playing, track, speed, end]);
 
   // Машин солигдох, хаах үед ачаалж буй хүсэлтийг цуцална.
   useEffect(
@@ -233,44 +194,7 @@ export default function TrackPanel({
 
       {track && track.length > 1 && (
         <div className="track__player">
-          <button
-            type="button"
-            className="nm-btn nm-btn--secondary nm-btn--icon nm-btn--sm"
-            aria-label={playing ? 'Түр зогсоох' : 'Тоглуулах'}
-            onClick={() => {
-              if (!playing && cursor >= end) setCursor(start);
-              setPlaying((p) => !p);
-            }}
-          >
-            {playing ? (
-              <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <rect x="4" y="3" width="3" height="10" rx="1" />
-                <rect x="9" y="3" width="3" height="10" rx="1" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M5 3.5v9l7-4.5z" />
-              </svg>
-            )}
-          </button>
-          <label className="nm-sr" htmlFor={`${id}-s`}>
-            Тоглуулах хурд
-          </label>
-          <select
-            id={`${id}-s`}
-            className="nm-select track__speed"
-            value={speed}
-            title="×1 — 1 секундэд замын 1 минут"
-            onChange={(e) => {
-              setSpeed(Number(e.target.value) as (typeof SPEEDS)[number]);
-            }}
-          >
-            {SPEEDS.map((s) => (
-              <option key={s} value={s}>
-                ×{s}
-              </option>
-            ))}
-          </select>
+          <PlayControls pb={pb} start={start} end={end} />
           <div className="track__timeline">
             {chart && chart.d && (
               <svg
