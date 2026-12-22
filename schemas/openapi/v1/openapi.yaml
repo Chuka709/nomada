@@ -913,6 +913,55 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/track/matched:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [History]
+      operationId: getUnitMatchedTrack
+      summary: Зам дээр тааруулсан явсан зам
+      description: |
+        GPS-ийн цэгүүдийг бодит зам дээр тааруулсан зураас. Замгүй газраар явсан, таараагүй, мэдээлэл тасарсан хэсэг
+        `matched: false` — GPS-ийн цэгүүд хэвээр. Зөвхөн харуулахад зориулсан: км, зогсолтыг `/track`-аас тооцно.
+        Нэг хүсэлтэд ≤ 31 хоног. Дараагийн хуудас өмнөх хуудасны сүүлийн цэгээс эхэлнэ. Замын үйлчилгээ унтарсан бол
+        503. Эрх — `positions.view`; харах эрхгүй машин 404.
+      security:
+        - ApiKey: []
+        - OAuth2: [tracks:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          description: Хуудасны GPS цэгийн тоо.
+          schema:
+            type: integer
+            minimum: 100
+            maximum: 2000
+            default: 2000
+      responses:
+        '200':
+          description: Хэрчмүүд цагийн дарааллаар.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchedTrackPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Замын үйлчилгээ эсвэл түүхийн сан түр боломжгүй — дахин оролдоно уу.
+
   /units/{unit_id}/messages:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -2644,6 +2693,48 @@ components:
             $ref: './components/resources.yaml#/components/schemas/UnitState'
         next_cursor:
           $ref: './components/common.yaml#/components/schemas/NextCursor'
+    MatchedTrackPage:
+      type: object
+      required: [unit_id, data, next_cursor]
+      properties:
+        unit_id:
+          type: string
+          format: uuid
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchedTrackPiece'
+        next_cursor:
+          type: [string, 'null']
+    MatchedTrackPiece:
+      type: object
+      required: [matched, coordinates, points]
+      properties:
+        matched:
+          type: boolean
+          description: true — бодит зам дээр; false — GPS-ийн цэгүүдийг шулуунаар холбосон.
+        coordinates:
+          type: array
+          description: Зураасын оройнууд, GeoJSON дараалал `[lon, lat]`.
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+        points:
+          type: array
+          description: GPS цэг бүр `coordinates`-ийн аль оройд, хэзээ байсан. Зогсолтын цэгүүд нэг оройд.
+          items:
+            type: object
+            required: [device_time, index]
+            properties:
+              device_time:
+                type: string
+                format: date-time
+              index:
+                type: integer
+                minimum: 0
     TrackPage:
       type: object
       required: [unit_id, data, next_cursor]

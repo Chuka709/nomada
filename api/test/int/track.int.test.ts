@@ -1,5 +1,8 @@
 // GET /v1/units/{unit_id}/track (M01 трек): ClickHouse positions, tenant + ACL, эрх (positions.view), хугацаагаар
 // өсөхөөр, давхардалгүй, cursor, хүчингүй цэг, хялбарчлал, ClickHouse унтарвал 503.
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { json } from 'node:stream/consumers';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createPool } from '../../src/db/pool';
@@ -14,6 +17,25 @@ const DEAD_CH = 'http://127.0.0.1:1';
 let owner: Pool;
 let app: TestApp;
 let chDown: TestApp;
+let valhalla: Server;
+/** Хуурамч Valhalla: ирсэн биеийг хадгална; `reply` өгөөгүй бол цэгүүдийг өөр дээр нь тааруулна. */
+const asked: { path?: string; body: { shape: { lat: number; lon: number; time: number }[] } }[] = [];
+let reply: { status: number; body: unknown } | null = null;
+
+const encode = (pts: { lat: number; lon: number }[]): string => {
+  let out = '';
+  const prev = [0, 0];
+  for (const p of pts) {
+    [Math.round(p.lat * 1e6), Math.round(p.lon * 1e6)].forEach((v, k) => {
+      const d = v - (prev[k] ?? 0);
+      prev[k] = v;
+      let n = d < 0 ? ~(d << 1) : d << 1;
+      for (; n >= 32; n >>>= 5) out += String.fromCharCode((32 | (n & 31)) + 63);
+      out += String.fromCharCode(n + 63);
+    });
+  }
+  return out;
+};
 
 const user = (t: TenantSeed, login: string) => {
   const u = t.users.find((x) => x.email.startsWith(`${login}@`));
@@ -70,7 +92,30 @@ beforeAll(async () => {
     ${row(small.tenant.id, a.id, 6, 0, true, false)},
     ${row(medium.tenant.id, a.id, 2, 10)},
     ${row(medium.tenant.id, m.id, 2, 10)}`);
-  app = await startApp();
+  valhalla = createServer((req, res) => {
+    void json(req).then((raw) => {
+      const body = raw as (typeof asked)[number]['body'];
+      asked.push({ ...(req.url === undefined ? {} : { path: req.url }), body });
+      res.writeHead(reply?.status ?? 200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify(
+          reply?.body ?? {
+            shape: encode(body.shape),
+            edges: [{ begin_shape_index: 0, end_shape_index: body.shape.length - 1 }],
+            matched_points: body.shape.map((q) => ({
+              lat: q.lat,
+              lon: q.lon,
+              type: 'matched',
+              edge_index: 0,
+              distance_from_trace_point: 1,
+            })),
+          },
+        ),
+      );
+    });
+  });
+  await new Promise<void>((done) => valhalla.listen(0, '127.0.0.1', done));
+  app = await startApp({ VALHALLA_URL: `http://127.0.0.1:${String((valhalla.address() as AddressInfo).port)}` });
   chDown = await startApp({ CLICKHOUSE_URL: DEAD_CH });
 }, 120_000);
 
@@ -78,6 +123,7 @@ afterAll(async () => {
   await app.close();
   await chDown.close();
   await owner.end();
+  valhalla.close();
 });
 
 const window = (): string => `from=${encodeURIComponent(iso(-1))}&to=${encodeURIComponent(iso(30))}`;
@@ -146,5 +192,53 @@ describe('GET /v1/units/{unit_id}/track', () => {
     const a = unit(small, 2);
     const res = await chDown.get(`/v1/units/${a.id}/track?${window()}`, user(small, 'owner'));
     expect(res.statusCode).toBe(503);
+  });
+});
+
+describe('GET /v1/units/{unit_id}/track/matched', () => {
+  const url = (): string => `/v1/units/${unit(small, 2).id}/track/matched?${window()}`;
+
+  it('тааруулсан хэрчим; үйлчилгээнд зөвхөн координат, цаг явна', async () => {
+    asked.length = 0;
+    const res = await app.get(url(), user(small, 'viewer'));
+    expect(res.statusCode).toBe(200);
+    const page = res.json() as {
+      data: { matched: boolean; coordinates: number[][]; points: { device_time: string; index: number }[] }[];
+      next_cursor: string | null;
+    };
+    expect(page.next_cursor).toBeNull();
+    expect(page.data).toHaveLength(1);
+    expect(page.data[0]?.matched).toBe(true);
+    expect(page.data[0]?.points.map((p) => p.device_time)).toEqual([0, 1, 2, 4, 5].map(iso));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.path).toBe('/trace_attributes');
+    expect(Object.keys(asked[0]?.body.shape[0] ?? {}).sort()).toEqual(['lat', 'lon', 'time']);
+    expect(JSON.stringify(asked[0]?.body)).not.toContain(small.tenant.id);
+  });
+
+  it('зам олдоогүй → GPS-ээр; үйлчилгээ гэмтсэн, унтарсан → 503, `/track` хэвийн', async () => {
+    try {
+      reply = { status: 400, body: { error_code: 444, error: 'no match' } };
+      const page = (await app.get(url(), user(small, 'owner'))).json() as { data: { matched: boolean }[] };
+      expect(page.data.map((d) => d.matched)).toEqual([false]);
+      reply = { status: 500, body: { error_code: 599 } };
+      expect((await app.get(url(), user(small, 'owner'))).statusCode).toBe(503);
+      reply = { status: 200, body: { shape: '' } };
+      expect((await app.get(url(), user(small, 'owner'))).statusCode).toBe(503);
+    } finally {
+      reply = null;
+    }
+    expect((await chDown.get(url(), user(small, 'owner'))).statusCode).toBe(503);
+    const down = await startApp({ VALHALLA_URL: 'http://127.0.0.1:1' });
+    try {
+      expect((await down.get(url(), user(small, 'owner'))).statusCode).toBe(503);
+      expect((await down.get(url().replace('/matched', ''), user(small, 'owner'))).statusCode).toBe(200);
+    } finally {
+      await down.close();
+    }
+  });
+
+  it('буруу limit → 400', async () => {
+    expect((await app.get(`${url()}&limit=10`, user(small, 'owner'))).statusCode).toBe(400);
   });
 });

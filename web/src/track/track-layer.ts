@@ -1,10 +1,11 @@
 // Газрын зураг дээрх трек: хурдаар өнгөт шугам, эхлэл/төгсгөлийн цэг, тоглуулагчийн байрлал. Машины давхаргын
 // доор (машинууд трекийн дээр харагдана). Өнгө — дизайн системийн token (гэрэл/харанхуй горим).
-import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
+import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { fitTracks } from './fit';
 import { speedSegments, type Stop, type Track } from './track-api';
 
 const LINE = 'track-line';
+const LINE_RAW = 'track-line-raw';
 const ENDS = 'track-ends';
 const HEAD = 'track-head';
 const STOPS = 'track-stops';
@@ -21,6 +22,8 @@ export function firstUnitLayer(map: MlMap): string | undefined {
 }
 
 export interface TrackLayer {
+  /** Зураасыг солино (GPS ↔ зам дээр тааруулсан); `offRoad` хэрчмүүд тасархай. */
+  setLine: (tr: Track, offRoad?: Uint8Array) => void;
   setHead: (at: { lat: number; lon: number } | null) => void;
   remove: () => void;
 }
@@ -62,26 +65,36 @@ export function showTrack(map: MlMap, tr: Track, stops: readonly Stop[]): TrackL
     },
     before,
   );
+  const color: ExpressionSpecification = [
+    'match',
+    ['get', 'band'],
+    0,
+    token('--status-moving', '#15803d'),
+    1,
+    token('--warning', '#9a5300'),
+    2,
+    token('--danger', '#b42318'),
+    token('--status-offline', '#6b736d'),
+  ];
   map.addLayer(
     {
       id: LINE,
       type: 'line',
       source: LINE,
+      filter: ['!', ['has', 'raw']],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: {
-        'line-width': 4,
-        'line-color': [
-          'match',
-          ['get', 'band'],
-          0,
-          token('--status-moving', '#15803d'),
-          1,
-          token('--warning', '#9a5300'),
-          2,
-          token('--danger', '#b42318'),
-          token('--status-offline', '#6b736d'),
-        ],
-      },
+      paint: { 'line-width': 4, 'line-color': color },
+    },
+    before,
+  );
+  map.addLayer(
+    {
+      id: LINE_RAW,
+      type: 'line',
+      source: LINE,
+      filter: ['has', 'raw'],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-width': 4, 'line-color': color, 'line-dasharray': [2, 1.25] },
     },
     before,
   );
@@ -136,6 +149,9 @@ export function showTrack(map: MlMap, tr: Track, stops: readonly Stop[]): TrackL
   fitTracks(map, [tr], 420);
 
   return {
+    setLine: (line, offRoad) => {
+      void map.getSource<GeoJSONSource>(LINE)?.setData(speedSegments(line, offRoad));
+    },
     setHead: (at) => {
       const src = map.getSource<GeoJSONSource>(HEAD);
       void src?.setData(
@@ -151,7 +167,8 @@ export function showTrack(map: MlMap, tr: Track, stops: readonly Stop[]): TrackL
     },
     remove: () => {
       try {
-        for (const id of [HEAD, STOPS, ENDS, LINE, `${LINE}-casing`]) if (map.getLayer(id)) map.removeLayer(id);
+        for (const id of [HEAD, STOPS, ENDS, LINE_RAW, LINE, `${LINE}-casing`])
+          if (map.getLayer(id)) map.removeLayer(id);
         for (const id of [HEAD, STOPS, ENDS, LINE]) if (map.getSource(id)) map.removeSource(id);
       } catch {
         // Газрын зураг аль хэдийн устсан (unmount) — арилгах зүйлгүй.

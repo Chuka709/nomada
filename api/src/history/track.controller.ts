@@ -18,6 +18,8 @@ import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
+import { MapMatcher, MapMatcherUnavailableError } from '../routing/map-matcher';
+import { matchTrack } from './matched-track';
 import { simplifyIndexes } from './track';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -34,6 +36,11 @@ const TrackQuery = z.object({
   after: z.string().max(512).optional(),
   // Трек урт (сард ≈ 250k цэг) тул бусад жагсаалтаас том хуудас.
   limit: z.coerce.number().int().min(1).max(10_000).default(2000),
+});
+
+// Нэг хуудсыг VALHALLA_TIMEOUT_MS дотор тааруулах хэмжээ (1000 цэг ≈ 0.3–0.8 с, ADR-0018).
+const MatchedQuery = TrackQuery.pick({ from: true, to: true, after: true }).extend({
+  limit: z.coerce.number().int().min(100).max(2000).default(2000),
 });
 
 // Cursor: сүүлийн цэгийн device_time (мс). ReplacingMergeTree-ийн түлхүүр (tenant, unit, device_time) тул
@@ -103,6 +110,12 @@ export interface TrackPoint {
   ignition: boolean | null;
 }
 
+export interface MatchedPiece {
+  matched: boolean;
+  coordinates: [lon: number, lat: number][];
+  points: { device_time: string; index: number }[];
+}
+
 const round1 = (v: number | null): number | null => (v === null ? null : Math.round(v * 10) / 10);
 
 const toPoint = (r: Row, ignitionKnown: boolean): TrackPoint => ({
@@ -126,6 +139,7 @@ export class TrackController {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(ClickHouseClient) private readonly ch: ClickHouseClient,
+    @Inject(MapMatcher) private readonly matcher: MapMatcher,
   ) {}
 
   private readonly log = new Logger(TrackController.name);
@@ -138,10 +152,65 @@ export class TrackController {
     @Param('unit_id') unitParam: string,
     @Query() query: unknown,
   ): Promise<{ unit_id: string; data: TrackPoint[]; next_cursor: string | null }> {
+    const { unitId, q, rows, ignitionKnown } = await this.#read(p, unitParam, query, TrackQuery);
+    const page = rows.slice(0, q.limit);
+    const last = page.at(-1);
+    // Хялбарчлал хуудас бүрт: хуудасны эхний/сүүлийн цэг үргэлж үлдэнэ — хуудаснуудын зам тасрахгүй.
+    const keep = simplifyIndexes(page, q.simplify);
+    return {
+      unit_id: unitId,
+      data: keep.flatMap((i) => {
+        const r = page[i];
+        return r === undefined ? [] : [toPoint(r, ignitionKnown)];
+      }),
+      next_cursor: rows.length > q.limit && last !== undefined ? encodeCursor(last.t) : null,
+    };
+  }
+
+  /** OpenAPI `getUnitMatchedTrack` (ADR-0018): зам дээр тааруулсан зураас, таараагүй хэсэг GPS-ээр. Хадгалахгүй. */
+  @Get('matched')
+  @Header('Cache-Control', 'no-store')
+  async matched(
+    @CurrentPrincipal() p: Principal,
+    @Param('unit_id') unitParam: string,
+    @Query() query: unknown,
+  ): Promise<{ unit_id: string; data: MatchedPiece[]; next_cursor: string | null }> {
+    const { unitId, q, rows } = await this.#read(p, unitParam, query, MatchedQuery);
+    const page = rows.slice(0, q.limit);
+    const last = page.at(-1);
+    const signal = this.matcher.deadline();
+    try {
+      const pieces = await matchTrack(page, (points) => this.matcher.match(points, signal));
+      return {
+        unit_id: unitId,
+        data: pieces.map((x) => ({
+          matched: x.matched,
+          coordinates: x.coordinates,
+          points: x.points.map(({ t, index }) => ({ device_time: new Date(t).toISOString(), index })),
+        })),
+        // Дараагийн хуудас энэ хуудасны сүүлийн цэгээс эхэлнэ: хоёр хуудасны хоорондох зам тасрахгүй.
+        next_cursor: rows.length > q.limit && last !== undefined ? encodeCursor(last.t - 1) : null,
+      };
+    } catch (err) {
+      if (err instanceof MapMatcherUnavailableError) {
+        this.log.warn(`Valhalla боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
+        throw new ServiceUnavailableException('Замын үйлчилгээ түр ажиллахгүй байна');
+      }
+      throw err;
+    }
+  }
+
+  /** Эрх, ACL, хугацааны хүрээг шалгаад нэг хуудас уншина: `limit + 1` мөр (илүү нь — дараагийн хуудас бий). */
+  async #read<Q extends { from: string; to: string; after?: string | undefined; limit: number }>(
+    p: Principal,
+    unitParam: string,
+    query: unknown,
+    schema: z.ZodType<Q>,
+  ): Promise<{ unitId: string; q: Q; rows: Row[]; ignitionKnown: boolean }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const unitId = unitParam.toLowerCase();
     if (!UUID.test(unitId)) throw new BadRequestException('unit_id: UUID биш');
-    const parsed = TrackQuery.safeParse(query);
+    const parsed = schema.safeParse(query);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
     const q = parsed.data;
     const fromMs = Date.parse(q.from);
@@ -167,23 +236,12 @@ export class TrackController {
           from: String(fromMs),
           to: String(toMs),
           after: String(after),
-          invalid: q.include_invalid ? 'true' : 'false',
+          invalid: 'include_invalid' in q && q.include_invalid === true ? 'true' : 'false',
           limit: String(q.limit + 1),
         },
         Row,
       );
-      const page = rows.slice(0, q.limit);
-      const last = page.at(-1);
-      // Хялбарчлал хуудас бүрт: хуудасны эхний/сүүлийн цэг үргэлж үлдэнэ — хуудаснуудын зам тасрахгүй.
-      const keep = simplifyIndexes(page, q.simplify);
-      return {
-        unit_id: unitId,
-        data: keep.flatMap((i) => {
-          const r = page[i];
-          return r === undefined ? [] : [toPoint(r, ignitionKnown)];
-        }),
-        next_cursor: rows.length > q.limit && last !== undefined ? encodeCursor(last.t) : null,
-      };
+      return { unitId, q, rows, ignitionKnown };
     } catch (err) {
       if (err instanceof ClickHouseUnavailableError) {
         this.log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);

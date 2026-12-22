@@ -148,6 +148,29 @@ services:
     mem_limit: 64m
     healthcheck: { <<: *hc, test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"] }
 
+  # ---------- route: зам дээр тааруулах, маршрут (Valhalla, ADR-0018) ----------
+  # Монголын OSM: $MAP_DIR/data/osm/mongolia-latest.osm.pbf (`make dev-up-route`). Эхний асаалт ~15 с сан бэлдэнэ;
+  # файл шинэчлэгдвэл дараагийн асаалтад дахин бэлдэнэ. `all`-д оруулаагүй шалтгаан `tiles`-тай ижил.
+  route:
+    profiles: [route]
+    image: ghcr.io/valhalla/valhalla:latest@sha256:a2ed280ae897a701bc79af9728a62519342439007b4edf6e45a043be445ec8a2
+    entrypoint: ["bash", "/start.sh"]
+    volumes:
+      - type: bind
+        source: ${MAP_DIR:-./tiles/MAP_DIR-not-set}/data/osm
+        target: /osm
+        read_only: true
+        bind: { create_host_path: false }
+      - ./route/start.sh:/start.sh:ro
+      - route_data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8002:8002"]
+    mem_limit: 2g
+    healthcheck: { <<: *hc, test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8002"], start_period: 120s }
+
   # ---------- tools: UI, mail, ажиглалт ----------
   kafka-ui:
     profiles: [tools, all]
@@ -176,3 +199,4 @@ volumes:
   kafka_data:
   ch_data:
   s3_data:
+  route_data:

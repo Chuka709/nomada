@@ -58,6 +58,10 @@ const EnvSchema = z.object({
   S3_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(6_000),
   // Зөвхөн local/тест: bucket байхгүй бол үүсгэнэ. Production-д bucket-ийг дэд бүтэц үүсгэнэ.
   S3_CREATE_BUCKET: z.stringbool().default(false),
+  // Зам дээр тааруулах, маршрут (ADR-0018). Зөвхөн дотоод сүлжээнд. Local: `make dev-up-route`.
+  VALHALLA_URL: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8002'),
+  // Нэг хуудсыг тааруулах нийт хугацаа. Вэбийн proxy-гийн API_TIMEOUT_MS (10 с)-ээс бага.
+  VALHALLA_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(7_000),
   OIDC_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(120).default(30),
   // Centrifugo-гийн client.token.hmac_secret_key (local: infra/local/centrifugo/config.json). Нууц — хэвлэхгүй.
   CENTRIFUGO_TOKEN_HMAC_SECRET: z.string().min(16),
