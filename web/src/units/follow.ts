@@ -24,7 +24,7 @@ export function followUnit(
     last = key;
     // Утсан дээр машиныг самбарын доор, харагдах хэсэгт байрлуулна.
     const { clientWidth: w, clientHeight: h } = map.getContainer();
-    const offset: [number, number] = w <= NARROW_PX ? [0, Math.round(h * 0.3)] : [0, 0];
+    const offset: [number, number] = w <= NARROW_PX ? [0, Math.round(h * 0.22)] : [0, 0];
     map.easeTo({ center: [p.lon, p.lat], duration: 600, offset, ...zoom });
   };
   const unsubscribe = store.subscribe(go);

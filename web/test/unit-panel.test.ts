@@ -58,7 +58,7 @@ describe('followUnit', () => {
   });
   it.each([
     [1200, [0, 0]],
-    [375, [0, 210]],
+    [375, [0, 154]],
   ])('өргөн %i: байрлал өөрчлөгдөхөд л зөөнө; эхний удаа ойртуулна; чирэхэд зогсоно', (width, offset) => {
     const store = createUnitsStore();
     const handlers = new Map<string, () => void>();
