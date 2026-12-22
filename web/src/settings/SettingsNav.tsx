@@ -12,7 +12,11 @@ export const SETTINGS_NAV = [
   },
   {
     group: 'Мэдэгдэл',
-    items: [{ href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм' }],
+    items: [
+      { href: '/settings/notifications', label: 'Миний мэдэгдэл' },
+      { href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм' },
+      { href: '/settings/webhooks', label: 'Webhook' },
+    ],
   },
 ] as const;
 

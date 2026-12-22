@@ -82,6 +82,13 @@ Scope-ийн жишээ: `units:read`, `states:read`, `tracks:read`, `trips:read
 - Хоцорсон мессежээс үүссэн event `late: true` тэмдэгтэй (дүрэм №4).
 - Аюулгүй байдал: egress proxy, дотоод IP хориотой (SSRF, `docs/05` API7).
 
+**Одоо ажиллаж буй нь** (ADR-0019 §7, `notify` процесс; бусад event `integration.events`-ээр дараа нэмэгдэнэ): `alert.triggered`, `alert.resolved`, `webhook.test`. Байгууллагын бүх машинаар, түвшний шүүлтүүртэй; удирдах эрх — `users.manage` ба бүх машиныг харах. Байршлыг зөвхөн `include_location` асаасан үед илгээнэ. Redirect дагахгүй. `X-Event-Id` толгой = `event_id`. 24 цагт хүрээгүй бол `failed` болж бүртгэлд үлдэнэ, гараар дахин илгээнэ.
+```json
+{"event_id": "…", "type": "alert.triggered", "occurred_at": "2026-12-22T06:05:00.000Z", "sequence": 1797919501234567, "late": false,
+ "alert": {"id": "…", "rule_id": "…", "rule_name": "Хурд", "severity": "warning", "started_at": "…", "fired_at": "…", "ended_at": null, "max_speed_kmh": 96},
+ "unit": {"id": "…", "name": "Машин 001", "plate_number": "1234УБА"}}
+```
+
 ## Feed (алгасахгүй синк)
 `GET /v1/feed/{type}?cursor=` — `type`: `positions`, `trips`, `events`, `fuel-events`, `units`. Хариу: өгөгдөл + `next_cursor`. Cursor-оо хадгалсан хэрэглэгч тасалдсаны дараа яг үргэлжлүүлнэ. Хоцорч ирсэн (хар хайрцгийн) өгөгдөл feed-д **ирсэн дарааллаар** орно — `device_time` болон `server_time` хоёулаа байна. Хадгалалт: 7 хоног (түүнээс хуучныг REST-ээр).
 
@@ -111,6 +118,7 @@ Scope-ийн жишээ: `units:read`, `states:read`, `tracks:read`, `trips:read
 
 ## Архитектур
 ```
+alerts (сан) ──alert_deliveries──▶ notify процесс ──▶ webhook, и-мэйл, Telegram   (хэрэгжсэн)
 API (NestJS) ──outbox──▶ Kafka: integration.events ──▶ webhook-dispatcher (worker)
 stream (Kafka Streams) ─▶ Kafka: positions.enriched ──▶ feed-writer (ClickHouse/Valkey stream)
                                                     ├─▶ mqtt-bridge ─▶ MQTT broker

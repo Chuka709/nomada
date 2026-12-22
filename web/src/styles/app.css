@@ -2391,3 +2391,108 @@ dialog.gu-dialog {
     padding-inline: var(--space-4);
   }
 }
+
+/* ---------- Мэдэгдлийн тохиргоо, webhook ---------- */
+.settings-main.nt {
+  max-width: 720px;
+}
+.nt-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+.nt-card h2 {
+  margin: 0;
+  font: 600 16px/24px var(--font-sans);
+}
+.nt-card p {
+  margin: 0;
+}
+.nt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.nt-row > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nt-row .nm-select {
+  width: auto;
+}
+.nt-sub {
+  display: block;
+}
+.nt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.nt-time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.nt-time .nm-input {
+  width: auto;
+}
+.nt-link {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.nt-foot {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.nt-status.is-failed,
+.wh-bad {
+  color: var(--danger);
+}
+.wh-bad {
+  display: block;
+}
+.wh-url {
+  overflow-wrap: anywhere;
+}
+.wh-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.wh-title {
+  padding: var(--space-6) var(--space-6) 0;
+}
+.wh-title + .nm-dialog__body,
+.wh-title + form > .nm-dialog__body {
+  padding-top: var(--space-2);
+}
+dialog.wh-log {
+  width: min(820px, calc(100vw - 32px));
+  max-width: none;
+}
+.wh-log .nm-dialog__body {
+  max-height: 60vh;
+  overflow: auto;
+}
+.wh-secret {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.wh-secret code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

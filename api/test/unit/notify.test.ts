@@ -1,0 +1,269 @@
+// Анхааруулгын хүргэлт (ADR-0019 §7): дотоод хаягийн хориг, түлхүүр, агуулга, Telegram, дахин оролдох давталт.
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { describe, expect, it, vi } from 'vitest';
+import { compose, html, plain, webhookBody } from '../../src/notify/messages';
+import { guardedLookup, isPublicIp, webhookUrlProblem } from '../../src/notify/net-guard';
+import { loadNotifyEnv } from '../../src/notify/notify-env';
+import { open, seal } from '../../src/notify/secret-box';
+import { codeHash, handleUpdate, telegramSender } from '../../src/notify/telegram';
+import type { Item, Message, Outcome } from '../../src/notify/types';
+import { sign } from '../../src/notify/webhook-sender';
+import { ChannelWorker } from '../../src/notify/worker';
+
+const WEB = 'https://app.nomada.test';
+const item = (x: Partial<Item> = {}): Item => ({
+  delivery_id: 'd1',
+  created_at: new Date('2026-12-22T06:05:01.234Z'),
+  sequence: 1_797_919_501_234_567,
+  alert_id: 'a1',
+  rule_id: 'r1',
+  rule_name: 'Хурд <80>',
+  severity: 'critical',
+  unit_id: 'u1',
+  unit_name: 'Приус',
+  plate_number: '1234УБА',
+  started_at: new Date('2026-12-22T06:04:00Z'),
+  fired_at: new Date('2026-12-22T06:05:00Z'),
+  ended_at: new Date('2026-12-22T06:09:00Z'),
+  max_speed_kmh: 96.04,
+  late: false,
+  latitude: 47.912345,
+  longitude: 106.912345,
+  ...x,
+});
+const message = (x: Partial<Message> = {}): Message => ({
+  message_id: 'm1',
+  tenant_id: 't1',
+  event: 'triggered',
+  urgent: false,
+  total: 1,
+  target: { timezone: 'Asia/Ulaanbaatar', chat_id: '7' },
+  items: [item()],
+  ...x,
+});
+
+describe('дотоод сүлжээний хориг', () => {
+  it.each([
+    '10.1.2.3', '127.0.0.1', '169.254.169.254', '172.16.0.1', '172.31.255.255', '192.168.1.1', '100.64.0.1', '0.0.0.0',
+    '224.0.0.1', '255.255.255.255', '::1', '::', 'fe80::1', 'fc00::1', 'fd12::1', '::ffff:10.0.0.1', '::ffff:8.8.8.8',
+    '64:ff9b::a00:1', '2002:a00:1::', '2001::1', '2001:db8::1', 'ff02::1', 'x',
+  ])('%s хаалттай', (ip) => {
+    expect(isPublicIp(ip)).toBe(false);
+  });
+  it.each(['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1111'])('%s нээлттэй', (ip) => {
+    expect(isPublicIp(ip)).toBe(true);
+  });
+
+  it('хаяг', () => {
+    const problem = (u: string, allowLocal = false): string | null => webhookUrlProblem(u, { allowLocal });
+    expect(problem('https://erp.example.mn/hook?x=1')).toBeNull();
+    expect(problem('https://8.8.8.8/')).toBeNull();
+    for (const bad of [
+      'http://erp.example.mn/', 'ftp://erp.example.mn/', 'erp', 'https://u:p@erp.example.mn/', 'https://localhost/',
+      'https://intranet/', 'https://db.internal/', 'https://10.0.0.1/', 'https://2130706433/', 'https://0x7f.1/',
+      'https://[::1]/', 'https://[::ffff:127.0.0.1]/', 'http://localhost/',
+    ]) {
+      expect(problem(bad), bad).not.toBeNull();
+    }
+    expect(problem('http://localhost:9000/x', true)).toBeNull();
+    expect(problem('http://127.0.0.1:9000/x', true)).toBeNull();
+    expect(problem('http://10.0.0.1/', true)).not.toBeNull();
+    expect(problem('http://erp.example.mn/', true)).not.toBeNull();
+  });
+
+  it('нэр нь нэг ч дотоод хаяг руу заавал холбогдохгүй', async () => {
+    const look = (addresses: string[], allowLocal = false): Promise<unknown> =>
+      new Promise((resolve) => {
+        guardedLookup({ allowLocal }, (_, cb) => {
+          cb(null, addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })));
+        })('x.example', { all: false }, (err, address) => {
+          resolve(err?.code ?? address);
+        });
+      });
+    expect(await look(['8.8.8.8'])).toBe('8.8.8.8');
+    expect(await look(['8.8.8.8', '10.0.0.1'])).toBe('EFORBIDDENADDRESS');
+    expect(await look(['127.0.0.1'])).toBe('EFORBIDDENADDRESS');
+    expect(await look(['127.0.0.1'], true)).toBe('127.0.0.1');
+    expect(await look(['169.254.169.254'], true)).toBe('EFORBIDDENADDRESS');
+  });
+});
+
+it('түлхүүр: зөвхөн өөрийн мөрд нээгдэнэ, өөрчилбөл танина', () => {
+  const key = Buffer.alloc(32, 7);
+  const box = seal(key, 'whsec_x', 'webhook:t:1');
+  expect(box.includes('whsec_x')).toBe(false);
+  expect(open(key, box, 'webhook:t:1')).toBe('whsec_x');
+  expect(() => open(key, box, 'webhook:t:2')).toThrow();
+  expect(() => open(Buffer.alloc(32, 8), box, 'webhook:t:1')).toThrow();
+  const bad = Buffer.from(box);
+  bad[bad.length - 1] = (bad.at(-1) ?? 0) ^ 1;
+  expect(() => open(key, bad, 'webhook:t:1')).toThrow();
+});
+
+describe('агуулга', () => {
+  it('ганц анхааруулга: байгууллагын цагаар, координатгүй, HTML escape', () => {
+    const t = compose(message(), WEB);
+    expect(t.subject).toBe('Ноцтой: Хурд <80> — Приус');
+    expect(plain(t)).toContain('Машин: Приус (1234УБА)');
+    expect(plain(t)).toContain('Цаг: 2026-12-22 14:05');
+    expect(plain(t)).toContain('Дээд хурд: 96 км/ц');
+    expect(plain(t)).toContain(`${WEB}/alerts?id=a1`);
+    const page = html(t, WEB);
+    expect(page).toContain('Хурд &#60;80&#62;');
+    for (const text of [plain(t), page]) expect(text).not.toMatch(/47\.9|106\.9/);
+  });
+  it('нэгтгэсэн, зогссон webhook, туршилт', () => {
+    const many = compose(message({ total: 12, items: Array.from({ length: 10 }, () => item()) }), WEB);
+    expect(many.subject).toBe('12 шинэ анхааруулга');
+    expect(many.lines).toHaveLength(11);
+    expect(many.lines[10]).toBe('ба өөр 2');
+    const off = message({ event: 'webhook_disabled', target: { timezone: 'UTC', webhook_name: 'ERP' }, items: [item({ alert_id: null })] });
+    expect(compose(off, WEB).subject).toBe('«ERP» webhook зогслоо');
+    expect(compose(message({ event: 'test' }), WEB).link.url).toBe(`${WEB}/settings/notifications`);
+  });
+  it('webhook: байршил зөвхөн зөвшөөрсөн үед; эхэлсэн мэдээг хожуу илгээсэн ч дууссан гэж хэлэхгүй', () => {
+    const body = (m: Message): Record<string, unknown> => JSON.parse(webhookBody(m)) as Record<string, unknown>;
+    const a = body(message());
+    expect(a).toMatchObject({
+      event_id: 'd1',
+      type: 'alert.triggered',
+      occurred_at: '2026-12-22T06:05:00.000Z',
+      sequence: 1_797_919_501_234_567,
+      alert: { id: 'a1', ended_at: null, max_speed_kmh: 96 },
+      unit: { id: 'u1', plate_number: '1234УБА' },
+    });
+    expect(JSON.stringify(a)).not.toContain('location');
+    const b = body(message({ event: 'resolved', target: { timezone: 'UTC', include_location: true } }));
+    expect(b).toMatchObject({
+      type: 'alert.resolved',
+      occurred_at: '2026-12-22T06:09:00.000Z',
+      alert: { ended_at: '2026-12-22T06:09:00.000Z', location: { lat: 47.912345, lon: 106.912345 } },
+    });
+    expect(body(message({ event: 'test', items: [item({ alert_id: null, fired_at: null })] }))).toEqual({
+      event_id: 'd1',
+      type: 'webhook.test',
+      occurred_at: '2026-12-22T06:05:01.234Z',
+      sequence: 1_797_919_501_234_567,
+    });
+  });
+  it('гарын үсэг (docs/16-ийн жишээ хүлээн авагч ингэж шалгана)', () => {
+    expect(sign('key', 1, '{}')).toMatch(/^t=1,v1=[0-9a-f]{64}$/);
+    expect(sign('key', 1, '{}')).not.toBe(sign('key', 2, '{}'));
+  });
+});
+
+describe('Telegram', () => {
+  const update = (text: string, type = 'private') => ({
+    update_id: 1,
+    message: { text, chat: { id: 7, type, first_name: 'Бат' } },
+  });
+  it('зөвхөн хувийн чатыг, зөв хэлбэрийн кодоор холбоно', async () => {
+    const code = 'A'.repeat(32);
+    const link = vi.fn((hash: Buffer) => Promise.resolve(hash.equals(codeHash(code)) ? 'Хүр' : null));
+    const unlink = vi.fn(() => Promise.resolve(1));
+    const said: string[] = [];
+    const go = (text: string, type?: string): Promise<void> =>
+      handleUpdate(update(text, type), { link, unlink }, (_, t) => {
+        said.push(t);
+        return Promise.resolve();
+      });
+    await go(`/start ${code}`, 'group');
+    await go('сайн уу');
+    expect(said).toEqual([]);
+    await go(`/start ${code}`);
+    expect(link).toHaveBeenCalledWith(codeHash(code), '7', 'Бат');
+    expect(said.pop()).toContain('«Хүр»');
+    await go(`/start ${'B'.repeat(32)}`);
+    expect(said.pop()).toContain('хүчингүй');
+    await go('/start');
+    expect(link).toHaveBeenCalledTimes(2);
+    await go('/stop');
+    expect(unlink).toHaveBeenCalledWith('7');
+  });
+
+  it('хариуг ангилна, токен алдаанд гарахгүй', async () => {
+    let reply: [number, unknown] = [200, { ok: true, result: {} }];
+    const server = createServer((req, res) => {
+      req.resume();
+      res.writeHead(reply[0], { 'content-type': 'application/json' }).end(JSON.stringify(reply[1]));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const apiUrl = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    const send = telegramSender({ token: '1:secret', apiUrl, webUrl: WEB, timeoutMs: 1000 });
+    const get = (status: number, body: unknown): Promise<Outcome> => {
+      reply = [status, body];
+      return send(message());
+    };
+    expect(await get(200, { ok: true, result: {} })).toEqual({ ok: true, code: 200 });
+    expect(await get(403, { ok: false, description: 'Forbidden: bot was blocked' })).toMatchObject({ error: 'telegram_blocked', permanent: true });
+    expect(await get(400, { ok: false, description: 'Bad Request: chat not found' })).toMatchObject({ error: 'telegram_blocked' });
+    expect(await get(429, { ok: false, parameters: { retry_after: 17 } })).toMatchObject({ retryAfterS: 17 });
+    expect(await get(401, { ok: false, description: 'Unauthorized' })).toMatchObject({ service: true, code: 401 });
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    const down = await get(200, {});
+    expect(down).toMatchObject({ error: 'telegram_service', service: true });
+    expect(JSON.stringify(down)).not.toContain('secret');
+  });
+});
+
+describe('давталт', () => {
+  const run = async (send: () => Promise<Outcome>, until: (w: ChannelWorker) => boolean, count = 100) => {
+    let left = count;
+    const limits: number[] = [];
+    const finish = vi.fn((_id: string, r: Outcome) => Promise.resolve(r.ok ? 'sent' : 'retry'));
+    const w = new ChannelWorker(
+      {
+        claim: (_c, limit) => {
+          limits.push(limit);
+          const n = Math.min(limit, left);
+          left -= n;
+          return Promise.resolve(Array.from({ length: n }, () => message()));
+        },
+        finish,
+      },
+      { channel: 'email', send, concurrency: 4, pollMs: 5, log: () => undefined },
+    );
+    const done = w.run();
+    await vi.waitFor(() => { expect(until(w)).toBe(true); }, { timeout: 3000, interval: 5 });
+    w.stop();
+    await done;
+    return { w, finish, limits };
+  };
+  it('зэрэгцээ хязгаараас хэтрэхгүй, бүгдийг дуусгана', async () => {
+    let now = 0;
+    let peak = 0;
+    const { w, finish } = await run(async () => {
+      now += 1;
+      peak = Math.max(peak, now);
+      await new Promise((r) => setTimeout(r, 2));
+      now -= 1;
+      return { ok: true, code: 250 };
+    }, (x) => x.counts.sent === 20, 20);
+    expect(peak).toBe(4);
+    expect(finish).toHaveBeenCalledTimes(20);
+    expect(w.paused).toBe(false);
+  });
+  it('үйлчилгээ унавал завсарлана: оролдлого барахгүй', async () => {
+    const { finish } = await run(() => Promise.resolve({ ok: false, error: 'email_service', code: null, service: true }), (w) => w.paused);
+    expect(finish.mock.calls.length).toBeLessThanOrEqual(8);
+  });
+  it('хүлээн авагчийн алдаа завсарлуулахгүй; илгээгч унасан ч үр дүн бичигдэнэ', async () => {
+    const { w } = await run(() => Promise.reject(new Error('x')), (x) => x.counts.retry === 30, 30);
+    expect(w.paused).toBe(false);
+  });
+});
+
+it('тохиргоо: түлхүүрийн уртыг шалгана, утгыг хэвлэхгүй', () => {
+  const base = { NOTIFY_DATABASE_URL: 'postgresql://u:p@h/db', WEB_URL: `${WEB}/` };
+  expect(loadNotifyEnv({ ...base, SMTP_HOST: '' })).toMatchObject({ WEB_URL: WEB, SMTP_HOST: undefined, WEBHOOK_ALLOW_LOCAL: false });
+  expect(() => loadNotifyEnv({ ...base, WEBHOOK_SECRET_KEY: 'c2hvcnQ=' })).toThrow(/WEBHOOK_SECRET_KEY/);
+  try {
+    loadNotifyEnv({ ...base, TELEGRAM_BOT_TOKEN: 'буруу-токен' });
+    expect.unreachable();
+  } catch (err) {
+    expect(String(err)).toContain('TELEGRAM_BOT_TOKEN');
+    expect(String(err)).not.toContain('буруу-токен');
+  }
+});

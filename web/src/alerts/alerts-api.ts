@@ -1,5 +1,6 @@
 // Анхааруулгын төв (M02, `/v1/alerts`): жагсаалт, тоо, дэлгэрэнгүй, хүлээн авах, тайлбар, хариуцагч.
 import { z } from 'zod';
+import { DeliveryStatus } from '@/notifications/notifications-api';
 import { call, json, parse } from '@/geofences/geofence-api';
 import { Condition } from './rules-api';
 
@@ -47,6 +48,19 @@ export const AlertDetail = Alert.extend({
   // Хуучин хувилбарын танихгүй нөхцөл дэлгэрэнгүйг нээхэд саад болохгүй.
   conditions: z.array(Condition).catch([]),
   can_act: z.boolean(),
+  // Хуучин API-тай түр зэрэгцэх үед талбар байхгүй байж болно.
+  deliveries: z
+    .array(
+      z.object({
+        channel: z.string(),
+        status: DeliveryStatus,
+        fallback: z.boolean(),
+        error: z.string().nullable(),
+        at: z.string(),
+        recipient: z.string(),
+      }),
+    )
+    .default([]),
   actions: z.array(Action),
 });
 export type AlertDetail = z.infer<typeof AlertDetail>;

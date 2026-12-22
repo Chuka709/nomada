@@ -5,6 +5,7 @@ import type { Map as MlMap, Marker } from 'maplibre-gl';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MongoliaMap from '@/map/MongoliaMap';
+import { CHANNEL_LABEL, deliveryText } from '@/notifications/delivery-text';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { defaultIcon } from '@/units/unit-info';
 import { ARRIVED } from './alert-events';
@@ -254,6 +255,25 @@ export function AlertDetailPane({
             )}
           </dd>
         </dl>
+        {alert.deliveries.length > 0 && (
+          <div>
+            <h3>Мэдэгдэл</h3>
+            <ul className="al-history">
+              {alert.deliveries.map((d) => (
+                <li key={`${d.channel}-${d.recipient}-${d.at}`}>
+                  <span>
+                    <span className="nm-strong">{d.recipient}</span> · {CHANNEL_LABEL[d.channel] ?? d.channel}
+                    {d.fallback && ' (Telegram хүрээгүй тул)'}
+                  </span>
+                  <time className="nm-muted nm-num" dateTime={d.at}>
+                    {whenText(d.at, now)}
+                  </time>
+                  <p className={`nt-status is-${d.status}`}>{deliveryText(d)}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {alert.actions.length > 0 && (
           <div>
             <h3>Түүх</h3>

@@ -1,0 +1,128 @@
+import type { Item, Message } from './types';
+
+// Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
+
+const SEVERITY = { info: 'Мэдээлэл', warning: 'Анхааруулга', critical: 'Ноцтой' } as const;
+const label = (i: Item): string => SEVERITY[i.severity ?? 'info'];
+const unit = (i: Item): string =>
+  i.plate_number && i.plate_number !== i.unit_name ? `${i.unit_name ?? ''} (${i.plate_number})` : (i.unit_name ?? '');
+
+function when(at: Date | null, timeZone: string): string {
+  if (!at) return '';
+  // sv-SE: 2026-12-22 14:05
+  return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(at);
+}
+const escape = (s: string): string =>
+  s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
+
+export interface Text {
+  subject: string;
+  title: string;
+  lines: string[];
+  link: { label: string; url: string };
+}
+
+export function compose(m: Message, webUrl: string): Text {
+  const zone = m.target.timezone;
+  const [first] = m.items;
+  if (m.event === 'test' || !first) {
+    return {
+      subject: 'Туршилтын мэдэгдэл',
+      title: 'Туршилтын мэдэгдэл',
+      lines: ['Энэ суваг зөв тохируулагдсан байна. Анхааруулга ийм хэлбэрээр ирнэ.'],
+      link: { label: 'Мэдэгдлийн тохиргоо', url: `${webUrl}/settings/notifications` },
+    };
+  }
+  if (m.event === 'webhook_disabled') {
+    const name = m.target.webhook_name ?? '';
+    return {
+      subject: `«${name}» webhook зогслоо`,
+      title: `«${name}» webhook зогслоо`,
+      lines: [
+        'Хүлээн авагч 3 хоног дараалан хариу өгөөгүй тул илгээхээ зогсоолоо.',
+        'Хүлээн авагчаа шалгаад тохиргооноос дахин асаана уу. Энэ хооронд гарсан анхааруулга анхааруулгын төвд байгаа.',
+      ],
+      link: { label: 'Webhook-ийн тохиргоо', url: `${webUrl}/settings/webhooks` },
+    };
+  }
+  if (m.total > 1) {
+    const rest = m.total - m.items.length;
+    return {
+      subject: `${String(m.total)} шинэ анхааруулга`,
+      title: `${String(m.total)} шинэ анхааруулга`,
+      lines: [
+        ...m.items.map((i) => `${when(i.fired_at, zone)} · ${unit(i)} · ${i.rule_name ?? ''} (${label(i)})`),
+        ...(rest > 0 ? [`ба өөр ${String(rest)}`] : []),
+      ],
+      link: { label: 'Анхааруулгын төв', url: `${webUrl}/alerts` },
+    };
+  }
+  return {
+    subject: `${label(first)}: ${first.rule_name ?? ''} — ${first.unit_name ?? ''}`,
+    title: first.rule_name ?? '',
+    lines: [
+      `Машин: ${unit(first)}`,
+      `Түвшин: ${label(first)}`,
+      `Цаг: ${when(first.fired_at, zone)}`,
+      ...(first.max_speed_kmh !== null && first.max_speed_kmh >= 1
+        ? [`Дээд хурд: ${String(Math.round(first.max_speed_kmh))} км/ц`]
+        : []),
+    ],
+    link: { label: 'Дэлгэрэнгүй', url: `${webUrl}/alerts?id=${first.alert_id ?? ''}` },
+  };
+}
+
+export const plain = (t: Text): string => [t.title, '', ...t.lines, '', `${t.link.label}: ${t.link.url}`].join('\n');
+
+/** И-мэйлийн HTML: хүснэгт, inline хэв маяг — Outlook, Gmail аль алинд. */
+export function html(t: Text, webUrl: string): string {
+  const p = (s: string): string => `<p style="margin:0 0 6px">${escape(s)}</p>`;
+  return `<!doctype html><html lang="mn"><body style="margin:0;padding:24px 12px;background:#f3f4f2;font:15px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b211f">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #dfe3e0;border-radius:8px"><tr><td style="padding:24px">
+<h1 style="margin:0 0 12px;font-size:19px;line-height:1.35">${escape(t.title)}</h1>
+${t.lines.map(p).join('\n')}
+<p style="margin:18px 0 0"><a href="${escape(t.link.url)}" style="display:inline-block;padding:9px 16px;background:#0f6b5c;color:#ffffff;border-radius:6px;text-decoration:none">${escape(t.link.label)}</a></p>
+</td></tr></table>
+<p style="max-width:520px;margin:14px auto 0;font-size:13px;color:#5d6763">Nomada · <a href="${escape(`${webUrl}/settings/notifications`)}" style="color:#5d6763">Мэдэгдлээ тохируулах</a></p>
+</td></tr></table></body></html>`;
+}
+
+const TYPE = {
+  triggered: 'alert.triggered',
+  resolved: 'alert.resolved',
+  test: 'webhook.test',
+  webhook_disabled: 'webhook.disabled',
+} as const;
+
+/** docs/16 «Webhook»: `event_id` дахин оролдоход ижил, `sequence` өссөн дарааллаар. */
+export function webhookBody(m: Message): string {
+  const i = m.items[0];
+  if (!i) throw new Error('хоосон мессеж');
+  const head = {
+    event_id: i.delivery_id,
+    type: TYPE[m.event],
+    occurred_at: (m.event === 'resolved' ? i.ended_at : i.fired_at)?.toISOString() ?? i.created_at.toISOString(),
+    sequence: i.sequence,
+  };
+  if (i.alert_id === null) return JSON.stringify(head);
+  return JSON.stringify({
+    ...head,
+    late: i.late ?? false,
+    alert: {
+      id: i.alert_id,
+      rule_id: i.rule_id,
+      rule_name: i.rule_name,
+      severity: i.severity,
+      started_at: i.started_at?.toISOString(),
+      fired_at: i.fired_at?.toISOString(),
+      // `alert.triggered`-ийг хожуу дахин илгээсэн ч агуулга нь эхнийхтэй ижил.
+      ended_at: m.event === 'resolved' ? (i.ended_at?.toISOString() ?? null) : null,
+      max_speed_kmh: i.max_speed_kmh === null ? null : Math.round(i.max_speed_kmh * 10) / 10,
+      ...(m.target.include_location
+        ? { location: i.latitude === null || i.longitude === null ? null : { lat: i.latitude, lon: i.longitude } }
+        : {}),
+    },
+    unit: { id: i.unit_id, name: i.unit_name, plate_number: i.plate_number },
+  });
+}

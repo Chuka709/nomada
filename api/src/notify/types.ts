@@ -1,0 +1,64 @@
+import { z } from 'zod';
+
+// `app.claim_notifications()`-ийн мөр (db/postgres/migrations/20261231000100_alert_delivery.sql).
+export const CHANNELS = ['email', 'telegram', 'webhook'] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+const Item = z.object({
+  delivery_id: z.string(),
+  created_at: z.coerce.date(),
+  /** Үүссэн мөч, микросекунд: ижил миллисекундэд эхэлж дууссан хоёрыг ч ялгана. */
+  sequence: z.number().int(),
+  alert_id: z.string().nullable(),
+  rule_id: z.string().nullable(),
+  rule_name: z.string().nullable(),
+  severity: z.enum(['info', 'warning', 'critical']).nullable(),
+  unit_id: z.string().nullable(),
+  unit_name: z.string().nullable(),
+  plate_number: z.string().nullable(),
+  started_at: z.coerce.date().nullable(),
+  fired_at: z.coerce.date().nullable(),
+  ended_at: z.coerce.date().nullable(),
+  max_speed_kmh: z.number().nullable(),
+  late: z.boolean().nullable(),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+});
+export type Item = z.infer<typeof Item>;
+
+export const Message = z.object({
+  message_id: z.string(),
+  tenant_id: z.string(),
+  event: z.enum(['triggered', 'resolved', 'test', 'webhook_disabled']),
+  urgent: z.boolean(),
+  /** Нэгтгэсэн анхааруулгын бүх тоо; `items`-д сүүлийн 10 нь. */
+  total: z.number().int(),
+  target: z.object({
+    timezone: z.string(),
+    email: z.string().nullish(),
+    name: z.string().nullish(),
+    chat_id: z.string().nullish(),
+    url: z.string().nullish(),
+    secret: z.string().nullish(),
+    include_location: z.boolean().nullish(),
+    webhook_id: z.string().nullish(),
+    webhook_name: z.string().nullish(),
+  }),
+  items: z.array(Item).min(1),
+});
+export type Message = z.infer<typeof Message>;
+
+export type Outcome =
+  | { ok: true; code: number | null }
+  | {
+      ok: false;
+      /** Тогтвортой код (UI орчуулна). Хаяг, токен, хариуны агуулга орохгүй. */
+      error: string;
+      code: number | null;
+      /** Дахин оролдох утгагүй. */
+      permanent?: boolean;
+      retryAfterS?: number;
+      /** Хүлээн авагч биш, манай үйлчилгээ (SMTP, Telegram) өөрөө ажиллахгүй байна. */
+      service?: boolean;
+    };
+export type Send = (m: Message) => Promise<Outcome>;
