@@ -10,6 +10,7 @@ export const NAV = [
   { href: '/units', label: 'Машинууд' },
   { href: '/geofences', label: 'Геозон' },
   { href: '/places', label: 'Цэг' },
+  { href: '/reports', label: 'Тайлан' },
 ] as const;
 
 /** Имэйлээс 2 үсэг (нэр одоогоор session-д байхгүй). */

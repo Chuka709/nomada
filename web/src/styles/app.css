@@ -2496,3 +2496,266 @@ dialog.wh-log {
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/* Тайлан: зүүн талд миний тайлангууд, баруун талд маягт эсвэл дүн. */
+.reports {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+}
+.rep-side {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+.rep-side__new {
+  margin: var(--space-4);
+}
+.rep-side__msg {
+  margin: 0;
+  padding: 0 var(--space-4);
+  font-size: 13px;
+}
+.rep-list {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.rep-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rep-item:hover {
+  background: var(--surface-sunken);
+}
+.rep-item[aria-current] {
+  background: var(--brand-tint);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+.rep-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rep-item__name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rep-item__status {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.rep-item__status.is-running {
+  color: var(--brand);
+}
+.rep-item__status.is-failed {
+  color: var(--danger);
+}
+.rep-item__period {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rep-main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.rep-new {
+  display: grid;
+  gap: var(--space-6);
+  max-width: 760px;
+  padding: var(--space-6);
+}
+.rep-new__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+}
+.rep-new fieldset {
+  min-width: 0;
+}
+.rep-new__presets {
+  flex-wrap: wrap;
+}
+.rep-new__dates {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rep-new__dates .nm-input {
+  width: 160px;
+}
+.rep-new__pick {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-4);
+  width: 100%;
+}
+.rep-new__tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-3) var(--space-6);
+  width: 100%;
+}
+.rep-new__table {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  cursor: pointer;
+}
+.rep-new__table .nm-check {
+  margin: 2px 0 0;
+}
+.rep-new__hint {
+  display: block;
+  font-size: 12px;
+}
+.rep-new__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.rep-run {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.rep-run__head .units-page__actions {
+  margin-left: auto;
+}
+.rep-run__meta {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+/* Icon-гүй мэдэгдэл: 20px-ийн багана хэрэггүй. */
+.rep-run__notice {
+  grid-template-columns: minmax(0, 1fr);
+  margin: var(--space-4) var(--space-6);
+}
+.rep-run__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: 0 var(--space-6) var(--space-3);
+}
+.rep-run__bar .nm-segmented {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.rep-run__count {
+  color: var(--ink-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.rep-run__remarks {
+  margin: 0;
+  font-size: 13px;
+}
+.rep-run__page {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+.rep-table {
+  flex: 1;
+}
+.rep-table[aria-busy='true'] {
+  opacity: 0.6;
+}
+.rep-table .nm-table td {
+  white-space: nowrap;
+}
+/* Урт гарчиг мөр хуваана: 12 багана хажуу тийш гүйлгэхгүй багтана. */
+.rep-table .nm-table thead th {
+  max-width: 116px;
+  padding-block: var(--space-2);
+  line-height: 16px;
+  vertical-align: bottom;
+  white-space: normal;
+}
+.rep-table .nm-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--border-strong);
+  background: var(--surface-sunken);
+  font-weight: 600;
+}
+/* Баруун тийш гүйлгэхэд аль машины мөр болох нь харагдсаар. */
+.rep-table .nm-table :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+.rep-table .nm-table thead th:first-child,
+.rep-table .nm-table tfoot td:first-child {
+  z-index: 2;
+}
+.rep-table .nm-table tfoot td:first-child {
+  background: var(--surface-sunken);
+}
+.rep-table .nm-table tbody tr:hover td:first-child {
+  background: var(--surface-hover);
+}
+.rep-wait {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: 460px;
+  padding: var(--space-6);
+}
+.rep-wait p {
+  margin: 0;
+}
+.rep-wait__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.rep-wait__bar {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--brand);
+}
+@media (max-width: 760px) {
+  .reports {
+    display: block;
+    overflow: auto;
+  }
+  .rep-side {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .rep-list {
+    max-height: 176px;
+  }
+  .rep-main {
+    overflow: visible;
+  }
+  .rep-new {
+    padding: var(--space-4);
+  }
+  .rep-run {
+    height: 100dvh;
+  }
+}

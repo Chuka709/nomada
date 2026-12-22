@@ -299,6 +299,8 @@ describe('/v1/alert-rules/preview', () => {
 
   it('SOS (байршилгүй бичлэгээс ч), тэжээл, холболт тасралт', async () => {
     const base = Math.floor(Date.now() / 60_000) * 60_000 - 3_000_000;
+    // Өөр тестийн файл энэ машинд саяхны цэг оруулсан байж болно (файлын дараалал тогтмол биш).
+    await ch(`DELETE FROM positions WHERE tenant_id = '${t.tenant.id}' AND unit_id = '${seen.id}' AND device_time >= '${new Date(base).toISOString().replace('T', ' ').replace('Z', '')}'`);
     const row = (s: number, fix: boolean, power: number, alarm: string): string => {
       const at = new Date(base + s * 1000).toISOString().replace('T', ' ').replace('Z', '');
       return `('${t.tenant.id}', '${seen.id}', '${at}', '${at}', 'ok', 'teltonika', '019b0000-0000-7000-8001-${String(s).padStart(12, '0')}', 0,

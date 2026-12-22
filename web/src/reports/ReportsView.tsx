@@ -1,0 +1,178 @@
+'use client';
+
+// Тайлан (M03, ADR-0020): зүүн талд миний тайлангууд, баруун талд шинэ захиалга эсвэл сонгосон тайлан. Тооцоог сервер
+// дараалалд хийдэг тул хуудсаа хаасан ч үргэлжилнэ; нээлттэй байхад төлөвийг асууж шинэчилнэ.
+import { useCallback, useEffect, useState } from 'react';
+import { GeofencesError } from '@/geofences/geofence-api';
+import { toLogin } from '@/shell/to-login';
+import { TenantBlockedError } from '@/units/load-states';
+import { NewReport } from './NewReport';
+import { isOpen, period, statusText } from './report-format';
+import { ReportResult } from './ReportResult';
+import { cancelRun, getRun, listRuns, type ReportRun } from './reports-api';
+
+const POLL_MS = 1_500;
+/** Зэрэг асуух нээлттэй тайлангийн тоо. */
+const POLL_MAX = 5;
+
+function messageOf(err: unknown): string {
+  if (err instanceof GeofencesError && err.status === 401) {
+    toLogin();
+    return 'Нэвтрэх хуудас руу шилжиж байна…';
+  }
+  return err instanceof GeofencesError || err instanceof TenantBlockedError
+    ? err.message
+    : 'Алдаа гарлаа. Дахин оролдоно уу';
+}
+
+export default function ReportsView({ selected }: { selected: string | null }) {
+  const [runs, setRuns] = useState<ReportRun[] | null>(null);
+  const [id, setId] = useState(selected);
+  const [error, setError] = useState<string | null>(null);
+
+  const select = useCallback((next: string | null) => {
+    setId(next);
+    setError(null);
+    window.history.replaceState(null, '', next ? `/reports?id=${next}` : '/reports');
+  }, []);
+  const merge = useCallback((list: ReportRun[]) => {
+    setRuns((cur) => (cur ?? []).map((r) => list.find((x) => x.id === r.id) ?? r));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    listRuns().then(
+      (list) => {
+        if (!cancelled) setRuns(list);
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        setRuns([]);
+        setError(messageOf(err));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Нээлттэй тайлангуудын төлөв. Таб нуугдсан үед асуухгүй.
+  const open = (runs ?? [])
+    .filter(isOpen)
+    .slice(-POLL_MAX)
+    .map((r) => r.id)
+    .join(',');
+  useEffect(() => {
+    if (open === '') return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async (): Promise<void> => {
+      if (!document.hidden) {
+        const got = await Promise.allSettled(open.split(',').map((x) => getRun(x)));
+        if (cancelled) return;
+        merge(got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : [])));
+      }
+      timer = setTimeout(() => void tick(), POLL_MS);
+    };
+    timer = setTimeout(() => void tick(), POLL_MS / 3);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, merge]);
+
+  const run = runs?.find((r) => r.id === id) ?? null;
+  const cancel = async (r: ReportRun): Promise<void> => {
+    try {
+      merge([await cancelRun(r.id)]);
+    } catch (err) {
+      // 409: яг дуусчихсан — шинэ төлөвийг авна.
+      if (err instanceof GeofencesError && err.status === 409) {
+        await getRun(r.id).then(
+          (x) => {
+            merge([x]);
+          },
+          () => undefined,
+        );
+      } else setError(messageOf(err));
+    }
+  };
+
+  return (
+    <div className="reports">
+      <aside className="rep-side" aria-label="Миний тайлангууд">
+        <button
+          type="button"
+          className="nm-btn nm-btn--primary rep-side__new"
+          aria-current={run === null ? 'true' : undefined}
+          onClick={() => {
+            select(null);
+          }}
+        >
+          Шинэ тайлан
+        </button>
+        {runs === null ? (
+          <p className="nm-muted rep-side__msg">Ачаалж байна…</p>
+        ) : runs.length === 0 ? (
+          <p className="nm-muted rep-side__msg">Гаргасан тайлан энд 30 хоног хадгалагдана.</p>
+        ) : (
+          <ul className="rep-list">
+            {runs.map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  className="rep-item"
+                  aria-current={r.id === id ? 'true' : undefined}
+                  onClick={() => {
+                    select(r.id);
+                  }}
+                >
+                  <span className="rep-item__name">{r.scope_label}</span>
+                  <span className={`rep-item__status is-${r.status}`}>{statusText(r)}</span>
+                  <span className="nm-muted rep-item__period">{period(r)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+      <div className="rep-main">
+        {error && (
+          <div className="nm-notice nm-notice--danger rep-run__notice" role="alert">
+            <div>{error}</div>
+          </div>
+        )}
+        {run ? (
+          <ReportResult
+            key={run.id}
+            run={run}
+            onCancel={() => void cancel(run)}
+            onNew={() => {
+              select(null);
+            }}
+            onError={messageOf}
+          />
+        ) : id !== null && runs === null ? (
+          <p className="nm-muted units-page__msg" role="status">
+            Ачаалж байна…
+          </p>
+        ) : (
+          <>
+            {id !== null && (
+              <div className="nm-notice nm-notice--info rep-run__notice" role="status">
+                <div>Энэ тайлан олдсонгүй: хугацаа нь дууссан эсвэл өөр хүний захиалсан тайлан байна.</div>
+              </div>
+            )}
+            <NewReport
+              onCreated={(r) => {
+                setRuns((cur) => [r, ...(cur ?? [])]);
+                select(r.id);
+              }}
+              onError={messageOf}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
