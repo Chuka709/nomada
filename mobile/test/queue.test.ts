@@ -23,7 +23,7 @@ vi.mock('@/capabilities', () => {
 });
 import type { MyOrder, MyRoute, MyStop } from '@/api';
 import { currentStop, routeStep, stopDone, stopTitle } from '@/progress';
-import { enqueue, flush, type NewItem, markReview, overlay, pending, queuedFiles, retry } from '@/queue';
+import { discard, enqueue, flush, type NewItem, markReview, overlay, pending, queuedFiles, retry } from '@/queue';
 
 const order = (
   id: string,
@@ -97,7 +97,7 @@ describe('дараалал', () => {
     reply(204);
     reply(200, { result: 'review', problem: 'status' });
     const seen: string[] = [];
-    expect(await flush('d', (i, r) => void seen.push(`${i.kind}:${r.result}`))).toBeNull();
+    expect(await flush('d', (i, r) => void seen.push(`${i.kind}:${'result' in r ? r.result : r.seq}`))).toBeNull();
     expect(seen).toEqual(['start:applied', 'deliver:review']);
     const [first, file, last] = bodies();
     expect(first?.[1]).toMatchObject({ kind: 'start', route_id: 'r' });
@@ -180,6 +180,58 @@ describe('дараалал', () => {
     await enqueue('e', deliver('o2', ['f2']));
     await enqueue('d', deliver('o3', ['f3']));
     expect(await queuedFiles()).toEqual(new Set(['f2', 'f3']));
+  });
+});
+
+describe('чатын мессеж', () => {
+  const message = (body: string | null, photo: string | null = null): NewItem => ({
+    kind: 'message',
+    body,
+    photo,
+    order: { id: 'o', number: 5 },
+    label: 'Мессеж',
+  });
+  const stored = { seq: 7, id: 'x', sender: 'driver', author: null, body: 'За', photo: false, order: null };
+  const done = { ...stored, written_at: '2026-12-23T01:00:00Z', received_at: '2026-12-23T01:00:00Z' };
+
+  it('бичвэр, зураг өөрийн id, бичсэн цагтай очно', async () => {
+    kv.set('file:p', new Blob(['x'], { type: 'image/jpeg' }));
+    await enqueue('d', message('За'));
+    await enqueue('d', message(null, 'p'));
+    const [text, photo] = await pending('d');
+    reply(200, done);
+    reply(200, done);
+    const seen: unknown[] = [];
+    expect(await flush('d', (_, r) => void seen.push('seq' in r && r.seq))).toBeNull();
+    expect(seen).toEqual([7, 7]);
+    const [a, b] = bodies();
+    expect(a?.[0]).toBe('/m/api/my/messages');
+    expect(a?.[1]).toMatchObject({ id: text?.id, body: 'За', order_id: 'o', written_at: text?.occurred_at });
+    const url = new URL(b?.[0] as string, 'http://x');
+    expect(url.pathname).toBe(`/m/api/my/messages/${photo?.id ?? ''}`);
+    expect([...url.searchParams.keys()].sort()).toEqual(['order_id', 'sent_at', 'written_at']);
+    expect(fetched.mock.calls[1]?.[1]?.method).toBe('PUT');
+    expect(kv.has('file:p')).toBe(false);
+  });
+
+  it('хүргэлтийн үйлдэл чатыг хүлээхгүй', async () => {
+    await enqueue('d', message('За'));
+    await enqueue('d', deliver('o1'));
+    reply(200);
+    fetched.mockRejectedValueOnce(new TypeError('network'));
+    expect(await flush('d', none)).toMatchObject({ kind: 'offline' });
+    expect((await pending('d')).map((i) => i.kind)).toEqual(['message']);
+  });
+
+  it('татгалзсан мессежийг хасч болно, хүргэлтийг болохгүй', async () => {
+    kv.set('file:p', new Blob(['x']));
+    await enqueue('d', message(null, 'p'));
+    await enqueue('d', deliver('o1'));
+    const [m, o] = await pending('d');
+    await discard('d', o?.id ?? '');
+    await discard('d', m?.id ?? '');
+    expect((await pending('d')).map((i) => i.kind)).toEqual(['deliver']);
+    expect(kv.has('file:p')).toBe(false);
   });
 });
 

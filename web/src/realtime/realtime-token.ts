@@ -22,7 +22,7 @@ export class RealtimeForbiddenError extends Error {
 export async function fetchRealtimeToken(
   fetchFn: typeof fetch = fetch,
   timeoutMs: number = TOKEN_TIMEOUT_MS,
-  purpose: 'positions' | 'alerts' = 'positions',
+  purpose: 'positions' | 'alerts' | 'chat' = 'positions',
 ): Promise<RealtimeToken> {
   const res = await fetchFn('/api/v1/realtime/token', {
     method: 'POST',

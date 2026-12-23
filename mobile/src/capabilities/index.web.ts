@@ -48,6 +48,7 @@ export const capabilities: Capabilities = {
       document.removeEventListener('visibilitychange', visible);
     };
   },
+  visible: () => document.visibilityState === 'visible',
   takePhoto,
   imageUri: (image) => URL.createObjectURL(image),
   releaseUri: (uri) => {

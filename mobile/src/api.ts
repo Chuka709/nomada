@@ -146,3 +146,43 @@ export type ActionResult = z.infer<typeof ActionResult>;
 export const sendAction = (body: object): Promise<ActionResult> => call(ActionResult, 'my/actions', body);
 export const putFile = (order: string, file: string, image: Blob): Promise<null> =>
   call(z.null(), `my/orders/${encodeURIComponent(order)}/files/${encodeURIComponent(file)}`, image);
+
+const ChatMessage = z.object({
+  /** Яриа дотроо 1-ээс алгасалгүй өснө. */
+  seq: z.number(),
+  id: z.string(),
+  sender: z.enum(['driver', 'staff']),
+  author: z.string().nullable(),
+  body: z.string().nullable(),
+  photo: z.boolean(),
+  order: z.object({ id: z.string(), number: z.number() }).nullable(),
+  written_at: z.string(),
+  received_at: z.string(),
+});
+export type ChatMessage = z.infer<typeof ChatMessage>;
+export const ChatMessages = z.array(ChatMessage);
+/** Тал бүрийн уншсан хязгаар. */
+export const ChatRead = z.object({ driver: z.number(), staff: z.number() });
+export type ChatRead = z.infer<typeof ChatRead>;
+const ChatPage = z.object({ data: ChatMessages, more: z.boolean(), read: ChatRead, unread: z.number() });
+export const listMessages = (range: { before?: number; after?: number }): Promise<z.infer<typeof ChatPage>> => {
+  const q = new URLSearchParams(Object.entries(range).map(([k, v]) => [k, String(v)]));
+  return call(ChatPage, `my/messages?${q.toString()}`);
+};
+export interface NewMessage {
+  id: string;
+  order_id: string | null;
+  written_at: string;
+  sent_at: string;
+}
+export const sendText = ({ order_id, ...m }: NewMessage & { body: string }): Promise<ChatMessage> =>
+  call(ChatMessage, 'my/messages', { ...m, ...(order_id ? { order_id } : {}) });
+export const sendPhoto = ({ id, order_id, ...m }: NewMessage, image: Blob): Promise<ChatMessage> => {
+  const q = new URLSearchParams({ ...m, ...(order_id ? { order_id } : {}) });
+  return call(ChatMessage, `my/messages/${encodeURIComponent(id)}?${q.toString()}`, image);
+};
+export const readMessages = (seq: number): Promise<null> => call(z.null(), 'my/messages/read', { seq });
+export const chatPhotoUrl = (id: string): string =>
+  `${capabilities.apiBase}/my/messages/${encodeURIComponent(id)}/photo`;
+export const getRealtimeToken = (): Promise<{ url: string; token: string }> =>
+  call(z.object({ url: z.string(), token: z.string() }), 'my/realtime/token', {});

@@ -20,6 +20,7 @@ export const capabilities: Capabilities = {
   newId: later,
   exclusive: later,
   onWake: () => () => undefined,
+  visible: () => true,
   takePhoto: later,
   imageUri: later,
   releaseUri: () => undefined,

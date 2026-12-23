@@ -7,7 +7,7 @@ import { parse } from '../drivers/shared';
 // OpenAPI `getMyProfile`, `giveMyConsent` (ADR-0022): нэвтэрсэн жолооч зөвхөн өөрийгөө.
 
 /** Танилцуулгын эх бичвэр (`mobile/src/consent.ts`) өөрчлөгдвөл нэмнэ: бүх жолооч дахин зөвшөөрнө. */
-export const CONSENT_VERSION = '2026-12';
+export const CONSENT_VERSION = '2026-12-23';
 
 const PROFILE_SQL = `SELECT d.id::text AS id, d.name, d.app_login AS login, t.name AS organization, t.timezone,
          d.consent_version = $3 AS consented, d.consent_at,

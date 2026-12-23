@@ -331,7 +331,7 @@ export class MyWorkController {
     return this.db.withTenant(p.tenantId, async (tx) => {
       const begun = await tx.query(BEGIN_SQL, [
         p.tenantId, b.action_id, driver, b.kind,
-        'route_id' in b ? b.route_id : null, 'stop_id' in b ? b.stop_id : null, 'order_id' in b ? await known(tx, p, driver, b.order_id, when) : null,
+        'route_id' in b ? b.route_id : null, 'stop_id' in b ? b.stop_id : null, 'order_id' in b ? await knownOrder(tx, p, driver, b.order_id, when) : null,
         when,
       ]);
       if (begun.length === 0) {
@@ -364,7 +364,7 @@ export class MyWorkController {
 }
 
 /** Энэ жолоочтой огт холбоогүй захиалга — 404. */
-async function known(tx: TenantTx, p: Principal, driver: string, order: string, when: string): Promise<string> {
+export async function knownOrder(tx: TenantTx, p: Principal, driver: string, order: string, when: string): Promise<string> {
   const [o] = await tx.query<OrderState>(ORDER_SQL, [p.tenantId, order, driver, when]);
   if (!o?.known) throw new NotFoundException('Захиалга олдсонгүй');
   return order;
