@@ -41,6 +41,8 @@ const HEAD_FILL = '#eceee9';
 const SERIES = ['#008674', '#cf7a12'];
 const SIZE = 7.5;
 const ROW = 14;
+const LINE = 9.5;
+const MIN_SIZE = 6;
 const PAD = 4;
 
 const FONTS = join(__dirname, '..', '..', 'assets', 'fonts');
@@ -85,8 +87,9 @@ const putRight = (doc: Doc, s: string, right: number, y: number): void => {
 };
 
 /** Багана бүрийн өргөн: агуулгаараа; багтахгүй бол эхлээд урт текст, дараа нь бүгд агшина. */
+const TEXT_MIN = 56;
 export function fit(natural: readonly number[], text: readonly boolean[], avail: number): number[] {
-  const min = 56;
+  const min = TEXT_MIN;
   const sum = natural.reduce((a, b) => a + b, 0);
   if (sum <= avail) return [...natural];
   const slack = natural.map((w, i) => (text[i] ? Math.max(0, w - min) : 0));
@@ -107,6 +110,15 @@ function wrap(doc: Doc, s: string, w: number): string[] {
   return lines.slice(0, 3).map((l) => clip(doc, l, w + 0.5));
 }
 
+/** Өргөн хүснэгтийн нүд: хоёр хүртэл мөр, илүүг нь «…»-ээр. */
+function twoLines(doc: Doc, s: string, w: number): string[] {
+  if (width(doc, s) <= w) return [s];
+  const words = s.split(' ');
+  let first = words.shift() ?? '';
+  while (words.length > 0 && width(doc, `${first} ${words[0] ?? ''}`) <= w) first += ` ${words.shift() ?? ''}`;
+  return [first, ...(words.length > 0 ? [words.join(' ')] : [])].map((l) => clip(doc, l, w));
+}
+
 function heading(doc: Doc, title: string, note: string, y: number): number {
   doc.font('bold').fontSize(12).fillColor(INK);
   put(doc, title, MARGIN, y);
@@ -120,10 +132,10 @@ function heading(doc: Doc, title: string, note: string, y: number): number {
 function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, start: number): number {
   const cells = rows.map((r) => t.columns.map((c, i) => pdfCell(r[i] ?? null, c, zone)));
   const total = t.total?.map((v, i) => (v === null ? '' : pdfCell(v, t.columns[i] as Column, zone)));
-  const natural = t.columns.map((c, i) => {
+  const measure = (split: boolean): number[] => t.columns.map((c, i) => {
     doc.font('regular').fontSize(SIZE);
     // Тоо, цагийн өргөн уртаараа ижил: хамгийн уртыг л. Текстийн өргөн үсгээсээ хамаардаг тул давхардалгүй утга бүрийг.
-    const values = new Set(cells.map((r) => r[i] ?? ''));
+    const values = new Set(cells.flatMap((r) => (split && c.type === 'time' ? (r[i] ?? '').split(' ') : [r[i] ?? ''])));
     const longest = Math.max(0, ...[...values].map((v) => v.length));
     let widest = 0;
     for (const v of values) if (c.type === 'text' || v.length === longest) widest = Math.max(widest, width(doc, v));
@@ -132,17 +144,30 @@ function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, star
     const word = Math.max(...printable(c.label).split(' ').map((w) => width(doc, w)));
     return Math.max(widest, word) + 2 * PAD;
   });
-  const widths = fit(natural, t.columns.map((c) => c.type === 'text'), INNER);
+  const text = t.columns.map((c) => c.type === 'text');
+  let natural = measure(false);
+  // Багтахгүй бол цагийг огноо, цаг гэж хоёр мөр болгоно; тэгээд ч багтахгүй бол үсгийг жижгэрүүлнэ. Тоо, цаг тасрах ёсгүй.
+  const wide = natural.reduce((a, b) => a + b, 0) > INNER;
+  let size = SIZE;
+  if (wide) {
+    natural = measure(true);
+    const pads = natural.length * 2 * PAD;
+    const least = natural.reduce((a, w, i) => a + (text[i] ? Math.min(w, TEXT_MIN) : w), 0);
+    const ratio = Math.max(MIN_SIZE / SIZE, Math.min(1, (INNER - pads) / (least - pads)));
+    size = SIZE * ratio;
+    natural = natural.map((w) => (w - 2 * PAD) * ratio + 2 * PAD);
+  }
+  const widths = fit(natural, text, INNER);
   const xs = widths.map((_, i) => MARGIN + widths.slice(0, i).reduce((a, b) => a + b, 0));
   const right = MARGIN + widths.reduce((a, b) => a + b, 0);
-  doc.font('bold').fontSize(SIZE);
+  doc.font('bold').fontSize(size);
   const heads = t.columns.map((c, i) => wrap(doc, printable(c.label), (widths[i] ?? 0) - 2 * PAD));
   const headLines = Math.max(...heads.map((h) => h.length));
   const headHeight = headLines * 9.5 + 7;
 
   const head = (y: number): number => {
     doc.rect(MARGIN, y, right - MARGIN, headHeight).fill(HEAD_FILL);
-    doc.font('bold').fontSize(SIZE).fillColor(MUTED);
+    doc.font('bold').fontSize(size).fillColor(MUTED);
     heads.forEach((lines, i) => {
       lines.forEach((line, k) => {
         const ly = y + 4 + (headLines - lines.length + k) * 9.5;
@@ -153,17 +178,32 @@ function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, star
     });
     return y + headHeight;
   };
-  const line = (values: readonly string[], y: number, font: 'regular' | 'bold'): void => {
-    doc.font(font).fontSize(SIZE).fillColor(INK);
-    values.forEach((v, i) => {
-      if (v === '') return;
-      const w = (widths[i] ?? 0) - 2 * PAD;
-      const s = clip(doc, v, w + 0.5);
-      const x = xs[i] ?? 0;
-      if (numeric(t.columns[i] as Column)) putRight(doc, s, x + PAD + w, y + 3);
-      else put(doc, s, x + PAD, y + 3);
+  /** Мөрийг зурж, өндрийг нь буцаана. Хуудсанд багтахгүй бол шинэ хуудаснаас. */
+  const line = (values: readonly string[], y: number, font: 'regular' | 'bold', fill?: string): number => {
+    doc.font(font).fontSize(size);
+    const parts = values.map((v, i) => {
+      const w = (widths[i] ?? 0) - 2 * PAD + 0.5;
+      return wide && !numeric(t.columns[i] as Column) ? twoLines(doc, v, w) : [clip(doc, v, w)];
     });
-    doc.moveTo(MARGIN, y + ROW).lineTo(right, y + ROW).lineWidth(0.4).strokeColor(RULE).stroke();
+    const height = ROW + (Math.max(...parts.map((p) => p.length)) - 1) * LINE;
+    let at = y;
+    if (at + height > BOTTOM) {
+      doc.addPage();
+      at = head(MARGIN);
+    }
+    if (fill) doc.rect(MARGIN, at, right - MARGIN, height).fill(fill);
+    doc.font(font).fontSize(size).fillColor(INK);
+    parts.forEach((lines, i) => {
+      const x = xs[i] ?? 0;
+      lines.forEach((s, k) => {
+        if (s === '') return;
+        const ly = at + 3 + k * LINE;
+        if (numeric(t.columns[i] as Column)) putRight(doc, s, x + (widths[i] ?? 0) - PAD, ly);
+        else put(doc, s, x + PAD, ly);
+      });
+    });
+    doc.moveTo(MARGIN, at + height).lineTo(right, at + height).lineWidth(0.4).strokeColor(RULE).stroke();
+    return at + height;
   };
 
   const note = rows.length < t.count ? `${number(t.count, 0)} мөр. Эхний ${number(rows.length, 0)}-г хэвлэв, бүгдийг Excel, CSV файлаас` : `${number(t.count, 0)} мөр`;
@@ -179,24 +219,8 @@ function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, star
     return y + ROW;
   }
   y = head(y);
-  for (const r of cells) {
-    if (y + ROW > BOTTOM) {
-      doc.addPage();
-      y = head(MARGIN);
-    }
-    line(r, y, 'regular');
-    y += ROW;
-  }
-  if (total) {
-    if (y + ROW > BOTTOM) {
-      doc.addPage();
-      y = head(MARGIN);
-    }
-    doc.rect(MARGIN, y, right - MARGIN, ROW).fill(HEAD_FILL);
-    line(total, y, 'bold');
-    y += ROW;
-  }
-  return y;
+  for (const r of cells) y = line(r, y, 'regular');
+  return total ? line(total, y, 'bold', HEAD_FILL) : y;
 }
 
 /** 0-ээс эхлэх тэнхлэгийн «цэвэр» дээд утга, алхам: 1, 2, 5 × 10ⁿ. */

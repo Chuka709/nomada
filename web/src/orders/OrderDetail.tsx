@@ -17,7 +17,9 @@ import {
   STATUS_LABEL,
   type Stop,
 } from './orders-api';
+import DeliverDialog from './DeliverDialog';
 import PointMap from './PointMap';
+import ProofSection from './ProofSection';
 import StatusDialog, { type Target } from './StatusDialog';
 import { StatusTag } from './StatusTag';
 
@@ -75,7 +77,7 @@ export default function OrderDetail({
 }) {
   const [order, setOrder] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [target, setTarget] = useState<Target | null>(null);
+  const [target, setTarget] = useState<Target | 'delivered' | 'proof' | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -95,7 +97,7 @@ export default function OrderDetail({
   }, [id, version, onError]);
 
   const open = order ? OPEN.includes(order.status) : false;
-  const act = (t: Target, label: string, cls: string) => (
+  const act = (t: Target | 'delivered', label: string, cls: string) => (
     <button
       type="button"
       className={`nm-btn ${cls}`}
@@ -154,6 +156,15 @@ export default function OrderDetail({
         )
       ) : (
         <div className="geo__fields">
+          {(order.status === 'delivered' || order.proofs.length > 0) && (
+            <ProofSection
+              order={order}
+              tz={tz}
+              onEdit={() => {
+                setTarget('proof');
+              }}
+            />
+          )}
           <StopView title="Хүргэх" stop={order.dropoff} tz={tz} />
           {order.dropoff.location ? (
             <PointMap label="Хүргэх байршил" value={order.dropoff.location} />
@@ -293,7 +304,23 @@ export default function OrderDetail({
           )}
         </footer>
       )}
-      {order && target && (
+      {order && (target === 'delivered' || target === 'proof') && (
+        <DeliverDialog
+          order={order}
+          mode={target === 'proof' ? 'proof' : 'deliver'}
+          tz={tz}
+          onError={onError}
+          onClose={() => {
+            setTarget(null);
+            onChanged(order);
+          }}
+          onDone={(o) => {
+            setTarget(null);
+            onChanged(o);
+          }}
+        />
+      )}
+      {order && target && target !== 'delivered' && target !== 'proof' && (
         <StatusDialog
           order={order}
           target={target}

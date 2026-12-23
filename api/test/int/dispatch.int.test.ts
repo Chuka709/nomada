@@ -216,6 +216,9 @@ describe('dispatch', () => {
       const { rows } = await owner.query('SELECT factor, trips FROM unit_drive_factors WHERE unit_id = $1', [unit]);
       expect(rows).toEqual([{ factor: 1.2, trips: 0 }]);
     });
+    // Арын давталт дуусаагүй бол доорх утгыг анхдагчаар дарж бичнэ.
+    await d.close();
+    dispatcher = null;
     await owner.query('UPDATE unit_drive_factors SET factor = 1.5 WHERE unit_id = $1', [unit]);
     const r = await running(undefined, undefined);
     expect(r.plan?.drive_s).toBe(750);

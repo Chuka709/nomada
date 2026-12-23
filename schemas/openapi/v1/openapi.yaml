@@ -2500,7 +2500,8 @@ paths:
         Эрх — `reports.view`. Дараалалд орж, тусдаа процесс тооцно: `GET /reports/runs/{run_id}`-аар `status`-ийг асууна.
         Нэг тайлан ≤ 500 машин, ≤ 93 хоног; байгууллагад нэг зэрэг нэг тайлан тооцогдож, дараалалд ≤ 20 (429).
         Өдрийн зааг байгууллагын цагийн бүсээр.
-        `geofence_visits`, `events`, `last_data` хүснэгтэд нэмээд `positions.view` эрх хэрэгтэй (403).
+        `geofence_visits`, `events`, `last_data` хүснэгтэд нэмээд `positions.view`, `routes`, `route_stops`-д
+        `orders.manage` эрх хэрэгтэй (403).
       security:
         - OAuth2: []
       requestBody:
@@ -4447,7 +4448,7 @@ paths:
       tags: [Orders]
       operationId: getOrder
       summary: Нэг захиалга, түүхтэй
-      description: Эрх `orders.manage`. `events` нь сүүлийн 200, шинэ нь эхэндээ.
+      description: Эрх `orders.manage`. `events` нь сүүлийн 200, `proofs` нь бүх хувилбар; шинэ нь эхэндээ.
       security:
         - OAuth2: []
       responses:
@@ -4517,6 +4518,7 @@ paths:
       description: |
         Эрх `orders.manage`. Боломжгүй шилжилт 409. `failed`-д `reason` заавал. `new` — дууссан захиалгыг дахин нээнэ
         (`failed`-ээс бол `attempt` нэмэгдэнэ; `delivered`-ээс бол `note` заавал). `assigned` нь маршрутаар л тавигдана.
+        `delivered`-тэй хамт `proof` өгвөл төлөв, баталгаа хоёр зэрэг хадгалагдана.
       security:
         - OAuth2: []
       requestBody:
@@ -4532,6 +4534,174 @@ paths:
             application/json:
               schema:
                 $ref: './components/resources.yaml#/components/schemas/Order'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /orders/{order_id}/files:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Orders]
+      operationId: addOrderFile
+      summary: Баталгааны файл илгээх
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB): зураг эсвэл гарын үсэг. Буцаасан `id`-г `proof`-д хавсаргана.
+        Нэг захиалгад ≤ 50 файл (409). Хавсаргаагүй файл 7 хоногийн дараа устана. Файлыг өөрчлөхгүй хадгална: EXIF
+        мэдээллийг илгээхээс өмнө арилгана уу. Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Нэмсэн
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /orders/{order_id}/files/{file_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: file_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Orders]
+      operationId: getOrderFile
+      summary: Баталгааны файл унших
+      description: Нийтийн холбоосгүй. Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /orders/{order_id}/proofs:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Orders]
+      operationId: addDeliveryProof
+      summary: Хүргэлтийн баталгаа нэмэх, залруулах
+      description: |
+        Зөвхөн `delivered` захиалгад (409). Баталгааг засахгүй: залруулга нь `reason`-той шинэ хувилбар болж, өмнөх нь
+        үлдэнэ. `location` өгөөгүй бол өмнөх хувилбарынх, эсвэл хүргэх үеийн машины байрлал (± 5 мин). Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/DeliveryProofCreate'
+      responses:
+        '201':
+          description: Нэмсэн. Давтан илгээсэн `action_id`-д эхнийх нь буцна.
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/DeliveryProof'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
@@ -5480,7 +5650,8 @@ components:
       type: string
       description: |
         Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал, хурд хэтрэлт,
-        геозонд очсон, мото цаг (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл.
+        геозонд очсон, мото цаг (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл,
+        маршрутын биелэлт (төлөвлөсөн ба бодит), маршрутын цэг.
       enum:
         - summary
         - daily
@@ -5494,6 +5665,8 @@ components:
         - connection
         - events
         - last_data
+        - routes
+        - route_stops
     ReportRow:
       type: array
       description: |

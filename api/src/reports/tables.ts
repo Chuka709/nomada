@@ -1,14 +1,21 @@
 // Тайлангийн хүснэгтүүд: багана нэг удаа тодорхойлогдож, вэб, XLSX, CSV бүгд үүнээс зурна.
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, STOP_MAX_SPEED, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
+import { type RouteRow, routeRows, routeStopRows } from './route-tables';
 import type { Zone } from './zone';
 
 export const TABLES = [
   'summary', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
-  'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data',
+  'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data', 'routes', 'route_stops',
 ] as const;
-/** Геозон, анхааруулга, сүүлийн байршил: тусдаа API нь `positions.view` шаарддаг тул тайлангаар ч мөн адил. */
-export const POSITION_TABLES: ReadonlySet<string> = new Set(['geofence_visits', 'events', 'last_data']);
+/** Тусдаа API нь эдгээр эрхийг шаарддаг тул тайлангаар ч мөн адил. Хуваарьт: `app.enqueue_scheduled_report`. */
+export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' | 'orders.manage'>>> = {
+  geofence_visits: 'positions.view',
+  events: 'positions.view',
+  last_data: 'positions.view',
+  routes: 'orders.manage',
+  route_stops: 'orders.manage',
+};
 export type TableKey = (typeof TABLES)[number];
 
 /** `time` — Unix мс, `duration` — мс, `point` — `lat, lon` текст, `date` — `YYYY-MM-DD`. */
@@ -179,6 +186,52 @@ export const DEFS: Record<TableKey, TableDef> = {
     ],
     sum: [],
   },
+  routes: {
+    title: 'Маршрутын биелэлт',
+    columns: [
+      ...UNIT,
+      c('date', 'Өдөр', 'date'),
+      c('plan_start', 'Гарах цаг', 'time'),
+      c('start', 'Гарсан', 'time'),
+      c('plan_end', 'Дуусах цаг', 'time'),
+      c('end', 'Дууссан', 'time'),
+      c('diff', 'Зөрүү, мин', 'int'),
+      c('plan_km', 'Төлөвлөсөн, км', 'km'),
+      c('km', 'Явсан, км', 'km'),
+      c('stops', 'Цэг', 'int'),
+      c('visited', 'Очсон', 'int'),
+      c('on_time', 'Цагтаа', 'int'),
+      c('late', 'Хоцорсон', 'int'),
+      c('delivered', 'Хүргэсэн', 'int'),
+      c('failed', 'Амжилтгүй', 'int'),
+      c('proofs', 'Баталгаатай', 'int'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    // Зай зөвхөн дууссан маршрутад гардаг тул нийт дүн нь төөрөгдүүлнэ.
+    sum: ['stops', 'visited', 'on_time', 'late', 'delivered', 'failed', 'proofs'],
+  },
+  route_stops: {
+    title: 'Маршрутын цэг',
+    columns: [
+      ...UNIT,
+      c('date', 'Өдөр', 'date'),
+      c('n', '№', 'int'),
+      c('stop', 'Цэг', 'text'),
+      c('orders', 'Захиалга', 'int'),
+      c('plan', 'Ирэх цаг', 'time'),
+      c('arrived', 'Ирсэн', 'time'),
+      c('diff', 'Зөрүү, мин', 'int'),
+      c('to', 'Амласан цаг', 'time'),
+      c('late', 'Хоцорсон, мин', 'int'),
+      c('departed', 'Явсан', 'time'),
+      c('plan_service', 'Төлөвлөсөн зогсолт', 'duration'),
+      c('service', 'Бодит зогсолт', 'duration'),
+      c('source', 'Бүртгэсэн', 'text'),
+      c('result', 'Үр дүн', 'text'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: [],
+  },
 };
 
 export interface ReportUnit {
@@ -226,6 +279,7 @@ export interface Extras {
   /** Байршил нь хүчингүй бичлэгийн цаг, өсөхөөр. */
   bad: Float64Array;
   alerts: readonly AlertRow[];
+  routes: readonly RouteRow[];
   /** Тайлангийн төгсгөл, гэхдээ одоогоос хойш биш: ирээгүй цагийг «тасарсан» гэж тооцохгүй. */
   until: number;
 }
@@ -313,7 +367,7 @@ export function unitRows(
   if (wanted.has('short_stops')) {
     out.short_stops = s.shortStops.map((r) => [...who, at(r.i0), at(r.i1), spanMs(p, r), point(p, r.i0)]);
   }
-  const needKm = wanted.has('speeding') || wanted.has('geofence_visits');
+  const needKm = wanted.has('speeding') || wanted.has('geofence_visits') || wanted.has('routes');
   const cum = needKm ? cumulativeKm(p, s) : new Float64Array();
   const kmOf = (r: { i0: number; i1: number }): number => (cum[r.i1] ?? 0) - (cum[r.i0] ?? 0);
   if (wanted.has('speeding')) {
@@ -344,6 +398,8 @@ export function unitRows(
       speed(a.maxSpeed), `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}`, a.acknowledgedAt, a.acknowledgedBy,
     ]);
   }
+  if (wanted.has('routes')) out.routes = routeRows(who, x.routes, p, cum, days[0] ?? 0, days.at(-1) ?? 0);
+  if (wanted.has('route_stops')) out.route_stops = routeStopRows(who, x.routes);
   if (wanted.has('last_data')) out.last_data = [lastRow(u, p, s, x)];
   return out;
 }

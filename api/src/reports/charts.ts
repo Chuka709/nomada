@@ -33,6 +33,10 @@ const SOURCES: Source[] = [
   { key: 'engine_day', title: 'Мото цаг өдрөөр', kind: 'day', table: 'engine_hours', ...ENGINE },
   { key: 'engine_unit', title: 'Мото цаг машинаар', kind: 'unit', table: 'engine_hours', ...ENGINE },
   { key: 'speeding_unit', title: 'Хурд хэтрэлт машинаар', kind: 'unit', table: 'speeding', unit: 'удаа', series: ['Хэтрэлт'], pick: () => [1] },
+  {
+    key: 'route_unit', title: 'Амласан цагтаа очсон цэг', kind: 'unit', table: 'routes', unit: 'цэг', series: ['Цагтаа', 'Хоцорсон'],
+    pick: (cell) => [num(cell('on_time')), num(cell('late'))],
+  },
 ];
 
 /** Мөр ирэх бүрд нэмнэ. Нэг өдрийн, нэг машины график юу ч харьцуулахгүй тул гаргахгүй. */

@@ -66,7 +66,33 @@ const OrderEvent = z.object({
   occurred_at: z.string(),
 });
 export type OrderEvent = z.infer<typeof OrderEvent>;
-const Detail = Order.extend({ events: z.array(OrderEvent) });
+export const MAX_PROOF_PHOTOS = 5;
+const Proof = z.object({
+  id: z.string(),
+  version: z.number(),
+  /** Залруулсан, эсвэл дахин нээсэн захиалгын өмнөх баталгаанд false. */
+  current: z.boolean(),
+  attempt: z.number(),
+  recipient: z.string().nullable(),
+  note: z.string().nullable(),
+  reason: z.string().nullable(),
+  photos: z.array(z.string()),
+  signature: z.string().nullable(),
+  location: Location.extend({ source: z.enum(['device', 'unit']) }).nullable(),
+  distance_m: z.number().nullable(),
+  far: z.boolean(),
+  actor: z.string().nullable(),
+  delivered_at: z.string(),
+  recorded_at: z.string(),
+});
+export type Proof = z.infer<typeof Proof>;
+export interface ProofInput {
+  recipient: string | null;
+  note: string | null;
+  photos: string[];
+  signature: string | null;
+}
+const Detail = Order.extend({ events: z.array(OrderEvent), proofs: z.array(Proof) });
 export type OrderDetail = z.infer<typeof Detail>;
 const Page = z.object({ data: z.array(Order), next_cursor: z.string().nullable(), timezone: z.string() });
 export type OrderPage = z.infer<typeof Page>;
@@ -97,6 +123,9 @@ export interface StatusChange {
   reason?: FailReason;
   note?: string;
   action_id: string;
+  /** Өгөөгүй бол одоо. */
+  occurred_at?: string;
+  proof?: ProofInput;
 }
 export interface OrderFilter {
   status: readonly OrderStatus[] | null;
@@ -131,6 +160,22 @@ export async function updateOrder(id: string, b: Partial<OrderInput>, fetchFn: t
 }
 export async function setOrderStatus(id: string, b: StatusChange, fetchFn: typeof fetch = fetch): Promise<Order> {
   return parse(Order, await call(`${path(id)}/status`, json('POST', b), fetchFn));
+}
+const UPLOAD_TIMEOUT_MS = 60_000;
+export const orderFileUrl = (order: string, file: string): string =>
+  `/api/v1/${path(order)}/files/${encodeURIComponent(file)}`;
+/** Зураг эсвэл гарын үсэг. Баталгаанд хавсаргаагүй бол сервер 7 хоногийн дараа устгана. */
+export async function addOrderFile(order: string, image: Blob, fetchFn: typeof fetch = fetch): Promise<string> {
+  const init = { method: 'POST', headers: { 'content-type': image.type }, body: image };
+  return parse(z.object({ id: z.string() }), await call(`${path(order)}/files`, init, fetchFn, UPLOAD_TIMEOUT_MS)).id;
+}
+/** Хүргэсэн захиалгад баталгаа нэмэх, залруулах (шинэ хувилбар). */
+export async function addProof(
+  order: string,
+  b: ProofInput & { reason?: string; action_id: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<Proof> {
+  return parse(Proof, await call(`${path(order)}/proofs`, json('POST', b), fetchFn));
 }
 
 const Results = z.object({ data: z.array(z.object({ result: z.enum(['created', 'updated', 'unchanged']) })) });

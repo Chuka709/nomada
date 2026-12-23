@@ -53,6 +53,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     badTimes: readBadTimes(ch),
     zones: (job) => db.zones(job),
     alerts: (job, unit, from, to, limit) => db.alerts(job, unit, from, to, limit),
+    routes: (job, unit) => db.routes(job, unit),
     put: (key, body, type) => storage.put(key, body, type),
   };
 

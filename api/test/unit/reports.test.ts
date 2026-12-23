@@ -12,6 +12,7 @@ import { ReportRejected, runReport } from '../../src/reports/run-report';
 import { type Points, segment, spanMs } from '../../src/reports/segments';
 import { engineSpans, gaps, ignitionFault, type ReportZone, speeding, visitFinder } from '../../src/reports/signals';
 import { toShape } from '../../src/alerts/zones';
+import type { RouteRow } from '../../src/reports/route-tables';
 import { type AlertRow, DEFS, type Extras, type ReportUnit, type Row, TABLES, Totals, unitRows } from '../../src/reports/tables';
 import { dayCount, dayStarts, Zone } from '../../src/reports/zone';
 
@@ -70,7 +71,7 @@ describe('Zone', () => {
 
 const zone = new Zone('Asia/Ulaanbaatar');
 const extras = (x: Partial<Extras> = {}): Extras => ({
-  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
+  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
 });
 const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true };
 const cell = (table: keyof typeof DEFS, row: Row | undefined, key: string) => row?.[DEFS[table].columns.findIndex((c) => c.key === key)];
@@ -241,6 +242,58 @@ function unzip(b: Buffer): Map<string, string> {
   return out;
 }
 
+describe('маршрутын биелэлт', () => {
+  // 3 км, цэг хооронд 1 км; 600 секунд тутам нэг цэг.
+  const p = points([[0, 0, 0, null], [600, 0, 0, null], [1200, 1000, 30, null], [1800, 2000, 30, null], [2400, 3000, 0, null], [3000, 3000, 0, null]]);
+  const s = (n: number, arrived: number | null, more: Partial<RouteRow['stops'][number]> = {}): RouteRow['stops'][number] => ({
+    name: null, address: `Цэг ${String(n)}`, service_s: 600, leg_m: 900, plan_arrive: T0 + n * 600_000, arrived: arrived === null ? null : T0 + arrived * 1000,
+    departed: null, manual: false, to: null, orders: 1, open: 0, drops: 1, delivered: 1, failed: 0, proofs: 0, ...more,
+  });
+  const route = (stops: RouteRow['stops'], more: Partial<RouteRow> = {}): RouteRow => ({
+    date: '2026-12-14', start_at: T0, has_start: true, started_at: T0 + 600_000, planned: true, stops, ...more,
+  });
+  const days = dayStarts(zone, '2026-12-14', '2026-12-14');
+  const run = (r: RouteRow) => unitRows(unit, p, zone, days, new Set(['routes', 'route_stops']), extras({ routes: [r] }));
+  const get = (r: RouteRow, key: string) => cell('routes', run(r).routes?.[0], key);
+
+  it('дууссан маршрут: зөрүү, цагтаа/хоцорсон, ижил хэсгийн зай', () => {
+    const r = route([
+      s(1, 1200, { to: T0 + 1_200_000, proofs: 1, departed: T0 + 1_500_000 }),
+      s(2, 1800, { to: T0 + 1_799_000, manual: true }),
+      s(3, 2400, { delivered: 0, failed: 1, name: 'Дэлгүүр' }),
+    ]);
+    expect(['start', 'end', 'diff', 'plan_km', 'km', 'stops', 'visited', 'on_time', 'late', 'delivered', 'failed', 'proofs', 'note'].map((k) => get(r, k)))
+      .toEqual([T0 + 600_000, T0 + 2_400_000, 10, 2.7, 3, 3, 3, 1, 1, 2, 1, 1, null]);
+    const [a, b, last] = run(r).route_stops ?? [];
+    expect(['stop', 'diff', 'late', 'plan_service', 'service', 'source', 'result'].map((k) => cell('route_stops', a, k)))
+      .toEqual(['Цэг 1', 10, null, 600_000, 300_000, 'GPS', 'Хүргэсэн 1']);
+    // 1 секунд хоцорсон ч 0 мин гэж харагдахгүй.
+    expect([cell('route_stops', b, 'late'), cell('route_stops', b, 'source')]).toEqual([1, 'Гараар']);
+    expect([cell('route_stops', last, 'stop'), cell('route_stops', last, 'result')]).toEqual(['Дэлгүүр', 'Амжилтгүй 1']);
+  });
+  it('гарсан нь бүртгэгдээгүй бол хоёр зай хоёулаа эхний цэгээс; эрт ирсэн нь хасах', () => {
+    const r = route([s(3, 1200), s(4, 1800)], { started_at: null });
+    expect(['plan_km', 'km', 'diff'].map((k) => get(r, k))).toEqual([0.9, 1, -10]);
+  });
+  it('очоогүй цэг, төлөвлөгөөгүй, хугацаанаас гарсан бол зай, зөрүү хоосон', () => {
+    for (const r of [
+      route([s(1, 1200), s(2, null, { delivered: 0, open: 1 })]),
+      route([s(1, 1200), s(2, 1800)], { planned: false }),
+    ]) expect(['plan_km', 'km', 'diff'].map((k) => get(r, k))).toEqual([null, null, null]);
+    expect(get(route([s(1, 1200), s(2, 30 * 3600)]), 'km')).toBeNull();
+    expect(get(route([s(1, null, { delivered: 0, open: 1 })], { planned: false }), 'note')).toBe('Төлөвлөсөн цаг тооцоологдоогүй. Дуусаагүй захиалга 1');
+  });
+  it('дараалал зөрсөн, ачсан цэг, маршрутгүй машин', () => {
+    const rows = run(route([s(1, 1800, { drops: 0, delivered: 0 }), s(2, 1200), s(3, 2400), s(4, null)])).route_stops ?? [];
+    expect(rows.map((r) => cell('route_stops', r, 'note'))).toEqual([null, 'Дараалал зөрсөн', null, 'Очсон нь бүртгэгдээгүй']);
+    expect(cell('route_stops', rows[0], 'result')).toBe('Ачих цэгт очсон');
+    // Очоогүй ачих цэг (захиалга нь амжилтгүй болсон) «очсон» гэж гарахгүй.
+    const missed = run(route([s(1, null, { drops: 0, delivered: 0 }), s(2, 1200)])).route_stops ?? [];
+    expect(cell('route_stops', missed[0], 'result')).toBeNull();
+    expect(unitRows(unit, p, zone, days, new Set(['routes']), extras()).routes).toEqual([]);
+  });
+});
+
 describe('файл', () => {
   it('CSV: BOM, хашилт, томьёоны хамгаалалт', () => {
     const cols = DEFS.stops.columns;
@@ -371,6 +424,7 @@ describe('runReport', () => {
     badTimes: () => Promise.reject(new Error('badTimes')),
     zones: () => Promise.reject(new Error('zones')),
     alerts: () => Promise.reject(new Error('alerts')),
+    routes: () => Promise.reject(new Error('routes')),
   };
 
   it('машины дарааллыг хадгалж, хуудас ба файл бичнэ', async () => {
@@ -400,19 +454,20 @@ describe('runReport', () => {
   it('сонгосон хүснэгтийн эх өгөгдөл машин бүрээр', async () => {
     const seen: string[] = [];
     const r = await runReport(
-      { ...job, tables: ['geofence_visits', 'events', 'last_data'], units: job.units.slice(0, 2) },
+      { ...job, tables: ['geofence_visits', 'events', 'last_data', 'routes'], units: job.units.slice(0, 2) },
       {
         points: () => Promise.resolve(still),
         badTimes: (_, id) => Promise.resolve(void seen.push(`bad${id}`)).then(() => new Float64Array()),
         zones: () => Promise.resolve([]),
         alerts: (_, id) => Promise.resolve(void seen.push(`ev${id}`)).then(() => []),
+        routes: (_, id) => Promise.resolve(void seen.push(`rt${id}`)).then(() => []),
         put: () => Promise.resolve(),
       },
       [],
       o,
     );
-    expect(seen.sort()).toEqual(['bad0', 'bad1', 'ev0', 'ev1']);
-    expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2]);
+    expect(seen.sort()).toEqual(['bad0', 'bad1', 'ev0', 'ev1', 'rt0', 'rt1']);
+    expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2, 0]);
   });
   it('бичилт унавал тайлан унана', async () => {
     const io = { ...unused, points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };

@@ -1,10 +1,10 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг, илгээхдээ багасгасан: next/image-ийн optimizer хэрэггүй */
 // Цэгийн зураг: жижиг зургууд, нэмэх (олон файл, утсанд камер), дарж томруулах, устгах.
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
-import { useModal } from '@/ui/use-modal';
+import { PhotoViewer } from '@/ui/PhotoViewer';
 import { TenantBlockedError } from '@/units/load-states';
 import { addPhoto, deletePhoto, listPhotos, MAX_PHOTOS, type Photo, photoUrl, shrink } from './photos-api';
 
@@ -65,6 +65,12 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
   const close = useCallback(() => {
     setViewing(null);
   }, []);
+  const remove = async (id: string): Promise<void> => {
+    await deletePhoto(placeId, id);
+    const rest = (photos ?? []).filter((p) => p.id !== id);
+    setPhotos(rest);
+    setViewing(rest[Math.min(index, rest.length - 1)]?.id ?? null);
+  };
   if (photos?.length === 0 && !canEdit) return null;
   return (
     <div className="photos">
@@ -116,145 +122,16 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
         </p>
       )}
       {photos && index >= 0 && (
-        <Viewer
-          photos={photos}
+        <PhotoViewer
+          photos={photos.map((p) => ({ id: p.id, src: photoUrl(placeId, p.id) }))}
           index={index}
-          placeId={placeId}
           name={name}
-          canEdit={canEdit}
           onClose={close}
           onShow={setViewing}
-          onDeleted={(id) => {
-            const rest = photos.filter((p) => p.id !== id);
-            setPhotos(rest);
-            setViewing(rest[Math.min(index, rest.length - 1)]?.id ?? null);
-          }}
+          onError={messageOf}
+          {...(canEdit && { remove })}
         />
       )}
     </div>
-  );
-}
-
-function Viewer({
-  photos,
-  index,
-  placeId,
-  name,
-  canEdit,
-  onClose,
-  onShow,
-  onDeleted,
-}: {
-  photos: readonly Photo[];
-  index: number;
-  placeId: string;
-  name: string;
-  canEdit: boolean;
-  onClose: () => void;
-  onShow: (id: string) => void;
-  onDeleted: (id: string) => void;
-}) {
-  const ref = useModal(onClose);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  // showModal() эхний товчийг («Устгах») фокуслодог: Enter-ээр санамсаргүй устгахаас сэргийлнэ.
-  useEffect(() => {
-    closeButton.current?.focus();
-  }, []);
-  const titleId = useId();
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const photo = photos[index];
-  if (!photo) return null;
-  const go = (step: number) => {
-    const next = photos[index + step];
-    if (!next || busy) return;
-    setConfirming(null);
-    setError(null);
-    onShow(next.id);
-  };
-  const asking = confirming === photo.id;
-  return (
-    <dialog
-      ref={ref}
-      className="nm-dialog photo-view"
-      aria-labelledby={titleId}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') go(-1);
-        if (e.key === 'ArrowRight') go(1);
-      }}
-    >
-      <h2 className="photo-view__title" id={titleId}>
-        {name}
-        <span className="nm-muted nm-num">
-          {index + 1} / {photos.length}
-        </span>
-      </h2>
-      <img key={photo.id} src={photoUrl(placeId, photo.id)} alt={`${name}: зураг ${String(index + 1)}`} />
-      {error && (
-        <p className="nm-field__error photo-view__error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="nm-dialog__footer photo-view__foot">
-        {canEdit && (
-          <button
-            type="button"
-            className={`nm-btn nm-btn--sm ${asking ? 'nm-btn--danger' : 'nm-btn--ghost geo__del'}`}
-            disabled={busy}
-            onClick={() => {
-              if (!asking) {
-                setConfirming(photo.id);
-                return;
-              }
-              setBusy(true);
-              setError(null);
-              deletePhoto(placeId, photo.id)
-                .then(
-                  () => {
-                    onDeleted(photo.id);
-                  },
-                  (err: unknown) => {
-                    setError(messageOf(err));
-                  },
-                )
-                .finally(() => {
-                  setBusy(false);
-                });
-            }}
-          >
-            {busy ? 'Устгаж байна…' : asking ? 'Тийм, устга' : 'Устгах'}
-          </button>
-        )}
-        <span className="photo-view__gap" />
-        {photos.length > 1 && (
-          <>
-            <button
-              type="button"
-              className="nm-btn nm-btn--secondary nm-btn--sm"
-              disabled={index === 0}
-              onClick={() => {
-                go(-1);
-              }}
-            >
-              Өмнөх
-            </button>
-            <button
-              type="button"
-              className="nm-btn nm-btn--secondary nm-btn--sm"
-              disabled={index === photos.length - 1}
-              onClick={() => {
-                go(1);
-              }}
-            >
-              Дараах
-            </button>
-          </>
-        )}
-        <button ref={closeButton} type="button" className="nm-btn nm-btn--primary nm-btn--sm" onClick={onClose}>
-          Хаах
-        </button>
-      </div>
-    </dialog>
   );
 }

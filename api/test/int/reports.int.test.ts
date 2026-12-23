@@ -228,6 +228,39 @@ describe('тайлан гаргах', () => {
     }
   });
 
+  it('маршрутын биелэлт: сангийн маршрут ба цэгийн зай, Excel, хуваарь ба эрх', async () => {
+    const id = (n: string) => `019c0000-0000-7000-8000-00000000${n}`;
+    const at = (s: number) => new Date(BASE + s * 1000);
+    const add = async (address: string) =>
+      ((await api.post('/v1/orders', boss, { dropoff: { address, from: at(0), to: at(700) } })).json() as { id: string }).id;
+    const orders = [await add('А'), await add('Б')];
+    await owner.query(`INSERT INTO routes (id, tenant_id, unit_id, service_date, start_at, started_at, plan_version, plan_distance_m, start_name, start_location)
+      VALUES ($1, $2, $3, $4, $5, $6, 1, 2000, 'Г', ST_SetSRID(ST_MakePoint(106.9, 47.9), 4326))`, [id('0b01'), t.tenant.id, seen.id, DAY, at(0), at(600)]);
+    await owner.query(`INSERT INTO route_stops (id, tenant_id, route_id, position, address, location, plan_leg_m, plan_leg_s, plan_arrive_at, plan_leave_at, arrived_at, arrived_source)
+      SELECT x.id, $1, $2, x.n, x.a, ST_SetSRID(ST_MakePoint(106.9, 47.9), 4326), 500, 60, x.p, x.p, x.r, 'gps'
+        FROM (VALUES ($3::uuid, 1, 'А', $5::timestamptz, $6::timestamptz), ($4::uuid, 2, 'Б', $5, $7)) AS x (id, n, a, p, r)`,
+      [t.tenant.id, id('0b01'), id('0c01'), id('0c02'), at(600), at(660), at(720)]);
+    await owner.query(`INSERT INTO route_stop_orders VALUES ($1, $2, $3, $5, 'dropoff'), ($1, $2, $4, $6, 'dropoff')`, [t.tenant.id, id('0b01'), id('0c01'), id('0c02'), ...orders]);
+    await owner.query(`UPDATE orders SET route_id = $2, status = 'delivered' WHERE tenant_id = $1 AND id = ANY($3)`, [t.tenant.id, id('0b01'), orders]);
+    try {
+      const run = await create(boss, { tables: ['routes', 'route_stops'], scope: { all: true } });
+      await start();
+      const done = await until(boss, run.id, 'done');
+      expect(done.result?.tables.map((x) => [x.key, x.rows])).toEqual([['routes', 1], ['route_stops', 2]]);
+      const rows = async (table: string) => ((await api.get(`${RUNS}/${run.id}/tables/${table}`, boss)).json() as { data: unknown[][] }).data.map((r) => r.slice(2));
+      expect(await rows('routes')).toEqual([[DAY, BASE, BASE + 600_000, BASE + 600_000, BASE + 720_000, 2, 1, 1.2, 2, 2, 1, 1, 2, 0, 0, null]]);
+      expect((await rows('route_stops')).map((r) => [r[1], r[2], r[6], r[8]])).toEqual([[1, 'А', 1, null], [2, 'Б', 2, 1]]);
+      expect((await api.get(`${RUNS}/${run.id}/file?format=xlsx`, boss)).statusCode).toBe(200);
+      // `orders.manage`-гүй хүн захиалж чадахгүй, эрх нь хасагдвал бэлэн тайлангаа нээхгүй.
+      for (const k of ['routes', 'route_stops']) expect((await api.post(RUNS, limited, order({ tables: ['summary', k] }))).statusCode).toBe(403);
+      await owner.query('UPDATE report_runs SET created_by = $2 WHERE id = $1', [run.id, limited.id]);
+      expect((await api.get(`${RUNS}/${run.id}/tables/routes`, limited)).statusCode).toBe(403);
+      expect((await api.get(`${RUNS}/${run.id}/file?format=pdf`, limited)).statusCode).toBe(403);
+    } finally {
+      for (const x of ['order_events', 'route_stop_orders', 'orders', 'routes']) await owner.query(`DELETE FROM ${x} WHERE tenant_id = $1`, [t.tenant.id]);
+    }
+  });
+
   it('мэдээлэлгүй өдөр: хоосон хүснэгт', async () => {
     const run = await create(boss, { from_date: '2026-10-01', to_date: '2026-10-02' });
     await start();

@@ -1305,12 +1305,170 @@ components:
       allOf:
         - $ref: '#/components/schemas/Order'
         - type: object
-          required: [events]
+          required: [events, proofs]
           properties:
             events:
               type: array
               items:
                 $ref: '#/components/schemas/OrderEvent'
+            proofs:
+              type: array
+              items:
+                $ref: '#/components/schemas/DeliveryProof'
+
+    DeliveryProofInput:
+      type: object
+      additionalProperties: false
+      description: "`recipient`, `photos`, `signature`-ийн дор хаяж нэг нь заавал. Файл нь энэ захиалгад илгээснийх."
+      properties:
+        recipient:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 200
+          description: Хүлээн авсан хүн.
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1000
+        photos:
+          type: array
+          maxItems: 5
+          default: []
+          items:
+            type: string
+            format: uuid
+        signature:
+          type: [string, 'null']
+          format: uuid
+          description: Гарын үсгийн зургийн файл.
+        location:
+          type: [object, 'null']
+          description: Илгээж буй төхөөрөмжийн байршил. Өгөөгүй бол машины тухайн үеийн байрлал.
+          additionalProperties: false
+          required: [lat, lon]
+          properties:
+            lat:
+              type: number
+              minimum: -90
+              maximum: 90
+            lon:
+              type: number
+              minimum: -180
+              maximum: 180
+            accuracy_m:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 100000
+
+    DeliveryProofCreate:
+      type: object
+      additionalProperties: false
+      description: "`DeliveryProofInput` дээр `reason`, `action_id`."
+      properties:
+        recipient:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 200
+          description: Хүлээн авсан хүн.
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1000
+        photos:
+          type: array
+          maxItems: 5
+          default: []
+          items:
+            type: string
+            format: uuid
+        signature:
+          type: [string, 'null']
+          format: uuid
+          description: Гарын үсгийн зургийн файл.
+        location:
+          type: [object, 'null']
+          description: Илгээж буй төхөөрөмжийн байршил. Өгөөгүй бол машины тухайн үеийн байрлал.
+          additionalProperties: false
+          required: [lat, lon]
+          properties:
+            lat:
+              type: number
+              minimum: -90
+              maximum: 90
+            lon:
+              type: number
+              minimum: -180
+              maximum: 180
+            accuracy_m:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 100000
+        reason:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 500
+          description: Яагаад зассан. Тухайн хүргэлтэд баталгаа байгаа бол заавал.
+        action_id:
+          type: [string, 'null']
+          format: uuid
+          description: Клиент дээр үүсгэсэн дугаар. Давтан илгээхэд хоёр удаа хадгалагдахгүй.
+
+    DeliveryProof:
+      type: object
+      required: [id, version, current, attempt, recipient, note, reason, photos, signature, location, distance_m, far, actor, delivered_at, recorded_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        current:
+          type: boolean
+          description: Хүчинтэй нь. Залруулсан, эсвэл дахин нээсэн захиалгын өмнөх баталгаанд false.
+        attempt:
+          type: integer
+        recipient:
+          type: [string, 'null']
+        note:
+          type: [string, 'null']
+        reason:
+          type: [string, 'null']
+        photos:
+          type: array
+          items:
+            type: string
+            format: uuid
+        signature:
+          type: [string, 'null']
+          format: uuid
+        location:
+          type: [object, 'null']
+          required: [lat, lon, source, accuracy_m]
+          properties:
+            lat:
+              type: number
+            lon:
+              type: number
+            source:
+              type: string
+              enum: [device, unit]
+              description: "`device` — илгээсэн төхөөрөмжийнх, `unit` — машины GPS."
+            accuracy_m:
+              type: [number, 'null']
+        distance_m:
+          type: [integer, 'null']
+          description: Буулгах цэгээс шулуунаар.
+        far:
+          type: boolean
+          description: Цэгийн радиусаас (маршрутгүй бол 200 м) хол. Хүргэлтийг хориглохгүй.
+        actor:
+          type: [string, 'null']
+        delivered_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
 
     OrderStatusChange:
       type: object
@@ -1336,6 +1494,11 @@ components:
           type: [string, 'null']
           format: date-time
           description: Бодитоор болсон цаг; өгөөгүй бол одоо.
+        proof:
+          description: Зөвхөн `delivered`-д.
+          oneOf:
+            - $ref: '#/components/schemas/DeliveryProofInput'
+            - type: 'null'
 
     PlaceCreate:
       type: object
