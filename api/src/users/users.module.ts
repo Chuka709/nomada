@@ -2,12 +2,14 @@ import { Module } from '@nestjs/common';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { UserIdp } from '../idp/user-idp';
+import { RealtimeKick } from '../realtime/realtime-kick';
 import { RolesController } from './roles.controller';
 import { UsersController } from './users.controller';
 
 @Module({
   controllers: [UsersController, RolesController],
   providers: [
+    RealtimeKick,
     {
       provide: UserIdp,
       inject: [ENV],

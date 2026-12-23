@@ -23,6 +23,7 @@ import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { parse, pathId } from '../drivers/shared';
 import { EmailTakenError, UserIdp } from '../idp/user-idp';
+import { RealtimeKick } from '../realtime/realtime-kick';
 import { assignableRole, covers, lockAsManager, manage, needsMfa } from './access';
 
 // OpenAPI `listUsers` … `resetUserMfa` (M09). Нууц үг энэ API-аар хэзээ ч дамжихгүй: Keycloak имэйлээр холбоос илгээнэ.
@@ -132,6 +133,7 @@ export class UsersController {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(UserIdp) private readonly idp: UserIdp,
+    @Inject(RealtimeKick) private readonly realtime: RealtimeKick,
   ) {}
 
   @Get()
@@ -218,7 +220,9 @@ export class UsersController {
       }
       return { before: old, after: await load(tx, p, id) };
     });
-    if (after.status === 'disabled' && before.status === 'active' && after.subject) await this.idp.disableQuietly(after.subject);
+    if (after.status === 'disabled' && before.status === 'active') {
+      await Promise.all([this.realtime.disconnectQuietly(id), after.subject ? this.idp.disableQuietly(after.subject) : undefined]);
+    }
     return view(p, after);
   }
 

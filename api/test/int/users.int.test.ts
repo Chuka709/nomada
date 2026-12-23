@@ -1,4 +1,6 @@
 // Хэрэглэгч, үүрэг (M09): урих, эрх олгох хязгаар, хоёр шатлалт, хаах, дахин илгээх, өөрийн үүрэг, анхны эзэн.
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createPool } from '../../src/db/pool';
@@ -23,6 +25,8 @@ const BOTH = ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'];
 let api: TestApp;
 let owner: Pool;
 let idp: FakeIdp;
+let hub: Server;
+const kicked: unknown[] = [];
 let roles: Record<string, string>;
 let n = 0;
 
@@ -59,7 +63,20 @@ beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
   idp = await startFakeIdp('user');
-  api = await startApp(idp.env);
+  hub = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c: Buffer) => (raw += c.toString()));
+    req.on('end', () => {
+      kicked.push([req.url, req.headers['x-api-key'], JSON.parse(raw)]);
+      res.setHeader('content-type', 'application/json').end('{"result":{}}');
+    });
+  });
+  await new Promise<void>((resolve) => hub.listen(0, '127.0.0.1', resolve));
+  api = await startApp({
+    ...idp.env,
+    CENTRIFUGO_API_URL: `http://127.0.0.1:${String((hub.address() as AddressInfo).port)}`,
+    CENTRIFUGO_API_KEY: 'hub-key',
+  });
   roles = Object.fromEntries(t.roles.map((r) => [r.builtin, r.id]));
 }, 300_000);
 afterEach(async () => {
@@ -73,6 +90,8 @@ afterAll(async () => {
   await owner.query('UPDATE users SET last_seen_at = NULL');
   await api.close();
   await idp.close();
+  hub.closeAllConnections();
+  await new Promise((resolve) => hub.close(resolve));
   await owner.end();
 });
 
@@ -166,6 +185,7 @@ describe('/v1/users', () => {
     const set = (status: string) => api.patch(`/v1/users/${u.id}`, boss, { status });
     expect((await set('disabled')).json()).toMatchObject({ status: 'disabled' });
     expect(account(u.email)).toMatchObject({ enabled: false, logouts: 1 });
+    expect(kicked).toEqual([['/api/disconnect', 'hub-key', { user: u.id }]]);
     expect((await api.get('/v1/me', who)).statusCode).toBe(403);
     expect((await api.post(`/v1/users/${u.id}/send-link`, boss, {})).statusCode).toBe(409);
     expect((await set('active')).json()).toMatchObject({ status: 'active' });
