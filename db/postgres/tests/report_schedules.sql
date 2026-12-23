@@ -22,8 +22,8 @@ INSERT INTO roles (id, tenant_id, name) VALUES
   ('ea000000-0000-7000-8000-000000000203', :T, 'Эрхгүй');
 INSERT INTO role_permissions VALUES
   (:T, 'ea000000-0000-7000-8000-000000000201', 'reports.view'), (:T, 'ea000000-0000-7000-8000-000000000201', 'positions.view'),
-  (:T, 'ea000000-0000-7000-8000-000000000202', 'reports.view');
--- 1 бүх машин; 2 эцэг бүлгээр, байршлын эрхгүй; 3 тайлангийн эрхгүй; 4 машингүй.
+  (:T, 'ea000000-0000-7000-8000-000000000201', 'orders.manage'), (:T, 'ea000000-0000-7000-8000-000000000202', 'reports.view');
+-- 1 бүх машин; 2 эцэг бүлгээр, байршил, захиалгын эрхгүй; 3 тайлангийн эрхгүй; 4 машингүй.
 INSERT INTO users (id, tenant_id, email, display_name, role_id, unit_access) VALUES
   ('ea000000-0000-7000-8000-000000000301', :T, 'a1@sch.test', 'A1', 'ea000000-0000-7000-8000-000000000201', 'all'),
   ('ea000000-0000-7000-8000-000000000302', :T, 'a2@sch.test', 'A2', 'ea000000-0000-7000-8000-000000000202', 'groups'),
@@ -32,7 +32,7 @@ INSERT INTO users (id, tenant_id, email, display_name, role_id, unit_access) VAL
 INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES
   (:T, 'ea000000-0000-7000-8000-000000000302', 'ea000000-0000-7000-8000-0000000000a1');
 INSERT INTO report_templates (id, tenant_id, name, period, tables, scope, options) VALUES
-  ('ea000000-0000-7000-8000-000000000b01', :T, 'Өглөөний', 'yesterday', '{summary,speeding,last_data}',
+  ('ea000000-0000-7000-8000-000000000b01', :T, 'Өглөөний', 'yesterday', '{summary,speeding,last_data,routes}',
    '{"all": false, "unit_ids": ["ea000000-0000-7000-8000-000000000102"], "group_ids": ["ea000000-0000-7000-8000-0000000000a1"]}',
    '{"speed_limit_kmh": 90, "geofence_ids": []}');
 
@@ -87,7 +87,7 @@ SELECT pg_temp.expect_error($$SELECT app.enqueue_scheduled_report(NULL, NULL, NU
 SELECT pg_temp.expect_error($$SELECT 1 FROM report_schedules$$, '42501', 'хүснэгтийг шууд үзэхгүй');
 RESET ROLE;
 SELECT pg_temp.expect_eq(pg_temp.runs(),
-  E'1 {summary,speeding,last_data} Эцэг, Б машин 2 {"speed_limit_kmh": 90}\n2 {summary,speeding} Эцэг 1 {"speed_limit_kmh": 90}',
+  E'1 {summary,speeding,last_data,routes} Эцэг, Б машин 2 {"speed_limit_kmh": 90}\n2 {summary,speeding} Эцэг 1 {"speed_limit_kmh": 90}',
   '1: бүгд; 2: зөвхөн бүлгийн машин, байршлын хүснэгтгүй');
 SELECT pg_temp.expect_eq(pg_temp.errors(), '1:- 2:- 3:no_access 4:no_units', 'захиалагдаагүй шалтгаан');
 SELECT pg_temp.expect_eq((SELECT concat_ws('/', next_run_at > now(), last_run_at = now()) FROM report_schedules), 't/t', 'дараагийн цаг');

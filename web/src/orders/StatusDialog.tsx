@@ -5,9 +5,8 @@ import { Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
 import { type FailReason, type Order, REASON_LABEL, setOrderStatus } from './orders-api';
 
-export type Target = 'delivered' | 'failed' | 'cancelled' | 'new';
+export type Target = 'failed' | 'cancelled' | 'new';
 const TEXT: Record<Target, { title: string; action: string }> = {
-  delivered: { title: 'Хүргэсэн гэж тэмдэглэх', action: 'Хүргэсэн' },
   failed: { title: 'Амжилтгүй болгох', action: 'Амжилтгүй болгох' },
   cancelled: { title: 'Захиалга цуцлах', action: 'Захиалга цуцлах' },
   new: { title: 'Дахин нээх', action: 'Дахин нээх' },

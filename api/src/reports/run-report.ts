@@ -4,6 +4,7 @@ import { Charts } from './charts';
 import { mapUnit, type MapUnit } from './map-data';
 import { PDF_TABLE_ROWS, type PdfTable, renderPdf } from './pdf';
 import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
+import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import { type ReportZone, visitFinder } from './signals';
 import { type AlertRow, DEFS, type Row, type TableKey, Totals, unitRows } from './tables';
@@ -24,6 +25,8 @@ export interface ReportIo {
   badTimes(tenantId: string, unitId: string, from: number, to: number, signal: AbortSignal): Promise<Float64Array>;
   zones(job: ReportJob): Promise<ReportZone[]>;
   alerts(job: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<AlertRow[]>;
+  /** Тайлангийн хугацаанд хамаарах маршрутууд, цэгүүдтэй нь. */
+  routes(job: ReportJob, unitId: string): Promise<RouteRow[]>;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
 }
 export const MAX_ROWS = 300_000;
@@ -119,8 +122,9 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const wanted = new Set(job.tables);
   // Зөвхөн сонгосон хүснэгтэд хэрэгтэйг уншина.
   const needBad = wanted.has('connection') || wanted.has('last_data');
+  const needRoutes = wanted.has('routes') || wanted.has('route_stops');
   const until = Math.min(to, Date.now());
-  const ahead: Promise<[Points, Float64Array, AlertRow[]]>[] = [];
+  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[]]>[] = [];
   const charts = new Charts(wanted, days.slice(1).map((_, i) => addDays(job.from_date, i)));
   const routes: MapUnit[] = [];
   let empty = 0;
@@ -135,6 +139,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
           io.points(job.tenant_id, u.id, from, to, o.signal),
           needBad ? io.badTimes(job.tenant_id, u.id, from, to, o.signal) : new Float64Array(),
           wanted.has('events') ? io.alerts(job, u.id, from, to, MAX_ROWS + 1) : [],
+          needRoutes ? io.routes(job, u.id) : [],
         ]);
         // Энэ амлалтыг хараахан хүлээж аваагүй байхад өөр машины алдаанаас болж зогсож болно.
         read.catch(() => undefined);
@@ -143,10 +148,10 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const data = await ahead.shift();
       const unit = job.units[i];
       if (!data || !unit) break;
-      const [points, bad, alerts] = data;
+      const [points, bad, alerts, plans] = data;
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
-      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, until });
+      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, until });
       for (const w of writers) {
         const list = rows[w.key] ?? [];
         total += list.length;
@@ -207,6 +212,9 @@ const ABOUT: [TableKey, (job: ReportJob) => string][] = [
   ['connection', () => 'Явж байхад 5 минут, зогсож байхад 2 цаг ба түүнээс удаан байршил ирээгүй үе.'],
   ['events', () => 'Анхааруулгын дүрмээр бүртгэгдсэн үйл явдал.'],
   ['last_data', () => 'Тайлангийн хугацааны доторх сүүлийн байршил.'],
+  ['routes', () =>
+      'Эхлэх өдөр нь тайлангийн хугацаанд орсон маршрут. Зөрүү: сүүлийн цэгт төлөвлөснөөс хэдэн минут хожуу (хасах бол эрт) ирсэн. Хоцорсон: захиалгын амласан цагаас хойш ирсэн. Зайг бүх цэгтээ очсон маршрутад, буцах замгүйгээр харьцуулна; гарсан нь бүртгэгдээгүй бол эхний цэгээс.'],
+  ['route_stops', () => 'Ирсэн, явсан цагийг GPS-ээр эсвэл гараар бүртгэсэн. Цуцалсан захиалгыг оруулаагүй.'],
 ];
 
 function about(job: ReportJob, r: ReportResult, zone: Zone): [string, string][] {

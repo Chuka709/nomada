@@ -24,6 +24,13 @@ export const TABLE_GROUPS = [
     ],
   },
   {
+    title: 'Маршрут, хүргэлт',
+    tables: [
+      { key: 'routes', label: 'Маршрутын биелэлт', hint: 'Төлөвлөсөн ба бодит цаг, зай, хүргэлтийн тоо' },
+      { key: 'route_stops', label: 'Маршрутын цэг', hint: 'Цэг бүрд хэзээ ирсэн, хоцорсон, хэр удсан' },
+    ],
+  },
+  {
     title: 'Төхөөрөмж',
     tables: [
       { key: 'connection', label: 'Холболтын асуудал', hint: 'Мэдээлэл тасарсан, GPS ажиллаагүй үе' },
@@ -31,10 +38,24 @@ export const TABLE_GROUPS = [
     ],
   },
 ] as const;
-/** Эдгээрт `positions.view` эрх хэрэгтэй (серверт шалгадаг). */
-export const POSITION_TABLES: ReadonlySet<string> = new Set(['geofence_visits', 'events', 'last_data']);
 export type TableKey = (typeof TABLE_GROUPS)[number]['tables'][number]['key'];
 export const TABLES: readonly TableKey[] = TABLE_GROUPS.flatMap((g) => g.tables.map((t) => t.key));
+const TABLE_PERMISSION: Partial<Record<TableKey, string>> = {
+  geofence_visits: 'positions.view',
+  events: 'positions.view',
+  last_data: 'positions.view',
+  routes: 'orders.manage',
+  route_stops: 'orders.manage',
+};
+const NEEDS: Record<string, string> = {
+  'positions.view': 'Байршил харах эрх хэрэгтэй',
+  'orders.manage': 'Захиалга харах эрх хэрэгтэй',
+};
+/** Энэ хүснэгтийг яагаад сонгож болохгүй; болох бол null. `permissions` null бол мэдэгдэхгүй: эцсийн шалгалт серверт. */
+export function tableBlocked(k: TableKey, permissions: ReadonlySet<string> | null): string | null {
+  const need = TABLE_PERMISSION[k];
+  return need === undefined || !permissions || permissions.has(need) ? null : (NEEDS[need] ?? null);
+}
 
 const Cell = z.union([z.string(), z.number(), z.null()]);
 export type Cell = z.infer<typeof Cell>;
@@ -132,13 +153,13 @@ export interface ReportOrder {
   geofence_ids?: string[];
 }
 
-/** `/v1/me`-ээс. Уншиж чадаагүй бол true: эцсийн шалгалт серверт. */
-export async function canSeePositions(fetchFn: typeof fetch = fetch): Promise<boolean> {
+/** `/v1/me`-ээс. Уншиж чадаагүй бол null. */
+export async function myPermissions(fetchFn: typeof fetch = fetch): Promise<ReadonlySet<string> | null> {
   try {
     const r = z.object({ permissions: z.array(z.string()) }).safeParse(await call('me', {}, fetchFn));
-    return !r.success || r.data.permissions.includes('positions.view');
+    return r.success ? new Set(r.data.permissions) : null;
   } catch {
-    return true;
+    return null;
   }
 }
 

@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { z } from 'zod';
 import { toShape } from '../alerts/zones';
 import type { ReportResult } from '../reports/result';
+import { RouteRow } from '../reports/route-tables';
 import type { ReportZone } from '../reports/signals';
 import { type AlertRow, TABLES } from '../reports/tables';
 import { assertSafeFunctionLogin } from './platform-login';
@@ -103,6 +104,11 @@ export class ReportsDb {
       acknowledgedAt: r.acknowledged_at?.getTime() ?? null,
       acknowledgedBy: r.acknowledged_by,
     }));
+  }
+
+  async routes(j: ReportJob, unitId: string): Promise<RouteRow[]> {
+    const rows = (await this.#read('SELECT r FROM app.report_routes($1, $2, $3, $4) r', [j.tenant_id, j.id, j.attempt, unitId])) as { r: unknown }[];
+    return rows.map((x) => RouteRow.parse(x.r));
   }
 
   async #read(sql: string, params: unknown[]): Promise<unknown[]> {

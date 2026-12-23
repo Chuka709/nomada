@@ -14,7 +14,6 @@ import {
   Param,
   Post,
   Res,
-  ServiceUnavailableException,
   StreamableFile,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
@@ -23,7 +22,8 @@ import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { type ImageType, sniffImage } from '../common/image';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
+import { unavailable } from '../storage/http';
+import { ObjectStorage } from '../storage/object-storage';
 
 // OpenAPI `listPlacePhotos` … `deletePlacePhoto` (M01): цэгийн зураг. Файл — объект санд (ADR-0007), бүртгэл — санд.
 // Зургийг API-гаар дамжуулна: эрх хүсэлт бүрд шалгагдаж, объект сан гаднаас хаалттай хэвээр байна.
@@ -69,11 +69,6 @@ function id(raw: string): string {
   const r = Id.safeParse(raw);
   if (!r.success) throw new NotFoundException();
   return r.data.toLowerCase();
-}
-
-function unavailable(err: unknown): never {
-  if (err instanceof StorageUnavailableError) throw new ServiceUnavailableException('Объект сан боломжгүй', { cause: err });
-  throw err;
 }
 
 @Controller('v1/places/:place_id/photos')

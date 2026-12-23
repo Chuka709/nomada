@@ -86,6 +86,9 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/orders/batch': 'tenant',
   'PATCH /v1/orders/:order_id': 'tenant',
   'POST /v1/orders/:order_id/status': 'tenant',
+  'POST /v1/orders/:order_id/files': 'tenant',
+  'GET /v1/orders/:order_id/files/:file_id': 'tenant',
+  'POST /v1/orders/:order_id/proofs': 'tenant',
   'GET /v1/routes': 'tenant',
   'GET /v1/routes/:route_id': 'tenant',
   'POST /v1/routes': 'tenant',
@@ -523,15 +526,24 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect((await app.get(path, a)).statusCode).toBe(404);
     expect((await app.patch(path, a, { note: 'x' })).statusCode).toBe(404);
     expect((await app.post(`${path}/status`, a, { status: 'cancelled' })).statusCode).toBe(404);
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const type = { 'content-type': 'image/png' };
+    const file = ((await app.post(`${path}/files`, v, png, type)).json() as { id: string }).id;
+    expect((await app.get(`${path}/files/${file}`, a)).statusCode).toBe(404);
+    expect((await app.post(`${path}/files`, a, png, type)).statusCode).toBe(404);
+    expect((await app.post(`${path}/proofs`, a, { recipient: 'x' })).statusCode).toBe(404);
     expect((await app.get('/v1/orders?external_id=bola-order', a)).json()).toMatchObject({ data: [] });
     expect((await app.get('/v1/orders/summary', a)).json()).toMatchObject({ counts: { new: 0 } });
     expect((await app.post('/v1/orders', a, { dropoff: { place_id: place.id } })).statusCode).toBe(400);
+    // Хохирогчийн файлыг өөрийн захиалгад хавсаргахгүй.
+    const own = (await app.post('/v1/orders', a, { external_id: 'bola-own', dropoff })).json() as { id: string };
+    expect((await app.post(`/v1/orders/${own.id}/status`, a, { status: 'delivered', proof: { photos: [file] } })).statusCode).toBe(400);
     // Ижил external_id: хохирогчийнхыг шинэчлэхгүй, өөртөө үүсгэнэ.
     const batch = await app.post('/v1/orders/batch', a, { items: [{ external_id: 'bola-order', note: 'A', dropoff }] });
     expect(batch.json()).toMatchObject({ data: [{ result: 'created' }] });
     expect((await app.get(path, v)).json()).toMatchObject({ status: 'new', note: null });
-    await owner.query(`DELETE FROM order_events WHERE order_id IN (SELECT id FROM orders WHERE external_id = 'bola-order')`);
-    await owner.query(`DELETE FROM orders WHERE external_id = 'bola-order'`);
+    await owner.query(`DELETE FROM order_events WHERE order_id IN (SELECT id FROM orders WHERE external_id IN ('bola-order', 'bola-own'))`);
+    await owner.query(`DELETE FROM orders WHERE external_id IN ('bola-order', 'bola-own')`);
     await owner.query(`DELETE FROM places WHERE name = 'bola-order'`);
   });
 

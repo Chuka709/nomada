@@ -7,14 +7,14 @@ import { GeofencesError, listGeofences } from '@/geofences/geofence-api';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from '@/units/groups-api';
 import { dateError, limitError, type Preset, PRESETS, presetDates } from './report-format';
 import {
-  canSeePositions,
   createRun,
-  POSITION_TABLES,
+  myPermissions,
   type ReportOrder,
   type ReportRun,
   type ReportTemplate,
   type TableKey,
   TABLE_GROUPS,
+  tableBlocked,
   TABLES,
   type TemplateInput,
 } from './reports-api';
@@ -117,11 +117,11 @@ export function NewReport({
     };
   }, [pickingZones, zones, onError]);
 
-  const [positions, setPositions] = useState(true);
+  const [permissions, setPermissions] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void canSeePositions().then((ok) => {
-      if (!cancelled) setPositions(ok);
+    void myPermissions().then((list) => {
+      if (!cancelled) setPermissions(list);
     });
     return () => {
       cancelled = true;
@@ -181,7 +181,7 @@ export function NewReport({
     setPreset(t.period);
     setDates(presetDates(t.period, new Date()));
     setScope(t.scope);
-    setTables(TABLES.filter((k) => t.tables.includes(k) && (positions || !POSITION_TABLES.has(k))));
+    setTables(TABLES.filter((k) => t.tables.includes(k) && !tableBlocked(k, permissions)));
     setLimit(String(t.speed_limit_kmh));
     setAllZones(t.geofence_ids.length === 0);
     setZoneIds(t.geofence_ids);
@@ -337,7 +337,7 @@ export function NewReport({
                     <input
                       type="checkbox"
                       className="nm-check"
-                      disabled={!positions && POSITION_TABLES.has(t.key)}
+                      disabled={tableBlocked(t.key, permissions) !== null}
                       checked={tables.includes(t.key)}
                       onChange={(e) => {
                         setTables(TABLES.filter((k) => (k === t.key ? e.target.checked : tables.includes(k))));
@@ -345,9 +345,7 @@ export function NewReport({
                     />
                     <span>
                       {t.label}
-                      <span className="nm-muted rep-new__hint">
-                        {!positions && POSITION_TABLES.has(t.key) ? 'Байршил харах эрх хэрэгтэй' : t.hint}
-                      </span>
+                      <span className="nm-muted rep-new__hint">{tableBlocked(t.key, permissions) ?? t.hint}</span>
                     </span>
                   </label>
                   {t.key === 'speeding' && tables.includes('speeding') && (

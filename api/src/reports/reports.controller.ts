@@ -10,7 +10,7 @@ import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { MAX_UNITS, Selection } from './order';
 import { fileKey, PAGE_ROWS, pageKey, ReportResult, RowsSchema, type RunRef } from './result';
-import { type Row, POSITION_TABLES, TABLES } from './tables';
+import { type Row, TABLE_PERMISSION, TABLES } from './tables';
 import { dayCount } from './zone';
 
 // OpenAPI `createReportRun` … `getReportFile` (M03, ADR-0020). Эрх — `reports.view`; тайланг зөвхөн захиалсан хүн үзнэ.
@@ -129,8 +129,13 @@ export class ReportsController {
     if (!p.permissions.includes('reports.view')) throw new ForbiddenException();
   }
   private static allowTables(p: Principal, tables: readonly string[]): void {
-    if (p.permissions.includes('positions.view') || !tables.some((t) => POSITION_TABLES.has(t))) return;
-    throw new ForbiddenException('Геозонд очсон, үйл явдал, сүүлийн мэдээлэл хүснэгтэд байршил харах эрх хэрэгтэй');
+    const missing = tables.map((t) => TABLE_PERMISSION[t]).find((x) => x !== undefined && !p.permissions.includes(x));
+    if (missing === undefined) return;
+    throw new ForbiddenException(
+      missing === 'orders.manage'
+        ? 'Маршрутын хүснэгтэд захиалга харах эрх хэрэгтэй'
+        : 'Геозонд очсон, үйл явдал, сүүлийн мэдээлэл хүснэгтэд байршил харах эрх хэрэгтэй',
+    );
   }
 
   @Post()

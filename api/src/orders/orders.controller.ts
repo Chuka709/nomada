@@ -39,6 +39,8 @@ import {
   unknownPlace,
   UpdateBody,
 } from './order-data';
+import { ProofLocator } from './proof-location';
+import { insertProof, listProofs, ProofBody, ProofCreate, type ProofView } from './proofs';
 
 // OpenAPI `listOrders` … `setOrderStatus` (M07, ADR-0021 1-р PR). Эрх `orders.manage`. Захиалга устахгүй, цуцлагдана.
 // Төлөвийг зөвхөн `app.transition_order` өөрчилнө. Машинд оноосон захиалга тэр машиныг хардаг хүнд л харагдана.
@@ -120,6 +122,9 @@ const EVENT_SQL = `INSERT INTO order_events (tenant_id, order_id, kind, changes,
   VALUES ($1, $2::uuid, $3, $4::jsonb, $5::uuid, $6)`;
 const TRANSITION_SQL = `SELECT app.transition_order($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::timestamptz, 'user') AS result`;
 
+const PROOF_ACTION_SQL = `SELECT id::text AS id FROM delivery_proofs
+   WHERE tenant_id = $1 AND order_id = $2::uuid AND action_id = $3::uuid`;
+
 const StatusBody = z
   .strictObject({
     status: z.enum(['new', 'accepted', 'in_progress', 'delivered', 'failed', 'cancelled'], { error: 'status: буруу' }),
@@ -127,7 +132,9 @@ const StatusBody = z
     note: z.string().trim().min(1).max(1000, { error: 'note: 1000 тэмдэгтээс ихгүй' }).nullish(),
     action_id: z.guid({ error: 'action_id: UUID биш' }).nullish(),
     occurred_at: time('occurred_at').nullish(),
+    proof: ProofBody.nullish(),
   })
+  .refine((b) => b.proof == null || b.status === 'delivered', { error: 'proof: зөвхөн хүргэсэн гэж тэмдэглэхэд' })
   .refine((b) => (b.status === 'failed') === (b.reason != null), {
     error: 'reason: зөвхөн амжилтгүй болгоход, заавал',
   })
@@ -299,7 +306,10 @@ async function save(tx: TenantTx, p: Principal, old: OrderRow, next: OrderData, 
 
 @Controller('v1/orders')
 export class OrdersController {
-  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(ProofLocator) private readonly locator: ProofLocator,
+  ) {}
 
   private static allow(p: Principal): void {
     if (!p.permissions.includes('orders.manage')) throw new ForbiddenException();
@@ -354,12 +364,13 @@ export class OrdersController {
 
   @Get(':order_id')
   @Header('Cache-Control', 'no-store')
-  async get(@CurrentPrincipal() p: Principal, @Param('order_id') raw: string): Promise<OrderView & { events: unknown[] }> {
+  async get(@CurrentPrincipal() p: Principal, @Param('order_id') raw: string): Promise<OrderView & { events: unknown[]; proofs: ProofView[] }> {
     OrdersController.allow(p);
     const id = orderId(raw);
-    const [[row], events] = await this.db.withTenant(p.tenantId, async (tx) => [
+    const [[row], events, proofs] = await this.db.withTenant(p.tenantId, async (tx) => [
       await tx.query<OrderRow>(GET_SQL, [p.tenantId, id, p.userId]),
       await tx.query<EventRow>(EVENTS_SQL, [p.tenantId, id, p.userId]),
+      await listProofs(tx, p.tenantId, id),
     ]);
     if (!row) throw new NotFoundException();
     return {
@@ -369,6 +380,7 @@ export class OrdersController {
         occurred_at: e.occurred_at.toISOString(),
         recorded_at: e.recorded_at.toISOString(),
       })),
+      proofs,
     };
   }
 
@@ -505,6 +517,8 @@ export class OrdersController {
     if (b.occurred_at && Date.parse(b.occurred_at) < Date.now() - MAX_ACTION_AGE_MS) {
       throw new BadRequestException('occurred_at: 30 хоногоос хуучин');
     }
+    const at = b.occurred_at ? Date.parse(b.occurred_at) : Date.now();
+    const location = b.proof ? await this.locator.find(p, id, b.proof.location, at) : null;
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
         await tx.query(LOCK_ROUTE_SQL, [p.tenantId, id]);
@@ -524,9 +538,48 @@ export class OrdersController {
         ]);
         if (r?.result === 'not_found') throw new NotFoundException();
         if (r?.result === 'invalid') throw new ConflictException('Төлөв нь өөрчлөгдсөн байна. Шинэчилж үзнэ үү');
+        // Давтан илгээсэн бол баталгаа нь эхний удаад хамт хадгалагдсан.
+        if (b.proof && r?.result === 'ok') {
+          await insertProof(tx, p, id, b.proof, { action: b.action_id ?? null, reason: null, location });
+        }
         const [row] = await tx.query<OrderRow>(GET_SQL, [p.tenantId, id, p.userId]);
         if (!row) throw new NotFoundException();
         return view(row);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('action_id: өөр захиалгад ашигласан');
+      throw err;
+    }
+  }
+
+  /** Хүргэсэн захиалгад баталгаа нэмэх эсвэл залруулах: залруулга нь шинэ хувилбар, өмнөх нь үлдэнэ. */
+  @Post(':order_id/proofs')
+  @HttpCode(201)
+  async addProof(@CurrentPrincipal() p: Principal, @Param('order_id') raw: string, @Body() body: unknown): Promise<ProofView> {
+    OrdersController.allow(p);
+    const id = orderId(raw);
+    const { action_id, reason, ...b } = parse(ProofCreate, body);
+    const found = await this.locator.find(p, id, b.location, null);
+    try {
+      return await this.db.withTenant(p.tenantId, async (tx) => {
+        const [order] = await tx.query<OrderRow>(LOCK_SQL, [p.tenantId, id, p.userId]);
+        if (!order) throw new NotFoundException();
+        const [done] = action_id ? await tx.query<{ id: string }>(PROOF_ACTION_SQL, [p.tenantId, id, action_id]) : [];
+        let made = done?.id;
+        if (made === undefined) {
+          if (order.status !== 'delivered') throw new ConflictException('Зөвхөн хүргэсэн захиалгад баталгаа нэмнэ');
+          const old = (await listProofs(tx, p.tenantId, id)).find((x) => x.current);
+          if (old && reason == null) throw new BadRequestException('reason: яагаад зассанаа бичнэ үү');
+          made = await insertProof(tx, p, id, b, {
+            action: action_id ?? null,
+            reason: old ? (reason ?? null) : null,
+            // Залруулга оффисоос хийгддэг: хүргэсэн газар нь өмнөх хувилбарынх хэвээр.
+            location: b.location ? found : (old?.location ?? found),
+          });
+        }
+        const proof = (await listProofs(tx, p.tenantId, id)).find((x) => x.id === made);
+        if (!proof) throw new Error('баталгаа олдсонгүй');
+        return proof;
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('action_id: өөр захиалгад ашигласан');

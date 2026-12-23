@@ -3382,6 +3382,93 @@ dialog.wh-log {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.proof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.proof-none {
+  margin: 0;
+}
+.proof-far {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
+}
+.proof-old summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+}
+.proof-old .proof {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+/* Гарын үсэг тайрагдахгүй, шөнийн горимд ч цаасан дээр. */
+.photos__grid button.is-sign {
+  background: #fff;
+}
+.photos__grid button.is-sign img {
+  object-fit: contain;
+}
+.proof-when {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.proof-add {
+  justify-self: start;
+}
+.proof-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.photos__grid .proof-thumb button {
+  position: absolute;
+  inset: 4px 4px auto auto;
+  width: 28px;
+  height: 28px;
+  aspect-ratio: auto;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+}
+.proof-sign {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.proof-sign img {
+  width: 160px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.sign {
+  position: relative;
+}
+.sign__pad {
+  display: block;
+  width: 100%;
+  aspect-ratio: 14 / 5;
+  background: #fff;
+  border: 1px dashed var(--border-strong, var(--border));
+  border-radius: var(--radius-md);
+  cursor: crosshair;
+  touch-action: none;
+}
+.sign__clear {
+  margin-top: var(--space-1);
+}
 .ord-history {
   display: grid;
   gap: var(--space-3);
