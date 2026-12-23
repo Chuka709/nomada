@@ -68,7 +68,13 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         primary ? { backgroundColor: c.brandFill } : { borderWidth: 1, borderColor: c.borderStrong },
-        { opacity: pressed ? 0.8 : 1, outlineColor: c.focus, outlineWidth: focused ? 2 : 0, outlineOffset: 2 },
+        {
+          opacity: pressed ? 0.8 : 1,
+          outlineStyle: 'solid',
+          outlineColor: c.focus,
+          outlineWidth: focused ? 2 : 0,
+          outlineOffset: 2,
+        },
       ]}
     >
       {busy ? <ActivityIndicator color={primary ? c.onBrand : c.ink} /> : null}

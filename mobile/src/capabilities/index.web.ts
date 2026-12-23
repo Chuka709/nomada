@@ -65,6 +65,10 @@ export const capabilities: Capabilities = {
     announce();
   },
   start() {
+    // Нээлттэй апп дээр өөр холбоос нээвэл хөтөч хуудсыг дахин ачаалдаггүй.
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash) window.location.reload();
+    });
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       pending = e as InstallEvent;

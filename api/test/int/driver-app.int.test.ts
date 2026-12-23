@@ -130,6 +130,13 @@ describe('эрх нээх, PIN тавих', () => {
     expect(await access(id)).toMatchObject({ status: 'invited', activated_at: null });
   });
 
+  it('түгжигдсэн жолооч шинэ холбоосоор шууд нэвтэрнэ', async () => {
+    const id = await ready();
+    only().locked = true;
+    expect((await activate((await open(id)).token)).statusCode).toBe(200);
+    expect(only().locked).toBe(false);
+  });
+
   it('PIN тавих зуур эрх хаагдвал нэвтрэхгүй', async () => {
     const id = await make();
     const { token } = await open(id);

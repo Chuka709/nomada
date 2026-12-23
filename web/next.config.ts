@@ -22,7 +22,8 @@ const config: NextConfig = {
     Promise.resolve({
       beforeFiles: [],
       afterFiles: [],
-      fallback: [{ source: '/m/:path*', destination: '/m/index.html' }],
+      // Байхгүй файл 404 байна: HTML-ийг JS гэж хадгалуулахгүй.
+      fallback: [{ source: '/m/:path((?!_expo/|assets/|fonts/|icons/|api/|auth/).*)', destination: '/m/index.html' }],
     }),
   headers: () =>
     Promise.resolve([

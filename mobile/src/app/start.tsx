@@ -215,6 +215,8 @@ function PinField({
           fontSize: 28,
           letterSpacing: 14,
           textAlign: 'center',
+          // Хөтчийн `outline: auto` нь өргөн 0 үед ч зурагддаг.
+          outlineStyle: 'solid',
           outlineWidth: 0,
         }}
       />

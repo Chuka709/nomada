@@ -53,7 +53,11 @@ export default function Home() {
       >
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
           <Title>
-            {error.kind === 'offline' ? 'Сүлжээ алга' : error.kind === 'blocked' ? 'Эрх хаалттай' : 'Түр саатлаа'}
+            {error.kind === 'offline'
+              ? 'Холбогдож чадсангүй'
+              : error.kind === 'blocked'
+                ? 'Эрх хаалттай'
+                : 'Түр саатлаа'}
           </Title>
           <T tone="muted">{error.message}</T>
         </View>

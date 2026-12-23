@@ -68,6 +68,8 @@ export class ActivationController {
     try {
       const account = { login: d.login, name: d.name, tenantId, driverId: d.id, enabled: true };
       if (!(await this.idp.setPin(d.subject, b.pin)) || !(await this.idp.update(d.subject, account))) throw gone();
+      // Хуучин PIN-ээ 5 удаа буруу оруулсан түгжээ шинэ PIN-д үлдэхгүй.
+      await this.idp.unlock(d.subject);
     } catch (err) {
       await this.db.withTenant(tenantId, (tx) => tx.query(RELEASE_SQL, [tenantId, hash]));
       throw err;

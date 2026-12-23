@@ -151,6 +151,7 @@ export default function AppAccess({
           onError={onError}
           onClose={() => {
             setDialog(null);
+            setNotice(null);
             void load();
           }}
         />
@@ -268,8 +269,8 @@ function InviteDialog({
         <div className="nm-dialog__body">
           <p className="nm-muted">
             {renew
-              ? `${driver.name}-ийн одоогийн PIN тэр даруй хүчингүй болж, бүх төхөөрөмжөөс гарна. Шинэ холбоосоор PIN-ээ дахин тавина.`
-              : `${driver.name}-д нэг удаагийн холбоос гарна. PIN-ээ өөрөө тавих тул та харахгүй.`}
+              ? `Одоогийн PIN тэр даруй хүчингүй болж, бүх төхөөрөмжөөс гарна. ${driver.name} шинэ холбоосоор PIN-ээ дахин тавина.`
+              : `Нэг удаагийн холбоос гарна. ${driver.name} PIN-ээ өөрөө тавих тул та харахгүй.`}
           </p>
           {error && (
             <p className="uf-dialog__error" role="alert">

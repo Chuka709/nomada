@@ -5,13 +5,10 @@ const FILES = self.__FILES__;
 const CACHE = `nomada-driver-${VERSION}`;
 const SHELL = '/m/index.html';
 
+// `skipWaiting` байхгүй: нээлттэй апп хуучин хэсгүүдээ (хожуу ачаалагддаг JS) хуучин кэшээс авсаар байна. Шинэ кэш бүх
+// цонх хаагдсаны дараа идэвхжинэ; сүлжээтэй үед хуудас өөрөө шууд шинэ хувилбараараа нээгдэнэ.
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (event) => {

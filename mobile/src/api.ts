@@ -2,6 +2,9 @@
 import { z } from 'zod';
 import { capabilities } from './capabilities';
 
+// CSP-д `unsafe-eval` байхгүй: zod-ийн JIT-ийг унтраана.
+z.config({ jitless: true });
+
 const TIMEOUT_MS = 15_000;
 
 export type FailureKind = 'signed_out' | 'offline' | 'blocked' | 'gone' | 'rejected' | 'server';
