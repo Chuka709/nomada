@@ -35,6 +35,7 @@ export default function OrdersView() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [panel, setPanel] = useState<Panel>(null);
   // Маягтад хадгалаагүй зүйл байхад өөр самбар нээх гэвэл эхлээд асууна.
@@ -305,6 +306,7 @@ export default function OrdersView() {
                 disabled={more}
                 onClick={() => {
                   setMore(true);
+                  setMoreError(null);
                   const from = list;
                   listOrders(filter, list.next)
                     .then(
@@ -315,7 +317,7 @@ export default function OrdersView() {
                         );
                       },
                       (err: unknown) => {
-                        setError(handle(err));
+                        setMoreError(handle(err));
                       },
                     )
                     .finally(() => {
@@ -325,6 +327,11 @@ export default function OrdersView() {
               >
                 {more ? 'Ачаалж байна…' : 'Дараагийн 100'}
               </button>
+              {moreError && (
+                <p className="nm-field__error" role="alert">
+                  {moreError}
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -286,7 +286,9 @@ function StopFields({
               value={s.text}
               aria-invalid={invalid || undefined}
               onChange={(e) => {
-                onChange({ text: e.target.value });
+                const text = e.target.value;
+                // Цэг сонговол өмнө тавьсан тэмдэг хүчингүй: эс бөгөөс ачаа хуучин тэмдэг рүү явна.
+                onChange(places.find(text) ? { text, coords: '' } : { text });
               }}
             />
             <datalist id={`${id}-places`}>{options}</datalist>

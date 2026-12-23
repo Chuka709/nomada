@@ -272,6 +272,8 @@ export default function OrderDetail({
           onError={onError}
           onClose={() => {
             setTarget(null);
+            // Өөр хүн төлөвийг нь сольсноос болж татгалзсан байж болно: шинэ байдлыг харуулна.
+            onChanged(order);
           }}
           onDone={(o) => {
             setTarget(null);
