@@ -34,6 +34,15 @@ const subscribe = (cb: () => void): (() => void) => {
   return () => listeners.delete(cb);
 };
 
+/** Гарахад: дараагийн хэрэглэгч өөр байгууллагынх байж болно. */
+export function forgetModules(): void {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // Хадгалах боломжгүй хөтөч: устгах зүйлгүй.
+  }
+}
+
 export async function refreshModules(fetchFn: typeof fetch = fetch): Promise<void> {
   if (Date.now() - askedAt < FRESH_MS) return;
   askedAt = Date.now();

@@ -4818,3 +4818,24 @@ label.rt-free__row {
 .bl-quote strong {
   font-weight: 600;
 }
+/* Утас: үнэ, товч хажуу тийш нуугдахгүй. */
+@media (max-width: 640px) {
+  .bl-table thead {
+    display: none;
+  }
+  .bl-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .bl-table td {
+    padding: 0;
+    border: 0;
+  }
+  .bl-table td:first-child {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+}
