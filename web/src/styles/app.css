@@ -3933,6 +3933,27 @@ label.rt-free__row {
 .drv-head p {
   margin: 0;
 }
+.drv-app {
+  display: grid;
+}
+.drv-app b[data-state='active'] {
+  color: var(--success);
+}
+.drv-app b[data-state='locked'],
+.drv-app b[data-state='expired'] {
+  color: var(--warning);
+}
+.drv-qr {
+  display: block;
+  width: min(240px, 100%);
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.drv-invite ol {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
 .drv-name {
   font-size: 18px;
   font-weight: 600;

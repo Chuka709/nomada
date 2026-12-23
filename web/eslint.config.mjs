@@ -4,7 +4,7 @@ import nextVitals from 'eslint-config-next/core-web-vitals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['.next/', 'node_modules/', 'public/maplibre/', 'next-env.d.ts', 'eslint.config.mjs'] },
+  { ignores: ['.next/', 'node_modules/', 'public/maplibre/', 'public/m/', 'next-env.d.ts', 'eslint.config.mjs'] },
   ...nextVitals,
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,

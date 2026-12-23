@@ -1,0 +1,85 @@
+// Нэвтрэлтийн урсгал (code + PKCE S256, state, nonce). Ажилтан (`/auth/*`) ба жолооч (`/m/auth/*`) ижил кодоор, тусдаа realm,
+// cookie-гоор (`env.realm`).
+import 'server-only';
+import * as oidc from 'openid-client';
+import { NextResponse, type NextRequest } from 'next/server';
+import type { ServerEnv } from './env';
+import { callbackUrl, oidcConfig, sessionFromTokens } from './oidc';
+import { authTxCookie, clearedAuthTxCookie, readAuthTx, safeReturnTo, sessionCookie } from './session';
+
+const text = (status: number, body: string): Response =>
+  new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+
+const LOGIN_HINT = /^[0-9a-z._-]{3,64}$/;
+
+/** `?to=/map` → Keycloak-ийн нэвтрэх хуудас. */
+export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Response> {
+  const hint = req.nextUrl.searchParams.get('login');
+  let config: oidc.Configuration;
+  try {
+    config = await oidcConfig(env);
+  } catch (err) {
+    console.error('Keycloak discovery амжилтгүй:', err);
+    return new Response('Нэвтрэлтийн сервер (Keycloak) хариу өгсөнгүй. Түр хүлээгээд дахин оролдоно уу.', {
+      status: 503,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
+  const verifier = oidc.randomPKCECodeVerifier();
+  const state = oidc.randomState();
+  const nonce = oidc.randomNonce();
+  const url = oidc.buildAuthorizationUrl(config, {
+    redirect_uri: callbackUrl(env),
+    scope: env.realm.kind === 'staff' ? 'openid email' : 'openid',
+    code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+    code_challenge_method: 'S256',
+    state,
+    nonce,
+    ...(hint && LOGIN_HINT.test(hint) ? { login_hint: hint } : {}),
+  });
+  const res = NextResponse.redirect(url, 302);
+  const c = await authTxCookie(env, {
+    verifier,
+    state,
+    nonce,
+    returnTo: safeReturnTo(req.nextUrl.searchParams.get('to'), env.realm),
+  });
+  res.cookies.set(c.name, c.value, c.options);
+  res.headers.set('cache-control', 'no-store');
+  return res;
+}
+
+/** `?code=…&state=…` → token солилцоо → session cookie → буцах хаяг руу. */
+export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Response> {
+  const tx = await readAuthTx(env, req.cookies.get(env.realm.txCookie)?.value);
+  // Аппад бичвэрийн хуудас биш, өөрийн дэлгэцээр нь.
+  const failed = (status: number, body: string): Response =>
+    env.realm.kind === 'staff'
+      ? text(status, body)
+      : NextResponse.redirect(new URL('/m/login?failed=1', env.APP_URL), 303);
+  if (!tx) return failed(400, 'Нэвтрэлтийн хугацаа дууссан эсвэл буруу хүсэлт. /auth/login-оос дахин эхлүүлнэ үү.');
+
+  // Proxy-гийн ард `req.url` дотоод хаяг байж болох тул APP_URL дээр сэргээнэ (redirect_uri-тай яг таарна).
+  const current = new URL(req.nextUrl.pathname + req.nextUrl.search, env.APP_URL);
+  let session;
+  try {
+    const tokens = await oidc.authorizationCodeGrant(await oidcConfig(env), current, {
+      pkceCodeVerifier: tx.verifier,
+      expectedState: tx.state,
+      expectedNonce: tx.nonce,
+      idTokenExpected: true,
+    });
+    session = sessionFromTokens(tokens);
+  } catch (err) {
+    console.error('Нэвтрэлт амжилтгүй:', err);
+    return failed(401, 'Нэвтрэлт амжилтгүй боллоо. /auth/login-оос дахин оролдоно уу.');
+  }
+
+  const res = NextResponse.redirect(new URL(tx.returnTo, env.APP_URL), 303);
+  const s = await sessionCookie(env, session);
+  const cleared = clearedAuthTxCookie(env);
+  res.cookies.set(s.name, s.value, s.options);
+  res.cookies.set(cleared.name, cleared.value, cleared.options);
+  res.headers.set('cache-control', 'no-store');
+  return res;
+}

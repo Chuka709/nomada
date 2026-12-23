@@ -2,9 +2,35 @@
 import 'server-only';
 import { z } from 'zod';
 
-const httpUrl = z
-  .url({ protocol: /^https?$/ })
-  .transform((u) => u.replace(/\/+$/, ''));
+/** Нэвтрэлтийн нэг тал: ажилтны вэб (`/`) эсвэл жолоочийн апп (`/m`, ADR-0022). Cookie, хугацаа, буцах хаяг тусдаа. */
+export interface Realm {
+  kind: 'staff' | 'driver';
+  /** Cookie-ийн `Path` ба `/auth/*` замын угтвар. */
+  base: '' | '/m';
+  sessionCookie: string;
+  txCookie: string;
+  /** Cookie-ийн дээд хугацаа; бодит хүчинтэй эсэхийг Keycloak-ийн refresh token шийднэ. */
+  sessionTtlSec: number;
+  home: string;
+}
+export const STAFF: Realm = {
+  kind: 'staff',
+  base: '',
+  sessionCookie: 'nomada_session',
+  txCookie: 'nomada_auth_tx',
+  sessionTtlSec: 12 * 60 * 60,
+  home: '/map',
+};
+export const DRIVER: Realm = {
+  kind: 'driver',
+  base: '/m',
+  sessionCookie: 'nomada_driver_session',
+  txCookie: 'nomada_driver_auth_tx',
+  sessionTtlSec: 30 * 24 * 60 * 60,
+  home: '/m/home',
+};
+
+const httpUrl = z.url({ protocol: /^https?$/ }).transform((u) => u.replace(/\/+$/, ''));
 
 const Schema = z
   .object({
@@ -12,6 +38,9 @@ const Schema = z
     API_URL: httpUrl.default('http://localhost:3100'),
     OIDC_ISSUER: httpUrl,
     OIDC_CLIENT_ID: z.string().min(1).default('gps-web'),
+    // Жолоочийн апп (`/m`). Хоосон бол хаалттай.
+    DRIVER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
+    DRIVER_OIDC_CLIENT_ID: z.string().min(1).default('nomada-driver-app'),
     // Session cookie-г шифрлэх түлхүүр (≥ 32 тэмдэгт). Production-д нууцын сангаас.
     SESSION_SECRET: z.string().min(32),
     API_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
@@ -20,9 +49,16 @@ const Schema = z
   .refine((e) => e.OIDC_ISSUER.startsWith('https://') || isLocal(e.OIDC_ISSUER), {
     error: 'OIDC_ISSUER нь https эсвэл localhost байх ёстой',
     path: ['OIDC_ISSUER'],
-  });
+  })
+  .refine(
+    (e) => !e.DRIVER_OIDC_ISSUER || e.DRIVER_OIDC_ISSUER.startsWith('https://') || isLocal(e.DRIVER_OIDC_ISSUER),
+    {
+      error: 'DRIVER_OIDC_ISSUER нь https эсвэл localhost байх ёстой',
+      path: ['DRIVER_OIDC_ISSUER'],
+    },
+  );
 
-export type ServerEnv = z.infer<typeof Schema>;
+export type ServerEnv = z.infer<typeof Schema> & { realm: Realm };
 
 function isLocal(url: string): boolean {
   const { hostname } = new URL(url);
@@ -35,7 +71,13 @@ export function parseServerEnv(src: Record<string, string | undefined>): ServerE
     const fields = r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`web серверийн тохиргоо буруу — ${fields}`);
   }
-  return r.data;
+  return { ...r.data, realm: STAFF };
+}
+
+/** Жолоочийн талын тохиргоо: ижил модулиуд өөр issuer, cookie-гоор ажиллана. Тохируулаагүй бол `null`. */
+export function driverEnv(env: ServerEnv = serverEnv()): ServerEnv | null {
+  if (!env.DRIVER_OIDC_ISSUER) return null;
+  return { ...env, OIDC_ISSUER: env.DRIVER_OIDC_ISSUER, OIDC_CLIENT_ID: env.DRIVER_OIDC_CLIENT_ID, realm: DRIVER };
 }
 
 let cached: ServerEnv | undefined;

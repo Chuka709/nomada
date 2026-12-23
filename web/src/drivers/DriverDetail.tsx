@@ -7,6 +7,7 @@ import { shrink } from '@/places/photos-api';
 import { Confirm } from '@/ui/dialogs';
 import { driverFields } from '@/units/unit-fields-api';
 import { type FieldDef, formatCustom } from '@/units/units-list';
+import AppAccess from './AppAccess';
 import AssignDialog from './AssignDialog';
 import { Avatar } from './Avatar';
 import { assignedText } from './driver-form';
@@ -280,6 +281,7 @@ export default function DriverDetail({
               </>
             )}
           </dl>
+          {active && <AppAccess key={driver.id} driver={driver} canManage={canManage} onError={onError} />}
           <section className="ord-sec">
             <h3>Жолоодсон машин</h3>
             {history?.data.length === 0 ? (

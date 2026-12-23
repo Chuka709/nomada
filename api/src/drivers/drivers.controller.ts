@@ -21,6 +21,7 @@ import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { DRIVER_FIELDS, fieldDefsForWrite } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { DriverIdp } from '../driver-app/driver-idp';
 import { ObjectStorage } from '../storage/object-storage';
 import { photoKey } from './driver-photo.controller';
 import { lockAssignments, need, parse, pathId, refuseHiddenUnit, requireDriver } from './shared';
@@ -88,6 +89,9 @@ const UPDATE_SQL = `UPDATE drivers SET
 const CURRENT_SQL = `SELECT id::text AS id FROM driver_assignments
    WHERE tenant_id = $1 AND driver_id = $2::uuid AND ended_at IS NULL`;
 const END_SQL = 'SELECT app.end_driver_assignment($1::uuid, $2::uuid)';
+// Аппын нэвтрэх хэрэглэгч (ADR-0022). Санд эрхийг trigger хаана; энэ нь Keycloak-ийн талд.
+const SUBJECT_SQL = `SELECT u.idp_subject AS subject FROM drivers d JOIN users u ON u.tenant_id = d.tenant_id AND u.id = d.user_id
+   WHERE d.tenant_id = $1 AND d.id = $2::uuid AND u.idp_subject IS NOT NULL`;
 const DELETE_SQL = 'DELETE FROM drivers WHERE tenant_id = $1 AND id = $2::uuid RETURNING photo_id::text AS photo_id';
 
 const text = (field: string, max: number) =>
@@ -202,6 +206,7 @@ export class DriversController {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(ObjectStorage) private readonly storage: ObjectStorage,
+    @Inject(DriverIdp) private readonly idp: DriverIdp,
   ) {}
 
   @Get()
@@ -293,8 +298,10 @@ export class DriversController {
     need(p, 'drivers.manage');
     const id = pathId(raw);
     const b = parse(UpdateBody, body);
+    let closed: string | undefined;
+    let saved: DriverView;
     try {
-      return await this.db.withTenant(p.tenantId, async (tx) => {
+      saved = await this.db.withTenant(p.tenantId, async (tx) => {
         if (b.status) await lockAssignments(tx, p.tenantId);
         await requireDriver(tx, p, id);
         if (b.status === 'archived') await refuseHiddenUnit(tx, p, id, null);
@@ -319,6 +326,7 @@ export class DriversController {
         if (b.status === 'archived') {
           const [cur] = await tx.query<{ id: string }>(CURRENT_SQL, [p.tenantId, id]);
           if (cur) await tx.query(END_SQL, [cur.id, p.userId]);
+          closed = (await tx.query<{ subject: string }>(SUBJECT_SQL, [p.tenantId, id]))[0]?.subject;
         }
         return load(tx, p, id);
       });
@@ -326,6 +334,8 @@ export class DriversController {
       if (isUniqueViolation(err)) throw new ConflictException('external_id: давхардсан');
       throw err;
     }
+    if (closed) await this.idp.closeQuietly(closed);
+    return saved;
   }
 
   /** Хувь хүний мэдээллийг бүрэн арилгана (оноолтын түүх, зураг хамт). Ажлаас гарсанд `status: archived`. */
@@ -334,12 +344,15 @@ export class DriversController {
   async remove(@CurrentPrincipal() p: Principal, @Param('driver_id') raw: string): Promise<void> {
     need(p, 'drivers.manage');
     const id = pathId(raw);
+    let subject: string | undefined;
     const [row] = await this.db.withTenant(p.tenantId, async (tx) => {
       await lockAssignments(tx, p.tenantId);
       await requireDriver(tx, p, id);
       await refuseHiddenUnit(tx, p, id, null);
+      subject = (await tx.query<{ subject: string }>(SUBJECT_SQL, [p.tenantId, id]))[0]?.subject;
       return tx.query<{ photo_id: string | null }>(DELETE_SQL, [p.tenantId, id]);
     });
+    if (subject) await this.idp.removeQuietly(subject);
     if (row?.photo_id) await this.storage.removeQuietly([photoKey(p.tenantId, id, row.photo_id)]);
   }
 }

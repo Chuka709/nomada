@@ -2,7 +2,7 @@
 // хэзээ ч харахгүй. Хугацаа дуусах дөхсөн token-ийг энд refresh хийж cookie-г шинэчилнэ.
 import 'server-only';
 import type { ServerEnv } from './env';
-import { needsRefresh, refreshSession } from './oidc';
+import { isSessionGone, needsRefresh, refreshSession } from './oidc';
 import { isSameOrigin } from './same-origin';
 import { clearedSessionCookie, readSession, sessionCookie, type CookieSpec, type Session } from './session';
 
@@ -53,6 +53,8 @@ export interface ProxyRequest {
   search: string;
   headers: Headers;
   sessionCookie: string | undefined;
+  /** Нэвтрэлтгүй endpoint (жолоочийн холбоос): token нэмэхгүй. */
+  anonymous?: boolean;
   /** Зураг бол байт, бусад нь текст. */
   body: () => Promise<string | ArrayBuffer>;
 }
@@ -64,16 +66,18 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   const url = upstreamUrl(env.API_URL, req.segments, req.search);
   if (!url) return json(404, 'not_found', 'Ийм зам алга');
 
-  let session: Session | null = await readSession(env, req.sessionCookie);
-  if (!session) return json(401, 'unauthenticated', 'Нэвтрэх шаардлагатай');
+  let session: Session | null = req.anonymous ? null : await readSession(env, req.sessionCookie);
+  if (!session && !req.anonymous) return json(401, 'unauthenticated', 'Нэвтрэх шаардлагатай');
 
   let cookie: CookieSpec | undefined;
-  if (needsRefresh(session)) {
+  if (session && needsRefresh(session)) {
     try {
       session = await refreshSession(env, session);
       cookie = await sessionCookie(env, session);
     } catch (err) {
       console.error('Token refresh амжилтгүй:', err);
+      // Keycloak түр унасан: нэвтрэлт хэвээр, дараагийн хүсэлтэд дахин оролдоно.
+      if (!isSessionGone(err)) return json(503, 'auth_unavailable', 'Нэвтрэлтийн сервер түр хариу өгөхгүй байна');
       return json(401, 'unauthenticated', 'Session дууссан, дахин нэвтэрнэ үү', clearedSessionCookie(env));
     }
   }
@@ -89,10 +93,8 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
     if (size > max) return json(413, 'too_large', 'Хүсэлт хэт том');
   }
 
-  const headers = new Headers({
-    authorization: `Bearer ${session.at}`,
-    accept: 'application/json',
-  });
+  const headers = new Headers({ accept: 'application/json' });
+  if (session) headers.set('authorization', `Bearer ${session.at}`);
   if (body !== undefined && ct) headers.set('content-type', ct);
 
   let upstream: Response;

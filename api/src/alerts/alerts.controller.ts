@@ -111,7 +111,7 @@ const ASSIGNEES_SQL = `WITH RECURSIVE g AS (
     SELECT ug.parent_id FROM unit_groups ug JOIN g ON ug.id = g.id WHERE ug.tenant_id = $1 AND ug.parent_id IS NOT NULL
   )
   SELECT u.id::text AS id, u.display_name AS name FROM users u
-   WHERE u.tenant_id = $1 AND u.status = 'active'
+   WHERE u.tenant_id = $1 AND u.status = 'active' AND u.kind = 'staff'
      AND EXISTS (SELECT 1 FROM role_permissions rp
                   WHERE rp.tenant_id = $1 AND rp.role_id = u.role_id AND rp.permission = 'positions.view')
      AND (u.unit_access = 'all' OR EXISTS (SELECT 1 FROM user_unit_groups x JOIN g ON g.id = x.group_id

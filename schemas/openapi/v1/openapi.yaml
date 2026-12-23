@@ -51,6 +51,8 @@ tags:
     description: Цэг (POI) — харилцагч, агуулах зэрэг байршил.
   - name: Drivers
     description: Жолооч, машинд оноолт.
+  - name: DriverApp
+    description: Жолоочийн апп (M10, ADR-0022) — тусдаа realm-ийн token, зөвхөн өөрийн мэдээлэл.
   - name: Orders
     description: Захиалга (хүргэлт).
   - name: Routes
@@ -4444,6 +4446,280 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /drivers/{driver_id}/app-access:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Drivers]
+      operationId: getDriverAppAccess
+      summary: Жолоочийн аппын эрхийн төлөв
+      description: |
+        Эрх `drivers.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAppAccess'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Drivers]
+      operationId: openDriverAppAccess
+      summary: Аппын эрх нээх, эсвэл шинэ холбоос авах
+      description: |
+        Эрх `drivers.manage`. Нэг удаагийн холбоосны token-ийг зөвхөн энд нэг удаа буцаана (24 цаг). Өмнөх холбоос,
+        PIN, бүх төхөөрөмжийн нэвтрэлт хүчингүй болно. PIN-ийг жолооч өөрөө тавина. Нэвтрэх нэр эзэлсэн бол 409
+        `login_taken`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverAppAccessOpen'
+      responses:
+        '201':
+          description: Холбоос үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverInvite'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ түр ажиллахгүй, эсвэл жолоочийн апп энэ серверт тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Drivers]
+      operationId: closeDriverAppAccess
+      summary: Аппын эрх хаах
+      description: |
+        Эрх `drivers.manage`. Тэр даруй хүчинтэй. Жолоочийг архивлах, устгахад мөн адил хаагдана.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Хаагдсан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /drivers/{driver_id}/app-access/logout:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Drivers]
+      operationId: logoutDriverApp
+      summary: Бүх төхөөрөмжөөс гаргах
+      description: |
+        Эрх `drivers.manage`. Жолооч PIN-ээрээ дахин нэвтэрнэ. Нээлттэй апп 5 минутын дотор гарна.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Болсон
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ түр ажиллахгүй, эсвэл жолоочийн апп энэ серверт тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /drivers/{driver_id}/app-access/unlock:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Drivers]
+      operationId: unlockDriverApp
+      summary: PIN-ий түгжээ тайлах
+      description: |
+        Эрх `drivers.manage`. 5 буруу оролдлогын 15 минутын түгжээг цуцална.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Болсон
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ түр ажиллахгүй, эсвэл жолоочийн апп энэ серверт тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /driver-activation/check:
+    post:
+      tags: [DriverApp]
+      operationId: checkDriverInvite
+      summary: Нэг удаагийн холбоос шалгах
+      description: |
+        Нэвтрэлтгүй. Token хаягт биш, биед ирнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverInviteCheck'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverInviteInfo'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '410':
+          description: Холбоос хүчингүй (ашигласан, хугацаа дууссан, солигдсон). Шалтгааныг ялгахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /driver-activation:
+    post:
+      tags: [DriverApp]
+      operationId: activateDriver
+      summary: Холбоосоор PIN тавих
+      description: |
+        Нэвтрэлтгүй. Холбоос нэг л удаа ажиллана. Амархан таагдах PIN (дараалсан, давтагдсан, утасны хэсэг) — 400, холбоос үлдэнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverActivation'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverActivated'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '410':
+          description: Холбоос хүчингүй (ашигласан, хугацаа дууссан, солигдсон). Шалтгааныг ялгахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ түр ажиллахгүй, эсвэл жолоочийн апп энэ серверт тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /my/profile:
+    get:
+      tags: [DriverApp]
+      operationId: getMyProfile
+      summary: Нэвтэрсэн жолооч
+      description: |
+        Зөвхөн жолоочийн аппын token.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfile'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/consent:
+    post:
+      tags: [DriverApp]
+      operationId: giveMyConsent
+      summary: Мэдээлэл цуглуулах танилцуулгыг зөвшөөрөх
+      description: |
+        `version` — `getMyProfile`-ийн `consent.version`. Давтан илгээхэд анхны цаг үлдэнэ.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyConsent'
+      responses:
+        '204':
+          description: Хадгалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /drivers/{driver_id}/photo:
     parameters:
       - name: driver_id
@@ -5732,6 +6008,13 @@ paths:
 
 components:
   securitySchemes:
+    DriverApp:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Жолоочийн realm-ийн (`nomada-drivers`) access token. Зөвхөн `/my/*`; бусад endpoint 403 `driver_not_supported`,
+        харин ажилтны token `/my/*`-д 403 `driver_only`.
     ApiKey:
       type: apiKey
       in: header
@@ -7746,6 +8029,129 @@ components:
           items:
             type: string
             format: uuid
+    DriverAppAccess:
+      type: object
+      required: [status, login, activated_at, invite_expires_at, consent_at, locked]
+      properties:
+        status:
+          description: '`none` — нээгээгүй эсвэл хаасан; `invited` — холбоос хүлээгдэж байна; `expired` — холбоос ашиглаагүй дууссан; `active` — PIN тавьсан.'
+          type: string
+          enum: [none, invited, expired, active]
+        login:
+          description: Нэвтрэх нэр, анхдагчаар утасны дугаар.
+          type: [string, 'null']
+        activated_at:
+          type: [string, 'null']
+          format: date-time
+        invite_expires_at:
+          type: [string, 'null']
+          format: date-time
+        consent_at:
+          type: [string, 'null']
+          format: date-time
+        locked:
+          description: 5 буруу PIN-ээс болж түгжигдсэн. `null` — одоо мэдэх боломжгүй.
+          type: [boolean, 'null']
+    DriverAppAccessOpen:
+      type: object
+      additionalProperties: false
+      properties:
+        login:
+          description: Өгөхгүй бол өмнөх нэр, эсвэл жолоочийн утасны дугаар.
+          type: string
+          pattern: '^[0-9A-Za-z._-]{3,64}$'
+    DriverInvite:
+      type: object
+      required: [login, token, expires_at]
+      properties:
+        login:
+          type: string
+        token:
+          description: Нууц. Аппын `/m/start#<token>` холбоост орно.
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    DriverInviteCheck:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+    DriverInviteInfo:
+      type: object
+      required: [name, organization, login]
+      properties:
+        name:
+          type: string
+        organization:
+          type: string
+        login:
+          type: string
+    DriverActivation:
+      type: object
+      additionalProperties: false
+      required: [token, pin]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+        pin:
+          type: string
+          pattern: '^[0-9]{6}$'
+    DriverActivated:
+      type: object
+      required: [login]
+      properties:
+        login:
+          type: string
+    MyProfile:
+      type: object
+      required: [id, name, login, organization, timezone, unit, consent]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        login:
+          type: string
+        organization:
+          type: string
+        timezone:
+          type: string
+          examples: [Asia/Ulaanbaatar]
+        unit:
+          description: Одоо оноогдсон машин.
+          type: [object, 'null']
+          required: [id, name, plate_number]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            plate_number:
+              type: [string, 'null']
+        consent:
+          type: object
+          required: [version, accepted_at]
+          properties:
+            version:
+              description: Одоогийн танилцуулгын хувилбар.
+              type: string
+            accepted_at:
+              description: Энэ хувилбарыг зөвшөөрсөн цаг, эсвэл `null`.
+              type: [string, 'null']
+              format: date-time
+    MyConsent:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: string
+          maxLength: 32
     Driver:
       type: object
       required: [id, name, phone, licence_classes, licence_expires_on, status, photo_id, group, assignment, custom_fields, created_at, updated_at]

@@ -3,7 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { ValkeyModule } from '../valkey/valkey.module';
-import { AuthGuard, TOKEN_VERIFIER } from './auth.guard';
+import { AuthGuard, DRIVER_TOKEN_VERIFIER, TOKEN_VERIFIER } from './auth.guard';
 import { MeController } from './me.controller';
 import { RateLimiter } from './rate-limiter';
 import { TokenVerifier } from './token-verifier';
@@ -22,6 +22,20 @@ import { TokenVerifier } from './token-verifier';
           jwksTimeoutMs: env.OIDC_JWKS_TIMEOUT_MS,
           clockToleranceSec: env.OIDC_CLOCK_TOLERANCE_SEC,
         }),
+    },
+    {
+      provide: DRIVER_TOKEN_VERIFIER,
+      inject: [ENV],
+      useFactory: (env: Env) =>
+        env.DRIVER_OIDC_ISSUER
+          ? new TokenVerifier({
+              issuer: env.DRIVER_OIDC_ISSUER,
+              audience: env.DRIVER_OIDC_AUDIENCE,
+              jwksUrl: env.DRIVER_OIDC_JWKS_URL ?? `${env.DRIVER_OIDC_ISSUER}/protocol/openid-connect/certs`,
+              jwksTimeoutMs: env.OIDC_JWKS_TIMEOUT_MS,
+              clockToleranceSec: env.OIDC_CLOCK_TOLERANCE_SEC,
+            })
+          : null,
     },
     RateLimiter,
     // Глобал: шинэ controller анхдагчаар хаалттай (нээхийн тулд @Public() тодорхой бичнэ).

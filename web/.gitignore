@@ -1,5 +1,7 @@
 node_modules/
 public/maplibre/
+# `mobile/`-ийн вэб build (pnpm export:web)
+public/m/
 .next/
 next-env.d.ts
 *.tsbuildinfo

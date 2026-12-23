@@ -15,6 +15,8 @@ export interface Principal {
   tenantStatus: TenantStatus;
   /** API түлхүүрээр нэвтэрсэн: `userId` нь түлхүүрийн id. Хүний хүсэлтэд байхгүй. */
   apiKey?: { id: string; name: string };
+  /** Жолоочийн аппаар нэвтэрсэн (ADR-0022): `drivers.id`. Ажилтанд байхгүй. */
+  driverId?: string;
 }
 
 /** `users` руу заасан баганад бичих id: API түлхүүрээр хийсэн үйлдэлд `null`. */
@@ -47,3 +49,16 @@ export const CurrentPrincipal = createParamDecorator((_: unknown, ctx: Execution
   if (!principal) throw new Error('CurrentPrincipal: guard principal бөглөөгүй');
   return principal;
 });
+
+export const FOR_DRIVER = 'nomada:forDriver';
+/**
+ * Жолоочийн аппын endpoint (`/v1/my/*`): зөвхөн жолоочийн realm-ийн token. Тэмдэглээгүй бүх endpoint жолоочид, тэмдэглэсэн нь
+ * ажилтанд хаалттай — шинэ endpoint санамсаргүй нээгдэхгүй.
+ */
+export const ForDriver = (): MethodDecorator & ClassDecorator => SetMetadata(FOR_DRIVER, true);
+
+/** `@ForDriver()` endpoint-д жолоочийн id. */
+export function driverOf(p: Principal): string {
+  if (!p.driverId) throw new Error('driverOf: @ForDriver() тэмдэглээгүй endpoint');
+  return p.driverId;
+}

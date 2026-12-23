@@ -12,6 +12,9 @@ import { loadEnv } from '../../../src/config/env';
 import type { SeedUser } from '../../../src/seed/data';
 
 const ISS = 'http://localhost:8180/realms/gps';
+const DRIVER_ISS = 'http://localhost:8180/realms/nomada-drivers';
+/** `driver: true` — жолоочийн realm-ийн token. */
+export type TestUser = Pick<SeedUser, 'tenantId' | 'idpSubject'> & { driver?: true };
 export const CENTRIFUGO_SECRET = 'int_test_centrifugo_secret';
 
 export interface TestResponse {
@@ -24,26 +27,26 @@ export interface TestResponse {
 export interface TestApp {
   post(
     url: string,
-    user?: SeedUser,
+    user?: TestUser,
     body?: unknown,
     extra?: Record<string, string>,
   ): Promise<TestResponse>;
-  delete(url: string, user?: SeedUser): Promise<TestResponse>;
+  delete(url: string, user?: TestUser): Promise<TestResponse>;
   patch(
     url: string,
-    user: SeedUser | undefined,
+    user: TestUser | undefined,
     body: unknown,
     extra?: Record<string, string>,
   ): Promise<TestResponse>;
   put(
     url: string,
-    user: SeedUser,
+    user: TestUser,
     body: unknown,
     extra?: Record<string, string>,
   ): Promise<TestResponse>;
   get(
     url: string,
-    user?: SeedUser,
+    user?: TestUser,
     extra?: Record<string, string>,
   ): Promise<TestResponse>;
   close(): Promise<void>;
@@ -69,6 +72,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
         S3_ENDPOINT: inject('s3Url'),
         S3_CREATE_BUCKET: 'true',
         OIDC_ISSUER: ISS,
+        DRIVER_OIDC_ISSUER: DRIVER_ISS,
+        DRIVER_OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
         CENTRIFUGO_TOKEN_HMAC_SECRET: CENTRIFUGO_SECRET,
         OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
         ...env,
@@ -80,12 +85,12 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
   const fastify = app.getHttpAdapter().getInstance();
   await fastify.ready();
 
-  const token = (u: SeedUser) =>
+  const token = (u: TestUser) =>
     new SignJWT({ typ: 'Bearer', tenant_id: u.tenantId })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
       .setSubject(u.idpSubject)
-      .setIssuer(ISS)
-      .setAudience('gps-api')
+      .setIssuer(u.driver ? (env['DRIVER_OIDC_ISSUER'] ?? DRIVER_ISS) : ISS)
+      .setAudience(u.driver ? 'nomada-my-api' : 'gps-api')
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(pair.privateKey);

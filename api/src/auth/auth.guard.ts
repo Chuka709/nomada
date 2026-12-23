@@ -16,6 +16,7 @@ import { API_KEY_SCOPE, type ApiKeyScope, parseApiKey } from './api-key';
 import {
   ALLOW_INACTIVE_TENANT,
   type AuthRequest,
+  FOR_DRIVER,
   IS_PUBLIC,
   type Principal,
   TENANT_STATUSES,
@@ -25,6 +26,8 @@ import { RateLimiter } from './rate-limiter';
 import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from './token-verifier';
 
 export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');
+/** Жолоочийн realm-ийнх; тохируулаагүй бол `null`. */
+export const DRIVER_TOKEN_VERIFIER = Symbol('DRIVER_TOKEN_VERIFIER');
 
 // Scheme-ийн нэр том, жижиг үсэг ялгахгүй (RFC 7235); token-ийн тэмдэгт нь хатуу.
 const BEARER = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
@@ -32,7 +35,8 @@ const KNOWN = new Set<string>(PERMISSIONS);
 
 interface UserRow {
   id: string;
-  email: string;
+  email: string | null;
+  driver_id: string | null;
   display_name: string;
   unit_access: 'all' | 'groups';
   role_id: string;
@@ -43,13 +47,15 @@ interface UserRow {
 }
 
 // Идэвхтэй хэрэглэгч л. RLS + tenant_id шүүлтүүр: token-ий tenant-аас өөр tenant-ийн мөр хэзээ ч олдохгүй.
-const USER_SQL = `SELECT u.id, u.email, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
+// `kind` — token-ийн realm: нэг realm-ийн `sub` нөгөө төрлийн хэрэглэгч болохгүй.
+const USER_SQL = `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
        ARRAY(SELECT rp.permission::text FROM role_permissions rp
               WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions,
        t.status AS tenant_status
   FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id
        JOIN tenants t ON t.id = u.tenant_id
- WHERE u.tenant_id = $1 AND u.idp_subject = $2 AND u.status = 'active'`;
+       LEFT JOIN drivers d ON d.tenant_id = u.tenant_id AND d.user_id = u.id AND d.status = 'active'
+ WHERE u.tenant_id = $1 AND u.idp_subject = $2 AND u.status = 'active' AND u.kind = $3`;
 
 interface KeyRow {
   id: string;
@@ -85,6 +91,7 @@ export class AuthGuard implements CanActivate {
     @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(DRIVER_TOKEN_VERIFIER) private readonly driverVerifier: TokenVerifier | null,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -95,20 +102,29 @@ export class AuthGuard implements CanActivate {
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (!token) throw unauthorized(ctx);
 
+    // Issuer-ийг эндээс зөвхөн аль түлхүүрээр шалгахыг сонгоход: итгэх эсэхийг сонгосон verifier нь шийднэ.
+    const driver = this.driverVerifier !== null && this.driverVerifier.issued(token);
     let verified;
     try {
-      verified = await this.verifier.verify(token);
+      verified = await (driver ? this.driverVerifier : this.verifier).verify(token);
     } catch (err) {
       if (err instanceof InvalidTokenError) throw unauthorized(ctx, 'invalid_token');
       if (err instanceof TokenVerifierUnavailableError) throw new ServiceUnavailableException();
       throw err;
     }
 
+    const forDriver = this.reflector.getAllAndOverride<boolean | undefined>(FOR_DRIVER, [ctx.getHandler(), ctx.getClass()]);
+    if (driver !== (forDriver === true)) {
+      throw driver
+        ? closed('driver_not_supported', 'Жолоочийн аппаас энэ үйлдлийг хийх боломжгүй')
+        : closed('driver_only', 'Зөвхөн жолоочийн аппад');
+    }
+
     const rows = await this.db.withTenant(verified.tenantId, (tx) =>
-      tx.query<UserRow>(USER_SQL, [verified.tenantId, verified.sub]),
+      tx.query<UserRow>(USER_SQL, [verified.tenantId, verified.sub, driver ? 'driver' : 'staff']),
     );
     const row = rows[0];
-    if (!row) throw new ForbiddenException();
+    if (!row || (driver && !row.driver_id)) throw new ForbiddenException();
     const principal = toPrincipal(verified.tenantId, verified.sub, row);
     req.principal = principal;
     if (
@@ -129,7 +145,7 @@ export class AuthGuard implements CanActivate {
     const ip = req.ip.replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
     const [row] = await this.db.withTenant(tenantId, (tx) => tx.query<KeyRow>(KEY_SQL, [tenantId, parsed.hash, ip]));
     if (!row) throw unauthorized(ctx);
-    if (!row.ip_ok) throw keyForbidden('api_key_ip', 'Энэ IP хаягаас түлхүүрийг ашиглах эрхгүй');
+    if (!row.ip_ok) throw closed('api_key_ip', 'Энэ IP хаягаас түлхүүрийг ашиглах эрхгүй');
 
     const rate = await this.limiter.hit(tenantId, row.id);
     if (rate) {
@@ -146,8 +162,8 @@ export class AuthGuard implements CanActivate {
 
     // Тэмдэглээгүй endpoint түлхүүрт хаалттай: шинэ endpoint санамсаргүй нээгдэхгүй.
     const scope = this.reflector.get<ApiKeyScope | undefined>(API_KEY_SCOPE, ctx.getHandler());
-    if (!scope) throw keyForbidden('api_key_not_supported', 'Энэ үйлдлийг API түлхүүрээр хийх боломжгүй');
-    if (!row.scopes.includes(scope)) throw keyForbidden('api_key_scope', `Түлхүүрт ${scope} эрх алга`);
+    if (!scope) throw closed('api_key_not_supported', 'Энэ үйлдлийг API түлхүүрээр хийх боломжгүй');
+    if (!row.scopes.includes(scope)) throw closed('api_key_scope', `Түлхүүрт ${scope} эрх алга`);
     const status = toStatus(row.tenant_status);
     if (status !== 'active') throw tenantBlocked(status);
     req.principal = {
@@ -167,7 +183,7 @@ export class AuthGuard implements CanActivate {
   }
 }
 
-const keyForbidden = (code: string, message: string): ForbiddenException =>
+const closed = (code: string, message: string): ForbiddenException =>
   new ForbiddenException({ statusCode: 403, error: 'Forbidden', code, message });
 
 /** Сангийн CHECK-ээс гадуурх утга гарвал хамгийн хатуугаар (suspended). */
@@ -202,12 +218,13 @@ function toPrincipal(tenantId: string, sub: string, row: UserRow): Principal {
     tenantId,
     userId: row.id,
     sub,
-    email: row.email,
+    email: row.email ?? '',
     displayName: row.display_name,
     role: { id: row.role_id, name: row.role_name, builtin: row.builtin },
     unitAccess: row.unit_access,
     // Domain нь каталогоос гадуурх утгыг зөвшөөрөхгүй; энд зөвхөн төрлийг нарийсгана.
     permissions: row.permissions.filter((p): p is Permission => KNOWN.has(p)),
     tenantStatus: toStatus(row.tenant_status),
+    ...(row.driver_id ? { driverId: row.driver_id } : {}),
   };
 }

@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Nomada Жолооч",
+    "slug": "nomada-driver",
+    "version": "0.1.0",
+    "scheme": "nomada-driver",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios", "android", "web"],
+    "icon": "../docs/brand/app-icon-1024.png",
+    "web": { "output": "single", "bundler": "metro", "name": "Nomada Жолооч", "lang": "mn" },
+    "experiments": { "baseUrl": "/m" },
+    "plugins": [["expo-router", { "root": "src/app" }]]
+  }
+}

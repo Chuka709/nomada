@@ -1,6 +1,6 @@
 // Keycloak-ийн access token-ийг шалгана (docs/05 API2: iss/aud/exp). Нууц түлхүүр хадгалахгүй — зөвхөн
 // realm-ийн нийтийн JWKS. Сүлжээний дуудлага timeout-той (CLAUDE.md: гадагш дуудлага бүр timeout-той).
-import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, decodeJwt, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** JWT-ийн дээд урт: Keycloak-ийн token ~1–2 KB. Том оролтыг parse хийхээс өмнө татгалзана. */
@@ -50,6 +50,16 @@ export class TokenVerifier {
         cooldownDuration: 30_000,
         cacheMaxAge: 10 * 60_000,
       });
+  }
+
+  /** Token өөрийгөө энэ issuer-ийнх гэж байгаа эсэх. Гарын үсэг ШАЛГААГҮЙ: зөвхөн verifier сонгоход. */
+  issued(token: string): boolean {
+    if (token.length > MAX_TOKEN_LENGTH) return false;
+    try {
+      return decodeJwt(token).iss === this.#options.issuer;
+    } catch {
+      return false;
+    }
   }
 
   /** Харилцагчийн (`gps` realm) access token: `tenant_id` заавал. */
