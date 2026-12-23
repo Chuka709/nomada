@@ -89,6 +89,9 @@ const EnvSchema = z.object({
   // Зөвхөн local: http://localhost хүлээн авагч бүртгэнэ.
   WEBHOOK_ALLOW_LOCAL: z.stringbool().default(false),
   CENTRIFUGO_WS_URL: z.url({ protocol: /^wss?$/ }).default('ws://localhost:8000/connection/websocket'),
+  // Чатын дохио нийтлэх сервер талын API (ADR-0022 §6). Зөвхөн дотоод сүлжээнд; түлхүүр нууц — хэвлэхгүй.
+  CENTRIFUGO_API_URL: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8000'),
+  CENTRIFUGO_API_KEY: z.string().min(1).default('local_api_key'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

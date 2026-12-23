@@ -53,6 +53,8 @@ tags:
     description: Жолооч, машинд оноолт.
   - name: DriverApp
     description: Жолоочийн апп (M10, ADR-0022) — тусдаа realm-ийн token, зөвхөн өөрийн мэдээлэл.
+  - name: Chat
+    description: Жолооч нартай бичилцэх (M07, ADR-0022).
   - name: Orders
     description: Захиалга (хүргэлт).
   - name: Routes
@@ -268,6 +270,9 @@ paths:
         `purpose = alerts` → зөвхөн хэрэглэгчийн өөрийн `alerts:<tenant_id>:<user_id>` суваг (бүлгийн хязгааргүй). Мессеж:
         `{"alert": {id, rule_name, severity, unit_id, unit_name, started_at, fired_at}}` — дэлгэцийн цонхонд. Баталгаагүй
         (at-most-once): алдсаныг `GET /alerts`-аас нөхнө.
+
+        `purpose = chat` → `chat:<tenant_id>` суваг, эрх `chat.use` (`positions.view` биш). Мессеж `{"type": "chat"}` — агуулгагүй:
+        аль нэг яриа өөрчлөгдсөн, `GET /chats`-аар уншина. Баталгаагүй.
       security:
         - OAuth2: []
       requestBody:
@@ -280,7 +285,7 @@ paths:
               properties:
                 purpose:
                   type: string
-                  enum: [positions, alerts]
+                  enum: [positions, alerts, chat]
                   default: positions
       responses:
         '200':
@@ -4850,6 +4855,622 @@ paths:
           $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/messages:
+    get:
+      tags: [DriverApp]
+      operationId: listMyMessages
+      summary: Диспетчертэй бичилцсэн яриа
+      description: |
+        Жолоочийн нэг тасралтгүй яриа, `seq`-ийн өсөхөөр. `unread` — диспетчерийн уншаагүй мессеж.
+      security:
+        - DriverApp: []
+      parameters:
+      - name: before
+        in: query
+        description: Энэ `seq`-ээс өмнөх, сүүлийнхээс нь
+        schema:
+          type: integer
+          minimum: 0
+      - name: after
+        in: query
+        description: Энэ `seq`-ээс хойш, эхнээс нь. `before`-той хамт өгөхгүй
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ChatPage'
+                  - type: object
+                    required: [unread]
+                    properties:
+                      unread:
+                        type: integer
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [DriverApp]
+      operationId: sendMyMessage
+      summary: Диспетчерт бичих
+      description: |
+        Сүлжээгүй бичсэнийг хожуу ч илгээнэ. `id`-г апп үүсгэнэ: давтан илгээхэд анхны мессеж буцна, өөр мессежид ашигласан бол 409.
+        `order_id` — хавсаргах захиалга; өөрт нь оноогдож байгаагүй бол 404.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, body, written_at, sent_at]
+              properties:
+                id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                order_id:
+                  type: [string, 'null']
+                  format: uuid
+                written_at:
+                  type: string
+                  format: date-time
+                sent_at:
+                  type: string
+                  format: date-time
+                  description: Илгээх мөчид төхөөрөмжийн цаг
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/messages/read:
+    post:
+      tags: [DriverApp]
+      operationId: readMyMessages
+      summary: Уншсанаа тэмдэглэх
+      description: |
+        `seq` хүртэлхийг. Буцаж багасахгүй.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [seq]
+              properties:
+                seq:
+                  type: integer
+                  minimum: 1
+      responses:
+        '204':
+          description: Тэмдэглэсэн
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/messages/{message_id}:
+    parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [DriverApp]
+      operationId: sendMyPhoto
+      summary: Диспетчерт зураг илгээх
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). `message_id`-г апп үүсгэнэ, давтан илгээхэд давхардахгүй.
+      security:
+        - DriverApp: []
+      parameters:
+      - name: order_id
+        in: query
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: written_at
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: sent_at
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/messages/{message_id}/photo:
+    parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [DriverApp]
+      operationId: getMyMessagePhoto
+      summary: Чатын зураг
+      description: |
+        Зөвхөн өөрийн ярианых.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/realtime/token:
+    post:
+      tags: [DriverApp]
+      operationId: createMyRealtimeToken
+      summary: Чатын дохионы токен
+      description: |
+        Зөвхөн өөрийн `chat:<tenant_id>:<driver_id>` суваг. Мессеж `{"type": "chat"}` — агуулгагүй: `listMyMessages`-ээр уншина.
+        Баталгаагүй (at-most-once) тул үе үе асууж нөхнө.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/RealtimeToken'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats:
+    get:
+      tags: [Chat]
+      operationId: listChats
+      summary: Жолооч нартай бичилцсэн яриа
+      description: |
+        Сүүлд бичсэнээр нь. Эрх `chat.use`, харагдах жолоочоор.
+      security:
+        - OAuth2: []
+      parameters:
+      - name: unread
+        in: query
+        description: Зөвхөн уншаагүй мессежтэй
+        schema:
+          type: boolean
+          default: false
+      - name: q
+        in: query
+        description: Жолоочийн нэр
+        schema:
+          type: string
+          maxLength: 200
+      - name: after
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Chat'
+                  next_cursor:
+                    type: [string, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/unread:
+    get:
+      tags: [Chat]
+      operationId: countUnreadChats
+      summary: Уншаагүй мессежтэй ярианы тоо
+      description: |
+        Эрх `chat.use`. Диспетчерүүд нэг тал: хэн нэг нь уншвал бүгдэд уншсан.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count:
+                    type: integer
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/{driver_id}/messages:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Chat]
+      operationId: listChatMessages
+      summary: Нэг жолоочтой бичилцсэн мессеж
+      description: |
+        `seq`-ийн өсөхөөр. Яриа эхлээгүй бол хоосон. Эрх `chat.use`; харагдахгүй жолооч — 404.
+      security:
+        - OAuth2: []
+      parameters:
+      - name: before
+        in: query
+        description: Энэ `seq`-ээс өмнөх, сүүлийнхээс нь
+        schema:
+          type: integer
+          minimum: 0
+      - name: after
+        in: query
+        description: Энэ `seq`-ээс хойш, эхнээс нь. `before`-той хамт өгөхгүй
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ChatPage'
+                  - type: object
+                    required: [driver]
+                    properties:
+                      driver:
+                        $ref: '#/components/schemas/ChatDriver'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Chat]
+      operationId: sendChatMessage
+      summary: Жолоочид бичих
+      description: |
+        `id`-г клиент үүсгэнэ: давтан илгээхэд давхардахгүй. Засах, устгах боломжгүй. Жолоочид аппын эрх нээгээгүй бол 409.
+        `order_id` хавсаргахад `orders.manage` хэрэгтэй. Эрх `chat.use`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, body]
+              properties:
+                id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                order_id:
+                  type: [string, 'null']
+                  format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/{driver_id}/messages/{message_id}:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [Chat]
+      operationId: sendChatPhoto
+      summary: Жолоочид зураг илгээх
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Дүрэм `sendChatMessage`-тэй ижил.
+      security:
+        - OAuth2: []
+      parameters:
+      - name: order_id
+        in: query
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/{driver_id}/messages/{message_id}/photo:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Chat]
+      operationId: getChatPhoto
+      summary: Чатын зураг
+      description: |
+        Эрх `chat.use`. Нийтийн холбоосгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/{driver_id}/read:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Chat]
+      operationId: readChat
+      summary: Уншсанаа тэмдэглэх
+      description: |
+        `seq` хүртэлхийг, диспетчерийн талд. Буцаж багасахгүй. Эрх `chat.use`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [seq]
+              properties:
+                seq:
+                  type: integer
+                  minimum: 1
+      responses:
+        '204':
+          description: Тэмдэглэсэн
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /driver-actions:
     get:
       tags: [Orders]
@@ -8484,6 +9105,116 @@ components:
       description: |
         `gone` — маршрут, цэг байхгүй болсон; `status` — захиалгын төлөв өөрчлөгдсөн; `not_assigned` — тэр үед машинд нь
         оноогдоогүй; `too_old` — 30 хоногоос хуучин; `proof_exists` — диспетчер баталгаа хавсаргасан.
+    ChatMessage:
+      type: object
+      required: [seq, id, sender, author, body, photo, order, written_at, received_at]
+      properties:
+        seq:
+          type: integer
+          description: Яриа дотроо 1-ээс алгасалгүй өснө
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        sender:
+          type: string
+          enum: [driver, staff]
+        author:
+          type: [string, 'null']
+          description: Бичсэн ажилтны нэр. Жолоочийн мессежид null
+        body:
+          type: [string, 'null']
+          description: Зурагтай мессежид null
+        photo:
+          type: boolean
+        order:
+          type: [object, 'null']
+          required: [id, number]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            number:
+              type: integer
+        written_at:
+          type: string
+          format: date-time
+          description: Бичсэн мөч; сүлжээгүй байсан бол `received_at`-аас эрт
+        received_at:
+          type: string
+          format: date-time
+    ChatPage:
+      type: object
+      required: [data, more, read]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+        more:
+          type: boolean
+          description: Асуусан чиглэлд цааш бий
+        read:
+          type: object
+          description: Тал бүрийн уншсан сүүлийн `seq`
+          required: [driver, staff]
+          properties:
+            driver:
+              type: integer
+            staff:
+              type: integer
+    ChatDriver:
+      type: object
+      required: [id, name, phone, photo_id, status, reachable, unit]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        phone:
+          type: [string, 'null']
+        photo_id:
+          type: [string, 'null']
+          format: uuid
+        status:
+          type: string
+          enum: [active, archived]
+        reachable:
+          type: boolean
+          description: Аппын эрх нээлттэй, мессеж хүрнэ
+        unit:
+          type: [object, 'null']
+          description: Одоо оноогдсон, энэ хэрэглэгчид харагдах машин
+          required: [id, name, plate_number]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            plate_number:
+              type: [string, 'null']
+    Chat:
+      type: object
+      required: [driver, last, unread]
+      properties:
+        driver:
+          $ref: '#/components/schemas/ChatDriver'
+        last:
+          type: object
+          required: [sender, body, photo, at, seen]
+          properties:
+            sender:
+              type: string
+              enum: [driver, staff]
+            body:
+              type: [string, 'null']
+            photo:
+              type: boolean
+            at:
+              type: string
+              format: date-time
+            seen:
+              type: boolean
+              description: Диспетчерийн сүүлийн мессежийг жолооч уншсан
+        unread:
+          type: integer
     MyActionResult:
       type: object
       required: [result, problem]

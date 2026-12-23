@@ -21,6 +21,7 @@ import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { DRIVER_FIELDS, fieldDefsForWrite } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { chatPhotoKey } from '../chat/chat-data';
 import { DriverIdp } from '../driver-app/driver-idp';
 import { ObjectStorage } from '../storage/object-storage';
 import { photoKey } from './driver-photo.controller';
@@ -92,6 +93,10 @@ const END_SQL = 'SELECT app.end_driver_assignment($1::uuid, $2::uuid)';
 // Аппын нэвтрэх хэрэглэгч (ADR-0022). Санд эрхийг trigger хаана; энэ нь Keycloak-ийн талд.
 const SUBJECT_SQL = `SELECT u.idp_subject AS subject FROM drivers d JOIN users u ON u.tenant_id = d.tenant_id AND u.id = d.user_id
    WHERE d.tenant_id = $1 AND d.id = $2::uuid AND u.idp_subject IS NOT NULL`;
+const LOCK_DRIVER_SQL = 'SELECT 1 FROM drivers WHERE tenant_id = $1 AND id = $2::uuid FOR UPDATE';
+const LOCK_CHAT_SQL = 'SELECT 1 FROM chat_threads WHERE tenant_id = $1 AND driver_id = $2::uuid FOR UPDATE';
+const CHAT_PHOTOS_SQL = `SELECT photo_id::text AS photo_id FROM chat_messages
+   WHERE tenant_id = $1 AND driver_id = $2::uuid AND photo_id IS NOT NULL`;
 const DELETE_SQL = 'DELETE FROM drivers WHERE tenant_id = $1 AND id = $2::uuid RETURNING photo_id::text AS photo_id';
 
 const text = (field: string, max: number) =>
@@ -338,21 +343,29 @@ export class DriversController {
     return saved;
   }
 
-  /** Хувь хүний мэдээллийг бүрэн арилгана (оноолтын түүх, зураг хамт). Ажлаас гарсанд `status: archived`. */
+  /** Хувь хүний мэдээллийг бүрэн арилгана (оноолтын түүх, зураг, чат хамт). Ажлаас гарсанд `status: archived`. */
   @Delete(':driver_id')
   @HttpCode(204)
   async remove(@CurrentPrincipal() p: Principal, @Param('driver_id') raw: string): Promise<void> {
     need(p, 'drivers.manage');
     const id = pathId(raw);
     let subject: string | undefined;
+    let chat: { photo_id: string }[] = [];
     const [row] = await this.db.withTenant(p.tenantId, async (tx) => {
       await lockAssignments(tx, p.tenantId);
       await requireDriver(tx, p, id);
       await refuseHiddenUnit(tx, p, id, null);
       subject = (await tx.query<{ subject: string }>(SUBJECT_SQL, [p.tenantId, id]))[0]?.subject;
+      // Устгах хооронд шинэ мессеж орохгүй: зураг нь сангаас гадуур үлдэнэ.
+      await tx.query(LOCK_DRIVER_SQL, [p.tenantId, id]);
+      await tx.query(LOCK_CHAT_SQL, [p.tenantId, id]);
+      chat = await tx.query<{ photo_id: string }>(CHAT_PHOTOS_SQL, [p.tenantId, id]);
       return tx.query<{ photo_id: string | null }>(DELETE_SQL, [p.tenantId, id]);
     });
     if (subject) await this.idp.removeQuietly(subject);
-    if (row?.photo_id) await this.storage.removeQuietly([photoKey(p.tenantId, id, row.photo_id)]);
+    await this.storage.removeQuietly([
+      ...(row?.photo_id ? [photoKey(p.tenantId, id, row.photo_id)] : []),
+      ...chat.map((c) => chatPhotoKey(p.tenantId, id, c.photo_id)),
+    ]);
   }
 }

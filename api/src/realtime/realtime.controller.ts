@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
+import { staffChatChannel } from '../chat/chat-signal';
 import { DatabaseService } from '../db/database.service';
 import { alertsChannel, groupChannel, MAX_CHANNELS, type RealtimeToken, signRealtimeToken, unitsChannel } from './realtime-token';
 
@@ -30,7 +31,7 @@ const GRANTED_ROOTS_SQL = `
    ORDER BY g.group_id`;
 
 // Биегүй хүсэлт — байршил (өмнөх клиентүүд).
-const TokenBody = z.strictObject({ purpose: z.enum(['positions', 'alerts']).default('positions') });
+const TokenBody = z.strictObject({ purpose: z.enum(['positions', 'alerts', 'chat']).default('positions') });
 
 @Controller('v1/realtime')
 export class RealtimeController {
@@ -47,16 +48,21 @@ export class RealtimeController {
    *
    * `purpose = alerts` → зөвхөн хэрэглэгчийн өөрийн анхааруулгын суваг (ADR-0019): stream хүлээн авагчийг илгээх бүрт
    * эрхээр нь тооцдог тул бүлгийн хязгаар энд хамаарахгүй.
+   *
+   * `purpose = chat` → «яриа өөрчлөгдлөө» гэсэн агуулгагүй дохио (ADR-0022 §6): эрх `chat.use`, агуулгыг жагсаалтаас уншина.
    */
   @Post('token')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   async token(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<RealtimeToken & { url: string }> {
-    if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const parsed = TokenBody.safeParse(body ?? {});
-    if (!parsed.success) throw new BadRequestException('purpose: positions | alerts');
+    if (!parsed.success) throw new BadRequestException('purpose: positions | alerts | chat');
+    const chat = parsed.data.purpose === 'chat';
+    if (!p.permissions.includes(chat ? 'chat.use' : 'positions.view')) throw new ForbiddenException();
     let channels: string[];
-    if (parsed.data.purpose === 'alerts') {
+    if (chat) {
+      channels = [staffChatChannel(p.tenantId)];
+    } else if (parsed.data.purpose === 'alerts') {
       channels = [alertsChannel(p.tenantId, p.userId)];
     } else if (p.unitAccess === 'all') {
       channels = [unitsChannel(p.tenantId)];

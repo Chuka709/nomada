@@ -1,5 +1,5 @@
 {
-  "_comment": "Зөвхөн local. Production-д нууц түлхүүрийг Vault-аас авна. units:<tenant> — stream-ийн бодит цагийн байршил, groups:<tenant>:<group> — бүлгийн эрхтэй хэрэглэгчийнх (ADR-0011), alerts:<tenant>:<user> — анхааруулгын цонх (ADR-0019); клиент зөвхөн JWT-д заасан сувагт нэвтэрнэ (allow_* хаалттай). history: дахин холбогдоход сүүлийн 5 мин-ийг нөхөх ба stream-e2e шалгалтад.",
+  "_comment": "Зөвхөн local. Production-д нууц түлхүүрийг Vault-аас авна. units:<tenant> — stream-ийн бодит цагийн байршил, groups:<tenant>:<group> — бүлгийн эрхтэй хэрэглэгчийнх (ADR-0011), alerts:<tenant>:<user> — анхааруулгын цонх (ADR-0019), chat:<tenant>, chat:<tenant>:<driver> — чатын агуулгагүй дохио (ADR-0022 §6; түүх хэрэггүй: холбогдох бүрд жагсаалтаа уншина); клиент зөвхөн JWT-д заасан сувагт нэвтэрнэ (allow_* хаалттай). history: дахин холбогдоход сүүлийн 5 мин-ийг нөхөх ба stream-e2e шалгалтад.",
   "client": {
     "token": { "hmac_secret_key": "local_only_change_me" },
     "allowed_origins": ["http://localhost:3000"]
@@ -23,6 +23,9 @@
         "history_size": 20,
         "history_ttl": "60s",
         "force_recovery": true
+      },
+      {
+        "name": "chat"
       }
     ]
   },

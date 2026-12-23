@@ -1,5 +1,6 @@
 'use client';
 // Нэг жолооч: зураг, холбоо барих, үнэмлэх, одоогийн машин, оноолтын түүх.
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { localTime } from '@/messages/messages-api';
 import { phoneNumbers } from '@/places/places-api';
@@ -157,6 +158,9 @@ export default function DriverDetail({
             <div>
               <p className="drv-name">{driver.name}</p>
               {driver.group && <p className="nm-muted">{driver.group.name}</p>}
+              <Link className="drv-link" href={`/chat?driver=${driver.id}`}>
+                Чат нээх
+              </Link>
               {canManage && (
                 <div className="drv-photo">
                   <input

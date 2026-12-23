@@ -76,6 +76,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
         DRIVER_OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
         CENTRIFUGO_TOKEN_HMAC_SECRET: CENTRIFUGO_SECRET,
         OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
+        // Local-д ажиллаж буй Centrifugo руу тестийн дохио явуулахгүй.
+        CENTRIFUGO_API_URL: 'http://127.0.0.1:9',
         ...env,
       }),
     )

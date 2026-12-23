@@ -51,7 +51,7 @@ SELECT pg_temp.expect_error($$UPDATE driver_actions SET resolution = 'applied'$$
 UPDATE driver_actions SET resolution = 'dismissed', resolved_at = now();
 RESET ROLE;
 DELETE FROM drivers WHERE id = 'ad000000-0000-7000-8000-0000000000d1';
-SELECT pg_temp.expect_true((SELECT driver_id IS NULL AND resolution = 'dismissed' FROM driver_actions), 'жолоочийг устгахад бүртгэл үлдэнэ');
+SELECT pg_temp.expect_true((SELECT driver_id IS NULL AND resolution = 'dismissed' FROM driver_actions WHERE tenant_id = 'ad000000-0000-7000-8000-000000000001'), 'жолоочийг устгахад бүртгэл үлдэнэ');
 SELECT set_config('app.tenant_id', 'ad000000-0000-7000-8000-000000000002', true);
 SET LOCAL ROLE gps_app;
 SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM driver_actions), 'өөр байгууллагад харагдахгүй');

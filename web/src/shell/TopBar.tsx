@@ -2,6 +2,7 @@
 // хийгдээгүй хэсэг (Түүх, Тайлан, …) 404 руу хөтлөхгүйн тулд нуугдана, хуудас нэмэгдэх бүрт NAV-д нэмнэ.
 import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
+import { ChatNav } from '@/chat/ChatNav';
 import { AccountMenu } from './AccountMenu';
 import { Logo } from './Logo';
 
@@ -35,6 +36,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
             {n.label}
           </Link>
         ))}
+        <ChatNav current={current === '/chat'} />
         <AlertsNav current={current === '/alerts'} user={email} />
       </nav>
       <Link

@@ -2,6 +2,7 @@
 // 404 (байгаа эсэхийг задруулахгүй) эсвэл хоосон үр дүн, хохирогчийн өгөгдөл өөрчлөгдөхгүй.
 // Халдагч — бүх эрхтэй tenant эзэн (эрхийн 403-д бус, tenant тусгаарлалтад тулгуурлана).
 // Шинэ endpoint нэмбэл ROUTES-д бүртгэнэ: доорх тест controller-уудыг уншиж бүртгэлгүй замыг илрүүлнэ.
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
@@ -193,6 +194,20 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/my/routes': 'scoped',
   'POST /v1/my/actions': 'scoped',
   'PUT /v1/my/orders/:order_id/files/:file_id': 'scoped',
+  // Өөр жолоочийн яриа, зураг, захиалга: chat.int.test.ts.
+  'GET /v1/my/messages': 'scoped',
+  'POST /v1/my/messages': 'scoped',
+  'POST /v1/my/messages/read': 'scoped',
+  'PUT /v1/my/messages/:message_id': 'scoped',
+  'GET /v1/my/messages/:message_id/photo': 'scoped',
+  'POST /v1/my/realtime/token': 'scoped',
+  'GET /v1/chats': 'tenant',
+  'GET /v1/chats/unread': 'tenant',
+  'GET /v1/chats/:driver_id/messages': 'tenant',
+  'POST /v1/chats/:driver_id/messages': 'tenant',
+  'PUT /v1/chats/:driver_id/messages/:message_id': 'tenant',
+  'GET /v1/chats/:driver_id/messages/:message_id/photo': 'tenant',
+  'POST /v1/chats/:driver_id/read': 'tenant',
   'GET /v1/driver-actions': 'tenant',
   'POST /v1/driver-actions/:action_id/resolve': 'tenant',
   'GET /v1/driver-assignments': 'tenant',
@@ -613,6 +628,29 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     await owner.query(`DELETE FROM order_events WHERE order_id IN (SELECT id FROM orders WHERE external_id IN ('bola-order', 'bola-own'))`);
     await owner.query(`DELETE FROM orders WHERE external_id IN ('bola-order', 'bola-own')`);
     await owner.query(`DELETE FROM places WHERE name = 'bola-order'`);
+  });
+
+  it('чат: өөр tenant-ийн жолоочийн яриа, зураг харагдахгүй, бичихгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const [d, m] = [randomUUID(), randomUUID()];
+    await owner.query(`INSERT INTO drivers (id, tenant_id, name) VALUES ($1, $2, 'bola-chat')`, [d, victim.tenant.id]);
+    await owner.query('INSERT INTO chat_threads (tenant_id, driver_id, last_seq, last_driver_seq) VALUES ($1, $2, 1, 1)', [victim.tenant.id, d]);
+    await owner.query(
+      `INSERT INTO chat_messages (tenant_id, driver_id, seq, id, sender, body, written_at) VALUES ($1, $2, 1, $3, 'driver', 'нууц', now())`,
+      [victim.tenant.id, d, m],
+    );
+    const path = `/v1/chats/${d}`;
+    expect((await app.get('/v1/chats', v)).json()).toMatchObject({ data: [{ driver: { id: d } }] });
+    expect((await app.get('/v1/chats', a)).json()).toEqual({ data: [], next_cursor: null });
+    expect((await app.get('/v1/chats/unread', a)).json()).toEqual({ count: 0 });
+    expect((await app.get(`${path}/messages`, a)).statusCode).toBe(404);
+    expect((await app.post(`${path}/messages`, a, { id: randomUUID(), body: 'x' })).statusCode).toBe(404);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+    expect((await app.put(`${path}/messages/${randomUUID()}`, a, png, { 'content-type': 'image/png' })).statusCode).toBe(404);
+    expect((await app.get(`${path}/messages/${m}/photo`, a)).statusCode).toBe(404);
+    expect((await app.post(`${path}/read`, a, { seq: 1 })).statusCode).toBe(404);
+    expect((await owner.query('SELECT staff_read_seq::int AS n, last_seq::int AS l FROM chat_threads WHERE driver_id = $1', [d])).rows).toEqual([{ n: 0, l: 1 }]);
+    await owner.query('DELETE FROM drivers WHERE id = $1', [d]);
   });
 
   it('жолоочийн зөрчилтэй тэмдэглэл: өөр tenant-ийнхыг харахгүй, шийдэхгүй', async () => {
