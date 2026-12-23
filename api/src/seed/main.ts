@@ -52,7 +52,7 @@ async function main(): Promise<void> {
   }
 
   // Хүснэгт нь хараахан үүсээгүй хэсгүүд (db/README «Хараахан хийгдээгүй»).
-  console.log('  [ХИЙГДЭЭГҮЙ] Жолооч, тариф — хүснэгт нь migration-д хараахан алга');
+  console.log('  [ХИЙГДЭЭГҮЙ] Тариф — хүснэгт нь migration-д хараахан алга');
   if (args.historyDays !== null) {
     console.log(
       `  [ХИЙГДЭЭГҮЙ] --history=${String(args.historyDays)}d: телеметрийн түүх (ClickHouse) хараахан бичигдэхгүй`,

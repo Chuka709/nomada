@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from 'react';
 import { useStore } from 'zustand';
 import { canSendCommands } from '@/commands/commands-api';
 import CommandPanel from '@/commands/CommandPanel';
+import { UnitDriver } from '@/drivers/UnitDriver';
 import { loadMessages, localTime, MAX_RANGE_MS } from '@/messages/messages-api';
 import { loadTrack, presetRange, TrackError } from '@/track/track-api';
 import { UnitBadge } from '@/ui/UnitBadge';
@@ -206,6 +207,7 @@ export default function UnitPanel({
                 <b>{dayValue((d) => formatHours(d.drivingMs))}</b>
               </div>
             </div>
+            <UnitDriver unitId={unitId} />
             <dl className="nm-dl">
               <dt>Төлөв</dt>
               <dd>{UNIT_STATUS_LABEL[status]}</dd>

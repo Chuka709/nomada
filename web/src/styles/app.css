@@ -3877,3 +3877,174 @@ label.rt-free__row {
     border-top: 1px solid var(--border);
   }
 }
+
+/* Жолооч: жагсаалт, самбар, машины самбар дахь мөр. */
+.drv-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+  font: 600 12px/1 var(--font-sans);
+}
+.drv-avatar--lg {
+  width: 72px;
+  height: 72px;
+  font-size: 24px;
+}
+.drv-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.drv-who,
+.drv-row,
+.drv-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.drv-who .ord-link {
+  display: block;
+  text-align: start;
+}
+.drv-table td {
+  height: 52px;
+}
+.drv-phones {
+  white-space: nowrap;
+}
+.drv-expiry {
+  font-weight: 500;
+}
+.drv-expiry[data-level='soon'] {
+  color: var(--warning);
+}
+.drv-expiry[data-level='expired'] {
+  color: var(--danger);
+}
+.drv-head {
+  gap: var(--space-4);
+}
+.drv-head p {
+  margin: 0;
+}
+.drv-name {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.drv-photo {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+.drv-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: 500 13px/20px var(--font-sans);
+  cursor: pointer;
+}
+.drv-link:hover {
+  text-decoration: underline;
+}
+.drv-notice {
+  margin: 0;
+  color: var(--success);
+}
+.drv-notice:empty {
+  display: none;
+}
+.drv-unit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.drv-unit small,
+.drv-row small {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+}
+.drv-unit__btns {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+.drv-none {
+  margin: 0;
+}
+.drv-delete {
+  margin-inline-end: auto;
+  color: var(--danger);
+}
+.drv-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.drv-classes label {
+  position: relative;
+  cursor: pointer;
+}
+.drv-classes input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.drv-classes span {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-weight: 500;
+}
+.drv-classes input:checked + span {
+  border-color: var(--brand-fill);
+  background: var(--brand-fill);
+  color: var(--on-brand);
+}
+.drv-classes input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.drv-warn {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
+}
+.drv-past {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.drv-row {
+  margin-bottom: var(--space-4);
+}
+.drv-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.drv-row a:not(.nm-btn) {
+  color: var(--ink);
+  font-weight: 600;
+}

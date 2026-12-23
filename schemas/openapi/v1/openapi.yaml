@@ -49,6 +49,8 @@ tags:
     description: Геозон.
   - name: Places
     description: Цэг (POI) — харилцагч, агуулах зэрэг байршил.
+  - name: Drivers
+    description: Жолооч, машинд оноолт.
   - name: Orders
     description: Захиалга (хүргэлт).
   - name: Routes
@@ -4087,6 +4089,614 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /driver-fields:
+    get:
+      tags: [Drivers]
+      operationId: listDriverFields
+      summary: Жолоочийн нэмэлт талбарын тодорхойлолт
+      description: Байгууллагын тодорхойлсон талбарууд (`position`, дараа нь `key`-ээр). Эрх `positions.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/UnitFieldDef'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Drivers]
+      operationId: createDriverField
+      summary: Нэмэлт талбар үүсгэх
+      description: |
+        Эрх `drivers.manage`. Нэг байгууллагад ≤ 50 талбар (давбал 409). `key` ба `type` дараа нь өөрчлөгдөхгүй.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitFieldCreate'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /driver-fields/order:
+    put:
+      tags: [Drivers]
+      operationId: reorderDriverFields
+      summary: Нэмэлт талбарын дараалал
+      description: |
+        Эрх `drivers.manage`. Бүх талбарын түлхүүрийг шинэ дарааллаар яг нэг удаа өгнө; `position` нь 10, 20, …
+        болно (нэг transaction). Түлхүүрүүд одоогийн тодорхойлолттой таарахгүй бол (зэрэг нэмсэн/устгасан) 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keys]
+              properties:
+                keys:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items:
+                    $ref: '#/components/schemas/UnitFieldKey'
+      responses:
+        '200':
+          description: Шинэ дарааллаар
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /driver-fields/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UnitFieldKey'
+    patch:
+      tags: [Drivers]
+      operationId: updateDriverField
+      summary: Нэмэлт талбарын нэр, сонголт, дараалал засах
+      description: Эрх `drivers.manage`. `options` зөвхөн `select` төрөлд.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitFieldUpdate'
+      responses:
+        '200':
+          description: Засагдсан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitFieldDef'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Drivers]
+      operationId: deleteDriverField
+      summary: Нэмэлт талбар устгах
+      description: Эрх `drivers.manage`. Тэр талбарын утгыг бүх жолоочийн `custom_fields`-ээс арилгана.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /drivers:
+    get:
+      tags: [Drivers]
+      operationId: listDrivers
+      summary: Жолоочийн жагсаалт
+      description: |
+        Нэрээр. Эрх `drivers.view`. Бүлгээр хязгаарлагдсан хэрэглэгчид өөрийн бүлгийн ба харагдах машинд
+        одоо оноогдсон жолооч л.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, archived]
+            default: active
+        - name: q
+          in: query
+          description: Нэр, утас (зай, зураасгүй ч болно), үнэмлэхийн дугаар, `external_id`.
+          schema:
+            type: string
+            maxLength: 200
+        - name: assigned
+          in: query
+          description: Одоо машинд оноогдсон эсэх.
+          schema:
+            type: boolean
+        - name: licence_expires_within
+          in: query
+          description: Үнэмлэхийн хугацаа энэ хоногийн дотор дуусах (дууссаныг оруулна).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 365
+        - name: after
+          in: query
+          schema:
+            type: string
+            maxLength: 1024
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Drivers]
+      operationId: createDriver
+      summary: Жолооч бүртгэх
+      description: |
+        Эрх `drivers.manage`. Нэг байгууллагад ≤ 5000 (давбал 409). Бүлгээр хязгаарлагдсан хэрэглэгч `group_id`-г
+        өөрийн бүлгээс заавал өгнө.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverCreate'
+      responses:
+        '201':
+          description: Бүртгэсэн
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /drivers/{driver_id}:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Drivers]
+      operationId: getDriver
+      summary: Жолоочийн мэдээлэл
+      description: |
+        Эрх `drivers.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Drivers]
+      operationId: updateDriver
+      summary: Жолоочийн мэдээлэл засах
+      description: |
+        Эрх `drivers.manage`. `status: archived` — ажлаас гарсан: одоогийн оноолт дуусна, түүх үлдэнэ.
+        Танд харагдахгүй машинд яваа жолоочийг архивлах, устгахад 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverUpdate'
+      responses:
+        '200':
+          description: Засагдсан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Drivers]
+      operationId: deleteDriver
+      summary: Жолоочийг бүрэн устгах
+      description: |
+        Эрх `drivers.manage`. Хувь хүний мэдээлэл, зураг, оноолтын түүх хамт арилна. Буцаах боломжгүй: ажлаас гарсанд
+        `status: archived`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /drivers/{driver_id}/photo:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Drivers]
+      operationId: getDriverPhoto
+      summary: Жолоочийн зураг
+      description: |
+        Эрх `drivers.view`. Кэшийг `?v=<photo_id>`-аар шинэчилнэ.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: v
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    put:
+      tags: [Drivers]
+      operationId: setDriverPhoto
+      summary: Зураг тавих, солих
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Эрх `drivers.manage`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Тавьсан
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photo_id]
+                properties:
+                  photo_id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Drivers]
+      operationId: deleteDriverPhoto
+      summary: Зураг устгах
+      description: |
+        Эрх `drivers.manage`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /driver-assignments:
+    get:
+      tags: [Drivers]
+      operationId: listDriverAssignments
+      summary: Жолооч–машины оноолт, түүх
+      description: |
+        Шинээс нь. Эрх `drivers.view`; харагдах машиных л.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: driver_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: unit_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: current
+          in: query
+          description: Зөвхөн дуусаагүй оноолт.
+          schema:
+            type: boolean
+            default: false
+        - name: after
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAssignmentPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Drivers]
+      operationId: assignDriver
+      summary: Жолоочийг машинд оноох
+      description: |
+        Эрх `drivers.manage`. Нэг жолооч нэг үед нэг машинд, нэг машин нэг жолоочтой: давхцсан оноолтыг шинэ нь
+        дуусгана эсвэл орлоно (`replaced`), өөрчлөлт бүр бүртгэгдэнэ. Аль хэдийн ийм оноолттой бол түүнийг буцаана.
+        409 — ажлаас гарсан жолооч эсвэл танд харагдахгүй машинд оноогдсон.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverAssignmentCreate'
+      responses:
+        '201':
+          description: Оноосон
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAssigned'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /driver-assignments/{assignment_id}/end:
+    parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Drivers]
+      operationId: endDriverAssignment
+      summary: Оноолтыг дуусгах
+      description: |
+        Эрх `drivers.manage`. Одоогийн цагаар дуусна; аль хэдийн дууссан бол 409.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: Дууссан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAssignment'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /routes:
     get:
       tags: [Routes]
@@ -7136,6 +7746,304 @@ components:
           items:
             type: string
             format: uuid
+    Driver:
+      type: object
+      required: [id, name, phone, licence_classes, licence_expires_on, status, photo_id, group, assignment, custom_fields, created_at, updated_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        external_id:
+          $ref: './components/common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        phone:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        licence_number:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        licence_classes:
+          description: Үнэмлэхийн ангилал.
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            pattern: '^[A-Z][A-Z0-9]{0,2}$'
+        licence_expires_on:
+          type:
+            - string
+            - 'null'
+          format: date
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 2000
+        custom_fields:
+          type: object
+          description: Байгууллагын нэмэлт талбарын утга (`/driver-fields`).
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean]
+        status:
+          type: string
+          enum: [active, archived]
+        photo_id:
+          oneOf:
+            - $ref: './components/common.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        group:
+          oneOf:
+            - type: object
+              required: [id, name]
+              properties:
+                id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                name:
+                  type: string
+            - type: 'null'
+        assignment:
+          description: Одоогийн оноолт.
+          oneOf:
+            - type: object
+              required: [id, started_at, unit]
+              properties:
+                id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                started_at:
+                  $ref: './components/common.yaml#/components/schemas/Timestamp'
+                unit:
+                  description: '`null` — танд харагдахгүй машин.'
+                  oneOf:
+                    - $ref: '#/components/schemas/DriverUnit'
+                    - type: 'null'
+            - type: 'null'
+        created_at:
+          $ref: './components/common.yaml#/components/schemas/Timestamp'
+        updated_at:
+          $ref: './components/common.yaml#/components/schemas/Timestamp'
+    DriverCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        external_id:
+          $ref: './components/common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        phone:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        licence_number:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        licence_classes:
+          description: Үнэмлэхийн ангилал.
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            pattern: '^[A-Z][A-Z0-9]{0,2}$'
+        licence_expires_on:
+          type:
+            - string
+            - 'null'
+          format: date
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 2000
+        group_id:
+          oneOf:
+            - $ref: './components/common.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        custom_fields:
+          type: object
+          description: Өгсөн түлхүүрүүдийг л солино; `null` — арилгана.
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean, 'null']
+    DriverUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        external_id:
+          $ref: './components/common.yaml#/components/schemas/ExternalId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        phone:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        licence_number:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        licence_classes:
+          description: Үнэмлэхийн ангилал.
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            pattern: '^[A-Z][A-Z0-9]{0,2}$'
+        licence_expires_on:
+          type:
+            - string
+            - 'null'
+          format: date
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 2000
+        group_id:
+          oneOf:
+            - $ref: './components/common.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        custom_fields:
+          type: object
+          description: Өгсөн түлхүүрүүдийг л солино; `null` — арилгана.
+          maxProperties: 50
+          additionalProperties:
+            type: [string, number, boolean, 'null']
+        status:
+          type: string
+          enum: [active, archived]
+    DriverPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Driver'
+        next_cursor:
+          type: [string, 'null']
+    DriverUnit:
+      type: object
+      required: [id, name, plate_number]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
+    DriverAssignment:
+      type: object
+      required: [id, driver, unit, started_at, ended_at, source]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        driver:
+          type: object
+          required: [id, name, phone, photo_id]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            phone:
+              description: Жолооч танд одоо харагдахгүй бол `null`.
+              type: [string, 'null']
+            photo_id:
+              oneOf:
+                - $ref: './components/common.yaml#/components/schemas/Uuid'
+                - type: 'null'
+        unit:
+          $ref: '#/components/schemas/DriverUnit'
+        started_at:
+          $ref: './components/common.yaml#/components/schemas/Timestamp'
+        ended_at:
+          description: '`null` — одоо ч хүчинтэй.'
+          oneOf:
+            - $ref: './components/common.yaml#/components/schemas/Timestamp'
+            - type: 'null'
+        source:
+          description: '`app` — жолооч апп-аар нэвтэрсэн.'
+          type: string
+          enum: [manual, app]
+    DriverAssignmentPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/DriverAssignment'
+        next_cursor:
+          type: [string, 'null']
+    DriverAssignmentCreate:
+      type: object
+      additionalProperties: false
+      required: [driver_id, unit_id]
+      properties:
+        driver_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        started_at:
+          description: Нөхөж бүртгэхэд; 90 хүртэл хоногийн өмнөх. Өгөхгүй бол одоо.
+          $ref: './components/common.yaml#/components/schemas/Timestamp'
+    DriverAssigned:
+      allOf:
+        - $ref: '#/components/schemas/DriverAssignment'
+        - type: object
+          required: [replaced]
+          properties:
+            replaced:
+              description: Шинэ оноолтоор дууссан эсвэл орлогдсон оноолтууд.
+              type: array
+              items:
+                type: object
+                required: [driver, unit]
+                properties:
+                  driver:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id:
+                        $ref: './components/common.yaml#/components/schemas/Uuid'
+                      name:
+                        type: string
+                  unit:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id:
+                        $ref: './components/common.yaml#/components/schemas/Uuid'
+                      name:
+                        type: string
+
     PlacePhoto:
       type: object
       required: [id, content_type, size_bytes, created_at]

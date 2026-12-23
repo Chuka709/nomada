@@ -39,6 +39,7 @@ export interface TestApp {
     url: string,
     user: SeedUser,
     body: unknown,
+    extra?: Record<string, string>,
   ): Promise<TestResponse>;
   get(
     url: string,
@@ -103,8 +104,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       return fastify.inject({ method: 'PATCH', url, headers, payload: body as Record<string, unknown> });
     },
-    async put(url, user, body) {
-      const headers = { authorization: `Bearer ${await token(user)}` };
+    async put(url, user, body, extra) {
+      const headers = { authorization: `Bearer ${await token(user)}`, ...extra };
       return fastify.inject({ method: 'PUT', url, headers, payload: body as Record<string, unknown> });
     },
     async delete(url, user) {

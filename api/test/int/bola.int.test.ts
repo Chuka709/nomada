@@ -165,6 +165,22 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'PUT /v1/place-fields/order': 'tenant',
   'PATCH /v1/place-fields/:key': 'tenant',
   'DELETE /v1/place-fields/:key': 'tenant',
+  'GET /v1/driver-fields': 'tenant',
+  'POST /v1/driver-fields': 'tenant',
+  'PUT /v1/driver-fields/order': 'tenant',
+  'PATCH /v1/driver-fields/:key': 'tenant',
+  'DELETE /v1/driver-fields/:key': 'tenant',
+  'GET /v1/drivers': 'tenant',
+  'POST /v1/drivers': 'tenant',
+  'GET /v1/drivers/:driver_id': 'tenant',
+  'PATCH /v1/drivers/:driver_id': 'tenant',
+  'DELETE /v1/drivers/:driver_id': 'tenant',
+  'GET /v1/drivers/:driver_id/photo': 'tenant',
+  'PUT /v1/drivers/:driver_id/photo': 'tenant',
+  'DELETE /v1/drivers/:driver_id/photo': 'tenant',
+  'GET /v1/driver-assignments': 'tenant',
+  'POST /v1/driver-assignments': 'tenant',
+  'POST /v1/driver-assignments/:assignment_id/end': 'tenant',
   'GET /v1/unit-fields': 'tenant',
   'POST /v1/unit-fields': 'tenant',
   'PUT /v1/unit-fields/order': 'tenant',
@@ -795,6 +811,49 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       { tenant_id: victim.tenant.id, label: 'V', type: 'text' },
     ]);
     await owner.query(`DELETE FROM place_field_defs WHERE key = 'bola_field'`);
+  });
+
+  it('жолооч, зураг, оноолт, нэмэлт талбар: өөр tenant-ийнх → 404/400/хоосон, өөрчлөгдөхгүй', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    const vu = firstUnitWithDevice(victim).unit.id;
+    const au = firstUnitWithDevice(attacker).unit.id;
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const type = { 'content-type': 'image/jpeg' };
+    await owner.query(`DELETE FROM drivers WHERE external_id = 'bola-driver'`);
+    await owner.query(`DELETE FROM driver_field_defs WHERE key = 'bola_field'`);
+    const body = { name: 'V', phone: '99112233', external_id: 'bola-driver' };
+    const d = (await app.post('/v1/drivers', v, body)).json() as { id: string };
+    const own = (await app.post('/v1/drivers', a, { ...body, name: 'A' })).json() as { id: string };
+    const path = `/v1/drivers/${d.id}`;
+    expect((await app.put(`${path}/photo`, v, jpeg, type)).statusCode).toBe(200);
+    const as = (await app.post('/v1/driver-assignments', v, { driver_id: d.id, unit_id: vu })).json() as { id: string };
+    expect((await app.post('/v1/driver-fields', v, { key: 'bola_field', label: 'V', type: 'text' })).statusCode).toBe(201);
+    const before = (await app.get(path, v)).json();
+
+    expect((await app.get(path, a)).statusCode).toBe(404);
+    expect((await app.patch(path, a, { name: 'hacked' })).statusCode).toBe(404);
+    expect((await app.delete(path, a)).statusCode).toBe(404);
+    expect((await app.get(`${path}/photo`, a)).statusCode).toBe(404);
+    expect((await app.put(`${path}/photo`, a, jpeg, type)).statusCode).toBe(404);
+    expect((await app.delete(`${path}/photo`, a)).statusCode).toBe(404);
+    expect((await app.post('/v1/driver-assignments', a, { driver_id: d.id, unit_id: au })).statusCode).toBe(404);
+    expect((await app.post('/v1/driver-assignments', a, { driver_id: own.id, unit_id: vu })).statusCode).toBe(404);
+    expect((await app.post(`/v1/driver-assignments/${as.id}/end`, a, {})).statusCode).toBe(404);
+    for (const q of [`driver_id=${d.id}`, `unit_id=${vu}`]) {
+      expect((await app.get(`/v1/driver-assignments?${q}`, a)).json()).toEqual({ data: [], next_cursor: null });
+    }
+    const list = (await app.get('/v1/drivers?q=bola-driver', a)).json() as { data: { name: string }[] };
+    expect(list.data.map((x) => x.name)).toEqual(['A']);
+    const g = victim.groups[0]?.id;
+    expect((await app.patch(`/v1/drivers/${own.id}`, a, { group_id: g })).statusCode).toBe(400);
+    expect((await app.patch('/v1/driver-fields/bola_field', a, { label: 'hacked' })).statusCode).toBe(404);
+    expect((await app.delete('/v1/driver-fields/bola_field', a)).statusCode).toBe(404);
+    expect((await app.put('/v1/driver-fields/order', a, { keys: ['bola_field'] })).statusCode).toBe(409);
+    expect((await app.patch(`/v1/drivers/${own.id}`, a, { custom_fields: { bola_field: 'x' } })).statusCode).toBe(400);
+    expect((await app.get(path, v)).json()).toEqual(before);
+    await owner.query(`DELETE FROM drivers WHERE external_id = 'bola-driver'`);
+    await owner.query(`DELETE FROM driver_field_defs WHERE key = 'bola_field'`);
   });
 
   it('CSV импорт: өөр tenant-ийн unit_id → машин олдсонгүй, юу ч бичигдэхгүй', async () => {
