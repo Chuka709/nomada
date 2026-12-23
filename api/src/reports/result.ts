@@ -6,6 +6,21 @@ export const PAGE_ROWS = 500;
 
 const CellSchema: z.ZodType<Cell> = z.union([z.string(), z.number(), z.null()]);
 export const RowsSchema = z.array(z.array(CellSchema));
+/** Графикийн бэлэн утга: дэлгэц, PDF хоёр нэг тооноос зурна. `values[цуврал][шошго]`. */
+export const Chart = z.object({
+  key: z.string(),
+  title: z.string(),
+  unit: z.string(),
+  /** `day` — `labels` нь `YYYY-MM-DD` дараалсан; `unit` — машины нэр, ихээс нь. */
+  kind: z.enum(['day', 'unit']),
+  series: z.array(z.string()),
+  labels: z.array(z.string()),
+  values: z.array(z.array(z.number())),
+  /** Багтаагүй машины тоо. */
+  more: z.number(),
+});
+export type Chart = z.infer<typeof Chart>;
+
 /** `report_runs.result`. Багана нь кодод (`DEFS`) биш энд хадгалагдана: хуучин тайлан шинэ хувилбарт ч зөв уншигдана. */
 export const ReportResult = z.object({
   units: z.number(),
@@ -20,6 +35,10 @@ export const ReportResult = z.object({
       total: z.array(CellSchema).nullable(),
     }),
   ),
+  // Эдгээргүй хуучин тайлан 30 хоног үлдэнэ.
+  charts: z.array(Chart).default([]),
+  map: z.boolean().default(false),
+  pdf: z.boolean().default(false),
 });
 export type ReportResult = z.infer<typeof ReportResult>;
 

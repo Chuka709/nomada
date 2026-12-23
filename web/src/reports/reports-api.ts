@@ -19,7 +19,7 @@ export const TABLE_GROUPS = [
     tables: [
       { key: 'speeding', label: 'Хурд хэтрэлт', hint: 'Хэзээ, хаана, хэр удаан хэтрүүлсэн' },
       { key: 'geofence_visits', label: 'Геозонд очсон', hint: 'Орсон, гарсан цаг, дотор байсан хугацаа' },
-      { key: 'engine_hours', label: 'Моточас', hint: 'Хөдөлгөөнтэй ба сул зогсолт. Асаалтын мэдрэгч хэрэгтэй' },
+      { key: 'engine_hours', label: 'Мото цаг', hint: 'Хөдөлгөөнтэй ба сул зогсолт. Асаалтын мэдрэгч хэрэгтэй' },
       { key: 'events', label: 'Үйл явдал', hint: 'Анхааруулгын дүрмээр бүртгэгдсэн' },
     ],
   },
@@ -52,6 +52,47 @@ const Table = z.object({
   total: z.array(Cell).nullable(),
 });
 export type ReportTable = z.infer<typeof Table>;
+const Chart = z.object({
+  key: z.string(),
+  title: z.string(),
+  unit: z.string(),
+  kind: z.enum(['day', 'unit']),
+  series: z.array(z.string()),
+  labels: z.array(z.string()),
+  /** `[цуврал][шошго]`. */
+  values: z.array(z.array(z.number())),
+  more: z.number(),
+});
+export type ReportChart = z.infer<typeof Chart>;
+const LonLat = z.tuple([z.number(), z.number()]);
+const MapUnit = z.object({
+  id: z.string(),
+  name: z.string(),
+  lines: z.array(z.array(LonLat)),
+  gaps: z.array(z.array(LonLat)),
+  /** `[lon, lat, эхлэл мс, төгсгөл мс]`. */
+  stops: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])),
+  stops_hidden: z.number(),
+});
+export type ReportMapUnit = z.infer<typeof MapUnit>;
+const Template = z.object({
+  id: z.string(),
+  name: z.string(),
+  period: z.enum(['yesterday', 'today', 'week', 'month', 'last_month']),
+  tables: z.array(z.string()),
+  scope: z.object({ all: z.boolean(), unit_ids: z.array(z.string()), group_ids: z.array(z.string()) }),
+  speed_limit_kmh: z.number(),
+  geofence_ids: z.array(z.string()),
+  author: z.string().nullable(),
+  can_edit: z.boolean(),
+});
+export type ReportTemplate = z.infer<typeof Template>;
+export interface TemplateInput extends Pick<
+  ReportTemplate,
+  'name' | 'period' | 'scope' | 'speed_limit_kmh' | 'geofence_ids'
+> {
+  tables: TableKey[];
+}
 const Run = z.object({
   id: z.string(),
   tables: z.array(z.string()),
@@ -69,6 +110,9 @@ const Run = z.object({
       units_hidden: z.number(),
       units_without_data: z.number(),
       tables: z.array(Table),
+      charts: z.array(Chart),
+      map: z.boolean(),
+      pdf: z.boolean(),
     })
     .nullable(),
   created_at: z.string(),
@@ -121,14 +165,31 @@ export const getPage = async (
   fetchFn: typeof fetch = fetch,
 ): Promise<ReportPage> => parse(Page, await call(`${RUNS}/${id}/tables/${table}?page=${String(page)}`, {}, fetchFn));
 
+export const getMap = async (id: string, fetchFn: typeof fetch = fetch): Promise<ReportMapUnit[]> =>
+  parse(z.object({ units: z.array(MapUnit) }), await call(`${RUNS}/${id}/map`, {}, fetchFn, FILE_TIMEOUT_MS)).units;
+
+const TEMPLATES = 'reports/templates';
+export const listTemplates = async (fetchFn: typeof fetch = fetch): Promise<ReportTemplate[]> =>
+  parse(z.object({ data: z.array(Template) }), await call(TEMPLATES, {}, fetchFn)).data;
+/** `id` — null бол шинэ. */
+export const saveTemplate = async (
+  t: TemplateInput,
+  id: string | null,
+  fetchFn: typeof fetch = fetch,
+): Promise<ReportTemplate> =>
+  parse(Template, await call(id ? `${TEMPLATES}/${id}` : TEMPLATES, json(id ? 'PUT' : 'POST', t), fetchFn));
+export const deleteTemplate = async (id: string, fetchFn: typeof fetch = fetch): Promise<void> => {
+  await call(`${TEMPLATES}/${id}`, { method: 'DELETE' }, fetchFn);
+};
+
 /** Файлыг санах ойд татна: алдааг (эрх хасагдсан, сан унтарсан) хуудсан дээр харуулахын тулд. */
 export async function downloadFile(
   id: string,
-  format: 'xlsx' | 'csv',
+  format: 'xlsx' | 'pdf' | 'csv',
   table: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<Blob> {
-  const q = format === 'csv' ? `format=csv&table=${table}` : 'format=xlsx';
+  const q = format === 'csv' ? `format=csv&table=${table}` : `format=${format}`;
   let res: Response;
   try {
     res = await fetchFn(`/api/v1/${RUNS}/${id}/file?${q}`, {

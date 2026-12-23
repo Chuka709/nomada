@@ -37,7 +37,7 @@ Kafka-аар шууд холбох (enterprise, дата төвд хамт ба�
 | Геозон (GeoJSON), POI | `GET /v1/geofences/{id}` | `GET /v1/geofences`; үүсгэх/засах `POST/PATCH` | P1 |
 | Геозоны оролт/гаралтын түүх | `GET /v1/units/{id}/geofence-visits` | `GET /v1/geofence-visits?geofence_id=` | P2 |
 | Жолооч, жолооч–машины оноолт, жолоодлогын үнэлгээ | `GET /v1/drivers/{id}` | `GET /v1/drivers`, `GET /v1/driver-assignments` | P2 |
-| Засвар үйлчилгээ, гүйлт, моточас | `GET /v1/units/{id}/maintenance` | `GET /v1/maintenance?group_id=&due=` | P2 |
+| Засвар үйлчилгээ, гүйлт, мото цаг | `GET /v1/units/{id}/maintenance` | `GET /v1/maintenance?group_id=&due=` | P2 |
 | Захиалга, маршрут, ETA, хүргэлтийн баталгаа | `GET /v1/orders/{id}` | `GET/POST /v1/orders`, `POST /v1/orders/batch` | P2 |
 | Тайлан | — | `POST /v1/reports/runs` → `GET /v1/reports/runs/{id}` → `…/tables/{table}`, `…/file?format=xlsx\|csv` (ADR-0020; одоогоор зөвхөн хэрэглэгчийн token-оор, хэрэгжсэн) | P1 |
 | Төхөөрөмж, команд | `POST /v1/units/{id}/commands` (тусгай scope + 2 дахь баталгаа) | Бөөн команд байхгүй (эрсдэлтэй) | P2 |

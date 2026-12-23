@@ -111,6 +111,44 @@ afterAll(async () => {
   await owner.end();
 });
 
+describe('загвар', () => {
+  const URL = '/v1/reports/templates';
+  const body = (x: object = {}) => ({ name: 'Сарын гүйлт', period: 'month', tables: ['summary'], scope: { all: true }, ...x });
+  type T = { id: string; name: string; can_edit: boolean; author: string | null };
+  const list = async (who: SeedUser): Promise<T[]> => ((await api.get(URL, who)).json() as { data: T[] }).data;
+  beforeEach(async () => { await owner.query('DELETE FROM report_templates'); });
+  afterAll(async () => { await owner.query('DELETE FROM report_templates'); });
+
+  it('хадгалах, бүгдэд харагдах, зөвхөн зохиогч ба админ өөрчлөх', async () => {
+    const r = await api.post(URL, boss, body({ name: '  Сарын гүйлт ' }));
+    expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
+    const made = r.json() as T;
+    expect(made).toMatchObject({ name: 'Сарын гүйлт', period: 'month', speed_limit_kmh: 80, geofence_ids: [], can_edit: true });
+    expect(await list(limited)).toMatchObject([{ id: made.id, can_edit: false }]);
+    expect((await api.put(`${URL}/${made.id}`, limited, body({ name: 'x' }))).statusCode).toBe(403);
+    expect((await api.delete(`${URL}/${made.id}`, limited)).statusCode).toBe(403);
+
+    const own = (await api.post(URL, limited, body({ name: 'Миний' }))).json() as T;
+    expect((await api.put(`${URL}/${own.id}`, limited, body({ name: 'Миний 2', period: 'week' }))).json()).toMatchObject({ name: 'Миний 2', period: 'week' });
+    expect((await api.put(`${URL}/${own.id}`, limited, body({ name: 'САРЫН ГҮЙЛТ' }))).statusCode).toBe(409);
+    expect((await api.delete(`${URL}/${own.id}`, boss)).statusCode).toBe(204);
+    expect((await api.delete(`${URL}/${own.id}`, boss)).statusCode).toBe(404);
+    expect((await list(boss)).map((x) => x.name)).toEqual(['Сарын гүйлт']);
+  });
+
+  it('буруу хүсэлт, хязгаар', async () => {
+    for (const x of [{ name: ' ' }, { name: 'x'.repeat(101) }, { period: 'custom' }, { tables: [] }, { tables: ['x'] }, { from_date: DAY }, { speed_limit_kmh: 4 }]) {
+      expect((await api.post(URL, boss, body(x))).statusCode, JSON.stringify(x)).toBe(400);
+    }
+    expect((await api.put(`${URL}/x`, boss, body())).statusCode).toBe(400);
+    await owner.query(`INSERT INTO report_templates (tenant_id, name, period, tables, scope)
+      SELECT $1, 'T' || g, 'week', '{summary}', '{}' FROM generate_series(1, 199) g`, [t.tenant.id]);
+    // Зэрэг хадгалсан ч 200-г давахгүй.
+    const codes = await Promise.all(['a', 'b', 'c'].map(async (name) => (await api.post(URL, boss, body({ name }))).statusCode));
+    expect(codes.sort()).toEqual([201, 409, 409]);
+  });
+});
+
 describe('тайлан гаргах', () => {
   it('захиалга → дүн, хуудас, CSV, XLSX', async () => {
     const run = await create(boss);
@@ -134,7 +172,14 @@ describe('тайлан гаргах', () => {
     expect(csv.rawPayload.toString('utf8')).toContain('2026-11-02 08:10:00,2026-11-02 08:12:00,0:02:00,0:00:00,1.2');
     const xlsx = await api.get(`${RUNS}/${run.id}/file?format=xlsx`, boss);
     expect(xlsx.rawPayload.subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
-    expect((await api.get(`${RUNS}/${run.id}/file?format=pdf`, boss)).statusCode).toBe(400);
+    const pdf = await api.get(`${RUNS}/${run.id}/file?format=pdf`, boss);
+    expect([pdf.headers['content-type'], pdf.rawPayload.subarray(0, 5).toString('latin1')]).toEqual(['application/pdf', '%PDF-']);
+    expect((await api.get(`${RUNS}/${run.id}/file?format=docx`, boss)).statusCode).toBe(400);
+    // Нэг машин, нэг өдөр: харьцуулах график алга.
+    expect(done.result).toMatchObject({ charts: [], map: true, pdf: true });
+    const map = (await api.get(`${RUNS}/${run.id}/map`, boss)).json() as { units: { id: string; lines: unknown[][]; stops: number[][] }[] };
+    expect(map.units.map((u) => [u.id, u.lines.length, u.stops.length])).toEqual([[seen.id, 1, 2]]);
+    expect(map.units[0]?.stops[0]).toEqual([106.9, 47.9, BASE, BASE + 600_000]);
     expect(((await api.get(RUNS, boss)).json() as { data: RunView[] }).data.map((r) => r.id)).toEqual([run.id]);
 
     const metrics = await (await fetch(`http://127.0.0.1:${String(reporter?.port)}/metrics`)).text();
@@ -147,7 +192,7 @@ describe('тайлан гаргах', () => {
     expect((await owner.query('SELECT 1 FROM report_runs')).rowCount).toBe(0);
   });
 
-  it('хурд, геозон, моточас, холболт, үйл явдал, сүүлийн мэдээлэл', async () => {
+  it('хурд, геозон, мото цаг, холболт, үйл явдал, сүүлийн мэдээлэл', async () => {
     const zone = '019c0000-0000-7000-8000-0000000000f1';
     const rule = '019c0000-0000-7000-8000-0000000000d1';
     await owner.query(
@@ -244,6 +289,8 @@ describe('эрх, хязгаар', () => {
       }
       expect((await api.get(`${RUNS}/${run.id}/tables/last_data`, limited)).statusCode).toBe(403);
       expect((await api.get(`${RUNS}/${run.id}/file?format=xlsx`, limited)).statusCode).toBe(403);
+      expect((await api.get(`${RUNS}/${run.id}/map`, limited)).statusCode).toBe(403);
+      expect((await get(limited, run.id)).result?.map).toBe(false);
       await create(limited, { tables: ['summary', 'speeding', 'engine_hours', 'connection'] });
     } finally {
       await owner.query(`INSERT INTO role_permissions (tenant_id, role_id, permission) VALUES ($1, $2, 'positions.view')`, [t.tenant.id, role.rows[0]?.role_id]);

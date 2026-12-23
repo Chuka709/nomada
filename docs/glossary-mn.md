@@ -12,7 +12,7 @@
 | notification / alert | мэдэгдэл / анхааруулга | |
 | sensor | мэдрэгч | |
 | fuel filling / drain | түлш цэнэглэлт / түлш хулгай (алдагдал) | |
-| engine hours | моточас (мотоцаг) | |
+| engine hours | мото цаг | |
 | mileage | гүйлт (явсан зам) | |
 | driver assignment | жолооч оноолт | |
 | trailer | чиргүүл | |

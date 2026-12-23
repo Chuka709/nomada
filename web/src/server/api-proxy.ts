@@ -19,7 +19,8 @@ const PASS_HEADERS = [
 ];
 /** Тайлангийн файл (≤ хэдэн арван МБ): хугацаа нь биеийг дамжуулж дуустал тооцогдоно, удаан холболтод 10 секунд хүрэхгүй. */
 const FILE_TIMEOUT_MS = 120_000;
-const isReportFile = (s: readonly string[]): boolean => s.length === 4 && s[0] === 'reports' && s[3] === 'file';
+const isReportFile = (s: readonly string[]): boolean =>
+  s.length === 4 && s[0] === 'reports' && (s[3] === 'file' || s[3] === 'map');
 export const isImage = (contentType: string | null): boolean => /^image\//i.test(contentType ?? '');
 
 /** `['states']` + `?limit=10` → `http://api/v1/states?limit=10`. `..`, хоосон, тусгай тэмдэгт → null. */

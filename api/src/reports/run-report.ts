@@ -1,10 +1,13 @@
 import type { ReportJob } from '../db/reports-db';
 import { csvHead, csvRow, Sheet, workbook } from './files';
+import { Charts } from './charts';
+import { mapUnit, type MapUnit } from './map-data';
+import { PDF_TABLE_ROWS, type PdfTable, renderPdf } from './pdf';
 import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
 import type { Points } from './segments';
 import { type ReportZone, visitFinder } from './signals';
 import { type AlertRow, DEFS, type Row, type TableKey, Totals, unitRows } from './tables';
-import { dayStarts, Zone } from './zone';
+import { addDays, dayStarts, Zone } from './zone';
 
 /** Хэрэглэгчид ойлгомжтой, дахин оролдоод нэмэргүй алдаа (`report_runs.error`-ийн код). */
 export class ReportRejected extends Error {
@@ -34,6 +37,8 @@ class TableWriter {
   rows = 0;
   readonly totals: Totals;
   readonly sheet: Sheet;
+  /** PDF-д хэвлэх эхний мөрүүд. */
+  readonly head: Row[] = [];
   #page: Row[] = [];
   #pages = 0;
   readonly #csv: Buffer[];
@@ -56,6 +61,7 @@ class TableWriter {
     this.#csv.push(Buffer.from(rows.map((r) => csvRow(r, DEFS[this.key].columns, this.zone)).join(''), 'utf8'));
     for (const r of rows) {
       this.totals.add(r);
+      if (this.head.length < PDF_TABLE_ROWS) this.head.push(r);
       this.#page.push(r);
       if (this.#page.length === PAGE_ROWS) await this.#flush();
     }
@@ -115,6 +121,8 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const needBad = wanted.has('connection') || wanted.has('last_data');
   const until = Math.min(to, Date.now());
   const ahead: Promise<[Points, Float64Array, AlertRow[]]>[] = [];
+  const charts = new Charts(wanted, days.slice(1).map((_, i) => addDays(job.from_date, i)));
+  const routes: MapUnit[] = [];
   let empty = 0;
   let total = 0;
   try {
@@ -144,7 +152,10 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
         total += list.length;
         if (total > MAX_ROWS) throw new ReportRejected('too_many_rows');
         await w.add(list);
+        charts.add(w.key, unit.id, list);
       }
+      const route = mapUnit(unit, points, job.units.length);
+      if (route) routes.push(route);
       o.onProgress(i + 1);
       // Тооцоо event loop-ийг түгжихгүй: түрээс сунгах, /healthz хариулна.
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -152,20 +163,33 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
 
     const sheets = [];
     const tables: ReportResult['tables'] = [];
+    const printed: PdfTable[] = [];
     for (const w of writers) {
       const csv = await w.end();
       await put(fileKey(job, `${w.key}.csv`), csv, 'text/csv; charset=utf-8');
       const totalRow = w.totals.row();
       sheets.push({ name: DEFS[w.key].title, entry: w.sheet.end(totalRow) });
       tables.push({ key: w.key, title: DEFS[w.key].title, columns: DEFS[w.key].columns, rows: w.rows, total: totalRow });
+      printed.push({ title: DEFS[w.key].title, columns: DEFS[w.key].columns, rows: w.head, total: totalRow, count: w.rows });
     }
     const result: ReportResult = {
       units: job.units.length,
       units_hidden: job.units_hidden,
       units_without_data: empty,
       tables,
+      charts: charts.result(),
+      map: routes.length > 0,
+      pdf: true,
     };
-    await put(fileKey(job, 'report.xlsx'), workbook(about(job, result, zone), sheets), XLSX_TYPE);
+    const info = about(job, result, zone);
+    if (routes.length > 0) await put(fileKey(job, 'map.json'), Buffer.from(JSON.stringify({ units: routes }), 'utf8'), JSON_TYPE);
+    const pdf = await renderPdf(
+      { title: 'Тайлан', subtitle: `${job.scope_label} · ${job.from_date} – ${job.to_date} · ${job.tenant_name}`, about: info, charts: result.charts, tables: printed },
+      zone,
+      o.signal,
+    );
+    await put(fileKey(job, 'report.pdf'), pdf, 'application/pdf');
+    await put(fileKey(job, 'report.xlsx'), workbook(info, sheets), XLSX_TYPE);
     await Promise.all(puts);
     if (failed !== undefined) throw failed as Error;
     return result;

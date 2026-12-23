@@ -12,10 +12,15 @@ import {
   POSITION_TABLES,
   type ReportOrder,
   type ReportRun,
+  type ReportTemplate,
   type TableKey,
   TABLE_GROUPS,
   TABLES,
+  type TemplateInput,
 } from './reports-api';
+import { TemplateBar } from './TemplateBar';
+
+const goneText = (n: number): string => `Загварын ${String(n)} сонголт устсан эсвэл танд харагдахгүй тул хасагдсан`;
 
 const DEFAULT_TABLES: TableKey[] = ['summary', 'daily', 'trips', 'stops'];
 
@@ -28,7 +33,7 @@ export function NewReport({
 }) {
   const [preset, setPreset] = useState<Preset>('yesterday');
   const [dates, setDates] = useState(() => presetDates('yesterday', new Date()));
-  const [scope, setScope] = useState<ReportOrder['scope']>({
+  const [asked, setScope] = useState<ReportOrder['scope']>({
     all: true,
     unit_ids: [],
     group_ids: [],
@@ -46,9 +51,26 @@ export function NewReport({
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState('80');
   const [allZones, setAllZones] = useState(true);
-  const [zoneIds, setZoneIds] = useState<string[]>([]);
+  const [askedZones, setZoneIds] = useState<string[]>([]);
   const [zones, setZones] = useState<PickOption[] | null>(null);
   const [zonesError, setZonesError] = useState<string | null>(null);
+
+  // Загварт байгаа машин, бүлэг, геозон хожим устсан эсвэл энэ хүнд харагдахгүй байж болно: жагсаалт ирмэгц хасна.
+  const known = useMemo(
+    () =>
+      lists ? { units: new Set(lists.units.map((u) => u.id)), groups: new Set(lists.groups.map((g) => g.id)) } : null,
+    [lists],
+  );
+  const scope = known
+    ? {
+        ...asked,
+        unit_ids: asked.unit_ids.filter((id) => known.units.has(id)),
+        group_ids: asked.group_ids.filter((id) => known.groups.has(id)),
+      }
+    : asked;
+  const zoneIds = zones ? askedZones.filter((id) => zones.some((z) => z.id === id)) : askedZones;
+  const gone = asked.unit_ids.length + asked.group_ids.length - scope.unit_ids.length - scope.group_ids.length;
+  const goneZones = askedZones.length - zoneIds.length;
 
   const picking = !scope.all;
   useEffect(() => {
@@ -126,6 +148,46 @@ export function NewReport({
     [lists],
   );
 
+  /** Хугацаанаас бусад сонголт; дутуу бол алдааг талбарынх нь дор харуулна. */
+  const selection = (): Omit<TemplateInput, 'name' | 'period'> | null => {
+    const bad = ((): NonNullable<typeof error> | null => {
+      if (picking && scope.unit_ids.length + scope.group_ids.length === 0) {
+        return { field: 'scope', text: 'Дор хаяж нэг машин эсвэл бүлэг сонгоно уу' };
+      }
+      if (tables.length === 0) return { field: 'tables', text: 'Дор хаяж нэг хүснэгт сонгоно уу' };
+      const badLimit = tables.includes('speeding') ? limitError(limit) : null;
+      if (badLimit) return { field: 'limit', text: badLimit };
+      if (pickingZones && zoneIds.length === 0) return { field: 'zones', text: 'Дор хаяж нэг геозон сонгоно уу' };
+      return null;
+    })();
+    setError(bad);
+    if (bad) return null;
+    return {
+      tables,
+      scope,
+      speed_limit_kmh: limitError(limit) ? 80 : Number(limit),
+      geofence_ids: pickingZones ? zoneIds : [],
+    };
+  };
+  const template = (): Omit<TemplateInput, 'name'> | null => {
+    if (preset === 'custom') {
+      setError({ field: 'dates', text: 'Загварт тогтсон өдөр хадгалахгүй. «Өчигдөр», «Энэ сар» зэргээс сонгоно уу' });
+      return null;
+    }
+    const s = selection();
+    return s && { ...s, period: preset };
+  };
+  const apply = (t: ReportTemplate): void => {
+    setPreset(t.period);
+    setDates(presetDates(t.period, new Date()));
+    setScope(t.scope);
+    setTables(TABLES.filter((k) => t.tables.includes(k) && (positions || !POSITION_TABLES.has(k))));
+    setLimit(String(t.speed_limit_kmh));
+    setAllZones(t.geofence_ids.length === 0);
+    setZoneIds(t.geofence_ids);
+    setError(null);
+  };
+
   const submit = async (e: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     if (busy) return;
@@ -135,37 +197,16 @@ export function NewReport({
       setError({ field: 'dates', text: bad });
       return;
     }
-    if (picking && scope.unit_ids.length + scope.group_ids.length === 0) {
-      setError({
-        field: 'scope',
-        text: 'Дор хаяж нэг машин эсвэл бүлэг сонгоно уу',
-      });
-      return;
-    }
-    if (tables.length === 0) {
-      setError({ field: 'tables', text: 'Дор хаяж нэг хүснэгт сонгоно уу' });
-      return;
-    }
-    const badLimit = tables.includes('speeding') ? limitError(limit) : null;
-    if (badLimit) {
-      setError({ field: 'limit', text: badLimit });
-      return;
-    }
-    if (pickingZones && zoneIds.length === 0) {
-      setError({ field: 'zones', text: 'Дор хаяж нэг геозон сонгоно уу' });
-      return;
-    }
+    const chosen = selection();
+    if (!chosen) return;
     setBusy(true);
     setError(null);
     try {
       onCreated(
         await createRun({
-          tables,
-          scope,
+          ...chosen,
           from_date: range.from,
           to_date: range.to,
-          ...(tables.includes('speeding') ? { speed_limit_kmh: Number(limit) } : {}),
-          ...(pickingZones ? { geofence_ids: zoneIds } : {}),
         }),
       );
     } catch (err) {
@@ -183,7 +224,10 @@ export function NewReport({
 
   return (
     <form className="rep-new" onSubmit={(e) => void submit(e)} noValidate>
-      <h1 className="rep-new__title">Шинэ тайлан</h1>
+      <div className="rep-new__top">
+        <h1 className="rep-new__title">Шинэ тайлан</h1>
+        <TemplateBar build={template} onApply={apply} onError={onError} />
+      </div>
 
       <fieldset className="ar-sec">
         <legend>Хугацаа</legend>
@@ -277,6 +321,7 @@ export function NewReport({
               />
             </div>
           ))}
+        {gone > 0 && <span className="nm-field__hint">{goneText(gone)}</span>}
         {fieldError('scope')}
       </fieldset>
 
@@ -356,6 +401,7 @@ export function NewReport({
                             onChange={setZoneIds}
                           />
                         ))}
+                      {pickingZones && goneZones > 0 && <span className="nm-field__hint">{goneText(goneZones)}</span>}
                       {fieldError('zones')}
                     </div>
                   )}

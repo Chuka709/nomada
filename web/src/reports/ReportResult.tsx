@@ -2,8 +2,17 @@
 
 // Нэг тайлан: явц, алдаа, эсвэл хүснэгтүүд ба файл татах.
 import { useEffect, useRef, useState } from 'react';
-import { cellText, dateTime, errorText, isNumeric, number, period } from './report-format';
+import { ReportCharts } from './ReportCharts';
+import ReportMap, { type Focus } from './ReportMap';
+import { cellText, dateTime, errorText, isNumeric, number, period, pointOf } from './report-format';
 import { downloadFile, getPage, type ReportPage, type ReportRun, type ReportTable } from './reports-api';
+
+type View = 'table' | 'chart' | 'map';
+const VIEWS: { key: View; label: string }[] = [
+  { key: 'table', label: 'Хүснэгт' },
+  { key: 'chart', label: 'График' },
+  { key: 'map', label: 'Газрын зураг' },
+];
 
 export function ReportResult({
   run,
@@ -19,10 +28,12 @@ export function ReportResult({
   const tables = run.result?.tables ?? [];
   const [key, setKey] = useState<string | null>(null);
   const table = tables.find((t) => t.key === key) ?? tables[0];
-  const [busy, setBusy] = useState<'xlsx' | 'csv' | null>(null);
+  const [view, setView] = useState<View>('table');
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [busy, setBusy] = useState<'xlsx' | 'pdf' | 'csv' | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
 
-  const download = async (format: 'xlsx' | 'csv'): Promise<void> => {
+  const download = async (format: 'xlsx' | 'pdf' | 'csv'): Promise<void> => {
     if (!table || busy) return;
     setBusy(format);
     setFileError(null);
@@ -62,6 +73,17 @@ export function ReportResult({
             >
               {busy === 'csv' ? 'Татаж байна…' : 'CSV'}
             </button>
+            {run.result?.pdf && (
+              <button
+                type="button"
+                className="nm-btn nm-btn--secondary"
+                disabled={busy !== null}
+                title="Хэвлэх хувилбар: график, хүснэгт"
+                onClick={() => void download('pdf')}
+              >
+                {busy === 'pdf' ? 'Татаж байна…' : 'PDF'}
+              </button>
+            )}
             <button
               type="button"
               className="nm-btn nm-btn--primary"
@@ -83,24 +105,58 @@ export function ReportResult({
 
       {run.result && table ? (
         <>
-          <div className="rep-run__bar">
-            <div className="nm-segmented" role="group" aria-label="Хүснэгт">
-              {tables.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  aria-pressed={t === table}
-                  onClick={() => {
-                    setKey(t.key);
-                  }}
-                >
-                  {t.title} <span className="rep-run__count">{number(t.rows, 0)}</span>
-                </button>
-              ))}
-            </div>
-            <Remarks run={run} />
+          <div className="rep-run__views" role="group" aria-label="Харагдац">
+            {VIEWS.filter((v) => v.key !== 'map' || run.result?.map).map((v) => (
+              <button
+                key={v.key}
+                type="button"
+                aria-pressed={view === v.key}
+                onClick={() => {
+                  setView(v.key);
+                  setFocus(null);
+                }}
+              >
+                {v.label}
+              </button>
+            ))}
           </div>
-          <TableView key={`${run.id}/${table.key}`} run={run} table={table} onError={onError} />
+          {view === 'chart' && <ReportCharts charts={run.result.charts} />}
+          {view === 'map' && <ReportMap run={run} focus={focus} onError={onError} />}
+          {view === 'table' && (
+            <>
+              <div className="rep-run__bar">
+                <div className="nm-segmented" role="group" aria-label="Хүснэгт">
+                  {tables.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      aria-pressed={t === table}
+                      onClick={() => {
+                        setKey(t.key);
+                      }}
+                    >
+                      {t.title} <span className="rep-run__count">{number(t.rows, 0)}</span>
+                    </button>
+                  ))}
+                </div>
+                <Remarks run={run} />
+              </div>
+              <TableView
+                key={`${run.id}/${table.key}`}
+                run={run}
+                table={table}
+                onError={onError}
+                onPoint={
+                  run.result.map
+                    ? (p) => {
+                        setFocus(p);
+                        setView('map');
+                      }
+                    : null
+                }
+              />
+            </>
+          )}
         </>
       ) : (
         <Waiting run={run} onCancel={onCancel} onNew={onNew} />
@@ -162,7 +218,18 @@ function Waiting({ run, onCancel, onNew }: { run: ReportRun; onCancel: () => voi
   );
 }
 
-function TableView({ run, table, onError }: { run: ReportRun; table: ReportTable; onError: (err: unknown) => string }) {
+function TableView({
+  run,
+  table,
+  onError,
+  onPoint,
+}: {
+  run: ReportRun;
+  table: ReportTable;
+  onError: (err: unknown) => string;
+  /** null — газрын зураггүй тайлан. */
+  onPoint: ((p: Focus) => void) | null;
+}) {
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const [shown, setShown] = useState<ReportPage | null>(null);
@@ -228,7 +295,12 @@ function TableView({ run, table, onError }: { run: ReportRun; table: ReportTable
               <tr key={i}>
                 {table.columns.map((c, k) => (
                   <td key={c.key} className={cls(c.type)}>
-                    {cellText(row[k] ?? null, c, run.timezone)}
+                    <PointCell
+                      at={c.type === 'point' ? pointOf(row[k] ?? null) : null}
+                      name={String(row[0] ?? '')}
+                      text={cellText(row[k] ?? null, c, run.timezone)}
+                      onPoint={onPoint}
+                    />
                   </td>
                 ))}
               </tr>
@@ -281,5 +353,31 @@ function TableView({ run, table, onError }: { run: ReportRun; table: ReportTable
         )}
       </footer>
     </>
+  );
+}
+
+function PointCell({
+  at,
+  name,
+  text,
+  onPoint,
+}: {
+  at: [number, number] | null;
+  name: string;
+  text: string;
+  onPoint: ((p: Focus) => void) | null;
+}) {
+  if (!at || !onPoint) return text;
+  return (
+    <button
+      type="button"
+      className="rep-point"
+      title="Газрын зураг дээр харах"
+      onClick={() => {
+        onPoint({ at, name });
+      }}
+    >
+      {text}
+    </button>
   );
 }
