@@ -140,6 +140,7 @@ describe('оноолт', () => {
     await assign(b.id, u2);
     const moved = (await assign(a.id, u2)).json() as Assigned;
     expect(moved.replaced.map((r) => [r.driver.name, r.unit.id])).toEqual([['Бат', u1], ['Дорж', u2]]);
+    expect(((await assign(a.id, u2)).json() as Assigned)).toMatchObject({ id: moved.id, replaced: [] });
     expect((await api.get(`/v1/drivers/${b.id}`, boss)).json()).toMatchObject({ assignment: null });
     expect((await api.get(`/v1/drivers/${a.id}`, boss)).json()).toMatchObject({ assignment: { id: moved.id, unit: { id: u2 } } });
     expect(await names('?assigned=false')).toEqual(['Дорж']);
@@ -199,6 +200,8 @@ describe('оноолт', () => {
     // Харагдахгүй машиныг нэрлэхгүй, тэндээс нь авахгүй.
     expect((await api.get(`/v1/drivers/${mine.id}`, dispatcher)).json()).toMatchObject({ assignment: { unit: null } });
     expect((await assign(mine.id, inside, {}, dispatcher)).statusCode).toBe(409);
+    expect((await api.patch(`/v1/drivers/${mine.id}`, dispatcher, { status: 'archived' })).statusCode).toBe(409);
+    expect((await api.delete(`/v1/drivers/${mine.id}`, dispatcher)).statusCode).toBe(409);
     expect((await assign(hidden.id, inside, {}, dispatcher)).statusCode).toBe(404);
     expect((await assign(driving.id, other, {}, dispatcher)).statusCode).toBe(404);
     expect((await api.patch(`/v1/drivers/${hidden.id}`, dispatcher, { name: 'x' })).statusCode).toBe(404);

@@ -4393,6 +4393,7 @@ paths:
       summary: Жолоочийн мэдээлэл засах
       description: |
         Эрх `drivers.manage`. `status: archived` — ажлаас гарсан: одоогийн оноолт дуусна, түүх үлдэнэ.
+        Танд харагдахгүй машинд яваа жолоочийг архивлах, устгахад 409.
       security:
         - OAuth2: []
       requestBody:
@@ -4438,6 +4439,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 

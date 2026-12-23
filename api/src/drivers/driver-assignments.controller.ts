@@ -15,7 +15,7 @@ import {
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
-import { lockAssignments, need, parse, pathId, requireDriver } from './shared';
+import { lockAssignments, need, parse, pathId, refuseHiddenUnit, requireDriver } from './shared';
 
 // OpenAPI `listDriverAssignments`, `assignDriver`, `endDriverAssignment` (M04): жолооч–машины оноолт ба түүх.
 // Нэг жолооч нэг үед нэг машинд, нэг машин нэг жолоочтой; давхцвал сүүлд хийсэн нь хүчинтэй (app.assign_driver),
@@ -42,12 +42,6 @@ const LIST_SQL = `SELECT a.id::text AS id, a.started_at, a.ended_at, a.source, a
    ORDER BY a.started_at DESC, a.id DESC
    LIMIT $9`;
 const UNIT_SQL = 'SELECT 1 FROM app.visible_unit_ids($1) WHERE unit_id = $2::uuid';
-// Шинэ оноолт дарах хуучнуудаас хэрэглэгчид харагдахгүй машинд хамаарах нь (устгасан машиныг тооцохгүй).
-const HIDDEN_SQL = `SELECT 1 FROM driver_assignments a
-    JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id AND u.status <> 'deleted'
-   WHERE a.tenant_id = $1 AND a.driver_id = $3::uuid AND (a.ended_at IS NULL OR a.ended_at > COALESCE($4::timestamptz, now()))
-     AND a.unit_id NOT IN (SELECT unit_id FROM app.visible_unit_ids($2))
-   LIMIT 1`;
 const ASSIGN_SQL = `SELECT app.assign_driver($1::uuid, $2::uuid, $3::timestamptz, $4::uuid, 'manual')::text AS id`;
 const REPLACED_SQL = `SELECT json_build_object('id', d.id, 'name', d.name) AS driver,
          json_build_object('id', u.id, 'name', u.name) AS unit
@@ -55,6 +49,7 @@ const REPLACED_SQL = `SELECT json_build_object('id', d.id, 'name', d.name) AS dr
     JOIN drivers d ON d.tenant_id = l.tenant_id AND d.id = l.driver_id
     JOIN units u ON u.tenant_id = l.tenant_id AND u.id = l.unit_id
    WHERE l.tenant_id = $1 AND l.action = 'replaced' AND l.replaced_by = $2::uuid
+     AND l.at >= now() -- энэ transaction-д: ижил оноолтыг давтахад хуучин мөр гарахгүй
    ORDER BY l.id`;
 const END_SQL = 'SELECT app.end_driver_assignment($1::uuid, $2::uuid) AS ended';
 
@@ -161,9 +156,7 @@ export class DriverAssignmentsController {
       await lockAssignments(tx, p.tenantId);
       await requireDriver(tx, p, b.driver_id);
       if ((await tx.query(UNIT_SQL, [p.userId, b.unit_id])).length === 0) throw new NotFoundException();
-      if ((await tx.query(HIDDEN_SQL, [p.tenantId, p.userId, b.driver_id, started])).length > 0) {
-        throw new ConflictException('Жолооч танд харагдахгүй машинд оноогдсон байна');
-      }
+      await refuseHiddenUnit(tx, p, b.driver_id, started);
       const [made] = await tx
         .query<{ id: string }>(ASSIGN_SQL, [b.driver_id, b.unit_id, started, p.userId])
         .catch((err: unknown) => {

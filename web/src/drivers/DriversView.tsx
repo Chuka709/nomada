@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
+import { phoneNumbers } from '@/places/places-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { Avatar } from './Avatar';
 import DriverDetail from './DriverDetail';
@@ -219,7 +220,13 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
                         <span className="nm-muted">—</span>
                       )}
                     </td>
-                    <td className="nm-num">{d.phone ?? <span className="nm-muted">—</span>}</td>
+                    <td className="nm-num drv-phones">
+                      {d.phone ? (
+                        phoneNumbers(d.phone).map((p) => <div key={p.href}>{p.label}</div>)
+                      ) : (
+                        <span className="nm-muted">—</span>
+                      )}
+                    </td>
                     <td>
                       {d.licence_classes.length > 0 && <span>{d.licence_classes.join(', ')} </span>}
                       {d.licence_expires_on ? (

@@ -167,10 +167,8 @@ export default function AssignDialog({
           )}
         </div>
         {unit && holder && holder.id !== driver.id && (
-          <p className="nm-notice nm-notice--warning">
-            <span>
-              {unit.name} машиныг одоо {holder.name} жолоодож байна. Оноовол {holder.name} чөлөөлөгдөнө.
-            </span>
+          <p className="drv-warn">
+            {unit.name} машиныг одоо {holder.name} жолоодож байна. Оноовол {holder.name} чөлөөлөгдөнө.
           </p>
         )}
         {error && (

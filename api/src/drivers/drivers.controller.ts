@@ -23,7 +23,7 @@ import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage } from '../storage/object-storage';
 import { photoKey } from './driver-photo.controller';
-import { lockAssignments, need, parse, pathId, requireDriver } from './shared';
+import { lockAssignments, need, parse, pathId, refuseHiddenUnit, requireDriver } from './shared';
 
 // OpenAPI `listDrivers` … `deleteDriver` (M04). Унших — `drivers.view` (хувь хүний мэдээлэл), бичих — `drivers.manage`.
 // Харагдах хүрээ — app.visible_driver_ids: бүлгээр хязгаарлагдсан хүн өөрийн бүлгийн ба харагдах машины жолоочийг л.
@@ -297,6 +297,7 @@ export class DriversController {
       return await this.db.withTenant(p.tenantId, async (tx) => {
         if (b.status) await lockAssignments(tx, p.tenantId);
         await requireDriver(tx, p, id);
+        if (b.status === 'archived') await refuseHiddenUnit(tx, p, id, null);
         if (b.group_id !== undefined) await checkGroup(tx, p, b.group_id);
         const custom = await checkedCustom(tx, p.tenantId, b.custom_fields);
         await tx.query(UPDATE_SQL, [
@@ -336,6 +337,7 @@ export class DriversController {
     const [row] = await this.db.withTenant(p.tenantId, async (tx) => {
       await lockAssignments(tx, p.tenantId);
       await requireDriver(tx, p, id);
+      await refuseHiddenUnit(tx, p, id, null);
       return tx.query<{ photo_id: string | null }>(DELETE_SQL, [p.tenantId, id]);
     });
     if (row?.photo_id) await this.storage.removeQuietly([photoKey(p.tenantId, id, row.photo_id)]);

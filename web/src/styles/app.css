@@ -3903,6 +3903,9 @@ label.rt-free__row {
 .drv-table td {
   height: 52px;
 }
+.drv-phones {
+  white-space: nowrap;
+}
 .drv-expiry {
   font-weight: 500;
 }
@@ -4009,6 +4012,12 @@ label.rt-free__row {
 .drv-classes input:focus-visible + span {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+.drv-warn {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
 }
 .drv-past {
   display: flex;
