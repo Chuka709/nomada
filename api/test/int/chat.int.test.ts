@@ -233,7 +233,8 @@ describe('эрх', () => {
       expect((await api.get(`/v1/chats/${two.id}/messages`, limited)).statusCode).toBe(404);
       expect((await tell(two.id, {}, limited)).statusCode).toBe(404);
     } finally {
-      await runSeed(owner, seedOpts);
+      // runSeed байгаа хэрэглэгчийг өөрчилдөггүй: өөрөө буцаана, эс бөгөөс дараагийн файлууд унана.
+      await owner.query(`UPDATE users SET unit_access = 'all' WHERE tenant_id = $1 AND idp_subject = $2`, [t.tenant.id, limited.idpSubject]);
     }
   });
 
