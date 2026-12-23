@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { View } from 'react-native';
 import { ChatProvider } from '@/chat';
 import { Consent } from '@/Consent';
+import { PushProvider } from '@/push';
 import { usePalette } from '@/theme';
 import { Button, Loading, Screen, T, Title } from '@/ui';
 import { useWorkState, WorkProvider } from '@/work';
@@ -42,7 +43,9 @@ function Gate() {
   if (!profile.consent.accepted_at) return <Consent version={profile.consent.version} onDone={retry} />;
   return (
     <ChatProvider key={profile.id} driver={profile.id}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.surface } }} />
+      <PushProvider driver={profile.id}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.surface } }} />
+      </PushProvider>
     </ChatProvider>
   );
 }

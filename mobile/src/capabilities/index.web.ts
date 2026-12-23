@@ -1,9 +1,10 @@
 import { takePhoto } from './photo.web';
+import { push } from './push.web';
 import { store } from './store.web';
 import type { Capabilities, InstallHint, MapApp } from './types';
 
 export { SignaturePad } from './SignaturePad';
-export type { InstallHint, MapApp, Store } from './types';
+export type { InstallHint, MapApp, PushDevice, PushPermission, Store } from './types';
 
 const LAST_LOGIN = 'nomada.lastLogin';
 interface InstallEvent extends Event {
@@ -30,6 +31,7 @@ const MAPS: Record<MapApp, (lat: string, lon: string) => string> = {
 
 export const capabilities: Capabilities = {
   store,
+  push,
   newId: () => crypto.randomUUID(),
   async exclusive(name, run) {
     if (!('locks' in navigator)) return run();

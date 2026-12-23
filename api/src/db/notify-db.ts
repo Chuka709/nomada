@@ -1,6 +1,6 @@
 import { Pool } from 'pg';
 import type { TelegramLinks } from '../notify/telegram';
-import { type Channel, Message, type Outcome, ReportMail } from '../notify/types';
+import { type Channel, DriverPush, Message, type Outcome, ReportMail } from '../notify/types';
 import { assertSafeFunctionLogin } from './platform-login';
 
 export interface NotifyDbOptions {
@@ -73,6 +73,20 @@ export class NotifyDb implements TelegramLinks {
     return rows[0]?.r ?? 'stale';
   }
 
+  async claimPushes(limit: number): Promise<DriverPush[]> {
+    const { rows } = await this.#pool.query('SELECT * FROM app.claim_driver_pushes($1)', [limit]);
+    return rows.map((r) => DriverPush.parse(r));
+  }
+
+  async finishPush(m: DriverPush, r: Outcome): Promise<string> {
+    const { rows } = await this.#pool.query<{ r: string }>('SELECT app.finish_driver_push($1, $2, $3, $4, $5, $6, $7, $8, $9) AS r', [
+      m.tenant_id, m.device_id, m.kind, m.claim_id, r.ok, !r.ok && (r.gone ?? false), !r.ok && (r.permanent ?? false),
+      r.ok ? null : `${r.error}${r.code === null ? '' : ` ${String(r.code)}`}`,
+      r.ok || r.retryAfterS === undefined ? null : Math.ceil(r.retryAfterS),
+    ]);
+    return rows[0]?.r ?? 'stale';
+  }
+
   async link(codeHash: Buffer, chat: string, name: string): Promise<string | null> {
     const { rows } = await this.#pool.query<{ t: string | null }>('SELECT app.link_telegram($1, $2, $3) AS t', [codeHash, chat, name]);
     return rows[0]?.t ?? null;
@@ -86,7 +100,8 @@ export class NotifyDb implements TelegramLinks {
   async backlog(): Promise<Backlog[]> {
     const { rows } = await this.#pool.query<Backlog>(
       `SELECT channel, pending::int AS pending, oldest_s FROM app.notification_backlog()
-       UNION ALL SELECT 'report_email', pending::int, oldest_s FROM app.report_mail_backlog() ORDER BY channel`,
+       UNION ALL SELECT 'report_email', pending::int, oldest_s FROM app.report_mail_backlog()
+       UNION ALL SELECT 'driver_push', pending::int, oldest_s FROM app.driver_push_backlog() ORDER BY channel`,
     );
     return rows;
   }

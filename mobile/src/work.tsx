@@ -222,6 +222,8 @@ export function WorkProvider({ children }: { children: ReactNode }) {
       },
       async signOut() {
         await capabilities.signOut();
+        // Дараагийн нэвтрэлт дахин бүртгүүлнэ (`push.tsx`).
+        await capabilities.push.unsubscribe().catch(() => undefined);
         // Харилцагчийн утас, хаяг, ноорог зураг утсанд үлдэхгүй. Илгээгдээгүй үйлдэл, зураг нь үлдэнэ.
         const left = await pending(id);
         const queued = await queuedFiles();

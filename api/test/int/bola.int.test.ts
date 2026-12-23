@@ -201,6 +201,8 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'PUT /v1/my/messages/:message_id': 'scoped',
   'GET /v1/my/messages/:message_id/photo': 'scoped',
   'POST /v1/my/realtime/token': 'scoped',
+  'GET /v1/my/push': 'scoped',
+  'POST /v1/my/push/devices': 'scoped',
   'GET /v1/chats': 'tenant',
   'GET /v1/chats/unread': 'tenant',
   'GET /v1/chats/:driver_id/messages': 'tenant',

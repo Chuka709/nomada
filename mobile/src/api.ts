@@ -1,6 +1,6 @@
 // Аппын API дуудлага. Вэбд `/m/api/*` (BFF): token хөтчид байхгүй, cookie автоматаар явна.
 import { z } from 'zod';
-import { capabilities } from './capabilities';
+import { capabilities, type PushDevice } from './capabilities';
 
 // CSP-д `unsafe-eval` байхгүй: zod-ийн JIT-ийг унтраана.
 z.config({ jitless: true });
@@ -186,3 +186,7 @@ export const chatPhotoUrl = (id: string): string =>
   `${capabilities.apiBase}/my/messages/${encodeURIComponent(id)}/photo`;
 export const getRealtimeToken = (): Promise<{ url: string; token: string }> =>
   call(z.object({ url: z.string(), token: z.string() }), 'my/realtime/token', {});
+/** `null` — сервер дээр мэдэгдэл тохируулаагүй. */
+export const getPushKey = async (): Promise<string | null> =>
+  (await call(z.object({ public_key: z.string().nullable() }), 'my/push')).public_key;
+export const addPushDevice = (d: PushDevice): Promise<null> => call(z.null(), 'my/push/devices', d);

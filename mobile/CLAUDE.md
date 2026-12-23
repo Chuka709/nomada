@@ -16,6 +16,8 @@ Local-д турших: docs/17, «Жолоочийн апп».
 - `src/queue.ts` — сүлжээгүй дараалал; `src/work.tsx` — хадгалсан хуулбар, синк, дэлгэцийн төлөв; `src/progress.ts` — явц.
 - `src/chat.tsx` — чатын төлөв (хадгалсан хуулбар, дохио, асуулга, уншсан тэмдэг); `src/chat-list.ts` — цэвэр хэсэг;
   `src/realtime.ts` — Centrifugo-гийн агуулгагүй дохио.
+- `src/push.tsx` — мэдэгдэл (зөвшөөрөл, бүртгэл, асаах/унтраах); `src/push-plan.ts` — цэвэр шийдвэр. Харуулах бичвэр нь
+  `public/sw.js`-д: сервер зөвхөн төрөл (`kind`) илгээнэ, нэр, хаяг, мессежийг push-ээр **хэзээ ч** дамжуулахгүй.
 - `src/api.ts` — `/m/api/*` (вэбийн BFF). Token аппад хэзээ ч ирэхгүй; cookie автоматаар явна.
 - `src/ui.tsx`, `theme.ts` — батлагдсан дизайн систем (`web/src/styles/tokens.css`-тэй ижил өнгө).
 - `public/` — manifest, service worker, icon (`docs/brand`-ээс). `sw.js`-ийн хувилбар, файлын жагсаалтыг build бөглөнө.

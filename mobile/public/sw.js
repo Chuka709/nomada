@@ -38,3 +38,47 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(caches.match(request).then((hit) => hit ?? fetch(request)));
 });
+
+// Push (ADR-0022 §7). Ирэх зүйл нь зөвхөн төрөл: түгжээтэй дэлгэцэд нэр, хаяг, мессежийн бичвэр хэзээ ч гарахгүй.
+const NOTES = {
+  message: { title: 'Шинэ мессеж', body: 'Диспетчер танд бичсэн байна', path: '/m/chat' },
+  route: { title: 'Маршрут шинэчлэгдлээ', body: 'Ажлын жагсаалтаа шалгана уу', path: '/m/home' },
+};
+const OTHER = { title: 'Nomada', body: 'Шинэ мэдээлэл ирлээ', path: '/m/home' };
+
+self.addEventListener('push', (event) => {
+  let kind;
+  try {
+    kind = event.data.json().kind;
+  } catch {
+    // Хоосон ирсэн ч харуулна: iOS чимээгүй push-ийн дараа бүртгэлийг цуцалдаг.
+  }
+  const known = Object.hasOwn(NOTES, kind);
+  const note = known ? NOTES[kind] : OTHER;
+  event.waitUntil(
+    self.registration.showNotification(note.title, {
+      body: note.body,
+      // Ижил төрлийнх нэг л мэдэгдэл болно, гэхдээ дахин дуугарна.
+      tag: known ? kind : 'other',
+      renotify: true,
+      lang: 'mn',
+      icon: '/m/icons/icon-192.png',
+      badge: '/m/icons/badge-96.png',
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const kind = event.notification.tag;
+  const { path } = Object.hasOwn(NOTES, kind) ? NOTES[kind] : OTHER;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
+      const app = windows.find((w) => new URL(w.url).pathname.startsWith('/m/'));
+      if (!app) return self.clients.openWindow(path);
+      // Фокуслаж чадаагүй ч дэлгэцээ сольсон байна.
+      await app.focus().catch(() => undefined);
+      app.postMessage({ open: Object.hasOwn(NOTES, kind) ? kind : 'route' });
+    }),
+  );
+});

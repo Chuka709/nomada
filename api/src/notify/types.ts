@@ -62,6 +62,8 @@ export type Outcome =
       /** Дахин оролдох утгагүй. */
       permanent?: boolean;
       retryAfterS?: number;
+      /** Хүлээн авагч үгүй болсон: хаягийг бүртгэлээс хасна (push). */
+      gone?: boolean;
       /** Хүлээн авагч биш, манай үйлчилгээ (SMTP, Telegram) өөрөө ажиллахгүй байна. */
       service?: boolean;
     };
@@ -84,3 +86,17 @@ export const ReportMail = z
   })
   .transform((r) => ({ ...r, message_id: r.id }));
 export type ReportMail = z.infer<typeof ReportMail>;
+
+/** `app.claim_driver_pushes()`-ийн мөр: жолоочийн нэг төхөөрөмж рүү явах мэдэгдэл (ADR-0022 §7). */
+export const DriverPush = z
+  .object({
+    tenant_id: z.string(),
+    device_id: z.string(),
+    kind: z.enum(['message', 'route']),
+    claim_id: z.string(),
+    endpoint: z.string(),
+    p256dh: z.string(),
+    auth: z.string(),
+  })
+  .transform((r) => ({ ...r, message_id: r.claim_id }));
+export type DriverPush = z.infer<typeof DriverPush>;

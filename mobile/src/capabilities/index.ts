@@ -3,7 +3,7 @@
 import type { Capabilities } from './types';
 
 export { SignaturePad } from './SignaturePad';
-export type { InstallHint, MapApp, Store } from './types';
+export type { InstallHint, MapApp, PushDevice, PushPermission, Store } from './types';
 
 const later = (): never => {
   throw new Error('Store-ийн хувилбар хараахан бэлэн биш (ADR-0017)');
@@ -16,6 +16,13 @@ export const capabilities: Capabilities = {
     update: later,
     remove: later,
     keys: later,
+  },
+  push: {
+    permission: () => 'unsupported',
+    subscribe: later,
+    unsubscribe: () => Promise.resolve(),
+    clear: () => Promise.resolve(),
+    onOpen: () => () => undefined,
   },
   newId: later,
   exclusive: later,

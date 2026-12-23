@@ -42,7 +42,7 @@ GPS системийн хамгийн сул цэг нь **төхөөрөмжи�
 
 ## Нэмэлт хатуужуулалт
 - Pod: non-root, read-only root FS, `seccomp: RuntimeDefault`, capability-гүй; Pod Security `restricted`.
-- Egress: анхдагчаар хаалттай, зөвшөөрөгдсөн хаягууд (QPay, SMS, FCM/APNs) жагсаалтаар.
+- Egress: анхдагчаар хаалттай, зөвшөөрөгдсөн хаягууд (QPay, SMS, FCM/APNs) жагсаалтаар. Жолоочийн PWA-ийн Web Push (`notify` процесс, 443): `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com` — код дотор мөн хязгаарласан (`api/src/notify/push-endpoint.ts`); агуулга нь зөвхөн төрөл, шифрлэгдсэн.
 - Keycloak: brute-force хамгаалалт, refresh token rotation + reuse илрүүлэлт, админ консол зөвхөн VPN/bastion-оос.
 - Вэб: CSP (nonce), `HttpOnly`+`Secure`+`SameSite` cookie, token-ыг `localStorage`-д хадгалахгүй.
 - Мобайл: token-ыг Keychain/Keystore-д, certificate pinning (солих журамтай), root/jailbreak анхааруулга.
