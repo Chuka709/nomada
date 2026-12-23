@@ -48,14 +48,14 @@ export class KeycloakAdmin {
     return unavailable();
   }
 
-  async call(method: string, path: string, body?: object): Promise<Response> {
+  async call(method: string, path: string, body?: object, timeoutMs = this.options.timeoutMs): Promise<Response> {
     if (!this.#issuer) throw new ServiceUnavailableException(this.options.offMessage);
     try {
-      let res = await this.#send(method, path, body);
+      let res = await this.#send(method, path, body, timeoutMs);
       if (res.status === 401) {
         // Keycloak дахин ачаалсан, түлхүүр солигдсон: нэг удаа шинэ token-оор.
         this.#token = null;
-        res = await this.#send(method, path, body);
+        res = await this.#send(method, path, body, timeoutMs);
       }
       return res;
     } catch (err) {
@@ -63,7 +63,7 @@ export class KeycloakAdmin {
       throw unavailable();
     }
   }
-  async #send(method: string, path: string, body?: object): Promise<Response> {
+  async #send(method: string, path: string, body: object | undefined, timeoutMs: number): Promise<Response> {
     const headers: Record<string, string> = { authorization: `Bearer ${await this.#accessToken()}` };
     if (body) headers['content-type'] = 'application/json';
     return fetch(`${this.#admin}${path}`, {
@@ -71,7 +71,7 @@ export class KeycloakAdmin {
       headers,
       ...(body ? { body: JSON.stringify(body) } : {}),
       redirect: 'error',
-      signal: AbortSignal.timeout(this.options.timeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   }
   async #accessToken(): Promise<string> {

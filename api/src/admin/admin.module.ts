@@ -15,6 +15,7 @@ import { ADMIN_ENV, type AdminEnv } from './admin-env';
 import { AdminAuthGuard, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal } from './admin-auth.guard';
 import { ADMIN_DB_OPTIONS, PlatformDbService, type AdminDbOptions } from '../db/platform-db.service';
 import { ADMIN_CLICKHOUSE, AdminClickHouseClient } from './admin-clickhouse';
+import { UserIdp } from '../idp/user-idp';
 import { InstallationsController } from './installations.controller';
 import { TenantsController } from './tenants.controller';
 import { UndecodedController, UndecodedService } from './undecoded.controller';
@@ -84,6 +85,19 @@ export class AdminHealthController {
           user: env.ADMIN_CLICKHOUSE_USER,
           password: env.ADMIN_CLICKHOUSE_PASSWORD,
           timeoutMs: env.ADMIN_CLICKHOUSE_TIMEOUT_MS,
+        }),
+    },
+    {
+      provide: UserIdp,
+      inject: [ADMIN_ENV],
+      useFactory: (env: AdminEnv) =>
+        new UserIdp({
+          issuer: env.ADMIN_USER_OIDC_ISSUER,
+          clientId: env.ADMIN_USER_IDP_CLIENT_ID,
+          clientSecret: env.ADMIN_USER_IDP_CLIENT_SECRET,
+          timeoutMs: env.ADMIN_USER_IDP_TIMEOUT_MS,
+          webUrl: env.ADMIN_WEB_URL,
+          webClientId: env.ADMIN_WEB_CLIENT_ID,
         }),
     },
     UnknownDevicesService,

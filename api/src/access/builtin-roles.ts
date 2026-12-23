@@ -29,7 +29,7 @@ export interface BuiltinRoleDef {
 
 // «Тохируулбал» (паркийн менежерийн команд), жолоочийн «өөрийн машин/даалгавар» нь tenant-ийн тохиргоо ба ACL-ээр.
 export const BUILTIN_ROLES: readonly BuiltinRoleDef[] = [
-  { key: 'owner', name: 'Tenant эзэн', permissions: PERMISSIONS },
+  { key: 'owner', name: 'Байгууллагын эзэн', permissions: PERMISSIONS },
   {
     key: 'fleet_manager',
     name: 'Паркийн менежер',

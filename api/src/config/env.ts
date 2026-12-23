@@ -41,6 +41,15 @@ const EnvSchema = z.object({
   // Анхдагч: <issuer>/protocol/openid-connect/certs (Keycloak).
   OIDC_JWKS_URL: oidcUrl.optional(),
   OIDC_JWKS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+  // OIDC_ISSUER-ийн realm-д ажилтан урих service account (M09). Нууц — хэвлэхгүй. Хоосон бол урих боломж хаалттай (503).
+  USER_IDP_CLIENT_ID: z.string().min(1).max(255).default('nomada-provisioner'),
+  USER_IDP_CLIENT_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
+  // Realm-ийн дотоод сүлжээний хаяг (`…/realms/gps`). Хоосон бол OIDC_ISSUER.
+  USER_IDP_REALM_URL: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
+  USER_IDP_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000).default(2_000),
+  // Имэйлээр ирсэн холбоосоор тохиргоогоо дуусгаад буцах вэб; realm-ийн WEB_CLIENT_ID-ийн redirect жагсаалтад байх ёстой.
+  WEB_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000').transform((v) => v.replace(/\/+$/, '')),
+  WEB_CLIENT_ID: z.string().min(1).max(255).default('gps-web'),
   // Жолоочийн апп (ADR-0022): тусдаа realm. Хоосон бол жолоочийн token, эрх нээх боломж хаалттай (503).
   DRIVER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
   DRIVER_OIDC_AUDIENCE: z.string().min(1).max(255).default('nomada-my-api'),

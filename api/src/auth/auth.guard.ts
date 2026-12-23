@@ -50,6 +50,7 @@ interface UserRow {
   builtin: string | null;
   permissions: string[];
   tenant_status: string;
+  touch: boolean;
 }
 
 // Идэвхтэй хэрэглэгч л. RLS + tenant_id шүүлтүүр: token-ий tenant-аас өөр tenant-ийн мөр хэзээ ч олдохгүй.
@@ -57,11 +58,16 @@ interface UserRow {
 const USER_SQL = `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
        ARRAY(SELECT rp.permission::text FROM role_permissions rp
               WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions,
-       t.status AS tenant_status
+       t.status AS tenant_status,
+       u.kind = 'staff' AND (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '5 minutes') AS touch
   FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id
        JOIN tenants t ON t.id = u.tenant_id
        LEFT JOIN drivers d ON d.tenant_id = u.tenant_id AND d.user_id = u.id AND d.status = 'active'
  WHERE u.tenant_id = $1 AND u.idp_subject = $2 AND u.status = 'active' AND u.kind = $3`;
+
+// «Сүүлд орсон» (M09): зэрэг ирсэн хүсэлтүүд нэг мөрийг хүлээхгүй.
+const SEEN_SQL = `UPDATE users SET last_seen_at = now()
+ WHERE tenant_id = $1 AND id = (SELECT x.id FROM users x WHERE x.tenant_id = $1 AND x.id = $2::uuid FOR NO KEY UPDATE SKIP LOCKED)`;
 
 interface KeyRow {
   id: string;
@@ -128,6 +134,7 @@ export class AuthGuard implements CanActivate {
     );
     const row = rows[0];
     if (!row || (driver && !row.driver_id)) throw new ForbiddenException();
+    if (row.touch) await this.db.withTenant(verified.tenantId, (tx) => tx.query(SEEN_SQL, [verified.tenantId, row.id]));
     const principal = toPrincipal(verified.tenantId, verified.sub, row);
     req.principal = principal;
     if (

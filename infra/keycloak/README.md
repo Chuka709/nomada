@@ -24,6 +24,18 @@ python3 infra/keycloak/tools/globe_svg.py countries-50m.json infra/keycloak/them
 
 Чиглэл, боомт, хот нь скрипт дотор уртраг, өргөргөөр бичигдсэн.
 
+## И-мэйлийн загвар
+
+`themes/nomada/email` нь урилга (`executeActions.ftl`), нууц үг сэргээх (`password-reset.ftl`) и-мэйл. Байгууллагын нэрийг хэрэглэгчийн
+`organization` attribute-аас авна; API урихдаа тавина. Realm-д `emailTheme=nomada`, SMTP тохируулна.
+
+## Хэрэглэгч урих (M09)
+
+- `nomada-provisioner` service account: `manage-users`, `view-users`, `query-users`. Нууц нь зөвхөн API, админ API-д.
+- «Нууц үгээ мартсан» урсгал (`nomada reset password`) нь баталгаажуулах аппыг **солихгүй**, дууссаны дараа дахин нэвтрүүлнэ:
+  и-мэйлд нэвтэрсэн хүн хоёр дахь шатыг давж чадахгүй.
+- `delete_credential` үйлдэл унтраалттай: хэрэглэгч аппаа өөрөө салгахгүй, байгууллагын админ салгана.
+
 ## Realm-ийн тохиргоо
 
 `loginTheme=nomada`, `internationalizationEnabled=true`, `supportedLocales=["mn"]`, `defaultLocale=mn`. `--import-realm` нь аль хэдийн үүссэн realm-ийг өөрчилдөггүй. Хуучин local санд Admin Console → Realm settings → Localization дээр гараар асаана.

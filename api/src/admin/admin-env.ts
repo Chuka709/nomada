@@ -23,6 +23,13 @@ const AdminEnvSchema = z.object({
   ADMIN_OIDC_JWKS_URL: oidcUrl.optional(),
   ADMIN_OIDC_JWKS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
   ADMIN_OIDC_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(120).default(30),
+  // Анхны эзэн урих: харилцагчийн realm (`gps`) ба түүний service account. Хоосон бол урих боломж хаалттай (503).
+  ADMIN_USER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
+  ADMIN_USER_IDP_CLIENT_ID: z.string().min(1).max(255).default('nomada-provisioner'),
+  ADMIN_USER_IDP_CLIENT_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
+  ADMIN_USER_IDP_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000).default(2_000),
+  ADMIN_WEB_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000').transform((v) => v.replace(/\/+$/, '')),
+  ADMIN_WEB_CLIENT_ID: z.string().min(1).max(255).default('gps-web'),
   // Tenant-гүй `undecoded_packets`-ийг л уншдаг хэрэглэгч (ADR-0016 §5; local: infra/local/clickhouse/users.d).
   ADMIN_CLICKHOUSE_URL: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8123'),
   ADMIN_CLICKHOUSE_DATABASE: z.string().regex(/^\w+$/).default('gps'),
