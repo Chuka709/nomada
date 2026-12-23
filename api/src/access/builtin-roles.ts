@@ -11,6 +11,8 @@ export const PERMISSIONS = [
   'commands.send',
   'orders.manage',
   'orders.perform',
+  'drivers.view',
+  'drivers.manage',
   'users.manage',
   'billing.manage',
 ] as const;
@@ -30,12 +32,14 @@ export const BUILTIN_ROLES: readonly BuiltinRoleDef[] = [
   {
     key: 'fleet_manager',
     name: 'Паркийн менежер',
-    permissions: ['positions.view', 'history.view', 'reports.view', 'geofences.edit', 'units.configure', 'orders.manage'],
+    permissions: ['positions.view', 'history.view', 'reports.view', 'geofences.edit', 'units.configure', 'orders.manage',
+      'drivers.view', 'drivers.manage'],
   },
   {
     key: 'dispatcher',
     name: 'Диспетчер',
-    permissions: ['positions.view', 'history.view', 'reports.view', 'geofences.edit', 'orders.manage'],
+    permissions: ['positions.view', 'history.view', 'reports.view', 'geofences.edit', 'orders.manage', 'drivers.view',
+      'drivers.manage'],
   },
   { key: 'accountant', name: 'Нягтлан бодогч', permissions: ['reports.view', 'billing.manage'] },
   { key: 'viewer', name: 'Харах эрхтэй', permissions: ['positions.view', 'history.view', 'reports.view'] },

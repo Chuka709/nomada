@@ -20,13 +20,14 @@ import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { CreateFieldBody, type FieldDef, fieldKey, MAX_FIELDS, UpdateFieldBody } from './custom-fields';
 
-// Нэмэлт талбарын тодорхойлолтын CRUD — машин (`/v1/unit-fields`) ба цэгт (`/v1/place-fields`) нийтлэг. Дэд класс нь
+// Нэмэлт талбарын тодорхойлолтын CRUD — машин (`/v1/unit-fields`), цэг (`/v1/place-fields`),
+// жолоочид (`/v1/driver-fields`) нийтлэг. Дэд класс нь
 // зам, хүснэгт, эрхээ өгнө. Унших — `positions.view` (маягт, жагсаалт харуулах), бичих — `spec.edit`.
 
 export interface FieldDefsSpec {
-  defs: 'unit_field_defs' | 'place_field_defs';
+  defs: 'unit_field_defs' | 'place_field_defs' | 'driver_field_defs';
   /** `custom_fields` баганатай хүснэгт — талбар устгахад утгыг арилгана. */
-  values: 'units' | 'places';
+  values: 'units' | 'places' | 'drivers';
   edit: Permission;
 }
 
@@ -52,6 +53,7 @@ const sqlOf = ({ defs, values }: FieldDefsSpec) => ({
 
 export const UNIT_FIELDS: FieldDefsSpec = { defs: 'unit_field_defs', values: 'units', edit: 'units.configure' };
 export const PLACE_FIELDS: FieldDefsSpec = { defs: 'place_field_defs', values: 'places', edit: 'geofences.edit' };
+export const DRIVER_FIELDS: FieldDefsSpec = { defs: 'driver_field_defs', values: 'drivers', edit: 'drivers.manage' };
 
 // Дарааллыг нэг transaction-аар: keys[i] → position (i + 1) * 10. Бүх түлхүүрийг яг нэг удаа өгнө.
 const ReorderBody = z.strictObject({

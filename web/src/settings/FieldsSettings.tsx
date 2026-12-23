@@ -1,8 +1,10 @@
 'use client';
 
-// Тохиргоо → Машины/Цэгийн нэмэлт талбар (дизайн систем: CustomFields, ScreenSettings). Жагсаах, нэмэх, засах, дараалал солих,
-// устгах. Засах эрхгүй (машин — units.configure, цэг — geofences.edit) хэрэглэгч зөвхөн харна. Түлхүүр, төрөл үүсгэсний дараа өөрчлөгдөхгүй.
+// Тохиргоо → Машины/Жолоочийн/Цэгийн нэмэлт талбар (дизайн систем: CustomFields, ScreenSettings). Жагсаах, нэмэх, засах, дараалал солих,
+// устгах. Засах эрхгүй (машин — units.configure, цэг — geofences.edit,
+// жолооч — drivers.manage) хэрэглэгч зөвхөн харна. Түлхүүр, төрөл үүсгэсний дараа өөрчлөгдөхгүй.
 import { type SyntheticEvent, useCallback, useEffect, useId, useState } from 'react';
+import { loadDriverAccess } from '@/drivers/drivers-api';
 import { canEditGeofences } from '@/geofences/geofence-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
@@ -10,6 +12,7 @@ import { useModal } from '@/ui/use-modal';
 import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
 import { canConfigureUnits } from '@/units/unit-form';
 import {
+  driverFields,
   FIELD_TYPE_LABEL,
   type FieldsApi,
   FieldsError,
@@ -63,6 +66,25 @@ const KINDS = {
     keyHint: 'API ба CSV импортод. Нэрээс автоматаар',
     typeHint: 'Үүсгэсний дараа өөрчлөгдөхгүй — машинуудын утга хүчинтэй хэвээр байна',
     staleHint: 'Энэ утгатай машинууд утгаа хадгална, засахад дахин сонгоно.',
+  },
+  driver: {
+    api: driverFields,
+    canEdit: () =>
+      loadDriverAccess().then(
+        (a) => a.manage,
+        () => false,
+      ),
+    title: 'Жолоочийн нэмэлт талбар',
+    intro:
+      'Жолоочийн өөрийн мэдээлэл: ажилд орсон огноо, цусны бүлэг, яаралтай үед холбогдох хүн гэх мэт. Жолооч бүртгэх маягтад гарч, жолоочийг сонгоход харагдана.',
+    columns: 0,
+    example: 'Яаралтай үед холбогдох хүн',
+    emptyHint: '«Талбар нэмэх» товчоор жишээ нь «Ажилд орсон огноо» талбар үүсгэнэ үү.',
+    readOnlyHint: 'Байгууллагын эзэн, паркийн менежер эсвэл диспетчер талбар нэмж болно.',
+    deleteHint: 'Бүх жолоочоос энэ талбарын утга хамт устна. Буцаах боломжгүй.',
+    keyHint: 'API-д хэрэглэнэ. Нэрээс автоматаар',
+    typeHint: 'Үүсгэсний дараа өөрчлөгдөхгүй: жолооч нарын утга хүчинтэй хэвээр байна',
+    staleHint: 'Энэ утгатай жолооч нар утгаа хадгална, засахад дахин сонгоно.',
   },
   place: {
     api: placeFields,

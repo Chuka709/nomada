@@ -83,7 +83,7 @@ export type NewField = Pick<FieldDef, 'key' | 'label' | 'type' | 'options' | 'po
 export type FieldPatch = Partial<Pick<FieldDef, 'label' | 'options' | 'position'>>;
 
 /** Нэг төрлийн (машин эсвэл цэг) талбарын API. */
-export function fieldsApi(path: 'unit-fields' | 'place-fields') {
+export function fieldsApi(path: 'unit-fields' | 'place-fields' | 'driver-fields') {
   const keyPath = (key: string): string => `${path}/${encodeURIComponent(key)}`;
   return {
     list: async (f: typeof fetch = fetch): Promise<FieldDef[]> => parseList(await call(path, {}, f)),
@@ -104,6 +104,7 @@ export function fieldsApi(path: 'unit-fields' | 'place-fields') {
 export type FieldsApi = ReturnType<typeof fieldsApi>;
 export const unitFields = fieldsApi('unit-fields');
 export const placeFields = fieldsApi('place-fields');
+export const driverFields = fieldsApi('driver-fields');
 
 /** Нэг талбарыг зөөсний дараах түлхүүрүүдийн шинэ дараалал (буруу индекс бол null). */
 export function reorder(defs: readonly FieldDef[], from: number, to: number): string[] | null {
