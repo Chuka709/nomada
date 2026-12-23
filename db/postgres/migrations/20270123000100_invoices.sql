@@ -336,24 +336,31 @@ BEGIN
 END $$;
 
 -- Арын процесс (gps_reports): энэ сарын ноорог үүсгэж, өөрчлөгдсөнийг шинэчилнэ. p_after-аас хойшхи p_limit байгууллага.
-CREATE FUNCTION app.open_invoice_drafts(p_after uuid, p_limit integer) RETURNS TABLE (last_id uuid, seen integer, changed integer)
+-- Нэг байгууллагын алдаа бусдынхыг зогсоохгүй: failed-д тоологдоно, шалтгаан нь сангийн логт.
+CREATE FUNCTION app.open_invoice_drafts(p_after uuid, p_limit integer) RETURNS TABLE (last_id uuid, seen integer, changed integer, failed integer)
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   t record;
 BEGIN
   seen := 0;
   changed := 0;
+  failed := 0;
   FOR t IN SELECT x.id, date_trunc('month', now() AT TIME ZONE x.timezone)::date AS month FROM public.tenants x
             WHERE x.id > coalesce(p_after, '00000000-0000-0000-0000-000000000000') ORDER BY x.id LIMIT least(greatest(p_limit, 1), 100) LOOP
     last_id := t.id;
     seen := seen + 1;
-    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM app.invoice_delta(t.id, t.month) d WHERE d.price IS NOT NULL);
-    PERFORM platform.lock_invoices(t.id);
-    INSERT INTO public.invoices (tenant_id, kind, month) VALUES (t.id, 'monthly', t.month) ON CONFLICT DO NOTHING;
-    -- Энэ сарынх аль хэдийн гарсан бол үлдсэн нь дараа сарын нөхөлт.
-    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.invoices i WHERE i.tenant_id = t.id AND i.kind = 'monthly' AND i.status = 'draft');
-    PERFORM platform.rebuild_drafts(t.id);
-    changed := changed + 1;
+    BEGIN
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM app.invoice_delta(t.id, t.month) d WHERE d.price IS NOT NULL);
+      PERFORM platform.lock_invoices(t.id);
+      INSERT INTO public.invoices (tenant_id, kind, month) VALUES (t.id, 'monthly', t.month) ON CONFLICT DO NOTHING;
+      -- Энэ сарынх аль хэдийн гарсан бол үлдсэн нь дараа сарын нөхөлт.
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.invoices i WHERE i.tenant_id = t.id AND i.kind = 'monthly' AND i.status = 'draft');
+      PERFORM platform.rebuild_drafts(t.id);
+      changed := changed + 1;
+    EXCEPTION WHEN OTHERS THEN
+      failed := failed + 1;
+      RAISE WARNING 'billing: % ноорог бүтсэнгүй: %', t.id, SQLERRM;
+    END;
   END LOOP;
   RETURN NEXT;
 END $$;
@@ -463,6 +470,7 @@ BEGIN
                          (SELECT to_jsonb(s) - 'one' - 'updated_at' FROM app.billing_seller s));
   IF (v_old->>'vat_payer')::boolean IS DISTINCT FROM p_vat_payer THEN
     FOR i IN SELECT x.tenant_id, x.id FROM public.invoices x WHERE x.status = 'draft' ORDER BY x.tenant_id, x.id LOOP
+      PERFORM platform.lock_invoices(i.tenant_id);
       PERFORM platform.sum_invoice(i.tenant_id, i.id);
     END LOOP;
   END IF;
@@ -643,6 +651,8 @@ DECLARE
   v_number text;
 BEGIN
   PERFORM platform.need_billing(p_staff, p_reason);
+  -- Эхлээд нэхэмжлэгчийг түгжинэ: шалгасан дүнгээс хойш НӨАТ-ын хувь өөрчлөгдөхгүй. set_seller ижил дараалалтай.
+  SELECT to_jsonb(s) - 'one' - 'updated_at' - 'vat_payer' INTO v_seller FROM app.billing_seller s FOR SHARE;
   i := platform.take_invoice(p_id, 'draft');
   IF NOT EXISTS (SELECT 1 FROM public.invoice_lines l WHERE l.tenant_id = i.tenant_id AND l.invoice_id = i.id) THEN
     RAISE EXCEPTION 'billing: мөргүй нэхэмжлэл гаргахгүй' USING ERRCODE = '55000';
@@ -663,7 +673,6 @@ BEGIN
        WHERE d.price IS NULL AND d.month = i.month AND d.month >= platform.tenant_month(i.tenant_id)) THEN
     RAISE EXCEPTION 'billing: үнэ тогтоогоогүй үйлчилгээ байна' USING ERRCODE = '55000';
   END IF;
-  SELECT to_jsonb(s) - 'one' - 'updated_at' - 'vat_payer' INTO v_seller FROM app.billing_seller s FOR SHARE;
   IF v_seller IS NULL THEN RAISE EXCEPTION 'billing: нэхэмжлэгчийн мэдээлэл оруулаагүй байна' USING ERRCODE = '55000'; END IF;
   INSERT INTO app.invoice_counters AS c (year, last) VALUES (extract(year FROM v_today)::integer, 1)
   ON CONFLICT (year) DO UPDATE SET last = c.last + 1 RETURNING c.last INTO v_n;
@@ -717,6 +726,11 @@ BEGIN
   SELECT b.outstanding INTO v_due FROM app.invoice_balance(i.tenant_id, i.id) b;
   -- Илүү тэг нэмэх алдаанаас сэргийлнэ. Нэг шилжүүлгээр хэд хэдийг төлсөн бол нэхэмжлэл бүрд нь хуваана.
   IF p_amount > v_due THEN RAISE EXCEPTION 'billing: төлбөр үлдэгдлээс их байна' USING ERRCODE = '55000'; END IF;
+  -- Сүлжээ тасраад дахин дарсан хэсэгчилсэн төлбөр хоёр бүртгэгдэхгүй. Үнэхээр хоёр ижил гүйлгээ бол утгаар нь ялгана.
+  IF EXISTS (SELECT 1 FROM public.invoice_payments x WHERE x.tenant_id = i.tenant_id AND x.invoice_id = i.id AND x.voided_at IS NULL
+              AND x.paid_on = p_paid_on AND x.amount = p_amount AND x.method = p_method AND x.reference IS NOT DISTINCT FROM p_reference) THEN
+    RAISE EXCEPTION 'billing: ижил төлбөр бүртгэгдсэн байна, өөр гүйлгээ бол утгыг нь ялгаж бичнэ' USING ERRCODE = '55000';
+  END IF;
   INSERT INTO public.invoice_payments (tenant_id, invoice_id, paid_on, amount, method, reference, created_by)
   VALUES (i.tenant_id, i.id, p_paid_on, p_amount, p_method, p_reference, p_staff) RETURNING id INTO v_id;
   PERFORM platform.audit(p_staff, 'payment.add', i.tenant_id, 'invoice', i.id::text, btrim(p_reason), NULL,

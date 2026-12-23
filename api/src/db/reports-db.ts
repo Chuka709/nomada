@@ -159,18 +159,20 @@ export class ReportsDb {
 
   /**
    * Сарын нэхэмжлэлийн ноорог (ADR-0024 §4): шинээр үүсгэнэ, машин, модуль өөрчлөгдсөнийг шинэчилнэ. Байгууллага бүр тусдаа
-   * transaction: том парк бусдыгаа хүлээлгэхгүй. Буцаах: өөрчлөгдсөн байгууллагын тоо.
+   * transaction: том парк бусдыгаа хүлээлгэхгүй. Буцаах: өөрчлөгдсөн, алдаа гарсан байгууллагын тоо.
    */
-  async openInvoices(): Promise<number> {
+  async openInvoices(): Promise<{ changed: number; failed: number }> {
     let after: string | null = null;
     let changed = 0;
+    let failed = 0;
     for (;;) {
-      const { rows }: { rows: { last_id: string | null; changed: number }[] } = await this.#pool.query(
-        'SELECT last_id::text, changed FROM app.open_invoice_drafts($1, 1)', [after],
+      const { rows }: { rows: { last_id: string | null; changed: number; failed: number }[] } = await this.#pool.query(
+        'SELECT last_id::text, changed, failed FROM app.open_invoice_drafts($1, 1)', [after],
       );
       after = rows[0]?.last_id ?? null;
-      if (after === null) return changed;
+      if (after === null) return { changed, failed };
       changed += rows[0]?.changed ?? 0;
+      failed += rows[0]?.failed ?? 0;
     }
   }
 

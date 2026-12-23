@@ -200,9 +200,10 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     try {
       const units = await db.openBillingMonth();
       const drafts = await db.openInvoices();
+      if (drafts.failed > 0) log('warn', `${String(drafts.failed)} байгууллагын нэхэмжлэлийн ноорог бүтсэнгүй, шалтгаан нь сангийн логт`);
       const reminders = await db.queueInvoiceReminders();
-      if (units + drafts + reminders > 0) {
-        log('info', `төлбөр: ${String(units)} машин-сар, ${String(drafts)} ноорог, ${String(reminders)} сануулга`);
+      if (units + drafts.changed + reminders > 0) {
+        log('info', `төлбөр: ${String(units)} машин-сар, ${String(drafts.changed)} ноорог, ${String(reminders)} сануулга`);
       }
     } catch (err) {
       log('warn', `төлбөрийн ажил дуусаагүй: ${describe(err)}`);

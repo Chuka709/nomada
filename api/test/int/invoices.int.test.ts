@@ -136,7 +136,9 @@ describe('нэхэмжлэлийн урсгал', () => {
   let number = '';
 
   it('ноорог өөрөө үүснэ, дахин ажиллахад давхардахгүй; харилцагчид харагдахгүй', async () => {
-    expect(await reports.openInvoices()).toBeGreaterThan(0);
+    const r = await reports.openInvoices();
+    expect(r.changed).toBeGreaterThan(0);
+    expect(r.failed).toBe(0);
     await reports.openInvoices();
     const drafts = await listOf('draft');
     expect(drafts).toHaveLength(1);
@@ -258,7 +260,8 @@ describe('нэхэмжлэлийн урсгал', () => {
     const list = (await app.get('/v1/billing/invoices', boss)).json() as InvoiceList;
     expect(list.outstanding).toBe(left);
     expect(list.items.map((i) => [i.state, i.total, i.outstanding])).toEqual([['correction', -55_000, 0], ['open', total, left]]);
-    await staff('POST', `invoices/${id}/payments`, { paid_on: '2026-12-01', amount: left, method: 'cash', reference: null, reason: 'бэлэн' });
+    const [today] = (await owner.query<{ d: string }>('SELECT app.invoice_today()::text AS d')).rows;
+    await staff('POST', `invoices/${id}/payments`, { paid_on: today?.d, amount: left, method: 'cash', reference: null, reason: 'бэлэн' });
     expect((await listOf('paid')).map((i) => i.id)).toEqual([id]);
     expect((await staff('GET', 'invoices')).json<AdminInvoiceList>().summary).toMatchObject({ open: 0, overdue: 0 });
   });
