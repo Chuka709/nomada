@@ -3366,6 +3366,48 @@ dialog.wh-log {
   background: var(--warning-tint);
   color: var(--warning);
 }
+.ord-review-bar {
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 var(--space-4) var(--space-3);
+}
+.ord-reviews {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ord-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.ord-review + .ord-review {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.ord-review dl {
+  display: grid;
+  grid-template-columns: minmax(80px, max-content) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.ord-review dt {
+  color: var(--ink-muted);
+}
+.ord-review dd {
+  margin: 0;
+}
+.ord-review__photos {
+  grid-template-columns: repeat(auto-fill, 72px);
+}
+.ord-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
 .ord-sec {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -5,11 +5,21 @@ import { LeaveDialog } from '@/geofences/fields';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { listPlaces, type Place } from '@/places/places-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import DriverActionsDialog from './DriverActionsDialog';
 import ImportOrders from './ImportOrders';
 import OrderDetail, { sizeText } from './OrderDetail';
 import OrderForm from './OrderForm';
 import { windowText } from './order-time';
-import { listOrders, OPEN, type Order, type OrderStatus, ordersSummary, type Summary } from './orders-api';
+import {
+  type DriverAction,
+  listDriverActions,
+  listOrders,
+  OPEN,
+  type Order,
+  type OrderStatus,
+  ordersSummary,
+  type Summary,
+} from './orders-api';
 import { indexPlaces } from './place-match';
 import { isLate, StatusTag } from './StatusTag';
 
@@ -34,6 +44,8 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
   const [list, setList] = useState<{ data: Order[]; next: string | null } | null>(null);
   const [tz, setTz] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [reviews, setReviews] = useState<DriverAction[]>([]);
+  const [reviewing, setReviewing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
@@ -104,6 +116,19 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
       cancelled = true;
     };
   }, [version]);
+  // Жолоочийн апп хэдийд ч илгээж болно: минут тутам шалгана.
+  useEffect(() => {
+    let cancelled = false;
+    listDriverActions().then(
+      (r) => {
+        if (!cancelled) setReviews(r);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [version, now]);
   useEffect(() => {
     let cancelled = false;
     listPlaces().then(
@@ -215,6 +240,23 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
             </button>
           )}
         </div>
+        {reviews.length > 0 && (
+          <div className="nm-notice nm-notice--warning ord-review-bar" role="status">
+            <div>
+              <div className="nm-notice__title">Жолоочийн {reviews.length} тэмдэглэл шийдвэр хүлээж байна</div>
+              Сүлжээгүй үед хийсэн нь захиалгын одоогийн төлөвтэй зөрсөн.
+            </div>
+            <button
+              type="button"
+              className="nm-btn nm-btn--secondary"
+              onClick={() => {
+                setReviewing(true);
+              }}
+            >
+              Шалгах
+            </button>
+          </div>
+        )}
         <div className="units-page__table">
           {error ? (
             <div className="nm-notice nm-notice--danger units-page__msg" role="alert">
@@ -382,6 +424,17 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
             />
           )}
         </aside>
+      )}
+      {reviewing && tz && (
+        <DriverActionsDialog
+          items={reviews}
+          tz={tz}
+          onError={handle}
+          onChanged={refresh}
+          onClose={() => {
+            setReviewing(false);
+          }}
+        />
       )}
       {pending && (
         <LeaveDialog

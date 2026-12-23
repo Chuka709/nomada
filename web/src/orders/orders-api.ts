@@ -179,6 +179,39 @@ export async function addProof(
   return parse(Proof, await call(`${path(order)}/proofs`, json('POST', b), fetchFn));
 }
 
+/** Сүлжээгүй хийгээд захиалгын одоогийн төлөвтэй зөрсөн, диспетчерийн шийдвэр хүлээж буй үйлдэл (ADR-0022 §5). */
+const DriverAction = z.object({
+  id: z.string(),
+  kind: z.enum(['deliver', 'fail']),
+  problem: z.string().nullable(),
+  driver: z.object({ id: z.string(), name: z.string() }).nullable(),
+  order: z.object({
+    id: z.string(),
+    number: z.number(),
+    address: z.string(),
+    status: z.enum(STATUSES),
+    status_at: z.string(),
+  }),
+  recipient: z.string().nullable(),
+  reason: z.string().nullable(),
+  note: z.string().nullable(),
+  photos: z.array(z.string()),
+  signature: z.string().nullable(),
+  occurred_at: z.string(),
+  recorded_at: z.string(),
+});
+export type DriverAction = z.infer<typeof DriverAction>;
+export async function listDriverActions(fetchFn: typeof fetch = fetch): Promise<DriverAction[]> {
+  return parse(z.object({ data: z.array(DriverAction) }), await call('driver-actions', {}, fetchFn)).data;
+}
+export async function resolveDriverAction(
+  id: string,
+  resolution: 'applied' | 'dismissed',
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  await call(`driver-actions/${encodeURIComponent(id)}/resolve`, json('POST', { resolution }), fetchFn);
+}
+
 const Results = z.object({ data: z.array(z.object({ result: z.enum(['created', 'updated', 'unchanged']) })) });
 export type RowResult = 'created' | 'updated' | 'unchanged';
 /** Файлаас: `validateOnly` бол юу ч бичихгүй. Буруу мөр байвал `BatchRejected`. */
