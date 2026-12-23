@@ -29,6 +29,9 @@ describe('тохиргоо, нэвтрэлт', () => {
       /https/,
     );
     expect(() => parseServerEnv({ ...base, SESSION_SECRET: 'short' })).toThrow(/SESSION_SECRET/);
+    const example = { ...base, SESSION_SECRET: 'local_only_admin_local_only_admin_secret' };
+    expect(() => parseServerEnv({ ...example, APP_URL: 'https://admin.example.com' })).toThrow(/SESSION_SECRET/);
+    expect(parseServerEnv(example).APP_URL).toBe('http://localhost:3002');
   });
 
   it('cookie-ийн нэр харилцагчийн вэбийнхээс өөр; буцах хаяг зөвхөн энэ сайт', async () => {

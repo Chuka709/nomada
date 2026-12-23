@@ -43,6 +43,10 @@ const Schema = z
   .refine((e) => !/\/realms\/gps$/.test(e.OIDC_ISSUER), {
     error: 'харилцагчийн realm биш, ажилтны realm байх ёстой',
     path: ['OIDC_ISSUER'],
+  })
+  .refine((e) => !(e.APP_URL.startsWith('https://') && e.SESSION_SECRET.startsWith('local_only')), {
+    error: 'жишээ түлхүүрээр production асахгүй',
+    path: ['SESSION_SECRET'],
   });
 
 export type ServerEnv = z.infer<typeof Schema> & { realm: Realm };

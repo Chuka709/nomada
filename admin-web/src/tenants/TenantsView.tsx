@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { dayFrom } from '@/installations/job-text';
 import { useLoad } from '@/lib/use-load';
 import { useCan } from '@/shell/staff';
 import { Field } from '@/ui/fields';
@@ -111,7 +112,7 @@ export function TenantsView() {
                   <td className="is-num">{t.units}</td>
                   <td className={nearLimit(t) ? 'is-num ad-warn' : 'is-num'}>{t.unit_limit}</td>
                   <td className="is-num">{t.active_devices}</td>
-                  <td className="is-num nm-muted">{t.created_at.slice(0, 10)}</td>
+                  <td className="is-num nm-muted">{dayFrom(new Date(t.created_at), 0)}</td>
                 </tr>
               ))}
             </tbody>

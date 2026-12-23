@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { JobsSection } from '@/jobs/JobsSection';
+import { dayFrom } from '@/installations/job-text';
 import { useLoad } from '@/lib/use-load';
 import { useCan } from '@/shell/staff';
 import { Field } from '@/ui/fields';
@@ -96,7 +97,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
             <dt>Цагийн бүс</dt>
             <dd>{timezoneLabel(t.timezone)}</dd>
             <dt>Бүртгэсэн</dt>
-            <dd>{t.created_at.slice(0, 10)}</dd>
+            <dd>{dayFrom(new Date(t.created_at), 0)}</dd>
           </dl>
         </Section>
         <Section
