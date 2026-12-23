@@ -1,6 +1,6 @@
 import { createTransport } from 'nodemailer';
-import { compose, html, plain } from './messages';
-import type { Send } from './types';
+import { compose, composeReport, html, plain, type Text } from './messages';
+import type { Outcome, ReportMail, Send } from './types';
 
 export interface SmtpOptions {
   host: string;
@@ -16,7 +16,7 @@ export interface SmtpOptions {
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '::1']);
 
-export function emailSender(o: SmtpOptions): { send: Send; close: () => void } {
+export function emailSender(o: SmtpOptions): { send: Send; sendReport: (r: ReportMail) => Promise<Outcome>; close: () => void } {
   const transport = createTransport({
     host: o.host,
     port: o.port,
@@ -33,6 +33,29 @@ export function emailSender(o: SmtpOptions): { send: Send; close: () => void } {
     disableFileAccess: true,
     disableUrlAccess: true,
   });
+  const deliver = async (to: { address: string; name: string }, id: string, text: Text, footer: { label: string; url: string }): Promise<Outcome> => {
+    try {
+      await transport.sendMail({
+        from: o.from,
+        to,
+        subject: text.subject,
+        text: plain(text),
+        html: html(text, footer),
+        // Дахин илгээсэн хуулбарыг шуудангийн програм давхардуулахгүй.
+        messageId: `<${id}@notify.nomada>`,
+        headers: { 'Auto-Submitted': 'auto-generated' },
+      });
+      return { ok: true, code: 250 };
+    } catch (err) {
+      const e = err as { responseCode?: number; command?: string };
+      const code = e.responseCode ?? null;
+      // Хүлээн авагчийн хаягийг сервер бүрмөсөн татгалзсан.
+      if (code !== null && code >= 500 && e.command === 'RCPT TO') {
+        return { ok: false, error: 'email_rejected', code, permanent: true };
+      }
+      return { ok: false, error: 'email_service', code, service: true };
+    }
+  };
   return {
     close: () => {
       transport.close();
@@ -40,28 +63,13 @@ export function emailSender(o: SmtpOptions): { send: Send; close: () => void } {
     send: async (m) => {
       const { email, name } = m.target;
       if (!email) return { ok: false, error: 'config', code: null, permanent: true };
-      const text = compose(m, o.webUrl);
-      try {
-        await transport.sendMail({
-          from: o.from,
-          to: { address: email, name: name ?? '' },
-          subject: text.subject,
-          text: plain(text),
-          html: html(text, o.webUrl),
-          // Дахин илгээсэн хуулбарыг шуудангийн програм давхардуулахгүй.
-          messageId: `<${m.message_id}@notify.nomada>`,
-          headers: { 'Auto-Submitted': 'auto-generated' },
-        });
-        return { ok: true, code: 250 };
-      } catch (err) {
-        const e = err as { code?: string; responseCode?: number; command?: string };
-        const code = e.responseCode ?? null;
-        // Хүлээн авагчийн хаягийг сервер бүрмөсөн татгалзсан.
-        if (code !== null && code >= 500 && e.command === 'RCPT TO') {
-          return { ok: false, error: 'email_rejected', code, permanent: true };
-        }
-        return { ok: false, error: 'email_service', code, service: true };
-      }
+      const footer = { label: 'Мэдэгдлээ тохируулах', url: `${o.webUrl}/settings/notifications` };
+      return deliver({ address: email, name: name ?? '' }, m.message_id, compose(m, o.webUrl), footer);
     },
+    sendReport: (r) =>
+      deliver({ address: r.email, name: r.name }, `report-${r.id}`, composeReport(r, o.webUrl), {
+        label: 'Хуваарьт тайлангаа тохируулах',
+        url: `${o.webUrl}/reports/schedules`,
+      }),
   };
 }

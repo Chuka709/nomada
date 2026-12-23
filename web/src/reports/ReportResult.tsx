@@ -60,6 +60,7 @@ export function ReportResult({
           <h1 id="rep-title">{run.scope_label}</h1>
           <p className="nm-muted rep-run__meta">
             {period(run)} · {number(run.units_total, 0)} машин · {run.timezone}
+            {run.schedule_name !== null && ` · «${run.schedule_name}» хуваариар`}
           </p>
         </div>
         {table && (

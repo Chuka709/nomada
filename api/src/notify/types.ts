@@ -62,3 +62,21 @@ export type Outcome =
       service?: boolean;
     };
 export type Send = (m: Message) => Promise<Outcome>;
+
+/** `app.claim_report_mails()`-ийн мөр: хуваарьт тайлан гарсан (эсвэл гараагүй) тухай. */
+export const ReportMail = z
+  .object({
+    tenant_id: z.string(),
+    id: z.string(),
+    attempt: z.number().int(),
+    email: z.string(),
+    name: z.string(),
+    schedule_name: z.string(),
+    scope_label: z.string(),
+    from_date: z.string(),
+    to_date: z.string(),
+    units: z.number().int(),
+    done: z.boolean(),
+  })
+  .transform((r) => ({ ...r, message_id: r.id }));
+export type ReportMail = z.infer<typeof ReportMail>;

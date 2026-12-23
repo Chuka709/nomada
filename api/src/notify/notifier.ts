@@ -4,10 +4,11 @@ import { NotifyDb } from '../db/notify-db';
 import { emailSender } from './email-sender';
 import type { NotifyEnv } from './notify-env';
 import { pollTelegram, telegramSender } from './telegram';
-import type { Channel, Send } from './types';
+import type { Channel, Message, ReportMail, Send } from './types';
 import { webhookSender } from './webhook-sender';
 import { ChannelWorker } from './worker';
 
+type Worker = Pick<ChannelWorker<Message>, 'channel' | 'counts' | 'lastClaimAt' | 'paused' | 'run' | 'stop'>;
 export type Log = (level: 'info' | 'warn', text: string) => void;
 /** Үүнээс удаан дараалал уншаагүй бол процесс гацсан. */
 const STUCK_MS = 60_000;
@@ -38,9 +39,14 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
     throw err;
   }
 
-  const workers: ChannelWorker[] = [];
+  const workers: Worker[] = [];
   const add = (channel: Channel, send: Send, concurrency: number): void => {
-    workers.push(new ChannelWorker(db, { channel, send, concurrency, pollMs: env.NOTIFY_POLL_MS, log }));
+    workers.push(
+      new ChannelWorker<Message>(
+        { claim: (n) => db.claim(channel, n), finish: (m, r, ms) => db.finish(m.message_id, r, ms) },
+        { channel, send, concurrency, pollMs: env.NOTIFY_POLL_MS, log },
+      ),
+    );
   };
   const timeoutMs = env.NOTIFY_SEND_TIMEOUT_MS;
   const mail = env.SMTP_HOST
@@ -55,8 +61,16 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
         timeoutMs,
       })
     : null;
-  if (mail) add('email', mail.send, 5);
-  else log('warn', 'SMTP_HOST алга: и-мэйл илгээхгүй');
+  if (mail) {
+    add('email', mail.send, 5);
+    // Тайлангийн мэдэгдэл анхааруулгын дарааллыг хүлээлгэхгүй: тусдаа давталт.
+    workers.push(
+      new ChannelWorker<ReportMail>(
+        { claim: (n) => db.claimReports(n), finish: (m, r) => db.finishReport(m, r) },
+        { channel: 'report_email', send: mail.sendReport, concurrency: 2, pollMs: env.NOTIFY_POLL_MS, log },
+      ),
+    );
+  } else log('warn', 'SMTP_HOST алга: и-мэйл илгээхгүй');
   const telegram = env.TELEGRAM_BOT_TOKEN
     ? { token: env.TELEGRAM_BOT_TOKEN, apiUrl: env.TELEGRAM_API_URL, webUrl: env.WEB_URL, timeoutMs }
     : null;
@@ -109,7 +123,7 @@ const listen = (server: Server, port: number, host: string): Promise<void> =>
     });
   });
 
-async function respond(url: string, workers: ChannelWorker[], db: NotifyDb): Promise<{ status: number; body: string }> {
+async function respond(url: string, workers: Worker[], db: NotifyDb): Promise<{ status: number; body: string }> {
   if (url === '/healthz') {
     const stuck = workers.filter((w) => Date.now() - w.lastClaimAt > STUCK_MS).map((w) => w.channel);
     return stuck.length === 0 ? { status: 200, body: 'ok\n' } : { status: 503, body: `гацсан: ${stuck.join(', ')}\n` };

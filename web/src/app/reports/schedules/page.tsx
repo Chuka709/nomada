@@ -1,0 +1,25 @@
+import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import SchedulesView from '@/reports/SchedulesView';
+import { TopBar } from '@/shell/TopBar';
+import { serverEnv } from '@/server/env';
+import { readSession, SESSION_COOKIE } from '@/server/session';
+
+export const metadata: Metadata = { title: 'Хуваарьт тайлан — Nomada' };
+export const dynamic = 'force-dynamic';
+
+export default async function SchedulesPage() {
+  const raw = (await cookies()).get(SESSION_COOKIE)?.value;
+  const session = await readSession(serverEnv(), raw);
+  if (!session) redirect('/auth/login?to=/reports/schedules');
+
+  return (
+    <div className="app">
+      <TopBar current="/reports" email={session.email || session.sub} />
+      <main className="app__body rep-sch__page">
+        <SchedulesView />
+      </main>
+    </div>
+  );
+}

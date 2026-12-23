@@ -126,12 +126,12 @@ export class ReportTemplatesController {
   async remove(@CurrentPrincipal() p: Principal, @Param('template_id') raw: string): Promise<void> {
     ReportTemplatesController.allow(p);
     const id = templateId(raw);
-    await this.db.withTenant(p.tenantId, async (tx) => {
+    await this.named(async (tx) => {
       const rows = await tx.query(DELETE_SQL, [p.tenantId, id, p.userId, manages(p)]);
       if (rows.length > 0) return;
       await this.load(tx, p, id);
       throw new ForbiddenException('Загварыг зохиогч эсвэл админ устгана');
-    });
+    }, p);
   }
 
   private async load(tx: TenantTx, p: Principal, id: string): Promise<TemplateView> {
@@ -143,7 +143,10 @@ export class ReportTemplatesController {
     try {
       return await this.db.withTenant(p.tenantId, run);
     } catch (err) {
-      if ((err as { code?: unknown } | null)?.code === '23505') throw new ConflictException('Ийм нэртэй загвар байна');
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code === '23505') throw new ConflictException('Ийм нэртэй загвар байна');
+      // 23001 — PostgreSQL 18-аас.
+      if (code === '23503' || code === '23001') throw new ConflictException('Энэ загвараар хуваарьт тайлан илгээдэг. Эхлээд хуваарийг нь устгана уу');
       throw err;
     }
   }

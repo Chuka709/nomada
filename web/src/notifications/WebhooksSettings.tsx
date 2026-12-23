@@ -1,14 +1,14 @@
 'use client';
 
 // Тохиргоо → Webhook: анхааруулгыг ERP зэрэг гадны систем рүү илгээх, хүргэлтийн бүртгэл, дахин илгээх (docs/16).
-import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { SEVERITY_LABEL } from '@/alerts/rule-form';
 import type { Severity } from '@/alerts/rules-api';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import { Confirm, Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
-import { useModal } from '@/ui/use-modal';
 import { deliveryText, EVENT_LABEL } from './delivery-text';
 import {
   createWebhook,
@@ -211,7 +211,9 @@ export default function WebhooksSettings() {
           }}
         />
       )}
-      {open?.what === 'secret' && <SecretDialog key={open.secret} name={open.name} secret={open.secret} onClose={close} />}
+      {open?.what === 'secret' && (
+        <SecretDialog key={open.secret} name={open.name} secret={open.secret} onClose={close} />
+      )}
       {open?.what === 'rotate' && (
         <Confirm
           title={`«${open.hook.name}» түлхүүрийг солих уу?`}
@@ -241,37 +243,6 @@ export default function WebhooksSettings() {
       )}
       {open?.what === 'log' && <LogDialog hook={open.hook} onClose={close} onError={handle} />}
     </section>
-  );
-}
-
-function Dialog({
-  title,
-  wide,
-  alert,
-  onClose,
-  children,
-}: {
-  title: string;
-  wide?: boolean;
-  alert?: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const [close] = useState(() => onClose);
-  const ref = useModal(close);
-  const titleId = useId();
-  return (
-    <dialog
-      ref={ref}
-      className={`nm-dialog uf-dialog${wide ? ' wh-log' : ''}`}
-      role={alert ? 'alertdialog' : undefined}
-      aria-labelledby={titleId}
-    >
-      <h2 className="nm-dialog__title wh-title" id={titleId}>
-        {title}
-      </h2>
-      {children}
-    </dialog>
   );
 }
 
@@ -433,58 +404,6 @@ function SecretDialog({ name, secret, onClose }: { name: string; secret: string;
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--primary" onClick={onClose}>
           Хадгалсан, хаах
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
-function Confirm<T>({
-  title,
-  text,
-  action,
-  run,
-  onDone,
-  onClose,
-  onError,
-}: {
-  title: string;
-  text: string;
-  action: string;
-  run: () => Promise<T>;
-  onDone: (r: T) => void;
-  onClose: () => void;
-  onError: (err: unknown) => string;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Dialog title={title} alert onClose={onClose}>
-      <div className="nm-dialog__body">
-        <p className="nm-muted">{text}</p>
-        {error && (
-          <p className="uf-dialog__error" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-      <div className="nm-dialog__footer">
-        <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
-          Болих
-        </button>
-        <button
-          type="button"
-          className="nm-btn nm-btn--danger"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            run().then(onDone, (err: unknown) => {
-              setError(onError(err));
-              setBusy(false);
-            });
-          }}
-        >
-          {action}
         </button>
       </div>
     </Dialog>

@@ -38,8 +38,9 @@ const UNITS_SQL = `WITH RECURSIVE g AS (
 const GROUPS_SQL = 'SELECT name FROM unit_groups WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY name';
 const TZ_SQL = 'SELECT timezone FROM tenants WHERE id = $1';
 const LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('report_runs:' || $1, 0))`;
-const OPEN_SQL = `SELECT count(*)::int AS n FROM report_runs WHERE tenant_id = $1 AND status IN ('queued', 'running')`;
-const COLS = `id::text AS id, tables, scope_label, cardinality(unit_ids) AS units_total, units_done, from_date::text AS from_date,
+// Хуваарийнх тооцогдохгүй: өглөөний олон хуваарь гараар захиалахыг хаахгүй.
+const OPEN_SQL = `SELECT count(*)::int AS n FROM report_runs WHERE tenant_id = $1 AND status IN ('queued', 'running') AND schedule_id IS NULL`;
+const COLS = `id::text AS id, schedule_name, tables, scope_label, cardinality(unit_ids) AS units_total, units_done, from_date::text AS from_date,
     to_date::text AS to_date, timezone, status, attempts, error, result, created_at, finished_at, expires_at`;
 const INSERT_SQL = `INSERT INTO report_runs (tenant_id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone, options)
   VALUES ($1, $2, $3, $4::uuid[], $5, $6::date, $7::date, $8, $9::jsonb) RETURNING ${COLS}`;
@@ -57,6 +58,8 @@ const CANCEL_SQL = `UPDATE report_runs SET status = 'cancelled', finished_at = n
 interface RunRow {
   id: string;
   tables: string[];
+  /** Хуваариар гарсан бол загварын нэр. */
+  schedule_name: string | null;
   scope_label: string;
   units_total: number;
   units_done: number;
@@ -83,6 +86,7 @@ const seesMap = (p: Principal): boolean => p.permissions.includes('positions.vie
 const view = (r: RunRow, p: Principal): RunView => ({
   id: r.id,
   tables: r.tables,
+  schedule_name: r.schedule_name,
   scope_label: r.scope_label,
   units_total: r.units_total,
   units_done: r.units_done,

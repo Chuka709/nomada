@@ -1,4 +1,4 @@
-import type { Item, Message } from './types';
+import type { Item, Message, ReportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -72,10 +72,29 @@ export function compose(m: Message, webUrl: string): Text {
   };
 }
 
+export function composeReport(r: ReportMail, webUrl: string): Text {
+  const days = r.from_date === r.to_date ? r.from_date : `${r.from_date} – ${r.to_date}`;
+  const units = r.scope_label === 'Бүх машин' || r.units > 1 ? `${r.scope_label} (нийт ${String(r.units)})` : r.scope_label;
+  const lines = [`Хугацаа: ${days}`, `Машин: ${units}`];
+  return r.done
+    ? {
+        subject: `Тайлан: ${r.schedule_name}, ${days}`,
+        title: r.schedule_name,
+        lines: [...lines, 'Нэвтэрч үзнэ. Excel, PDF, CSV файлаар татаж болно. 30 хоног хадгалагдана.'],
+        link: { label: 'Тайланг нээх', url: `${webUrl}/reports?id=${r.id}` },
+      }
+    : {
+        subject: `Тайлан гарсангүй: ${r.schedule_name}, ${days}`,
+        title: `«${r.schedule_name}» тайлан гарсангүй`,
+        lines: [...lines, 'Шалтгааныг тайлангийн хуудаснаас харж, дахин захиална уу. Дараагийн тайлан хуваарийн дагуу гарна.'],
+        link: { label: 'Дэлгэрэнгүй', url: `${webUrl}/reports?id=${r.id}` },
+      };
+}
+
 export const plain = (t: Text): string => [t.title, '', ...t.lines, '', `${t.link.label}: ${t.link.url}`].join('\n');
 
 /** И-мэйлийн HTML: хүснэгт, inline хэв маяг — Outlook, Gmail аль алинд. */
-export function html(t: Text, webUrl: string): string {
+export function html(t: Text, settings: { label: string; url: string }): string {
   const p = (s: string): string => `<p style="margin:0 0 6px">${escape(s)}</p>`;
   return `<!doctype html><html lang="mn"><body style="margin:0;padding:24px 12px;background:#f3f4f2;font:15px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b211f">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
@@ -84,7 +103,7 @@ export function html(t: Text, webUrl: string): string {
 ${t.lines.map(p).join('\n')}
 <p style="margin:18px 0 0"><a href="${escape(t.link.url)}" style="display:inline-block;padding:9px 16px;background:#0f6b5c;color:#ffffff;border-radius:6px;text-decoration:none">${escape(t.link.label)}</a></p>
 </td></tr></table>
-<p style="max-width:520px;margin:14px auto 0;font-size:13px;color:#5d6763">Nomada · <a href="${escape(`${webUrl}/settings/notifications`)}" style="color:#5d6763">Мэдэгдлээ тохируулах</a></p>
+<p style="max-width:520px;margin:14px auto 0;font-size:13px;color:#5d6763">Nomada · <a href="${escape(settings.url)}" style="color:#5d6763">${escape(settings.label)}</a></p>
 </td></tr></table></body></html>`;
 }
 

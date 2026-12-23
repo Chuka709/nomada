@@ -2685,6 +2685,182 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /reports/schedules:
+    get:
+      tags: [Reports]
+      operationId: listReportSchedules
+      summary: Хуваарьт тайлангууд
+      description: Өөрийн үүсгэсэн эсвэл хүлээн авдаг хуваарь; `users.manage` эрхтэй хүнд бүгд. Эрх — `reports.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportSchedule'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Reports]
+      operationId: createReportSchedule
+      summary: Хуваарь үүсгэх
+      description: Загварыг өдөр, долоо хоног, сар бүр гаргаж, хүлээн авагч бүрд холбоосыг и-мэйлээр илгээнэ. Тайланг хүлээн авагч бүрийн эрхээр гаргана. Өөр хүнд илгээхэд `users.manage` хэрэгтэй. Байгууллагад ≤ 50.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportScheduleInput'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportSchedule'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/schedules/{schedule_id}:
+    parameters:
+      - name: schedule_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [Reports]
+      operationId: updateReportSchedule
+      summary: Хуваарийг бүхэлд нь солих
+      description: Зохиогч эсвэл `users.manage` эрхтэй хүн.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportScheduleInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportSchedule'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Reports]
+      operationId: deleteReportSchedule
+      summary: Хуваарь устгах
+      description: Зохиогч эсвэл `users.manage` эрхтэй хүн. Гаргасан тайлан үлдэнэ.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/schedules/{schedule_id}/recipients/me:
+    parameters:
+      - name: schedule_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    delete:
+      tags: [Reports]
+      operationId: leaveReportSchedule
+      summary: Хүлээн авахаа болих
+      description: Өөрийгөө хүлээн авагчаас хасна. Хүлээн авагч биш бол 404.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Хасагдсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/recipients:
+    get:
+      tags: [Reports]
+      operationId: listReportRecipients
+      summary: Хуваарийн хүлээн авагч байж болох хүмүүс
+      description: "`users.manage` эрхтэй хүнд тайлан үзэх эрхтэй бүх идэвхтэй хэрэглэгч (≤ 1000), бусдад зөвхөн өөрөө."
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportRecipient'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /reports/templates:
     get:
       tags: [Reports]
@@ -4739,6 +4915,7 @@ components:
       required:
         - id
         - tables
+        - schedule_name
         - scope_label
         - units_total
         - units_done
@@ -4758,6 +4935,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReportTableKey'
+        schedule_name:
+          type: [string, 'null']
+          description: Хуваариар гарсан бол загварын нэр.
         scope_label:
           type: string
         units_total:
@@ -4831,6 +5011,112 @@ components:
           description: Хоосон бол бүх геозон.
           items:
             $ref: './components/common.yaml#/components/schemas/Uuid'
+    ReportScheduleInput:
+      type: object
+      additionalProperties: false
+      required: [template_id, frequency, hour, recipient_ids]
+      properties:
+        template_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        frequency:
+          type: string
+          enum: [daily, weekly, monthly]
+          description: |
+            Хугацаа давтамжаас хамаарна (загварын `period` хамаарахгүй): `daily` — өмнөх өдөр, `weekly` — өмнөх 7 хоног,
+            `monthly` — өмнөх сар бүтнээр.
+        weekday:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 7
+          description: 1 — Даваа. Зөвхөн `weekly` үед, заавал.
+        month_day:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 28
+          description: Зөвхөн `monthly` үед, заавал.
+        hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+          description: Байгууллагын цагийн бүсээр.
+        enabled:
+          type: boolean
+          default: true
+        recipient_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+    ReportSchedule:
+      type: object
+      required: [id, template_id, template_name, frequency, weekday, month_day, hour, timezone, enabled, next_run_at, last_run_at, author, recipients, can_edit, mine]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        template_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        template_name:
+          type: string
+        frequency:
+          type: string
+          enum: [daily, weekly, monthly]
+        weekday:
+          type: [integer, 'null']
+        month_day:
+          type: [integer, 'null']
+        hour:
+          type: integer
+        timezone:
+          type: string
+        enabled:
+          type: boolean
+        next_run_at:
+          type: [string, 'null']
+          format: date-time
+          description: Унтраасан бол null.
+        last_run_at:
+          type: [string, 'null']
+          format: date-time
+        author:
+          type: [string, 'null']
+        recipients:
+          type: array
+          items:
+            type: object
+            required: [id, name, state, error]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              state:
+                type: [string, 'null']
+                enum: [sent, pending, failed, null]
+                description: Сүүлийн илгээлт; хараахан илгээгээгүй бол null.
+              error:
+                type: [string, 'null']
+                description: |
+                  `failed` үеийн шалтгаан: `no_access` (тайлан үзэх эрхгүй), `no_units` (харах машингүй), `too_many_units`,
+                  `email_rejected`, `email_service`, `cancelled`, эсвэл `ReportRun.error`.
+        can_edit:
+          type: boolean
+          description: Зохиогч эсвэл `users.manage` эрхтэй.
+        mine:
+          type: boolean
+          description: Би хүлээн авагч.
+    ReportRecipient:
+      type: object
+      required: [id, name, email, me]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        email:
+          type: string
+        me:
+          type: boolean
     ReportTemplateInput:
       description: Тайлангийн сонголт, өдрийн оронд ажиллуулах мөчөөс тооцох хугацаа.
       unevaluatedProperties: false

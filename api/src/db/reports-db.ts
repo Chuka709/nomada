@@ -139,11 +139,18 @@ export class ReportsDb {
     await this.#pool.query('SELECT app.delete_report_run($1, $2)', [tenantId, id]);
   }
 
-  async backlog(): Promise<{ queued: number; running: number; oldest_s: number }> {
-    const { rows } = await this.#pool.query<{ queued: number; running: number; oldest_s: number }>(
-      'SELECT queued::int AS queued, running::int AS running, oldest_s FROM app.report_backlog()',
+  /** Цаг нь болсон хуваариудыг дараалалд нэмнэ. Буцаах: боловсруулсан хуваарийн тоо. */
+  async enqueueDue(limit: number): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.enqueue_due_reports($1) AS n', [limit]);
+    return rows[0]?.n ?? 0;
+  }
+
+  async backlog(): Promise<{ queued: number; running: number; oldest_s: number; schedule_lag_s: number }> {
+    const { rows } = await this.#pool.query<{ queued: number; running: number; oldest_s: number; schedule_lag_s: number }>(
+      `SELECT queued::int AS queued, running::int AS running, oldest_s, app.report_schedule_lag() AS schedule_lag_s
+         FROM app.report_backlog()`,
     );
-    return rows[0] ?? { queued: 0, running: 0, oldest_s: 0 };
+    return rows[0] ?? { queued: 0, running: 0, oldest_s: 0, schedule_lag_s: 0 };
   }
 
   close(): Promise<void> {
