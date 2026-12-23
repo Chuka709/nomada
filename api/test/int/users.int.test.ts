@@ -84,7 +84,8 @@ afterEach(async () => {
   idp.mailDown = false;
   idp.users.clear();
   await owner.query(`DELETE FROM users WHERE email LIKE '%@int.test'`);
-  await owner.query('DELETE FROM roles WHERE builtin IS NULL');
+  // Нэг санг бүх тест хуваана: бусад тестийн байгууллагын үүрэгт хүрэхгүй.
+  await owner.query('DELETE FROM roles WHERE builtin IS NULL AND tenant_id = $1', [t.tenant.id]);
 });
 afterAll(async () => {
   await owner.query('UPDATE users SET last_seen_at = NULL');

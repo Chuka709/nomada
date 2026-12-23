@@ -52,7 +52,7 @@ export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(IS_PUB
 export const ALLOW_INACTIVE_TENANT = 'nomada:allowInactiveTenant';
 /**
  * Tenant блоклогдсон (soft_blocked/suspended) үед ч ажиллах endpoint — вэб төлбөрийн/мэдэгдлийн хуудсаа
- * харуулахад хэрэгтэй (`/v1/me`). Өгөгдөл буцаадаг endpoint-д хэрэглэхгүй.
+ * харуулахад хэрэгтэй (`/v1/me`, нэхэмжлэл). Бусад өгөгдөл буцаадаг endpoint-д хэрэглэхгүй.
  */
 export const AllowInactiveTenant = (): MethodDecorator & ClassDecorator => SetMetadata(ALLOW_INACTIVE_TENANT, true);
 

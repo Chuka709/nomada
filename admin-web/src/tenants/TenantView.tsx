@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
+import { InvoicesSection } from '@/billing/InvoicesSection';
 import { ModulesSection } from '@/billing/ModulesSection';
 import { JobsSection } from '@/jobs/JobsSection';
 import { dayFrom } from '@/installations/job-text';
@@ -147,6 +148,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
         </Section>
       </div>
       {canBilling && <ModulesSection tenant={id} onChanged={changed} />}
+      {canBilling && <InvoicesSection tenant={id} name={t.name} onChanged={changed} />}
       {canInstall && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}
       <HistorySection key={version} tenant={id} />
 

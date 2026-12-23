@@ -155,6 +155,7 @@
 }
 .ad-section > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -241,6 +242,84 @@
 }
 .ad-table tfoot th {
   font-weight: 500;
+}
+
+/* Нэхэмжлэл */
+.ad-head__actions--wrap {
+  flex-wrap: wrap;
+}
+.ad-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.ad-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: 0;
+}
+.ad-sum dt {
+  color: var(--ink-muted);
+}
+.ad-sum dd {
+  margin: 0;
+  font: 600 20px/28px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.ad-late {
+  color: var(--danger);
+}
+.ad-ebarimt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.ad-pays,
+.ad-rows {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ad-pays li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.ad-pays li > span > span {
+  display: block;
+}
+.ad-pays .is-void .nm-num {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+.ad-rows {
+  gap: var(--space-3);
+}
+.ad-rows li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.ad-rows li > :first-child {
+  grid-column: 1 / -1;
+}
+.ad-rows__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* Цонх, маягт */

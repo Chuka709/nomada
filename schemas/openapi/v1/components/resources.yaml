@@ -65,6 +65,135 @@ components:
           description: Төгрөг, сард, НӨАТ-гүй.
           type: integer
           minimum: 0
+    InvoiceItem:
+      type: object
+      required: [id, number, kind, month, issued_on, due_on, total, outstanding, state]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        number:
+          type: string
+        kind:
+          type: string
+          enum: [monthly, manual, correction]
+        month:
+          description: YYYY-MM. Гар нэхэмжлэл, залруулгад `null`.
+          type: [string, 'null']
+        issued_on:
+          type: string
+          format: date
+        due_on:
+          type: string
+          format: date
+        total:
+          description: ₮, НӨАТ орсон (нэхэмжлэгч төлөгч бол). Залруулгад сөрөг.
+          type: integer
+        outstanding:
+          description: Залруулга, төлсөн дүнг тооцсон үлдэгдэл. Залруулгад 0.
+          type: integer
+        state:
+          type: string
+          enum: [open, overdue, paid, correction]
+    InvoiceList:
+      type: object
+      required: [outstanding, overdue, items, next_cursor]
+      properties:
+        outstanding:
+          description: Бүх нэхэмжлэлийн төлөх үлдэгдэл, ₮.
+          type: integer
+        overdue:
+          description: Түүнээс хугацаа хэтэрсэн нь.
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceItem'
+        next_cursor:
+          type: [string, 'null']
+    InvoiceDetail:
+      allOf:
+        - $ref: '#/components/schemas/InvoiceItem'
+        - type: object
+          required: [doc, corrections, payments]
+          properties:
+            doc:
+              $ref: '#/components/schemas/InvoiceDocument'
+            corrections:
+              type: array
+              items:
+                type: object
+                required: [id, number, total]
+                properties:
+                  id:
+                    $ref: './common.yaml#/components/schemas/Uuid'
+                  number:
+                    type: string
+                  total:
+                    type: integer
+            payments:
+              type: array
+              items:
+                type: object
+                required: [paid_on, amount, method]
+                properties:
+                  paid_on:
+                    type: string
+                    format: date
+                  amount:
+                    type: integer
+                  method:
+                    type: string
+                    enum: [bank, cash, other]
+    InvoiceDocument:
+      description: Нэхэмжлэлийн агуулга. Гарсны дараа өөрчлөгдөхгүй.
+      type: object
+      required: [seller, buyer, corrects, vat_rate, subtotal, vat, total, ebarimt_id, lines]
+      properties:
+        seller:
+          type: [object, 'null']
+          required: [name, register_no, address, phone, email, bank_name, bank_account]
+          properties:
+            name: { type: string }
+            register_no: { type: string }
+            address: { type: [string, 'null'] }
+            phone: { type: [string, 'null'] }
+            email: { type: [string, 'null'] }
+            bank_name: { type: string }
+            bank_account: { type: string }
+        buyer:
+          type: [object, 'null']
+          required: [name, register_no, address]
+          properties:
+            name: { type: string }
+            register_no: { type: [string, 'null'] }
+            address: { type: [string, 'null'] }
+        corrects:
+          description: Залруулж буй нэхэмжлэл.
+          type: [object, 'null']
+          required: [id, number]
+          properties:
+            id:
+              $ref: './common.yaml#/components/schemas/Uuid'
+            number: { type: [string, 'null'] }
+        vat_rate:
+          description: Хувь. 0 — НӨАТ тооцоогүй.
+          type: number
+        subtotal: { type: integer }
+        vat: { type: integer }
+        total: { type: integer }
+        ebarimt_id: { type: [string, 'null'] }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [description, quantity, price, amount]
+            properties:
+              description: { type: string }
+              quantity:
+                description: Сөрөг бол буцаалт.
+                type: integer
+              price: { type: integer }
+              amount: { type: integer }
     BillingOverview:
       description: Энэ сард юу хэдээр бодогдож байгаа.
       type: object

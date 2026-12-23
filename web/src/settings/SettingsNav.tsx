@@ -16,6 +16,7 @@ export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] 
       { href: '/settings/users', label: 'Хэрэглэгч' },
       { href: '/settings/roles', label: 'Үүрэг' },
       { href: '/settings/billing', label: 'Модуль, үнэ' },
+      { href: '/settings/invoices', label: 'Нэхэмжлэл' },
       { href: '/settings/audit', label: 'Үйлдлийн бүртгэл' },
       { href: '/settings/groups', label: 'Машины бүлэг' },
       { href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' },

@@ -3549,6 +3549,100 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+  /billing/invoices:
+    get:
+      tags: [Billing]
+      operationId: listInvoices
+      summary: Нэхэмжлэл
+      description: |
+        Гарсан нэхэмжлэл, шинэ нь эхэндээ, 50-аар. Эрх — `billing.manage`. Төлбөр хоцорч хязгаарлагдсан байгууллагад ч нээлттэй.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/InvoiceList'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+  /billing/invoices/{invoice_id}:
+    parameters:
+      - name: invoice_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Billing]
+      operationId: getInvoice
+      summary: Нэхэмжлэлийн мөр, залруулга, төлбөр
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/InvoiceDetail'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+  /billing/invoices/{invoice_id}/file:
+    parameters:
+      - name: invoice_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Billing]
+      operationId: getInvoiceFile
+      summary: Нэхэмжлэлийг файлаар татах
+      description: '`pdf` — хэвлэх хувилбар; `xlsx` — мөрүүд ба машин тус бүрийн дүн.'
+      security:
+        - OAuth2: []
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [pdf, xlsx]
+            default: pdf
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
   /audit-log:
     get:
       tags: [Audit]

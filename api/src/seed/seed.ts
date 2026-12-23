@@ -30,6 +30,7 @@ export async function runSeed(ownerPool: Pool, options: WithTenantOptions): Prom
   }
   await seedStaff(ownerPool);
   await seedPrices(ownerPool);
+  await seedSeller(ownerPool);
   return summaries;
 }
 
@@ -76,6 +77,15 @@ export const DEMO_PRICES = [
   { item: 'commands', basis: 'unit', amount: 1_000 },
   { item: 'integration', basis: 'tenant', amount: 100_000 },
 ] as const;
+
+/** ТУРШИЛТЫН нэхэмжлэгч: жинхэнийг админ вэбээс санхүү оруулна. */
+async function seedSeller(ownerPool: Pool): Promise<void> {
+  await ownerPool.query(
+    `INSERT INTO app.billing_seller (name, register_no, address, phone, email, bank_name, bank_account, vat_payer)
+     VALUES ('ТУРШИЛТ Нэхэмжлэгч ХХК', '0000000', 'Улаанбаатар хот', '7000-0000', 'finance@staff.local', 'Туршилтын банк', '0000000000', true)
+     ON CONFLICT DO NOTHING`,
+  );
+}
 
 async function seedPrices(ownerPool: Pool): Promise<void> {
   await ownerPool.query(

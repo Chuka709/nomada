@@ -157,6 +157,31 @@ export class ReportsDb {
     return rows[0]?.n ?? 0;
   }
 
+  /**
+   * Сарын нэхэмжлэлийн ноорог (ADR-0024 §4): шинээр үүсгэнэ, машин, модуль өөрчлөгдсөнийг шинэчилнэ. Байгууллага бүр тусдаа
+   * transaction: том парк бусдыгаа хүлээлгэхгүй. Буцаах: өөрчлөгдсөн, алдаа гарсан байгууллагын тоо.
+   */
+  async openInvoices(): Promise<{ changed: number; failed: number }> {
+    let after: string | null = null;
+    let changed = 0;
+    let failed = 0;
+    for (;;) {
+      const { rows }: { rows: { last_id: string | null; changed: number; failed: number }[] } = await this.#pool.query(
+        'SELECT last_id::text, changed, failed FROM app.open_invoice_drafts($1, 1)', [after],
+      );
+      after = rows[0]?.last_id ?? null;
+      if (after === null) return { changed, failed };
+      changed += rows[0]?.changed ?? 0;
+      failed += rows[0]?.failed ?? 0;
+    }
+  }
+
+  /** Төлөх хугацааны сануулгыг дараалалд нэмнэ. `notify` процесс илгээнэ. */
+  async queueInvoiceReminders(): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.queue_invoice_reminders() AS n');
+    return rows[0]?.n ?? 0;
+  }
+
   async backlog(): Promise<{ queued: number; running: number; oldest_s: number; schedule_lag_s: number }> {
     const { rows } = await this.#pool.query<{ queued: number; running: number; oldest_s: number; schedule_lag_s: number }>(
       `SELECT queued::int AS queued, running::int AS running, oldest_s, app.report_schedule_lag() AS schedule_lag_s

@@ -141,6 +141,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/billing/modules': 'scoped',
   'POST /v1/billing/module-requests': 'scoped',
   'DELETE /v1/billing/module-requests/:request_id': 'tenant',
+  // Өөр байгууллагын нэхэмжлэл: invoices.int.test.ts.
+  'GET /v1/billing/invoices': 'scoped',
+  'GET /v1/billing/invoices/:invoice_id': 'tenant',
+  'GET /v1/billing/invoices/:invoice_id/file': 'tenant',
   'GET /v1/roles': 'tenant',
   'POST /v1/roles': 'tenant',
   'PATCH /v1/roles/:role_id': 'tenant',

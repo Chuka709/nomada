@@ -7,6 +7,7 @@ import { parseServerEnv } from '@/server/env';
 import { sessionFromTokens } from '@/server/oidc';
 import { safeReturnTo, sessionCookie, type Session } from '@/server/session';
 import { addMonths, priceLine, startMonths, thisMonth } from '@/billing/price-text';
+import { stateOf, today } from '@/billing/invoices-api';
 import { lastDay, money, monthly } from '@/billing/module-text';
 import { filterTenants, historyText, monthText, nearLimit } from '@/tenants/tenant-text';
 import type { Tenant } from '@/tenants/tenants-api';
@@ -147,6 +148,27 @@ describe('бичвэр', () => {
     expect(historyText({ action: 'шинэ.үйлдэл', object_id: null, before: null, after: null }).title).toBe(
       'шинэ.үйлдэл',
     );
+  });
+});
+
+describe('нэхэмжлэл', () => {
+  it('төлөв: хэсэгчлэн төлсөн ч хэтэрсэн бол хэтэрсэн; 0 төгрөгийнх төлсөн', () => {
+    const i = { status: 'issued', kind: 'monthly', overdue: false, outstanding: 1 } as const;
+    expect(stateOf(i)).toBe('open');
+    expect(stateOf({ ...i, overdue: true })).toBe('overdue');
+    expect(stateOf({ ...i, outstanding: 0 })).toBe('paid');
+    expect(stateOf({ ...i, kind: 'correction', outstanding: null })).toBe('correction');
+    expect(stateOf({ ...i, status: 'draft', outstanding: null })).toBe('draft');
+  });
+  it('төлбөрийн өдөр Улаанбаатарын цагаар', () => {
+    expect(today(new Date('2026-12-31T17:00:00Z'))).toBe('2027-01-01');
+  });
+  it('түүх: дүн, дугаартай', () => {
+    const after = { number: 'N2027-00001', amount: 50_000, paid_on: '2027-01-02' };
+    expect(historyText({ action: 'payment.add', object_id: 'x', before: null, after })).toEqual({
+      title: 'Төлбөр бүртгэсэн: N2027-00001',
+      lines: ['50,000 ₮, 2027-01-02'],
+    });
   });
 });
 

@@ -4818,6 +4818,72 @@ label.rt-free__row {
 .bl-quote strong {
   font-weight: 600;
 }
+/* Нэхэмжлэл */
+.settings-main__head + .bl-sum {
+  margin-top: var(--space-5);
+}
+.in-late dd {
+  color: var(--danger);
+}
+.in-table td {
+  height: auto;
+  padding-block: var(--space-2);
+}
+.in-table td > .nm-muted {
+  display: block;
+}
+.in-link {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.in-link:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.in-more {
+  margin-top: var(--space-4);
+}
+.in-detail {
+  max-width: 880px;
+}
+.in-detail .nm-crumbs {
+  margin-bottom: var(--space-2);
+}
+.in-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.in-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.in-block {
+  margin-bottom: var(--space-6);
+}
+.in-block h2 {
+  margin: 0 0 var(--space-2);
+  font: 600 16px/24px var(--font-sans);
+}
+.in-events {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.in-events li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.blocked__link {
+  margin-top: var(--space-4);
+}
 /* Утас: үнэ, товч хажуу тийш нуугдахгүй. */
 @media (max-width: 640px) {
   .bl-table thead {

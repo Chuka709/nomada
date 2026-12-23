@@ -194,18 +194,25 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     });
   }, CLEANUP_MS);
 
-  // Төлбөрийн сар (ADR-0024): байгууллага бүрийн цагаар сар солигдмогц. Алдвал дараагийн удаад нөхнө.
-  const openBilling = (): void => {
-    db.openBillingMonth().then(
-      (n) => {
-        if (n > 0) log('info', `төлбөрийн сар: ${String(n)} машин`);
-      },
-      (err: unknown) => {
-        log('warn', `төлбөрийн сар нээж чадсангүй: ${describe(err)}`);
-      },
-    );
+  // Төлбөр (ADR-0024): байгууллага бүрийн цагаар сар солигдмогц шинэ сар, нэхэмжлэлийн ноорог; дараа нь сануулга. Алдвал
+  // дараагийн удаад нөхнө.
+  const bill = async (): Promise<void> => {
+    try {
+      const units = await db.openBillingMonth();
+      const drafts = await db.openInvoices();
+      if (drafts.failed > 0) log('warn', `${String(drafts.failed)} байгууллагын нэхэмжлэлийн ноорог бүтсэнгүй, шалтгаан нь сангийн логт`);
+      const reminders = await db.queueInvoiceReminders();
+      if (units + drafts.changed + reminders > 0) {
+        log('info', `төлбөр: ${String(units)} машин-сар, ${String(drafts.changed)} ноорог, ${String(reminders)} сануулга`);
+      }
+    } catch (err) {
+      log('warn', `төлбөрийн ажил дуусаагүй: ${describe(err)}`);
+    }
   };
-  openBilling();
+  let billing = bill();
+  const openBilling = (): void => {
+    billing = billing.then(bill);
+  };
   const biller = setInterval(openBilling, BILLING_MS);
 
   const server = createServer((req, res) => {
@@ -256,10 +263,10 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     async close() {
       stopped = true;
       clearInterval(cleaner);
-    clearInterval(biller);
+      clearInterval(biller);
       clearTimeout(scheduleTimer);
       wake?.();
-      await Promise.all([main, scheduling]);
+      await Promise.all([main, scheduling, billing]);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       storage.onModuleDestroy();
