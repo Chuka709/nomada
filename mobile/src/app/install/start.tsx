@@ -105,7 +105,22 @@ export default function InstallerStart() {
 function Accept({ invite, token }: { invite: InstallerInvite; token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Энэ утсанд өөр хүн нэвтэрсэн: ажил өгсөн дугаараар солиж нэвтэрнэ.
+  const [other, setOther] = useState(false);
   const router = useRouter();
+  const signIn = () => {
+    // Нэвтэрч ирмэгц жагсаалтын дэлгэц ажлыг хүлээж авна.
+    capabilities.pendingInvite.set(token);
+    capabilities.signIn(invite.login, 'installer');
+  };
+  const swap = () => {
+    setBusy(true);
+    setError(null);
+    capabilities.signOut('installer').then(signIn, () => {
+      setError('Гарч чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу');
+      setBusy(false);
+    });
+  };
   const accept = () => {
     setBusy(true);
     setError(null);
@@ -116,11 +131,10 @@ function Accept({ invite, token }: { invite: InstallerInvite; token: string }) {
       },
       (err: unknown) => {
         if (err instanceof ApiError && (err.kind === 'signed_out' || err.kind === 'blocked')) {
-          // Нэвтэрч ирмэгц жагсаалтын дэлгэц ажлыг хүлээж авна.
-          capabilities.pendingInvite.set(token);
-          capabilities.signIn(invite.login, 'installer');
+          signIn();
           return;
         }
+        setOther(err instanceof ApiError && err.kind === 'rejected');
         setError(errorText(err));
         setBusy(false);
       },
@@ -131,7 +145,11 @@ function Accept({ invite, token }: { invite: InstallerInvite; token: string }) {
       footer={
         <>
           {error ? <ErrorNote>{error}</ErrorNote> : null}
-          <Button label="Ажлыг хүлээж авах" busy={busy} onPress={accept} />
+          {other ? (
+            <Button label={`${invite.login}-оор нэвтрэх`} busy={busy} onPress={swap} />
+          ) : (
+            <Button label="Ажлыг хүлээж авах" busy={busy} onPress={accept} />
+          )}
         </>
       }
     >

@@ -179,6 +179,8 @@ BEGIN
   IF n.idp_subject IS NOT NULL AND NOT l.reset_pin THEN RETURN 'sign_in'; END IF;
   -- Keycloak-ийн дуудлагууд нийт 10 секундээс бага: 30 секундын дараа эзэнгүй үлдсэн гэж үзнэ.
   IF n.claimed_at > now() - interval '30 seconds' THEN RETURN 'busy'; END IF;
+  -- Бүртгэл эзэнгүй болох мөчид салгана (төгсгөлд биш): дундаа тасарвал дараагийн байгууллагын холбоос PIN тавиулж,
+  -- үлдсэн ажлуудыг нь харуулах байсан.
   UPDATE app.installers SET claim = p_claim, claimed_at = now(), idp_subject = NULL, activated_at = NULL WHERE id = n.id;
   UPDATE public.installation_jobs
      SET installer_id = NULL, detached_at = now()

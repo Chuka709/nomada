@@ -19,13 +19,13 @@ it('сүүлийн өдөр байгууллагын цагаар', () => {
   expect(deadlineText(job, Date.parse('2026-12-29T17:30:00Z'))).toBe('Өнөөдөр дуусна');
 });
 
-it('өөрийн хаягаар дуудна, хүчингүй нэвтрэлтийг дахин нэвтрэх гэж хэлнэ', async () => {
+it('өөрийн хаягаар дуудна, хүчингүй нэвтрэлтийг тайлбарлана', async () => {
   const f = vi.spyOn(globalThis, 'fetch');
   f.mockResolvedValueOnce(Response.json({ data: [] }));
   await expect(listJobs()).resolves.toEqual([]);
   expect(f.mock.calls[0]?.[0]).toBe('/m/install/api/install/jobs');
   f.mockResolvedValueOnce(Response.json({ detail: 'x' }, { status: 403 }));
-  await expect(acceptJob('t')).rejects.toThrow('Дахин нэвтэрнэ үү');
+  await expect(acceptJob('t')).rejects.toThrow('PIN шинэчлэгдсэн');
   f.mockRestore();
 });
 

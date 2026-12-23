@@ -4009,7 +4009,7 @@ label.rt-free__row {
   align-items: start;
 }
 .drv-invite ol {
-  margin: 0;
+  margin: var(--space-4) 0;
   padding-inline-start: var(--space-5);
 }
 .drv-name {

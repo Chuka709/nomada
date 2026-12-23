@@ -1,6 +1,6 @@
 // Суурилуулагчийн ажлууд, бүх байгууллагаас (ADR-0023 §3).
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { ApiError, errorText } from '@/api';
 import { capabilities } from '@/capabilities';
@@ -24,7 +24,11 @@ export default function InstallerJobs() {
   const [error, setError] = useState<ApiError | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const router = useRouter();
+  const running = useRef(false);
   const load = useCallback(async () => {
+    // Зэрэг ачаалбал ажил хүлээж авахаас өмнөх жагсаалт хожуу ирж дарж болзошгүй.
+    if (running.current) return;
+    running.current = true;
     try {
       const pending = capabilities.pendingInvite.take();
       if (pending) {
@@ -54,6 +58,8 @@ export default function InstallerJobs() {
       // Эрх хаагдсан бол машины мэдээлэл дэлгэцэд үлдэхгүй.
       if (e.kind === 'blocked') setData(null);
       setError(e);
+    } finally {
+      running.current = false;
     }
   }, [router]);
   useEffect(() => {
@@ -75,7 +81,13 @@ export default function InstallerJobs() {
         }
       >
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>{error.kind === 'offline' ? 'Холбогдож чадсангүй' : 'Түр саатлаа'}</Title>
+          <Title>
+            {error.kind === 'offline'
+              ? 'Холбогдож чадсангүй'
+              : error.kind === 'blocked'
+                ? 'Дахин нэвтрэх хэрэгтэй'
+                : 'Түр саатлаа'}
+          </Title>
           <T tone="muted">{error.message}</T>
         </View>
       </Screen>
@@ -169,7 +181,7 @@ function Job({ job, now }: { job: InstallerJob; now: number }) {
             style={{ padding: 16, borderTopWidth: job.units.length > 0 ? 1 : 0, borderColor: c.border }}
           >
             <T size="small" tone="muted">
-              Бүртгэлгүй {job.new_unit_limit} хүртэл машин нэмж болно
+              Бүртгэлгүй машин {job.new_unit_limit} хүртэл нэмж болно
             </T>
           </View>
         ) : null}
