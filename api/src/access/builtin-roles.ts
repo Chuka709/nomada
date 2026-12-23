@@ -10,6 +10,7 @@ export const PERMISSIONS = [
   'units.configure',
   'commands.send',
   'orders.manage',
+  'orders.perform',
   'users.manage',
   'billing.manage',
 ] as const;
@@ -38,5 +39,5 @@ export const BUILTIN_ROLES: readonly BuiltinRoleDef[] = [
   },
   { key: 'accountant', name: 'Нягтлан бодогч', permissions: ['reports.view', 'billing.manage'] },
   { key: 'viewer', name: 'Харах эрхтэй', permissions: ['positions.view', 'history.view', 'reports.view'] },
-  { key: 'driver', name: 'Жолооч', permissions: ['positions.view', 'orders.manage'] },
+  { key: 'driver', name: 'Жолооч', permissions: ['positions.view', 'orders.perform'] },
 ];

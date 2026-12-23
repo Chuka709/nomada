@@ -79,6 +79,13 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/geofences': 'tenant',
   'PATCH /v1/geofences/:geofence_id': 'tenant',
   'DELETE /v1/geofences/:geofence_id': 'tenant',
+  'GET /v1/orders': 'tenant',
+  'GET /v1/orders/summary': 'tenant',
+  'GET /v1/orders/:order_id': 'tenant',
+  'POST /v1/orders': 'tenant',
+  'POST /v1/orders/batch': 'tenant',
+  'PATCH /v1/orders/:order_id': 'tenant',
+  'POST /v1/orders/:order_id/status': 'tenant',
   'GET /v1/places': 'tenant',
   'GET /v1/places/:place_id': 'tenant',
   'POST /v1/places': 'tenant',
@@ -494,6 +501,29 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect(kept.rows).toEqual([{ url: 'https://erp.example/hook' }]);
     expect((await owner.query(`SELECT 1 FROM alert_deliveries WHERE status = 'failed'`)).rowCount).toBe(1);
     for (const t of ['alert_deliveries', 'webhooks', 'user_notification_settings']) await owner.query(`DELETE FROM ${t}`);
+  });
+
+  it('захиалга: харах, засах, төлөв, импорт — өөр tenant-ийнх 404, цэгийг нь ашиглахгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const dropoff = { address: 'bola' };
+    const mine = (await app.post('/v1/orders', v, { external_id: 'bola-order', dropoff })).json() as { id: string };
+    const place = (
+      await app.post('/v1/places', v, { name: 'bola-order', location: { lat: 47.9, lon: 106.9 } })
+    ).json() as { id: string };
+    const path = `/v1/orders/${mine.id}`;
+    expect((await app.get(path, a)).statusCode).toBe(404);
+    expect((await app.patch(path, a, { note: 'x' })).statusCode).toBe(404);
+    expect((await app.post(`${path}/status`, a, { status: 'cancelled' })).statusCode).toBe(404);
+    expect((await app.get('/v1/orders?external_id=bola-order', a)).json()).toMatchObject({ data: [] });
+    expect((await app.get('/v1/orders/summary', a)).json()).toMatchObject({ counts: { new: 0 } });
+    expect((await app.post('/v1/orders', a, { dropoff: { place_id: place.id } })).statusCode).toBe(400);
+    // Ижил external_id: хохирогчийнхыг шинэчлэхгүй, өөртөө үүсгэнэ.
+    const batch = await app.post('/v1/orders/batch', a, { items: [{ external_id: 'bola-order', note: 'A', dropoff }] });
+    expect(batch.json()).toMatchObject({ data: [{ result: 'created' }] });
+    expect((await app.get(path, v)).json()).toMatchObject({ status: 'new', note: null });
+    await owner.query(`DELETE FROM order_events WHERE order_id IN (SELECT id FROM orders WHERE external_id = 'bola-order')`);
+    await owner.query(`DELETE FROM orders WHERE external_id = 'bola-order'`);
+    await owner.query(`DELETE FROM places WHERE name = 'bola-order'`);
   });
 
   it('цэг: өөр tenant-ийнх → 404, жагсаалтад гарахгүй, өөрчлөгдөхгүй; ижил external_id болно', async () => {

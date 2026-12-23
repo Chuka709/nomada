@@ -610,6 +610,293 @@ components:
         updated_at:
           $ref: './common.yaml#/components/schemas/Timestamp'
 
+    OrderStatus:
+      type: string
+      enum: [new, assigned, accepted, in_progress, delivered, failed, cancelled]
+
+    OrderFailReason:
+      type: string
+      description: absent — хүлээн авагч байгаагүй; refused — авахаас татгалзсан; address — хаяг олдоогүй; damaged — бараа гэмтсэн; no_time — амжаагүй; other — бусад.
+      enum: [absent, refused, address, damaged, no_time, other]
+
+    OrderStopInput:
+      type: object
+      additionalProperties: false
+      description: "`place_id` эсвэл `address`-ийн аль нэг. Цэгийн хаяг, байршлыг хуулж авна."
+      properties:
+        place_id:
+          type: [string, 'null']
+          format: uuid
+        address:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 500
+        location:
+          description: Зөвхөн `address`-тай хамт.
+          oneOf:
+            - $ref: '#/components/schemas/PlaceLocation'
+            - type: 'null'
+        from:
+          type: [string, 'null']
+          format: date-time
+        to:
+          type: [string, 'null']
+          format: date-time
+
+    OrderStop:
+      type: object
+      required: [place_id, name, address, location, from, to]
+      properties:
+        place_id:
+          type: [string, 'null']
+          format: uuid
+        name:
+          type: [string, 'null']
+          description: Бүртгэлтэй цэгийн нэр.
+        address:
+          type: string
+        location:
+          description: "`null` — газрын зураг дээр тэмдэглэгдээгүй."
+          oneOf:
+            - $ref: '#/components/schemas/PlaceLocation'
+            - type: 'null'
+        from:
+          type: [string, 'null']
+          format: date-time
+        to:
+          type: [string, 'null']
+          format: date-time
+
+    OrderCreate:
+      type: object
+      additionalProperties: false
+      required: [dropoff]
+      properties:
+        external_id:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 128
+          description: Танай системийн дугаар; байгууллага дотор давтагдахгүй.
+        customer:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 200
+        phone:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        goods:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1000
+        weight_kg:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 1000000
+        volume_m3:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 10000
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 2000
+        pickup:
+          oneOf:
+            - $ref: '#/components/schemas/OrderStopInput'
+            - type: 'null'
+        dropoff:
+          $ref: '#/components/schemas/OrderStopInput'
+
+    OrderPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        external_id:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 128
+          description: Танай системийн дугаар; байгууллага дотор давтагдахгүй.
+        customer:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 200
+        phone:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        goods:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1000
+        weight_kg:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 1000000
+        volume_m3:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 10000
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 2000
+        pickup:
+          oneOf:
+            - $ref: '#/components/schemas/OrderStopInput'
+            - type: 'null'
+        dropoff:
+          $ref: '#/components/schemas/OrderStopInput'
+
+    Order:
+      type: object
+      required: [id, number, external_id, status, status_at, attempt, customer, phone, goods, weight_kg, volume_m3, note, pickup, dropoff, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          description: Байгууллага дотор дараалсан дугаар.
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        status_at:
+          type: string
+          format: date-time
+        attempt:
+          type: integer
+          minimum: 1
+          description: Хэд дэх оролдлого.
+        external_id:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 128
+          description: Танай системийн дугаар; байгууллага дотор давтагдахгүй.
+        customer:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 200
+        phone:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        goods:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1000
+        weight_kg:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 1000000
+        volume_m3:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 10000
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 2000
+        pickup:
+          oneOf:
+            - $ref: '#/components/schemas/OrderStop'
+            - type: 'null'
+        dropoff:
+          $ref: '#/components/schemas/OrderStop'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    OrderPage:
+      type: object
+      required: [data, next_cursor, timezone]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        next_cursor:
+          type: [string, 'null']
+        timezone:
+          type: string
+          description: Байгууллагын цагийн бүс (IANA).
+
+    OrderEvent:
+      type: object
+      required: [id, kind, from_status, to_status, attempt, reason, note, changes, source, actor, occurred_at, recorded_at]
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum: [created, edited, status]
+        from_status:
+          type: [string, 'null']
+        to_status:
+          type: [string, 'null']
+        attempt:
+          type: integer
+        reason:
+          type: [string, 'null']
+        note:
+          type: [string, 'null']
+        changes:
+          type: [object, 'null']
+          description: Талбар бүрийн `[өмнөх, дараах]` утга.
+          additionalProperties:
+            type: array
+        source:
+          type: string
+          enum: [user, device, api]
+        actor:
+          type: [string, 'null']
+          description: Хийсэн хүний нэр.
+        occurred_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
+
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/Order'
+        - type: object
+          required: [events]
+          properties:
+            events:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrderEvent'
+
+    OrderStatusChange:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [new, accepted, in_progress, delivered, failed, cancelled]
+        reason:
+          oneOf:
+            - $ref: '#/components/schemas/OrderFailReason'
+            - type: 'null'
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1000
+        action_id:
+          type: [string, 'null']
+          format: uuid
+          description: Клиент дээр үүсгэсэн дугаар. Давтан илгээхэд хоёр удаа хийгдэхгүй.
+        occurred_at:
+          type: [string, 'null']
+          format: date-time
+          description: Бодитоор болсон цаг; өгөөгүй бол одоо.
+
     PlaceCreate:
       type: object
       required:

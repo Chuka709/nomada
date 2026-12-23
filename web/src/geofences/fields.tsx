@@ -124,7 +124,7 @@ export function LeaveDialog({ onStay, onLeave }: { onStay: () => void; onLeave: 
         <h2 className="nm-dialog__title" id={titleId}>
           Хадгалаагүй өөрчлөлтөө орхих уу?
         </h2>
-        <p className="nm-muted">Зурсан хэлбэр, бичсэн мэдээлэл устана.</p>
+        <p className="nm-muted">Хадгалаагүй зүйл устана.</p>
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onStay} autoFocus>

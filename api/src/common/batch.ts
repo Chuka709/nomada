@@ -13,12 +13,13 @@ export interface BatchError {
   message: string;
 }
 
-const Envelope = z.strictObject({
-  items: z
-    .array(z.unknown())
-    .min(1, { error: 'items: хоосон байж болохгүй' })
-    .max(MAX_BATCH, { error: `items: нэг удаад ${String(MAX_BATCH)}-аас ихгүй` }),
-});
+const envelope = (max: number) =>
+  z.strictObject({
+    items: z
+      .array(z.unknown())
+      .min(1, { error: 'items: хоосон байж болохгүй' })
+      .max(max, { error: `items: нэг удаад ${String(max)}-аас ихгүй` }),
+  });
 
 export function rejectBatch(errors: BatchError[]): void {
   if (errors.length === 0) return;
@@ -33,8 +34,9 @@ export function parseBatch<T extends z.ZodType<{ external_id?: string | null | u
   schema: T,
   body: unknown,
   check: (item: z.infer<T>) => string | null = () => null,
+  max: number = MAX_BATCH,
 ): z.infer<T>[] {
-  const env = Envelope.safeParse(body);
+  const env = envelope(max).safeParse(body);
   if (!env.success) throw new BadRequestException(env.error.issues.map((i) => i.message).join('; '));
   const errors: BatchError[] = [];
   const items: z.infer<T>[] = [];
