@@ -41,10 +41,14 @@ const SQL = `SELECT l.rolname AS login, l.rolsuper, l.rolbypassrls,
   LEFT JOIN pg_catalog.pg_roles p ON p.rolname = $1
  WHERE l.rolname = session_user`;
 
-export async function assertSafeAdminLogin(pool: Pool, platformRole: string): Promise<void> {
+export const assertSafeAdminLogin = (pool: Pool, platformRole: string): Promise<void> =>
+  assertSafeFunctionLogin(pool, platformRole, 'Админ API');
+
+/** Зөвхөн нэг role-ийн зөвшөөрсөн функцийг дуудах login (админ API, notify). */
+export async function assertSafeFunctionLogin(pool: Pool, platformRole: string, app: string): Promise<void> {
   const { rows } = await pool.query<AdminRoleInfo>(SQL, [platformRole]);
   const r = rows[0];
-  if (!r) throw new Error('Админ login олдсонгүй');
+  if (!r) throw new Error(`${app}: сангийн login олдсонгүй`);
   const problems: string[] = [];
   if (r.rolsuper) problems.push('login superuser');
   if (r.rolbypassrls) problems.push('login BYPASSRLS');
@@ -66,8 +70,8 @@ export async function assertSafeAdminLogin(pool: Pool, platformRole: string): Pr
   }
   if (problems.length > 0) {
     throw new Error(
-      `Админ API-ийн login '${r.login}' аюултай: ${problems.join(', ')}. ` +
-        `Зөвхөн ${platformRole}-ийн (INHERIT) гишүүн, superuser/BYPASSRLS биш role-оор холбогдоно (ADR-0016).`,
+      `${app}-ийн login '${r.login}' аюултай: ${problems.join(', ')}. ` +
+        `Зөвхөн ${platformRole}-ийн (INHERIT) гишүүн, superuser/BYPASSRLS биш role-оор холбогдоно (ADR-0016, ADR-0019).`,
     );
   }
 }

@@ -1,0 +1,401 @@
+'use client';
+
+// Тохиргоо → Миний мэдэгдэл: и-мэйл, Telegram, түвшин, чимээгүй цаг. Өөрчлөлт бүр шууд хадгалагдана.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Severity } from '@/alerts/rules-api';
+import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import { deliveryText } from './delivery-text';
+import {
+  createLink,
+  getMine,
+  type MyNotifications,
+  removeLink,
+  saveMine,
+  type TelegramLink,
+  testMine,
+  type UserChannel,
+} from './notifications-api';
+import { useSettingsErrors } from './use-settings-errors';
+
+const DEFAULT_QUIET = { from: '22:00', to: '07:00' };
+const LINK_POLL_MS = 3_000;
+const TEST_POLL_MS = 1_000;
+const TEST_TRIES = 20;
+const SEVERITY_HINT: Record<Severity, string> = {
+  info: 'Бүх анхааруулга',
+  warning: 'Анхааруулга ба ноцтой',
+  critical: 'Зөвхөн ноцтой',
+};
+
+function Switch({
+  on,
+  label,
+  disabled,
+  onToggle,
+}: {
+  on: boolean;
+  label: string;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="ar-switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <span aria-hidden="true" />
+      {on ? 'Асаалттай' : 'Унтраалттай'}
+    </button>
+  );
+}
+
+export default function MyNotificationsSettings() {
+  const { block, handle } = useSettingsErrors();
+  const [mine, setMine] = useState<MyNotifications | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [link, setLink] = useState<TelegramLink | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [testing, setTesting] = useState<UserChannel | null>(null);
+  const alive = useRef(true);
+
+  const refresh = useCallback(
+    () =>
+      getMine().then(
+        (m) => {
+          setMine(m);
+          setFailed(null);
+        },
+        (err: unknown) => {
+          setFailed(handle(err));
+        },
+      ),
+    [handle],
+  );
+  useEffect(() => {
+    alive.current = true;
+    void refresh();
+    return () => {
+      alive.current = false;
+    };
+  }, [refresh]);
+
+  // Холбоос нээлттэй үед Telegram талд дуусахыг хүлээнэ.
+  useEffect(() => {
+    if (!link) return;
+    const timer = setInterval(() => {
+      if (Date.now() > Date.parse(link.expires_at)) {
+        setLink(null);
+        setNotice({ text: 'Холбоосын хугацаа дууслаа. Дахин холбоно уу', bad: true });
+        return;
+      }
+      getMine().then(
+        (m) => {
+          if (!alive.current || !m.telegram.linked) return;
+          setMine(m);
+          setLink(null);
+          setNotice({ text: 'Telegram холбогдлоо' });
+        },
+        () => undefined,
+      );
+    }, LINK_POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [link]);
+
+  const run = async (f: () => Promise<void>): Promise<void> => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await f();
+    } catch (err) {
+      setNotice({ text: handle(err), bad: true });
+      await refresh();
+    }
+    setBusy(false);
+  };
+  const save = (next: MyNotifications) =>
+    run(async () => {
+      setMine(next);
+      setMine(await saveMine(next));
+      setNotice({ text: 'Хадгаллаа' });
+    });
+  const test = async (channel: UserChannel) => {
+    setTesting(channel);
+    await run(async () => {
+      await testMine(channel);
+      for (let i = 0; i < TEST_TRIES && alive.current; i += 1) {
+        await new Promise((r) => setTimeout(r, TEST_POLL_MS));
+        const r = (await getMine())[channel].last_test;
+        if (r && r.status !== 'pending') {
+          setNotice(
+            r.status === 'sent'
+              ? { text: 'Туршилтын мэдэгдэл илгээгдлээ. Ирсэн эсэхийг шалгана уу' }
+              : { text: deliveryText(r), bad: true },
+          );
+          return;
+        }
+      }
+      setNotice({ text: 'Туршилт дараалалд байна, удахгүй очно' });
+    });
+    setTesting(null);
+  };
+
+  return (
+    <section className="settings-main nt" aria-labelledby="nt-title">
+      <header className="settings-main__head">
+        <div>
+          <h1 id="nt-title">Миний мэдэгдэл</h1>
+          <p className="nm-muted">
+            Таны харах эрхтэй машины анхааруулгыг хаашаа илгээхийг сонгоно. Энэ тохиргоо зөвхөн танд хамаарна.
+          </p>
+        </div>
+      </header>
+      <p className={`settings-main__notice${notice?.bad ? ' is-bad' : ''}`} role="status" aria-live="polite">
+        {notice?.text}
+      </p>
+      {block && <TenantBlockedNotice block={block} />}
+      {!block && !mine && failed === null && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && !mine && failed !== null && (
+        <div className="nm-empty" role="alert">
+          <p>{failed}</p>
+          <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
+            Дахин оролдох
+          </button>
+        </div>
+      )}
+      {!block && mine && (
+        <>
+          <div className="nt-card">
+            <div className="nt-row">
+              <div>
+                <h2>И-мэйл</h2>
+                <p className="nm-muted">{mine.email.address}</p>
+              </div>
+              <Switch
+                on={mine.email.enabled}
+                label="И-мэйл мэдэгдэл"
+                disabled={busy}
+                onToggle={() => void save({ ...mine, email: { ...mine.email, enabled: !mine.email.enabled } })}
+              />
+            </div>
+            <div className="nt-actions">
+              <button
+                type="button"
+                className="nm-btn nm-btn--secondary nm-btn--sm"
+                disabled={busy}
+                onClick={() => void test('email')}
+              >
+                {testing === 'email' ? 'Илгээж байна…' : 'Туршиж үзэх'}
+              </button>
+            </div>
+          </div>
+
+          <div className="nt-card">
+            <div className="nt-row">
+              <div>
+                <h2>Telegram</h2>
+                <p className="nm-muted">
+                  {!mine.telegram.available
+                    ? 'Энэ системд Telegram тохируулагдаагүй байна'
+                    : mine.telegram.linked
+                      ? `Холбогдсон: ${mine.telegram.name ?? 'Telegram'}`
+                      : 'Утсанд шууд ирнэ. Холбоход нэг минут болно'}
+                </p>
+              </div>
+              {mine.telegram.linked && (
+                <Switch
+                  on={mine.telegram.enabled}
+                  label="Telegram мэдэгдэл"
+                  disabled={busy}
+                  onToggle={() =>
+                    void save({ ...mine, telegram: { ...mine.telegram, enabled: !mine.telegram.enabled } })
+                  }
+                />
+              )}
+            </div>
+            {mine.telegram.linked && (
+              <div className="nt-actions">
+                {mine.telegram.available && (
+                  <button
+                    type="button"
+                    className="nm-btn nm-btn--secondary nm-btn--sm"
+                    disabled={busy}
+                    onClick={() => void test('telegram')}
+                  >
+                    {testing === 'telegram' ? 'Илгээж байна…' : 'Туршиж үзэх'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="nm-btn nm-btn--ghost nm-btn--sm"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await removeLink();
+                      await refresh();
+                      setNotice({ text: 'Telegram салгалаа' });
+                    })
+                  }
+                >
+                  Салгах
+                </button>
+              </div>
+            )}
+            {mine.telegram.available && !mine.telegram.linked && !link && (
+              <div className="nt-actions">
+                <button
+                  type="button"
+                  className="nm-btn nm-btn--secondary nm-btn--sm"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      setCopied(false);
+                      setLink(await createLink());
+                    })
+                  }
+                >
+                  Telegram холбох
+                </button>
+              </div>
+            )}
+            {link && (
+              <div className="nt-link">
+                <p>
+                  Доорх товчоор Telegram-ыг нээгээд <span className="nm-strong">Start</span> дарна уу. Холбоос 10 минут
+                  хүчинтэй, зөвхөн танд зориулагдсан тул бусдад бүү дамжуулаарай.
+                </p>
+                <div className="nt-actions">
+                  <a
+                    className="nm-btn nm-btn--primary nm-btn--sm"
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Telegram нээх
+                  </a>
+                  <button
+                    type="button"
+                    className="nm-btn nm-btn--ghost nm-btn--sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(link.url).then(
+                        () => {
+                          setCopied(true);
+                        },
+                        () => {
+                          setNotice({ text: 'Хуулж чадсангүй', bad: true });
+                        },
+                      );
+                    }}
+                  >
+                    {copied ? 'Хуулсан' : 'Холбоос хуулах'}
+                  </button>
+                  <span className="nm-muted" role="status">
+                    Холбогдохыг хүлээж байна…
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="nt-card">
+            <h2>Ямар үед</h2>
+            <label className="nt-row">
+              <span>
+                Түвшин
+                <span className="nm-muted nt-sub">Үүнээс доош түвшнийх зөвхөн анхааруулгын төвд харагдана</span>
+              </span>
+              <select
+                className="nm-select"
+                value={mine.min_severity}
+                disabled={busy}
+                onChange={(e) => void save({ ...mine, min_severity: e.target.value as Severity })}
+              >
+                {(Object.keys(SEVERITY_HINT) as Severity[]).map((s) => (
+                  <option key={s} value={s}>
+                    {SEVERITY_HINT[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="nt-row">
+              <span>
+                Чимээгүй цаг
+                <span className="nm-muted nt-sub">
+                  Энэ хооронд мэдэгдэл илгээхгүй. SOS дохио үргэлж ирнэ. Цагийн бүс: {mine.timezone}
+                </span>
+              </span>
+              <Switch
+                on={mine.quiet_hours !== null}
+                label="Чимээгүй цаг"
+                disabled={busy}
+                onToggle={() => void save({ ...mine, quiet_hours: mine.quiet_hours ? null : DEFAULT_QUIET })}
+              />
+            </div>
+            {mine.quiet_hours && (
+              <QuietHours
+                key={`${mine.quiet_hours.from}-${mine.quiet_hours.to}`}
+                value={mine.quiet_hours}
+                disabled={busy}
+                onSave={(quiet_hours) => void save({ ...mine, quiet_hours })}
+              />
+            )}
+          </div>
+          <p className="nm-muted nt-foot">
+            Минутад 5-аас олон анхааруулга гарвал нэг мессежид нэгтгэнэ. Түвшнийг анхааруулгын дүрэм бүрд тохируулна.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function QuietHours({
+  value,
+  disabled,
+  onSave,
+}: {
+  value: { from: string; to: string };
+  disabled: boolean;
+  onSave: (v: { from: string; to: string }) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const changed = draft.from !== value.from || draft.to !== value.to;
+  const valid = draft.from !== '' && draft.to !== '' && draft.from !== draft.to;
+  return (
+    <form
+      className="nt-actions"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onSave(draft);
+      }}
+    >
+      {(['from', 'to'] as const).map((k) => (
+        <label key={k} className="nt-time">
+          <span className="nm-muted">{k === 'from' ? 'Эхлэх' : 'Дуусах'}</span>
+          <input
+            type="time"
+            className="nm-input nm-num"
+            value={draft[k]}
+            disabled={disabled}
+            onChange={(e) => {
+              setDraft({ ...draft, [k]: e.target.value });
+            }}
+          />
+        </label>
+      ))}
+      {changed && (
+        <button type="submit" className="nm-btn nm-btn--primary nm-btn--sm" disabled={disabled || !valid}>
+          Хадгалах
+        </button>
+      )}
+    </form>
+  );
+}

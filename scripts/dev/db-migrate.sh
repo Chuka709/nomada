@@ -105,6 +105,25 @@ SQL
   ok "Local alert sink login: gps_alerts (gps_alert_sink-ийн гишүүн)"
 }
 
+# Анхааруулга хүргэгч (api notify, ADR-0019): зөвхөн app.claim_notifications() зэрэг функцуудыг дуудна. Postgres-т
+# шууд (5432). Production-д DBA гараар, нууц үг Vault-аас.
+ensure_local_notify_login() {
+  local pw="${NOTIFY_PG_PASSWORD:-gps_notify_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "NOTIFY_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_notifier') THEN
+    CREATE ROLE gps_notifier LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_notifier LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_notify TO gps_notifier WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local notify login: gps_notifier (gps_notify-ийн гишүүн)"
+}
+
 # Админ API-ийн login (ADR-0016): gps_platform-ийн эрхийг өвлөнө — зөвхөн `platform` schema-ийн зөвшөөрөгдсөн
 # функцууд, хүснэгтэд шууд эрхгүй. Postgres-т шууд (5432) холбогдоно. API эхлэхдээ шалгана
 # (api/src/db/platform-login.ts). Production-д DBA гараар, нууц үг Vault-аас.
@@ -152,6 +171,7 @@ run() { # $1 = pg|ch
             if [[ "$1" == pg ]]; then
               ensure_local_app_login; ensure_local_relay_login; ensure_local_command_status_login
               ensure_local_alert_sink_login
+              ensure_local_notify_login
               ensure_local_admin_login
             fi ;;
     down)   dbmate "$dir" "$url" rollback ;;

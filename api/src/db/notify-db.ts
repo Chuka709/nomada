@@ -1,0 +1,84 @@
+import { Pool } from 'pg';
+import type { TelegramLinks } from '../notify/telegram';
+import { type Channel, Message, type Outcome } from '../notify/types';
+import { assertSafeFunctionLogin } from './platform-login';
+
+export interface NotifyDbOptions {
+  connectionString: string;
+  role: string;
+  max: number;
+  connectTimeoutMs: number;
+  statementTimeoutMs: number;
+}
+
+export interface Backlog {
+  channel: string;
+  pending: number;
+  oldest_s: number;
+}
+
+/**
+ * Хүргэгч процессын сан (ADR-0019 §7): бүх tenant-ийн дарааллыг авдаг тул withTenant()-гүй, зөвхөн `gps_notify`-д
+ * зөвшөөрсөн SECURITY DEFINER функцуудыг дуудна. Хүснэгтэд шууд эрхгүйг эхлэхдээ шалгана.
+ */
+export class NotifyDb implements TelegramLinks {
+  readonly #pool: Pool;
+  readonly #role: string;
+
+  constructor(o: NotifyDbOptions, onIdleError: (code: string) => void) {
+    this.#role = o.role;
+    this.#pool = new Pool({
+      connectionString: o.connectionString,
+      max: o.max,
+      connectionTimeoutMillis: o.connectTimeoutMs,
+      idleTimeoutMillis: 30_000,
+      statement_timeout: o.statementTimeoutMs,
+      // Сервер хариу өгөхгүй гацсан холболт дээр ч мөнхөд хүлээхгүй.
+      query_timeout: o.statementTimeoutMs + 5_000,
+      application_name: 'nomada-notify',
+    });
+    this.#pool.on('error', (err: Error & { code?: string }) => {
+      onIdleError(err.code ?? 'unknown');
+    });
+  }
+
+  assertSafe(): Promise<void> {
+    return assertSafeFunctionLogin(this.#pool, this.#role, 'Notify');
+  }
+
+  async claim(channel: Channel, limit: number): Promise<Message[]> {
+    const { rows } = await this.#pool.query('SELECT * FROM app.claim_notifications($1, $2)', [channel, limit]);
+    return rows.map((r) => Message.parse(r));
+  }
+
+  async finish(messageId: string, r: Outcome, ms: number): Promise<string> {
+    const { rows } = await this.#pool.query<{ r: string }>(
+      'SELECT app.finish_notification($1, $2, $3, $4, $5, $6, $7) AS r',
+      r.ok
+        ? [messageId, true, false, null, r.code, ms, null]
+        : [messageId, false, r.permanent ?? false, r.error, r.code, ms, r.retryAfterS === undefined ? null : Math.ceil(r.retryAfterS)],
+    );
+    return rows[0]?.r ?? 'stale';
+  }
+
+  async link(codeHash: Buffer, chat: string, name: string): Promise<string | null> {
+    const { rows } = await this.#pool.query<{ t: string | null }>('SELECT app.link_telegram($1, $2, $3) AS t', [codeHash, chat, name]);
+    return rows[0]?.t ?? null;
+  }
+
+  async unlink(chat: string): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.unlink_telegram($1) AS n', [chat]);
+    return rows[0]?.n ?? 0;
+  }
+
+  async backlog(): Promise<Backlog[]> {
+    const { rows } = await this.#pool.query<Backlog>(
+      'SELECT channel, pending::int AS pending, oldest_s FROM app.notification_backlog() ORDER BY channel',
+    );
+    return rows;
+  }
+
+  close(): Promise<void> {
+    return this.#pool.end();
+  }
+}

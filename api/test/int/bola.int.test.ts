@@ -84,6 +84,19 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/places': 'tenant',
   'POST /v1/places/batch': 'tenant',
   'POST /v1/geofences/batch': 'tenant',
+  'GET /v1/me/notifications': 'tenant',
+  'PUT /v1/me/notifications': 'tenant',
+  'POST /v1/me/notifications/telegram-link': 'tenant',
+  'DELETE /v1/me/notifications/telegram-link': 'tenant',
+  'POST /v1/me/notifications/test': 'tenant',
+  'GET /v1/webhooks': 'tenant',
+  'POST /v1/webhooks': 'tenant',
+  'PATCH /v1/webhooks/:webhook_id': 'tenant',
+  'DELETE /v1/webhooks/:webhook_id': 'tenant',
+  'POST /v1/webhooks/:webhook_id/secret': 'tenant',
+  'POST /v1/webhooks/:webhook_id/test': 'tenant',
+  'GET /v1/webhooks/:webhook_id/deliveries': 'tenant',
+  'POST /v1/webhooks/:webhook_id/deliveries/:delivery_id/retry': 'tenant',
   'GET /v1/alert-rules': 'tenant',
   'POST /v1/alert-rules': 'tenant',
   'POST /v1/alert-rules/preview': 'tenant',
@@ -157,7 +170,7 @@ async function victimSnapshot(): Promise<unknown> {
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
-  app = await startApp();
+  app = await startApp({ WEBHOOK_SECRET_KEY: Buffer.alloc(32, 5).toString('base64') });
 }, 300_000);
 
 afterAll(async () => {
@@ -433,6 +446,37 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     await owner.query('DELETE FROM alerts');
     await owner.query('DELETE FROM alert_rule_versions');
     await owner.query('DELETE FROM alert_rules');
+  });
+
+  it('webhook, мэдэгдлийн тохиргоо: өөр tenant-ийнхыг харахгүй, өөрчлөхгүй, илгээхгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const [hook, delivery] = ['0a3e0000-0000-4000-8000-00000000b01a', '0a4e0000-0000-4000-8000-00000000b01a'];
+    await owner.query(
+      `INSERT INTO webhooks (tenant_id, id, name, url, secret_encrypted, created_by)
+       VALUES ($1, $2, 'bola', 'https://erp.example/hook', decode(repeat('ab', 40), 'hex'), $3)`,
+      [victim.tenant.id, hook, v.id],
+    );
+    await owner.query(
+      `INSERT INTO alert_deliveries (tenant_id, id, alert_started_at, channel, event, webhook_id, expires_at, status, finished_at)
+       VALUES ($1, $2, now(), 'webhook', 'test', $3, now(), 'failed', now())`,
+      [victim.tenant.id, delivery, hook],
+    );
+    await app.put('/v1/me/notifications', a, { email_enabled: true, telegram_enabled: false, min_severity: 'info', quiet_hours: null });
+    const path = `/v1/webhooks/${hook}`;
+    expect({
+      list: (await app.get('/v1/webhooks', a)).json(),
+      patch: (await app.patch(path, a, { url: 'https://evil.example/' })).statusCode,
+      secret: (await app.post(`${path}/secret`, a)).statusCode,
+      test: (await app.post(`${path}/test`, a)).statusCode,
+      log: (await app.get(`${path}/deliveries`, a)).statusCode,
+      retry: (await app.post(`${path}/deliveries/${delivery}/retry`, a)).statusCode,
+      del: (await app.delete(path, a)).statusCode,
+      victimSettings: ((await app.get('/v1/me/notifications', v)).json() as { email: { enabled: boolean } }).email.enabled,
+    }).toEqual({ list: { data: [] }, patch: 404, secret: 404, test: 404, log: 404, retry: 404, del: 404, victimSettings: false });
+    const kept = await owner.query('SELECT url FROM webhooks');
+    expect(kept.rows).toEqual([{ url: 'https://erp.example/hook' }]);
+    expect((await owner.query(`SELECT 1 FROM alert_deliveries WHERE status = 'failed'`)).rowCount).toBe(1);
+    for (const t of ['alert_deliveries', 'webhooks', 'user_notification_settings']) await owner.query(`DELETE FROM ${t}`);
   });
 
   it('цэг: өөр tenant-ийнх → 404, жагсаалтад гарахгүй, өөрчлөгдөхгүй; ижил external_id болно', async () => {

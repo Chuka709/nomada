@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WebhookKey } from '../notify/notify-env';
 
 // Token-ийн issuer/JWKS: https, эсвэл зөвхөн local-д http://localhost (docs/05 — token-ийг шифргүй сувгаар биш).
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -67,6 +68,11 @@ const EnvSchema = z.object({
   CENTRIFUGO_TOKEN_HMAC_SECRET: z.string().min(16),
   CENTRIFUGO_TOKEN_TTL_SEC: z.coerce.number().int().min(60).max(3_600).default(600),
   // Клиентийн холбогдох WebSocket хаяг (хариунд буцаана).
+  // Анхааруулгын хүргэлт (ADR-0019 §7): хоосон бол тухайн боломж 503. Түлхүүр notify процессынхтой ижил — хэвлэхгүй.
+  TELEGRAM_BOT_USERNAME: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\w{5,32}$/).optional()),
+  WEBHOOK_SECRET_KEY: WebhookKey,
+  // Зөвхөн local: http://localhost хүлээн авагч бүртгэнэ.
+  WEBHOOK_ALLOW_LOCAL: z.stringbool().default(false),
   CENTRIFUGO_WS_URL: z.url({ protocol: /^wss?$/ }).default('ws://localhost:8000/connection/websocket'),
 });
 

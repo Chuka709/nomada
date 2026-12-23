@@ -17,6 +17,8 @@ declare module 'vitest' {
     ownerUrl: string;
     /** PgBouncer (transaction mode), `gps_api`. */
     appUrl: string;
+    /** 5432 шууд, `gps_notify`-ийн гишүүн login (анхааруулга хүргэгч). */
+    notifyUrl: string;
     /** Valkey (сүүлийн төлөв). */
     valkeyUrl: string;
     /** ClickHouse HTTP (8123), `gps` DB, хэрэглэгч `gps` / CH_PW — Valkey-гүй үеийн сүүлийн төлөв. */
@@ -44,6 +46,7 @@ const DBMATE_IMAGE = imageFrom('scripts/dev/db-migrate.sh', /DBMATE_IMAGE:-([^}]
 
 const OWNER_PW = 'gps_test';
 const APP_PW = 'gps_api_test';
+const NOTIFY_PW = 'gps_notify_test';
 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const started: StartedTestContainer[] = [];
@@ -151,6 +154,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
       );
       await owner.query('GRANT gps_app TO gps_api WITH INHERIT FALSE, SET TRUE');
       await owner.query('GRANT gps_session TO gps_api WITH INHERIT TRUE, SET FALSE');
+      await owner.query(
+        `CREATE ROLE gps_notifier LOGIN PASSWORD '${NOTIFY_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`,
+      );
+      await owner.query('GRANT gps_notify TO gps_notifier WITH INHERIT TRUE, SET FALSE');
     } finally {
       await owner.end();
     }
@@ -173,6 +180,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     started.push(bouncer);
 
     project.provide('ownerUrl', ownerUrl);
+    project.provide('notifyUrl', ownerUrl.replace(`gps:${OWNER_PW}@`, `gps_notifier:${NOTIFY_PW}@`));
     project.provide(
       'appUrl',
       `postgresql://gps_api:${APP_PW}@${bouncer.getHost()}:${String(bouncer.getMappedPort(5432))}/gps`,

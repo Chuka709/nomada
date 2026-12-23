@@ -116,6 +116,15 @@ const ASSIGNEES_SQL = `WITH RECURSIVE g AS (
                                             WHERE x.tenant_id = $1 AND x.user_id = u.id))
    ORDER BY u.display_name, u.id LIMIT 500`;
 
+// Хэнд, ямар сувгаар мэдэгдсэн. Хариу арга хэмжээ авдаггүй хэрэглэгч зөвхөн өөрийнхөө мөрийг харна.
+const DELIVERIES_SQL = `SELECT d.channel, d.status, d.fallback, d.error, coalesce(d.finished_at, d.created_at) AS at,
+      coalesce(u.display_name, w.name) AS recipient
+    FROM alert_deliveries d
+    LEFT JOIN users u ON u.tenant_id = d.tenant_id AND u.id = d.user_id
+    LEFT JOIN webhooks w ON w.tenant_id = d.tenant_id AND w.id = d.webhook_id
+   WHERE d.tenant_id = $1 AND d.alert_id = $2::uuid AND d.event = 'triggered' AND ($3 OR d.user_id = $4)
+   ORDER BY d.created_at, d.id LIMIT 100`;
+
 interface AlertRow {
   id: string;
   rule_id: string;
@@ -154,6 +163,14 @@ interface ActionRow {
   asg_id: string | null;
   asg_name: string | null;
 }
+interface DeliveryRow {
+  channel: string;
+  status: string;
+  fallback: boolean;
+  error: string | null;
+  at: Date;
+  recipient: string;
+}
 interface Person {
   id: string;
   name: string;
@@ -179,6 +196,7 @@ interface AlertDetail extends AlertView {
   match: unknown;
   conditions: unknown;
   can_act: boolean;
+  deliveries: (Omit<DeliveryRow, 'at'> & { at: string })[];
   actions: { id: string; type: string; at: string; user: Person; assignee: Person | null; comment: string | null }[];
 }
 
@@ -243,12 +261,14 @@ async function detail(tx: TenantTx, p: Principal, id: string): Promise<AlertDeta
   const [row] = await tx.query<DetailRow>(GET_SQL, [p.tenantId, p.userId, id]);
   if (!row) throw new NotFoundException();
   const actions = await tx.query<ActionRow>(ACTIONS_SQL, [p.tenantId, id]);
+  const deliveries = await tx.query<DeliveryRow>(DELIVERIES_SQL, [p.tenantId, id, canAct(p), p.userId]);
   return {
     ...view(row),
     rule_version: row.rule_version,
     match: row.rule.match ?? 'all',
     conditions: row.rule.conditions ?? [],
     can_act: canAct(p),
+    deliveries: deliveries.map((d) => ({ ...d, at: d.at.toISOString() })),
     actions: actions.map((x) => ({
       id: x.id,
       type: x.type,

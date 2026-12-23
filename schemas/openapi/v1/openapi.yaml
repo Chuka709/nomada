@@ -8,7 +8,7 @@ info:
     Гэрээний дэлгэрэнгүй: `docs/16-integration-api.md`.
 
     **Ноорог.** Шат 0-ийн гэрээ — P1 нөөцүүд. P2/P3 (түлш, жолооч, захиалга,
-    webhook, feed, команд) дараагийн хувилбаруудад нэмэгдэнэ.
+    feed, команд) дараагийн хувилбаруудад нэмэгдэнэ.
 
     ## Дүрмүүд
     - JSON, UTF-8, gzip. Цаг ISO 8601 UTC. Нэгж талбарын нэрэнд (`speed_kmh`).
@@ -53,6 +53,8 @@ tags:
     description: Нэвтэрсэн хэрэглэгч.
   - name: Realtime
     description: Бодит цагийн шинэчлэлийн (WebSocket) холболт.
+  - name: Webhooks
+    description: Анхааруулгыг гадны систем рүү илгээх (docs/16 «Webhook»).
   - name: Devices
     description: Төхөөрөмж, түүхий мессеж (M08).
 
@@ -83,6 +85,151 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /me/notifications:
+    get:
+      tags: [Me]
+      operationId: getMyNotifications
+      summary: Миний мэдэгдлийн тохиргоо
+      description: |
+        Анхдагч нь бүх суваг унтраалттай.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyNotifications'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    put:
+      tags: [Me]
+      operationId: updateMyNotifications
+      summary: Мэдэгдлийн тохиргоог солих
+      description: |
+        Бүхэлд нь солино. Чимээгүй цаг байгууллагын цагийн бүсээр; SOS түүнд хамаарахгүй. Telegram холбоогүй байж асаавал 422.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyNotificationsUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyNotifications'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /me/notifications/telegram-link:
+    post:
+      tags: [Me]
+      operationId: createTelegramLink
+      summary: Telegram холбох нэг удаагийн холбоос
+      description: |
+        10 минут хүчинтэй; шинээр авахад өмнөх нь хүчингүй болно.
+      security:
+        - OAuth2: []
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expires_at:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Энэ боломж системд тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Me]
+      operationId: deleteTelegramLink
+      summary: Telegram салгах
+      description: |
+        Холбогдоогүй байсан ч 204.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устсан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /me/notifications/test:
+    post:
+      tags: [Me]
+      operationId: testMyNotifications
+      summary: Туршилтын мэдэгдэл илгээх
+      description: |
+        Үр дүн нь `getMyNotifications`-ийн `last_test`-д. Суваг бүрд 15 секундэд нэг; Telegram холбоогүй бол 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationTest'
+      responses:
+        '202':
+          description: Дараалалд орсон
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
@@ -2311,6 +2458,308 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhooks
+      summary: Webhook-ууд
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookEndpoint'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Webhooks]
+      operationId: createWebhook
+      summary: Webhook нэмэх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Байгууллагад ≤ 10. Түлхүүрийг зөвхөн энэ хариунд харуулна.
+        Хаяг нь нийтийн `https://` (дотоод сүлжээний хаяг 422).
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookCreate'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webhook, secret]
+                properties:
+                  webhook:
+                    $ref: '#/components/schemas/WebhookEndpoint'
+                  secret:
+                    type: string
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Энэ боломж системд тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /webhooks/{webhook_id}:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [Webhooks]
+      operationId: updateWebhook
+      summary: Webhook өөрчлөх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Хаяг солих, дахин асаахад алдааны тоолуур тэглэгдэнэ.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Webhooks]
+      operationId: deleteWebhook
+      summary: Webhook устгах
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Хүргэлтийн бүртгэл хамт устана.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /webhooks/{webhook_id}/secret:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Webhooks]
+      operationId: rotateWebhookSecret
+      summary: Түлхүүр солих
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Хуучин түлхүүр шууд хүчингүй болно.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret]
+                properties:
+                  secret:
+                    type: string
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Энэ боломж системд тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /webhooks/{webhook_id}/test:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Webhooks]
+      operationId: testWebhook
+      summary: Туршилтын үйл явдал илгээх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. 15 секундэд нэг; үр дүн нь хүргэлтийн бүртгэлд.
+      security:
+        - OAuth2: []
+      responses:
+        '202':
+          description: Дараалалд орсон
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /webhooks/{webhook_id}/deliveries:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookDeliveries
+      summary: Хүргэлтийн бүртгэл
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Сүүлийн 50.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookDelivery'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /webhooks/{webhook_id}/deliveries/{delivery_id}/retry:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: delivery_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Webhooks]
+      operationId: retryWebhookDelivery
+      summary: Дахин илгээх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Илгээгдсэн эсвэл бүтэлгүйтсэн мөрийг; `event_id` хэвээр. Webhook унтраалттай бол 409.
+      security:
+        - OAuth2: []
+      responses:
+        '202':
+          description: Дараалалд орсон
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /geofence-groups:
     get:
       tags: [Geofences]
@@ -3660,7 +4109,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Alert'
         - type: object
-          required: [rule_version, match, conditions, can_act, actions]
+          required: [rule_version, match, conditions, can_act, deliveries, actions]
           properties:
             rule_version:
               type: integer
@@ -3675,6 +4124,29 @@ components:
             can_act:
               description: Хүлээн авах, хариуцуулах, тайлбар бичих эрхтэй эсэх.
               type: boolean
+            deliveries:
+              description: Хэнд, ямар сувгаар мэдэгдсэн. `can_act`-гүй хэрэглэгч зөвхөн өөрийнхийг харна.
+              type: array
+              items:
+                type: object
+                required: [channel, status, fallback, error, at, recipient]
+                properties:
+                  channel:
+                    type: string
+                    enum: [email, telegram, webhook]
+                  status:
+                    $ref: '#/components/schemas/DeliveryStatus'
+                  fallback:
+                    description: Telegram хүргэгдээгүй тул и-мэйлээр илгээсэн.
+                    type: boolean
+                  error:
+                    type: [string, 'null']
+                  at:
+                    type: string
+                    format: date-time
+                  recipient:
+                    description: Хэрэглэгч эсвэл webhook-ийн нэр.
+                    type: string
             actions:
               type: array
               items:
@@ -3697,6 +4169,187 @@ components:
                       - type: 'null'
                   comment:
                     type: [string, 'null']
+    DeliveryStatus:
+      description: "`skipped` — чимээгүй цаг, эрхгүй болсон зэрэг шалтгаанаар зориуд илгээгээгүй."
+      type: string
+      enum: [pending, sent, failed, skipped]
+    QuietHours:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+        to:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+    NotificationTestResult:
+      type: object
+      required: [status, error]
+      properties:
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        error:
+          type: [string, 'null']
+    MyNotifications:
+      type: object
+      required: [email, telegram, min_severity, quiet_hours, timezone]
+      properties:
+        email:
+          type: object
+          required: [address, enabled, last_test]
+          properties:
+            address:
+              type: string
+            enabled:
+              type: boolean
+            last_test:
+              oneOf:
+                - $ref: '#/components/schemas/NotificationTestResult'
+                - type: 'null'
+        telegram:
+          type: object
+          required: [available, linked, name, enabled, last_test]
+          properties:
+            available:
+              description: Энэ системд Telegram bot тохируулагдсан эсэх.
+              type: boolean
+            linked:
+              type: boolean
+            name:
+              type: [string, 'null']
+            enabled:
+              type: boolean
+            last_test:
+              oneOf:
+                - $ref: '#/components/schemas/NotificationTestResult'
+                - type: 'null'
+        min_severity:
+          $ref: '#/components/schemas/AlertSeverity'
+        quiet_hours:
+          oneOf:
+            - $ref: '#/components/schemas/QuietHours'
+            - type: 'null'
+        timezone:
+          type: string
+    MyNotificationsUpdate:
+      type: object
+      additionalProperties: false
+      required: [email_enabled, telegram_enabled, min_severity, quiet_hours]
+      properties:
+        email_enabled:
+          type: boolean
+        telegram_enabled:
+          type: boolean
+        min_severity:
+          $ref: '#/components/schemas/AlertSeverity'
+        quiet_hours:
+          oneOf:
+            - $ref: '#/components/schemas/QuietHours'
+            - type: 'null'
+    NotificationTest:
+      type: object
+      additionalProperties: false
+      required: [channel]
+      properties:
+        channel:
+          type: string
+          enum: [email, telegram]
+    WebhookEndpoint:
+      type: object
+      required: [id, name, url, enabled, min_severity, include_location, created_at, failing_since, auto_disabled_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        url:
+          type: string
+          format: uri
+        enabled:
+          type: boolean
+        min_severity:
+          $ref: '#/components/schemas/AlertSeverity'
+        include_location:
+          description: Анхааруулгын байршлыг илгээх эсэх.
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        failing_since:
+          description: Дараалсан алдаа эхэлсэн цаг.
+          type: [string, 'null']
+          format: date-time
+        auto_disabled_at:
+          description: 3 хоног хариу өгөөгүй тул автоматаар унтраасан цаг.
+          type: [string, 'null']
+          format: date-time
+    WebhookCreate:
+      type: object
+      additionalProperties: false
+      required: [name, url]
+      properties: &webhookFields
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        url:
+          type: string
+          format: uri
+          maxLength: 2000
+        enabled:
+          type: boolean
+        min_severity:
+          $ref: '#/components/schemas/AlertSeverity'
+        include_location:
+          type: boolean
+    WebhookUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties: *webhookFields
+    WebhookDelivery:
+      type: object
+      required: [id, event, status, attempts, response_code, duration_ms, error, created_at, finished_at, next_attempt_at, alert]
+      properties:
+        id:
+          description: Мессеж доторх `event_id`.
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        event:
+          type: string
+          enum: [triggered, resolved, test]
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        attempts:
+          type: integer
+        response_code:
+          type: [integer, 'null']
+        duration_ms:
+          type: [integer, 'null']
+        error:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        next_attempt_at:
+          type: [string, 'null']
+          format: date-time
+        alert:
+          oneOf:
+            - type: object
+              required: [id, rule_name, unit_name]
+              properties:
+                id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                rule_name:
+                  type: string
+                unit_name:
+                  type: string
+            - type: 'null'
     AlertAcknowledge:
       type: object
       additionalProperties: false
