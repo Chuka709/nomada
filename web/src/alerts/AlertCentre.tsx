@@ -337,7 +337,9 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                       {a.unit.name}
                     </span>
                     <span className="nm-muted nm-num">
-                      {[lengthText(a), speedText(a), a.late ? 'хожуу мэдсэн' : ''].filter(Boolean).join(' · ')}
+                      {[!a.route_id && lengthText(a), speedText(a), a.late ? 'хожуу мэдсэн' : '']
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
                   </span>
                   <span className="al-item__time nm-num">

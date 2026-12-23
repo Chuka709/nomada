@@ -41,6 +41,8 @@ TOPICS=(
   "alert.rules"          # идэвхтэй дүрэм, compacted (ADR-0019, nomada.alert.v1)
   "geofences"            # геозоны хэлбэр, compacted (ADR-0019, nomada.alert.v1)
   "alert.events"         # анхааруулга эхэлсэн/дууссан, retention 7 хоног (ADR-0019)
+  "route.stops"          # явж буй маршрутын цэг, compacted (ADR-0021, nomada.route.v1)
+  "route.events"         # цэгт ирсэн/явсан, retention 7 хоног (ADR-0021)
   "device.commands"      # API → gateway команд, retention 7 хоног (ADR-0015, nomada.device.v1)
   "device.command.results" # gateway → stream: SENT/RESPONDED/FAILED, retention 7 хоног (ADR-0015)
 )
@@ -51,6 +53,8 @@ declare -A TOPIC_CONFIG=(
   [alert.rules]="--config cleanup.policy=compact"
   [geofences]="--config cleanup.policy=compact"
   [alert.events]="--config retention.ms=604800000"
+  [route.stops]="--config cleanup.policy=compact"
+  [route.events]="--config retention.ms=604800000"
   [device.commands]="--config retention.ms=604800000"   # 7 хоног — командын дээд хугацаа
   [device.command.results]="--config retention.ms=604800000"
   [stream.dlq]="--config retention.ms=2592000000"   # 30 хоног — шинжилж, дахин боловсруулах хугацаа

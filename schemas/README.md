@@ -33,6 +33,8 @@ make schemas-gen                        # → schemas/gen/{java,ts} (commit хи
 | `alert.rules` (compacted) | `rule_id` | `nomada.alert.v1.AlertRule`; унтраах, устгахад tombstone |
 | `geofences` (compacted) | `geofence_id` | `nomada.alert.v1.Geofence`; устгахад tombstone |
 | `alert.events` | `unit_id` | `nomada.alert.v1.AlertEvent` (stream alerts: эхэлсэн, дууссан) |
+| `route.stops` (compacted) | `route_id` | `nomada.route.v1.RouteStops`; маршрутыг хянахаа болиход tombstone |
+| `route.events` | `unit_id` | `nomada.route.v1.RouteEvent` (stream routes: цэгт ирсэн, явсан) |
 | `integration.events` | — | Webhook payload (OpenAPI-д P2-т тодорхойлно) |
 
 Serialization: Protobuf binary. Schema registry (Apicurio) прототипийн үед нэмэгдэнэ;

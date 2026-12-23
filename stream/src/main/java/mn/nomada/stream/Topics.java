@@ -51,5 +51,14 @@ public final class Topics {
   /** Анхааруулга эхэлсэн, дууссан ({@code nomada.alert.v1.AlertEvent}, түлхүүр = unit_id). */
   public static final String ALERT_EVENTS = "alert.events";
 
+  /**
+   * Явж буй маршрутын цэгүүд ({@code nomada.route.v1.RouteStops}, түлхүүр = route_id, compacted;
+   * ADR-0021).
+   */
+  public static final String ROUTE_STOPS = "route.stops";
+
+  /** Цэгт ирсэн, явсан ({@code nomada.route.v1.RouteEvent}, түлхүүр = unit_id). */
+  public static final String ROUTE_EVENTS = "route.events";
+
   private Topics() {}
 }

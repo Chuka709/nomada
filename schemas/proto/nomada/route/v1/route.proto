@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package nomada.route.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.route.v1";
+
+// Topic: route.stops (compacted). Түлхүүр: route_id. Хянахаа больсон, устгасан маршрутад tombstone (ADR-0021 §4).
+// Анхаар: сан энэ мессежийг SQL-ээр кодлодог (app.emit_route_stops) — талбар нэмбэл тэнд ч нэмнэ.
+message RouteStops {
+  string tenant_id = 1;
+  string route_id = 2;
+  string unit_id = 3;
+  // {"from_ms": <unix мс>, "stops": [{"id", "lat", "lon", "radius_m"}]} — дарааллаар. from_ms-ээс өмнөх бичлэг хамаарахгүй.
+  string spec_json = 4;
+}
+
+// Topic: route.events. Түлхүүр: unit_id. Дахин илгээгдэж болно: сан давталтыг үл тооно.
+message RouteEvent {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    TYPE_ARRIVED = 1;
+    TYPE_DEPARTED = 2;
+  }
+  string tenant_id = 1;
+  string route_id = 2;
+  string stop_id = 3;
+  string unit_id = 4;
+  Type type = 5;
+  // Ирсэн — радиуст орсон мөч (2 минут болсны дараа илгээнэ); явсан — хилээс 50 м цааш гарсан мөч. Төхөөрөмжийн цагаар.
+  google.protobuf.Timestamp occurred_at = 6;
+  // Өдөөсөн бичлэгийг gateway хүлээн авсан цаг: хоцрол хэмжинэ.
+  google.protobuf.Timestamp server_time = 7;
+}

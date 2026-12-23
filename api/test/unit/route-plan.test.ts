@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceM, schedule, sequenceError, stopWindow, waypoints } from '../../src/routes/route-plan';
+import { distanceM, etaRange, etaStale, outOfOrder, schedule, sequenceError, stopWindow, waypoints } from '../../src/routes/route-plan';
 import { chunks } from '../../src/routing/route-planner';
 
 const at = (h: string): string => `2026-12-24T${h}:00.000Z`;
@@ -66,5 +66,26 @@ describe('маршрутын тооцоо', () => {
   it('зай', () => {
     expect(distanceM(loc(106.9), loc(106.9))).toBe(0);
     expect(distanceM({ lat: 47, lon: 106 }, { lat: 48, lon: 106 })).toBeCloseTo(111_195, -1);
+  });
+});
+
+describe('маршрутын явц', () => {
+  const d = (h: string): Date => new Date(at(h));
+  it('2 цагаас хол бол нэг цагийн хүрээ', () => {
+    expect(etaRange(d('03:00'), d('01:00'))).toBeNull();
+    expect(etaRange(d('03:47'), d('01:00'))).toEqual({ from: at('03:30'), to: at('04:30') });
+    expect(etaRange(d('03:10'), d('01:00'))).toEqual({ from: at('02:30'), to: at('03:30') });
+  });
+  it('алдаатай, тооцоогүй, 5 минутаас хуучин бол шинэ биш', () => {
+    const now = d('01:05').getTime();
+    expect([etaStale(d('01:00'), null, now), etaStale(d('00:59'), null, now), etaStale(null, null, now), etaStale(d('01:05'), 'position', now)]).toEqual([false, true, true, true]);
+  });
+  it('дараалал: өмнөх нь үлдсэн, эсвэл дараа очсон', () => {
+    const s = (h: string | null, open = true) => ({ arrived_at: h === null ? null : d(h), open });
+    const order = (...x: ReturnType<typeof s>[]) => x.map((_, i) => outOfOrder(x, i));
+    expect(order(s('01:00'), s('02:00'), s(null))).toEqual([false, false, false]);
+    expect(order(s(null), s('02:00'))).toEqual([false, true]);
+    expect(order(s(null, false), s('02:00'))).toEqual([false, false]);
+    expect(order(s('03:00'), s('02:00'))).toEqual([false, true]);
   });
 });

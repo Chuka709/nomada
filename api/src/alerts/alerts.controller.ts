@@ -27,6 +27,8 @@ import { Uuid } from './rule-schema';
 export const MAX_ACKNOWLEDGE = 200;
 export const MAX_ACTIONS = 200;
 export const COUNT_CAP = 100;
+/** Маршрутын мэдэгдэлд дүрэм байхгүй. Гэрээнд `rule_id` заавал тул `null` биш, тэг UUID (нэмэлт өөрчлөлт хэвээр). */
+const NO_RULE = '00000000-0000-0000-0000-000000000000';
 
 const Instant = z.iso.datetime({ offset: true, error: 'цаг: ISO-8601 (UTC) байна' });
 const ListQuery = z.strictObject({
@@ -55,7 +57,7 @@ const FROM = `FROM alerts a
     JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id
     LEFT JOIN users ack ON ack.tenant_id = a.tenant_id AND ack.id = a.acknowledged_by
     LEFT JOIN users asg ON asg.tenant_id = a.tenant_id AND asg.id = a.assignee_id`;
-const COLS = `a.id::text AS id, a.rule_id::text AS rule_id, a.rule_name, a.severity, a.started_at, a.fired_at, a.ended_at,
+const COLS = `a.id::text AS id, a.rule_id::text AS rule_id, a.route_id::text AS route_id, a.rule_name, a.severity, a.started_at, a.fired_at, a.ended_at,
     a.latitude, a.longitude, a.max_speed_kmh, a.late, a.acknowledged_at,
     a.acknowledged_by::text AS ack_id, ack.display_name AS ack_name,
     a.assignee_id::text AS asg_id, asg.display_name AS asg_name,
@@ -71,7 +73,7 @@ const LIST_SQL = `SELECT ${COLS} ${FROM}
      AND ($9::timestamptz IS NULL OR (a.fired_at, a.id) < ($9, $10::uuid))
    ORDER BY a.fired_at DESC, a.id DESC LIMIT $11`;
 const GET_SQL = `SELECT ${COLS}, a.rule_version, rv.rule ${FROM}
-    JOIN alert_rule_versions rv ON rv.tenant_id = a.tenant_id AND rv.rule_id = a.rule_id AND rv.version = a.rule_version
+    LEFT JOIN alert_rule_versions rv ON rv.tenant_id = a.tenant_id AND rv.rule_id = a.rule_id AND rv.version = a.rule_version
    WHERE a.tenant_id = $1 AND a.id = $3::uuid`;
 const ACTIONS_SQL = `SELECT x.id::text AS id, x.type, x.created_at, x.comment, x.user_id::text AS user_id,
       u.display_name AS user_name, x.assignee_id::text AS asg_id, g.display_name AS asg_name
@@ -127,7 +129,8 @@ const DELIVERIES_SQL = `SELECT d.channel, d.status, d.fallback, d.error, coalesc
 
 interface AlertRow {
   id: string;
-  rule_id: string;
+  rule_id: string | null;
+  route_id: string | null;
   rule_name: string;
   severity: string;
   started_at: Date;
@@ -150,8 +153,8 @@ interface AlertRow {
   color: string | null;
 }
 interface DetailRow extends AlertRow {
-  rule_version: number;
-  rule: { match?: unknown; conditions?: unknown };
+  rule_version: number | null;
+  rule: { match?: unknown; conditions?: unknown } | null;
 }
 interface ActionRow {
   id: string;
@@ -178,6 +181,7 @@ interface Person {
 interface AlertView {
   id: string;
   rule_id: string;
+  route_id: string | null;
   rule_name: string;
   severity: string;
   unit: { id: string; name: string; plate_number: string | null; type: string; icon: string | null; color: string | null };
@@ -203,7 +207,8 @@ interface AlertDetail extends AlertView {
 const person = (id: string | null, name: string | null): Person | null => (id === null ? null : { id, name: name ?? '' });
 const view = (r: AlertRow): AlertView => ({
   id: r.id,
-  rule_id: r.rule_id,
+  rule_id: r.rule_id ?? NO_RULE,
+  route_id: r.route_id,
   rule_name: r.rule_name,
   severity: r.severity,
   unit: {
@@ -264,9 +269,9 @@ async function detail(tx: TenantTx, p: Principal, id: string): Promise<AlertDeta
   const deliveries = await tx.query<DeliveryRow>(DELIVERIES_SQL, [p.tenantId, id, canAct(p), p.userId]);
   return {
     ...view(row),
-    rule_version: row.rule_version,
-    match: row.rule.match ?? 'all',
-    conditions: row.rule.conditions ?? [],
+    rule_version: row.rule_version ?? 0,
+    match: row.rule?.match ?? 'all',
+    conditions: row.rule?.conditions ?? [],
     can_act: canAct(p),
     deliveries: deliveries.map((d) => ({ ...d, at: d.at.toISOString() })),
     actions: actions.map((x) => ({

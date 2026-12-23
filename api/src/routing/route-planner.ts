@@ -41,7 +41,7 @@ export function chunks<T>(points: readonly T[], size = MAX_LOCATIONS): T[][] {
 
 @Injectable()
 export class RoutePlanner {
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  constructor(@Inject(ENV) private readonly env: Pick<Env, 'VALHALLA_URL' | 'VALHALLA_TIMEOUT_MS'>) {}
 
   /** `null` — цэгүүдийг замаар холбож чадахгүй. */
   async plan(points: readonly { lat: number; lon: number }[]): Promise<PlannedPath | null> {

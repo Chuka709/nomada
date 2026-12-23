@@ -4180,6 +4180,64 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /routes/{route_id}/stops/{stop_id}/visit:
+    parameters:
+      - name: route_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: stop_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Routes]
+      operationId: setRouteStopVisit
+      summary: Ирсэн, явсныг гараар тэмдэглэх
+      description: |
+        Эрх `orders.manage`. Хоёр цагийг бүтнээр нь солино; `null` — арилгана. Гараар тавьсан цагийг GPS дарж бичихгүй.
+        Захиалга «Хүргэсэн» болохгүй: түүнийг тусад нь тэмдэглэнэ.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [arrived_at, departed_at]
+              properties:
+                arrived_at:
+                  type: [string, 'null']
+                  format: date-time
+                departed_at:
+                  type: [string, 'null']
+                  format: date-time
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Route'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /orders:
     get:
       tags: [Orders]
@@ -5193,9 +5251,14 @@ components:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
         rule_id:
+          description: Маршрутын мэдэгдэлд дүрэм байхгүй тул `00000000-0000-0000-0000-000000000000`; `route_id`-г үзнэ.
           $ref: './components/common.yaml#/components/schemas/Uuid'
+        route_id:
+          description: Маршрут хоцрох мэдэгдэл бол тэр маршрут (устсан бол null).
+          type: [string, 'null']
+          format: uuid
         rule_name:
-          description: Мэдэгдэх мөч дэх нэр.
+          description: Мэдэгдэх мөч дэх нэр. Маршрутын мэдэгдэлд тайлбар өгүүлбэр.
           type: string
         severity:
           $ref: '#/components/schemas/AlertSeverity'
@@ -5268,6 +5331,7 @@ components:
           required: [rule_version, match, conditions, can_act, deliveries, actions]
           properties:
             rule_version:
+              description: Маршрутын мэдэгдэлд 0.
               type: integer
             match:
               type: string

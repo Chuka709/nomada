@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import mn.nomada.schemas.alert.v1.AlertRule;
 import mn.nomada.schemas.alert.v1.Geofence;
 import mn.nomada.schemas.unit.v1.UnitGroups;
+import mn.nomada.stream.CompactedLoader;
 import mn.nomada.stream.Topics;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -21,7 +22,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Идэвхтэй дүрэм, геозон, машины бүлгийн бүтэн хуулбар (ADR-0019 §2). Нэг thread ({@link
- * RuleBookLoader}) бичиж, stream thread-ууд {@link #rulesFor}-оор уншина.
+ * mn.nomada.stream.CompactedLoader}) бичиж, stream thread-ууд {@link #rulesFor}-оор уншина.
  *
  * <p>Kafka-тай холбоо тасраад эхнээс дахин уншихад шинэ хуулбарыг тусад нь бүрдүүлж байж солино:
  * compacted topic-ийн хуучин бичлэгээр хаагдсан дүрэм түр сэргэхгүй, хуучин хуулбар ажилласаар.
@@ -37,7 +38,7 @@ public final class RuleBook {
   private record TenantZone(String tenant, Zone zone) {}
 
   /** Нэг бүтэн хуулбар. {@code apply} — зөвхөн loader thread. */
-  static final class Copy {
+  final class Copy implements CompactedLoader.Copy {
     private final Map<String, AlertRule> rules = new HashMap<>();
     private final Map<String, TenantZone> zones = new HashMap<>();
     private final Set<String> dirty = new HashSet<>();
@@ -47,7 +48,8 @@ public final class RuleBook {
     /**
      * Нэг бичлэг; {@code value == null} — tombstone. Дүрмийг {@link #compile} хүртэл сольдоггүй.
      */
-    void apply(String topic, String key, byte @Nullable [] value) {
+    @Override
+    public void apply(String topic, String key, byte @Nullable [] value) {
       String id = key.toLowerCase(Locale.ROOT);
       try {
         switch (topic) {
@@ -97,7 +99,8 @@ public final class RuleBook {
     }
 
     /** Өөрчлөгдсөн байгууллагуудын дүрмийг дахин бэлдэнэ. */
-    void compile() {
+    @Override
+    public void compile() {
       if (dirty.isEmpty()) {
         return;
       }
@@ -132,12 +135,15 @@ public final class RuleBook {
       dirty.clear();
     }
 
-    int ruleCount() {
-      return byTenant.values().stream().mapToInt(List::size).sum();
+    @Override
+    public void install() {
+      current = this;
     }
 
-    int zoneCount() {
-      return zones.size();
+    @Override
+    public String toString() {
+      int count = byTenant.values().stream().mapToInt(List::size).sum();
+      return count + " дүрэм, " + zones.size() + " геозон ачааллаа";
     }
   }
 
@@ -148,8 +154,13 @@ public final class RuleBook {
     return current != null;
   }
 
-  void replace(Copy copy) {
-    current = copy;
+  /** Энэ номын уншигч: {@code alert.rules}, {@code geofences}, {@code unit.groups}. */
+  CompactedLoader loader(String bootstrap) {
+    return new CompactedLoader(
+        bootstrap,
+        "rule-book",
+        List.of(Topics.ALERT_RULES, Topics.GEOFENCES, Topics.UNIT_GROUPS),
+        Copy::new);
   }
 
   private Copy copy() {

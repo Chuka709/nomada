@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map dev-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-chaos dev-canary dev-doctor test-int \
+.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map dev-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-chaos dev-canary dev-doctor test-int \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -58,6 +58,9 @@ dev-stream:        ## Stream processor (Kafka, ClickHouse, Valkey хэрэгтэ
 
 dev-alerts:        ## Анхааруулгын дүрэм шалгагч (dev-stream, dev-relay-тэй хамт; ADR-0019)
 	./scripts/dev/stream.sh alerts $(ARGS)
+
+dev-routes:        ## Маршрутын цэгт ирсэн, явсныг илрүүлэгч (dev-stream, dev-relay-тэй хамт; ADR-0021)
+	./scripts/dev/stream.sh routes $(ARGS)
 
 dev-relay:         ## Outbox relay: PostgreSQL outbox → Kafka (unit.groups, device.registry; ADR-0011)
 	./scripts/dev/stream.sh relay $(ARGS)

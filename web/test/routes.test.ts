@@ -102,6 +102,9 @@ describe('маршрутын төлөвлөлт', () => {
       version: 3,
       plan: null,
       plan_error: null,
+      started_at: null,
+      finished_at: null,
+      eta: null,
       stops: [
         {
           id: 's',
@@ -111,6 +114,10 @@ describe('маршрутын төлөвлөлт', () => {
           service_min: 5,
           window: { from: null, to: null },
           plan: null,
+          arrived: null,
+          departed: null,
+          out_of_order: false,
+          eta: null,
           orders: [
             {
               order_id: '1',
@@ -135,7 +142,7 @@ describe('маршрутын төлөвлөлт', () => {
     ];
     const shape = { start_at: '2026-12-24T00:30:00.000Z', start: null, return_to_start: false, stops };
     expect(toInput(next, TZ)).toEqual({ ...shape, unit_id: 'u', note: null, version: 3 });
-    expect(toPreview(next, TZ)).toEqual({ ...shape, route_id: 'r' });
+    expect(toPreview(next, TZ)).toEqual({ ...shape, route_id: 'r', unit_id: 'u' });
   });
 
   it('хэмжээ, цаг', () => {

@@ -1041,10 +1041,74 @@ components:
       enum: [unavailable, no_route, null]
       description: '`unavailable` — замын үйлчилгээ ажиллаагүй; `no_route` — цэгүүдийг замаар холбож чадаагүй.'
 
+    RouteVisit:
+      type: [object, 'null']
+      required: [at, source]
+      properties:
+        at:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum: [gps, user]
+          description: '`user` — гараар тэмдэглэсэн.'
+
+    RouteTimeRange:
+      type: [object, 'null']
+      description: 2 цагаас хол бол нэг цагийн хүрээгээр харуулна; амралт ороогүй.
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+
+    RouteEta:
+      type: [object, 'null']
+      description: Явж буй маршрутын ирэх цагийн сүүлийн тооцоо. Минут тутам шинэчлэгдэнэ.
+      required: [computed_at, stale, error, end_at, end_range]
+      properties:
+        computed_at:
+          type: [string, 'null']
+          format: date-time
+        stale:
+          type: boolean
+          description: Сүүлийн тооцоо хуучирсан. Шинэ мэт харуулж болохгүй.
+        error:
+          type: [string, 'null']
+          enum: [position, unavailable, no_route, null]
+          description: '`position` — машины байршил 10 минутаас хуучин.'
+        end_at:
+          type: [string, 'null']
+          format: date-time
+        end_range:
+          $ref: '#/components/schemas/RouteTimeRange'
+
     RouteStop:
       type: object
-      required: [id, name, address, location, radius_m, service_min, window, plan, orders]
+      required: [id, name, address, location, radius_m, service_min, window, plan, arrived, departed, out_of_order, eta, orders]
       properties:
+        arrived:
+          $ref: '#/components/schemas/RouteVisit'
+        departed:
+          $ref: '#/components/schemas/RouteVisit'
+        out_of_order:
+          type: boolean
+          description: Төлөвлөсөн дарааллаасаа зөрж очсон.
+        eta:
+          type: [object, 'null']
+          required: [arrive_at, range, late]
+          properties:
+            arrive_at:
+              type: string
+              format: date-time
+            range:
+              $ref: '#/components/schemas/RouteTimeRange'
+            late:
+              type: boolean
+              description: Цонхноосоо хоцорно.
         id:
           type: string
           format: uuid
@@ -1094,8 +1158,17 @@ components:
 
     Route:
       type: object
-      required: [id, unit, date, status, start_at, start, return_to_start, note, version, plan, plan_error, stops]
+      required: [id, unit, date, status, start_at, start, return_to_start, note, version, plan, plan_error, started_at, finished_at, eta, stops]
       properties:
+        started_at:
+          type: [string, 'null']
+          format: date-time
+          description: Анхны захиалга замд гарсан.
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        eta:
+          $ref: '#/components/schemas/RouteEta'
         id:
           type: string
           format: uuid

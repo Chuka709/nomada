@@ -180,6 +180,14 @@ export function AlertDetailPane({
             <Link href={`/units/${alert.unit.id}`}>{alert.unit.name}</Link>
             {alert.unit.plate_number && <span className="nm-muted">{alert.unit.plate_number}</span>}
           </dd>
+          {alert.route_id && (
+            <>
+              <dt>Маршрут</dt>
+              <dd>
+                <Link href={`/routes?route=${alert.route_id}`}>Маршрутыг нээх</Link>
+              </dd>
+            </>
+          )}
           {alert.conditions.length > 0 && (
             <>
               <dt>Нөхцөл</dt>
@@ -195,10 +203,15 @@ export function AlertDetailPane({
               </dd>
             </>
           )}
-          <dt>Эхэлсэн</dt>
-          <dd>{whenText(alert.started_at, now)}</dd>
-          <dt>Үргэлжилсэн</dt>
-          <dd>{lengthText(alert)}</dd>
+          {/* Маршрутын мэдэгдэл нэг агшных: үргэлжлэх хугацаагүй. */}
+          {!alert.route_id && (
+            <>
+              <dt>Эхэлсэн</dt>
+              <dd>{whenText(alert.started_at, now)}</dd>
+              <dt>Үргэлжилсэн</dt>
+              <dd>{lengthText(alert)}</dd>
+            </>
+          )}
           {alert.max_speed_kmh !== null && alert.max_speed_kmh > 0 && (
             <>
               <dt>Дээд хурд</dt>

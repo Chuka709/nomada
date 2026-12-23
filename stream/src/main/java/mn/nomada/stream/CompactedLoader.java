@@ -1,4 +1,4 @@
-package mn.nomada.stream.alerts;
+package mn.nomada.stream;
 
 import java.time.Duration;
 import java.util.List;
@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import mn.nomada.stream.Topics;
+import java.util.function.Supplier;
 import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -22,30 +22,45 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@code alert.rules}, {@code geofences}, {@code unit.groups}-ийг эхнээс нь уншиж {@link
- * RuleBook}-д хийгээд шинэчлэлийг дагана. Consumer group-гүй: процесс бүр бүтэн хуулбартай.
+ * Compacted topic-уудыг эхнээс нь уншиж {@link Copy}-д хийгээд шинэчлэлийг дагана (дүрэм, маршрутын
+ * цэг). Consumer group-гүй: процесс бүр бүтэн хуулбартай.
  */
-public final class RuleBookLoader implements AutoCloseable {
+public final class CompactedLoader implements AutoCloseable {
 
-  private static final Logger LOG = LoggerFactory.getLogger(RuleBookLoader.class);
-  private static final List<String> TOPICS =
-      List.of(Topics.ALERT_RULES, Topics.GEOFENCES, Topics.UNIT_GROUPS);
+  private static final Logger LOG = LoggerFactory.getLogger(CompactedLoader.class);
   private static final Duration POLL = Duration.ofMillis(200);
   private static final Duration RETRY = Duration.ofSeconds(5);
   private static final Duration LIVENESS = Duration.ofSeconds(15);
   private static final Duration LIVENESS_TIMEOUT = Duration.ofSeconds(10);
 
+  /** Нэг бүтэн хуулбар; зөвхөн loader thread дуудна. */
+  public interface Copy {
+    /** Нэг бичлэг; {@code value == null} — tombstone. */
+    void apply(String topic, String key, byte @Nullable [] value);
+
+    /** Уншсан багцын өөрчлөлтийг хэрэглэгдэхүйц болгоно. */
+    void compile();
+
+    /** Анхны бүрэн уншилт дууссан: хуучин хуулбарыг үүгээр солино. */
+    void install();
+  }
+
   private final String bootstrap;
-  private final RuleBook book;
+  private final String name;
+  private final List<String> topics;
+  private final Supplier<? extends Copy> copies;
   private final Thread thread;
   private final CountDownLatch loaded = new CountDownLatch(1);
   private volatile @Nullable KafkaConsumer<String, byte[]> consumer;
   private volatile boolean closed;
 
-  public RuleBookLoader(String bootstrap, RuleBook book) {
+  public CompactedLoader(
+      String bootstrap, String name, List<String> topics, Supplier<? extends Copy> copies) {
     this.bootstrap = bootstrap;
-    this.book = book;
-    this.thread = new Thread(this::run, "rule-book-loader");
+    this.name = name;
+    this.topics = topics;
+    this.copies = copies;
+    this.thread = new Thread(this::run, name + "-loader");
     this.thread.setDaemon(true);
   }
 
@@ -61,7 +76,7 @@ public final class RuleBookLoader implements AutoCloseable {
   private KafkaConsumer<String, byte[]> newConsumer() {
     Properties p = new Properties();
     p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap);
-    p.put(ConsumerConfig.CLIENT_ID_CONFIG, "stream-rule-book");
+    p.put(ConsumerConfig.CLIENT_ID_CONFIG, "stream-" + name);
     p.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
     p.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
     p.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed");
@@ -84,8 +99,9 @@ public final class RuleBookLoader implements AutoCloseable {
           return;
         }
         LOG.warn(
-            "дүрэм уншиж чадсангүй — {} {} дараа дахин: {}",
-            book.ready() ? "өмнөх хуулбараар үргэлжилнэ," : "шалгалт эхлээгүй,",
+            "{}: уншиж чадсангүй — {} {} дараа дахин: {}",
+            name,
+            loaded.getCount() == 0 ? "өмнөх хуулбараар үргэлжилнэ," : "шалгалт эхлээгүй,",
             RETRY,
             e.toString());
       } finally {
@@ -103,7 +119,7 @@ public final class RuleBookLoader implements AutoCloseable {
 
   private void follow(KafkaConsumer<String, byte[]> c) {
     List<TopicPartition> partitions =
-        TOPICS.stream()
+        topics.stream()
             .flatMap(t -> {
               List<PartitionInfo> infos = c.partitionsFor(t);
               if (infos == null || infos.isEmpty()) {
@@ -115,7 +131,7 @@ public final class RuleBookLoader implements AutoCloseable {
     c.assign(partitions);
     c.seekToBeginning(partitions);
     Map<TopicPartition, Long> end = c.endOffsets(partitions);
-    RuleBook.Copy copy = new RuleBook.Copy();
+    Copy copy = copies.get();
     boolean complete = false;
     long nextCheck = System.nanoTime() + LIVENESS.toNanos();
     while (!closed) {
@@ -129,10 +145,10 @@ public final class RuleBookLoader implements AutoCloseable {
         copy.compile();
       } else if (end.entrySet().stream().allMatch(e -> c.position(e.getKey()) >= e.getValue())) {
         copy.compile();
-        book.replace(copy);
+        copy.install();
         complete = true;
         loaded.countDown();
-        LOG.info("{} дүрэм, {} геозон ачааллаа", copy.ruleCount(), copy.zoneCount());
+        LOG.info("{}: {}", name, copy);
       }
       // poll() брокер унасан үед алдаа шидэхгүй: холбоо байгааг үе үе шалгаж, үгүй бол эхнээс дахин
       // уншина.

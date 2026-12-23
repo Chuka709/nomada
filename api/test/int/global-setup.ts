@@ -21,6 +21,8 @@ declare module 'vitest' {
     notifyUrl: string;
     /** 5432 шууд, `gps_reports`-ийн гишүүн login (тайлан гаргагч). */
     reportsUrl: string;
+    /** `dispatch` процессын login. */
+    dispatchUrl: string;
     /** Valkey (сүүлийн төлөв). */
     valkeyUrl: string;
     /** ClickHouse HTTP (8123), `gps` DB, хэрэглэгч `gps` / CH_PW — Valkey-гүй үеийн сүүлийн төлөв. */
@@ -50,6 +52,7 @@ const OWNER_PW = 'gps_test';
 const APP_PW = 'gps_api_test';
 const NOTIFY_PW = 'gps_notify_test';
 const REPORTS_PW = 'gps_reports_test';
+const DISPATCH_PW = 'gps_dispatch_test';
 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const started: StartedTestContainer[] = [];
@@ -169,6 +172,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
         `CREATE ROLE gps_reporter LOGIN PASSWORD '${REPORTS_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`,
       );
       await owner.query('GRANT gps_reports TO gps_reporter WITH INHERIT TRUE, SET FALSE');
+      await owner.query(
+        `CREATE ROLE gps_dispatcher LOGIN PASSWORD '${DISPATCH_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`,
+      );
+      await owner.query('GRANT gps_dispatch TO gps_dispatcher WITH INHERIT TRUE, SET FALSE');
     } finally {
       await owner.end();
     }
@@ -192,6 +199,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
     project.provide('ownerUrl', ownerUrl);
     project.provide('reportsUrl', ownerUrl.replace(`gps:${OWNER_PW}@`, `gps_reporter:${REPORTS_PW}@`));
+    project.provide('dispatchUrl', ownerUrl.replace(`gps:${OWNER_PW}@`, `gps_dispatcher:${DISPATCH_PW}@`));
     project.provide('notifyUrl', ownerUrl.replace(`gps:${OWNER_PW}@`, `gps_notifier:${NOTIFY_PW}@`));
     project.provide(
       'appUrl',

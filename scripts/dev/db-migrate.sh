@@ -142,6 +142,42 @@ SQL
   ok "Local reports login: gps_reporter (gps_reports-ийн гишүүн)"
 }
 
+# Маршрутын явцын sink (stream routes, ADR-0021): зөвхөн app.apply_route_event()-ийг дуудна.
+ensure_local_route_sink_login() {
+  local pw="${ROUTE_SINK_PG_PASSWORD:-gps_route_sink_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "ROUTE_SINK_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_routes') THEN
+    CREATE ROLE gps_routes LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_routes LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_route_sink TO gps_routes WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local route sink login: gps_routes (gps_route_sink-ийн гишүүн)"
+}
+
+# Ирэх цаг тооцогч (api dispatch, ADR-0021): зөвхөн app.claim_route_etas() зэрэг функцуудыг дуудна.
+ensure_local_dispatch_login() {
+  local pw="${DISPATCH_PG_PASSWORD:-gps_dispatch_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "DISPATCH_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_dispatcher') THEN
+    CREATE ROLE gps_dispatcher LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_dispatcher LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_dispatch TO gps_dispatcher WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local dispatch login: gps_dispatcher (gps_dispatch-ийн гишүүн)"
+}
+
 # Админ API-ийн login (ADR-0016): gps_platform-ийн эрхийг өвлөнө — зөвхөн `platform` schema-ийн зөвшөөрөгдсөн
 # функцууд, хүснэгтэд шууд эрхгүй. Postgres-т шууд (5432) холбогдоно. API эхлэхдээ шалгана
 # (api/src/db/platform-login.ts). Production-д DBA гараар, нууц үг Vault-аас.
@@ -191,6 +227,8 @@ run() { # $1 = pg|ch
               ensure_local_alert_sink_login
               ensure_local_notify_login
               ensure_local_reports_login
+              ensure_local_route_sink_login
+              ensure_local_dispatch_login
               ensure_local_admin_login
             fi ;;
     down)   dbmate "$dir" "$url" rollback ;;
