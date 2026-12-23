@@ -18,6 +18,7 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { type ImageType, sniffImage } from '../common/image';
 import { DatabaseService } from '../db/database.service';
@@ -90,6 +91,7 @@ export class OrderFilesController {
   }
 
   @Get(':file_id')
+  @AllowApiKey('orders:read')
   // Файл өөрчлөгддөггүй; хувийн кэш л.
   @Header('Cache-Control', 'private, max-age=3600')
   @Header('X-Content-Type-Options', 'nosniff')

@@ -33,8 +33,16 @@ describe('мэдэгдлийн API', () => {
     }
   });
   it('алдааны тайлбар, зам', async () => {
-    const input = { name: 'A', url: 'https://10.0.0.1', min_severity: 'info' as const, include_location: false };
-    await expect(createWebhook(input, reply({ detail: 'url: дотоод сүлжээний хаяг болохгүй' }, 422))).rejects.toThrow('дотоод');
+    const input = {
+      name: 'A',
+      url: 'https://10.0.0.1',
+      min_severity: 'info' as const,
+      include_location: false,
+      events: [],
+    };
+    await expect(createWebhook(input, reply({ detail: 'url: дотоод сүлжээний хаяг болохгүй' }, 422))).rejects.toThrow(
+      'дотоод',
+    );
     const f = reply({ id: 'd' }, 202);
     await retryDelivery('w', 'd', f);
     expect(f.mock.calls[0]?.[0]).toBe('/api/v1/webhooks/w/deliveries/d/retry');

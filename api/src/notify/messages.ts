@@ -112,12 +112,26 @@ const TYPE = {
   resolved: 'alert.resolved',
   test: 'webhook.test',
   webhook_disabled: 'webhook.disabled',
+  order_status_changed: 'order.status_changed',
+  order_arrived: 'order.arrived',
+  order_delivered: 'order.delivered',
 } as const;
 
 /** docs/16 «Webhook»: `event_id` дахин оролдоход ижил, `sequence` өссөн дарааллаар. */
 export function webhookBody(m: Message): string {
   const i = m.items[0];
   if (!i) throw new Error('хоосон мессеж');
+  if (i.payload) {
+    const { occurred_at, late, ...rest } = i.payload;
+    return JSON.stringify({
+      event_id: i.delivery_id,
+      type: TYPE[m.event],
+      occurred_at: occurred_at.toISOString(),
+      sequence: i.sequence,
+      late,
+      ...rest,
+    });
+  }
   const head = {
     event_id: i.delivery_id,
     type: TYPE[m.event],

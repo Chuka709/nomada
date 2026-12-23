@@ -62,6 +62,7 @@ const OrderEvent = z.object({
   reason: z.string().nullable(),
   note: z.string().nullable(),
   changes: z.record(z.string(), z.unknown()).nullable(),
+  source: z.string(),
   actor: z.string().nullable(),
   occurred_at: z.string(),
 });

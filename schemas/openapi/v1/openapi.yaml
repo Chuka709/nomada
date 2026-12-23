@@ -61,6 +61,8 @@ tags:
     description: Тайлан (M03) — захиалах, үзэх, татах.
   - name: Webhooks
     description: Анхааруулгыг гадны систем рүү илгээх (docs/16 «Webhook»).
+  - name: ApiKeys
+    description: Гадны системийн API түлхүүр (docs/16 «Нэвтрэлт ба эрх»).
   - name: Devices
     description: Төхөөрөмж, түүхий мессеж (M08).
 
@@ -3045,6 +3047,173 @@ paths:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
 
+  /api-keys:
+    get:
+      tags: [ApiKeys]
+      operationId: listApiKeys
+      summary: API түлхүүрүүд
+      description: Эрх — `users.manage` ба бүх машиныг харах. Цуцалсан нь орохгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKey'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [ApiKeys]
+      operationId: createApiKey
+      summary: API түлхүүр үүсгэх
+      description: |
+        Эрх — `users.manage`, `orders.manage` ба бүх машиныг харах. Байгууллагад ≤ 20. Түлхүүрийг зөвхөн энэ хариунд
+        харуулна. 90 хоног ашиглаагүй түлхүүр ажиллахаа болино.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeySecret'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /api-keys/{key_id}:
+    parameters:
+      - name: key_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [ApiKeys]
+      operationId: updateApiKey
+      summary: API түлхүүрийн эрх, хязгаарыг өөрчлөх
+      description: Эрх — `createApiKey`-тэй ижил. Түлхүүр өөрөө солигдохгүй. Шууд хүчинтэй.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKey'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [ApiKeys]
+      operationId: revokeApiKey
+      summary: API түлхүүр цуцлах
+      description: Эрх — `users.manage` ба бүх машиныг харах. Шууд хүчингүй, буцаахгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Цуцалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /api-keys/{key_id}/rotate:
+    parameters:
+      - name: key_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [ApiKeys]
+      operationId: rotateApiKey
+      summary: API түлхүүр солих
+      description: |
+        Эрх — `createApiKey`-тэй ижил. Хуучин түлхүүр 7 хоног зэрэг ажиллана; алдагдсан бол `keep_previous: false` —
+        шууд хүчингүй болно. Зэрэг ажиллах хуучин түлхүүр нэг л байна. Хугацаа нь дууссан бол 409: эхлээд сунгана.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                keep_previous:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: Шинэ түлхүүр
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeySecret'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /webhooks:
     get:
       tags: [Webhooks]
@@ -4244,9 +4413,12 @@ paths:
       tags: [Orders]
       operationId: listOrders
       summary: Захиалгын жагсаалт
-      description: Эрх `orders.manage`. Шинэ нь эхэндээ.
+      description: |
+        Эрх `orders.manage`. Шинэ нь эхэндээ.
+        API түлхүүрт `orders:read`.
       security:
         - OAuth2: []
+        - ApiKey: []
       parameters:
         - name: status
           in: query
@@ -4304,9 +4476,12 @@ paths:
       tags: [Orders]
       operationId: createOrder
       summary: Захиалга үүсгэх
-      description: Эрх `orders.manage`.
+      description: |
+        Эрх `orders.manage`.
+        API түлхүүрт `orders:write`. `external_id` заавал (400).
       security:
         - OAuth2: []
+        - ApiKey: []
       requestBody:
         required: true
         content:
@@ -4341,9 +4516,12 @@ paths:
       tags: [Orders]
       operationId: getOrdersSummary
       summary: Нээлттэй захиалгын тоо
-      description: Эрх `orders.manage`.
+      description: |
+        Эрх `orders.manage`.
+        API түлхүүрт `orders:read`.
       security:
         - OAuth2: []
+        - ApiKey: []
       responses:
         '200':
           description: OK
@@ -4377,8 +4555,10 @@ paths:
         `external_id` нь бүртгэлтэй бол шинэчилнэ (өгөөгүй талбар хэвээр), үгүй бол үүсгэнэ. Нэг удаад ≤ 500.
         Бүгд эсвэл юу ч үгүй: буруу мөр байвал мөр бүрийн алдааг `index`-тэй нь (422) буцаана. Замд гарсан захиалгын
         хаяг, ачааг өөрчлөх мөр мөн алдаа. `validate_only` бол юу ч бичихгүй. Эрх `orders.manage`.
+        API түлхүүрт `orders:write`. Мөр бүрд `external_id` заавал: хариу алдагдвал давхардуулалгүй дахин илгээнэ.
       security:
         - OAuth2: []
+        - ApiKey: []
       requestBody:
         required: true
         content:
@@ -4448,9 +4628,12 @@ paths:
       tags: [Orders]
       operationId: getOrder
       summary: Нэг захиалга, түүхтэй
-      description: Эрх `orders.manage`. `events` нь сүүлийн 200, `proofs` нь бүх хувилбар; шинэ нь эхэндээ.
+      description: |
+        Эрх `orders.manage`. `events` нь сүүлийн 200, `proofs` нь бүх хувилбар; шинэ нь эхэндээ.
+        API түлхүүрт `orders:read`. Ажилтны нэр (`actor`) түлхүүрт `null`.
       security:
         - OAuth2: []
+        - ApiKey: []
       responses:
         '200':
           description: OK
@@ -4476,8 +4659,10 @@ paths:
         Эрх `orders.manage`. `pickup`, `dropoff`-ийг бүтнээр нь өгнө; `from`, `to` (мөн хаяг нь хэвээр бол
         `location`) өгөөгүй бол хэвээр үлдэнэ. Замд гарсны дараа зөвхөн харилцагч, утас, тэмдэглэл,
         цагийн цонх (мөн тэмдэглээгүй байсан байршлыг нөхөж); дууссан захиалга өөрчлөгдөхгүй (409).
+        API түлхүүрт `orders:write`.
       security:
         - OAuth2: []
+        - ApiKey: []
       requestBody:
         required: true
         content:
@@ -4519,8 +4704,11 @@ paths:
         Эрх `orders.manage`. Боломжгүй шилжилт 409. `failed`-д `reason` заавал. `new` — дууссан захиалгыг дахин нээнэ
         (`failed`-ээс бол `attempt` нэмэгдэнэ; `delivered`-ээс бол `note` заавал). `assigned` нь маршрутаар л тавигдана.
         `delivered`-тэй хамт `proof` өгвөл төлөв, баталгаа хоёр зэрэг хадгалагдана.
+        API түлхүүрт `orders:write`. Түлхүүрээр зөвхөн `cancelled` (бусад нь 403); замд гарсан бол 409,
+        диспетчер шийднэ.
       security:
         - OAuth2: []
+        - ApiKey: []
       requestBody:
         required: true
         content:
@@ -4637,9 +4825,12 @@ paths:
       tags: [Orders]
       operationId: getOrderFile
       summary: Баталгааны файл унших
-      description: Нийтийн холбоосгүй. Эрх `orders.manage`.
+      description: |
+        Нийтийн холбоосгүй. Эрх `orders.manage`.
+        API түлхүүрт `orders:read`.
       security:
         - OAuth2: []
+        - ApiKey: []
       responses:
         '200':
           description: OK
@@ -4937,7 +5128,8 @@ components:
       name: X-API-Key
       description: |
         Харилцагчийн service account-ийн түлхүүр. Scope, зөвшөөрөгдсөн unit бүлэг,
-        IP жагсаалт, дуусах хугацаа түлхүүр дээр тохируулагдана (OAuth2 scope-той ижил нэрс).
+        IP жагсаалт, дуусах хугацаа түлхүүр дээр тохируулагдана. Одоогоор зөвхөн `orders:read`, `orders:write`
+        хэрэгжсэн; бусад endpoint 403 `api_key_not_supported`. 10 секундэд ≤ 100 хүсэлт, байгууллагад ≤ 200.
     OAuth2:
       type: oauth2
       description: Keycloak (`gps` realm). Вэб/мобайл — authorization code + PKCE; түнш — client credentials.
@@ -6088,9 +6280,114 @@ components:
                 oneOf:
                   - $ref: '#/components/schemas/ReportRow'
                   - type: 'null'
+    ApiKeyScope:
+      type: string
+      enum: ['orders:read', 'orders:write']
+    ApiKey:
+      type: object
+      required: [id, name, hint, scopes, groups, allowed_ips, expires_at, status, last_used_at, last_used_ip, previous_expires_at, created_at, created_by]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        hint:
+          description: Түлхүүрийн сүүлийн 4 тэмдэгт.
+          type: string
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiKeyScope'
+        groups:
+          description: |
+            Харах бүлгүүд (дэд бүлэгтэй нь). `null` — бүх машин; `[]` — бүлэг нь устсан тул нэг ч машин харахгүй. Машинд
+            оноогоогүй захиалга бүх түлхүүрт харагдана.
+          type: [array, 'null']
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+        allowed_ips:
+          description: Хоосон бол хаанаас ч.
+          type: array
+          items:
+            type: string
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        status:
+          description: "`idle` — 90 хоног ашиглаагүй тул ажиллахгүй."
+          type: string
+          enum: [active, expired, idle]
+        last_used_at:
+          description: 1 минутын нарийвчлалтай.
+          type: [string, 'null']
+          format: date-time
+        last_used_ip:
+          type: [string, 'null']
+        previous_expires_at:
+          description: Солигдсон хуучин түлхүүр хэдий хүртэл ажиллах.
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: [string, 'null']
+    ApiKeyCreate:
+      type: object
+      additionalProperties: false
+      required: [name, scopes]
+      properties: &apiKeyFields
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        scopes:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ApiKeyScope'
+        group_ids:
+          description: "`null` — бүх машин."
+          type: [array, 'null']
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        allowed_ips:
+          description: IP хаяг эсвэл CIDR.
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+    ApiKeyUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties: *apiKeyFields
+    ApiKeySecret:
+      type: object
+      required: [api_key, key]
+      properties:
+        api_key:
+          $ref: '#/components/schemas/ApiKey'
+        key:
+          description: "`X-API-Key` толгойд өгөх утга. Дахин харуулахгүй."
+          type: string
+    WebhookEventType:
+      type: string
+      enum: [alert.triggered, alert.resolved, order.status_changed, order.arrived, order.delivered]
     WebhookEndpoint:
       type: object
-      required: [id, name, url, enabled, min_severity, include_location, created_at, failing_since, auto_disabled_at]
+      required: [id, name, url, enabled, min_severity, include_location, events, created_at, failing_since, auto_disabled_at]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -6106,6 +6403,10 @@ components:
         include_location:
           description: Анхааруулгын байршлыг илгээх эсэх.
           type: boolean
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEventType'
         created_at:
           type: string
           format: date-time
@@ -6136,6 +6437,14 @@ components:
           $ref: '#/components/schemas/AlertSeverity'
         include_location:
           type: boolean
+        events:
+          description: |
+            Илгээх үйл явдал. Өгөөгүй бол анхааруулгын хоёр. `min_severity` зөвхөн анхааруулгад үйлчилнэ. Хүргэгдэхэд
+            `order.status_changed`, `order.delivered` хоёул сонгосон бол хоёул очно.
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WebhookEventType'
     WebhookUpdate:
       type: object
       additionalProperties: false
@@ -6143,14 +6452,14 @@ components:
       properties: *webhookFields
     WebhookDelivery:
       type: object
-      required: [id, event, status, attempts, response_code, duration_ms, error, created_at, finished_at, next_attempt_at, alert]
+      required: [id, event, status, attempts, response_code, duration_ms, error, created_at, finished_at, next_attempt_at, alert, order]
       properties:
         id:
           description: Мессеж доторх `event_id`.
           $ref: './components/common.yaml#/components/schemas/Uuid'
         event:
           type: string
-          enum: [triggered, resolved, test]
+          enum: [triggered, resolved, test, order_status_changed, order_arrived, order_delivered]
         status:
           $ref: '#/components/schemas/DeliveryStatus'
         attempts:
@@ -6181,6 +6490,22 @@ components:
                   type: string
                 unit_name:
                   type: string
+            - type: 'null'
+        order:
+          oneOf:
+            - type: object
+              required: [id, number, external_id, status, unit_name]
+              properties:
+                id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                number:
+                  type: integer
+                external_id:
+                  type: [string, 'null']
+                status:
+                  type: string
+                unit_name:
+                  type: [string, 'null']
             - type: 'null'
     AlertAcknowledge:
       type: object

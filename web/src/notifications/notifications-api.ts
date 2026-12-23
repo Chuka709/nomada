@@ -49,6 +49,14 @@ export async function testMine(channel: UserChannel, fetchFn: typeof fetch = fet
   await call(`${ME}/test`, json('POST', { channel }), fetchFn);
 }
 
+export const WEBHOOK_EVENTS = [
+  'alert.triggered',
+  'alert.resolved',
+  'order.status_changed',
+  'order.arrived',
+  'order.delivered',
+] as const;
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 const Webhook = z.object({
   id: z.string(),
   name: z.string(),
@@ -56,11 +64,12 @@ const Webhook = z.object({
   enabled: z.boolean(),
   min_severity: Severity,
   include_location: z.boolean(),
+  events: z.array(z.enum(WEBHOOK_EVENTS)),
   failing_since: z.string().nullable(),
   auto_disabled_at: z.string().nullable(),
 });
 export type Webhook = z.infer<typeof Webhook>;
-export type WebhookInput = Pick<Webhook, 'name' | 'url' | 'min_severity' | 'include_location'>;
+export type WebhookInput = Pick<Webhook, 'name' | 'url' | 'min_severity' | 'include_location' | 'events'>;
 const Delivery = z.object({
   id: z.string(),
   event: z.string(),
@@ -72,6 +81,15 @@ const Delivery = z.object({
   created_at: z.string(),
   next_attempt_at: z.string().nullable(),
   alert: z.object({ id: z.string(), rule_name: z.string(), unit_name: z.string() }).nullable(),
+  order: z
+    .object({
+      id: z.string(),
+      number: z.number(),
+      external_id: z.string().nullable(),
+      status: z.string(),
+      unit_name: z.string().nullable(),
+    })
+    .nullable(),
 });
 export type Delivery = z.infer<typeof Delivery>;
 
@@ -83,7 +101,10 @@ export async function createWebhook(
   input: WebhookInput,
   fetchFn: typeof fetch = fetch,
 ): Promise<{ webhook: Webhook; secret: string }> {
-  return parse(z.object({ webhook: Webhook, secret: z.string() }), await call('webhooks', json('POST', input), fetchFn));
+  return parse(
+    z.object({ webhook: Webhook, secret: z.string() }),
+    await call('webhooks', json('POST', input), fetchFn),
+  );
 }
 export async function updateWebhook(
   id: string,

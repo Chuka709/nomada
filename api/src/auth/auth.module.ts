@@ -2,11 +2,14 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
+import { ValkeyModule } from '../valkey/valkey.module';
 import { AuthGuard, TOKEN_VERIFIER } from './auth.guard';
 import { MeController } from './me.controller';
+import { RateLimiter } from './rate-limiter';
 import { TokenVerifier } from './token-verifier';
 
 @Module({
+  imports: [ValkeyModule],
   providers: [
     {
       provide: TOKEN_VERIFIER,
@@ -20,6 +23,7 @@ import { TokenVerifier } from './token-verifier';
           clockToleranceSec: env.OIDC_CLOCK_TOLERANCE_SEC,
         }),
     },
+    RateLimiter,
     // Глобал: шинэ controller анхдагчаар хаалттай (нээхийн тулд @Public() тодорхой бичнэ).
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

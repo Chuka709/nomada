@@ -1,4 +1,4 @@
-import type { DeliveryStatus } from './notifications-api';
+import type { DeliveryStatus, WebhookEvent } from './notifications-api';
 
 export const CHANNEL_LABEL: Record<string, string> = { email: 'И-мэйл', telegram: 'Telegram', webhook: 'Webhook' };
 export const STATUS_LABEL: Record<DeliveryStatus, string> = {
@@ -11,6 +11,16 @@ export const EVENT_LABEL: Record<string, string> = {
   triggered: 'Эхэлсэн',
   resolved: 'Дууссан',
   test: 'Туршилт',
+  order_status_changed: 'Захиалгын төлөв',
+  order_arrived: 'Цэгт очсон',
+  order_delivered: 'Хүргэсэн',
+};
+export const WEBHOOK_EVENT_LABEL: Record<WebhookEvent, string> = {
+  'alert.triggered': 'Анхааруулга эхэлсэн',
+  'alert.resolved': 'Анхааруулга дууссан',
+  'order.status_changed': 'Захиалгын төлөв өөрчлөгдсөн',
+  'order.arrived': 'Машин цэгт очсон',
+  'order.delivered': 'Захиалга хүргэсэн',
 };
 
 const ERROR: Record<string, string> = {
@@ -37,7 +47,11 @@ export function errorText(error: string | null, code: number | null = null): str
   if (error === 'http_status') return `хүлээн авагч HTTP ${String(code ?? '')} буцаасан`;
   return ERROR[error] ?? 'дотоод алдаа';
 }
-export function deliveryText(d: { status: DeliveryStatus; error: string | null; response_code?: number | null }): string {
+export function deliveryText(d: {
+  status: DeliveryStatus;
+  error: string | null;
+  response_code?: number | null;
+}): string {
   const why = errorText(d.error, d.response_code);
   return why === '' ? STATUS_LABEL[d.status] : `${STATUS_LABEL[d.status]}: ${why}`;
 }

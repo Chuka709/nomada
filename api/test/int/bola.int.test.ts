@@ -125,6 +125,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/reports/templates': 'tenant',
   'PUT /v1/reports/templates/:template_id': 'tenant',
   'DELETE /v1/reports/templates/:template_id': 'tenant',
+  'GET /v1/api-keys': 'tenant',
+  'POST /v1/api-keys': 'tenant',
+  'PATCH /v1/api-keys/:key_id': 'tenant',
+  'POST /v1/api-keys/:key_id/rotate': 'tenant',
+  'DELETE /v1/api-keys/:key_id': 'tenant',
   'GET /v1/webhooks': 'tenant',
   'POST /v1/webhooks': 'tenant',
   'PATCH /v1/webhooks/:webhook_id': 'tenant',
@@ -482,6 +487,36 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     await owner.query('DELETE FROM alerts');
     await owner.query('DELETE FROM alert_rule_versions');
     await owner.query('DELETE FROM alert_rules');
+  });
+
+  it('API түлхүүр: өөр tenant-ийнхыг харахгүй, өөрчлөхгүй; түлхүүр өөрийн байгууллагаас гарахгүй', async () => {
+    const [a, v] = [ownerOf(attacker), ownerOf(victim)];
+    const make = async (u: SeedUser, body: object = {}) =>
+      (await app.post('/v1/api-keys', u, { name: 'bola', scopes: ['orders:read', 'orders:write'], ...body })).json() as {
+        api_key: { id: string };
+        key: string;
+      };
+    const theirs = await make(v);
+    const mine = await make(a);
+    const order = (await app.post('/v1/orders', v, { external_id: 'bola-key', dropoff: { address: 'x' } })).json() as { id: string };
+    const path = `/v1/api-keys/${theirs.api_key.id}`;
+    try {
+      expect(JSON.stringify((await app.get('/v1/api-keys', a)).json())).not.toContain(theirs.api_key.id);
+      expect((await app.patch(path, a, { name: 'x' })).statusCode).toBe(404);
+      expect((await app.post(`${path}/rotate`, a, {})).statusCode).toBe(404);
+      expect((await app.delete(path, a)).statusCode).toBe(404);
+      const group = victim.groups[0]?.id;
+      expect((await app.post('/v1/api-keys', a, { name: 'g', scopes: ['orders:read'], group_ids: [group] })).statusCode).toBe(400);
+      const key = { 'x-api-key': mine.key };
+      expect((await app.get(`/v1/orders/${order.id}`, undefined, key)).statusCode).toBe(404);
+      expect((await app.get('/v1/orders?external_id=bola-key', undefined, key)).json()).toMatchObject({ data: [] });
+      expect((await app.post(`/v1/orders/${order.id}/status`, undefined, { status: 'cancelled' }, key)).statusCode).toBe(404);
+      expect((await app.get(`/v1/orders/${order.id}`, undefined, { 'x-api-key': theirs.key })).statusCode).toBe(200);
+    } finally {
+      await owner.query('DELETE FROM order_events');
+      await owner.query('DELETE FROM orders');
+      await owner.query('DELETE FROM api_keys');
+    }
   });
 
   it('webhook, мэдэгдлийн тохиргоо: өөр tenant-ийнхыг харахгүй, өөрчлөхгүй, илгээхгүй', async () => {

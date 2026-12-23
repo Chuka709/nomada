@@ -1293,7 +1293,7 @@ components:
           enum: [user, device, api]
         actor:
           type: [string, 'null']
-          description: Хийсэн хүний нэр.
+          description: Хийсэн хүний, эсвэл API түлхүүрийн (`source` = `api`) нэр.
         occurred_at:
           type: string
           format: date-time

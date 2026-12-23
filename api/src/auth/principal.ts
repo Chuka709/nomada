@@ -13,7 +13,12 @@ export interface Principal {
   permissions: Permission[];
   /** tenants.status (docs/07): active биш бол guard ихэнх endpoint-ийг хаана (`AllowInactiveTenant`). */
   tenantStatus: TenantStatus;
+  /** API түлхүүрээр нэвтэрсэн: `userId` нь түлхүүрийн id. Хүний хүсэлтэд байхгүй. */
+  apiKey?: { id: string; name: string };
 }
+
+/** `users` руу заасан баганад бичих id: API түлхүүрээр хийсэн үйлдэлд `null`. */
+export const actorOf = (p: Principal): string | null => (p.apiKey ? null : p.userId);
 
 export const TENANT_STATUSES = ['active', 'soft_blocked', 'suspended'] as const;
 export type TenantStatus = (typeof TENANT_STATUSES)[number];
@@ -21,6 +26,7 @@ export type TenantStatus = (typeof TENANT_STATUSES)[number];
 /** Guard-ийн бөглөх хүсэлтийн хэсэг (Fastify-ийн төрлийг шууд импортлохгүй). */
 export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
+  ip: string;
   principal?: Principal;
 }
 

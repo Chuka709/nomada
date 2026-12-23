@@ -2509,6 +2509,37 @@ dialog.wh-log {
   user-select: all;
 }
 
+.ak-set {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ak-set legend {
+  padding: 0 0 var(--space-2);
+}
+.ak-set .nm-segmented {
+  justify-self: start;
+}
+.ak-nowrap {
+  white-space: nowrap;
+}
+.ak-form {
+  max-height: 64vh;
+  overflow: auto;
+}
+.ak-ips {
+  height: auto;
+  padding-block: var(--space-2);
+  resize: vertical;
+  font: 400 13px/20px var(--font-mono);
+}
+.ak-error {
+  margin: var(--space-3) var(--space-6) 0;
+}
+
 /* Тайлан: зүүн талд миний тайлангууд, баруун талд маягт эсвэл дүн. */
 .reports {
   display: grid;

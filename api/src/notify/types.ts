@@ -4,6 +4,9 @@ import { z } from 'zod';
 export const CHANNELS = ['email', 'telegram', 'webhook'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
+/** `app.tg_order_webhooks()`-ийн хуулбар: төлөв өөрчлөгдсөн мөчийн агуулга. Танихгүй талбар шууд дамжина. */
+const OrderPayload = z.looseObject({ occurred_at: z.coerce.date(), late: z.boolean(), order: z.looseObject({ id: z.string() }) });
+
 const Item = z.object({
   delivery_id: z.string(),
   created_at: z.coerce.date(),
@@ -23,13 +26,14 @@ const Item = z.object({
   late: z.boolean().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
+  payload: OrderPayload.nullish(),
 });
 export type Item = z.infer<typeof Item>;
 
 export const Message = z.object({
   message_id: z.string(),
   tenant_id: z.string(),
-  event: z.enum(['triggered', 'resolved', 'test', 'webhook_disabled']),
+  event: z.enum(['triggered', 'resolved', 'test', 'webhook_disabled', 'order_status_changed', 'order_arrived', 'order_delivered']),
   urgent: z.boolean(),
   /** Нэгтгэсэн анхааруулгын бүх тоо; `items`-д сүүлийн 10 нь. */
   total: z.number().int(),

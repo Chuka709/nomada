@@ -15,6 +15,12 @@ export const SETTINGS_NAV = [
     items: [
       { href: '/settings/notifications', label: 'Миний мэдэгдэл' },
       { href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм' },
+    ],
+  },
+  {
+    group: 'Гадны систем',
+    items: [
+      { href: '/settings/api-keys', label: 'API түлхүүр' },
       { href: '/settings/webhooks', label: 'Webhook' },
     ],
   },
