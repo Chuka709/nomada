@@ -135,6 +135,10 @@ describe('түлхүүрээр нэвтрэх', () => {
     const set = (sql: string) => owner.query(`UPDATE api_keys SET ${sql} WHERE id = '${k.id}'`);
     await set(`expires_at = now() - interval '1 second'`);
     expect((await list(key)).statusCode).toBe(401);
+    // Хугацаа нь дууссаныг солиход ажиллахгүй түлхүүр гарахгүй; сунгасны дараа хуучин нь ажиллана.
+    expect((await api.post(`/v1/api-keys/${k.id}/rotate`, boss, {})).statusCode).toBe(409);
+    await api.patch(`/v1/api-keys/${k.id}`, boss, { expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+    expect((await list(key)).statusCode).toBe(200);
     await set(`expires_at = NULL, renewed_at = now() - interval '91 days', last_used_at = now() - interval '91 days'`);
     expect((await list(key)).statusCode).toBe(401);
     expect(((await api.get('/v1/api-keys', boss)).json() as { data: ApiKeyView[] }).data[0]?.status).toBe('idle');

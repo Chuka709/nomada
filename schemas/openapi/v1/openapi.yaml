@@ -3180,7 +3180,7 @@ paths:
       summary: API түлхүүр солих
       description: |
         Эрх — `createApiKey`-тэй ижил. Хуучин түлхүүр 7 хоног зэрэг ажиллана; алдагдсан бол `keep_previous: false` —
-        шууд хүчингүй болно.
+        шууд хүчингүй болно. Зэрэг ажиллах хуучин түлхүүр нэг л байна. Хугацаа нь дууссан бол 409: эхлээд сунгана.
       security:
         - OAuth2: []
       requestBody:
@@ -3209,6 +3209,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 

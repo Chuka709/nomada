@@ -238,6 +238,11 @@ export class ApiKeysController {
     const { keep_previous } = parse(RotateBody, body ?? {});
     const { key, hash, hint } = newApiKey(p.tenantId);
     return this.db.withTenant(p.tenantId, async (tx) => {
+      await tx.query(LOCK_SQL, [p.tenantId, id]);
+      // Хугацаа хэвээр үлддэг тул шинэ түлхүүр нь ч ажиллахгүй байх байсан.
+      if ((await this.load(tx, p, id)).status === 'expired') {
+        throw new ConflictException('Түлхүүрийн хугацаа дууссан. Эхлээд хугацааг нь сунгана уу');
+      }
       await tx.query(ROTATE_SQL, [p.tenantId, id, hash, hint, keep_previous]);
       return { api_key: await this.load(tx, p, id), key };
     });

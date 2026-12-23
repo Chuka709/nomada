@@ -142,19 +142,21 @@ export default function ApiKeysSettings() {
                         ['rotate', 'Солих'],
                         ['revoke', 'Цуцлах'],
                       ] as const
-                    ).map(([what, label]) => (
-                      <button
-                        key={what}
-                        type="button"
-                        className={`nm-btn nm-btn--ghost nm-btn--sm${what === 'revoke' ? ' uf-table__del' : ''}`}
-                        aria-label={`${label}: ${k.name}`}
-                        onClick={() => {
-                          show({ what, key: k });
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    )
+                      .filter(([what]) => what !== 'rotate' || k.status !== 'expired')
+                      .map(([what, label]) => (
+                        <button
+                          key={what}
+                          type="button"
+                          className={`nm-btn nm-btn--ghost nm-btn--sm${what === 'revoke' ? ' uf-table__del' : ''}`}
+                          aria-label={`${label}: ${k.name}`}
+                          onClick={() => {
+                            show({ what, key: k });
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
                   </td>
                 </tr>
               ))}
@@ -243,7 +245,7 @@ function KeyStatus({ k, now }: { k: ApiKey; now: Date }) {
   return (
     <>
       {k.status === 'active' && 'Идэвхтэй'}
-      {k.status === 'expired' && <span className="wh-bad">Хугацаа дууссан</span>}
+      {k.status === 'expired' && <span className="wh-bad">Хугацаа дууссан. Засаж сунгана</span>}
       {k.status === 'idle' && <span className="wh-bad">90 хоног ашиглаагүй тул зогссон. Солиод дахин ашиглана</span>}
       <span className="nm-muted ar-table__text nm-num ak-nowrap">{used}</span>
       {k.last_used_ip && <span className="nm-muted ar-table__text nm-num">{k.last_used_ip}</span>}
@@ -505,6 +507,9 @@ function RotateDialog({
             ? 'Системдээ шинэ түлхүүрийг оруулж амжтал холболт тасрахгүй.'
             : 'Хуучин түлхүүр шууд хүчингүй болно. Түлхүүр алдагдсан бол ингэж солино.'}
         </p>
+        {keep && apiKey.previous_expires_at && (
+          <p className="nm-muted">Өмнө нь сольсон түлхүүр одоо ч ажиллаж байгаа. Дахин солиход тэр нь шууд зогсоно.</p>
+        )}
         {error && (
           <p className="uf-dialog__error" role="alert">
             {error}
