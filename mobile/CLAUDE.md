@@ -1,0 +1,26 @@
+# mobile/ — жолоочийн апп (Expo; эхлээд PWA)
+
+## Командууд
+```bash
+pnpm install
+pnpm lint && pnpm typecheck && pnpm test
+pnpm export:web              # вэб build → ../web/public/m/ (вэб сервер /m/-ээр өгнө)
+```
+Local-д турших: docs/17, «Жолоочийн апп».
+
+## Бүтэц
+- `src/app/` — дэлгэцүүд (expo-router): `start` (нэг удаагийн холбоос, PIN тавих), `login`, `home`.
+- `src/capabilities/` — платформоос хамаарах **бүх** зүйл: `index.web.ts` (PWA), `index.ts` (native, store-ийн хувилбарт).
+  Дэлгэцэд `Platform.OS`, `window`, `navigator` бичихгүй (ADR-0017).
+- `src/api.ts` — `/m/api/*` (вэбийн BFF). Token аппад хэзээ ч ирэхгүй; cookie автоматаар явна.
+- `src/ui.tsx`, `theme.ts` — батлагдсан дизайн систем (`web/src/styles/tokens.css`-тэй ижил өнгө).
+- `public/` — manifest, service worker, icon (`docs/brand`-ээс). `sw.js`-ийн хувилбар, файлын жагсаалтыг build бөглөнө.
+
+## Дүрэм
+- Service worker нь `/m/api`, `/m/auth`-ыг **хэзээ ч** кэшлэхгүй. Scope `/m/` (`/m` биш: `/map`-тай давхцана).
+- CSP-д `unsafe-eval`, inline скрипт байхгүй (`web/next.config.ts`). Build шалгана.
+- Нэг удаагийн token зөвхөн хаягийн `#`-ийн ард: лог, query, storage-д бичихгүй. Ашигласны дараа арилгана.
+- PIN-ий дүрэм (`src/pin.ts`), танилцуулгын хувилбар (`src/consent.ts`) нь `api/src/driver-app/`-тэй ижил: тест шалгана.
+- Өдөр, цагийг байгууллагын цагийн бүсээр. Hermes-д `mn` locale байхгүй: нэрийг өөрсдөө бичнэ.
+- Хүрэх талбай ≥ 48 px. Хамаарлыг яг бэхэлнэ; `minimumReleaseAge`, `allowBuilds`-ийг сулруулахгүй.
+  Expo-гийн багцыг `node_modules/expo/bundledNativeModules.json`-ийн хувилбараар нэмнэ.

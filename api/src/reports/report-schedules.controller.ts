@@ -49,7 +49,7 @@ const LEAVE_SQL = 'DELETE FROM report_schedule_recipients WHERE tenant_id = $1 A
 // Тайлан үзэх эрхтэй идэвхтэй хүн.
 const PEOPLE_SQL = `SELECT u.id::text AS id, u.display_name AS name, u.email FROM users u
     JOIN role_permissions rp ON rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id AND rp.permission = 'reports.view'
-   WHERE u.tenant_id = $1 AND u.status = 'active' AND ($3 OR u.id = $2::uuid) ORDER BY u.display_name, u.id LIMIT 1000`;
+   WHERE u.tenant_id = $1 AND u.status = 'active' AND u.kind = 'staff' AND ($3 OR u.id = $2::uuid) ORDER BY u.display_name, u.id LIMIT 1000`;
 
 const Body_ = z
   .strictObject({

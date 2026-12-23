@@ -41,6 +41,15 @@ const EnvSchema = z.object({
   // Анхдагч: <issuer>/protocol/openid-connect/certs (Keycloak).
   OIDC_JWKS_URL: oidcUrl.optional(),
   OIDC_JWKS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+  // Жолоочийн апп (ADR-0022): тусдаа realm. Хоосон бол жолоочийн token, эрх нээх боломж хаалттай (503).
+  DRIVER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
+  DRIVER_OIDC_AUDIENCE: z.string().min(1).max(255).default('nomada-my-api'),
+  DRIVER_OIDC_JWKS_URL: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
+  // Зөвхөн жолоочийн realm-д хэрэглэгч үүсгэх service account. Нууц — хэвлэхгүй.
+  DRIVER_IDP_CLIENT_ID: z.string().min(1).max(255).default('nomada-provisioner'),
+  DRIVER_IDP_CLIENT_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
+  // Нэг дуудлагын хугацаа. Нэг үйлдэлд хэд хэдэн дуудлага ордог: нийт нь вэбийн API_TIMEOUT_MS (10 с)-ээс бага.
+  DRIVER_IDP_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000).default(2_000),
   // Сүүлийн төлөв (stream бичнэ). Local: compose-ийн valkey.
   VALKEY_URL: z.url({ protocol: /^rediss?$/ }).default('redis://127.0.0.1:6379'),
   VALKEY_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),

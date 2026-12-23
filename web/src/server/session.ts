@@ -2,13 +2,11 @@
 // шифрлэгдсэн байдлаар (docs/05: token-ыг localStorage-д хадгалахгүй). Браузерт зөвхөн нэр, имэйл очно.
 import 'server-only';
 import { z } from 'zod';
-import { isSecureApp, type ServerEnv } from './env';
+import { isSecureApp, type Realm, type ServerEnv, STAFF } from './env';
 import { seal, unseal } from './seal';
 
-export const SESSION_COOKIE = 'nomada_session';
-export const AUTH_TX_COOKIE = 'nomada_auth_tx';
-/** Cookie-ийн дээд хугацаа; бодит хүчинтэй эсэхийг Keycloak-ийн refresh token шийднэ. */
-export const SESSION_TTL_SEC = 12 * 60 * 60;
+/** Ажилтны session: серверийн хуудсууд уншина. */
+export const SESSION_COOKIE = STAFF.sessionCookie;
 export const AUTH_TX_TTL_SEC = 10 * 60;
 /** Хөтчүүд 4096 байтаас том cookie-г чимээгүй хаядаг — эрт, ойлгомжтой алдаа өгнө. */
 const MAX_COOKIE_BYTES = 3900;
@@ -37,52 +35,62 @@ export interface CookieSpec {
   options: { httpOnly: true; secure: boolean; sameSite: 'lax'; path: string; maxAge: number };
 }
 
-function spec(env: ServerEnv, name: string, value: string, maxAge: number, path = '/'): CookieSpec {
+function spec(env: ServerEnv, name: string, value: string, maxAge: number, path: string): CookieSpec {
   if (value.length > MAX_COOKIE_BYTES) {
-    throw new Error(`${name} cookie хэт том (${String(value.length)} байт) — Keycloak-ийн token-ийн claim-ийг цөөлнө үү`);
+    throw new Error(
+      `${name} cookie хэт том (${String(value.length)} байт) — Keycloak-ийн token-ийн claim-ийг цөөлнө үү`,
+    );
   }
   return { name, value, options: { httpOnly: true, secure: isSecureApp(env), sameSite: 'lax', path, maxAge } };
 }
 
+// Зорилго (audience) нь тал бүрд өөр: жолоочийн cookie-г ажилтны session болгож солих боломжгүй.
+const purpose = (env: ServerEnv, what: 'session' | 'auth-tx'): string =>
+  env.realm.kind === 'staff' ? what : `${env.realm.kind}-${what}`;
+const sessionPath = (env: ServerEnv): string => env.realm.base || '/';
+const txPath = (env: ServerEnv): string => `${env.realm.base}/auth`;
+
 export async function sessionCookie(env: ServerEnv, s: Session): Promise<CookieSpec> {
-  return spec(env, SESSION_COOKIE, await seal(s, 'session', SESSION_TTL_SEC, env.SESSION_SECRET), SESSION_TTL_SEC);
+  const { sessionCookie: name, sessionTtlSec: ttl } = env.realm;
+  return spec(env, name, await seal(s, purpose(env, 'session'), ttl, env.SESSION_SECRET), ttl, sessionPath(env));
 }
 
 export function clearedSessionCookie(env: ServerEnv): CookieSpec {
-  return spec(env, SESSION_COOKIE, '', 0);
+  return spec(env, env.realm.sessionCookie, '', 0, sessionPath(env));
 }
 
 export async function readSession(env: ServerEnv, raw: string | undefined): Promise<Session | null> {
-  const r = SessionSchema.safeParse(await unseal(raw, 'session', env.SESSION_SECRET));
+  const r = SessionSchema.safeParse(await unseal(raw, purpose(env, 'session'), env.SESSION_SECRET));
   return r.success ? r.data : null;
 }
 
 export async function authTxCookie(env: ServerEnv, tx: AuthTx): Promise<CookieSpec> {
-  return spec(env, AUTH_TX_COOKIE, await seal(tx, 'auth-tx', AUTH_TX_TTL_SEC, env.SESSION_SECRET), AUTH_TX_TTL_SEC, '/auth');
+  const value = await seal(tx, purpose(env, 'auth-tx'), AUTH_TX_TTL_SEC, env.SESSION_SECRET);
+  return spec(env, env.realm.txCookie, value, AUTH_TX_TTL_SEC, txPath(env));
 }
 
 export function clearedAuthTxCookie(env: ServerEnv): CookieSpec {
-  return spec(env, AUTH_TX_COOKIE, '', 0, '/auth');
+  return spec(env, env.realm.txCookie, '', 0, txPath(env));
 }
 
 export async function readAuthTx(env: ServerEnv, raw: string | undefined): Promise<AuthTx | null> {
-  const r = AuthTxSchema.safeParse(await unseal(raw, 'auth-tx', env.SESSION_SECRET));
+  const r = AuthTxSchema.safeParse(await unseal(raw, purpose(env, 'auth-tx'), env.SESSION_SECRET));
   return r.success ? r.data : null;
 }
 
 /**
  * Нэвтэрсний дараа буцах хаяг: зөвхөн энэ сайтын зам (`/map?x=1`). `//evil.com`, `/\evil.com`,
- * бүтэн URL зэрэг open redirect-ийг `/map` болгоно.
+ * бүтэн URL зэрэг open redirect-ийг нүүр хуудас болгоно. Жолоочийн апп `/m/` дотроо л буцна.
  */
-export function safeReturnTo(to: string | null | undefined): string {
-  if (!to || to.length > 512 || !to.startsWith('/') || to.startsWith('//') || to.startsWith('/\\')) return '/map';
+export function safeReturnTo(to: string | null | undefined, realm: Realm = STAFF): string {
+  if (!to || to.length > 512 || !to.startsWith('/') || to.startsWith('//') || to.startsWith('/\\')) return realm.home;
   try {
     const u = new URL(to, 'http://x.invalid');
-    if (u.origin !== 'http://x.invalid') return '/map';
+    if (u.origin !== 'http://x.invalid') return realm.home;
     // `/.//evil.com`, `/a/..//evil.com` нормчлогдоод `//evil.com` болдог — дахин шалгана.
     const path = u.pathname + u.search;
-    return path.startsWith('//') || path.startsWith('/\\') ? '/map' : path;
+    return path.startsWith('//') || path.startsWith('/\\') || !path.startsWith(`${realm.base}/`) ? realm.home : path;
   } catch {
-    return '/map';
+    return realm.home;
   }
 }

@@ -4,10 +4,12 @@ import * as oidc from 'openid-client';
 import { isLocalIssuer, type ServerEnv } from './env';
 import type { Session } from './session';
 
-let configPromise: Promise<oidc.Configuration> | undefined;
+const configs = new Map<string, Promise<oidc.Configuration>>();
 
 export function oidcConfig(env: ServerEnv): Promise<oidc.Configuration> {
-  configPromise ??= oidc
+  const cached = configs.get(env.OIDC_ISSUER);
+  if (cached) return cached;
+  const config = oidc
     .discovery(new URL(env.OIDC_ISSUER), env.OIDC_CLIENT_ID, undefined, oidc.None(), {
       timeout: Math.ceil(env.OIDC_TIMEOUT_MS / 1000),
       // Зөвхөн local Keycloak (http://localhost) — production-д https заавал (env.ts). Сан үүнийг
@@ -20,13 +22,14 @@ export function oidcConfig(env: ServerEnv): Promise<oidc.Configuration> {
       return c;
     })
     .catch((err: unknown) => {
-      configPromise = undefined;
+      configs.delete(env.OIDC_ISSUER);
       throw err;
     });
-  return configPromise;
+  configs.set(env.OIDC_ISSUER, config);
+  return config;
 }
 
-export const callbackUrl = (env: ServerEnv): string => `${env.APP_URL}/auth/callback`;
+export const callbackUrl = (env: ServerEnv): string => `${env.APP_URL}${env.realm.base}/auth/callback`;
 
 /** Token-ий хариунаас session. `tenant_id` claim-гүй token-ыг API ч хүлээж авахгүй — энд эрт татгалзана. */
 export function sessionFromTokens(t: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers): Session {
@@ -59,6 +62,23 @@ export function refreshSession(env: ServerEnv, s: Session): Promise<Session> {
     inflight.set(s.rt, p);
   }
   return p;
+}
+
+/** Keycloak refresh token-ийг татгалзсан (дууссан, цуцлагдсан). Бусад алдаа түр зуурынх: session-ийг устгах шалтгаан биш. */
+export const isSessionGone = (err: unknown): boolean =>
+  err instanceof oidc.ResponseBodyError && err.error === 'invalid_grant';
+
+/** Session-ийг Keycloak-д дуусгана (баталгаажуулах хуудасгүй). */
+export async function endSession(env: ServerEnv, s: Session): Promise<void> {
+  const url = (await oidcConfig(env)).serverMetadata().end_session_endpoint;
+  if (!url) throw new Error('end_session_endpoint алга');
+  const res = await fetch(url, {
+    method: 'POST',
+    body: new URLSearchParams({ client_id: env.OIDC_CLIENT_ID, refresh_token: s.rt }),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(env.OIDC_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`Keycloak logout: ${String(res.status)}`);
 }
 
 /** access token дуусахад 30 сек-ээс бага үлдсэн бол refresh хийнэ. */

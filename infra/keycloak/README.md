@@ -9,6 +9,10 @@
 | `login/footer.ftl` | Тусламжийн мөр (Keycloak-ийн зориулалтын өргөтгөх цэг) |
 | `login/resources/img/globe-*.svg` | Бөмбөрцөг. Гараар засахгүй, доорх хэрэгслээр үүсгэнэ |
 
+## Жолоочийн загвар
+
+`themes/nomada-driver` нь `nomada`-г өвлөж, жолоочийн realm-д (`nomada-drivers`, ADR-0022) утас, PIN гэсэн бичвэр, тоон гар нэмнэ.
+
 ## Бөмбөрцгийг дахин үүсгэх
 
 [world-atlas 2.0.2](https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json) (Natural Earth, public domain) файлыг татаад:

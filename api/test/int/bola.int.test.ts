@@ -178,6 +178,17 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/drivers/:driver_id/photo': 'tenant',
   'PUT /v1/drivers/:driver_id/photo': 'tenant',
   'DELETE /v1/drivers/:driver_id/photo': 'tenant',
+  'GET /v1/drivers/:driver_id/app-access': 'tenant',
+  'POST /v1/drivers/:driver_id/app-access': 'tenant',
+  'DELETE /v1/drivers/:driver_id/app-access': 'tenant',
+  'POST /v1/drivers/:driver_id/app-access/logout': 'tenant',
+  'POST /v1/drivers/:driver_id/app-access/unlock': 'tenant',
+  // Нэвтрэлтгүй: эрх нь 256 битийн холбоос (driver-app.int.test.ts).
+  'POST /v1/driver-activation/check': 'scoped',
+  'POST /v1/driver-activation': 'scoped',
+  // Жолоочийн realm: зөвхөн token-ийн эзэн (driver-app.int.test.ts).
+  'GET /v1/my/profile': 'scoped',
+  'POST /v1/my/consent': 'scoped',
   'GET /v1/driver-assignments': 'tenant',
   'POST /v1/driver-assignments': 'tenant',
   'POST /v1/driver-assignments/:assignment_id/end': 'tenant',
@@ -837,6 +848,12 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect((await app.get(`${path}/photo`, a)).statusCode).toBe(404);
     expect((await app.put(`${path}/photo`, a, jpeg, type)).statusCode).toBe(404);
     expect((await app.delete(`${path}/photo`, a)).statusCode).toBe(404);
+    // Аппын эрх (ADR-0022): өөр байгууллагын жолоочид холбоос гаргах, PIN-ийг хүчингүй болгох боломжгүй.
+    expect((await app.get(`${path}/app-access`, a)).statusCode).toBe(404);
+    expect((await app.post(`${path}/app-access`, a, {})).statusCode).toBe(404);
+    expect((await app.post(`${path}/app-access/logout`, a, {})).statusCode).toBe(404);
+    expect((await app.post(`${path}/app-access/unlock`, a, {})).statusCode).toBe(404);
+    expect((await app.delete(`${path}/app-access`, a)).statusCode).toBe(404);
     expect((await app.post('/v1/driver-assignments', a, { driver_id: d.id, unit_id: au })).statusCode).toBe(404);
     expect((await app.post('/v1/driver-assignments', a, { driver_id: own.id, unit_id: vu })).statusCode).toBe(404);
     expect((await app.post(`/v1/driver-assignments/${as.id}/end`, a, {})).statusCode).toBe(404);

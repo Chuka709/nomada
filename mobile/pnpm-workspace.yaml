@@ -1,0 +1,5 @@
+# React Native-ийн хэрэгслүүд хавтгай node_modules шаарддаг.
+nodeLinker: hoisted
+# Шинэ хувилбарыг 24 цаг хүлээнэ (docs/05): халдагдсан багц ихэвчлэн энэ хугацаанд илэрдэг.
+minimumReleaseAge: 1440
+allowBuilds: {}

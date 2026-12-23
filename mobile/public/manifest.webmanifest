@@ -1,0 +1,18 @@
+{
+  "id": "/m/",
+  "name": "Nomada Жолооч",
+  "short_name": "Nomada",
+  "description": "Жолоочийн өдрийн ажил",
+  "lang": "mn",
+  "start_url": "/m/home",
+  "scope": "/m/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/m/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/m/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/m/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

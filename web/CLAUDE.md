@@ -14,6 +14,8 @@ Local нэвтрэлт: `owner@small.demo.local` / `demo` (docs/17, Keycloak-и�
 - `src/app/` — хуудсууд. Server Component анхдагч; `'use client'` зөвхөн хэрэгтэй навчинд (docs/14).
 - `src/app/auth/{login,callback,logout}` — Keycloak (authorization code + PKCE) сервер талд.
 - `src/app/api/v1/[...path]` — API proxy: session-ийн access token-ийг Bearer болгож `API_URL/v1/*` руу.
+- `src/app/m/{auth,api}` — жолоочийн аппын BFF (ADR-0022): тусдаа realm, cookie `nomada_driver_session` (`Path=/m`),
+  зөвхөн `/v1/my/*`, `/v1/driver-activation*`. Аппын build нь `public/m/` (`mobile/`, git-д орохгүй).
 - `src/server/` — зөвхөн серверийн код (`import 'server-only'`): env, шифрлэсэн cookie, OIDC, proxy.
 - `src/units/` — машины давхарга: `load-states` (`/api/v1/states` cursor-оор), `units-store` (zustand vanilla,
   React-аас гадуур), `units-layer` (circle layer, кадр тутамд нэг `setData`), `UnitsMap` (client).
