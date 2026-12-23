@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dayFrom, installUrl, type Job, jobStatus, jobUnits, listJobs } from '@/installations/jobs-api';
+import { type Checks, checkLines, eventText, unitState } from '@/installations/result-api';
 import { driverEnv, installerEnv, parseServerEnv, type ServerEnv } from '@/server/env';
 import { sessionFromTokens } from '@/server/oidc';
 import { readSession, safeReturnTo, sessionCookie, type Session } from '@/server/session';
@@ -66,6 +67,8 @@ const job = (over: Partial<Job> = {}): Job => ({
   invite_expires_at: '2026-12-24T00:00:00Z',
   closed_at: null,
   created_at: '2026-12-23T00:00:00Z',
+  result_note: null,
+  finished_units: 0,
   created_by: null,
   ...over,
 });
@@ -93,5 +96,40 @@ describe('ажлын жагсаалт', () => {
     const f = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ data: [job()], next_after: null })));
     await listJobs('closed', 'abc', f);
     expect(f.mock.calls[0]?.[0]).toContain('installation-jobs?status=closed&after=abc');
+  });
+});
+
+describe('дүн', () => {
+  const checks: Checks = {
+    connection: { status: 'ok', messages: 3 },
+    gps: { status: 'ok', satellites: 11 },
+    ignition: { status: 'waiting', seen_on: true, seen_off: false },
+    power: { status: 'not_sent', volts: null },
+    complete: false,
+  };
+  it('дутуу шалгалт анхааруулна, илгээдэггүй тэжээл анхааруулахгүй', () => {
+    expect(checkLines(checks).map((c) => [c.text, c.tone])).toEqual([
+      ['Өгөгдөл ирсэн', 'ok'],
+      ['Тогтсон, 11 дагуул', 'ok'],
+      ['Зөвхөн асаасан нь ирсэн', 'open'],
+      ['Илгээдэггүй', 'none'],
+    ]);
+    expect(checkLines({ ...checks, power: { status: 'ok', volts: 0 } })[3]).toMatchObject({
+      text: '0.0 В',
+      tone: 'ok',
+    });
+    expect(unitState({ finished_at: 'x', checks, device: null }).warn).toBe(true);
+    expect(unitState({ finished_at: null, checks: null, device: null })).toEqual({ text: 'Хийгээгүй', warn: false });
+  });
+  it('үйлдлийн түүх; танихгүй төрөл эвдэхгүй', () => {
+    expect(eventText({ kind: 'device_installed', detail: { identifier: '1', replaced: '2' } })).toBe(
+      '1 холбосон, 2-ийг салгасан',
+    );
+    expect(eventText({ kind: 'later', detail: {} })).toBe('Өөрчлөлт хийсэн');
+  });
+  it('уншигчийн WebAssembly зөвшөөрнө, eval үгүй', async () => {
+    const csp = JSON.stringify(await config.headers?.());
+    expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(csp).not.toMatch(/[^-]unsafe-eval/);
   });
 });

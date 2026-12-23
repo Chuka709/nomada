@@ -12,6 +12,8 @@ export class ApiError extends Error {
   constructor(
     readonly kind: FailureKind,
     message: string,
+    /** Серверийн `code`: дэлгэц ялгаж хариулна. */
+    readonly code: string | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -26,6 +28,8 @@ const Problem = z.union([
   z.object({ error: z.object({ message: z.string() }) }).transform((x) => x.error.message),
 ]);
 
+const Code = z.object({ code: z.string() });
+
 export function failureOf(status: number, body: unknown): ApiError {
   const parsed = Problem.safeParse(body);
   const detail = parsed.success ? parsed.data.slice(0, 300) : null;
@@ -36,7 +40,7 @@ export function failureOf(status: number, body: unknown): ApiError {
   // 408, 429: түр зуурынх. Дараалалд байгаа үйлдлийг «татгалзсан» гэж тооцохгүй.
   if (status >= 500 || status === 408 || status === 429)
     return new ApiError('server', 'Сервер түр ажиллахгүй байна. Хэсэг хүлээгээд дахин оролдоно уу');
-  return new ApiError('rejected', detail ?? 'Хүсэлтийг хүлээж авсангүй');
+  return new ApiError('rejected', detail ?? 'Хүсэлтийг хүлээж авсангүй', Code.safeParse(body).data?.code ?? null);
 }
 
 const UPLOAD_TIMEOUT_MS = 60_000;

@@ -5,7 +5,7 @@ import { call, json, parse } from '@/geofences/geofence-api';
 export const MAX_JOB_UNITS = 100;
 export const MAX_DAYS = 30;
 
-const Job = z.object({
+export const Job = z.object({
   id: z.string(),
   status: z.enum(['invited', 'link_needed', 'accepted', 'expired', 'done', 'cancelled']),
   installer_name: z.string(),
@@ -20,6 +20,8 @@ const Job = z.object({
   closed_at: z.string().nullable(),
   created_at: z.string(),
   created_by: z.string().nullable(),
+  result_note: z.string().nullable(),
+  finished_units: z.number(),
 });
 export type Job = z.infer<typeof Job>;
 const Invite = z.object({ token: z.string(), expires_at: z.string() });
@@ -31,6 +33,8 @@ export interface JobInput {
   installer_phone: string;
   unit_ids: string[];
   new_unit_limit: number;
+  /** Бүлгээр хязгаарлагдсан хэрэглэгч шинэ машинтай ажилд заавал сонгоно. */
+  new_unit_group_id: string | null;
   note: string | null;
   expires_on: string;
 }
@@ -80,7 +84,11 @@ export function jobStatus(j: Job, when: (iso: string) => string): { title: strin
         bad: true,
       };
     case 'accepted':
-      return { title: 'Хүлээж авсан', detail: until, bad: false };
+      return {
+        title: j.finished_units > 0 ? `${String(j.finished_units)}/${String(j.units.length)} дууссан` : 'Хүлээж авсан',
+        detail: until,
+        bad: false,
+      };
     case 'expired':
       return { title: 'Хугацаа дууссан', detail: `${j.expires_on}. Сунгавал үргэлжилнэ`, bad: true };
     case 'done':
@@ -97,3 +105,5 @@ export function jobUnits(j: Pick<Job, 'units' | 'new_unit_limit'>): { names: str
   if (shown.length === 0) return { names: extra ?? 'Машин үлдээгүй', extra: null };
   return { names: shown.join(', ') + (rest > 0 ? ` ба өөр ${String(rest)}` : ''), extra };
 }
+/** Суурилуулагч ажилд гар хүрч болох үе эхэлсэн: үзэх дүнтэй. */
+export const hasResult = (j: Pick<Job, 'accepted_at'>): boolean => j.accepted_at !== null;

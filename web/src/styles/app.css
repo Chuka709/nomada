@@ -4003,6 +4003,73 @@ label.rt-free__row {
   overflow-wrap: anywhere;
   user-select: all;
 }
+.in-result {
+  display: grid;
+  gap: var(--space-4);
+}
+.in-result p {
+  margin: 0;
+}
+.in-unit {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.in-unit header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+.in-unit h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.in-unit h3 .nm-muted {
+  font-weight: 400;
+}
+.in-warn {
+  color: var(--warning);
+}
+.in-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.in-checks dt {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.in-checks dd {
+  margin: 0;
+}
+.in-note {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.in-log summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+.in-log ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.in-log li {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: var(--space-3);
+}
 .in-more {
   margin-top: var(--space-4);
 }

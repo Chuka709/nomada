@@ -27,7 +27,8 @@
     "react-native-safe-area-context": "5.11.1",
     "react-native-screens": "4.31.0",
     "react-native-web": "0.21.4",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

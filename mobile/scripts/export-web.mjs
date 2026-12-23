@@ -10,23 +10,32 @@ const dist = join(root, 'dist');
 const fonts = join(root, '../web/public/fonts');
 const target = join(root, '../web/public/m');
 
+// Баркод уншигч (`src/capabilities/Scanner.web.tsx`). Нэрэнд нь хувилбар: хөтөч, прокси хуучныг барихгүй.
+const zxing = join(root, 'node_modules/zxing-wasm');
+const wasm = `zxing_reader-${JSON.parse(readFileSync(join(zxing, 'package.json'), 'utf8')).version}.wasm`;
+
 rmSync(dist, { recursive: true, force: true });
 execFileSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', 'dist'], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, CI: '1', EXPO_NO_TELEMETRY: '1' },
+  env: { ...process.env, CI: '1', EXPO_NO_TELEMETRY: '1', EXPO_PUBLIC_ZXING_WASM: wasm },
 });
 mkdirSync(join(dist, 'fonts'), { recursive: true });
 for (const f of readdirSync(fonts)) {
   if (/^ibm-plex-sans-.*-(400|600)-.*\.woff2$|^OFL\.txt$/.test(f)) cpSync(join(fonts, f), join(dist, 'fonts', f));
 }
 
+mkdirSync(join(dist, 'assets'), { recursive: true });
+cpSync(join(zxing, 'dist/reader/zxing_reader.wasm'), join(dist, 'assets', wasm));
+cpSync(join(zxing, 'LICENSE'), join(dist, 'assets', 'zxing-wasm-LICENSE.txt'));
+
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   );
 const files = walk(dist)
-  .filter((f) => !/\/(sw\.js|metadata\.json|OFL\.txt)$|\.map$/.test(f))
+  // Уншигчийн wasm (~1 MB) урьдчилж татагдахгүй: зөвхөн уншуулах дэлгэц нээхэд, жолоочид хэзээ ч.
+  .filter((f) => !/\/(sw\.js|metadata\.json|OFL\.txt|zxing-wasm-LICENSE\.txt)$|\.(map|wasm)$/.test(f))
   .sort();
 const hash = createHash('sha256');
 for (const f of files) hash.update(relative(dist, f)).update(readFileSync(f));
