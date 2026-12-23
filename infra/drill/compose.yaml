@@ -44,6 +44,21 @@ services:
     environment: { AWS_DEFAULT_REGION: us-east-1, AWS_PAGER: "", AWS_ENDPOINT_URL: "http://backup-s3:8333" }
     mem_limit: 256m
 
+  # Зураг, файл (infra/backup/files.sh). Local файлын санг зөвхөн уншина.
+  files:
+    image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+    init: true
+    entrypoint: ["sleep", "infinity"]
+    environment:
+      FILES_ENDPOINT: http://backup-s3:8333
+      BACKUP_ENDPOINT: http://backup-s3:8333
+      BACKUP_KEY: drill-backup
+      BACKUP_SECRET: drill_backup_local
+      FILES_CIPHER_PASS: drill_files_cipher_local
+    volumes: ["../backup/files.sh:/files.sh:ro"]
+    networks: [default, source]
+    mem_limit: 256m
+
   # Нөөцлөгдөж буй үндсэн сан ба сэргээх цэвэр сервер.
   pg: *pg
   pg-restore: *pg
