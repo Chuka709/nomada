@@ -8,6 +8,7 @@ import { dateTime } from '@/reports/report-format';
 import { FIELD_TYPE_LABEL } from '@/units/unit-fields-api';
 import { UNIT_TYPES } from '@/units/unit-form';
 import { FUEL_LABEL } from '@/units/units-list';
+import { UNIT_COLORS } from '@/ui/unit-visuals';
 import { PERMISSION_GROUPS } from '@/users/users-api';
 import type { AuditChange, AuditEntry } from './audit-api';
 
@@ -46,8 +47,15 @@ const ACTION_OF: Record<string, Record<string, string>> = {
   user: { create: 'урьсан' },
   api_key: { delete: 'хүчингүй болгосон' },
 };
-export const actionText = (e: AuditEntry): string =>
-  ACTION_OF[e.object.type]?.[e.action] ?? ACTION[e.action] ?? e.action;
+/** Архив = устгасан төлөв + `archived_at`; архиваас бүр мөсөн устгахад зөвхөн `archived_at` арилна. */
+const ARCHIVED = 'archived_at';
+export const actionText = (e: AuditEntry): string => {
+  const a = e.object.type === 'unit' ? e.changes.find((c) => c.field === ARCHIVED) : undefined;
+  if (a?.new !== undefined) return 'архивласан';
+  if (a && e.action === 'update') return 'устгасан';
+  return plainAction(e);
+};
+const plainAction = (e: AuditEntry): string => ACTION_OF[e.object.type]?.[e.action] ?? ACTION[e.action] ?? e.action;
 
 const ACTOR: Record<string, string> = {
   support: 'Nomada дэмжлэг',
@@ -172,6 +180,7 @@ const VALUES: Record<string, Record<string, string>> = {
   unit_access: { all: 'Бүх машин', groups: 'Зөвхөн олгосон бүлэг' },
   ignition_sensor: { connected: 'Холбосон', none: 'Холбоогүй' },
   fuel_type: FUEL_LABEL,
+  color: Object.fromEntries(UNIT_COLORS.map((c) => [c.key, c.label])),
   severity: SEVERITY_LABEL,
   min_severity: SEVERITY_LABEL,
   match: { all: 'Бүгд', any: 'Аль нэг' },
@@ -248,6 +257,9 @@ export function changeLine(e: AuditEntry, c: AuditChange, tz: string): Line {
 export function lines(e: AuditEntry, tz: string): Line[] {
   const title = new Set(['name', 'display_name', 'label', 'installer_name', 'device_identifier']);
   return e.changes
+    .filter(
+      (c) => !(c.field === ARCHIVED || (c.field === 'status' && e.object.type === 'unit' && e.action !== 'update')),
+    )
     .filter((c) => e.action === 'update' || e.action === 'restore' || !title.has(c.field))
     .map((c) => changeLine(e, c, tz));
 }

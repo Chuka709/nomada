@@ -86,6 +86,20 @@ describe('үйлдлийн бүртгэл', () => {
     ).toBe('1234 ба өөр 24');
   });
 
+  it('машины архив, сэргээлт, архиваас устгасан', () => {
+    const unit = { type: 'unit', id: 'u', name: '1234' };
+    const e = (action: string, ...changes: AuditEntry['changes']) => entry({ action, object: unit, changes });
+    const archived = e(
+      'delete',
+      { field: 'archived_at', new: '2026-12-23T00:00:00Z' },
+      { field: 'status', old: 'active', new: 'deleted' },
+    );
+    expect([actionText(archived), lines(archived, TZ)]).toEqual(['архивласан', []]);
+    expect(actionText(e('restore', { field: 'archived_at', old: '2026-12-23T00:00:00Z' }))).toBe('сэргээсэн');
+    expect(actionText(e('update', { field: 'archived_at', old: '2026-12-23T00:00:00Z' }))).toBe('устгасан');
+    expect(actionText(e('delete', { field: 'status', old: 'active', new: 'deleted' }))).toBe('устгасан');
+  });
+
   it('хэн, үйлдэл, гарчигт байгаа нэрийг давтахгүй', () => {
     expect(actorText({ kind: 'support', id: null, name: null })).toBe('Nomada дэмжлэг');
     expect(actorText({ kind: 'api_key', id: 'k', name: 'TMS' })).toBe('TMS (API түлхүүр)');

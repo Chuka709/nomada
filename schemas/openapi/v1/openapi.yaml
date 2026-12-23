@@ -449,6 +449,154 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Units]
+      operationId: deleteUnit
+      summary: Буруу нэмсэн машиныг устгах
+      description: |
+        Зөвхөн бүртгэснээс хойш 24 цагийн дотор; сарын төлбөрт орохгүй, сэргээхгүй, `external_id` чөлөөлөгдөнө. Хугацаа
+        өнгөрсөн бол 409: архивлана. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/archive:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    post:
+      tags: [Units]
+      operationId: archiveUnit
+      summary: Машин архивлах
+      description: |
+        Машин жагсаалт, газрын зураг, тайлангаас гарч, өгөгдөл хүлээн авахаа болино; түүх хадгалагдаж, сэргээхэд буцаж
+        харагдана. Төхөөрөмж, жолооч чөлөөлөгдөнө, хүлээгдэж буй команд цуцлагдана. Дараа сараас төлбөрт орохгүй.
+        409 — өнөөдөр эсвэл цаашдын дуусаагүй маршруттай. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: Архивласан
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [archived_at, device_released]
+                properties:
+                  archived_at:
+                    type: string
+                    format: date-time
+                  device_released:
+                    type: boolean
+                    description: Холбоотой төхөөрөмж байсан, салгасан.
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/restore:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    post:
+      tags: [Units]
+      operationId: restoreUnit
+      summary: Архиваас сэргээх
+      description: |
+        Сэргээсэн сар бүтнээр төлбөрт орно (нэг сард нэг удаа). Архивлахад салгасан төхөөрөмж чөлөөтэй бол буцаж
+        холбогдоно; жолоочийг дахин оноох шаардлагатай. 409 — машины хязгаар (`unit_limit`). Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: Сэргээсэн
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_restored]
+                properties:
+                  device_restored:
+                    type: boolean
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /archived-units:
+    get:
+      tags: [Units]
+      operationId: listArchivedUnits
+      summary: Архивласан машинууд
+      description: Сүүлд архивласан нь эхэндээ. Эрх `units.configure`; бүлгээр хязгаарлагдсан хүнд өөрийн бүлгийнх.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: q
+          in: query
+          description: Нэр, улсын дугаараар (том жижиг үсэг, зай хамаарахгүй).
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ArchivedUnit'
+                  next_cursor:
+                    type: [string, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
   /unit-fields:
     get:
@@ -10490,6 +10638,29 @@ components:
           uniqueItems: true
           items:
             $ref: './components/common.yaml#/components/schemas/Uuid'
+    ArchivedUnit:
+      type: object
+      required: [id, name, plate_number, type, icon, color, created_at, archived_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
+        type:
+          type: string
+        icon:
+          type: [string, 'null']
+        color:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        archived_at:
+          type: string
+          format: date-time
     UnitCreate:
       type: object
       additionalProperties: false

@@ -33,6 +33,7 @@ export const ApiUnit = z.object({
   capacity_kg: z.number().nullable(),
   custom_fields: z.record(z.string(), z.unknown()),
   group_ids: z.array(z.string()).default([]),
+  created_at: z.string().optional(),
 });
 export type ApiUnit = z.infer<typeof ApiUnit>;
 
