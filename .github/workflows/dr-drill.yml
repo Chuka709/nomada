@@ -1,0 +1,55 @@
+# Нөөцлөлт ба сэргээлтийн туршилт (docs/06-backup-dr.md): сар бүр, мөн холбогдох файл өөрчлөгдөх бүрд.
+# Хиймэл өгөгдөл дээр; жинхэнэ нөөцийн сарын туршилт staging-д тусдаа (хостинг шийдэгдсэний дараа).
+name: dr-drill
+
+on:
+  pull_request:
+    paths:
+      - 'infra/backup/**'
+      - 'infra/drill/**'
+      - 'infra/postgres/**'
+      - 'scripts/dr/**'
+      - 'scripts/dev/lib.sh'
+      - 'infra/local/compose.yaml'
+      - '.github/workflows/dr-drill.yml'
+  schedule:
+    - cron: '0 18 1 * *' # сар бүрийн 2-нд 02:00 (Улаанбаатар)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dr-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: PostgreSQL, ClickHouse асаах (local compose-той ижил image)
+        run: docker compose -f infra/local/compose.yaml --profile telemetry up -d --wait postgres clickhouse
+
+      - name: Migration
+        run: make db-migrate
+
+      - name: Хиймэл өгөгдөл
+        run: |
+          docker compose -f infra/local/compose.yaml exec -T postgres psql -U gps -d gps -X -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO tenants (id, name, unit_limit)
+            SELECT gen_random_uuid(), 'Туршилт ' || n, 1000 FROM generate_series(1, 5) n;
+          INSERT INTO units (id, tenant_id, name)
+            SELECT gen_random_uuid(), t.id, 'Машин ' || n FROM tenants t, generate_series(1, 200) n;
+          SQL
+          docker compose -f infra/local/compose.yaml --profile telemetry exec -T clickhouse \
+            clickhouse-client --user gps --password gps_local -q "
+            INSERT INTO gps.positions (tenant_id, unit_id, device_time, latitude, longitude, valid)
+            SELECT generateUUIDv4(), generateUUIDv4(), now64(3) - number * 60, 47.9, 106.9, true FROM numbers(100000)"
+
+      - name: Туршилт
+        run: make dr-drill

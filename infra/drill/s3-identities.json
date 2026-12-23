@@ -1,0 +1,6 @@
+{
+  "identities": [
+    { "name": "drill-admin", "credentials": [{ "accessKey": "drill-admin", "secretKey": "drill_admin_local" }], "actions": ["Admin", "Read", "Write", "List", "Tagging"] },
+    { "name": "drill-backup", "credentials": [{ "accessKey": "drill-backup", "secretKey": "drill_backup_local" }], "actions": ["Read:nomada-backup", "Write:nomada-backup", "List:nomada-backup"] }
+  ]
+}

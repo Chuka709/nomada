@@ -20,7 +20,8 @@ compose(){ docker compose -f "$COMPOSE_FILE" "$@"; }
 
 require_docker(){
   command -v docker >/dev/null || die "docker олдсонгүй — make dev-doctor"
-  docker info >/dev/null 2>&1 || die "Docker ажиллахгүй байна — Docker Desktop-ийг асаана уу (WSL integration: Ubuntu-20.04)"
+  # `docker info` биш: Docker Desktop-ийн plugin бүрийг ачаалдаг, нэг нь гацвал хугацаагүй хүлээнэ.
+  docker version --format '{{.Server.Version}}' >/dev/null 2>&1 || die "Docker ажиллахгүй байна — Docker Desktop-ийг асаана уу (WSL integration: Ubuntu-20.04)"
 }
 
 # service_running <нэр> — compose-ийн сервис ажиллаж байгаа эсэх
