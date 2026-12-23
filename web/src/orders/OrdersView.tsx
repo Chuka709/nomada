@@ -240,24 +240,24 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
             </button>
           )}
         </div>
-        {reviews.length > 0 && (
-          <div className="nm-notice nm-notice--warning ord-review-bar" role="status">
-            <div>
-              <div className="nm-notice__title">Жолоочийн {reviews.length} тэмдэглэл шийдвэр хүлээж байна</div>
-              Сүлжээгүй үед хийсэн нь захиалгын одоогийн төлөвтэй зөрсөн.
-            </div>
-            <button
-              type="button"
-              className="nm-btn nm-btn--secondary"
-              onClick={() => {
-                setReviewing(true);
-              }}
-            >
-              Шалгах
-            </button>
-          </div>
-        )}
         <div className="units-page__table">
+          {reviews.length > 0 && (
+            <div className="nm-notice nm-notice--warning ord-review-bar" role="status">
+              <div>
+                <div className="nm-notice__title">Жолоочийн {reviews.length} тэмдэглэл шийдвэр хүлээж байна</div>
+                Сүлжээгүй үед хийсэн нь захиалгын одоогийн төлөвтэй зөрсөн.
+              </div>
+              <button
+                type="button"
+                className="nm-btn nm-btn--secondary"
+                onClick={() => {
+                  setReviewing(true);
+                }}
+              >
+                Шалгах
+              </button>
+            </div>
+          )}
           {error ? (
             <div className="nm-notice nm-notice--danger units-page__msg" role="alert">
               <div>

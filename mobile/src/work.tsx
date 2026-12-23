@@ -3,7 +3,20 @@ import { useRouter } from 'expo-router';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getProfile, getRoutes, type MyOrder, type MyRoute, MyRoutes, type MyStop, Profile } from './api';
 import { capabilities } from './capabilities';
-import { enqueue, fileKey, filesOf, flush, isOpen, type Item, type NewItem, overlay, pending, retry } from './queue';
+import { dayOffset } from './dates';
+import {
+  enqueue,
+  fileKey,
+  flush,
+  isOpen,
+  type Item,
+  markReview,
+  type NewItem,
+  overlay,
+  pending,
+  queuedFiles,
+  retry,
+} from './queue';
 
 const PROFILE = 'profile';
 const routesKey = (driver: string): string => `routes:${driver}`;
@@ -23,6 +36,8 @@ export interface Work {
   now: number;
   clearNotice: () => void;
   act: (item: NewItem) => Promise<void>;
+  /** Нэг даралтын үйлдэл: утсанд хадгалж чадаагүй бол `notice`-оор хэлнэ. */
+  tap: (item: NewItem) => Promise<void>;
   resend: () => Promise<void>;
   sync: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -78,8 +93,11 @@ export function WorkProvider({ children }: { children: ReactNode }) {
         if (result.result === 'skipped') merge({ notice: `${item.label}: диспетчер өөрчилсөн тул хэрэгжээгүй` });
         // Шинэ жагсаалт ирэх хүртэл хийсэн нь буцаж «хийгээгүй» болж харагдахгүй.
         const old = MyRoutes.safeParse(await capabilities.store.get(routesKey(id)));
-        if (old.success && result.result === 'applied') {
-          const routes = overlay(old.data, [item]);
+        if (old.success && result.result !== 'skipped') {
+          const routes =
+            result.result === 'review' && 'order_id' in item
+              ? markReview(old.data, item.order_id)
+              : overlay(old.data, [item]);
           await capabilities.store.set(routesKey(id), routes);
           merge({ routes });
         }
@@ -109,6 +127,8 @@ export function WorkProvider({ children }: { children: ReactNode }) {
           merge({ error: null });
         } catch (err) {
           const error = asError(err);
+          // Эрх дууссан, хаагдсан утсанд харилцагчийн мэдээлэл үлдэхгүй. Илгээгдээгүй үйлдэл үлдэнэ.
+          if (error.kind === 'signed_out' || error.kind === 'blocked') await forget().catch(() => undefined);
           // Зөвхөн нэвтрэлт дууссан үед гарна; сүлжээгүй бол хадгалснаараа ажиллана.
           if (error.kind === 'signed_out') router.replace('/login');
           else merge({ error });
@@ -139,9 +159,17 @@ export function WorkProvider({ children }: { children: ReactNode }) {
     const { profile } = state;
     if (!profile) return null;
     const { id } = profile;
+    const act = async (item: NewItem) => {
+      await enqueue(id, item);
+      merge({ items: await pending(id) });
+      void sync();
+    };
     return {
       profile,
-      routes: state.routes && overlay(state.routes, state.items),
+      // Хадгалсан жагсаалт хоносон байж болно: `day`-г утасны одоогийн цагаар дахин бодно.
+      routes:
+        state.routes &&
+        overlay(state.routes, state.items).map((r) => ({ ...r, day: dayOffset(r.date, state.now, profile.timezone) })),
       items: state.items,
       error: state.error,
       notice: state.notice,
@@ -150,11 +178,11 @@ export function WorkProvider({ children }: { children: ReactNode }) {
         merge({ notice: null });
       },
       sync,
-      async act(item) {
-        await enqueue(id, item);
-        merge({ items: await pending(id) });
-        void sync();
-      },
+      act,
+      tap: (item) =>
+        act(item).catch(() => {
+          merge({ notice: `${item.label}: утсанд хадгалж чадсангүй. Санах ойгоо шалгаад дахин дарна уу` });
+        }),
       async resend() {
         await retry(id);
         merge({ items: await pending(id) });
@@ -164,8 +192,8 @@ export function WorkProvider({ children }: { children: ReactNode }) {
         await capabilities.signOut();
         // Харилцагчийн утас, хаяг, ноорог зураг утсанд үлдэхгүй. Илгээгдээгүй үйлдэл, зураг нь үлдэнэ.
         const left = await pending(id);
-        const keep = new Set(left.flatMap(filesOf).map(fileKey));
-        const files = (await capabilities.store.keys('file:')).filter((k) => !keep.has(k));
+        const queued = await queuedFiles();
+        const files = (await capabilities.store.keys('file:')).filter((k) => !queued.has(k.slice(fileKey('').length)));
         await capabilities.store.remove([
           PROFILE,
           routesKey(id),
@@ -180,8 +208,11 @@ export function WorkProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={{ work, state, sync }}>{children}</Context.Provider>;
 }
 
+const forget = async (): Promise<void> => capabilities.store.remove(await capabilities.store.keys('routes:'));
+
 /** Дууссан, эсвэл надад байхаа больсон захиалгын ноорог. */
 async function dropDrafts(routes: readonly MyRoute[]): Promise<void> {
+  const queued = await queuedFiles();
   const open = new Set(
     routes.flatMap((r) => r.stops.flatMap((s) => s.orders.filter((o) => isOpen(o.status)).map((o) => draftKey(o.id)))),
   );
@@ -192,8 +223,7 @@ async function dropDrafts(routes: readonly MyRoute[]): Promise<void> {
       typeof draft === 'object' && draft !== null && 'photos' in draft && Array.isArray(draft.photos)
         ? draft.photos.map(String)
         : [];
-    // Илгээхээр дараалалд орсон зургийг үлдээнэ: дараалалд ормогц ноорог нь устсан байдаг.
-    await capabilities.store.remove([k, ...photos.map(fileKey)]);
+    await capabilities.store.remove([k, ...photos.filter((p) => !queued.has(p)).map(fileKey)]);
   }
 }
 

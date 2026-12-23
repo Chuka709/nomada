@@ -15,6 +15,12 @@ export function routeStep(r: MyRoute): 'accept' | 'start' | null {
   if (orders.some((o) => o.status === 'assigned') && !r.started_at) return 'accept';
   return orders.some((o) => o.status === 'accepted' || o.status === 'assigned') ? 'start' : null;
 }
+/** Цэгийн нэр, эсвэл ганц хүлээн авагчийн нэр; хоёулаа үгүй бол хаяг. */
+export function stopTitle(s: MyStop): string {
+  const names = new Set(s.orders.map((o) => (o.action === 'dropoff' ? o.customer : null)));
+  const [only] = names;
+  return s.name ?? (names.size === 1 && only ? only : s.address);
+}
 export function summary(s: MyStop): string {
   const goods = s.orders.map((o) => o.goods).filter((g): g is string => g !== null);
   const kind = onlyPickup(s) && s.orders.some((o) => o.action === 'pickup') ? 'Ачилт' : 'Хүргэлт';

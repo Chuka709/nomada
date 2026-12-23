@@ -7,10 +7,15 @@ function pick(): Promise<File | null> {
     input.type = 'file';
     input.accept = 'image/*';
     input.setAttribute('capture', 'environment');
+    // iOS хуудсанд залгаагүй input-ийн `change`-ийг заримдаа өгдөггүй.
+    input.hidden = true;
+    document.body.append(input);
     input.onchange = () => {
+      input.remove();
       done(input.files?.[0] ?? null);
     };
     input.addEventListener('cancel', () => {
+      input.remove();
       done(null);
     });
     input.click();

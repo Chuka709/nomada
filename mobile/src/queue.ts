@@ -38,16 +38,31 @@ export async function pending(driver: string): Promise<Item[]> {
   const raw = await capabilities.store.get(key(driver));
   return raw === undefined ? [] : Items.parse(raw);
 }
+/** Утсан дээрх БҮХ жолоочийн илгээгдээгүй зураг: нэг утсыг ээлжилж хэрэглэхэд нөгөөгийнхийг устгахгүй. */
+export async function queuedFiles(): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const k of await capabilities.store.keys(key('')))
+    for (const f of (await pending(k.slice(key('').length))).flatMap(filesOf)) out.add(f);
+  return out;
+}
 const change = (driver: string, f: (items: Item[]) => Item[]): Promise<void> =>
   capabilities.store.update(key(driver), (old) => f(old === undefined ? [] : Items.parse(old)));
 const patch = (driver: string, id: string, f: (i: Item) => Item): Promise<void> =>
   change(driver, (items) => items.map((i) => (i.id === id ? f(i) : i)));
 
+/** Нэг товчийг хоёр дарсан: цэг, маршрутын үйлдэл давхардахгүй. */
+const sameTap = (a: Item, b: Item): boolean =>
+  a.kind === b.kind &&
+  'route_id' in a &&
+  'route_id' in b &&
+  a.route_id === b.route_id &&
+  ('stop_id' in a ? a.stop_id : null) === ('stop_id' in b ? b.stop_id : null);
+
 /** Файлууд нь `fileKey`-ээр аль хэдийн хадгалагдсан байна. */
 export async function enqueue(driver: string, item: NewItem): Promise<void> {
   const base = { id: capabilities.newId(), occurred_at: new Date().toISOString(), problem: null };
   const full: Item = item.kind === 'deliver' ? { ...item, ...base, sent: [] } : { ...item, ...base };
-  await change(driver, (items) => [...items, full]);
+  await change(driver, (items) => (items.some((i) => sameTap(i, full)) ? items : [...items, full]));
 }
 /** Татгалзсаныг дахин оролдуулна. */
 export const retry = (driver: string): Promise<void> =>
@@ -136,4 +151,10 @@ function applyTo(r: MyRoute, i: Item): MyRoute {
     })),
   };
 }
+/** Диспетчер шийдэх хүртэл дахин тэмдэглүүлэхгүй. */
+export const markReview = (routes: readonly MyRoute[], order: string): MyRoute[] =>
+  routes.map((r) => ({
+    ...r,
+    stops: r.stops.map((s) => ({ ...s, orders: s.orders.map((o) => (o.id === order ? { ...o, review: true } : o)) })),
+  }));
 export const isOpen = (s: string): boolean => s === 'assigned' || s === 'accepted' || s === 'in_progress';

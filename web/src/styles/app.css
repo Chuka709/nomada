@@ -3369,7 +3369,7 @@ dialog.wh-log {
 .ord-review-bar {
   align-items: center;
   justify-content: space-between;
-  margin: 0 var(--space-4) var(--space-3);
+  margin: var(--space-3) var(--space-4);
 }
 .ord-reviews {
   display: grid;

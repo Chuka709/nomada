@@ -9,6 +9,7 @@ vi.mock('@/capabilities', () => {
       newId: () => `id${++n}`,
       store: {
         get: (k: string) => Promise.resolve(kv.get(k)),
+        keys: (p: string) => Promise.resolve([...kv.keys()].filter((k) => k.startsWith(p))),
         set: (k: string, v: unknown) => Promise.resolve(void kv.set(k, structuredClone(v))),
         update: (k: string, f: (o: unknown) => unknown) =>
           Promise.resolve(void kv.set(k, structuredClone(f(kv.get(k))))),
@@ -21,8 +22,8 @@ vi.mock('@/capabilities', () => {
   };
 });
 import type { MyOrder, MyRoute, MyStop } from '@/api';
-import { currentStop, routeStep, stopDone } from '@/progress';
-import { enqueue, flush, type NewItem, overlay, pending, retry } from '@/queue';
+import { currentStop, routeStep, stopDone, stopTitle } from '@/progress';
+import { enqueue, flush, type NewItem, markReview, overlay, pending, queuedFiles, retry } from '@/queue';
 
 const order = (
   id: string,
@@ -163,9 +164,22 @@ describe('дараалал', () => {
     expect((await pending('d'))[0]?.problem).toContain('Зураг');
   });
 
+  it('хоёр дарсан товч нэг үйлдэл; хүргэлт давхардсан гэж хаягдахгүй', async () => {
+    const tap: NewItem = { kind: 'arrive', route_id: 'r', stop_id: 's', label: '' };
+    await enqueue('d', tap);
+    await enqueue('d', tap);
+    await enqueue('d', { ...tap, stop_id: 's2' });
+    await enqueue('d', deliver('o1'));
+    await enqueue('d', deliver('o1'));
+    expect(await pending('d')).toHaveLength(4);
+  });
+
   it('жолооч бүр өөрийн дараалалтай', async () => {
     await enqueue('d', deliver('o1'));
     expect(await pending('e')).toEqual([]);
+    await enqueue('e', deliver('o2', ['f2']));
+    await enqueue('d', deliver('o3', ['f3']));
+    expect(await queuedFiles()).toEqual(new Set(['f2', 'f3']));
   });
 });
 
@@ -184,6 +198,19 @@ describe('дэлгэц дээрх явц', () => {
     expect(end?.stops.map((s) => s.orders[0]?.status)).toEqual(['delivered', 'cancelled']);
     expect(end && currentStop(end)).toBeNull();
     expect(r.started_at).toBeNull();
+  });
+
+  it('диспетчер шалгаж буй нь зөвхөн тухайн захиалгад', () => {
+    const [r] = markReview([route(true, stop('s', order('a'), order('b')))], 'a');
+    expect(r?.stops[0]?.orders.map((o) => o.review)).toEqual([true, false]);
+  });
+
+  it('цэгийн гарчиг', () => {
+    const a = { ...stop('s', { ...order('a'), customer: 'Номин' }), name: null, address: 'СБД' };
+    expect(stopTitle(a)).toBe('Номин');
+    expect(stopTitle({ ...a, orders: [...a.orders, { ...order('b'), customer: 'Өөр' }] })).toBe('СБД');
+    expect(stopTitle({ ...a, orders: [order('a')] })).toBe('СБД');
+    expect(stopTitle({ ...a, name: 'Салбар 3' })).toBe('Салбар 3');
   });
 
   it('ачих цэг явсны дараа дуусна; дараалал', () => {

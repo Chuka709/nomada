@@ -6,7 +6,8 @@ import type { MyRoute, MyStop } from '@/api';
 import { clock, dayTitle, windowText } from '@/dates';
 import { DriverTabs } from '@/DriverTabs';
 import { InstallCard } from '@/InstallCard';
-import { currentStop, onlyPickup, routeStep, stopDone, summary } from '@/progress';
+import { currentStop, onlyPickup, routeStep, stopDone, stopTitle, summary } from '@/progress';
+import { isOpen } from '@/queue';
 import { SyncNote } from '@/SyncNote';
 import { usePalette } from '@/theme';
 import { Button, Card, Row, Screen, Segmented, T, Title } from '@/ui';
@@ -69,7 +70,7 @@ export default function Home() {
 }
 
 function NextStep({ route, several }: { route: MyRoute; several: boolean }) {
-  const { act, profile } = useWork();
+  const { tap, profile } = useWork();
   const [busy, setBusy] = useState(false);
   const step = routeStep(route);
   if (!step) return null;
@@ -81,7 +82,7 @@ function NextStep({ route, several }: { route: MyRoute; several: boolean }) {
       busy={busy}
       onPress={() => {
         setBusy(true);
-        void act({ kind: step, route_id: route.id, label: `${label}, ${route.date}` }).finally(() => {
+        void tap({ kind: step, route_id: route.id, label: `${label}, ${route.date}` }).finally(() => {
           setBusy(false);
         });
       }}
@@ -163,17 +164,18 @@ function StopRow({
 }) {
   const c = usePalette();
   const router = useRouter();
-  const { act } = useWork();
+  const { tap } = useWork();
   const done = stopDone(stop);
   const failed = done && stop.orders.some((o) => o.status === 'failed');
-  const name = stop.name ?? stop.address;
+  const name = stopTitle(stop);
+  const drops = stop.orders.filter((o) => o.action === 'dropoff' && isOpen(o.status));
   const eta = stop.eta_arrive_at ?? stop.plan_arrive_at;
   const [first] = stop.orders;
   const time = done
     ? stop.arrived_at && clock(stop.arrived_at, timezone)
     : stop.arrived_at
       ? `${clock(stop.arrived_at, timezone)}-д ирсэн`
-      : (eta && `ойролцоогоор ${clock(eta, timezone)}`) || (first && windowText(first.from, first.to, timezone));
+      : (eta && `~${clock(eta, timezone)}`) || (first && windowText(first.from, first.to, timezone));
   const open = () => {
     router.push(`/stop/${stop.id}`);
   };
@@ -210,9 +212,19 @@ function StopRow({
           <T style={{ fontWeight: done ? '400' : '600' }} tone={done ? 'muted' : 'ink'} numberOfLines={2}>
             {name}
           </T>
+          {name === stop.address || done ? null : (
+            <T size="small" numberOfLines={2}>
+              {stop.address}
+            </T>
+          )}
           <T size="small" tone="muted">
             {[summary(stop), time].filter(Boolean).join(' · ')}
           </T>
+          {stop.orders.every((o) => o.status === 'cancelled') ? (
+            <T size="small" tone="danger">
+              Цуцалсан
+            </T>
+          ) : null}
           {failed ? (
             <T size="small" tone="danger">
               Хүргэж чадаагүй захиалгатай
@@ -226,13 +238,18 @@ function StopRow({
         </Pressable>
         {current ? (
           <Row>
-            <Button label="Дэлгэрэнгүй" kind="secondary" grow={1} onPress={open} />
+            <Button
+              label={stop.arrived_at === null ? 'Навигац' : 'Мэдээлэл'}
+              kind="secondary"
+              grow={1}
+              onPress={open}
+            />
             {stop.arrived_at === null ? (
               <Button
                 label="Ирлээ"
                 grow={1.4}
                 onPress={() => {
-                  void act({ kind: 'arrive', route_id: route.id, stop_id: stop.id, label: `Ирсэн: ${name}` });
+                  void tap({ kind: 'arrive', route_id: route.id, stop_id: stop.id, label: `Ирсэн: ${name}` });
                 }}
               />
             ) : onlyPickup(stop) ? (
@@ -240,11 +257,20 @@ function StopRow({
                 label="Ачаад явлаа"
                 grow={1.4}
                 onPress={() => {
-                  void act({ kind: 'depart', route_id: route.id, stop_id: stop.id, label: `Явсан: ${name}` });
+                  void tap({ kind: 'depart', route_id: route.id, stop_id: stop.id, label: `Явсан: ${name}` });
                 }}
               />
             ) : (
-              <Button label="Хүргэх" grow={1.4} onPress={open} />
+              <Button
+                label="Хүргэх"
+                grow={1.4}
+                onPress={() => {
+                  const [only] = drops;
+                  // Ганц захиалгатай бол шууд баталгааны маягт руу.
+                  if (only && drops.length === 1 && !only.review) router.push(`/deliver/${only.id}`);
+                  else open();
+                }}
+              />
             )}
           </Row>
         ) : null}

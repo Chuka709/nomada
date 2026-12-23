@@ -4,7 +4,7 @@ import type { MyOrder } from '@/api';
 import { capabilities } from '@/capabilities';
 import { clock, windowText } from '@/dates';
 import { MapButtons } from '@/MapButtons';
-import { onlyPickup, STATUS } from '@/progress';
+import { onlyPickup, STATUS, stopTitle } from '@/progress';
 import { isOpen } from '@/queue';
 import { SyncNote } from '@/SyncNote';
 import { Button, Card, Row, Screen, T } from '@/ui';
@@ -20,7 +20,7 @@ const phones = (raw: string | null): string[] =>
 
 export default function Stop() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { routes, profile, act } = useWork();
+  const { routes, profile, tap } = useWork();
   const router = useRouter();
   const tz = profile.timezone;
   const route = routes?.find((r) => r.stops.some((s) => s.id === id));
@@ -32,10 +32,10 @@ export default function Stop() {
       </Screen>
     );
   }
-  const name = stop.name ?? stop.address;
+  const name = stopTitle(stop);
   const working = route.day < 1 && route.started_at !== null;
   const visit = (kind: 'arrive' | 'depart') => {
-    void act({
+    void tap({
       kind,
       route_id: route.id,
       stop_id: stop.id,
@@ -66,13 +66,15 @@ export default function Stop() {
     >
       <SyncNote />
       <View style={{ gap: 4 }}>
-        {stop.name && stop.name !== stop.address ? <T>{stop.address}</T> : null}
+        <T>{stop.address}</T>
         <T size="small" tone="muted">
           {stop.arrived_at
             ? `${clock(stop.arrived_at, tz)}-д ирсэн${stop.departed_at ? `, ${clock(stop.departed_at, tz)}-д явсан` : ''}`
-            : (stop.eta_arrive_at ?? stop.plan_arrive_at)
+            : hasOpen && (stop.eta_arrive_at ?? stop.plan_arrive_at)
               ? `Ойролцоогоор ${clock(stop.eta_arrive_at ?? stop.plan_arrive_at ?? '', tz)}-д хүрнэ`
-              : 'Ирэх цаг тооцоогүй'}
+              : hasOpen
+                ? 'Ирэх цаг тооцоогүй'
+                : ''}
         </T>
       </View>
       <MapButtons to={stop.location} />

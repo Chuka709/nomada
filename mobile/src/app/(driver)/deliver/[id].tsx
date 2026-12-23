@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 import { capabilities, SignaturePad } from '@/capabilities';
+import { stopTitle } from '@/progress';
 import { fileKey, isOpen } from '@/queue';
 import { usePalette } from '@/theme';
 import { Button, ErrorNote, Input, Loading, Screen, T } from '@/ui';
@@ -43,7 +44,7 @@ export default function Deliver() {
     );
   }
   if (!draft) return <Loading />;
-  return <Form id={id} number={found.order.number} name={found.stop.name ?? found.stop.address} initial={draft} />;
+  return <Form id={id} number={found.order.number} name={stopTitle(found.stop)} initial={draft} />;
 }
 
 function Form({ id, number, name, initial }: { id: string; number: number; name: string; initial: Draft }) {
@@ -141,8 +142,9 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
           {draft.photos.length < MAX_PHOTOS ? <AddPhoto busy={busy === 'photo'} onPress={() => void add()} /> : null}
         </View>
       </View>
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      <View>
+        {/* Өндөр тогтмол: эхний зураасаар «Арилгах» гарахад талбар хуруун доор шилжихгүй. */}
+        <View style={styles.signHead}>
           <T size="small" tone="muted">
             Гарын үсэг
           </T>
@@ -238,6 +240,7 @@ function Thumb({ id, n, onRemove }: { id: string; n: number; onRemove: () => voi
 }
 
 const styles = StyleSheet.create({
+  signHead: { height: 48, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tile: { width: 96, height: 96, borderRadius: 10 },
   add: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   image: { width: 96, height: 96, borderRadius: 10 },

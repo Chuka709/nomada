@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/capabilities', () => ({ capabilities: { apiBase: '/m/api' } }));
 import { ApiError, failureOf, getProfile, giveConsent } from '@/api';
 import { CONSENT_VERSION } from '@/consent';
-import { clock, dayTitle, windowText } from '@/dates';
+import { clock, dayOffset, dayTitle, windowText } from '@/dates';
 import { pinProblem } from '@/pin';
 
 const api = (path: string): string =>
@@ -33,6 +33,13 @@ it('өдөр байгууллагын цагийн бүсээр', () => {
   const now = new Date('2026-12-23T17:00:00Z');
   expect(dayTitle(now, 'Asia/Ulaanbaatar')).toBe('Пүрэв, 12-р сарын 24');
   expect(dayTitle(now, 'UTC')).toBe('Лхагва, 12-р сарын 23');
+});
+
+it('сүлжээгүй хоносон жагсаалтын өдөр', () => {
+  const now = Date.parse('2026-12-23T17:30:00Z'); // Ховдод 24-ний 00:30
+  expect(dayOffset('2026-12-23', now, 'Asia/Hovd')).toBe(-1);
+  expect(dayOffset('2026-12-24', now, 'Asia/Hovd')).toBe(0);
+  expect(dayOffset('2026-12-24', now, 'UTC')).toBe(1);
 });
 
 it('цаг, цонх', () => {
