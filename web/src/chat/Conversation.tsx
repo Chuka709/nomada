@@ -20,6 +20,7 @@ import { clock, isLate, mergeMessages, mergeRead, toBlocks } from './chat-list';
 import Composer from './Composer';
 
 interface Thread {
+  tz: string;
   driver: ChatDriver;
   messages: Message[];
   /** Өмнөх мессеж серверт бий. */
@@ -86,9 +87,16 @@ export default function Conversation({
       const had = current.current;
       if (!had) {
         const p = await listMessages(id);
-         
+
         if (!alive.current) return;
-        current.current = { driver: p.driver, messages: p.data, older: p.more, read: p.read, openedAt: p.read.staff };
+        current.current = {
+          tz: p.timezone,
+          driver: p.driver,
+          messages: p.data,
+          older: p.more,
+          read: p.read,
+          openedAt: p.read.staff,
+        };
         setThread(current.current);
       } else {
         for (;;) {
@@ -100,7 +108,7 @@ export default function Conversation({
             read: mergeRead(t.read, p.read),
           }));
           if (p.data.length > 0 && !atEnd.current) setBelow(true);
-           
+
           if (!p.more || !alive.current) break;
         }
       }
@@ -108,7 +116,6 @@ export default function Conversation({
       setNow(Date.now());
       seen();
     } catch (err) {
-       
       if (alive.current) setError(onError(err));
     }
   }, [id, onError, put, seen]);
@@ -267,7 +274,7 @@ export default function Conversation({
                 : 'Одоогоор бичилцээгүй байна.'}
             </p>
           )}
-          {toBlocks(thread.messages, thread.openedAt, now).map((b) => (
+          {toBlocks(thread.messages, thread.openedAt, now, thread.tz).map((b) => (
             <div key={b.key}>
               {b.day && <p className="chat__day">{b.day}</p>}
               {b.fresh && <p className="chat__fresh">Шинэ</p>}
@@ -284,7 +291,9 @@ export default function Conversation({
                   />
                 ))}
                 <span className="chat-block__meta nm-num">
-                  {b.messages.some(isLate) ? lateText(b.messages) : clock(b.messages.at(-1)?.received_at ?? '')}
+                  {b.messages.some(isLate)
+                    ? lateText(b.messages, thread.tz)
+                    : clock(b.messages.at(-1)?.received_at ?? '', thread.tz)}
                   {lastStaff && b.messages.at(-1) === lastStaff && (
                     <> · {lastStaff.seq <= thread.read.driver ? 'Уншсан' : 'Уншаагүй'}</>
                   )}
@@ -365,9 +374,9 @@ export default function Conversation({
   );
 }
 
-function lateText(messages: readonly Message[]): string {
+function lateText(messages: readonly Message[], tz: string): string {
   const late = messages.find(isLate) ?? messages[0];
-  return late ? `Сүлжээгүй үед ${clock(late.written_at)}-д бичсэн, ${clock(late.received_at)}-д ирсэн` : '';
+  return late ? `Сүлжээгүй үед ${clock(late.written_at, tz)}-д бичсэн, ${clock(late.received_at, tz)}-д ирсэн` : '';
 }
 
 function Bubble({

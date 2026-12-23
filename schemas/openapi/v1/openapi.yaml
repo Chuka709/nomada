@@ -5170,7 +5170,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data, next_cursor]
+                required: [data, next_cursor, timezone]
                 properties:
                   data:
                     type: array
@@ -5178,6 +5178,9 @@ paths:
                       $ref: '#/components/schemas/Chat'
                   next_cursor:
                     type: [string, 'null']
+                  timezone:
+                    type: string
+                    description: Байгууллагын цагийн бүс (IANA)
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
@@ -5256,10 +5259,13 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/ChatPage'
                   - type: object
-                    required: [driver]
+                    required: [driver, timezone]
                     properties:
                       driver:
                         $ref: '#/components/schemas/ChatDriver'
+                      timezone:
+                        type: string
+                        description: Байгууллагын цагийн бүс (IANA)
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':

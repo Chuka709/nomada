@@ -21,8 +21,10 @@ export interface Capabilities {
   exclusive(name: string, run: () => Promise<void>): Promise<void>;
   /** Сүлжээ сэргэх, апп нүүрэнд гарах. Буцаасан функц нь салгана. */
   onWake(listener: () => void): () => void;
-  /** Камер, эсвэл зургийн сан. Багасгасан JPEG; болиулбал `null`. Уншигдахгүй бол алдаа. */
-  takePhoto(): Promise<Blob | null>;
+  /** Апп нүүрэнд харагдаж байна. */
+  visible(): boolean;
+  /** `any` — камер, эсвэл зургийн сан. Багасгасан JPEG; болиулбал `null`. Уншигдахгүй бол алдаа. */
+  takePhoto(from?: 'camera' | 'any'): Promise<Blob | null>;
   imageUri(image: Blob): string;
   releaseUri(uri: string): void;
   /** Зөвхөн цэгийн координат дамжина (ADR-0022 §4). */

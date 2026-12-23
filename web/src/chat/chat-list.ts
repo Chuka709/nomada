@@ -1,4 +1,5 @@
-// Чатын жагсаалтын цэвэр хэсэг: нэгтгэх, өдрөөр бүлэглэх, цаг. Цаг хөтчийн бүсээр (жолоочийн самбартай ижил).
+// Чатын жагсаалтын цэвэр хэсэг: нэгтгэх, өдрөөр бүлэглэх, цаг.
+import { dateTime } from '@/reports/report-format';
 import type { Message, Read } from './chat-api';
 
 /** Дохио, асуулга, илгээлтийн хариу давхцаж ирдэг: `seq`-ээр нэг удаа, өсөхөөр. */
@@ -13,27 +14,27 @@ export const mergeRead = (a: Read, b: Read): Read => ({
   staff: Math.max(a.staff, b.staff),
 });
 
-const pad = (n: number): string => String(n).padStart(2, '0');
-export const clock = (iso: string): string => {
-  const d = new Date(iso);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const DAY_MS = 86_400_000;
+/** Байгууллагын цагийн бүсээр: захиалга, маршрут, жолоочийн апптай ижил. */
+const parts = (ms: number, tz: string): { date: string; time: string } => {
+  const [date = '', time = ''] = dateTime(ms, tz).split(' ');
+  return { date, time: time.slice(0, 5) };
 };
-const startOfDay = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-export function dayLabel(iso: string, now: number): string {
-  const d = new Date(iso);
-  const days = Math.round((startOfDay(new Date(now)) - startOfDay(d)) / 86_400_000);
-  if (days === 0) return 'Өнөөдөр';
+export const clock = (iso: string, tz: string): string => parts(Date.parse(iso), tz).time;
+export function dayLabel(iso: string, now: number, tz: string): string {
+  const [day, today] = [parts(Date.parse(iso), tz).date, parts(now, tz).date];
+  const days = Math.round((Date.parse(today) - Date.parse(day)) / DAY_MS);
+  if (days <= 0) return 'Өнөөдөр';
   if (days === 1) return 'Өчигдөр';
-  const date = `${String(d.getMonth() + 1)}-р сарын ${String(d.getDate())}`;
-  return d.getFullYear() === new Date(now).getFullYear() ? date : `${String(d.getFullYear())} оны ${date}`;
+  const [y = '', m = '', d = ''] = day.split('-');
+  const date = `${String(Number(m))}-р сарын ${String(Number(d))}`;
+  return today.startsWith(y) ? date : `${y} оны ${date}`;
 }
 /** Жагсаалтад: өнөөдрийнх цагаар, бусад нь өдрөөр. */
-export function shortWhen(iso: string, now: number): string {
-  const label = dayLabel(iso, now);
-  if (label === 'Өнөөдөр') return clock(iso);
-  if (label === 'Өчигдөр') return label;
-  const d = new Date(iso);
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export function shortWhen(iso: string, now: number, tz: string): string {
+  const label = dayLabel(iso, now, tz);
+  if (label === 'Өнөөдөр') return clock(iso, tz);
+  return label === 'Өчигдөр' ? label : parts(Date.parse(iso), tz).date.slice(5);
 }
 
 /** Үүнээс удаан хоцорсон бол бичсэн, ирсэн хоёр цагийг хоёуланг нь харуулна. */
@@ -53,13 +54,13 @@ export interface Block {
   messages: Message[];
 }
 /** Нэг хүний дараалсан мессежийг нэг бүлэг. Дараалал, өдөр — серверт ирснээр. `readTo` — нээх үеийн уншсан хязгаар. */
-export function toBlocks(messages: readonly Message[], readTo: number, now: number): Block[] {
+export function toBlocks(messages: readonly Message[], readTo: number, now: number, tz: string): Block[] {
   const out: Block[] = [];
   let day: string | null = null;
   let seenFresh = false;
   let last: Message | undefined;
   for (const m of messages) {
-    const label = dayLabel(m.received_at, now);
+    const label = dayLabel(m.received_at, now, tz);
     const newDay = label !== day;
     const fresh = !seenFresh && m.sender === 'driver' && m.seq > readTo;
     if (fresh) seenFresh = true;

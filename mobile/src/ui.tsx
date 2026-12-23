@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { FONT, usePalette } from './theme';
 
 type Tone = 'ink' | 'muted' | 'brand' | 'danger' | 'warning';
@@ -42,6 +42,8 @@ export function Screen({
   footer,
   tabs,
   back,
+  fallback,
+  fixed = false,
 }: {
   children: ReactNode;
   footer?: ReactNode;
@@ -49,15 +51,23 @@ export function Screen({
   tabs?: ReactNode;
   /** Буцах товчтой толгойн гарчиг. */
   back?: string;
+  /** Буцах түүхгүй үед очих хуудас. */
+  fallback?: Href;
+  /** Агуулга нь өөрөө гүйлгэнэ. */
+  fixed?: boolean;
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   return (
     <View role="main" style={[styles.screen, { backgroundColor: c.surface, paddingTop: inset.top }]}>
-      {back === undefined ? null : <BackBar title={back} />}
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
+      {back === undefined ? null : <BackBar title={back} fallback={fallback} />}
+      {fixed ? (
+        <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      )}
       {footer ? (
         <View style={[styles.footer, { paddingBottom: tabs ? 12 : Math.max(inset.bottom, 16) }]}>{footer}</View>
       ) : null}
@@ -73,7 +83,7 @@ export function Screen({
   );
 }
 
-function BackBar({ title }: { title: string }) {
+function BackBar({ title, fallback = '/home' }: { title: string; fallback?: Href | undefined }) {
   const c = usePalette();
   const router = useRouter();
   return (
@@ -84,7 +94,7 @@ function BackBar({ title }: { title: string }) {
         onPress={() => {
           // Хуудсыг шууд нээсэн (дахин ачаалсан) бол буцах түүх байхгүй.
           if (router.canGoBack()) router.back();
-          else router.replace('/home');
+          else router.replace(fallback);
         }}
         style={({ pressed }) => [styles.back, { backgroundColor: c.sunken, opacity: pressed ? 0.7 : 1 }]}
       >
@@ -107,7 +117,7 @@ export function Tab({
 }: {
   label: string;
   active: boolean;
-  badge?: number;
+  badge?: { count: number; meaning: string; tone: 'brand' | 'warning' };
   onPress: () => void;
 }) {
   const c = usePalette();
@@ -115,17 +125,17 @@ export function Tab({
     <Pressable
       role="link"
       aria-current={active ? 'page' : undefined}
-      aria-label={badge ? `${label}, илгээгдээгүй ${badge}` : label}
+      aria-label={badge?.count ? `${label}, ${badge.meaning} ${badge.count}` : label}
       onPress={onPress}
       style={styles.tab}
     >
       <T size="small" tone={active ? 'brand' : 'muted'} style={{ fontWeight: active ? '600' : '400' }}>
         {label}
       </T>
-      {badge ? (
-        <View style={[styles.badge, { backgroundColor: c.warningTint }]}>
-          <T size="small" tone="warning" style={{ fontWeight: '600', lineHeight: 18, fontSize: 12 }}>
-            {badge}
+      {badge?.count ? (
+        <View style={[styles.badge, { backgroundColor: badge.tone === 'brand' ? c.brandTint : c.warningTint }]}>
+          <T size="small" tone={badge.tone} style={{ fontWeight: '600', lineHeight: 18, fontSize: 12 }}>
+            {badge.count > 99 ? '99+' : badge.count}
           </T>
         </View>
       ) : null}

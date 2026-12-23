@@ -1,10 +1,17 @@
 import type { NextConfig } from 'next';
 
+// Чатын дохионы WebSocket. Build хийх үед тогтоно; буруу, хоосон бол апп зөвхөн асуулгаар ажиллана (docs/17).
+const REALTIME_ORIGIN =
+  process.env['REALTIME_ORIGIN'] ?? (process.env.NODE_ENV === 'production' ? '' : 'ws://localhost:8000');
+if (REALTIME_ORIGIN !== '' && !/^wss?:\/\/[\w.-]+(:\d+)?$/.test(REALTIME_ORIGIN))
+  throw new Error('REALTIME_ORIGIN нь ws(s)://host[:port] байна');
+
 const DRIVER_APP_CSP = [
   "default-src 'self'",
   // react-native-web хэв маягаа ажиллах үедээ <style>-д бичдэг. Скриптэд inline, eval зөвшөөрөхгүй.
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
+  `connect-src 'self' ${REALTIME_ORIGIN}`.trim(),
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",

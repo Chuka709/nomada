@@ -1,10 +1,22 @@
 // Жолоочийн ажлын төлөв: хадгалсан хуулбар → сүлжээнээс шинэчлэл → илгээгдээгүй үйлдлүүд дээр нь.
 import { useRouter } from 'expo-router';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, getProfile, getRoutes, type MyOrder, type MyRoute, MyRoutes, type MyStop, Profile } from './api';
+import {
+  ApiError,
+  type ChatMessage,
+  getProfile,
+  getRoutes,
+  type MyOrder,
+  type MyRoute,
+  MyRoutes,
+  type MyStop,
+  Profile,
+} from './api';
 import { capabilities } from './capabilities';
+import { CHAT_KEYS } from './chat-list';
 import { dayOffset } from './dates';
 import {
+  discard,
   enqueue,
   fileKey,
   flush,
@@ -39,6 +51,8 @@ export interface Work {
   /** Нэг даралтын үйлдэл: утсанд хадгалж чадаагүй бол `notice`-оор хэлнэ. */
   tap: (item: NewItem) => Promise<void>;
   resend: () => Promise<void>;
+  /** Татгалзсан мессежийг хасна. */
+  discard: (message: string) => Promise<void>;
   sync: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -51,6 +65,14 @@ interface State {
   now: number;
 }
 const Context = createContext<{ work: Work | null; state: State; sync: () => Promise<void> } | null>(null);
+/** Дараалалд байсан мессеж серверт очсон: чат нь шууд харуулна. */
+const deliveries = new Set<(m: ChatMessage) => void>();
+export function onDelivered(listener: (m: ChatMessage) => void): () => void {
+  deliveries.add(listener);
+  return () => {
+    deliveries.delete(listener);
+  };
+}
 const asError = (err: unknown): ApiError =>
   err instanceof ApiError ? err : new ApiError('server', 'Утасны санах ойд алдаа гарлаа. Аппаа дахин нээнэ үү');
 
@@ -80,7 +102,7 @@ export function WorkProvider({ children }: { children: ReactNode }) {
     }
     const fresh = await getProfile();
     // Өөр жолооч нэвтэрсэн: өмнөхийнх нь ажлын жагсаалт үлдэхгүй, илгээгээгүй үйлдэл нь эзнээ хүлээнэ.
-    if (profile && profile.id !== fresh.id) await capabilities.store.remove([routesKey(profile.id)]);
+    if (profile && profile.id !== fresh.id) await forget();
     profile = fresh;
     const { id } = fresh;
     await capabilities.store.set(PROFILE, fresh);
@@ -90,6 +112,10 @@ export function WorkProvider({ children }: { children: ReactNode }) {
     const stops: ApiError[] = [];
     await capabilities.exclusive(`flush.${id}`, async () => {
       const stop = await flush(id, async (item, result) => {
+        if ('seq' in result) {
+          for (const tell of deliveries) tell(result);
+          return;
+        }
         if (result.result === 'skipped') merge({ notice: `${item.label}: диспетчер өөрчилсөн тул хэрэгжээгүй` });
         // Шинэ жагсаалт ирэх хүртэл хийсэн нь буцаж «хийгээгүй» болж харагдахгүй.
         const old = MyRoutes.safeParse(await capabilities.store.get(routesKey(id)));
@@ -188,6 +214,10 @@ export function WorkProvider({ children }: { children: ReactNode }) {
         merge({ items: await pending(id) });
         await sync();
       },
+      async discard(message) {
+        await discard(id, message);
+        merge({ items: await pending(id) });
+      },
       async signOut() {
         await capabilities.signOut();
         // Харилцагчийн утас, хаяг, ноорог зураг утсанд үлдэхгүй. Илгээгдээгүй үйлдэл, зураг нь үлдэнэ.
@@ -198,6 +228,7 @@ export function WorkProvider({ children }: { children: ReactNode }) {
           PROFILE,
           routesKey(id),
           ...(await capabilities.store.keys('draft:')),
+          ...(await capabilities.store.keys(CHAT_KEYS)),
           ...files,
           ...(left.length === 0 ? [`queue:${id}`] : []),
         ]);
@@ -208,7 +239,11 @@ export function WorkProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={{ work, state, sync }}>{children}</Context.Provider>;
 }
 
-const forget = async (): Promise<void> => capabilities.store.remove(await capabilities.store.keys('routes:'));
+const forget = async (): Promise<void> =>
+  capabilities.store.remove([
+    ...(await capabilities.store.keys('routes:')),
+    ...(await capabilities.store.keys(CHAT_KEYS)),
+  ]);
 
 /** Дууссан, эсвэл надад байхаа больсон захиалгын ноорог. */
 async function dropDrafts(routes: readonly MyRoute[]): Promise<void> {

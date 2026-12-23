@@ -26,7 +26,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
   const [unread, setUnread] = useState(false);
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const [list, setList] = useState<{ data: Chat[]; next: string | null; now: number } | null>(null);
+  const [list, setList] = useState<{ data: Chat[]; next: string | null; now: number; tz: string } | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -56,6 +56,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
             data: keep ? [...p.data, ...rest] : p.data,
             next: keep && old ? old.next : p.next_cursor,
             now: Date.now(),
+            tz: p.timezone,
           };
         });
         setError(null);
@@ -152,7 +153,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
                         person={c.driver}
                         selected={open === c.driver.id}
                         onOpen={show}
-                        when={shortWhen(c.last.at, list.now)}
+                        when={shortWhen(c.last.at, list.now, list.tz)}
                         unread={c.unread}
                         text={`${c.last.sender === 'staff' ? 'Диспетчер: ' : ''}${c.last.photo ? 'Зураг' : (c.last.body ?? '')}`}
                       />

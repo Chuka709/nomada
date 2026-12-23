@@ -38,10 +38,16 @@ const Chat = z.object({
   unread: z.number(),
 });
 export type Chat = z.infer<typeof Chat>;
-const ChatPage = z.object({ data: z.array(Chat), next_cursor: z.string().nullable() });
+const ChatPage = z.object({ data: z.array(Chat), next_cursor: z.string().nullable(), timezone: z.string() });
 const Read = z.object({ driver: z.number(), staff: z.number() });
 export type Read = z.infer<typeof Read>;
-const Messages = z.object({ driver: ChatDriver, data: z.array(Message), more: z.boolean(), read: Read });
+const Messages = z.object({
+  driver: ChatDriver,
+  data: z.array(Message),
+  more: z.boolean(),
+  read: Read,
+  timezone: z.string(),
+});
 export type Messages = z.infer<typeof Messages>;
 
 const PAGE = 50;

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { listChats, listMessages, type Message, sendMessage } from '@/chat/chat-api';
 import { dayLabel, isLate, mergeMessages, mergeRead, shortWhen, toBlocks } from '@/chat/chat-list';
 
-const NOW = new Date(2026, 11, 23, 15, 0).getTime();
+const TZ = 'Asia/Hovd';
+const NOW = Date.parse('2026-12-23T08:00:00Z'); // Ховдод 15:00
 const at = (minutesAgo: number): string => new Date(NOW - minutesAgo * 60_000).toISOString();
 const msg = (seq: number, sender: 'driver' | 'staff', minutesAgo: number, rest: Partial<Message> = {}): Message => ({
   seq,
@@ -36,6 +37,7 @@ describe('жагсаалт', () => {
       ],
       3,
       NOW,
+      TZ,
     );
     expect(blocks.map((b) => b.messages.map((m) => m.seq))).toEqual([[1], [2, 3], [4], [5], [6]]);
     expect(blocks.map((b) => b.day)).toEqual(['Өчигдөр', 'Өнөөдөр', null, null, null]);
@@ -45,9 +47,9 @@ describe('жагсаалт', () => {
   it('хоцорч ирсэн мессеж, огнооны бичвэр', () => {
     expect(isLate(msg(1, 'driver', 0, { written_at: at(120) }))).toBe(true);
     expect(isLate(msg(1, 'driver', 0, { written_at: at(1) }))).toBe(false);
-    expect(shortWhen(at(60), NOW)).toBe('14:00');
-    expect(dayLabel(new Date(2026, 11, 1, 9).toISOString(), NOW)).toBe('12-р сарын 1');
-    expect(dayLabel(new Date(2025, 11, 1, 9).toISOString(), NOW)).toBe('2025 оны 12-р сарын 1');
+    expect(shortWhen(at(60), NOW, TZ)).toBe('14:00');
+    expect(dayLabel('2026-12-01T02:00:00Z', NOW, TZ)).toBe('12-р сарын 1');
+    expect(dayLabel('2025-12-01T02:00:00Z', NOW, TZ)).toBe('2025 оны 12-р сарын 1');
   });
 });
 
@@ -55,7 +57,7 @@ describe('API', () => {
   const reply = (body: unknown) => vi.fn<typeof fetch>(() => Promise.resolve(Response.json(body)));
 
   it('шүүлт, хуудас', async () => {
-    const f = reply({ data: [], next_cursor: null });
+    const f = reply({ data: [], next_cursor: null, timezone: TZ });
     await listChats({ unread: true, q: ' Дорж ', after: 'c' }, f);
     const url = new URL(f.mock.calls[0]?.[0] as string, 'http://x');
     expect(Object.fromEntries(url.searchParams)).toEqual({ limit: '50', unread: 'true', q: 'Дорж', after: 'c' });

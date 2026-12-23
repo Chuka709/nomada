@@ -15,7 +15,7 @@ export function dayTitle(now: Date, timezone: string): string {
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''}, ${m}-р сарын ${d}`;
 }
 
-const isoDate = (ms: number, timezone: string): string =>
+export const isoDate = (ms: number, timezone: string): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
     ms,
   );

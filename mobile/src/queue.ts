@@ -1,7 +1,16 @@
 // Сүлжээгүй дараалал (ADR-0022 §5). Үйлдэл бүр эхлээд утсанд бичигдэж, дараа нь дарааллаараа илгээгдэнэ. Сервер хүлээж
 // авсны дараа л устана; татгалзсаныг ч чимээгүй хаяхгүй: `problem`-той үлдэж, жолоочид харагдана.
 import { z } from 'zod';
-import { type ActionResult, ApiError, type MyRoute, putFile, sendAction } from './api';
+import {
+  type ActionResult,
+  ApiError,
+  type ChatMessage,
+  type MyRoute,
+  putFile,
+  sendAction,
+  sendPhoto,
+  sendText,
+} from './api';
 import { capabilities } from './capabilities';
 
 const Base = { id: z.string(), occurred_at: z.string(), label: z.string(), problem: z.string().nullable() };
@@ -23,16 +32,27 @@ const Item = z.discriminatedUnion('kind', [
     reason: z.string(),
     note: z.string().nullable(),
   }),
+  // Чат: бичвэр эсвэл зураг. `id` нь мессежийн дугаар.
+  z.object({
+    ...Base,
+    kind: z.literal('message'),
+    body: z.string().nullable(),
+    photo: z.string().nullable(),
+    order: z.object({ id: z.string(), number: z.number() }).nullable(),
+  }),
 ]);
 export type Item = z.infer<typeof Item>;
+export type MessageItem = Extract<Item, { kind: 'message' }>;
 type Without<T, K extends string> = T extends unknown ? Omit<T, K> : never;
 export type NewItem = Without<Item, 'id' | 'occurred_at' | 'problem' | 'sent'>;
 
 const Items = z.array(Item);
 const key = (driver: string): string => `queue:${driver}`;
 export const fileKey = (id: string): string => `file:${id}`;
-export const filesOf = (i: Item): string[] =>
-  i.kind === 'deliver' ? [...i.proof.photos, ...(i.proof.signature ? [i.proof.signature] : [])] : [];
+export function filesOf(i: Item): string[] {
+  if (i.kind === 'message') return i.photo ? [i.photo] : [];
+  return i.kind === 'deliver' ? [...i.proof.photos, ...(i.proof.signature ? [i.proof.signature] : [])] : [];
+}
 
 export async function pending(driver: string): Promise<Item[]> {
   const raw = await capabilities.store.get(key(driver));
@@ -68,13 +88,34 @@ export async function enqueue(driver: string, item: NewItem): Promise<void> {
 export const retry = (driver: string): Promise<void> =>
   change(driver, (items) => items.map((i) => ({ ...i, problem: null })));
 
-async function send(driver: string, i: Item): Promise<ActionResult> {
+/** Татгалзсан мессежийг жолооч өөрөө хасна. Хүргэлтийн үйлдлийг хасахгүй. */
+export async function discard(driver: string, id: string): Promise<void> {
+  const item = (await pending(driver)).find((i) => i.id === id && i.kind === 'message');
+  if (!item) return;
+  await change(driver, (items) => items.filter((i) => i.id !== id));
+  await capabilities.store.remove(filesOf(item).map(fileKey));
+}
+
+async function fileOf(id: string): Promise<Blob> {
+  const image = await capabilities.store.get(fileKey(id));
+  if (!(image instanceof Blob)) throw new ApiError('rejected', 'Зураг утаснаас устсан байна');
+  return image;
+}
+function sendMessage(i: MessageItem): Promise<ChatMessage> {
+  const m = {
+    id: i.id,
+    order_id: i.order?.id ?? null,
+    written_at: i.occurred_at,
+    sent_at: new Date().toISOString(),
+  };
+  return i.photo ? fileOf(i.photo).then((image) => sendPhoto(m, image)) : sendText({ ...m, body: i.body ?? '' });
+}
+async function send(driver: string, i: Item): Promise<ActionResult | ChatMessage> {
+  if (i.kind === 'message') return sendMessage(i);
   if (i.kind === 'deliver') {
     for (const f of filesOf(i)) {
       if (i.sent.includes(f)) continue;
-      const image = await capabilities.store.get(fileKey(f));
-      if (!(image instanceof Blob)) throw new ApiError('rejected', 'Зураг утаснаас устсан байна');
-      await putFile(i.order_id, f, image);
+      await putFile(i.order_id, f, await fileOf(f));
       await patch(driver, i.id, (x) => (x.kind === 'deliver' ? { ...x, sent: [...x.sent, f] } : x));
     }
   }
@@ -83,15 +124,16 @@ async function send(driver: string, i: Item): Promise<ActionResult> {
   return sendAction({ ...i, ...local, action_id: i.id, sent_at: new Date().toISOString() });
 }
 
-export type Sent = (item: Item, result: ActionResult) => Promise<void> | void;
+export type Sent = (item: Item, result: ActionResult | ChatMessage) => Promise<void> | void;
 /**
  * Дарааллаар илгээнэ. Сүлжээ, сервер, нэвтрэлтийн алдаанд зогсоод алдааг буцаана: дараалал хэвээр. Сервер бүр мөсөн
- * татгалзсаныг тэмдэглээд дараагийнх руу шилжинэ. `onSent` дууссаны дараа л үйлдэл устана.
+ * татгалзсаныг тэмдэглээд дараагийнх руу шилжинэ. Чат хамгийн сүүлд: том зураг хүргэлтийн үйлдлийг саатуулахгүй. `onSent` дууссаны дараа л үйлдэл устана.
  */
 export async function flush(driver: string, onSent: Sent): Promise<ApiError | null> {
   const tried = new Set<string>();
   for (;;) {
-    const item = (await pending(driver)).find((i) => i.problem === null && !tried.has(i.id));
+    const ready = (await pending(driver)).filter((i) => i.problem === null && !tried.has(i.id));
+    const item = ready.find((i) => i.kind !== 'message') ?? ready[0];
     if (!item) return null;
     try {
       const result = await send(driver, item);
@@ -115,6 +157,7 @@ export function overlay(routes: readonly MyRoute[], items: readonly Item[]): MyR
   return items.reduce<MyRoute[]>((rs, i) => rs.map((r) => applyTo(r, i)), [...routes]);
 }
 function applyTo(r: MyRoute, i: Item): MyRoute {
+  if (i.kind === 'message') return r;
   if (i.kind === 'deliver' || i.kind === 'fail') {
     const status = i.kind === 'deliver' ? 'delivered' : 'failed';
     return {

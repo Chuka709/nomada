@@ -1,12 +1,12 @@
 const MAX_SIDE = 1600;
 
 /** Файл сонгох цонх. Хаавал `null`. */
-function pick(): Promise<File | null> {
+function pick(camera: boolean): Promise<File | null> {
   return new Promise((done) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.setAttribute('capture', 'environment');
+    if (camera) input.setAttribute('capture', 'environment');
     // iOS хуудсанд залгаагүй input-ийн `change`-ийг заримдаа өгдөггүй.
     input.hidden = true;
     document.body.append(input);
@@ -23,8 +23,8 @@ function pick(): Promise<File | null> {
 }
 
 /** Багасгаж JPEG болгоно: сүлжээ муутай газар хурдан илгээгдэнэ, EXIF-ийн байршил арилна. */
-export async function takePhoto(): Promise<Blob | null> {
-  const file = await pick();
+export async function takePhoto(from: 'camera' | 'any' = 'camera'): Promise<Blob | null> {
+  const file = await pick(from === 'camera');
   if (!file) return null;
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {

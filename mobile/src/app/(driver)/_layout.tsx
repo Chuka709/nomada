@@ -1,6 +1,7 @@
 // Нэвтэрсэн жолоочийн дэлгэцүүдийн нийтлэг хаалга: ачаалах, эрх, танилцуулга.
 import { Stack } from 'expo-router';
 import { View } from 'react-native';
+import { ChatProvider } from '@/chat';
 import { Consent } from '@/Consent';
 import { usePalette } from '@/theme';
 import { Button, Loading, Screen, T, Title } from '@/ui';
@@ -39,5 +40,9 @@ function Gate() {
   }
   if (!profile) return <Loading />;
   if (!profile.consent.accepted_at) return <Consent version={profile.consent.version} onDone={retry} />;
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.surface } }} />;
+  return (
+    <ChatProvider key={profile.id} driver={profile.id}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.surface } }} />
+    </ChatProvider>
+  );
 }

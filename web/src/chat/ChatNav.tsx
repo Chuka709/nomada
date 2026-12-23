@@ -29,7 +29,7 @@ export function ChatNav({ current }: { current: boolean }) {
       if (tell) announce(CHANGED);
       try {
         const n = await countUnread();
-         
+
         if (life.stopped) return;
         setCount(n);
       } catch (err) {

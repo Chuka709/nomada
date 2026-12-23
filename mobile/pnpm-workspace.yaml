@@ -2,7 +2,8 @@
 nodeLinker: hoisted
 # Шинэ хувилбарыг 24 цаг хүлээнэ (docs/05): халдагдсан багц ихэвчлэн энэ хугацаанд илэрдэг.
 minimumReleaseAge: 1440
-allowBuilds: {}
+allowBuilds:
+  protobufjs: false # centrifuge-ийн хамаарал; postinstall нь зөвхөн хувилбарын анхааруулга, бид JSON протокол (вэбтэй ижил)
 # Эмзэг байдал GHSA-rwwr-mcmf-whxp: expo → xcode → simple-plist хуучин plist-ийг татдаг (зөвхөн iOS build-ийн хэрэгсэл).
 overrides:
   plist: 5.2.2

@@ -117,6 +117,13 @@ export default function Stop() {
                 }}
               />
             ))}
+            <Button
+              label="Диспетчерт бичих"
+              kind="secondary"
+              onPress={() => {
+                router.push(`/chat?order=${o.id}`);
+              }}
+            />
             {working && o.action === 'dropoff' && isOpen(o.status) && !o.review ? (
               <Row>
                 <Button

@@ -641,7 +641,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     );
     const path = `/v1/chats/${d}`;
     expect((await app.get('/v1/chats', v)).json()).toMatchObject({ data: [{ driver: { id: d } }] });
-    expect((await app.get('/v1/chats', a)).json()).toEqual({ data: [], next_cursor: null });
+    expect((await app.get('/v1/chats', a)).json()).toMatchObject({ data: [], next_cursor: null });
     expect((await app.get('/v1/chats/unread', a)).json()).toEqual({ count: 0 });
     expect((await app.get(`${path}/messages`, a)).statusCode).toBe(404);
     expect((await app.post(`${path}/messages`, a, { id: randomUUID(), body: 'x' })).statusCode).toBe(404);

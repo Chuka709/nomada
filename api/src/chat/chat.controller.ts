@@ -96,6 +96,11 @@ function decode(cursor: string): z.infer<typeof Cursor> {
   }
 }
 
+const TZ_SQL = 'SELECT timezone FROM tenants WHERE id = $1';
+async function zoneOf(tx: TenantTx, tenant: string): Promise<string> {
+  return (await tx.query<{ timezone: string }>(TZ_SQL, [tenant]))[0]?.timezone ?? 'UTC';
+}
+
 @Controller('v1/chats')
 export class ChatController {
   constructor(
@@ -109,15 +114,16 @@ export class ChatController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentPrincipal() p: Principal, @Query() query: unknown): Promise<{ data: ChatView[]; next_cursor: string | null }> {
+  async list(@CurrentPrincipal() p: Principal, @Query() query: unknown): Promise<{ data: ChatView[]; next_cursor: string | null; timezone: string }> {
     ChatController.allow(p);
     const q = parse(ListQuery, query);
     const after = q.after === undefined ? null : decode(q.after);
-    const rows = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<ListRow>(LIST_SQL, [
+    const { rows, timezone } = await this.db.withTenant(p.tenantId, async (tx) => ({
+      rows: await tx.query<ListRow>(LIST_SQL, [
         p.tenantId, p.userId, q.unread === 'true', q.q ? like(q.q) : null, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1,
       ]),
-    );
+      timezone: await zoneOf(tx, p.tenantId),
+    }));
     const data = rows.slice(0, q.limit);
     const last = data.at(-1);
     return {
@@ -129,6 +135,7 @@ export class ChatController {
       next_cursor: rows.length > q.limit && last
         ? Buffer.from(JSON.stringify([last.last_ts, last.id]), 'utf8').toString('base64url')
         : null,
+      timezone,
     };
   }
 
@@ -147,13 +154,13 @@ export class ChatController {
     @CurrentPrincipal() p: Principal,
     @Param('driver_id') raw: string,
     @Query() query: unknown,
-  ): Promise<MessagePage & { driver: DriverRow }> {
+  ): Promise<MessagePage & { driver: DriverRow; timezone: string }> {
     ChatController.allow(p);
     const id = pathId(raw);
     const q = parse(PageQuery, query);
     return this.db.withTenant(p.tenantId, async (tx) => {
       const driver = await this.driver(tx, p, id);
-      return { driver, ...(await this.chat.page(tx, p.tenantId, id, q)) };
+      return { driver, timezone: await zoneOf(tx, p.tenantId), ...(await this.chat.page(tx, p.tenantId, id, q)) };
     });
   }
 
