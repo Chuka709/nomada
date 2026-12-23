@@ -30,6 +30,16 @@ export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
   ip: string;
   principal?: Principal;
+  installer?: Installer;
+}
+
+/** Нэвтэрсэн суурилуулагч (ADR-0023): аль ч байгууллагад уягдаагүй. Харах ажлыг `app.installer_jobs` шийднэ. */
+export interface Installer {
+  id: string;
+  /** Утасны дугаар. */
+  login: string;
+  consentVersion: string | null;
+  consentAt: Date | null;
 }
 
 export const IS_PUBLIC = 'nomada:isPublic';
@@ -62,3 +72,13 @@ export function driverOf(p: Principal): string {
   if (!p.driverId) throw new Error('driverOf: @ForDriver() тэмдэглээгүй endpoint');
   return p.driverId;
 }
+
+export const FOR_INSTALLER = 'nomada:forInstaller';
+/** Суурилуулагчийн endpoint (`/v1/install/*`): зөвхөн тэр realm-ийн token. Бусад бүх endpoint суурилуулагчид хаалттай. */
+export const ForInstaller = (): MethodDecorator & ClassDecorator => SetMetadata(FOR_INSTALLER, true);
+
+export const CurrentInstaller = createParamDecorator((_: unknown, ctx: ExecutionContext): Installer => {
+  const { installer } = ctx.switchToHttp().getRequest<AuthRequest>();
+  if (!installer) throw new Error('CurrentInstaller: @ForInstaller() тэмдэглээгүй endpoint');
+  return installer;
+});

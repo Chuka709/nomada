@@ -1,12 +1,25 @@
 import { takePhoto } from './photo.web';
 import { push } from './push.web';
 import { store } from './store.web';
-import type { Capabilities, InstallHint, MapApp } from './types';
+import type { Capabilities, InstallHint, MapApp, Mode } from './types';
 
 export { SignaturePad } from './SignaturePad';
-export type { InstallHint, MapApp, PushDevice, PushPermission, Store } from './types';
+export type { InstallHint, MapApp, Mode, PushDevice, PushPermission, Store } from './types';
 
-const LAST_LOGIN = 'nomada.lastLogin';
+const LAST_LOGIN: Record<Mode, string> = { driver: 'nomada.lastLogin', installer: 'nomada.lastLogin.installer' };
+const LAST_MODE = 'nomada.lastMode';
+const PENDING_INVITE = 'nomada.pendingInvite';
+const BASE: Record<Mode, string> = { driver: '/m', installer: '/m/install' };
+const HOME: Record<Mode, string> = { driver: '/m/home', installer: '/m/install/jobs' };
+
+// Хувийн горимд хөтчийн сан алдаа шиддэг. Хадгалдаг нь зөвхөн тав тухын зүйл.
+function quietly<T>(run: () => T): T | null {
+  try {
+    return run();
+  } catch {
+    return null;
+  }
+}
 interface InstallEvent extends Event {
   prompt(): Promise<unknown>;
 }
@@ -63,12 +76,13 @@ export const capabilities: Capabilities = {
     window.location.assign(`tel:${phone.replace(/[^\d+]/g, '')}`);
   },
   apiBase: '/m/api',
-  signIn(login) {
-    const q = new URLSearchParams({ to: '/m/home', ...(login ? { login } : {}) });
-    window.location.assign(`/m/auth/login?${q.toString()}`);
+  installApiBase: '/m/install/api',
+  signIn(login, mode = 'driver') {
+    const q = new URLSearchParams({ to: HOME[mode], ...(login ? { login } : {}) });
+    window.location.assign(`${BASE[mode]}/auth/login?${q.toString()}`);
   },
-  async signOut() {
-    const res = await fetch('/m/auth/logout', { method: 'POST', signal: AbortSignal.timeout(10_000) });
+  async signOut(mode = 'driver') {
+    const res = await fetch(`${BASE[mode]}/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`logout ${res.status}`);
   },
   inviteToken: () => window.location.hash.slice(1) || null,
@@ -77,21 +91,33 @@ export const capabilities: Capabilities = {
   },
   signInFailed: () => new URLSearchParams(window.location.search).has('failed'),
   lastLogin: {
-    // Хувийн горимд localStorage алдаа шиддэг.
-    get() {
-      try {
-        return window.localStorage.getItem(LAST_LOGIN);
-      } catch {
-        return null;
-      }
+    get: (mode = 'driver') => quietly(() => window.localStorage.getItem(LAST_LOGIN[mode])),
+    set(login, mode = 'driver') {
+      quietly(() => {
+        window.localStorage.setItem(LAST_LOGIN[mode], login);
+      });
     },
-    set(login) {
-      try {
-        window.localStorage.setItem(LAST_LOGIN, login);
-      } catch {
-        // Зөвхөн тав тухын зүйл.
-      }
+  },
+  lastMode: {
+    get: () => (quietly(() => window.localStorage.getItem(LAST_MODE)) === 'installer' ? 'installer' : 'driver'),
+    set(mode) {
+      quietly(() => {
+        window.localStorage.setItem(LAST_MODE, mode);
+      });
     },
+  },
+  pendingInvite: {
+    set(token) {
+      quietly(() => {
+        window.sessionStorage.setItem(PENDING_INVITE, token);
+      });
+    },
+    take: () =>
+      quietly(() => {
+        const token = window.sessionStorage.getItem(PENDING_INVITE);
+        window.sessionStorage.removeItem(PENDING_INVITE);
+        return token;
+      }),
   },
   onInstallHint(listener) {
     listeners.add(listener);

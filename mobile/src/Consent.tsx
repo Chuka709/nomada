@@ -1,15 +1,30 @@
 // Мэдээлэл цуглуулах танилцуулга: зөвшөөрөөгүй бол ажлын жагсаалт харагдахгүй.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { ApiError, giveConsent } from '@/api';
-import { CONSENT, CONSENT_VERSION } from '@/consent';
+import { errorText } from '@/api';
 import { Button, ErrorNote, Screen, T, Title } from '@/ui';
 
-export function Consent({ version, onDone }: { version: string; onDone: () => void }) {
+export interface Terms {
+  version: string;
+  sections: readonly { title: string; text: string }[];
+}
+
+export function Consent({
+  version,
+  terms,
+  give,
+  onDone,
+}: {
+  /** Серверийн шаардаж буй хувилбар. */
+  version: string;
+  terms: Terms;
+  give: (version: string) => Promise<unknown>;
+  onDone: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Сервер шинэ эх бичвэр шаардаж байхад хуучныг харуулж зөвшөөрүүлэхгүй.
-  if (version !== CONSENT_VERSION) {
+  if (version !== terms.version) {
     return (
       <Screen>
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
@@ -29,8 +44,8 @@ export function Consent({ version, onDone }: { version: string; onDone: () => vo
             busy={busy}
             onPress={() => {
               setBusy(true);
-              giveConsent(version).then(onDone, (err: unknown) => {
-                setError(err instanceof ApiError ? err.message : 'Алдаа гарлаа. Дахин оролдоно уу');
+              give(version).then(onDone, (err: unknown) => {
+                setError(errorText(err));
                 setBusy(false);
               });
             }}
@@ -39,7 +54,7 @@ export function Consent({ version, onDone }: { version: string; onDone: () => vo
       }
     >
       <Title>Таны мэдээллийн тухай</Title>
-      {CONSENT.map((s) => (
+      {terms.sections.map((s) => (
         <View key={s.title} style={{ gap: 4 }}>
           <T size="lead">{s.title}</T>
           <T tone="muted">{s.text}</T>

@@ -1,9 +1,9 @@
 'use client';
 // Жолоочийн самбар дахь «Аппын эрх»: нээх, нэг удаагийн холбоос (QR), түгжээ, бүх төхөөрөмжөөс гаргах, хаах.
 import { useCallback, useEffect, useId, useState } from 'react';
-import { encode } from 'uqr';
 import { localTime } from '@/messages/messages-api';
 import { Confirm, Dialog } from '@/ui/dialogs';
+import { Qr } from '@/ui/Qr';
 import {
   accessText,
   type AppAccess as Access,
@@ -205,7 +205,7 @@ function InviteDialog({
   const [invite, setInvite] = useState<Invite | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const field = useId();
   if (invite) {
     const url = inviteUrl(window.location.origin, invite.token);
@@ -224,6 +224,11 @@ function InviteDialog({
             {localTime(invite.expires_at).slice(0, 16)} хүртэл, нэг удаа ажиллана. Холбоосыг зөвхөн энэ хүнд өгнө үү:
             цонхыг хаасны дараа дахин харуулахгүй.
           </p>
+          {copied === false && (
+            <p className="uf-dialog__error" role="alert">
+              Хуулж чадсангүй. Холбоосыг сонгож хуулна уу: <span className="in-url">{url}</span>
+            </p>
+          )}
         </div>
         <div className="nm-dialog__footer">
           <button
@@ -308,19 +313,5 @@ function InviteDialog({
         </div>
       </form>
     </Dialog>
-  );
-}
-
-/** Шөнийн горимд ч цагаан дэвсгэр дээр: олон камер урвуу өнгийг уншдаггүй. */
-function Qr({ text }: { text: string }) {
-  const { data, size } = encode(text, { ecc: 'M', border: 4 });
-  const d = data
-    .flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${String(x)} ${String(y)}h1v1h-1z`] : [])))
-    .join('');
-  return (
-    <svg className="drv-qr" viewBox={`0 0 ${String(size)} ${String(size)}`} role="img" aria-label="Холбоосын QR код">
-      <rect width={size} height={size} fill="#fff" />
-      <path d={d} fill="#000" shapeRendering="crispEdges" />
-    </svg>
   );
 }

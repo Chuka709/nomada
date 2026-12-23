@@ -11,7 +11,8 @@
 
 ## Жолоочийн загвар
 
-`themes/nomada-driver` нь `nomada`-г өвлөж, жолоочийн realm-д (`nomada-drivers`, ADR-0022) утас, PIN гэсэн бичвэр, тоон гар нэмнэ.
+`themes/nomada-driver` нь `nomada`-г өвлөж, жолоочийн realm-д (`nomada-drivers`, ADR-0022) утас, PIN гэсэн бичвэр, тоон гар нэмнэ. `themes/nomada-installer` нь
+түүнийг өвлөж, суурилуулагчийн realm-д (`nomada-installers`, ADR-0023) тусламжийн бичвэрийг солино.
 
 ## Бөмбөрцгийг дахин үүсгэх
 

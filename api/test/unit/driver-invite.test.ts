@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { loginFromPhone, newInvite, parseInvite, weakPin } from '../../src/driver-app/invite';
 
 describe('жолоочийн холбоос', () => {
+  const tenant = '019b76f9-2c80-770c-af2b-08bf1473d029';
   it('байгууллагын id, hash буцаж гарна', () => {
-    const tenant = '019b76f9-2c80-770c-af2b-08bf1473d029';
     const { token, hash } = newInvite(tenant);
     expect(token).toMatch(/^drv_[\w-]{64}$/);
     expect(parseInvite(token)).toEqual({ tenantId: tenant, hash });
     expect(newInvite(tenant).token).not.toBe(token);
+  });
+  it('суурилуулагчийн холбоос жолоочийнхтой солигдохгүй', () => {
+    const ins = newInvite(tenant, 'ins');
+    expect(parseInvite(ins.token, 'ins')).toEqual({ tenantId: tenant, hash: ins.hash });
+    expect(parseInvite(ins.token)).toBeNull();
+    expect(parseInvite(newInvite(tenant).token, 'ins')).toBeNull();
   });
   it.each(['', 'drv_', 'nmd_' + 'a'.repeat(64), 'drv_' + 'a'.repeat(63), 'drv_' + 'a'.repeat(63) + '+'])('хэлбэр буруу: %s', (t) => {
     expect(parseInvite(t)).toBeNull();

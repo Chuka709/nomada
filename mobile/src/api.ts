@@ -18,6 +18,9 @@ export class ApiError extends Error {
   }
 }
 
+export const errorText = (err: unknown): string =>
+  err instanceof ApiError ? err.message : 'Алдаа гарлаа. Дахин оролдоно уу';
+
 const Problem = z.union([
   z.object({ detail: z.string() }).transform((x) => x.detail),
   z.object({ error: z.object({ message: z.string() }) }).transform((x) => x.error.message),
@@ -55,11 +58,16 @@ const init = (body: unknown): RequestInit => {
 };
 
 /** `body`: байхгүй — GET, зураг — PUT, бусад — POST. */
-async function call<T extends z.ZodType>(schema: T, path: string, body?: unknown): Promise<z.infer<T>> {
+export async function call<T extends z.ZodType>(
+  schema: T,
+  path: string,
+  body?: unknown,
+  base = capabilities.apiBase,
+): Promise<z.infer<T>> {
   let res: Response;
   let data: unknown;
   try {
-    res = await fetch(`${capabilities.apiBase}/${path}`, init(body));
+    res = await fetch(`${base}/${path}`, init(body));
     const text = await res.text();
     data = text === '' ? null : safeJson(text);
   } catch {

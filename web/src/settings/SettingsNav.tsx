@@ -12,6 +12,10 @@ export const SETTINGS_NAV = [
     ],
   },
   {
+    group: 'Төхөөрөмж',
+    items: [{ href: '/settings/installations', label: 'Суурилуулалт' }],
+  },
+  {
     group: 'Мэдэгдэл',
     items: [
       { href: '/settings/notifications', label: 'Миний мэдэгдэл' },
