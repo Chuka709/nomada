@@ -7,6 +7,7 @@ import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 //   BEGIN
 //   set_config('role', <app role>, true)          = SET LOCAL ROLE gps_app
 //   set_config('app.tenant_id', <uuid>, true)     = SET LOCAL — app.current_tenant_id()-ийн эх сурвалж
+//   set_config('app.actor', <json>, true)         = SET LOCAL — үйлдлийн бүртгэлд хэн бичихийг (common/actor.ts)
 //   set_config(statement_timeout | lock_timeout | idle_in_transaction_session_timeout, …, true)
 //   backend дээр өмнөх transaction-аас үлдсэн TEMP объект, holdable cursor байвал → цэвэрлээд алдаа (fn ажиллахгүй)
 //   … fn(tx) …
@@ -134,6 +135,8 @@ export interface WithTenantOptions {
   statementTimeoutMs: number;
   lockTimeoutMs: number;
   idleInTxTimeoutMs: number;
+  /** Хүсэлтийг хэн явуулсан: {kind,id,name} JSON. Байхгүй бол «систем». */
+  actor?: string | undefined;
 }
 
 /** fn-д өгөх хандалт: зөвхөн нэг statement-тэй параметртэй асуулга. Холболт, transaction-ийг удирдах боломжгүй. */
@@ -157,6 +160,7 @@ const SET_CONTEXT_SQL = `SELECT set_config('role', $1, true),
        set_config('statement_timeout', $3, true),
        set_config('lock_timeout', $4, true),
        set_config('idle_in_transaction_session_timeout', $5, true),
+       set_config('app.actor', $6, true),
        ${LEFTOVERS_SQL}`;
 const READ_CONTEXT_SQL = `SELECT current_user::text AS role, current_setting('app.tenant_id', true) AS tenant,
        ${LEFTOVERS_SQL}`;
@@ -205,6 +209,7 @@ export async function withTenant<T>(
           `${options.statementTimeoutMs}ms`,
           `${options.lockTimeoutMs}ms`,
           `${options.idleInTxTimeoutMs}ms`,
+          options.actor ?? '',
         ]),
       )
     ).rows[0];

@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import type { Pool, QueryConfig } from 'pg';
+import { currentActor } from '../common/actor';
 import { assertSafeLoginRole } from './login-role';
 import { withTenant, type TenantTx, type WithTenantOptions } from './with-tenant';
 
@@ -28,7 +29,7 @@ export class DatabaseService implements OnApplicationBootstrap, OnModuleDestroy 
 
   /** Санд хандах ганц зам. Асуулгад tenant_id шүүлтүүрийг бас бичнэ (docs/15: RLS = хамгаалалт, шүүлтүүр = хурд). */
   withTenant<T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
-    return withTenant(this.#pool, tenantId, fn, this.#options);
+    return withTenant(this.#pool, tenantId, fn, { ...this.#options, actor: currentActor() });
   }
 
   /**

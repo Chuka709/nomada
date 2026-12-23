@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS, type Permission } from '../access/builtin-roles';
+import { setActor } from '../common/actor';
 import { DatabaseService } from '../db/database.service';
 import { API_KEY_SCOPE, type ApiKeyScope, parseApiKey } from './api-key';
 import {
@@ -137,6 +138,7 @@ export class AuthGuard implements CanActivate {
     if (row.touch) await this.db.withTenant(verified.tenantId, (tx) => tx.query(SEEN_SQL, [verified.tenantId, row.id]));
     const principal = toPrincipal(verified.tenantId, verified.sub, row);
     req.principal = principal;
+    setActor({ kind: 'user', id: principal.userId, name: principal.displayName || principal.email });
     if (
       principal.tenantStatus !== 'active' &&
       !this.reflector.getAllAndOverride<boolean>(ALLOW_INACTIVE_TENANT, [ctx.getHandler(), ctx.getClass()])
@@ -158,6 +160,7 @@ export class AuthGuard implements CanActivate {
     const [row] = await this.db.withTenant(NO_TENANT, (tx) => tx.query<Installer>(INSTALLER_SQL, [sub]));
     if (!row) throw new ForbiddenException();
     req.installer = row;
+    setActor({ kind: 'installer', id: row.id });
     return true;
   }
 
@@ -204,6 +207,7 @@ export class AuthGuard implements CanActivate {
       tenantStatus: status,
       apiKey: { id: row.id, name: row.name },
     };
+    setActor({ kind: 'api_key', id: row.id, name: row.name });
     return true;
   }
 }

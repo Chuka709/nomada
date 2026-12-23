@@ -4637,3 +4637,113 @@ label.rt-free__row {
 .us-form p {
   margin: 0;
 }
+
+/* Үйлдлийн бүртгэл: цаг | юуг, яаж | хэн. */
+.au-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+.au-day h2 {
+  margin: var(--space-4) 0 0;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font: 600 14px/20px var(--font-sans);
+}
+.au-day ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.au-item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) minmax(0, 200px);
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 20px;
+}
+.au-item time {
+  color: var(--ink-muted);
+}
+.au-item p {
+  margin: 0;
+}
+.au-item__title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+.au-item__who {
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.au-act.is-delete {
+  color: var(--danger);
+}
+.au-lines {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  font-size: 13px;
+}
+.au-lines > div {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.au-lines dt {
+  color: var(--ink-muted);
+}
+.au-lines dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.au-lines del {
+  color: var(--ink-muted);
+}
+.au-add,
+.au-del {
+  display: block;
+}
+.au-all {
+  margin-top: var(--space-1);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: 500 13px/20px var(--font-sans);
+  cursor: pointer;
+}
+.au-all:hover {
+  text-decoration: underline;
+}
+.au-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+@media (max-width: 640px) {
+  .au-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .au-filters input {
+    grid-column: 1 / -1;
+  }
+  .au-item {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .au-item__who {
+    grid-column: 2;
+    color: var(--ink-muted);
+    text-align: start;
+  }
+  .au-lines > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
