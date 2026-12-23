@@ -31,7 +31,7 @@ const made = async (url: string, body: object, headers?: Record<string, string>)
 };
 
 beforeAll(async () => {
-  owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000 });
+  owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 'int-audit' });
   await runSeed(owner, seedOpts);
   api = await startApp();
   start = encodeURIComponent((await owner.query<{ at: Date }>('SELECT now() AS at')).rows[0]?.at.toISOString() ?? '');
