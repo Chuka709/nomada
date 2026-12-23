@@ -126,6 +126,17 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/reports/templates': 'tenant',
   'PUT /v1/reports/templates/:template_id': 'tenant',
   'DELETE /v1/reports/templates/:template_id': 'tenant',
+  'GET /v1/users': 'tenant',
+  'GET /v1/users/:user_id': 'tenant',
+  'POST /v1/users': 'tenant',
+  'PATCH /v1/users/:user_id': 'tenant',
+  'DELETE /v1/users/:user_id': 'tenant',
+  'POST /v1/users/:user_id/send-link': 'tenant',
+  'POST /v1/users/:user_id/reset-mfa': 'tenant',
+  'GET /v1/roles': 'tenant',
+  'POST /v1/roles': 'tenant',
+  'PATCH /v1/roles/:role_id': 'tenant',
+  'DELETE /v1/roles/:role_id': 'tenant',
   'GET /v1/api-keys': 'tenant',
   'POST /v1/api-keys': 'tenant',
   'PATCH /v1/api-keys/:key_id': 'tenant',
@@ -564,6 +575,38 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     await owner.query('DELETE FROM alerts');
     await owner.query('DELETE FROM alert_rule_versions');
     await owner.query('DELETE FROM alert_rules');
+  });
+
+  it('хэрэглэгч, үүрэг: өөр tenant-ийнхыг харахгүй, өөрчлөхгүй, үүрэг, бүлгийг нь олгохгүй', async () => {
+    const a = ownerOf(attacker);
+    const v = victim.users.find((u) => u.email.startsWith('viewer@')) ?? ownerOf(victim);
+    const custom = (
+      await owner.query<{ id: string }>(`INSERT INTO roles (tenant_id, name) VALUES ($1, 'bola') RETURNING id::text AS id`, [victim.tenant.id])
+    ).rows[0]?.id;
+    const before = await owner.query('SELECT * FROM users WHERE tenant_id = $1 ORDER BY id', [victim.tenant.id]);
+    const [user, role] = [`/v1/users/${v.id}`, `/v1/roles/${custom ?? ''}`];
+    try {
+      expect(JSON.stringify((await app.get('/v1/users', a)).json())).not.toContain(v.id);
+      expect(JSON.stringify((await app.get('/v1/roles', a)).json())).not.toContain(custom);
+      const mine = attacker.roles.find((r) => r.builtin === 'viewer')?.id;
+      const invite = { email: 'bola@x.test', display_name: 'x', role_id: mine, group_ids: null };
+      const calls = [
+        app.get(user, a),
+        app.patch(user, a, { status: 'disabled' }),
+        app.delete(user, a),
+        app.post(`${user}/send-link`, a, {}),
+        app.post(`${user}/reset-mfa`, a, {}),
+        app.patch(role, a, { name: 'y' }),
+        app.delete(role, a),
+      ];
+      expect((await Promise.all(calls)).map((r) => r.statusCode)).toEqual(calls.map(() => 404));
+      expect((await app.post('/v1/users', a, { ...invite, role_id: custom })).statusCode).toBe(400);
+      expect((await app.post('/v1/users', a, { ...invite, group_ids: [victim.groups[0]?.id] })).statusCode).toBe(400);
+      expect((await owner.query('SELECT * FROM users WHERE tenant_id = $1 ORDER BY id', [victim.tenant.id])).rows).toEqual(before.rows);
+      expect((await owner.query('SELECT name FROM roles WHERE id = $1', [custom])).rows).toEqual([{ name: 'bola' }]);
+    } finally {
+      await owner.query('DELETE FROM roles WHERE id = $1', [custom]);
+    }
   });
 
   it('API түлхүүр: өөр tenant-ийнхыг харахгүй, өөрчлөхгүй; түлхүүр өөрийн байгууллагаас гарахгүй', async () => {

@@ -6,8 +6,10 @@ import { Test } from '@nestjs/testing';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { PERMISSIONS } from '../../src/access/builtin-roles';
 import { AdminAppModule } from '../../src/admin/admin-app.module';
 import { ADMIN_ENV, loadAdminEnv } from '../../src/admin/admin-env';
+import { type FakeIdp, startFakeIdp } from './helpers/fake-idp';
 
 const ISS = 'http://localhost:8180/realms/nomada-staff';
 const ADMIN_PW = 'int_test_admin_pw';
@@ -23,6 +25,7 @@ let jwks: Server;
 let jwksUrl: string;
 let adminUrl: string;
 let app: NestFastifyApplication;
+let idp: FakeIdp;
 const created: string[] = [];
 
 async function call(method: 'GET' | 'POST' | 'PATCH', url: string, sub: string, payload?: Record<string, unknown>) {
@@ -76,9 +79,18 @@ beforeAll(async () => {
   u.password = ADMIN_PW;
   adminUrl = u.toString();
 
+  idp = await startFakeIdp('user');
   const moduleRef = await Test.createTestingModule({ imports: [AdminAppModule] })
     .overrideProvider(ADMIN_ENV)
-    .useValue(loadAdminEnv({ ADMIN_DATABASE_URL: adminUrl, ADMIN_OIDC_ISSUER: ISS, ADMIN_OIDC_JWKS_URL: jwksUrl }))
+    .useValue(
+      loadAdminEnv({
+        ADMIN_DATABASE_URL: adminUrl,
+        ADMIN_OIDC_ISSUER: ISS,
+        ADMIN_OIDC_JWKS_URL: jwksUrl,
+        ADMIN_USER_OIDC_ISSUER: idp.env['USER_IDP_REALM_URL'],
+        ADMIN_USER_IDP_CLIENT_SECRET: idp.env['USER_IDP_CLIENT_SECRET'],
+      }),
+    )
     .compile();
   app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
   await app.init();
@@ -87,9 +99,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close();
+  await idp.close();
   // platform.staff ба аудитыг үлдээнэ (аудит зөвхөн нэмэгддэг, staff руу заадаг).
   await owner(async (c) => {
-    await c.query('DELETE FROM units WHERE tenant_id = ANY($1::uuid[])', [created]);
+    for (const table of ['units', 'users', 'roles']) await c.query(`DELETE FROM ${table} WHERE tenant_id = ANY($1::uuid[])`, [created]);
     await c.query('DELETE FROM tenants WHERE id = ANY($1::uuid[])', [created]);
   });
   jwks.closeAllConnections();
@@ -164,5 +177,40 @@ describe('/admin/v1/tenants', () => {
       ).rows.map((r) => r.a),
     );
     expect(audit).toEqual([`tenant.create|${STAFF.super.id}|-`, `tenant.update|${STAFF.finance.id}|soft_blocked`]);
+  });
+
+  it('анхны эзэн: зөвхөн super_admin; үүрэгтэй нь үүсэж, хоёр шатлалттай урина; буруу хаягийг солино; эзэнтэйд хаалттай', async () => {
+    const { id } = (await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'TN эзэн', unit_limit: 1, reason: 'гэрээ #78' })).json<{ id: string }>();
+    created.push(id);
+    const invite = (email: string, who: string = STAFF.super.sub) =>
+      call('POST', `/admin/v1/tenants/${id}/owner`, who, { email, name: 'Бат', reason: 'гэрээ #78' });
+    expect((await invite('a@tn.test', STAFF.support.sub)).statusCode).toBe(403);
+    expect((await invite('буруу')).statusCode).toBe(400);
+    idp.down = true;
+    expect((await invite('a@tn.test')).statusCode).toBe(503);
+    idp.down = false;
+    // Тасарсныг дахин дуудахад гүйцнэ; хаягаа зассан бол өмнөх бүртгэл Keycloak-аас ч арилна.
+    expect((await invite('A@tn.test')).json()).toMatchObject({ email_sent: true });
+    expect((await invite('b@tn.test')).statusCode).toBe(201);
+    const both = ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'];
+    expect([...idp.users.values()]).toMatchObject([
+      { username: 'b@tn.test', requiredActions: both, links: [both], attributes: { tenant_id: [id], organization: ['TN эзэн'] } },
+    ]);
+    const rows = await owner(async (c) =>
+      (
+        await c.query<Record<string, unknown>>(
+          `SELECT u.email, u.unit_access, r.builtin, u.idp_subject,
+                  (SELECT count(*)::int FROM roles x WHERE x.tenant_id = u.tenant_id) AS roles,
+                  (SELECT count(*)::int FROM role_permissions x WHERE x.role_id = r.id) AS permissions
+             FROM users u JOIN roles r ON r.id = u.role_id WHERE u.tenant_id = $1`,
+          [id],
+        )
+      ).rows,
+    );
+    expect(rows).toEqual([
+      { email: 'b@tn.test', unit_access: 'all', builtin: 'owner', idp_subject: [...idp.users.keys()][0], roles: 6, permissions: PERMISSIONS.length },
+    ]);
+    await owner((c) => c.query('UPDATE users SET last_seen_at = now() WHERE tenant_id = $1', [id]));
+    expect((await invite('c@tn.test')).statusCode).toBe(409);
   });
 });

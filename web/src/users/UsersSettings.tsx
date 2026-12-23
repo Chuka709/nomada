@@ -1,0 +1,559 @@
+'use client';
+
+// Тохиргоо → Хэрэглэгч (M09): ажилтнаа урих, үүрэг, харах машин, хаах, нууц үг ба баталгаажуулах аппыг сэргээх.
+import { useEffect, useMemo, useState } from 'react';
+import { whenText } from '@/alerts/alert-list';
+import { PickList } from '@/alerts/PickList';
+import { Confirm, Dialog } from '@/ui/dialogs';
+import { Field } from '@/ui/fields';
+import { buildTree, type Group, listGroups } from '@/units/groups-api';
+import { ListState } from './ListState';
+import { useList } from './use-list';
+import {
+  inviteUser,
+  listRoles,
+  listUsers,
+  MAX_USER_GROUPS,
+  permissionsText,
+  removeUser,
+  resetUserMfa,
+  type Role,
+  searchUsers,
+  sendUserLink,
+  updateUser,
+  type User,
+  userMfa,
+} from './users-api';
+
+const load = async () => {
+  const [users, roles] = await Promise.all([listUsers(), listRoles()]);
+  return { users, roles };
+};
+const SEARCH_FROM = 8;
+/** Маягтаас гарч, тусад нь баталгаажуулах үйлдэл. */
+type Ask = 'remove' | 'disable' | 'mfa';
+type Open = { what: 'edit'; user: User | null } | { what: Ask; user: User };
+
+export default function UsersSettings() {
+  const { block, handle, data, failed, refresh } = useList(load);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [notice, setNotice] = useState('');
+  const [q, setQ] = useState('');
+  const now = new Date();
+  const show = (o: Open) => {
+    setNotice('');
+    setOpen(o);
+  };
+  const close = () => {
+    setOpen(null);
+    void refresh();
+  };
+  const done = (text: string) => {
+    close();
+    setNotice(text);
+  };
+  const users = data === null ? [] : searchUsers(data.users, q);
+  const ready = !block && !failed && data !== null;
+
+  return (
+    <section className="settings-main" aria-labelledby="us-title">
+      <header className="settings-main__head">
+        <div>
+          <h1 id="us-title">Хэрэглэгч</h1>
+          <p className="nm-muted">
+            Ажилтан бүр өөрийн и-мэйлээр нэвтэрнэ. Юу хийхийг нь үүргээр, аль машиныг харахыг нь бүлгээр хязгаарлана.
+          </p>
+        </div>
+        {ready && (
+          <button
+            type="button"
+            className="nm-btn nm-btn--primary nm-btn--sm"
+            onClick={() => {
+              show({ what: 'edit', user: null });
+            }}
+          >
+            Хэрэглэгч урих
+          </button>
+        )}
+      </header>
+      <p className="settings-main__notice" role="status" aria-live="polite">
+        {notice}
+      </p>
+      <ListState
+        block={block}
+        loading={data === null}
+        failed={failed}
+        forbidden="Хэрэглэгчдийг байгууллагын эзэн удирдана"
+        retry={() => void refresh()}
+      />
+      {ready && data.users.length > SEARCH_FROM && (
+        <input
+          type="search"
+          className="nm-input us-search"
+          placeholder="Нэр, и-мэйл, үүргээр хайх"
+          aria-label="Хэрэглэгч хайх"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+          }}
+        />
+      )}
+      {ready && users.length === 0 && <p className="nm-muted">Ийм хэрэглэгч олдсонгүй</p>}
+      {ready && users.length > 0 && (
+        <div className="ar-scroll">
+          <table className="nm-table uf-table ar-table">
+            <thead>
+              <tr>
+                <th>Хэрэглэгч</th>
+                <th>Үүрэг, харах машин</th>
+                <th>Төлөв</th>
+                <th>
+                  <span className="nm-sr">Үйлдэл</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id} className={u.status === 'disabled' ? 'is-off' : undefined}>
+                  <td>
+                    <span className="nm-strong">{u.display_name}</span>
+                    {u.self && <span className="nm-muted"> (та)</span>}
+                    <span className="nm-muted ar-table__text us-email">{u.email}</span>
+                  </td>
+                  <td>
+                    {u.role.name}
+                    <span className="nm-muted ar-table__text">{groupsText(u)}</span>
+                  </td>
+                  <td>
+                    <UserStatus u={u} now={now} />
+                  </td>
+                  <td className="is-num uf-table__actions">
+                    {(u.editable || u.self) && (
+                      <button
+                        type="button"
+                        className="nm-btn nm-btn--ghost nm-btn--sm"
+                        aria-label={`Засах: ${u.display_name}`}
+                        onClick={() => {
+                          show({ what: 'edit', user: u });
+                        }}
+                      >
+                        Засах
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {open?.what === 'edit' && data !== null && (
+        <UserDialog
+          user={open.user}
+          roles={data.roles}
+          onClose={close}
+          onDone={done}
+          onError={handle}
+          onAsk={(what, user) => {
+            show({ what, user });
+          }}
+        />
+      )}
+      {open?.what === 'disable' && (
+        <Confirm
+          key="disable"
+          title={`${open.user.display_name}-ийн нэвтрэхийг хаах уу?`}
+          text="Бүх төхөөрөмжөөсөө тэр даруй гарч, дахин нэвтэрч чадахгүй. Хийсэн ажлынх нь түүх үлдэнэ. Дараа нь эргүүлж нээж болно."
+          action="Нэвтрэхийг хаах"
+          run={() => updateUser(open.user.id, { status: 'disabled' })}
+          onDone={() => {
+            done(`${open.user.display_name}: нэвтрэх эрхийг хаалаа`);
+          }}
+          onClose={close}
+          onError={handle}
+        />
+      )}
+      {open?.what === 'mfa' && (
+        <Confirm
+          key="mfa"
+          title={`${open.user.display_name}: баталгаажуулах аппыг салгах уу?`}
+          text={
+            open.user.mfa_required
+              ? 'Бүх төхөөрөмжөөсөө гарна. Дараагийн нэвтрэлтэд шинэ утсан дээрээ аппаа дахин холбоно. Хүсэлт нь үнэхээр өөрөөс нь ирсэн эсэхийг утсаар лавлаарай.'
+              : 'Бүх төхөөрөмжөөсөө гарна. Дахин холбох хүртлээ зөвхөн нууц үгээр нэвтэрнэ. Хүсэлт нь үнэхээр өөрөөс нь ирсэн эсэхийг утсаар лавлаарай.'
+          }
+          action="Аппыг салгах"
+          run={() => resetUserMfa(open.user.id)}
+          onDone={() => {
+            done(`${open.user.display_name}: баталгаажуулах аппыг салгалаа`);
+          }}
+          onClose={close}
+          onError={handle}
+        />
+      )}
+      {open?.what === 'remove' && (
+        <Confirm
+          key="remove"
+          title={`${open.user.display_name}-ийн урилгыг цуцлах уу?`}
+          text="Илгээсэн холбоос ажиллахаа болино. Дараа нь дахин урьж болно."
+          action="Урилгыг цуцлах"
+          run={() => removeUser(open.user.id)}
+          onDone={() => {
+            done(`${open.user.display_name}: урилгыг цуцаллаа`);
+          }}
+          onClose={close}
+          onError={handle}
+        />
+      )}
+    </section>
+  );
+}
+
+function groupsText(u: User): string {
+  if (u.groups === null) return 'Бүх машин';
+  return u.groups.length === 0 ? 'Бүлэг нь устсан тул машин харахгүй' : u.groups.map((g) => g.name).join(', ');
+}
+
+function UserStatus({ u, now }: { u: User; now: Date }) {
+  if (u.status === 'disabled') return <>Хаалттай</>;
+  if (u.status === 'invited') {
+    return (
+      <>
+        Урилга хүлээгдэж байна
+        {u.invited_at && <span className="nm-muted ar-table__text nm-num">Урьсан {whenText(u.invited_at, now)}</span>}
+      </>
+    );
+  }
+  return (
+    <>
+      Идэвхтэй
+      <span className="nm-muted ar-table__text nm-num">
+        {u.last_seen_at ? `Сүүлд ${whenText(u.last_seen_at, now)}` : 'Хараахан нэвтрээгүй'}
+      </span>
+    </>
+  );
+}
+
+function UserDialog({
+  user,
+  roles,
+  onClose,
+  onDone,
+  onError,
+  onAsk,
+}: {
+  user: User | null;
+  roles: Role[];
+  onClose: () => void;
+  onDone: (notice: string) => void;
+  onError: (err: unknown) => string;
+  onAsk: (what: Ask, user: User) => void;
+}) {
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState(user?.display_name ?? '');
+  const [roleId, setRoleId] = useState(user?.role.id ?? '');
+  const [all, setAll] = useState(user === null || user.groups === null);
+  const [groupIds, setGroupIds] = useState<string[]>(() => user?.groups?.map((g) => g.id) ?? []);
+  const [groups, setGroups] = useState<Group[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const role = roles.find((r) => r.id === roleId);
+  // Хэрэглэгч удирдах хүн бүх машиныг харна (API-ийн дүрэм).
+  const wholeFleet = role?.permissions.includes('users.manage') ?? false;
+  const limited = !all && !wholeFleet;
+  const self = user?.self ?? false;
+
+  useEffect(() => {
+    if (!limited || groups) return;
+    let cancelled = false;
+    listGroups().then(
+      (list) => {
+        if (!cancelled) setGroups(list);
+      },
+      (err: unknown) => {
+        if (!cancelled) setError(onError(err));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [limited, groups, onError]);
+  const options = useMemo(
+    () =>
+      groups &&
+      buildTree(groups).map((n) => ({
+        id: n.group.id,
+        name: n.group.name,
+        note: `${String(n.group.unit_count)} машин`,
+        depth: n.depth,
+      })),
+    [groups],
+  );
+
+  const submit = async () => {
+    if (limited && groupIds.length === 0) {
+      setError('Дор хаяж нэг бүлэг сонгоно уу');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const input = { display_name: name.trim(), role_id: roleId, group_ids: limited ? groupIds : null };
+    try {
+      if (user) {
+        await updateUser(user.id, self ? { display_name: input.display_name } : input);
+        onDone(`${input.display_name}: хадгаллаа`);
+      } else {
+        const r = await inviteUser({ ...input, email: email.trim() });
+        onDone(
+          r.email_sent
+            ? `${r.user.email} хаяг руу урилга илгээлээ. Холбоос 3 хоног хүчинтэй`
+            : `${r.user.email} бүртгэгдсэн ч имэйл илгээгдсэнгүй. «Засах» цонхноос урилгыг дахин илгээнэ үү`,
+        );
+      }
+    } catch (err) {
+      setError(onError(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title={user ? user.display_name : 'Хэрэглэгч урих'} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <div className="nm-dialog__body uf-dialog__fields ak-form us-form">
+          {user ? (
+            <p className="nm-muted us-email">{user.email}</p>
+          ) : (
+            <Field label="И-мэйл" hint="Нууц үгээ тавих холбоос энэ хаяг руу очно">
+              {(id) => (
+                <input
+                  id={id}
+                  type="email"
+                  className="nm-input"
+                  maxLength={254}
+                  required
+                  autoComplete="off"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          )}
+          <Field label="Нэр">
+            {(id) => (
+              <input
+                id={id}
+                className="nm-input"
+                maxLength={200}
+                required
+                autoComplete="off"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                }}
+              />
+            )}
+          </Field>
+          {self ? (
+            <p className="nm-muted">Өөрийнхөө үүрэг, эрхийг өөрчлөх боломжгүй. Өөр эзэн хэрэглэгч өөрчилнө.</p>
+          ) : (
+            <>
+              <Field label="Үүрэг" hint={role ? permissionsText(role.permissions) : undefined}>
+                {(id) => (
+                  <select
+                    id={id}
+                    className="nm-select"
+                    required
+                    value={roleId}
+                    onChange={(e) => {
+                      setRoleId(e.target.value);
+                    }}
+                  >
+                    <option value="" disabled>
+                      Сонгоно уу
+                    </option>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              {role?.mfa_required && (
+                <p className="nm-muted">
+                  Энэ үүрэгт хоёр шатлалт нэвтрэлт заавал: нэвтрэхдээ утасныхаа баталгаажуулах аппын кодыг оруулна.
+                </p>
+              )}
+              <fieldset className="ak-set">
+                <legend className="nm-field__label">Харах машин</legend>
+                {wholeFleet ? (
+                  <p className="nm-muted">Бүх машин. Хэрэглэгч удирдах эрхтэй хүнийг бүлгээр хязгаарлахгүй.</p>
+                ) : (
+                  <div className="nm-segmented">
+                    {[true, false].map((v) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        aria-pressed={all === v}
+                        onClick={() => {
+                          setAll(v);
+                        }}
+                      >
+                        {v ? 'Бүх машин' : 'Сонгосон бүлэг'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {limited && (
+                  <PickList
+                    label="Бүлэг"
+                    hint="Дэд бүлгийн машин ч харагдана"
+                    options={options}
+                    value={groupIds}
+                    max={MAX_USER_GROUPS}
+                    empty="Бүлэг үүсгээгүй байна"
+                    onChange={setGroupIds}
+                  />
+                )}
+              </fieldset>
+            </>
+          )}
+          {user && !self && <Access user={user} onDone={onDone} onError={onError} onAsk={onAsk} />}
+        </div>
+        {error && (
+          <p className="uf-dialog__error ak-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="nm-dialog__footer">
+          <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
+            Болих
+          </button>
+          <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
+            {user ? (busy ? 'Хадгалж байна…' : 'Хадгалах') : busy ? 'Илгээж байна…' : 'Урилга илгээх'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Нэвтрэлтийн тусламж: холбоос дахин илгээх, баталгаажуулах апп салгах, хаах. Маягтын «Хадгалах»-аас үл хамаарна. */
+function Access({
+  user,
+  onDone,
+  onError,
+  onAsk,
+}: {
+  user: User;
+  onDone: (notice: string) => void;
+  onError: (err: unknown) => string;
+  onAsk: (what: Ask, user: User) => void;
+}) {
+  const [mfa, setMfa] = useState<boolean | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
+  const active = user.status === 'active';
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    userMfa(user.id).then(
+      (v) => {
+        if (!cancelled) setMfa(v);
+      },
+      () => {
+        if (!cancelled) setMfa(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id, active]);
+  const run = (work: () => Promise<unknown>, ok: () => void) => {
+    setBusy(true);
+    setNote(null);
+    work()
+      .then(ok, (err: unknown) => {
+        setNote({ text: onError(err), bad: true });
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+  const button = (label: string, onClick: () => void, danger = false) => (
+    <button
+      type="button"
+      className={`nm-btn nm-btn--sm ${danger ? 'nm-btn--ghost uf-table__del' : 'nm-btn--secondary'}`}
+      disabled={busy}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <fieldset className="ak-set us-access">
+      <legend className="nm-field__label">Нэвтрэлт</legend>
+      {user.status === 'disabled' ? (
+        <div className="us-access__row">
+          <span>Нэвтрэх эрх хаалттай</span>
+          {button('Эргүүлж нээх', () => {
+            run(
+              () => updateUser(user.id, { status: 'active' }),
+              () => {
+                onDone(`${user.display_name}: нэвтрэх эрхийг нээлээ`);
+              },
+            );
+          })}
+        </div>
+      ) : (
+        <>
+          <div className="us-access__row">
+            <span>{active ? 'Нууц үгээ мартсан бол' : 'Урилгаа хараахан хүлээж аваагүй'}</span>
+            {button(active ? 'Холбоос илгээх' : 'Урилгыг дахин илгээх', () => {
+              run(
+                () => sendUserLink(user.id),
+                () => {
+                  setNote({ text: `${user.email} хаяг руу холбоос илгээлээ`, bad: false });
+                },
+              );
+            })}
+          </div>
+          {active && (
+            <div className="us-access__row">
+              <span>
+                Хоёр шатлалт нэвтрэлт:{' '}
+                {mfa === undefined ? '…' : mfa === null ? 'мэдэх боломжгүй байна' : mfa ? 'асаалттай' : 'тохируулаагүй'}
+              </span>
+              {mfa &&
+                button('Утсаа гээсэн, салгах', () => {
+                  onAsk('mfa', user);
+                })}
+            </div>
+          )}
+          <div className="us-access__row">
+            <span>{active ? 'Ажлаас гарсан бол' : 'Буруу хаяг руу илгээсэн бол'}</span>
+            {button(
+              active ? 'Нэвтрэхийг хаах' : 'Урилгыг цуцлах',
+              () => {
+                onAsk(active ? 'disable' : 'remove', user);
+              },
+              true,
+            )}
+          </div>
+        </>
+      )}
+      <p className={note?.bad ? 'wh-bad' : 'nm-muted'} role="status" aria-live="polite">
+        {note?.text}
+      </p>
+    </fieldset>
+  );
+}

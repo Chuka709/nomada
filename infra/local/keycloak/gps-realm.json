@@ -2,6 +2,7 @@
   "realm": "gps",
   "displayName": "Nomada",
   "loginTheme": "nomada",
+  "emailTheme": "nomada",
   "internationalizationEnabled": true,
   "supportedLocales": ["mn"],
   "defaultLocale": "mn",
@@ -10,6 +11,51 @@
   "editUsernameAllowed": false,
   "sslRequired": "external",
   "bruteForceProtected": true,
+  "resetPasswordAllowed": true,
+  "passwordPolicy": "length(10) and notUsername(undefined) and notEmail(undefined)",
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "no-reply@nomada.local",
+    "fromDisplayName": "Nomada"
+  },
+  "requiredActions": [
+    { "alias": "TERMS_AND_CONDITIONS", "name": "Terms and Conditions", "providerId": "TERMS_AND_CONDITIONS", "enabled": false, "defaultAction": false, "priority": 20 },
+    { "alias": "UPDATE_PROFILE", "name": "Update Profile", "providerId": "UPDATE_PROFILE", "enabled": true, "defaultAction": false, "priority": 40 },
+    { "alias": "VERIFY_EMAIL", "name": "Verify Email", "providerId": "VERIFY_EMAIL", "enabled": true, "defaultAction": false, "priority": 50 },
+    { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": false, "priority": 54 },
+    { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 57 },
+    { "alias": "delete_account", "name": "Delete Account", "providerId": "delete_account", "enabled": false, "defaultAction": false, "priority": 60 },
+    { "alias": "UPDATE_EMAIL", "name": "Update Email", "providerId": "UPDATE_EMAIL", "enabled": false, "defaultAction": false, "priority": 70 },
+    { "alias": "webauthn-register", "name": "Webauthn Register", "providerId": "webauthn-register", "enabled": true, "defaultAction": false, "priority": 80 },
+    { "alias": "webauthn-register-passwordless", "name": "Webauthn Register Passwordless", "providerId": "webauthn-register-passwordless", "enabled": true, "defaultAction": false, "priority": 90 },
+    { "alias": "VERIFY_PROFILE", "name": "Verify Profile", "providerId": "VERIFY_PROFILE", "enabled": true, "defaultAction": false, "priority": 100 },
+    { "alias": "delete_credential", "name": "Delete Credential", "providerId": "delete_credential", "enabled": false, "defaultAction": false, "priority": 110 },
+    { "alias": "idp_link", "name": "Linking Identity Provider", "providerId": "idp_link", "enabled": true, "defaultAction": false, "priority": 120 },
+    { "alias": "CONFIGURE_RECOVERY_AUTHN_CODES", "name": "Recovery Authentication Codes", "providerId": "CONFIGURE_RECOVERY_AUTHN_CODES", "enabled": true, "defaultAction": false, "priority": 130 },
+    { "alias": "update_user_locale", "name": "Update User Locale", "providerId": "update_user_locale", "enabled": true, "defaultAction": false, "priority": 1000 }
+  ],
+  "resetCredentialsFlow": "nomada reset password",
+  "authenticationFlows": [
+    {
+      "alias": "nomada reset password",
+      "description": "Нэг удаагийн кодыг имэйлээр сольдоггүй; дараа нь заавал дахин нэвтэрнэ",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "reset-credentials-choose-user", "requirement": "REQUIRED", "priority": 10 },
+        {
+          "authenticator": "reset-credential-email",
+          "authenticatorConfig": "nomada reset email",
+          "requirement": "REQUIRED",
+          "priority": 20
+        },
+        { "authenticator": "reset-password", "requirement": "REQUIRED", "priority": 30 }
+      ]
+    }
+  ],
+  "authenticatorConfig": [{ "alias": "nomada reset email", "config": { "force-login": "true" } }],
   "accessTokenLifespan": 300,
   "components": {
     "org.keycloak.userprofile.UserProfileProvider": [
@@ -18,7 +64,7 @@
         "subComponents": {},
         "config": {
           "kc.user.profile.config": [
-            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 254}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"tenant_id\", \"displayName\": \"Tenant\", \"validations\": {\"pattern\": {\"pattern\": \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\", \"error-message\": \"uuid\"}}, \"required\": {\"roles\": [\"admin\"]}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false}], \"groups\": []}"
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 254}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"organization\", \"displayName\": \"Organization\", \"validations\": {\"length\": {\"max\": 200}}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"tenant_id\", \"displayName\": \"Tenant\", \"validations\": {\"pattern\": {\"pattern\": \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\", \"error-message\": \"uuid\"}}, \"required\": {\"roles\": [\"admin\"]}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false}], \"groups\": []}"
           ]
         }
       }
@@ -102,9 +148,49 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "nomada-provisioner",
+      "secret": "provisioner_local",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "kc-admin-api"
+      ],
+      "optionalClientScopes": []
     }
   ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "nomada-provisioner",
+        "roles": [
+          "manage-users",
+          "view-users",
+          "query-users"
+        ]
+      }
+    ]
+  },
   "users": [
+    {
+      "username": "service-account-nomada-provisioner",
+      "enabled": true,
+      "serviceAccountClientId": "nomada-provisioner",
+      "attributes": {},
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users"
+        ]
+      }
+    },
     {
       "id": "019b76f1-8b67-7a22-b92c-b0c7f4610b41",
       "username": "owner@small.demo.local",
@@ -117,13 +203,7 @@
           "019b76e9-ea40-7ea1-8569-05cf5691a602"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b76f1-8b69-73fd-a207-bb815ec15c56",
@@ -137,13 +217,7 @@
           "019b76e9-ea40-7ea1-8569-05cf5691a602"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b76f1-8b6b-7bbb-9d87-2a493ddb4d87",
@@ -157,13 +231,7 @@
           "019b76e9-ea40-7ea1-8569-05cf5691a602"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b7700-cda7-78a2-9f07-e76da2a2fcd6",
@@ -177,13 +245,7 @@
           "019b76f9-2c80-770c-af2b-08bf1473d029"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b7700-cda9-74f4-9535-4ba4098691ed",
@@ -197,13 +259,7 @@
           "019b76f9-2c80-770c-af2b-08bf1473d029"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b7700-cdab-79b1-aed4-5355373c4abb",
@@ -217,13 +273,7 @@
           "019b76f9-2c80-770c-af2b-08bf1473d029"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b7710-0fe7-7124-b690-b6c6cf2a2771",
@@ -237,13 +287,7 @@
           "019b7708-6ec0-77b0-8667-7fd76beac5e5"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b7710-0fe9-7cc6-8c23-fb38e39105d6",
@@ -257,13 +301,7 @@
           "019b7708-6ec0-77b0-8667-7fd76beac5e5"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     },
     {
       "id": "019b7710-0feb-7611-9a5b-f6dbcc7eafe5",
@@ -277,13 +315,7 @@
           "019b7708-6ec0-77b0-8667-7fd76beac5e5"
         ]
       },
-      "credentials": [
-        {
-          "type": "password",
-          "value": "demo",
-          "temporary": false
-        }
-      ]
+      "credentials": [{ "type": "password", "secretData": "{\"value\":\"dGHmFocTU1mmYZ9ogO4IXTFbA36BINMaPQ5gmxWx50I=\",\"salt\":\"vAUfBuadFHAoMpzcsR3x9A==\"}", "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\"}" }]
     }
   ]
 }

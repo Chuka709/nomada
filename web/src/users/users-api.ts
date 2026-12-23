@@ -1,0 +1,139 @@
+// Хэрэглэгч ба үүрэг (M09): `/v1/users`, `/v1/roles`.
+import { z } from 'zod';
+import { call, json, parse } from '@/geofences/geofence-api';
+
+/** Эрхийн нэр, тайлбар: үүрэг угсрах дэлгэцийн бүлгээр (docs/07). `orders.perform` нь зөвхөн жолоочийн аппынх. */
+export const PERMISSION_GROUPS = [
+  {
+    title: 'Хяналт',
+    items: [
+      { id: 'positions.view', label: 'Одоогийн байршил', note: 'Газрын зураг, машины төлөв' },
+      { id: 'history.view', label: 'Түүх', note: 'Явсан зам, мессеж' },
+      { id: 'reports.view', label: 'Тайлан', note: 'Үүсгэх, татах, хуваарь гаргах' },
+      { id: 'geofences.edit', label: 'Геозон, цэг', note: 'Зурах, засах, импортлох' },
+    ],
+  },
+  {
+    title: 'Машин',
+    items: [
+      { id: 'units.configure', label: 'Машины тохиргоо', note: 'Бүртгэх, төхөөрөмж, бүлэг, талбар' },
+      { id: 'commands.send', label: 'Команд илгээх', note: 'Хөдөлгүүр унтраах зэрэг. Хоёр шатлалт нэвтрэлт заавал' },
+    ],
+  },
+  {
+    title: 'Хүргэлт, жолооч',
+    items: [
+      { id: 'orders.manage', label: 'Захиалга, маршрут', note: 'Нэмэх, хуваарилах' },
+      { id: 'drivers.view', label: 'Жолоочийг харах', note: 'Жагсаалт, утас' },
+      { id: 'drivers.manage', label: 'Жолоочийг удирдах', note: 'Бүртгэх, апп нээж өгөх' },
+      { id: 'chat.use', label: 'Чат', note: 'Жолоочтой бичилцэх' },
+    ],
+  },
+  {
+    title: 'Байгууллага',
+    items: [
+      { id: 'users.manage', label: 'Хэрэглэгч, үүрэг', note: 'Урих, эрх олгох. Хоёр шатлалт нэвтрэлт заавал' },
+      { id: 'billing.manage', label: 'Төлбөр', note: 'Нэхэмжлэл, тариф' },
+    ],
+  },
+] as const;
+const LABELS = new Map<string, string>(PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => [i.id, i.label] as const)));
+export const permissionsText = (ids: readonly string[]): string => {
+  const known = [...LABELS].filter(([id]) => ids.includes(id)).map(([, label]) => label);
+  return known.length === LABELS.size ? 'Бүх эрх' : known.join(', ');
+};
+export const MAX_USER_GROUPS = 50;
+
+const User = z.object({
+  id: z.string(),
+  email: z.string(),
+  display_name: z.string(),
+  role: z.object({ id: z.string(), name: z.string(), builtin: z.string().nullable() }),
+  groups: z.array(z.object({ id: z.string(), name: z.string() })).nullable(),
+  status: z.enum(['invited', 'active', 'disabled']),
+  invited_at: z.string().nullable(),
+  last_seen_at: z.string().nullable(),
+  created_at: z.string(),
+  self: z.boolean(),
+  editable: z.boolean(),
+  mfa_required: z.boolean(),
+});
+export type User = z.infer<typeof User>;
+const Invited = z.object({ user: User, email_sent: z.boolean() });
+export type Invited = z.infer<typeof Invited>;
+const Role = z.object({
+  id: z.string(),
+  name: z.string(),
+  builtin: z.string().nullable(),
+  permissions: z.array(z.string()),
+  users: z.number(),
+  editable: z.boolean(),
+  mfa_required: z.boolean(),
+});
+export type Role = z.infer<typeof Role>;
+export interface UserInput {
+  display_name: string;
+  role_id: string;
+  /** null — бүх машин. */
+  group_ids: string[] | null;
+}
+
+const user = (id: string, rest = ''): string => `users/${encodeURIComponent(id)}${rest}`;
+const role = (id: string): string => `roles/${encodeURIComponent(id)}`;
+
+export async function listUsers(fetchFn: typeof fetch = fetch): Promise<User[]> {
+  return parse(z.object({ data: z.array(User) }), await call('users', {}, fetchFn)).data;
+}
+/** Хоёр шатлалт асаалттай эсэх; `null` — мэдэх боломжгүй байна. */
+export async function userMfa(id: string, fetchFn: typeof fetch = fetch): Promise<boolean | null> {
+  return parse(z.object({ mfa: z.boolean().nullable() }), await call(user(id), {}, fetchFn)).mfa;
+}
+export async function inviteUser(
+  input: UserInput & { email: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<Invited> {
+  return parse(Invited, await call('users', json('POST', input), fetchFn));
+}
+export async function updateUser(
+  id: string,
+  input: Partial<UserInput> & { status?: 'active' | 'disabled' },
+  fetchFn: typeof fetch = fetch,
+): Promise<User> {
+  return parse(User, await call(user(id), json('PATCH', input), fetchFn));
+}
+export async function removeUser(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(user(id), { method: 'DELETE' }, fetchFn);
+}
+export async function sendUserLink(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(user(id, '/send-link'), json('POST', {}), fetchFn);
+}
+export async function resetUserMfa(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(user(id, '/reset-mfa'), json('POST', {}), fetchFn);
+}
+export async function listRoles(fetchFn: typeof fetch = fetch): Promise<Role[]> {
+  return parse(z.object({ data: z.array(Role) }), await call('roles', {}, fetchFn)).data;
+}
+export async function saveRole(
+  id: string | null,
+  input: { name: string; permissions: string[] },
+  fetchFn: typeof fetch = fetch,
+): Promise<Role> {
+  return parse(
+    Role,
+    await call(id === null ? 'roles' : role(id), json(id === null ? 'POST' : 'PATCH', input), fetchFn),
+  );
+}
+export async function removeRole(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(role(id), { method: 'DELETE' }, fetchFn);
+}
+/** Дуудагчийн өөрийн эрх: түүнээс илүүг олгох боломжгүй тул маягтад хаана. */
+export async function myPermissions(fetchFn: typeof fetch = fetch): Promise<string[]> {
+  return parse(z.object({ permissions: z.array(z.string()) }), await call('me', {}, fetchFn)).permissions;
+}
+
+/** Нэр, и-мэйл, үүргээр хайх. */
+export function searchUsers(users: readonly User[], q: string): User[] {
+  const squash = (s: string) => s.toLocaleLowerCase('mn').replace(/\s+/g, '');
+  const needle = squash(q);
+  return users.filter((u) => squash(`${u.display_name} ${u.email} ${u.role.name}`).includes(needle));
+}

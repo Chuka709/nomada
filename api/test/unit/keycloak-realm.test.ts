@@ -9,9 +9,27 @@ interface Mapper {
   protocolMapper: string;
   config: Record<string, string>;
 }
+interface Client {
+  clientId: string;
+  publicClient: boolean;
+  directAccessGrantsEnabled?: boolean;
+  standardFlowEnabled?: boolean;
+  fullScopeAllowed?: boolean;
+  protocolMappers: Mapper[];
+}
+interface User {
+  id: string;
+  username: string;
+  email: string;
+  serviceAccountClientId?: string;
+  clientRoles?: Record<string, string[]>;
+  attributes: { tenant_id: string[] };
+}
 interface Realm {
-  clients: { clientId: string; publicClient: boolean; directAccessGrantsEnabled?: boolean; protocolMappers: Mapper[] }[];
-  users: { id: string; username: string; email: string; attributes: { tenant_id: string[] } }[];
+  clients: Client[];
+  users: User[];
+  requiredActions: { alias: string; enabled: boolean }[];
+  resetPasswordAllowed: boolean;
   components: Record<string, { config: Record<string, string[]> }[]>;
 }
 
@@ -19,26 +37,43 @@ const realm = JSON.parse(
   readFileSync(join(__dirname, '../../../infra/local/keycloak/gps-realm.json'), 'utf8'),
 ) as Realm;
 
+// Урилга илгээдэг service account (M09): хүн биш, gps-api-ийн token авахгүй.
+const PROVISIONER = 'nomada-provisioner';
+const people = realm.users.filter((u) => u.serviceAccountClientId === undefined);
+
 describe('Keycloak local realm', () => {
   it('demo хэрэглэгчид seed-ийн хэрэглэгчидтэй яг таарна', () => {
     const fromSeed = buildSeed()
       .flatMap((t) => t.users.map((u) => ({ id: u.idpSubject, email: u.email, tenant: t.tenant.id })))
       .sort((a, b) => a.email.localeCompare(b.email));
-    const fromRealm = realm.users
+    const fromRealm = people
       .map((u) => ({ id: u.id, email: u.email, tenant: u.attributes.tenant_id.join(',') }))
       .sort((a, b) => a.email.localeCompare(b.email));
     expect(fromRealm).toEqual(fromSeed);
-    for (const u of realm.users) expect(u.username).toBe(u.email);
+    for (const u of people) expect(u.username).toBe(u.email);
   });
 
   it('client бүр token-д gps-api audience ба tenant_id claim нэмнэ', () => {
-    for (const c of realm.clients) {
+    for (const c of realm.clients.filter((x) => x.clientId !== PROVISIONER)) {
       const aud = c.protocolMappers.find((m) => m.protocolMapper === 'oidc-audience-mapper');
       expect(aud?.config['included.custom.audience'], c.clientId).toBe('gps-api');
       const tenant = c.protocolMappers.find((m) => m.config['user.attribute'] === 'tenant_id');
       expect(tenant?.config['claim.name'], c.clientId).toBe('tenant_id');
       expect(tenant?.config['access.token.claim'], c.clientId).toBe('true');
     }
+  });
+
+  it('урилгын service account: зөвхөн хэрэглэгч удирдана, нэвтрэх урсгалгүй', () => {
+    const c = realm.clients.find((x) => x.clientId === PROVISIONER);
+    expect(c).toMatchObject({ publicClient: false, standardFlowEnabled: false, directAccessGrantsEnabled: false, fullScopeAllowed: false });
+    const accounts = realm.users.filter((u) => u.serviceAccountClientId !== undefined);
+    expect(accounts.map((u) => [u.serviceAccountClientId, u.clientRoles])).toEqual([[PROVISIONER, { 'realm-management': ['manage-users', 'view-users', 'query-users'] }]]);
+  });
+
+  it('хэрэглэгч баталгаажуулах аппаа өөрөө салгахгүй; нууц үгээ имэйлээр сэргээнэ', () => {
+    expect(realm.requiredActions.find((a) => a.alias === 'delete_credential')?.enabled).toBe(false);
+    expect(realm.requiredActions.find((a) => a.alias === 'CONFIGURE_TOTP')?.enabled).toBe(true);
+    expect(realm.resetPasswordAllowed).toBe(true);
   });
 
   it('вэб client нь нууц үгээр шууд token авахгүй; tenant_id-ийг хэрэглэгч өөрөө засахгүй', () => {

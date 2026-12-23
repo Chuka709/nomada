@@ -4610,3 +4610,30 @@ label.rt-free__row {
     padding-inline: var(--space-4);
   }
 }
+
+/* Хэрэглэгч ба үүрэг */
+.us-search {
+  max-width: 320px;
+  margin-bottom: 12px;
+}
+.us-email {
+  overflow-wrap: anywhere;
+}
+.us-access__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 40px;
+}
+.us-perm {
+  align-items: flex-start;
+}
+.ar-table .us-perms {
+  min-width: 220px;
+  white-space: normal;
+}
+.us-form p {
+  margin: 0;
+}

@@ -71,6 +71,8 @@ tags:
     description: Тайлан (M03) — захиалах, үзэх, татах.
   - name: Webhooks
     description: Анхааруулгыг гадны систем рүү илгээх (docs/16 «Webhook»).
+  - name: Users
+    description: Хэрэглэгч, үүрэг, эрх (M09, docs/07).
   - name: ApiKeys
     description: Гадны системийн API түлхүүр (docs/16 «Нэвтрэлт ба эрх»).
   - name: Devices
@@ -3059,6 +3061,378 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: Байгууллагын ажилтнууд
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Жолоочийн аппын хэрэглэгч орохгүй (`/drivers`).
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Users]
+      operationId: inviteUser
+      summary: Хэрэглэгч урих
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Өөрт байхгүй эрхтэй үүргийг олгохгүй. Идэвхтэй хэрэглэгч ≤ 500.
+        Нууц үгээ тавих холбоос (72 цаг) имэйлээр очно; `users.manage`, `commands.send` эрхтэй үүрэгт хоёр шатлалт нэвтрэлт
+        заавал. `email_sent: false` бол бүртгэл үүссэн ч имэйл гараагүй: `sendUserLink`-ээр дахин илгээнэ.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInvite'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, email_sent]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  email_sent:
+                    type: boolean
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ, имэйл түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /users/{user_id}:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: Нэг хэрэглэгч
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. `mfa` — хоёр шатлалт асаалттай эсэх; нэвтрэлтийн үйлчилгээ хариу өгөхгүй бол `null`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/User'
+                  - type: object
+                    required: [mfa]
+                    properties:
+                      mfa:
+                        type: [boolean, 'null']
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      summary: Нэр, үүрэг, бүлэг, төлөв өөрчлөх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Танаас илүү эрхтэй хүнийг, мөн өөрийнхөө эрхийг өөрчлөхгүй (өөрийн нэрийг болно).
+        `disabled` — тэр даруй хаагдаж, бүх төхөөрөмжөөс гарна.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ, имэйл түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Users]
+      operationId: deleteUser
+      summary: Урилгыг цуцлах
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Зөвхөн нэг ч удаа нэвтрээгүй хүнийг. Нэвтэрсэн хүнд 409: `disabled` болгоно.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /users/{user_id}/send-link:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Users]
+      operationId: sendUserLink
+      summary: Урилга, нууц үгийн холбоос илгээх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Нэвтрээгүй хүнд урилгыг дахин, нэвтэрсэн хүнд нууц үгээ солих холбоосыг. Минутад нэг (429).
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ, имэйл түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /users/{user_id}/reset-mfa:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Users]
+      operationId: resetUserMfa
+      summary: Баталгаажуулах аппыг салгах
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Утсаа гээсэн хүнд: хуучин апп салж, бүх төхөөрөмжөөс гарна.
+        `mfa_required` бол дараагийн нэвтрэлтэд дахин тохируулна.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ, имэйл түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /roles:
+    get:
+      tags: [Users]
+      operationId: listRoles
+      summary: Үүргүүд
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Анхны үүрэг эхэндээ. Жолоочийн аппын үүрэг орохгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Role'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Users]
+      operationId: createRole
+      summary: Өөрийн үүрэг үүсгэх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Өөрт байхгүй эрхийг өгөхгүй. Байгууллагад ≤ 50.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleCreate'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /roles/{role_id}:
+    parameters:
+      - name: role_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [Users]
+      operationId: updateRole
+      summary: Үүргийн нэр, эрхийг өөрчлөх
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Анхны үүрэг, өөрийнхөө үүргийг өөрчлөхгүй. Шууд хүчинтэй. Хоёр шатлалт
+        шаардах эрхийг 20-оос олон хүнтэй үүрэгт нэмэхгүй (409).
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ, имэйл түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Users]
+      operationId: deleteRole
+      summary: Үүрэг устгах
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Хэрэглэгчтэй үүрэг, анхны үүрэгт 409.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
   /api-keys:
     get:
@@ -9031,6 +9405,153 @@ components:
     ApiKeyScope:
       type: string
       enum: ['orders:read', 'orders:write']
+    User:
+      type: object
+      required: [id, email, display_name, role, groups, status, invited_at, last_seen_at, created_at, self, editable, mfa_required]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        role:
+          type: object
+          required: [id, name, builtin]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            builtin:
+              type: [string, 'null']
+        groups:
+          description: Харах машины бүлэг (дэд бүлэгтэйгээ); `null` — бүх машин.
+          type: [array, 'null']
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+        status:
+          description: '`invited` — урьсан, хараахан нэвтрээгүй.'
+          type: string
+          enum: [invited, active, disabled]
+        invited_at:
+          type: [string, 'null']
+          format: date-time
+        last_seen_at:
+          description: Сүүлд ашигласан (≈ 5 минутын нарийвчлалтай).
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        self:
+          description: Дуудагч өөрөө.
+          type: boolean
+        editable:
+          description: Дуудагч энэ хүнийг өөрчилж чадах эсэх.
+          type: boolean
+        mfa_required:
+          description: Үүрэг нь хоёр шатлалт нэвтрэлт шаарддаг эсэх.
+          type: boolean
+    UserInvite:
+      type: object
+      additionalProperties: false
+      required: [email, display_name, role_id, group_ids]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        display_name:
+          $ref: '#/components/schemas/UserDisplayName'
+        role_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        group_ids:
+          $ref: '#/components/schemas/UserGroupIds'
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        display_name:
+          $ref: '#/components/schemas/UserDisplayName'
+        role_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        group_ids:
+          $ref: '#/components/schemas/UserGroupIds'
+        status:
+          type: string
+          enum: [active, disabled]
+    UserDisplayName:
+      type: string
+      minLength: 1
+      maxLength: 200
+    UserGroupIds:
+      description: '`null` — бүх машин. `users.manage` эрхтэй үүрэгт заавал `null`.'
+      type: [array, 'null']
+      minItems: 1
+      maxItems: 50
+      items:
+        $ref: './components/common.yaml#/components/schemas/Uuid'
+    Role:
+      type: object
+      required: [id, name, builtin, permissions, users, editable, mfa_required]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        builtin:
+          description: Анхны үүргийн түлхүүр; байгууллагын үүсгэсэн бол `null`.
+          type: [string, 'null']
+        permissions:
+          description: Шинэ утга нэмэгдэж болно — танихгүйг алгасна.
+          type: array
+          items:
+            type: string
+        users:
+          description: Энэ үүрэгтэй хүний тоо.
+          type: integer
+          minimum: 0
+        editable:
+          type: boolean
+        mfa_required:
+          type: boolean
+    RolePermissions:
+      type: array
+      minItems: 1
+      items:
+        type: string
+        enum: [positions.view, history.view, reports.view, geofences.edit, units.configure, commands.send, orders.manage, drivers.view, drivers.manage, chat.use, users.manage, billing.manage]
+    RoleName:
+      type: string
+      minLength: 1
+      maxLength: 100
+    RoleCreate:
+      type: object
+      additionalProperties: false
+      required: [name, permissions]
+      properties:
+        name:
+          $ref: '#/components/schemas/RoleName'
+        permissions:
+          $ref: '#/components/schemas/RolePermissions'
+    RoleUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          $ref: '#/components/schemas/RoleName'
+        permissions:
+          $ref: '#/components/schemas/RolePermissions'
     ApiKey:
       type: object
       required: [id, name, hint, scopes, groups, allowed_ips, expires_at, status, last_used_at, last_used_ip, previous_expires_at, created_at, created_by]

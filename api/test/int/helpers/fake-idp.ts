@@ -1,4 +1,4 @@
-// Жолооч, суурилуулагчийн realm-ийн Keycloak Admin REST-ийн хэрэглэдэг хэсэг, санах ойд. Бодит Keycloak-той тохирохыг local-д шалгасан.
+// Жолооч, суурилуулагч, ажилтны (`user`) realm-ийн Keycloak Admin REST-ийн хэрэглэдэг хэсэг, санах ойд. Бодит Keycloak-той тохирохыг local-д шалгасан.
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -11,18 +11,25 @@ export interface IdpUser {
   pin?: string;
   logouts: number;
   locked: boolean;
+  requiredActions?: string[];
+  /** Баталгаажуулах апп холбосон. */
+  otp?: boolean;
+  /** Имэйлээр илгээсэн холбоос бүрийн үйлдлүүд. */
+  links?: string[][];
 }
 export interface FakeIdp {
   env: Record<string, string>;
   users: Map<string, IdpUser>;
   /** true — бүх дуудлага 500. */
   down: boolean;
+  /** true — зөвхөн имэйл илгээлт 500 (SMTP унасан). */
+  mailDown: boolean;
   /** PIN тавихын яг өмнө ажиллана: зэрэг ирсэн үйлдлийг дуурайна. */
   beforePin: (() => Promise<void>) | null;
   close(): Promise<void>;
 }
 
-export async function startFakeIdp(kind: 'driver' | 'installer' = 'driver'): Promise<FakeIdp> {
+export async function startFakeIdp(kind: 'driver' | 'installer' | 'user' = 'driver'): Promise<FakeIdp> {
   const users = new Map<string, IdpUser>();
   const server = createServer((req, res) => {
     let raw = '';
@@ -57,7 +64,7 @@ export async function startFakeIdp(kind: 'driver' | 'installer' = 'driver'): Pro
       if (taken(body.username ?? '')) return [409];
       if (body.credentials) await hooked();
       const id = randomUUID();
-      users.set(id, { id, username: body.username ?? '', enabled: body.enabled ?? false, attributes: body.attributes ?? {}, logouts: 0, locked: false, ...(body.credentials?.[0] ? { pin: body.credentials[0].value } : {}) });
+      users.set(id, { id, username: body.username ?? '', enabled: body.enabled ?? false, attributes: body.attributes ?? {}, requiredActions: body.requiredActions ?? [], logouts: 0, locked: false, ...(body.credentials?.[0] ? { pin: body.credentials[0].value } : {}) });
       return [201, undefined, { location: `${path}/${id}` }];
     }
     const u = users.get((parts[0] === 'users' ? parts[1] : parts[3]) ?? '');
@@ -72,6 +79,16 @@ export async function startFakeIdp(kind: 'driver' | 'installer' = 'driver'): Pro
       u.pin = body.value ?? '';
       return [204];
     }
+    if (parts[2] === 'execute-actions-email') {
+      if (idp.mailDown) return [500];
+      (u.links ??= []).push(JSON.parse(raw) as string[]);
+      return [204];
+    }
+    if (parts[2] === 'credentials') {
+      if (method === 'DELETE') u.otp = false;
+      return method === 'DELETE' ? [204] : [200, [{ id: 'p', type: 'password' }, ...(u.otp ? [{ id: 'o', type: 'otp' }] : [])]];
+    }
+    if (method === 'GET') return [200, u];
     if (parts[2] === 'logout') {
       u.logouts += 1;
       return [204];
@@ -86,14 +103,20 @@ export async function startFakeIdp(kind: 'driver' | 'installer' = 'driver'): Pro
   }
 
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const names = {
+    driver: ['DRIVER_OIDC_ISSUER', 'DRIVER_IDP_CLIENT_SECRET'],
+    installer: ['INSTALLER_OIDC_ISSUER', 'INSTALLER_IDP_CLIENT_SECRET'],
+    user: ['USER_IDP_REALM_URL', 'USER_IDP_CLIENT_SECRET'],
+  } as const;
   const idp: FakeIdp = {
     env: {
-      [kind === 'driver' ? 'DRIVER_OIDC_ISSUER' : 'INSTALLER_OIDC_ISSUER']:
+      [names[kind][0]]:
         `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/realms/nomada-${kind}s`,
-      [kind === 'driver' ? 'DRIVER_IDP_CLIENT_SECRET' : 'INSTALLER_IDP_CLIENT_SECRET']: 'idp_test_secret',
+      [names[kind][1]]: 'idp_test_secret',
     },
     users,
     down: false,
+    mailDown: false,
     beforePin: null,
     async close() {
       server.closeAllConnections();

@@ -13,6 +13,8 @@ export const STAFF_PERMISSIONS = [
   'tenants.view',
   'tenants.create',
   'tenants.update',
+  // Шинэ харилцагчийн анхны эзнийг урих (platform.invite_owner).
+  'tenants.invite_owner',
   // Харилцагчийн өмнөөс суурилуулалтын ажил (M10, ADR-0023): машин хайх, ажил үүсгэх, холбоос, сунгах, цуцлах.
   'installations.manage',
 ] as const;
