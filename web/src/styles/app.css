@@ -1452,11 +1452,13 @@ dialog.gu-dialog {
 }
 /* Нарийн дэлгэц: цэс өөрөө гүйлгэгдэж, хуудсыг өргөсгөхгүй. */
 @media (max-width: 640px) {
-  .app {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .nm-logo .nm-logo__word {
     display: none;
+  }
+}
+@media (max-width: 1240px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
   }
   .nm-topbar nav {
     flex: 0 1 auto;
