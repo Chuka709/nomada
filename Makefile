@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map dev-web dev-admin-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-chaos dev-canary dev-doctor test-int \
+.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map dev-web dev-admin-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-chaos dev-canary dev-doctor test-int dr-drill \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -108,6 +108,9 @@ db-new:            ## Шинэ migration: DB=pg|ch NAME=add_drivers
 
 db-check:          ## RLS бүтэц + tenant тусгаарлалтын тест
 	./scripts/dev/db-check.sh
+
+dr-drill:          ## Нөөцлөлт, сэргээлтийн туршилт түр орчинд (~2 мин; local санг зөвхөн уншина; ONLY=postgres|clickhouse)
+	./scripts/dr/drill.sh $(ONLY)
 
 schemas-lint:      ## Гэрээ: buf lint/format, fixture, OpenAPI lint
 	$(SCHEMAS_RUN) $(BUF_IMAGE) lint
