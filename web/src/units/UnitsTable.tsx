@@ -152,6 +152,9 @@ export default function UnitsTable() {
         </h1>
         {canEdit ? (
           <div className="units-page__actions">
+            <Link href="/units/archived" className="nm-btn nm-btn--secondary">
+              Архив
+            </Link>
             <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
               Нэмэлт талбар
             </Link>

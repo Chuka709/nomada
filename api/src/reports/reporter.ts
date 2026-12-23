@@ -10,6 +10,7 @@ import { ReportCancelled, type ReportIo, ReportRejected, runReport } from './run
 type Log = (level: 'info' | 'warn', text: string) => void;
 const HEARTBEAT_MS = 2_000;
 const CLEANUP_MS = 10 * 60_000;
+const BILLING_MS = 10 * 60_000;
 /** Нэг transaction-д боловсруулах хуваарь: сангийн хугацааны хязгаарт багтана. */
 const SCHEDULE_BATCH = 5;
 const STUCK_MS = 60_000;
@@ -193,6 +194,20 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     });
   }, CLEANUP_MS);
 
+  // Төлбөрийн сар (ADR-0024): байгууллага бүрийн цагаар сар солигдмогц. Алдвал дараагийн удаад нөхнө.
+  const openBilling = (): void => {
+    db.openBillingMonth().then(
+      (n) => {
+        if (n > 0) log('info', `төлбөрийн сар: ${String(n)} машин`);
+      },
+      (err: unknown) => {
+        log('warn', `төлбөрийн сар нээж чадсангүй: ${describe(err)}`);
+      },
+    );
+  };
+  openBilling();
+  const biller = setInterval(openBilling, BILLING_MS);
+
   const server = createServer((req, res) => {
     const send = (status: number, body: string): void => {
       res.writeHead(status, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8' }).end(body);
@@ -241,6 +256,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     async close() {
       stopped = true;
       clearInterval(cleaner);
+    clearInterval(biller);
       clearTimeout(scheduleTimer);
       wake?.();
       await Promise.all([main, scheduling]);

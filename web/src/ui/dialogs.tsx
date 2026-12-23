@@ -39,6 +39,7 @@ export function Confirm<T>({
   title,
   text,
   action,
+  tone = 'danger',
   run,
   onDone,
   onClose,
@@ -47,6 +48,7 @@ export function Confirm<T>({
   title: string;
   text: string;
   action: string;
+  tone?: 'danger' | 'primary';
   run: () => Promise<T>;
   onDone: (r: T) => void;
   onClose: () => void;
@@ -70,7 +72,7 @@ export function Confirm<T>({
         </button>
         <button
           type="button"
-          className="nm-btn nm-btn--danger"
+          className={`nm-btn nm-btn--${tone}`}
           disabled={busy}
           onClick={() => {
             setBusy(true);

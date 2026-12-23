@@ -18,6 +18,9 @@ import { UnitBadge } from '@/ui/UnitBadge';
 import { CustomInput, Field } from '@/ui/fields';
 import { UnitIcon } from '@/ui/UnitIcon';
 import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS } from '@/ui/unit-visuals';
+import { useSettingsErrors } from '@/notifications/use-settings-errors';
+import { Confirm } from '@/ui/dialogs';
+import { ARCHIVE_TEXT, archiveUnit, canDelete, DELETE_TEXT, deleteUnit } from './archive-api';
 import { buildTree, type Group, listGroups } from './groups-api';
 import { defaultIcon } from './unit-info';
 import {
@@ -36,7 +39,13 @@ import {
 } from './unit-form';
 import { type FieldDef, FUEL_LABEL, loadFieldDefs } from './units-list';
 
-type Loaded = { values: FormValues; initial: Record<string, unknown> | null; defs: FieldDef[]; groups: Group[] | null };
+type Loaded = {
+  values: FormValues;
+  initial: Record<string, unknown> | null;
+  defs: FieldDef[];
+  groups: Group[] | null;
+  deletable: boolean;
+};
 
 export default function UnitForm({ unitId }: { unitId: string | null }) {
   const router = useRouter();
@@ -46,6 +55,8 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
   const [fatal, setFatal] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [asking, setAsking] = useState<'archive' | 'delete' | null>(null);
+  const { handle } = useSettingsErrors();
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +71,13 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
           values.groups = values.groups.filter((g) => visible.has(g));
         }
         const base = unit ? toPayload(values, defs, true) : null;
-        setLoaded({ values, initial: base?.ok ? base.body : null, defs, groups });
+        setLoaded({
+          values,
+          initial: base?.ok ? base.body : null,
+          defs,
+          groups,
+          deletable: canDelete(unit?.created_at, Date.now()),
+        });
         setV(values);
       })
       .catch((err: unknown) => {
@@ -333,9 +350,59 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
                 </div>
               </Section>
             ) : null}
+
+            {unitId ? (
+              <Section
+                title="Ашиглахаа болих"
+                text={
+                  loaded.deletable
+                    ? 'Буруу нэмсэн бол 24 цагийн дотор устгана: төлбөрт орохгүй.'
+                    : 'Архивласан машин дараа сараас төлбөрт орохгүй. Түүх нь хадгалагдана.'
+                }
+              >
+                <div className="unit-form__retire">
+                  <button
+                    type="button"
+                    className="nm-btn nm-btn--secondary"
+                    onClick={() => {
+                      setAsking('archive');
+                    }}
+                  >
+                    Архивлах
+                  </button>
+                  {loaded.deletable && (
+                    <button
+                      type="button"
+                      className="nm-btn nm-btn--secondary"
+                      onClick={() => {
+                        setAsking('delete');
+                      }}
+                    >
+                      Устгах
+                    </button>
+                  )}
+                </div>
+              </Section>
+            ) : null}
           </div>
         )}
       </div>
+      {unitId && loaded && asking && (
+        <Confirm
+          title={`«${loaded.values.name}» ${asking === 'archive' ? 'архивлах' : 'устгах'} уу?`}
+          text={asking === 'archive' ? ARCHIVE_TEXT : DELETE_TEXT}
+          action={asking === 'archive' ? 'Архивлах' : 'Устгах'}
+          run={() => (asking === 'archive' ? archiveUnit(unitId) : deleteUnit(unitId))}
+          onDone={() => {
+            router.push('/units');
+            router.refresh();
+          }}
+          onClose={() => {
+            setAsking(null);
+          }}
+          onError={handle}
+        />
+      )}
 
       <div className="nm-formbar">
         {saveError ? (

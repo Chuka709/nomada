@@ -721,6 +721,7 @@ dialog.uf-dialog::backdrop {
 }
 .units-page__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 .units-page__live {
@@ -4746,4 +4747,32 @@ label.rt-free__row {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
   }
+}
+
+/* Машины архив */
+/* Утсан дээр төлөвийн шүүлтүүр хуудсыг биш өөрийгөө гүйлгэнэ. */
+.units-page .nm-segmented {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.units-page .nm-segmented button {
+  flex-shrink: 0;
+}
+.units-page__msg:empty {
+  display: none;
+}
+.ar-units__search {
+  max-width: 320px;
+}
+.ar-units__done {
+  margin: var(--space-3) var(--space-4) 0;
+}
+.ar-units__acts,
+.unit-form__retire {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ar-units__acts {
+  justify-content: flex-end;
 }

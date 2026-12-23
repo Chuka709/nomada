@@ -251,8 +251,10 @@ const DROP_MEMBERS_SQL = `WITH RECURSIVE allowed AS (
    WHERE m.tenant_id = $1 AND m.unit_id = $3::uuid AND NOT (m.group_id = ANY($4::uuid[]))
      AND ($5::boolean OR m.group_id IN (SELECT id FROM allowed))`;
 
-const pgError = (err: unknown): { code?: string; constraint?: string } =>
+export const pgError = (err: unknown): { code?: string; constraint?: string } =>
   typeof err === 'object' && err !== null ? err : {};
+
+export const UNIT_LIMIT_MESSAGE = 'Байгууллагын машины хязгаарт хүрсэн. Хязгаар нэмүүлэхээр Nomada-д хандана уу';
 
 // Cursor: "<updated_at>|<id>" base64url — keyset, OFFSET-гүй.
 const encodeCursor = (r: Row): string => Buffer.from(`${r.updated_ts}|${r.id}`, 'utf8').toString('base64url');
@@ -432,10 +434,10 @@ export class UnitsController {
     } catch (err) {
       const e = pgError(err);
       if (e.code === '23505' && e.constraint === 'units_external_id_key') {
-        throw new ConflictException('external_id: ийм дугаартай машин бүртгэлтэй');
+        throw new ConflictException('external_id: ийм дугаартай машин бүртгэлтэй эсвэл архивт байна');
       }
       if (e.code === '23514' && e.constraint === 'units_tenant_unit_limit') {
-        throw new ConflictException('Байгууллагын машины хязгаарт хүрсэн. Хязгаар нэмүүлэхээр Nomada-д хандана уу');
+        throw new ConflictException(UNIT_LIMIT_MESSAGE);
       }
       throw err;
     }
