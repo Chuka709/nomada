@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { type ArgumentsHost, BadRequestException, Catch, type ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 
 // Алдааны хариу бүр RFC 9457 problem details (OpenAPI `Problem`, schemas/openapi/v1/components/common.yaml):
 // `{type, title, status, detail?, code, trace_id, errors?}`, Content-Type `application/problem+json`.
@@ -70,7 +70,10 @@ function toErrors(value: unknown): ProblemError[] | undefined {
 }
 
 /** Exception → Problem. Цэвэр функц (unit тест). */
-export function toProblem(exception: unknown, traceId: string): Problem {
+export function toProblem(raw: unknown, traceId: string): Problem {
+  // PostgreSQL бичвэрт тэг байт (`\u0000`) хадгалдаггүй: 22021 нь серверийн биш, оролтын алдаа.
+  const badText = raw instanceof Error && (raw as { code?: unknown }).code === '22021';
+  const exception = badText ? new BadRequestException('Бичвэрт зөвшөөрөгдөхгүй тэмдэгт байна') : raw;
   if (!(exception instanceof HttpException)) {
     return { type: 'about:blank', title: titleOf(500), status: 500, code: 'internal', trace_id: traceId };
   }

@@ -69,6 +69,7 @@ const job = (over: Partial<Job> = {}): Job => ({
   created_at: '2026-12-23T00:00:00Z',
   result_note: null,
   finished_units: 0,
+  by_support: false,
   created_by: null,
   ...over,
 });

@@ -10046,7 +10046,7 @@ components:
           format: uuid
     InstallationJob:
       type: object
-      required: [id, status, installer_name, installer_phone, note, new_unit_limit, units, expires_at, expires_on, accepted_at, detached, invite_expires_at, closed_at, created_at, created_by, result_note, finished_units]
+      required: [id, status, installer_name, installer_phone, note, new_unit_limit, units, expires_at, expires_on, accepted_at, detached, invite_expires_at, closed_at, created_at, created_by, by_support, result_note, finished_units]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -10102,7 +10102,10 @@ components:
           format: date-time
         created_by:
           type: [string, 'null']
-          description: Үүсгэсэн хүний нэр
+          description: Үүсгэсэн хүний нэр. Хэрэглэгч устсан, эсвэл Nomada-гийн дэмжлэг үүсгэсэн бол `null`
+        by_support:
+          type: boolean
+          description: Байгууллагын хүсэлтээр Nomada-гийн дэмжлэг үүсгэсэн
         result_note:
           type: [string, 'null']
           description: Суурилуулагчийн дуусгахдаа бичсэн тайлбар

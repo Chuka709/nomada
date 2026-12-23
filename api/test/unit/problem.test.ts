@@ -25,6 +25,11 @@ describe('toProblem (RFC 9457)', () => {
     expect(toProblem(new BadRequestException(), T)).not.toHaveProperty('detail');
   });
 
+  it('PostgreSQL-ийн 22021 (тэг байт) → 400', () => {
+    const err = Object.assign(new Error('invalid byte sequence'), { code: '22021' });
+    expect(toProblem(err, T)).toMatchObject({ status: 400, code: 'bad_request' });
+  });
+
   it('body-ийн code-ийг хадгална; буруу хэлбэрийн code → статусаас', () => {
     const blocked = new HttpException({ code: 'tenant_soft_blocked', message: 'төлбөр хоцорсон' }, 402);
     expect(toProblem(blocked, T)).toMatchObject({ status: 402, code: 'tenant_soft_blocked', title: 'Payment Required' });

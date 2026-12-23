@@ -15,6 +15,7 @@ import { ADMIN_ENV, type AdminEnv } from './admin-env';
 import { AdminAuthGuard, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal } from './admin-auth.guard';
 import { ADMIN_DB_OPTIONS, PlatformDbService, type AdminDbOptions } from '../db/platform-db.service';
 import { ADMIN_CLICKHOUSE, AdminClickHouseClient } from './admin-clickhouse';
+import { InstallationsController } from './installations.controller';
 import { TenantsController } from './tenants.controller';
 import { UndecodedController, UndecodedService } from './undecoded.controller';
 import { UnknownDevicesController, UnknownDevicesService } from './unknown-devices.controller';
@@ -103,7 +104,7 @@ export class AdminHealthController {
     { provide: APP_GUARD, useClass: AdminAuthGuard },
     { provide: APP_FILTER, useClass: ProblemFilter },
   ],
-  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, InstallationsController],
   exports: [PlatformDbService],
 })
 export class AdminModule {}
