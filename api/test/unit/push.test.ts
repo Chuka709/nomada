@@ -96,6 +96,7 @@ describe('илгээх', () => {
     [404, {}, { gone: true }],
     [403, {}, { permanent: true }],
     [429, { 'retry-after': '7' }, { retryAfterS: 7 }],
+    [429, { 'retry-after': '99999999999' }, { retryAfterS: 3600 }],
     [503, {}, {}],
   ])('хариу %i', async (status, headers, want) => {
     push.reply.status = status;

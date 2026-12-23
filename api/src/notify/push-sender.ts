@@ -9,6 +9,8 @@ const CURVE = 'prime256v1';
 const RECORD_SIZE = 4096;
 /** Утас унтарсан, сүлжээгүй бол үйлчилгээ үүнээс удаан хадгалахгүй. */
 const TTL_S = 12 * 3600;
+/** Сангийн дээд хязгаартай ижил; үүнээс том тоо `integer`-т багтахгүй байж болно. */
+const MAX_RETRY_AFTER_S = 3600;
 
 /** VAPID-ийн нийтийн түлхүүр: хувийн түлхүүрээс. */
 export function vapidPublicKey(privateKey: string): Buffer {
@@ -103,7 +105,7 @@ export function pushSender(o: PushOptions): (m: DriverPush) => Promise<Outcome> 
     if (r.code === 404 || r.code === 410) return { ...failed, gone: true };
     if (r.code === 429 || r.code >= 500) {
       const after = Number(r.retryAfter);
-      return r.retryAfter !== undefined && Number.isFinite(after) ? { ...failed, retryAfterS: after } : failed;
+      return r.retryAfter !== undefined && Number.isFinite(after) ? { ...failed, retryAfterS: Math.min(after, MAX_RETRY_AFTER_S) } : failed;
     }
     // 400, 403, 413: хүсэлт, түлхүүр буруу. Төхөөрөмжийг хасахгүй: буруу нь манай тохиргоонд байж болно.
     return { ...failed, permanent: true };
