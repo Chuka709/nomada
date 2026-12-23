@@ -190,12 +190,24 @@
 .map-status__live {
   color: var(--ink-muted);
 }
+/* Машины алдаа — дээд талын товчнуудын доор; газрын зургийн алдаа — доор. Хоёулаа зэрэг гарч болно. */
 .map-error {
   position: absolute;
-  top: var(--space-3);
+  top: calc(var(--space-3) + 88px);
   left: var(--space-3);
   z-index: 5;
-  max-width: 420px;
+  max-width: min(420px, calc(100% - 2 * var(--space-3)));
+  overflow-wrap: anywhere;
+}
+/* Утсанд товчнууд хоёр мөр болно. */
+@media (max-width: 640px) {
+  .map-error {
+    top: calc(var(--space-3) + 128px);
+  }
+}
+.map-error--map {
+  top: auto;
+  bottom: calc(var(--space-3) + 32px);
 }
 
 /* Сонгосон машины самбар (дизайн: ScreenMonitoring .detail) */
