@@ -1,0 +1,36 @@
+'use client';
+
+// Нэг л удаа харагдах нууц утга: сонгох, хуулах.
+import { useState } from 'react';
+
+export function SecretBox({ value }: { value: string }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return (
+    <>
+      <div className="wh-secret">
+        <code>{value}</code>
+        <button
+          type="button"
+          className="nm-btn nm-btn--secondary nm-btn--sm"
+          onClick={() => {
+            navigator.clipboard.writeText(value).then(
+              () => {
+                setCopied(true);
+              },
+              () => {
+                setCopied(false);
+              },
+            );
+          }}
+        >
+          {copied ? 'Хуулсан' : 'Хуулах'}
+        </button>
+      </div>
+      {copied === false && (
+        <p className="uf-dialog__error" role="alert">
+          Хуулж чадсангүй. Гараар сонгож хуулна уу
+        </p>
+      )}
+    </>
+  );
+}

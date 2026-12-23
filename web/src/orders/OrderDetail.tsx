@@ -259,7 +259,7 @@ export default function OrderDetail({
                   {e.note && <div className="ord-text">«{e.note}»</div>}
                   <small className="nm-muted nm-num">
                     {stamp(e.occurred_at, tz)}
-                    {e.actor && ` · ${e.actor}`}
+                    {e.actor && ` · ${e.source === 'api' ? 'API: ' : ''}${e.actor}`}
                   </small>
                 </li>
               ))}

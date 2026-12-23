@@ -1,6 +1,6 @@
 'use client';
 
-// Тохиргоо → Webhook: анхааруулгыг ERP зэрэг гадны систем рүү илгээх, хүргэлтийн бүртгэл, дахин илгээх (docs/16).
+// Тохиргоо → Webhook: анхааруулга, захиалгын мэдээг ERP зэрэг гадны систем рүү илгээх, хүргэлтийн бүртгэл, дахин илгээх (docs/16).
 import { useCallback, useEffect, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { SEVERITY_LABEL } from '@/alerts/rule-form';
@@ -9,7 +9,7 @@ import { GeofencesError } from '@/geofences/geofence-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { Confirm, Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
-import { deliveryText, EVENT_LABEL } from './delivery-text';
+import { deliveryText, EVENT_LABEL, WEBHOOK_EVENT_LABEL } from './delivery-text';
 import {
   createWebhook,
   type Delivery,
@@ -21,11 +21,22 @@ import {
   testWebhook,
   updateWebhook,
   type Webhook,
+  WEBHOOK_EVENTS,
   type WebhookInput,
 } from './notifications-api';
+import { STATUS_LABEL as ORDER_STATUS } from '@/orders/orders-api';
+import { SecretBox } from './SecretBox';
 import { useSettingsErrors } from './use-settings-errors';
 
 const LOG_POLL_MS = 3_000;
+const isAlert = (e: string): boolean => e.startsWith('alert.');
+const ORDER_EVENT_SHORT: Record<string, string> = {
+  'order.status_changed': 'төлөв',
+  'order.arrived': 'очсон',
+  'order.delivered': 'хүргэсэн',
+};
+const orderEventsText = (events: readonly string[]): string =>
+  `Захиалга: ${events.flatMap((e) => ORDER_EVENT_SHORT[e] ?? []).join(', ')}`;
 type Open =
   | { what: 'edit'; hook: Webhook | null }
   | { what: 'secret'; name: string; secret: string }
@@ -82,7 +93,7 @@ export default function WebhooksSettings() {
         <div>
           <h1 id="wh-title">Webhook</h1>
           <p className="nm-muted">
-            Анхааруулга эхлэх, дуусах бүрд ERP зэрэг өөр систем рүү тань автоматаар мэдээлнэ. Бүх машины анхааруулга
+            Анхааруулга гарах, захиалгын төлөв өөрчлөгдөх бүрд ERP, TMS систем рүү тань автоматаар мэдээлнэ. Бүх машиных
             илгээгдэнэ.
           </p>
         </div>
@@ -125,7 +136,7 @@ export default function WebhooksSettings() {
             <thead>
               <tr>
                 <th>Хүлээн авагч</th>
-                <th>Түвшин</th>
+                <th>Юуг илгээх</th>
                 <th>Төлөв</th>
                 <th>
                   <span className="nm-sr">Үйлдэл</span>
@@ -150,10 +161,18 @@ export default function WebhooksSettings() {
                     )}
                   </td>
                   <td>
-                    <span className={`ar-sev is-${h.min_severity}`}>
-                      {SEVERITY_LABEL[h.min_severity]}
-                      {h.min_severity === 'critical' ? '' : ' ба дээш'}
-                    </span>
+                    {h.events.some(isAlert) && (
+                      <>
+                        Анхааруулга{' '}
+                        <span className={`ar-sev is-${h.min_severity}`}>
+                          {SEVERITY_LABEL[h.min_severity]}
+                          {h.min_severity === 'critical' ? '' : ' ба дээш'}
+                        </span>
+                      </>
+                    )}
+                    {h.events.some((e) => !isAlert(e)) && (
+                      <span className="ar-table__text">{orderEventsText(h.events)}</span>
+                    )}
                   </td>
                   <td>
                     <button
@@ -259,12 +278,28 @@ function EditDialog({
 }) {
   const [draft, setDraft] = useState<WebhookInput>(
     hook
-      ? { name: hook.name, url: hook.url, min_severity: hook.min_severity, include_location: hook.include_location }
-      : { name: '', url: 'https://', min_severity: 'info', include_location: false },
+      ? {
+          name: hook.name,
+          url: hook.url,
+          min_severity: hook.min_severity,
+          include_location: hook.include_location,
+          events: hook.events,
+        }
+      : {
+          name: '',
+          url: 'https://',
+          min_severity: 'info',
+          include_location: false,
+          events: ['alert.triggered', 'alert.resolved'],
+        },
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
+    if (draft.events.length === 0) {
+      setError('Дор хаяж нэг үйл явдал сонгоно уу');
+      return;
+    }
     setBusy(true);
     setError(null);
     const input = { ...draft, name: draft.name.trim(), url: draft.url.trim() };
@@ -287,7 +322,7 @@ function EditDialog({
           void submit();
         }}
       >
-        <div className="nm-dialog__body uf-dialog__fields">
+        <div className="nm-dialog__body uf-dialog__fields ak-form">
           <Field label="Нэр">
             {(id) => (
               <input
@@ -318,35 +353,61 @@ function EditDialog({
               />
             )}
           </Field>
-          <Field label="Хамгийн бага түвшин">
-            {(id) => (
-              <select
-                id={id}
-                className="nm-select"
-                value={draft.min_severity}
-                onChange={(e) => {
-                  setDraft({ ...draft, min_severity: e.target.value as Severity });
-                }}
-              >
-                {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
-                  <option key={s} value={s}>
-                    {SEVERITY_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <label className="wh-check">
-            <input
-              type="checkbox"
-              className="nm-check"
-              checked={draft.include_location}
-              onChange={(e) => {
-                setDraft({ ...draft, include_location: e.target.checked });
-              }}
-            />
-            Анхааруулга эхэлсэн байршлыг хамт илгээх
-          </label>
+          <fieldset className="ak-set">
+            <legend className="nm-field__label">Юуг илгээх</legend>
+            {WEBHOOK_EVENTS.map((e) => (
+              <label key={e} className="wh-check">
+                <input
+                  type="checkbox"
+                  className="nm-check"
+                  checked={draft.events.includes(e)}
+                  onChange={(ev) => {
+                    setDraft({
+                      ...draft,
+                      events: WEBHOOK_EVENTS.filter((x) => (x === e ? ev.target.checked : draft.events.includes(x))),
+                    });
+                  }}
+                />
+                {WEBHOOK_EVENT_LABEL[e]}
+              </label>
+            ))}
+            <span className="nm-field__hint">
+              Захиалгын мэдээнд харилцагчийн нэр, утас, хаяг орохгүй: захиалгын дугаар, кодоор нь тааруулна
+            </span>
+          </fieldset>
+          {draft.events.some(isAlert) && (
+            <>
+              <Field label="Анхааруулгын хамгийн бага түвшин">
+                {(id) => (
+                  <select
+                    id={id}
+                    className="nm-select"
+                    value={draft.min_severity}
+                    onChange={(e) => {
+                      setDraft({ ...draft, min_severity: e.target.value as Severity });
+                    }}
+                  >
+                    {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
+                      <option key={s} value={s}>
+                        {SEVERITY_LABEL[s]}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <label className="wh-check">
+                <input
+                  type="checkbox"
+                  className="nm-check"
+                  checked={draft.include_location}
+                  onChange={(e) => {
+                    setDraft({ ...draft, include_location: e.target.checked });
+                  }}
+                />
+                Анхааруулга эхэлсэн байршлыг хамт илгээх
+              </label>
+            </>
+          )}
           {error && (
             <p className="uf-dialog__error" role="alert">
               {error}
@@ -367,35 +428,11 @@ function EditDialog({
 }
 
 function SecretDialog({ name, secret, onClose }: { name: string; secret: string; onClose: () => void }) {
-  const [copied, setCopied] = useState<boolean | null>(null);
   return (
     <Dialog title={`«${name}» — нууц түлхүүр`} onClose={onClose}>
       <div className="nm-dialog__body uf-dialog__fields">
         <p>Түлхүүрийг одоо хуулж, хүлээн авах системдээ хадгална уу. Дахин харуулахгүй.</p>
-        <div className="wh-secret">
-          <code>{secret}</code>
-          <button
-            type="button"
-            className="nm-btn nm-btn--secondary nm-btn--sm"
-            onClick={() => {
-              navigator.clipboard.writeText(secret).then(
-                () => {
-                  setCopied(true);
-                },
-                () => {
-                  setCopied(false);
-                },
-              );
-            }}
-          >
-            {copied ? 'Хуулсан' : 'Хуулах'}
-          </button>
-        </div>
-        {copied === false && (
-          <p className="uf-dialog__error" role="alert">
-            Хуулж чадсангүй. Гараар сонгож хуулна уу
-          </p>
-        )}
+        <SecretBox value={secret} />
         <p className="nm-muted">
           Мессеж бүрийн <code>X-Signature: t=…,v1=…</code> толгойг шалгана: <code>v1</code> нь{' '}
           <code>t + &quot;.&quot; + биет</code> мөрийн HMAC-SHA256 (энэ түлхүүрээр, hex).
@@ -484,6 +521,20 @@ function LogDialog({
                       {d.alert && (
                         <span className="nm-muted ar-table__text">
                           {d.alert.rule_name} · {d.alert.unit_name}
+                        </span>
+                      )}
+                      {d.order && (
+                        <span className="nm-muted ar-table__text">
+                          {[
+                            `№${String(d.order.number)}`,
+                            d.order.external_id,
+                            d.event === 'order_status_changed'
+                              ? (ORDER_STATUS as Record<string, string>)[d.order.status]
+                              : null,
+                            d.order.unit_name,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
                       )}
                     </td>
