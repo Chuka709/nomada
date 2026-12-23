@@ -15,7 +15,8 @@ import {
 } from 'react';
 import { toLogin } from '@/shell/to-login';
 import { UnitBadge } from '@/ui/UnitBadge';
-import { CustomInput, Field } from '@/ui/fields';
+import { CustomInput } from '@/ui/CustomInput';
+import { Field } from '@/ui/fields';
 import { UnitIcon } from '@/ui/UnitIcon';
 import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS } from '@/ui/unit-visuals';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';

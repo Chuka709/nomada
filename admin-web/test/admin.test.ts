@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import nextConfig from '../next.config';
+import { ApiError, call } from '@/lib/api';
+import { proxy } from '@/server/api-proxy';
+import { parseServerEnv } from '@/server/env';
+import { sessionFromTokens } from '@/server/oidc';
+import { safeReturnTo, sessionCookie, type Session } from '@/server/session';
+import { filterTenants, historyText, monthText, nearLimit } from '@/tenants/tenant-text';
+import type { Tenant } from '@/tenants/tenants-api';
+
+const base = {
+  OIDC_ISSUER: 'http://localhost:8180/realms/nomada-staff',
+  SESSION_SECRET: 'test_secret_test_secret_test_secret_123',
+};
+const env = parseServerEnv(base);
+const session: Session = {
+  at: 'staff.access.token',
+  rt: 'staff.refresh.token',
+  atExp: Math.floor(Date.now() / 1000) + 300,
+  sub: 's1',
+  email: 'support@staff.local',
+};
+
+describe('тохиргоо, нэвтрэлт', () => {
+  it('харилцагчийн realm, http гадаад issuer, богино нууцыг татгалзана', () => {
+    expect(() => parseServerEnv({ ...base, OIDC_ISSUER: 'http://localhost:8180/realms/gps' })).toThrow(/realm/);
+    expect(() => parseServerEnv({ ...base, OIDC_ISSUER: 'http://idp.example.com/realms/nomada-staff' })).toThrow(
+      /https/,
+    );
+    expect(() => parseServerEnv({ ...base, SESSION_SECRET: 'short' })).toThrow(/SESSION_SECRET/);
+  });
+
+  it('cookie-ийн нэр харилцагчийн вэбийнхээс өөр; буцах хаяг зөвхөн энэ сайт', async () => {
+    const c = await sessionCookie(env, session);
+    expect(c).toMatchObject({ name: 'nomada_admin_session', options: { httpOnly: true, path: '/' } });
+    expect(c.value).not.toContain('staff.access.token');
+    expect(safeReturnTo('/tenants/1')).toBe('/tenants/1');
+    expect(safeReturnTo('//evil.example')).toBe('/');
+  });
+
+  it('ажилтны token-д tenant_id байхгүй нь зөв', () => {
+    const tokens = {
+      access_token: 'a',
+      refresh_token: 'r',
+      claims: () => ({ sub: 's1', email: 'x@staff.local' }),
+      expiresIn: () => 300,
+    } as unknown as Parameters<typeof sessionFromTokens>[1];
+    expect(sessionFromTokens(env, tokens)).toMatchObject({ sub: 's1', email: 'x@staff.local' });
+  });
+});
+
+it('хуудас маягтын Origin-ийг арилгахгүй («Гарах» ажиллана), өөр сайтад суулгагдахгүй', async () => {
+  const [all] = (await nextConfig.headers?.()) ?? [];
+  const h = new Map(all?.headers.map((x) => [x.key, x.value]));
+  expect(h.get('referrer-policy')).toBe('same-origin');
+  expect(h.get('content-security-policy')).toContain("frame-ancestors 'none'");
+});
+
+describe('proxy', () => {
+  const send = async (over: { method?: 'GET' | 'POST'; origin?: string; cookie?: string | undefined }) => {
+    const upstream = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ items: [] })));
+    const r = await proxy(
+      env,
+      {
+        method: over.method ?? 'GET',
+        segments: ['tenants'],
+        search: '',
+        headers: new Headers(over.origin ? { origin: over.origin } : {}),
+        sessionCookie: 'cookie' in over ? over.cookie : (await sessionCookie(env, session)).value,
+        body: () => Promise.resolve('{}'),
+      },
+      upstream,
+    );
+    return { status: r.response.status, upstream };
+  };
+
+  it('админ API руу Bearer-тэй дамжуулна', async () => {
+    const { status, upstream } = await send({});
+    expect(status).toBe(200);
+    const [url, init] = upstream.mock.calls[0] ?? [];
+    expect(url).toBe('http://localhost:3200/admin/v1/tenants');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer staff.access.token');
+  });
+
+  it('нэвтрээгүй 401; өөр сайтаас (харилцагчийн вэб ч) бичих 403', async () => {
+    expect((await send({ cookie: undefined })).status).toBe(401);
+    const cross = await send({ method: 'POST', origin: 'http://localhost:3000' });
+    expect(cross.status).toBe(403);
+    expect(cross.upstream).not.toHaveBeenCalled();
+  });
+});
+
+describe('API дуудлага', () => {
+  const reply = (status: number, body: unknown) => () => Promise.resolve(Response.json(body, { status }));
+  it('API-ийн тайлбарыг харуулна; хэлбэр буруу бол алдаа', async () => {
+    const conflict = call(z.null(), 'x', {}, reply(409, { detail: 'байгууллага аль хэдийн эзэнтэй' }));
+    await expect(conflict).rejects.toMatchObject({ status: 409, message: 'байгууллага аль хэдийн эзэнтэй' });
+    await expect(call(z.null(), 'x', {}, reply(403, {}))).rejects.toThrow(/эрх танд алга/);
+    await expect(call(z.object({ id: z.string() }), 'x', {}, reply(200, {}))).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+it('бичих хүсэлтийн хариу ирээгүй бол эхлээд шалгахыг хэлнэ', async () => {
+  const gone = () => Promise.resolve(Response.json({ error: { message: 'API хариу өгсөнгүй' } }, { status: 504 }));
+  await expect(call(z.null(), 'x', { method: 'POST', body: {} }, gone)).rejects.toThrow(/Хийгдсэн эсэхийг/);
+  await expect(call(z.null(), 'x', {}, gone)).rejects.toThrow(/Дахин оролдоно уу/);
+});
+
+describe('бичвэр', () => {
+  const t = (over: Partial<Tenant>): Tenant => ({
+    id: '1',
+    name: 'Алтан Зам ХХК',
+    status: 'active',
+    unit_limit: 100,
+    timezone: 'Asia/Ulaanbaatar',
+    units: 10,
+    active_devices: 0,
+    created_at: '2026-12-01T00:00:00Z',
+    ...over,
+  });
+
+  it('шүүлт: том жижиг үсэг хамаарахгүй, төлөвтэй хамт', () => {
+    const all = [t({}), t({ id: '2', name: 'Өлзий', status: 'suspended' })];
+    expect(filterTenants(all, ' алтан', '').map((x) => x.id)).toEqual(['1']);
+    expect(filterTenants(all, '', 'suspended').map((x) => x.id)).toEqual(['2']);
+    expect(filterTenants(all, 'өЛЗ', 'active')).toEqual([]);
+  });
+
+  it('лимит дөхсөн, сарын нэр', () => {
+    expect([89, 90, 100].map((units) => nearLimit({ units, unit_limit: 100 }))).toEqual([false, true, true]);
+    expect(monthText('2026-02')).toBe('2026 оны 2-р сар');
+  });
+
+  it('түүх: зөвхөн өөрчлөгдсөн талбар, төлөв монголоор', () => {
+    const before = { name: 'А', unit_limit: 5, status: 'active' };
+    const after = { name: 'А', unit_limit: 8, status: 'soft_blocked' };
+    expect(historyText({ action: 'tenant.update', object_id: null, before, after }).lines).toEqual([
+      'Машины лимит: 5 → 8',
+      'Төлөв: Идэвхтэй → Төлбөрийн хаалт',
+    ]);
+    expect(historyText({ action: 'шинэ.үйлдэл', object_id: null, before: null, after: null }).title).toBe(
+      'шинэ.үйлдэл',
+    );
+  });
+});

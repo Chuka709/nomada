@@ -42,7 +42,8 @@
 gateway/    Java — TCP/UDP, decoder, ACK, команд
 stream/     Java — Kafka Streams: шүүлтүүр, мэдрэгч, аялал, геозон, дүрэм
 api/        TS/NestJS — tenant, эрх, тариф, логистик, тайлан
-web/        Next.js — мониторинг, админ панел
+web/        Next.js — харилцагчийн вэб: мониторинг, тохиргоо
+admin-web/  Next.js — манай ажилтны админ вэб (зөвхөн дотоод сүлжээ, ADR-0024)
 mobile/     Expo — жолооч, суурилуулагч, менежер
 schemas/    Protobuf (телеметр) + OpenAPI — бүх модулийн гэрээ
 db/         PostgreSQL + ClickHouse migration (dbmate, цэвэр SQL), RLS шалгалт

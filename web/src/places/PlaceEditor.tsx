@@ -9,7 +9,7 @@ import { MAX_RADIUS } from '@/geofences/geofence-api';
 import { typing } from '@/geofences/GeofenceEditor';
 import { boundsOf, circleRing, DEFAULT_WIDTH } from '@/geofences/geometry';
 import type { EditorProps } from '@/geofences/MapItemsView';
-import { CustomInput } from '@/ui/fields';
+import { CustomInput } from '@/ui/CustomInput';
 import { customDiff, customPayload, customValues } from '@/units/unit-form';
 import { placeFields } from '@/units/unit-fields-api';
 import type { FieldDef } from '@/units/units-list';

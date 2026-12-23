@@ -2,7 +2,8 @@
 // Жолооч бүртгэх, засах маягт. Зураг, машиныг хадгалсны дараа дэлгэрэнгүй самбараас нэмнэ.
 import { type SyntheticEvent, useEffect, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
-import { CustomInput, Field } from '@/ui/fields';
+import { CustomInput } from '@/ui/CustomInput';
+import { Field } from '@/ui/fields';
 import { buildTree, type Group, listGroups } from '@/units/groups-api';
 import { driverFields } from '@/units/unit-fields-api';
 import { customValues } from '@/units/unit-form';

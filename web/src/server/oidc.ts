@@ -39,8 +39,8 @@ export function sessionFromTokens(
   const claims = t.claims();
   if (!t.refresh_token) throw new Error('Keycloak refresh token буцаасангүй');
   if (!claims) throw new Error('Keycloak ID token буцаасангүй');
-  // Суурилуулагч аль ч байгууллагад уягдаагүй (ADR-0023).
-  if (env.realm.kind !== 'installer' && typeof claims['tenant_id'] !== 'string')
+  // Суурилуулагч (ADR-0023), платформын ажилтан (ADR-0016) аль ч байгууллагад уягдаагүй.
+  if (!env.realm.tenantless && typeof claims['tenant_id'] !== 'string')
     throw new Error('Хэрэглэгчид tenant_id тохируулаагүй');
   const expiresIn = t.expiresIn() ?? 60;
   return {

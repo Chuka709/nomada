@@ -13,6 +13,8 @@ export interface Realm {
   /** Cookie-ийн дээд хугацаа; бодит хүчинтэй эсэхийг Keycloak-ийн refresh token шийднэ. */
   sessionTtlSec: number;
   home: string;
+  /** Аль ч байгууллагад уягдаагүй бүртгэл: token-д `tenant_id` байхгүй. */
+  tenantless: boolean;
 }
 export const STAFF: Realm = {
   kind: 'staff',
@@ -21,6 +23,7 @@ export const STAFF: Realm = {
   txCookie: 'nomada_auth_tx',
   sessionTtlSec: 12 * 60 * 60,
   home: '/map',
+  tenantless: false,
 };
 export const DRIVER: Realm = {
   kind: 'driver',
@@ -29,6 +32,7 @@ export const DRIVER: Realm = {
   txCookie: 'nomada_driver_auth_tx',
   sessionTtlSec: 30 * 24 * 60 * 60,
   home: '/m/home',
+  tenantless: false,
 };
 export const INSTALLER: Realm = {
   kind: 'installer',
@@ -37,6 +41,7 @@ export const INSTALLER: Realm = {
   txCookie: 'nomada_installer_auth_tx',
   sessionTtlSec: 30 * 24 * 60 * 60,
   home: '/m/install/jobs',
+  tenantless: true,
 };
 
 const httpUrl = z.url({ protocol: /^https?$/ }).transform((u) => u.replace(/\/+$/, ''));

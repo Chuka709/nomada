@@ -1,0 +1,7 @@
+# pnpm-ийн тохиргоо (web/, api/-тай ижил дүрэм, docs/05).
+minimumReleaseAge: 1440
+
+allowBuilds:
+  esbuild: true   # vitest — платформын binary-г шалгадаг
+  sharp: false    # next/image-ийн зураг боловсруулалт — ашиглахгүй
+  unrs-resolver: false

@@ -1,0 +1,305 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useState } from 'react';
+import { JobsSection } from '@/jobs/JobsSection';
+import { useLoad } from '@/lib/use-load';
+import { useCan } from '@/shell/staff';
+import { Field } from '@/ui/fields';
+import { FormDialog, ReasonField } from '@/ui/FormDialog';
+import { Problem } from '@/ui/Problem';
+import { Section } from '@/ui/Section';
+import { HistorySection } from './HistorySection';
+import { LimitField } from './LimitField';
+import { StatusTag } from './StatusTag';
+import { monthText, nearLimit, STATUS_EFFECT, STATUS_LABEL, timezoneLabel } from './tenant-text';
+import { getTenant, inviteOwner, type Status, STATUSES, type TenantDetail, updateTenant } from './tenants-api';
+
+type Open = 'edit' | 'status' | 'owner' | null;
+
+export function TenantView({ id, customerWeb }: { id: string; customerWeb: string }) {
+  const load = useCallback(() => getTenant(id), [id]);
+  const { data: t, error, reload } = useLoad(load);
+  const canUpdate = useCan('tenants.update');
+  const canInvite = useCan('tenants.invite_owner');
+  const canInstall = useCan('installations.manage');
+  const [open, setOpen] = useState<Open>(null);
+  const [notice, setNotice] = useState('');
+  const [version, setVersion] = useState(0);
+
+  const close = () => {
+    setOpen(null);
+  };
+  const changed = useCallback(
+    (text: string) => {
+      setOpen(null);
+      setNotice(text);
+      setVersion((n) => n + 1);
+      reload();
+    },
+    [reload],
+  );
+  const button = (what: Exclude<Open, null>, label: string) => (
+    <button
+      type="button"
+      className="nm-btn nm-btn--secondary nm-btn--sm"
+      onClick={() => {
+        setNotice('');
+        setOpen(what);
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  if (!t) {
+    return error ? (
+      <Problem text={error} onRetry={reload} />
+    ) : (
+      <p className="ad-page nm-muted" role="status">
+        Ачаалж байна…
+      </p>
+    );
+  }
+  // Эзэн нэвтэрсэн бол солих нь тэдний өөрсдийн хэрэг: API ч 409 буцаана.
+  const joined = t.owners.some((o) => o.joined);
+  return (
+    <div className="ad-page">
+      <nav className="nm-crumbs" aria-label="Зам">
+        <Link href="/tenants">Харилцагч</Link>
+      </nav>
+      <header className="ad-head">
+        <h1>
+          {t.name} <StatusTag status={t.status} />
+        </h1>
+        {canUpdate && (
+          <div className="ad-head__actions">
+            {button('status', 'Төлөв солих')}
+            {button('edit', 'Засах')}
+          </div>
+        )}
+      </header>
+      <p className="ad-notice" role="status" aria-live="polite">
+        {notice}
+      </p>
+      {error && <Problem text={error} onRetry={reload} />}
+      {t.status !== 'active' && <p className="ad-effect">{STATUS_EFFECT[t.status]}</p>}
+      <div className="ad-cols">
+        <Section title="Бүртгэл">
+          <dl className="nm-dl">
+            <dt>Машин</dt>
+            <dd>
+              {t.units} / {t.unit_limit}
+              {nearLimit(t) && <span className="ad-warn"> лимит дөхсөн</span>}
+            </dd>
+            <dt>Төхөөрөмж</dt>
+            <dd>{t.active_devices}</dd>
+            <dt>Цагийн бүс</dt>
+            <dd>{timezoneLabel(t.timezone)}</dd>
+            <dt>Бүртгэсэн</dt>
+            <dd>{t.created_at.slice(0, 10)}</dd>
+          </dl>
+        </Section>
+        <Section
+          title="Эзэн"
+          action={canInvite && !joined && button('owner', t.owners.length > 0 ? 'Дахин урих' : 'Эзнийг урих')}
+        >
+          {t.owners.length === 0 ? (
+            <p className="nm-muted">Эзэн урьж амжаагүй. Урих хүртэл хэн ч нэвтэрч чадахгүй.</p>
+          ) : (
+            <ul className="ad-owners">
+              {t.owners.map((o) => (
+                <li key={o.email ?? o.name}>
+                  <span className="nm-strong">{o.name}</span>
+                  <span>{o.email}</span>
+                  <span className="nm-muted">
+                    {o.status !== 'active' ? 'Хаагдсан' : o.joined ? 'Нэвтэрсэн' : 'Урилга хүлээж байна'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+        <Section title="Төлбөрт тоологдсон машин">
+          {t.months.length === 0 ? (
+            <p className="nm-muted">Одоогоор бүртгэл алга.</p>
+          ) : (
+            <table className="nm-table ad-months">
+              <thead>
+                <tr>
+                  <th>Сар</th>
+                  <th className="is-num">Машин</th>
+                </tr>
+              </thead>
+              <tbody>
+                {t.months.map((m) => (
+                  <tr key={m.month}>
+                    <td>{monthText(m.month)}</td>
+                    <td className="is-num">{m.units}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="nm-muted ad-note">Сард нэг өдөр ч бүртгэлтэй байсан машин бүтэн тоологдоно.</p>
+        </Section>
+      </div>
+      {canInstall && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}
+      <HistorySection key={version} tenant={id} />
+
+      {open === 'edit' && <EditDialog tenant={t} onClose={close} onDone={changed} />}
+      {open === 'status' && <StatusDialog tenant={t} onClose={close} onDone={changed} />}
+      {open === 'owner' && <OwnerDialog tenant={t} onClose={close} onDone={changed} />}
+    </div>
+  );
+}
+
+interface DialogProps {
+  tenant: TenantDetail;
+  onClose: () => void;
+  onDone: (notice: string) => void;
+}
+
+function EditDialog({ tenant: t, onClose, onDone }: DialogProps) {
+  const [name, setName] = useState(t.name);
+  const [limit, setLimit] = useState(String(t.unit_limit));
+  const [reason, setReason] = useState('');
+  return (
+    <FormDialog
+      title="Мэдээлэл засах"
+      action="Хадгалах"
+      onClose={onClose}
+      check={() => (name.trim() === t.name && Number(limit) === t.unit_limit ? 'Өөрчлөлт алга' : null)}
+      submit={async () => {
+        await updateTenant(t.id, { name: name.trim(), unit_limit: Number(limit), reason });
+        onDone('Хадгаллаа');
+      }}
+    >
+      <Field label="Байгууллагын нэр">
+        {(id) => (
+          <input
+            id={id}
+            className="nm-input"
+            required
+            maxLength={200}
+            autoComplete="off"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <LimitField
+        value={limit}
+        onChange={setLimit}
+        hint={
+          Number(limit) < t.units
+            ? `Одоо ${String(t.units)} машинтай: байгаа нь үлдэнэ, шинээр нэмж чадахгүй`
+            : `Одоо ${String(t.units)} машинтай`
+        }
+      />
+      <ReasonField value={reason} onChange={setReason} />
+    </FormDialog>
+  );
+}
+
+function StatusDialog({ tenant: t, onClose, onDone }: DialogProps) {
+  const [status, setStatus] = useState<Status>(t.status);
+  const [reason, setReason] = useState('');
+  return (
+    <FormDialog
+      title="Төлөв солих"
+      action={status === 'active' ? 'Нээх' : 'Хаах'}
+      tone={status === 'active' ? 'primary' : 'danger'}
+      onClose={onClose}
+      check={() => (status === t.status ? 'Өөр төлөв сонгоно уу' : null)}
+      submit={async () => {
+        await updateTenant(t.id, { status, reason });
+        onDone(`Төлөв: ${STATUS_LABEL[status]}`);
+      }}
+    >
+      <fieldset className="ad-choice">
+        <legend className="nm-sr">Төлөв</legend>
+        {STATUSES.map((s) => (
+          <label key={s}>
+            <input
+              type="radio"
+              name="status"
+              checked={status === s}
+              onChange={() => {
+                setStatus(s);
+              }}
+            />
+            <span>
+              <span className="nm-strong">
+                {STATUS_LABEL[s]}
+                {s === t.status && ' (одоогийн)'}
+              </span>
+              <span className="nm-muted">{STATUS_EFFECT[s]}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <ReasonField value={reason} onChange={setReason} />
+    </FormDialog>
+  );
+}
+
+function OwnerDialog({ tenant: t, onClose, onDone }: DialogProps) {
+  const [name, setName] = useState(t.owners[0]?.name ?? '');
+  const [email, setEmail] = useState(t.owners[0]?.email ?? '');
+  const [reason, setReason] = useState('');
+  return (
+    <FormDialog
+      title={t.owners.length > 0 ? 'Эзнийг дахин урих' : 'Эзнийг урих'}
+      action="Урилга илгээх"
+      onClose={onClose}
+      submit={async () => {
+        const r = await inviteOwner(t.id, { name: name.trim(), email: email.trim(), reason });
+        onDone(
+          r.email_sent
+            ? `Урилгыг ${email.trim()} хаяг руу илгээлээ`
+            : 'Бүртгэл үүссэн ч и-мэйл явсангүй. «Дахин урих»-аар дахин илгээнэ үү',
+        );
+      }}
+    >
+      <p className="nm-muted">
+        {t.owners.length > 0
+          ? 'Өмнөх урилга хүчингүй болно.'
+          : 'Нууц үг, хоёр шатлалт нэвтрэлтээ тохируулах холбоос и-мэйлээр очно.'}
+      </p>
+      <Field label="Нэр">
+        {(id) => (
+          <input
+            id={id}
+            className="nm-input"
+            required
+            maxLength={200}
+            autoComplete="off"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <Field label="И-мэйл">
+        {(id) => (
+          <input
+            id={id}
+            className="nm-input"
+            type="email"
+            required
+            maxLength={254}
+            autoComplete="off"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <ReasonField value={reason} onChange={setReason} />
+    </FormDialog>
+  );
+}
