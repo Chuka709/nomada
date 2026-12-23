@@ -1,0 +1,26 @@
+# Keycloak: нэвтрэх хуудас
+
+`themes/nomada` нь Keycloak-ийн албан ёсны `keycloak.v2` загвар дээр зөвхөн дараахыг нэмнэ. Template (`*.ftl`) хуулахгүй тул Keycloak шинэчлэхэд эвдрэх нь бага.
+
+| Файл | Үүрэг |
+|---|---|
+| `login/resources/css/nomada.css` | Өнгө (`web/src/styles/tokens.css`-тэй ижил), байрлал, өдөр/шөнө, утас |
+| `login/messages/messages_mn.properties` | Монгол орчуулга. Keycloak-д монгол хэл байхгүй. Энд байхгүй түлхүүр англиар гарна |
+| `login/footer.ftl` | Тусламжийн мөр (Keycloak-ийн зориулалтын өргөтгөх цэг) |
+| `login/resources/img/globe-*.svg` | Бөмбөрцөг. Гараар засахгүй, доорх хэрэгслээр үүсгэнэ |
+
+## Бөмбөрцгийг дахин үүсгэх
+
+[world-atlas 2.0.2](https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json) (Natural Earth, public domain) файлыг татаад:
+
+```bash
+python3 infra/keycloak/tools/globe_svg.py countries-50m.json infra/keycloak/themes/nomada/login/resources/img
+```
+
+Чиглэл, боомт, хот нь скрипт дотор уртраг, өргөргөөр бичигдсэн.
+
+## Realm-ийн тохиргоо
+
+`loginTheme=nomada`, `internationalizationEnabled=true`, `supportedLocales=["mn"]`, `defaultLocale=mn`. `--import-realm` нь аль хэдийн үүссэн realm-ийг өөрчилдөггүй. Хуучин local санд Admin Console → Realm settings → Localization дээр гараар асаана.
+
+Keycloak шинэчлэхдээ нэвтрэх, нэг удаагийн код, апп холбох, нууц үг солих, алдаа, гарах хуудсыг өдөр/шөнө, утсан дээр нүдээр шалгана.

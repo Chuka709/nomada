@@ -29,5 +29,5 @@
 - Газрын зураг дээр машины тэмдэг болгохгүй.
 - Барааны тэмдгийн ижил төстэй байдлын шалгалт хийгдээгүй. Бүртгүүлэхийн өмнө хийнэ.
 
-Вэбд: `web/src/shell/Logo.tsx`, `web/src/app/{icon.svg,favicon.ico,apple-icon.png}`. Нэвтрэх хуудас: `infra/keycloak/themes/nomada`.
+Вэбд: `web/src/shell/Logo.tsx`, `web/src/app/{icon.svg,favicon.ico,apple-icon.png}`. Нэвтрэх хуудас: [`infra/keycloak`](../../infra/keycloak/README.md).
 Бичээс нь IBM Plex Sans SemiBold-оос (OFL) муруй болгосон.

@@ -1,6 +1,9 @@
 {
   "realm": "nomada-staff",
   "loginTheme": "nomada",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["mn"],
+  "defaultLocale": "mn",
   "displayName": "Nomada — платформын ажилтан (зөвхөн local)",
   "enabled": true,
   "registrationAllowed": false,

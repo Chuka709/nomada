@@ -97,7 +97,7 @@ export default function MongoliaMap({
     <div className={className} style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div ref={ref} style={{ position: 'absolute', inset: 0 }} />
       {error && (
-        <div role="alert" className="nm-notice nm-notice--danger map-error">
+        <div role="alert" className="nm-notice nm-notice--danger map-error map-error--map">
           <div>
             <div className="nm-notice__title">Газрын зураг ачаалж чадсангүй</div>
             {error}
