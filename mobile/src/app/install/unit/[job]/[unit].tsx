@@ -294,21 +294,28 @@ function Work({
               <T tone="muted">Шалгалт түр уншигдахгүй байна. Автоматаар дахин оролдоно.</T>
             )}
           </Section>
+        </>
+      ) : null}
 
-          <Section title="Зураг">
-            {KINDS.map((k) => (
-              <PhotoTiles
-                key={k.kind}
-                title={k.title}
-                hint={k.hint}
-                tiles={tiles(k.kind)}
-                busy={busy !== null}
-                onAdd={count < MAX_PHOTOS ? () => void shoot(k.kind) : null}
-                onRemove={(t) => void drop(t, k.kind)}
-              />
-            ))}
-          </Section>
+      {/* Төхөөрөмжөө салгасан ч авсан зургаа харж, хасах боломжтой байна. */}
+      {mine || count > 0 ? (
+        <Section title="Зураг">
+          {KINDS.map((k) => (
+            <PhotoTiles
+              key={k.kind}
+              title={k.title}
+              hint={k.hint}
+              tiles={tiles(k.kind)}
+              busy={busy !== null}
+              onAdd={mine && count < MAX_PHOTOS ? () => void shoot(k.kind) : null}
+              onRemove={(t) => void drop(t, k.kind)}
+            />
+          ))}
+        </Section>
+      ) : null}
 
+      {mine ? (
+        <>
           {note === null ? null : (
             <Input
               label={checks?.complete ? 'Тайлбар (заавал биш)' : 'Тайлбар: юу дутуу, яагаад'}

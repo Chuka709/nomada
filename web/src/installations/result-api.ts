@@ -118,7 +118,7 @@ export function eventText(e: Pick<JobEvent, 'kind' | 'detail'>): string {
     case 'photo_removed':
       return 'Зураг устгасан';
     case 'unit_finished':
-      return 'Машиныг дуусгасан';
+      return e.detail['complete'] === false ? 'Машиныг дутуу шалгалттай дуусгасан' : 'Машиныг дуусгасан';
     case 'job_finished':
       return 'Ажлыг дуусгасан';
     default:

@@ -49,7 +49,7 @@ export default function FinishJob() {
       const waiting = (await listPending()).filter((p) => p.job === id).length;
       if (waiting > 0) {
         setProblem(
-          `${waiting} зураг илгээгдээгүй байна. Сүлжээтэй газар дахин оролдох эсвэл машины хуудаснаас хасна уу`,
+          `${waiting} зураг илгээгдээгүй байна. Сүлжээтэй газар дахин оролдох эсвэл машины хуудас, ажлын жагсаалтаас хасна уу`,
         );
         return;
       }

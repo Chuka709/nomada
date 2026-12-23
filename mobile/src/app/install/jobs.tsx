@@ -143,14 +143,20 @@ export default function InstallerJobs() {
   );
 }
 
-/** Хаагдсан ажлын илгээгдээгүй зураг: чимээгүй устгахгүй, өөрөө шийднэ. */
+/** Хаагдсан ажил, ажлаас хасагдсан машины илгээгдээгүй зураг (машиных нь хуудас нээгдэхгүй): чимээгүй устгахгүй, өөрөө шийднэ. */
 function Stuck({ jobs }: { jobs: InstallerJob[] }) {
-  const lost = usePending()?.filter((p) => p.problem !== null && !jobs.some((j) => j.id === p.job)) ?? [];
+  const lost =
+    usePending()?.filter(
+      (p) => p.problem !== null && !jobs.some((j) => j.id === p.job && j.units.some((u) => u.id === p.unit)),
+    ) ?? [];
   if (lost.length === 0) return null;
   return (
     <Card tone="warning">
       <T style={{ fontWeight: '600' }}>{lost.length} зураг илгээгдсэнгүй</T>
-      <T size="small">Ажил нь хаагдсан тул хүлээж авахгүй. Хэрэгтэй бол ажил өгсөн хүндээ хэлж ажлыг дахин авна уу.</T>
+      <T size="small">
+        Ажил хаагдсан эсвэл машин нь хасагдсан тул хүлээж авахгүй. Хэрэгтэй бол ажил өгсөн хүндээ хэлж ажлыг дахин авна
+        уу.
+      </T>
       <Button
         kind="secondary"
         label="Утаснаас устгах"

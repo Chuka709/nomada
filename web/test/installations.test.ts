@@ -125,6 +125,7 @@ describe('дүн', () => {
     expect(eventText({ kind: 'device_installed', detail: { identifier: '1', replaced: '2' } })).toBe(
       '1 холбосон, 2-ийг салгасан',
     );
+    expect(eventText({ kind: 'unit_finished', detail: { complete: false } })).toContain('дутуу');
     expect(eventText({ kind: 'later', detail: {} })).toBe('Өөрчлөлт хийсэн');
   });
   it('уншигчийн WebAssembly зөвшөөрнө, eval үгүй', async () => {
