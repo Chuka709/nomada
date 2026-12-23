@@ -31,7 +31,8 @@ SELECT relname AS table_name, problem FROM (
   SELECT t.relname, 'gps_app-ийн policy USING/WITH CHECK-д app.current_tenant_id() алга: '
                     || coalesce(p.using_expr, '∅') || ' / ' || coalesce(p.check_expr, '∅')
     FROM t JOIN app_policies p ON p.polrelid = t.oid
-   WHERE p.using_expr IS NULL OR p.using_expr NOT LIKE '%app.current_tenant_id()%'
+   -- INSERT policy-д USING байдаггүй: зөвхөн WITH CHECK.
+   WHERE (p.polcmd <> 'a' AND (p.using_expr IS NULL OR p.using_expr NOT LIKE '%app.current_tenant_id()%'))
       OR (p.polcmd <> 'r' AND (p.check_expr IS NULL OR p.check_expr NOT LIKE '%app.current_tenant_id()%'))
   UNION ALL
   SELECT relname, 'tenant_id-аар эхэлсэн индекс алга'

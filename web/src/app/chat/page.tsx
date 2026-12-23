@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import ChatView from '@/chat/ChatView';
+import { ModuleGate } from '@/shell/ModuleGate';
 import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
@@ -26,7 +27,9 @@ export default async function ChatPage({
     <div className="app">
       <TopBar current="/chat" email={session.email || session.sub} />
       <main className="app__body">
-        <ChatView initialDriver={open} />
+        <ModuleGate module="delivery">
+          <ChatView initialDriver={open} />
+        </ModuleGate>
       </main>
     </div>
   );

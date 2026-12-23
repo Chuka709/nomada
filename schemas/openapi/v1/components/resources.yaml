@@ -3,7 +3,7 @@ components:
   schemas:
     Me:
       type: object
-      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions, tenant_status]
+      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions, modules, tenant_status]
       properties:
         tenant_id:
           $ref: './common.yaml#/components/schemas/Uuid'
@@ -37,6 +37,15 @@ components:
           items:
             type: string
             examples: [positions.view]
+        modules:
+          description: |
+            Байгууллагад асаалттай модуль (ADR-0024). Бусад модулийн endpoint 403 `module_not_enabled` буцаана.
+            `permissions` үүнээс хамаарахгүй. Шинэ утга нэмэгдэж болно.
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            examples: [reports]
         tenant_status:
           description: |
             Харилцагчийн төлөв (docs/07). `active` биш үед `/me`-ээс бусад endpoint `soft_blocked` бол 402
@@ -44,6 +53,98 @@ components:
             Төхөөрөмжийн өгөгдлийг хүлээн авсаар байна.
           type: string
           enum: [active, soft_blocked, suspended]
+    ModulePrice:
+      type: object
+      required: [basis, amount]
+      properties:
+        basis:
+          description: '`unit` — машин тутамд, `tenant` — байгууллагад тогтмол.'
+          type: string
+          enum: [unit, tenant]
+        amount:
+          description: Төгрөг, сард, НӨАТ-гүй.
+          type: integer
+          minimum: 0
+    BillingOverview:
+      description: Энэ сард юу хэдээр бодогдож байгаа.
+      type: object
+      required: [month, currency, units, total, items]
+      properties:
+        month:
+          description: YYYY-MM, байгууллагын цагаар.
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+        currency:
+          type: string
+          enum: [MNT]
+        units:
+          description: Энэ сард бодогдох машин. Сард нэг л өдөр бүртгэлтэй байсан ч орно.
+          type: integer
+        total:
+          description: Нийт, НӨАТ-гүй. Аль нэг үнэ тогтоогоогүй бол `null`.
+          type: [integer, 'null']
+        items:
+          type: array
+          items:
+            type: object
+            required: [item, enabled, ends_on, price, next_price, quantity, request, rejected]
+            properties:
+              item:
+                description: '`unit` — машины үндсэн төлбөр, бусад нь модуль.'
+                type: string
+                enum: [unit, alerts, reports, delivery, commands, integration]
+              enabled:
+                type: boolean
+              ends_on:
+                description: Цуцлагдсан бол энэ өдрөөс (сарын 1) ажиллахгүй.
+                type: [string, 'null']
+                format: date
+              price:
+                description: Энэ сард үйлчлэх үнэ. `null` — тогтоогоогүй.
+                oneOf:
+                  - $ref: '#/components/schemas/ModulePrice'
+                  - type: 'null'
+              next_price:
+                description: Товлогдсон дараагийн үнэ.
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/ModulePrice'
+                      - type: object
+                        required: [from]
+                        properties:
+                          from:
+                            type: string
+                            format: date
+                  - type: 'null'
+              quantity:
+                description: Энэ сард бодогдох тоо (машин, эсвэл 1).
+                type: integer
+              request:
+                description: Хүлээгдэж буй хүсэлт.
+                type: [object, 'null']
+                required: [id, action, requested_at]
+                properties:
+                  id:
+                    $ref: './common.yaml#/components/schemas/Uuid'
+                  action:
+                    type: string
+                    enum: [enable, cancel]
+                  requested_at:
+                    type: string
+                    format: date-time
+              rejected:
+                description: Сүүлийн хүсэлт татгалзагдсан бол.
+                type: [object, 'null']
+                required: [action, note, decided_at]
+                properties:
+                  action:
+                    type: string
+                    enum: [enable, cancel]
+                  note:
+                    type: [string, 'null']
+                  decided_at:
+                    type: string
+                    format: date-time
     RealtimeToken:
       type: object
       required: [token, channels, expires_at, url]

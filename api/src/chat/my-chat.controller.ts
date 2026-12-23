@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Put, Query, Res, type StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, driverOf, ForDriver, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -19,6 +20,7 @@ const when = { written_at: time('written_at'), sent_at: time('sent_at') };
 const PostBody = z.strictObject({ id: messageId, body: messageText, order_id: orderId, ...when });
 const PhotoQuery = z.strictObject({ order_id: orderId, ...when });
 
+@NeedsModule('delivery')
 @Controller('v1/my')
 @ForDriver()
 export class MyChatController {

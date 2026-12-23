@@ -1,5 +1,6 @@
 // Харилцагч (`/admin/v1/tenants`, M09).
 import { z } from 'zod';
+import type { Module } from '@/billing/module-text';
 import { call } from '@/lib/api';
 
 export const STATUSES = ['active', 'soft_blocked', 'suspended'] as const;
@@ -49,6 +50,7 @@ export const createTenant = async (body: {
   name: string;
   unit_limit: number;
   timezone: string;
+  modules: Module[];
   reason: string;
 }): Promise<string> => (await call(z.object({ id: z.string() }), 'tenants', { method: 'POST', body })).id;
 export const updateTenant = async (

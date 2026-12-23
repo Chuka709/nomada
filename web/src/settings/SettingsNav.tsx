@@ -1,12 +1,21 @@
 // Тохиргооны зүүн цэс (дизайн систем: ScreenSettings). Зөвхөн бэлэн хуудас — хэсэг нэмэгдэх бүрт энд нэмнэ.
 import Link from 'next/link';
+import type { Module } from '@/billing/module-text';
+import { IfModule } from '@/shell/ModuleGate';
 
-export const SETTINGS_NAV = [
+interface Item {
+  href: string;
+  label: string;
+  module?: Module;
+}
+
+export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] = [
   {
     group: 'Байгууллага',
     items: [
       { href: '/settings/users', label: 'Хэрэглэгч' },
       { href: '/settings/roles', label: 'Үүрэг' },
+      { href: '/settings/billing', label: 'Модуль, үнэ' },
       { href: '/settings/audit', label: 'Үйлдлийн бүртгэл' },
       { href: '/settings/groups', label: 'Машины бүлэг' },
       { href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' },
@@ -21,18 +30,18 @@ export const SETTINGS_NAV = [
   {
     group: 'Мэдэгдэл',
     items: [
-      { href: '/settings/notifications', label: 'Миний мэдэгдэл' },
-      { href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм' },
+      { href: '/settings/notifications', label: 'Миний мэдэгдэл', module: 'alerts' },
+      { href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм', module: 'alerts' },
     ],
   },
   {
     group: 'Гадны систем',
     items: [
-      { href: '/settings/api-keys', label: 'API түлхүүр' },
-      { href: '/settings/webhooks', label: 'Webhook' },
+      { href: '/settings/api-keys', label: 'API түлхүүр', module: 'integration' },
+      { href: '/settings/webhooks', label: 'Webhook', module: 'integration' },
     ],
   },
-] as const;
+];
 
 export function SettingsNav({ current }: { current: string }) {
   return (
@@ -40,11 +49,20 @@ export function SettingsNav({ current }: { current: string }) {
       {SETTINGS_NAV.map((g) => (
         <div key={g.group} className="settings__group">
           <div className="settings__grp">{g.group}</div>
-          {g.items.map((i) => (
-            <Link key={i.href} href={i.href} aria-current={i.href === current ? 'page' : undefined}>
-              {i.label}
-            </Link>
-          ))}
+          {g.items.map((i) => {
+            const link = (
+              <Link key={i.href} href={i.href} aria-current={i.href === current ? 'page' : undefined}>
+                {i.label}
+              </Link>
+            );
+            return i.module ? (
+              <IfModule key={i.href} module={i.module}>
+                {link}
+              </IfModule>
+            ) : (
+              link
+            );
+          })}
         </div>
       ))}
     </nav>

@@ -8,6 +8,7 @@ import { shrink } from '@/places/photos-api';
 import { Confirm } from '@/ui/dialogs';
 import { driverFields } from '@/units/unit-fields-api';
 import { type FieldDef, formatCustom } from '@/units/units-list';
+import { IfModule } from '@/shell/ModuleGate';
 import AppAccess from './AppAccess';
 import AssignDialog from './AssignDialog';
 import { Avatar } from './Avatar';
@@ -285,7 +286,11 @@ export default function DriverDetail({
               </>
             )}
           </dl>
-          {active && <AppAccess key={driver.id} driver={driver} canManage={canManage} onError={onError} />}
+          {active && (
+            <IfModule module="delivery">
+              <AppAccess key={driver.id} driver={driver} canManage={canManage} onError={onError} />
+            </IfModule>
+          )}
           <section className="ord-sec">
             <h3>Жолоодсон машин</h3>
             {history?.data.length === 0 ? (

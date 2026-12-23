@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import AlertCentre from '@/alerts/AlertCentre';
+import { ModuleGate } from '@/shell/ModuleGate';
 import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
@@ -25,7 +26,9 @@ export default async function AlertsPage({
     <div className="app">
       <TopBar current="/alerts" email={session.email || session.sub} />
       <main className="app__body">
-        <AlertCentre selected={selected} />
+        <ModuleGate module="alerts">
+          <AlertCentre selected={selected} />
+        </ModuleGate>
       </main>
     </div>
   );

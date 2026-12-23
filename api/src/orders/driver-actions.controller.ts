@@ -1,5 +1,6 @@
 import { Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -78,6 +79,7 @@ const view = (r: Row): DriverActionView => ({
   recorded_at: r.recorded_at.toISOString(),
 });
 
+@NeedsModule('delivery')
 @Controller('v1/driver-actions')
 export class DriverActionsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

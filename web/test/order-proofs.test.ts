@@ -40,11 +40,11 @@ describe('тайлангийн хүснэгтийн эрх', () => {
       .mockResolvedValueOnce(ok({ permissions: ['positions.view'] }))
       .mockResolvedValueOnce(ok({}, 500));
     const mine = await myPermissions(f);
-    expect(tableBlocked('routes', mine)).toBe('Захиалга харах эрх хэрэгтэй');
-    expect(tableBlocked('events', mine)).toBeNull();
-    expect(tableBlocked('summary', new Set())).toBeNull();
+    expect(tableBlocked('routes', mine, null)).toBe('Захиалга харах эрх хэрэгтэй');
+    expect(tableBlocked('events', mine, null)).toBeNull();
+    expect(tableBlocked('summary', new Set(), null)).toBeNull();
     const unknown = await myPermissions(f);
     expect(unknown).toBeNull();
-    expect(tableBlocked('routes', unknown)).toBeNull();
+    expect(tableBlocked('routes', unknown, null)).toBeNull();
   });
 });

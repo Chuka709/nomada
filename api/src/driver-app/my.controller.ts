@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, NotFoundException, Post } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, driverOf, ForDriver, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { parse } from '../drivers/shared';
@@ -37,6 +38,7 @@ export interface MyProfile extends Omit<Row, 'consented' | 'consent_at'> {
   consent: { version: string; accepted_at: string | null };
 }
 
+@NeedsModule('delivery')
 @Controller('v1/my')
 @ForDriver()
 export class MyController {

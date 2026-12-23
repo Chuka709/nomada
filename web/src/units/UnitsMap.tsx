@@ -9,6 +9,7 @@ import MongoliaMap from '@/map/MongoliaMap';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { createPollFallback } from '@/realtime/poll-fallback';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
+import { IfModule } from '@/shell/ModuleGate';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { type Pick, togglePick } from '@/track/compare';
@@ -344,7 +345,9 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
                 Бүлэглэх
               </button>
             </div>
-            <GeofenceToggle map={map} kind="geofences" />
+            <IfModule module="alerts">
+              <GeofenceToggle map={map} kind="geofences" />
+            </IfModule>
             <GeofenceToggle map={map} kind="places" />
           </div>
         )}

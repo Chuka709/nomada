@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import RoutesView from '@/routes/RoutesView';
+import { ModuleGate } from '@/shell/ModuleGate';
 import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
@@ -31,11 +32,13 @@ export default async function RoutesPage({
     <div className="app">
       <TopBar current="/routes" email={session.email || session.sub} />
       <main className="app__body">
-        <RoutesView
-          initialDate={get('date', DATE)}
-          initialRoute={get('route', UUID)}
-          initialOrder={get('order', UUID)}
-        />
+        <ModuleGate module="delivery">
+          <RoutesView
+            initialDate={get('date', DATE)}
+            initialRoute={get('route', UUID)}
+            initialOrder={get('order', UUID)}
+          />
+        </ModuleGate>
       </main>
     </div>
   );

@@ -32,6 +32,9 @@ const OBJECTS = {
   report_template: 'reports.view',
   report_schedule: 'reports.view',
   route: 'orders.manage',
+  module: null,
+  // Тэмдэглэл, татгалзсан шалтгаан.
+  module_request: 'billing.manage',
 } as const satisfies Record<string, Permission | null>;
 type ObjectType = keyof typeof OBJECTS;
 export const AUDIT_OBJECTS = Object.keys(OBJECTS) as ObjectType[];

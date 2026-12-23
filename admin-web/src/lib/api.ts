@@ -29,7 +29,7 @@ function messageOf(status: number, body: unknown): string {
 export async function call<T extends z.ZodType>(
   schema: T,
   path: string,
-  init: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown } = {},
+  init: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT'; body?: unknown } = {},
   fetchFn: typeof fetch = fetch,
 ): Promise<z.infer<T>> {
   // Бичих хүсэлтийн хариу ирээгүй бол хийгдсэн байж болно: шууд давтвал хоёр харилцагч, хоёр ажил үүснэ.

@@ -32,7 +32,7 @@ const Command = z.object({
 export type DeviceCommand = z.infer<typeof Command>;
 
 const CommandPage = z.object({ data: z.array(Command) });
-const Me = z.object({ permissions: z.array(z.string()) });
+const Me = z.object({ permissions: z.array(z.string()), modules: z.array(z.string()) });
 const Devices = z.object({
   data: z.array(z.object({ removed_at: z.string().nullable(), model_id: z.string().nullable().optional() })),
 });
@@ -104,9 +104,9 @@ export function apiMessage(body: unknown): string | null {
   const b = z
     .union([
       z.object({ error: z.object({ message: z.string() }) }).transform((x) => x.error.message),
-      z.object({ message: z.union([z.string(), z.array(z.string())]) }).transform((x) =>
-        Array.isArray(x.message) ? x.message.join(', ') : x.message,
-      ),
+      z
+        .object({ message: z.union([z.string(), z.array(z.string())]) })
+        .transform((x) => (Array.isArray(x.message) ? x.message.join(', ') : x.message)),
     ])
     .safeParse(body);
   return b.success ? b.data.slice(0, 300) : null;
@@ -118,7 +118,7 @@ export async function canSendCommands(fetchFn: Fetch = fetch): Promise<boolean> 
   const body = await request(fetchFn, 'me', {}, 'Хэрэглэгч');
   const p = Me.safeParse(body);
   if (!p.success) throw new CommandsError('Хэрэглэгч: хариуны хэлбэр буруу');
-  return p.data.permissions.includes('commands.send');
+  return p.data.permissions.includes('commands.send') && p.data.modules.includes('commands');
 }
 
 /** Машины идэвхтэй төхөөрөмжийн загварын командууд (түлхүүр). Загвар тодорхойгүй бол хоосон. */

@@ -20,6 +20,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { Uuid } from '../alerts/rule-schema';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -180,6 +181,7 @@ function uuid(raw: string, name: string): string {
 const isUniqueViolation = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && 'code' in err && err.code === '23505';
 
+@NeedsModule('integration')
 @Controller('v1/webhooks')
 export class WebhooksController {
   constructor(

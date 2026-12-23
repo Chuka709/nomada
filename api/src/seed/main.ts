@@ -51,8 +51,7 @@ async function main(): Promise<void> {
     await pool.end();
   }
 
-  // Хүснэгт нь хараахан үүсээгүй хэсгүүд (db/README «Хараахан хийгдээгүй»).
-  console.log('  [ХИЙГДЭЭГҮЙ] Тариф — хүснэгт нь migration-д хараахан алга');
+  console.log('  [OK]   Туршилтын үнэ (бодит үнийг админ вэбээс оруулна)');
   if (args.historyDays !== null) {
     console.log(
       `  [ХИЙГДЭЭГҮЙ] --history=${String(args.historyDays)}d: телеметрийн түүх (ClickHouse) хараахан бичигдэхгүй`,

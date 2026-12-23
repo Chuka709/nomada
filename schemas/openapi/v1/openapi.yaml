@@ -11,6 +11,7 @@ info:
     feed, команд) дараагийн хувилбаруудад нэмэгдэнэ.
 
     ## Дүрмүүд
+    - Байгууллагад асаагаагүй модулийн endpoint `403`, `code: module_not_enabled` (`GET /me` → `modules`).
     - JSON, UTF-8, gzip. Цаг ISO 8601 UTC. Нэгж талбарын нэрэнд (`speed_kmh`).
     - ID нь UUID; нөөц бүр харилцагчийн `external_id`-тай.
     - Хуудаслалт: `?after=<cursor>`, хариуд `next_cursor` (OFFSET байхгүй), хуудас ≤ 1000.
@@ -75,6 +76,8 @@ tags:
     description: Хэрэглэгч, үүрэг, эрх (M09, docs/07).
   - name: Audit
     description: Үйлдлийн бүртгэл (M09).
+  - name: Billing
+    description: Модуль, үнэ.
   - name: ApiKeys
     description: Гадны системийн API түлхүүр (docs/16 «Нэвтрэлт ба эрх»).
   - name: Devices
@@ -3455,6 +3458,97 @@ paths:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
 
+  /billing/modules:
+    get:
+      tags: [Billing]
+      operationId: getBillingModules
+      summary: Модуль, үнэ, энэ сарын дүн
+      description: Эрх — `billing.manage`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/BillingOverview'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+  /billing/module-requests:
+    post:
+      tags: [Billing]
+      operationId: requestModule
+      summary: Модуль асаах, цуцлах хүсэлт
+      description: |
+        Эрх — `billing.manage` ба `users.manage`. Манай ажилтан баталсны дараа л өөрчлөгдөнө. Асаасан сар бүтнээр бодогдоно;
+        цуцалсан модуль хүсэлт илгээсэн сарын эцэс хүртэл ажиллана. Асаахдаа харсан үнээ `price`-д илгээнэ: өөрчлөгдсөн бол 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [module, action]
+              properties:
+                module:
+                  type: string
+                  enum: [alerts, reports, delivery, commands, integration]
+                action:
+                  type: string
+                  enum: [enable, cancel]
+                price:
+                  description: '`enable`-д заавал.'
+                  $ref: './components/resources.yaml#/components/schemas/ModulePrice'
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/BillingOverview'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+  /billing/module-requests/{request_id}:
+    delete:
+      tags: [Billing]
+      operationId: withdrawModuleRequest
+      summary: Хүлээгдэж буй хүсэлтээ буцаах
+      security:
+        - OAuth2: []
+      parameters:
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/BillingOverview'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
   /audit-log:
     get:
       tags: [Audit]
@@ -3484,7 +3578,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, route]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, route, module, module_request]
         - name: object_id
           in: query
           schema:

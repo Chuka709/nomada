@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import ReportsView from '@/reports/ReportsView';
+import { ModuleGate } from '@/shell/ModuleGate';
 import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
@@ -24,7 +25,9 @@ export default async function ReportsPage({
     <div className="app">
       <TopBar current="/reports" email={session.email || session.sub} />
       <main className="app__body">
-        <ReportsView selected={selected} />
+        <ModuleGate module="reports">
+          <ReportsView selected={selected} />
+        </ModuleGate>
       </main>
     </div>
   );

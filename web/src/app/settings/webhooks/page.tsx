@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { ModuleGate } from '@/shell/ModuleGate';
 import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
@@ -23,7 +24,9 @@ export default async function WebhooksPage() {
       <main className="app__body settings">
         <SettingsNav current={PATH} />
         <div className="settings__main">
-          <WebhooksSettings />
+          <ModuleGate module="integration">
+            <WebhooksSettings />
+          </ModuleGate>
         </div>
       </main>
     </div>

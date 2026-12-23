@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { Uuid } from '../alerts/rule-schema';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -118,6 +119,7 @@ function scheduleId(raw: string): string {
   return id.data;
 }
 
+@NeedsModule('reports')
 @Controller('v1/reports')
 export class ReportSchedulesController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

@@ -17,6 +17,7 @@ import {
   type StreamableFile,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -101,6 +102,7 @@ async function zoneOf(tx: TenantTx, tenant: string): Promise<string> {
   return (await tx.query<{ timezone: string }>(TZ_SQL, [tenant]))[0]?.timezone ?? 'UTC';
 }
 
+@NeedsModule('delivery')
 @Controller('v1/chats')
 export class ChatController {
   constructor(

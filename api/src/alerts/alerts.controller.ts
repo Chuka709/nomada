@@ -16,6 +16,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -303,6 +304,7 @@ function assertRoom(a: Locked): void {
   }
 }
 
+@NeedsModule('alerts')
 @Controller('v1/alerts')
 export class AlertsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

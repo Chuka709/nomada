@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
+import { ModulesSection } from '@/billing/ModulesSection';
 import { JobsSection } from '@/jobs/JobsSection';
 import { dayFrom } from '@/installations/job-text';
 import { useLoad } from '@/lib/use-load';
@@ -22,6 +23,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
   const { data: t, error, reload } = useLoad(load);
   const canUpdate = useCan('tenants.update');
   const canInvite = useCan('tenants.invite_owner');
+  const canBilling = useCan('billing.view');
   const canInstall = useCan('installations.manage');
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState('');
@@ -144,6 +146,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
           <p className="nm-muted ad-note">Сард нэг өдөр ч бүртгэлтэй байсан машин бүтэн тоологдоно.</p>
         </Section>
       </div>
+      {canBilling && <ModulesSection tenant={id} onChanged={changed} />}
       {canInstall && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}
       <HistorySection key={version} tenant={id} />
 

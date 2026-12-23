@@ -19,6 +19,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { type ImageType, sniffImage } from '../common/image';
 import { DatabaseService } from '../db/database.service';
@@ -51,6 +52,7 @@ function id(name: string, raw: string): string {
   return r.data.toLowerCase();
 }
 
+@NeedsModule('delivery')
 @Controller('v1/orders/:order_id/files')
 export class OrderFilesController {
   readonly #log = new Logger('OrderFiles');

@@ -1,4 +1,5 @@
 // Тайлангийн хүснэгтүүд: багана нэг удаа тодорхойлогдож, вэб, XLSX, CSV бүгд үүнээс зурна.
+import type { Module } from '../access/modules';
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, STOP_MAX_SPEED, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
 import { type RouteRow, routeRows, routeStopRows } from './route-tables';
@@ -15,6 +16,13 @@ export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' 
   last_data: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
+};
+/** Өөр модулийн өгөгдөл. */
+export const TABLE_MODULE: Readonly<Partial<Record<string, Module>>> = {
+  geofence_visits: 'alerts',
+  events: 'alerts',
+  routes: 'delivery',
+  route_stops: 'delivery',
 };
 export type TableKey = (typeof TABLES)[number];
 

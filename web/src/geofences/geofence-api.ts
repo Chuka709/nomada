@@ -57,6 +57,9 @@ const BatchErrors = z.object({
   errors: z.array(z.object({ index: z.number().int().min(0), message: z.string() })).min(1),
 });
 
+const isModuleOff = (body: unknown): boolean =>
+  z.object({ code: z.literal('module_not_enabled') }).safeParse(body).success;
+
 export async function call(
   path: string,
   init: RequestInit,
@@ -80,7 +83,11 @@ export async function call(
     const rows = res.status === 422 ? BatchErrors.safeParse(body) : null;
     if (rows?.success) throw new BatchRejected(rows.data.errors);
     const message =
-      res.status === 403 ? 'Харах эсвэл засах эрх танд алга' : (messageOf(body) ?? `HTTP ${String(res.status)}`);
+      res.status === 403
+        ? isModuleOff(body)
+          ? 'Энэ модуль байгууллагад тань идэвхгүй байна'
+          : 'Харах эсвэл засах эрх танд алга'
+        : (messageOf(body) ?? `HTTP ${String(res.status)}`);
     throw new GeofencesError(message, res.status);
   }
   return body;

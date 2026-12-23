@@ -6,6 +6,8 @@ import { proxy } from '@/server/api-proxy';
 import { parseServerEnv } from '@/server/env';
 import { sessionFromTokens } from '@/server/oidc';
 import { safeReturnTo, sessionCookie, type Session } from '@/server/session';
+import { addMonths, priceLine, startMonths, thisMonth } from '@/billing/price-text';
+import { lastDay, money, monthly } from '@/billing/module-text';
 import { filterTenants, historyText, monthText, nearLimit } from '@/tenants/tenant-text';
 import type { Tenant } from '@/tenants/tenants-api';
 
@@ -145,5 +147,51 @@ describe('бичвэр', () => {
     expect(historyText({ action: 'шинэ.үйлдэл', object_id: null, before: null, after: null }).title).toBe(
       'шинэ.үйлдэл',
     );
+  });
+});
+
+describe('үнэ', () => {
+  it('сар Улаанбаатарын цагаар; эхлэх сар зөвхөн анхны үнэд энэ сараас', () => {
+    expect(thisMonth(new Date('2026-12-31T17:00:00Z'))).toBe('2027-01');
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(addMonths('2026-11', 1)).toBe('2026-12');
+    expect(startMonths('2026-12', false)[0]).toBe('2027-01');
+    expect(startMonths('2026-12', true)[0]).toBe('2026-12');
+  });
+  it('одоогийн, өмнөх, товлосон үнийг ялгана', () => {
+    const row = (from: string, amount: number, item: 'unit' | 'alerts' = 'unit') => ({
+      item,
+      from,
+      basis: 'unit' as const,
+      amount,
+    });
+    const all = [
+      row('2027-03', 4),
+      row('2026-10', 1),
+      row('2027-01', 3),
+      row('2026-12', 2),
+      row('2026-12', 9, 'alerts'),
+    ];
+    const l = priceLine(all, 'unit', '2026-12');
+    expect([l.current?.amount, l.previous?.amount, l.planned.map((p) => p.amount)]).toEqual([2, 1, [3, 4]]);
+    expect(priceLine(all, 'reports', '2026-12')).toEqual({ current: null, previous: null, planned: [] });
+  });
+  it('мөнгө, сарын дүн, сүүлийн өдөр', () => {
+    expect([money(0), money(999), money(1234567)]).toEqual(['0 ₮', '999 ₮', '1,234,567 ₮']);
+    expect(monthly({ basis: 'unit', amount: 2000 }, 5)).toBe(10_000);
+    expect(monthly({ basis: 'tenant', amount: 2000 }, 5)).toBe(2000);
+    expect(lastDay('2027-01-01')).toBe('12-р сарын 31');
+  });
+  it('түүх: үнэ, модуль', () => {
+    const h = {
+      action: 'tenant_price.set',
+      object_id: 'alerts',
+      before: { basis: 'unit', amount: 2000 },
+      after: { basis: null, amount: null, from: '2027-02-01' },
+    };
+    expect(historyText(h)).toEqual({
+      title: 'Гэрээний үнэ: Анхааруулга',
+      lines: ['2,000 ₮, машин тутам → жагсаалтын үнэ, 2027 оны 2-р сараас'],
+    });
   });
 });

@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
+import { NeedsModule } from '../access/modules';
 import { actorOf, CurrentPrincipal, type Principal } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch } from '../common/batch';
 import { DatabaseService } from '../db/database.service';
@@ -309,6 +310,7 @@ async function save(tx: TenantTx, p: Principal, old: OrderRow, next: OrderData, 
   return row;
 }
 
+@NeedsModule('delivery')
 @Controller('v1/orders')
 export class OrdersController {
   constructor(
