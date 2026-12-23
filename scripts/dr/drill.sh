@@ -254,10 +254,29 @@ AWS_NAMES="$(aws backup s3api list-objects-v2 --bucket $BUCKET --prefix files/ -
 one="$(head -1 "$WORK/db-keys")"
 if grep -qF "${one%%/*}" <<<"$AWS_NAMES"; then die "нөөцөд байгууллагын дугаар ил харагдаж байна"; fi
 
+info "   нөөцлөлтийн яг дундуур файлын сан хоосорлоо"
+m="$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m)"
+rc copy "$app" app:nomada-files/keep
+# rclone-ийг орлох скрипт: эхийг жагсаасны ДАРАА, хуулахын өмнө санг хоослоно.
+drill exec -T files sh -c 'mkdir -p /tmp/shim && cat > /tmp/shim/rclone && chmod +x /tmp/shim/rclone' <<'SHIM'
+#!/bin/sh
+case " $* " in *" copy files:"*)
+  RCLONE_CONFIG_FILES_ACCESS_KEY_ID=drill-files RCLONE_CONFIG_FILES_SECRET_ACCESS_KEY=drill_files_local /usr/local/bin/rclone delete files:nomada-files/t ;;
+esac
+exec /usr/local/bin/rclone "$@"
+SHIM
+shim="PATH=/tmp/shim:/usr/local/bin:/usr/bin:/bin"
+files reader daily "$shim" MAX_DELETE=2
+[ "$(rc lsf -R --files-only "$app" | wc -l)" = 0 ] || die "осол үүссэнгүй"
+[ "$(files reader list | wc -l)" = "$n" ] || die "хоосорсон санг дагаад нөөц хоосорлоо"
+rc copy app:nomada-files/keep "$app"
+refused "хуулбар дутуу" "дутуу хуулбарыг шинэ сарын бүтэн гэж тэмдэглэх" files reader daily "$shim" MAX_DELETE=2 "MONTH=$m"
+[ "$(files reader list | wc -l)" = "$n" ] || die "дутуу хуулбарын улмаас өмнөх сарынх хасагдлаа"
+rc copy app:nomada-files/keep "$app"
+
 info "   файлын сан бүхэлдээ алга болов"
 rc delete "$app"; [ "$(rc lsf -R --files-only "$app" | wc -l)" = 0 ] || die "осол үүссэнгүй"
 refused "хэт олон устгал" "хоосон сангийн устгалыг нөөцөд давтах" files reader daily MAX_DELETE=2
-m="$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m)"
 refused "хэт олон устгал" "сар солигдох өдөр хоосон санг шинэ хуулбар болгох" files reader daily MAX_DELETE=2 "MONTH=$m"
 for c in restore daily; do refused "шифрийн түлхүүр буруу" "буруу түлхүүрээр $c" files files $c FILES_CIPHER_PASS=wrong; done
 t=$(now_ms); files files restore >/dev/null; rto=$(since "$t")
