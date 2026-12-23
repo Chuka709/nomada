@@ -48,8 +48,15 @@
   unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
 }
 
+/* Байрлал: цонх зүүн талд, бөмбөрцөг ард нь. Бөмбөрцгийг infra/keycloak/tools/globe_svg.py үүсгэнэ. */
 :root {
-  --nm-canvas: #f3f4f1;
+  --nm-art: #0a5a51;
+  --nm-text: #1a1f1c;
+  --nm-muted: #5c6661;
+  --nm-border: #8a948f;
+  --nm-field: #ffffff;
+  --nm-danger: #b3261e;
+  --nm-globe: url("../img/globe-light.svg");
   --nm-surface: #ffffff;
   --nm-brand: #0b6b61;
   --nm-brand-hover: #08574f;
@@ -58,7 +65,13 @@
   --keycloak-card-top-color: transparent;
 }
 :root.pf-v5-theme-dark {
-  --nm-canvas: #0f1211;
+  --nm-art: #0b1c19;
+  --nm-text: #e8ebe7;
+  --nm-muted: #9ba59f;
+  --nm-border: #6b756f;
+  --nm-field: #101312;
+  --nm-danger: #ff8a80;
+  --nm-globe: url("../img/globe-dark.svg");
   --nm-surface: #171b19;
   --nm-brand: #1d7a6d;
   --nm-brand-hover: #18695e;
@@ -66,23 +79,150 @@
   --nm-logo: url("../img/logo-latin-dark.svg");
 }
 .login-pf body {
-  background: var(--nm-canvas);
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--nm-text);
+  background: var(--nm-art);
   --pf-v5-global--FontFamily--text: "IBM Plex Sans", sans-serif;
   --pf-v5-global--FontFamily--heading: "IBM Plex Sans", sans-serif;
   font-family: "IBM Plex Sans", sans-serif;
 }
-/* Realm-ийн нэр уншигч програмд үлдэнэ, нүдэнд лого харагдана. */
-#kc-header-wrapper {
-  width: 176px;
-  height: 39px;
-  margin: 0 auto 24px;
-  overflow: hidden;
-  font-size: 0;
-  background: var(--nm-logo) center / contain no-repeat;
+.login-pf body::before {
+  content: "";
+  position: fixed;
+  z-index: 0;
+  top: 55vh;
+  left: 65vw;
+  width: 165vh;
+  height: 165vh;
+  transform: translate(-50%, -50%);
+  background: var(--nm-globe) center / contain no-repeat;
+  pointer-events: none;
 }
-.pf-v5-c-login__main {
+.login-pf .pf-v5-c-login {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 32px clamp(24px, 4vw, 72px);
+}
+.login-pf .pf-v5-c-login__container {
+  display: block;
+  width: 420px;
+  max-width: 100%;
+  margin: 0;
+  padding: 40px;
   background: var(--nm-surface);
   border-radius: 10px;
+}
+/* Байгууллагын нэр уншигч програмд үлдэнэ, нүдэнд лого харагдана. */
+#kc-header {
+  padding: 0;
+  margin: 0;
+}
+#kc-header-wrapper {
+  width: 158px;
+  height: 35px;
+  margin: 0 0 30px;
+  overflow: hidden;
+  font-size: 0;
+  background: var(--nm-logo) left center / contain no-repeat;
+}
+.login-pf .pf-v5-c-login__main {
+  margin: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.login-pf .pf-v5-c-login__main-header,
+.login-pf .pf-v5-c-login__main-body,
+.login-pf .pf-v5-c-login__main-footer {
+  padding: 0;
+}
+.login-pf .pf-v5-c-login__main-header {
+  margin-bottom: 22px;
+  border: 0;
+}
+.login-pf #kc-page-title {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+/* Талбар: PatternFly-ийн доогуур зураасны оронд бүтэн хүрээ. */
+.login-pf .pf-v5-c-form-control {
+  background: var(--nm-field);
+  border: 1px solid var(--nm-border);
+  border-radius: 5px;
+}
+.login-pf .pf-v5-c-form-control::before,
+.login-pf .pf-v5-c-form-control::after {
+  border: 0;
+}
+.login-pf .pf-v5-c-form-control:focus-within {
+  border-color: var(--nm-link);
+  box-shadow: 0 0 0 1px var(--nm-link);
+}
+.login-pf .pf-v5-c-form-control.pf-m-error {
+  border-color: var(--nm-danger);
+}
+.login-pf .pf-v5-c-form-control.pf-m-readonly {
+  background: transparent;
+}
+.login-pf .pf-v5-c-form-control > :is(input, select) {
+  min-height: 42px;
+  font-size: 16px;
+  color: var(--nm-text);
+  outline: none;
+}
+/* Нууц үг харуулах товч талбарын дотор. */
+.login-pf .pf-v5-c-input-group {
+  position: relative;
+}
+.login-pf .pf-v5-c-input-group__item:not(:first-child) {
+  position: absolute;
+  z-index: 2;
+  top: 1px;
+  right: 1px;
+  height: 42px;
+  border: 0;
+}
+.login-pf .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  width: 44px;
+  height: 42px;
+  padding: 0;
+  color: var(--nm-muted);
+  background: none;
+  border-radius: 4px;
+}
+.login-pf .pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
+  border: 0;
+}
+.login-pf .pf-v5-c-input-group .pf-v5-c-form-control {
+  padding-right: 44px;
+}
+.login-pf .pf-v5-c-button.pf-m-block,
+.login-pf .pf-v5-c-form__actions .pf-v5-c-button {
+  min-height: 44px;
+  font-weight: 600;
+  border-radius: 5px;
+}
+.login-pf .pf-v5-c-form__label-text {
+  font-weight: 600;
+}
+.login-pf .pf-v5-c-login__main-body > .pf-v5-c-form.pf-v5-u-mb-md-on-md {
+  margin-bottom: 24px;
+}
+.login-pf .instruction {
+  margin-bottom: 16px;
+}
+.nm-help {
+  margin-top: 24px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--nm-muted);
 }
 .login-pf .pf-v5-c-button.pf-m-primary {
   --pf-v5-c-button--m-primary--BackgroundColor: var(--nm-brand);
@@ -94,19 +234,61 @@
   --pf-v5-c-button--m-primary--active--BackgroundColor: var(--nm-brand-hover);
   --pf-v5-c-button--m-primary--active--Color: #ffffff;
 }
-.login-pf #kc-page-title {
-  font-size: 24px;
-  font-weight: 600;
+.login-pf .pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--m-secondary--Color: var(--nm-link);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--nm-link);
+  --pf-v5-c-button--m-secondary--focus--Color: var(--nm-link);
+  --pf-v5-c-button--m-secondary--active--Color: var(--nm-link);
+  --pf-v5-c-button--after--BorderColor: var(--nm-link);
 }
 .login-pf a:not(.pf-v5-c-button) {
   color: var(--nm-link);
-}
-.login-pf .pf-v5-c-form-control:focus-within::after {
-  border-block-end-color: var(--nm-link);
 }
 /* Дизайн системийн адил: 2 px хүрээ. */
 .login-pf .pf-v5-c-button:focus-visible,
 .login-pf a:focus-visible {
   outline: 2px solid var(--nm-link);
   outline-offset: 2px;
+}
+
+/* Утас, босоо таблет: бөмбөрцөг дээд талд, цонх доороос дүүрэн өргөнөөр. */
+@media (max-width: 700px), (max-width: 1000px) and (orientation: portrait) {
+  .login-pf body::before {
+    --nm-globe-size: min(230vw, 150vh);
+    top: calc(17vh + var(--nm-globe-size) * 0.078);
+    left: calc(50vw - var(--nm-globe-size) * 0.02);
+    width: var(--nm-globe-size);
+    height: var(--nm-globe-size);
+  }
+  .login-pf .pf-v5-c-login {
+    align-items: stretch;
+    padding: 34vh 0 0;
+  }
+  .login-pf .pf-v5-c-login__container {
+    width: 100%;
+    padding: 26px max(24px, calc(50vw - 210px)) 32px;
+    border-radius: 0;
+  }
+  #kc-header-wrapper {
+    margin-bottom: 20px;
+  }
+}
+/* Намхан цонх (утасны хэвтээ байрлал). */
+@media (max-height: 560px) and (orientation: landscape) {
+  .login-pf .pf-v5-c-login {
+    padding-block: 16px;
+  }
+  .login-pf .pf-v5-c-login__container {
+    width: 380px;
+    padding: 22px 28px;
+  }
+  #kc-header-wrapper {
+    margin-bottom: 14px;
+  }
+  .login-pf .pf-v5-c-login__main-header {
+    margin-bottom: 12px;
+  }
+  .login-pf .pf-v5-c-form {
+    --pf-v5-c-form--GridGap: 12px;
+  }
 }
