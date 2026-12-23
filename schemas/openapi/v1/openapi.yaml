@@ -53,6 +53,8 @@ tags:
     description: Нэвтэрсэн хэрэглэгч.
   - name: Realtime
     description: Бодит цагийн шинэчлэлийн (WebSocket) холболт.
+  - name: Reports
+    description: Тайлан (M03) — захиалах, үзэх, татах.
   - name: Webhooks
     description: Анхааруулгыг гадны систем рүү илгээх (docs/16 «Webhook»).
   - name: Devices
@@ -2458,6 +2460,252 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /reports/runs:
+    get:
+      tags: [Reports]
+      operationId: listReportRuns
+      summary: Миний тайлангууд
+      description: |
+        Эрх — `reports.view`. Зөвхөн өөрийн захиалсан, сүүлийн 50. Тайлан 30 хоног хадгалагдана.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportRun'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Reports]
+      operationId: createReportRun
+      summary: Тайлан захиалах
+      description: |
+        Эрх — `reports.view`. Дараалалд орж, тусдаа процесс тооцно: `GET /reports/runs/{run_id}`-аар `status`-ийг асууна.
+        Нэг тайлан ≤ 500 машин, ≤ 93 хоног; байгууллагад нэг зэрэг нэг тайлан тооцогдож, дараалалд ≤ 20 (429).
+        Өдрийн зааг байгууллагын цагийн бүсээр.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRunCreate'
+      responses:
+        '202':
+          description: Дараалалд орсон
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportRun'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/runs/{run_id}:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Reports]
+      operationId: getReportRun
+      summary: Тайлангийн төлөв, дүн
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportRun'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/runs/{run_id}/cancel:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Reports]
+      operationId: cancelReportRun
+      summary: Дараалалд буй эсвэл тооцогдож буй тайланг цуцлах
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: Цуцалсан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportRun'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /reports/runs/{run_id}/tables/{table}:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: table
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ReportTableKey'
+    get:
+      tags: [Reports]
+      operationId: getReportTable
+      summary: Тайлангийн хүснэгтийн мөрүүд
+      description: |
+        Хуудас бүр 500 мөр. Мөрийн утгууд `ReportRun.result.tables[].columns`-ийн дарааллаар. Бэлэн болоогүй бол 409;
+        захиалснаас хойш аль нэг машиныг харах эрх хасагдсан бол 403.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [page, pages, data]
+                properties:
+                  page:
+                    type: integer
+                  pages:
+                    type: integer
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportRow'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файлын сан түр ажиллахгүй байна
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /reports/runs/{run_id}/file:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Reports]
+      operationId: getReportFile
+      summary: Тайланг файлаар татах
+      description: |
+        `xlsx` — бүх хүснэгт нэг файлд; `csv` — нэг хүснэгт (`table` заавал). Цаг нь байгууллагын цагийн бүсээр.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [xlsx, csv]
+        - name: table
+          in: query
+          schema:
+            $ref: '#/components/schemas/ReportTableKey'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файлын сан түр ажиллахгүй байна
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
   /webhooks:
     get:
       tags: [Webhooks]
@@ -4256,6 +4504,151 @@ components:
         channel:
           type: string
           enum: [email, telegram]
+    ReportTableKey:
+      type: string
+      description: |
+        Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал.
+      enum: [summary, daily, trips, stops, short_stops, unfinished_trips]
+    ReportRow:
+      type: array
+      description: |
+        Баганын `type`-аар: `time` — Unix мс, `duration` — мс, `date` — YYYY-MM-DD, `point` — "өргөрөг, уртраг".
+      items:
+        type: [string, number, 'null']
+    ReportRunCreate:
+      type: object
+      additionalProperties: false
+      required: [tables, scope, from_date, to_date]
+      properties:
+        tables:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ReportTableKey'
+        scope:
+          type: object
+          additionalProperties: false
+          description: Бүх машин, эсвэл сонгосон машин ба бүлэг (дэд бүлэгтэй).
+          properties:
+            all:
+              type: boolean
+              default: false
+            unit_ids:
+              type: array
+              maxItems: 500
+              items:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+            group_ids:
+              type: array
+              maxItems: 200
+              items:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+          description: Энэ өдөр орно.
+    ReportRun:
+      type: object
+      required:
+        - id
+        - tables
+        - scope_label
+        - units_total
+        - units_done
+        - from_date
+        - to_date
+        - timezone
+        - status
+        - error
+        - result
+        - created_at
+        - finished_at
+        - expires_at
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        tables:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportTableKey'
+        scope_label:
+          type: string
+        units_total:
+          type: integer
+        units_done:
+          type: integer
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+        timezone:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, done, failed, cancelled]
+        error:
+          type: [string, 'null']
+          description: |
+            `failed` үед: `no_access`, `timeout`, `too_many_rows`, `too_many_points`, `unavailable`, `crashed`, `internal`.
+        result:
+          description: Зөвхөн `done` үед.
+          oneOf:
+            - $ref: '#/components/schemas/ReportResult'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    ReportResult:
+      type: object
+      required: [units, units_hidden, units_without_data, tables]
+      properties:
+        units:
+          type: integer
+        units_hidden:
+          type: integer
+          description: Захиалснаас хойш эрх нь хасагдсан эсвэл устсан тул орхигдсон машин.
+        units_without_data:
+          type: integer
+        tables:
+          type: array
+          items:
+            type: object
+            required: [key, title, columns, rows, total]
+            properties:
+              key:
+                type: string
+              title:
+                type: string
+              columns:
+                type: array
+                items:
+                  type: object
+                  required: [key, label, type]
+                  properties:
+                    key:
+                      type: string
+                    label:
+                      type: string
+                    type:
+                      type: string
+                      description: text, time, date, duration, km, speed, int, point.
+              rows:
+                type: integer
+              total:
+                oneOf:
+                  - $ref: '#/components/schemas/ReportRow'
+                  - type: 'null'
     WebhookEndpoint:
       type: object
       required: [id, name, url, enabled, min_severity, include_location, created_at, failing_since, auto_disabled_at]

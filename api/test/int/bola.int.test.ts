@@ -89,6 +89,12 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/me/notifications/telegram-link': 'tenant',
   'DELETE /v1/me/notifications/telegram-link': 'tenant',
   'POST /v1/me/notifications/test': 'tenant',
+  'POST /v1/reports/runs': 'tenant',
+  'GET /v1/reports/runs': 'tenant',
+  'GET /v1/reports/runs/:run_id': 'tenant',
+  'POST /v1/reports/runs/:run_id/cancel': 'tenant',
+  'GET /v1/reports/runs/:run_id/tables/:table': 'tenant',
+  'GET /v1/reports/runs/:run_id/file': 'tenant',
   'GET /v1/webhooks': 'tenant',
   'POST /v1/webhooks': 'tenant',
   'PATCH /v1/webhooks/:webhook_id': 'tenant',
@@ -550,6 +556,27 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       { tenant_id: victim.tenant.id, label: 'V', type: 'text' },
     ]);
     await owner.query(`DELETE FROM unit_field_defs WHERE key = 'bola_field'`);
+  });
+
+  it('тайлан: өөр tenant-ийн машинаар захиалахгүй, тайланг харахгүй, татахгүй, цуцлахгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const { unit: vu } = firstUnitWithDevice(victim);
+    const order = { tables: ['trips'], scope: { unit_ids: [vu.id] }, from_date: '2026-11-01', to_date: '2026-11-01' };
+    const made = await app.post('/v1/reports/runs', v, order);
+    expect(made.statusCode, JSON.stringify(made.json())).toBe(202);
+    const path = `/v1/reports/runs/${(made.json() as { id: string }).id}`;
+    // Бэлэн мэт болгоно: 409 биш 404 байх ёстой.
+    await owner.query(`UPDATE report_runs SET status = 'done', result = '{"units":1,"units_hidden":0,"units_without_data":0,"tables":[]}'`);
+    expect({
+      order: (await app.post('/v1/reports/runs', a, order)).statusCode,
+      list: (await app.get('/v1/reports/runs', a)).json(),
+      get: (await app.get(path, a)).statusCode,
+      table: (await app.get(`${path}/tables/trips`, a)).statusCode,
+      file: (await app.get(`${path}/file?format=xlsx`, a)).statusCode,
+      cancel: (await app.post(`${path}/cancel`, a)).statusCode,
+    }).toEqual({ order: 422, list: { data: [] }, get: 404, table: 404, file: 404, cancel: 404 });
+    expect((await app.get(path, v)).statusCode).toBe(200);
+    await owner.query('DELETE FROM report_runs');
   });
 
   it('цэгийн зураг: өөр tenant-ийн цэг/зураг → 404, хохирогчийн зураг хэвээр', async () => {

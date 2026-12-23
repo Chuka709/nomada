@@ -24,13 +24,18 @@ export class StorageUnavailableError extends Error {
 /** S3 DeleteObjects-ийн нэг хүсэлтийн дээд тоо. */
 const DELETE_CHUNK = 1000;
 
+export type StorageEnv = Pick<
+  Env,
+  'S3_ENDPOINT' | 'S3_REGION' | 'S3_BUCKET' | 'S3_ACCESS_KEY_ID' | 'S3_SECRET_ACCESS_KEY' | 'S3_TIMEOUT_MS' | 'S3_CREATE_BUCKET'
+>;
+
 @Injectable()
 export class ObjectStorage implements OnModuleDestroy {
   readonly #logger = new Logger('ObjectStorage');
   readonly #s3: S3Client;
   #bucketReady: Promise<void> | undefined;
 
-  constructor(@Inject(ENV) private readonly env: Env) {
+  constructor(@Inject(ENV) private readonly env: StorageEnv) {
     this.#s3 = new S3Client({
       endpoint: env.S3_ENDPOINT,
       region: env.S3_REGION,

@@ -19,6 +19,8 @@ declare module 'vitest' {
     appUrl: string;
     /** 5432 шууд, `gps_notify`-ийн гишүүн login (анхааруулга хүргэгч). */
     notifyUrl: string;
+    /** 5432 шууд, `gps_reports`-ийн гишүүн login (тайлан гаргагч). */
+    reportsUrl: string;
     /** Valkey (сүүлийн төлөв). */
     valkeyUrl: string;
     /** ClickHouse HTTP (8123), `gps` DB, хэрэглэгч `gps` / CH_PW — Valkey-гүй үеийн сүүлийн төлөв. */
@@ -47,6 +49,7 @@ const DBMATE_IMAGE = imageFrom('scripts/dev/db-migrate.sh', /DBMATE_IMAGE:-([^}]
 const OWNER_PW = 'gps_test';
 const APP_PW = 'gps_api_test';
 const NOTIFY_PW = 'gps_notify_test';
+const REPORTS_PW = 'gps_reports_test';
 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const started: StartedTestContainer[] = [];
@@ -73,6 +76,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
         {
           source: resolve(REPO, 'infra/local/clickhouse/users.d/gps-admin.xml'),
           target: '/etc/clickhouse-server/users.d/gps-admin.xml',
+        },
+        {
+          source: resolve(REPO, 'infra/local/clickhouse/users.d/gps-reports.xml'),
+          target: '/etc/clickhouse-server/users.d/gps-reports.xml',
         },
       ])
       .withExposedPorts(8123)
@@ -158,6 +165,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
         `CREATE ROLE gps_notifier LOGIN PASSWORD '${NOTIFY_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`,
       );
       await owner.query('GRANT gps_notify TO gps_notifier WITH INHERIT TRUE, SET FALSE');
+      await owner.query(
+        `CREATE ROLE gps_reporter LOGIN PASSWORD '${REPORTS_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`,
+      );
+      await owner.query('GRANT gps_reports TO gps_reporter WITH INHERIT TRUE, SET FALSE');
     } finally {
       await owner.end();
     }
@@ -180,6 +191,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     started.push(bouncer);
 
     project.provide('ownerUrl', ownerUrl);
+    project.provide('reportsUrl', ownerUrl.replace(`gps:${OWNER_PW}@`, `gps_reporter:${REPORTS_PW}@`));
     project.provide('notifyUrl', ownerUrl.replace(`gps:${OWNER_PW}@`, `gps_notifier:${NOTIFY_PW}@`));
     project.provide(
       'appUrl',

@@ -1,0 +1,217 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { crc32, inflateRawSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import type { ReportJob } from '../../src/db/reports-db';
+import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/files';
+import { decodePoints } from '../../src/reports/point-reader';
+import { ReportRejected, runReport } from '../../src/reports/run-report';
+import { type Points, segment, spanMs } from '../../src/reports/segments';
+import { DEFS, type ReportUnit, type Row, TABLES, Totals, unitRows } from '../../src/reports/tables';
+import { dayCount, dayStarts, Zone } from '../../src/reports/zone';
+
+type Sample = [number, number, number | null, boolean | null];
+const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/report-segments/cases.json'), 'utf8')) as {
+  lat0: number;
+  lon: number;
+  cases: { name: string; points: Sample[]; stops: [number, number][]; trip_km: number }[];
+};
+const M_PER_DEG = 111_194.93;
+const T0 = Date.parse('2026-12-14T00:00:00Z');
+const points = (list: Sample[], t0 = T0): Points => ({
+  length: list.length,
+  t: Float64Array.from(list, (x) => t0 + x[0] * 1000),
+  lat: Float64Array.from(list, (x) => file.lat0 + x[1] / M_PER_DEG),
+  lon: Float64Array.from(list, () => file.lon),
+  speed: Float32Array.from(list, (x) => x[2] ?? Number.NaN),
+  ign: Int8Array.from(list, (x) => (x[3] === null ? -1 : x[3] ? 1 : 0)),
+});
+
+describe('segment: schemas/report-segments/cases.json', () => {
+  it.each(file.cases)('$name', ({ points: list, stops, trip_km }) => {
+    const p = points(list);
+    const s = segment(p);
+    expect(s.stops.map((r) => [r.i0, r.i1].map((i) => ((p.t[i] ?? 0) - T0) / 1000))).toEqual(stops);
+    expect(s.trips.reduce((a, t) => a + t.km, 0)).toBeCloseTo(trip_km, 2);
+  });
+
+  it('холбоогүй явсан зай гүйлтэд орж, тусдаа харагдана', () => {
+    const p = points([[0, 0, 80, null], [60, 1300, 83, null], [3480, 86300, 81, null], [3540, 87600, 80, null]]);
+    const [trip] = segment(p).trips;
+    expect(trip?.silentKm).toBeCloseTo(85, 1);
+    expect(trip?.cut).toBe('both');
+    expect(trip && spanMs(p, trip)).toBe(3_540_000);
+  });
+  it('хоосон, ганц цэг', () => {
+    expect(segment(points([]))).toEqual({ stops: [], shortStops: [], trips: [] });
+    expect(segment(points([[0, 0, 50, null]])).trips).toEqual([]);
+  });
+});
+
+describe('Zone', () => {
+  it('өдрийн зааг байгууллагын цагаар', () => {
+    const z = new Zone('Asia/Ulaanbaatar');
+    expect(dayStarts(z, '2026-12-14', '2026-12-15').map((t) => new Date(t).toISOString())).toEqual([
+      '2026-12-13T16:00:00.000Z', '2026-12-14T16:00:00.000Z', '2026-12-15T16:00:00.000Z',
+    ]);
+    expect(z.text(Date.parse('2026-12-14T16:00:05Z'))).toBe('2026-12-15 00:00:05');
+    expect(dayCount('2026-02-28', '2026-03-01')).toBe(2);
+  });
+  it('цаг шилждэг бүсэд өдөр 23, 25 цагтай', () => {
+    const d = dayStarts(new Zone('Europe/Berlin'), '2026-03-28', '2026-03-30');
+    expect(d.slice(1).map((t, i) => (t - (d[i] ?? 0)) / 3_600_000)).toEqual([24, 23, 24]);
+  });
+});
+
+const zone = new Zone('Asia/Ulaanbaatar');
+const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true };
+const cell = (table: keyof typeof DEFS, row: Row | undefined, key: string) => row?.[DEFS[table].columns.findIndex((c) => c.key === key)];
+
+describe('хүснэгт', () => {
+  // Орон нутгийн 23:50-д эхэлж, шөнө дундыг давсан аялал.
+  const p = points(
+    [[0, 0, 0, null], [400, 0, 0, null], [1000, 6000, 60, null], [1300, 9000, 60, null], [1360, 9600, 0, null], [2000, 9600, 0, null]],
+    Date.parse('2026-12-14T15:45:00Z'),
+  );
+  const days = dayStarts(zone, '2026-12-14', '2026-12-15');
+  const rows = unitRows(unit, p, zone, days, new Set(TABLES));
+
+  it('бүх мөр баганатайгаа тохирно', () => {
+    for (const k of TABLES) for (const r of rows[k] ?? []) expect(r).toHaveLength(DEFS[k].columns.length);
+  });
+  it('өдрийн нийлбэр нь хураангуйтай тэнцүү', () => {
+    expect(rows.daily?.map((r) => cell('daily', r, 'date'))).toEqual(['2026-12-14', '2026-12-15']);
+    for (const key of ['km', 'drive', 'stop']) {
+      const sum = (rows.daily ?? []).reduce((a, r) => a + Number(cell('daily', r, key)), 0);
+      expect(sum).toBeCloseTo(Number(cell('summary', rows.summary?.[0], key)), 1);
+    }
+    expect(cell('summary', rows.summary?.[0], 'km')).toBeCloseTo(9.6, 1);
+  });
+  it('7 хоног холбоогүй хөдөлсөн: явсан хугацаа, дундаж хурдад орохгүй; GPS-ийн үсрэлт дээд хурд биш', () => {
+    const wk = 7 * 86_400;
+    const q = points([[0, 0, 40, null], [60, 600, 294, null], [120, 1200, 40, null], [wk, 600_000, 40, null], [wk + 60, 600_600, 40, null]], days[0]);
+    const r = unitRows(unit, q, zone, dayStarts(zone, '2026-12-14', '2026-12-22'), new Set(TABLES));
+    const [s, t] = [r.summary?.[0], r.trips?.[0]];
+    expect(['km', 'silent_km', 'drive', 'silent', 'avg', 'max'].map((k) => cell('summary', s, k))).toEqual([600.6, 598.8, 180_000, (wk - 120) * 1000, 36, 40]);
+    expect(['duration', 'silent', 'avg', 'max'].map((k) => cell('trips', t, k))).toEqual([(wk + 60) * 1000, (wk - 120) * 1000, 36, 40]);
+  });
+  it('мэдээлэлгүй машин хураангуйд хоосон мөртэй, бусдад мөргүй', () => {
+    const none = unitRows(unit, points([]), zone, days, new Set(TABLES));
+    expect(none.summary).toHaveLength(1);
+    expect(cell('summary', none.summary?.[0], 'km')).toBeNull();
+    expect([none.daily, none.trips, none.stops]).toEqual([[], [], []]);
+  });
+  it('нийт дүн: зай нэмэгдэж, дээд хурд хамгийн их, дундаж нь зай/хугацаа', () => {
+    const t = new Totals(DEFS.daily);
+    expect(t.row()).toBeNull();
+    t.add(['А', null, '2026-12-14', 12, 2, 3_600_000, 60_000, 0, 10, 90, 2, 1]);
+    t.add(['Б', null, '2026-12-14', 50, 0, 3_600_000, 0, 60_000, 50, 70, 1, 2]);
+    expect(t.row()).toEqual(['Нийт', null, null, 62, 2, 7_200_000, 60_000, 60_000, 30, 90, 3, 3]);
+  });
+});
+
+/** ZIP-ийг задалж CRC-г шалгана. */
+function unzip(b: Buffer): Map<string, string> {
+  const out = new Map<string, string>();
+  const end = b.length - 22;
+  expect(b.readUInt32LE(end)).toBe(0x06054b50);
+  let at = b.readUInt32LE(end + 16);
+  for (let i = 0; i < b.readUInt16LE(end + 10); i++) {
+    expect(b.readUInt32LE(at)).toBe(0x02014b50);
+    const [crc, packed, size, nameLen, local] = [b.readUInt32LE(at + 16), b.readUInt32LE(at + 20), b.readUInt32LE(at + 24), b.readUInt16LE(at + 28), b.readUInt32LE(at + 42)];
+    const name = b.toString('utf8', at + 46, at + 46 + nameLen);
+    expect(b.readUInt32LE(local)).toBe(0x04034b50);
+    const from = local + 30 + b.readUInt16LE(local + 26);
+    const raw = inflateRawSync(b.subarray(from, from + packed));
+    expect([raw.length, crc32(raw)]).toEqual([size, crc]);
+    out.set(name, raw.toString('utf8'));
+    at += 46 + nameLen;
+  }
+  return out;
+}
+
+describe('файл', () => {
+  it('CSV: BOM, хашилт, томьёоны хамгаалалт', () => {
+    const cols = DEFS.stops.columns;
+    expect(csvHead(cols).startsWith('\uFEFFМашин,Улсын дугаар,')).toBe(true);
+    const t = Date.parse('2026-12-14T00:00:00Z');
+    expect(csvRow(['=1+1', 'а"б,в', t, t + 90_000, 90_000, '47.90000, 106.90000', null], cols, zone)).toBe(
+      `'=1+1,"а""б,в",2026-12-14 08:00:00,2026-12-14 08:01:30,0:01:30,"47.90000, 106.90000",\r\n`,
+    );
+    expect(duration(100 * 3_600_000 + 61_000)).toBe('100:01:01');
+  });
+  it('XLSX: зөв ZIP, огноо тоогоор, тусгай тэмдэгт', () => {
+    const cols = DEFS.stops.columns;
+    const s = new Sheet('Зогсолт', 2, cols, zone);
+    const t = Date.parse('2026-12-14T00:00:00Z');
+    s.write([['<А&Б>\u0001', null, t, t, 43_200_000, 'x', 1.5]]);
+    s.write([['=1+1', null, t, t, 0, 'x', null]]);
+    const files = unzip(workbook([['Хугацаа', 'x']], [{ name: 'Зогсолт', entry: s.end(['Нийт', null, null, null, 43_200_000, null, null]) }]));
+    const xml = files.get('xl/worksheets/sheet2.xml') ?? '';
+    expect(xml).toContain('&lt;А&amp;Б&gt;</t>');
+    expect(Number(/<c s="2"><v>([\d.]+)/.exec(xml)?.[1])).toBeCloseTo(46_370 + 8 / 24, 8);
+    expect(xml).toContain('<v>0.5</v>');
+    expect(xml.match(/<row/g)).toHaveLength(4);
+    expect(files.get('xl/workbook.xml')).toContain('name="Зогсолт" sheetId="2"');
+  });
+});
+
+describe('runReport', () => {
+  const job: ReportJob = {
+    tenant_id: 't', id: 'r', attempt: 1, tenant_name: 'A', tables: ['summary', 'stops'], scope_label: 'Бүх машин',
+    from_date: '2026-12-14', to_date: '2026-12-14', timezone: 'Asia/Ulaanbaatar', created_at: new Date(), units_hidden: 1,
+    units: Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: `M${String(i)}`, plate: null, ignition: true })),
+  };
+  const still = points([[0, 0, 0, null], [600, 0, 0, null]]);
+  const o = { signal: new AbortController().signal, onProgress: () => undefined };
+
+  it('машины дарааллыг хадгалж, хуудас ба файл бичнэ', async () => {
+    const put = new Map<string, Buffer>();
+    const keys: string[] = [];
+    const r = await runReport(
+      job,
+      {
+        // Сүүлийнх нь түрүүлж ирсэн ч дараалал хэвээр.
+        points: async (_, id) => {
+          await new Promise((done) => setTimeout(done, 10 - Number(id)));
+          return id === '3' ? points([]) : still;
+        },
+        put: (k, b) => Promise.resolve(void put.set(k, b)),
+      },
+      keys,
+      o,
+    );
+    expect(r).toMatchObject({ units: 7, units_hidden: 1, units_without_data: 1 });
+    expect(r.tables.map((t) => [t.key, t.rows])).toEqual([['summary', 7], ['stops', 6]]);
+    expect([...keys].sort()).toEqual([...put.keys()].sort());
+    const page = JSON.parse(put.get('reports/t/r/1/summary/1.json')?.toString() ?? '[]') as Row[];
+    expect(page.map((x) => x[0])).toEqual(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6']);
+    unzip(put.get('reports/t/r/1/report.xlsx') ?? Buffer.alloc(22));
+  });
+  it('бичилт унавал тайлан унана', async () => {
+    const io = { points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };
+    await expect(runReport(job, io, [], o)).rejects.toThrow('S3');
+  });
+  it('уншилтын алдаа, цуцлалт', async () => {
+    const put = () => Promise.resolve();
+    const io = { points: () => Promise.reject(new ReportRejected('too_many_points')), put };
+    await expect(runReport(job, io, [], o)).rejects.toMatchObject({ code: 'too_many_points' });
+    const ctl = new AbortController();
+    const slow = { points: () => Promise.resolve(still), put };
+    await expect(
+      runReport(job, slow, [], { signal: ctl.signal, onProgress: () => { ctl.abort(new Error('цуцалсан')); } }),
+    ).rejects.toThrow('цуцалсан');
+  });
+});
+
+it('decodePoints: RowBinary', () => {
+  const b = Buffer.alloc(29);
+  b.writeBigInt64LE(1_797_206_400_123n, 0);
+  b.writeDoubleLE(47.9, 8);
+  b.writeDoubleLE(106.9, 16);
+  b.writeFloatLE(Number.NaN, 24);
+  b.writeInt8(-1, 28);
+  const p = decodePoints(b);
+  expect([p.length, p.t[0], p.lat[0], p.lon[0], p.speed[0], p.ign[0]]).toEqual([1, 1_797_206_400_123, 47.9, 106.9, Number.NaN, -1]);
+  expect(() => decodePoints(b.subarray(1))).toThrow();
+});

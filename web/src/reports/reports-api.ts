@@ -1,0 +1,120 @@
+// Тайлан (M03, ADR-0020, `/v1/reports/runs`): захиалах, төлөв асуух, мөр унших, файл татах. Эрх — `reports.view`.
+import { z } from 'zod';
+import { call, GeofencesError, json, parse } from '@/geofences/geofence-api';
+
+export const TABLES = [
+  {
+    key: 'summary',
+    label: 'Хураангуй',
+    hint: 'Машин бүрийн нийт гүйлт, хугацаа, хурд',
+  },
+  { key: 'daily', label: 'Өдрөөр', hint: 'Өдөр бүрийн гүйлт, хугацаа, хурд' },
+  {
+    key: 'trips',
+    label: 'Аялал',
+    hint: 'Хаанаас хаашаа, хэдэн км, ямар хурдтай',
+  },
+  { key: 'stops', label: 'Зогсолт', hint: '5 минут ба түүнээс удаан' },
+  { key: 'short_stops', label: 'Түр зогсолт', hint: '30 секундээс 5 минут' },
+  {
+    key: 'unfinished_trips',
+    label: 'Дуусаагүй аялал',
+    hint: 'Хугацааны зааг дээр тасарсан',
+  },
+] as const;
+export type TableKey = (typeof TABLES)[number]['key'];
+
+const Cell = z.union([z.string(), z.number(), z.null()]);
+export type Cell = z.infer<typeof Cell>;
+const Column = z.object({
+  key: z.string(),
+  label: z.string(),
+  type: z.string(),
+});
+export type Column = z.infer<typeof Column>;
+const Table = z.object({
+  key: z.string(),
+  title: z.string(),
+  columns: z.array(Column),
+  rows: z.number(),
+  total: z.array(Cell).nullable(),
+});
+export type ReportTable = z.infer<typeof Table>;
+const Run = z.object({
+  id: z.string(),
+  tables: z.array(z.string()),
+  scope_label: z.string(),
+  units_total: z.number(),
+  units_done: z.number(),
+  from_date: z.string(),
+  to_date: z.string(),
+  timezone: z.string(),
+  status: z.enum(['queued', 'running', 'done', 'failed', 'cancelled']),
+  error: z.string().nullable(),
+  result: z
+    .object({
+      units: z.number(),
+      units_hidden: z.number(),
+      units_without_data: z.number(),
+      tables: z.array(Table),
+    })
+    .nullable(),
+  created_at: z.string(),
+  finished_at: z.string().nullable(),
+  expires_at: z.string(),
+});
+export type ReportRun = z.infer<typeof Run>;
+export interface ReportOrder {
+  tables: TableKey[];
+  scope: { all: boolean; unit_ids: string[]; group_ids: string[] };
+  from_date: string;
+  to_date: string;
+}
+
+const RUNS = 'reports/runs';
+const FILE_TIMEOUT_MS = 120_000;
+
+export const listRuns = async (fetchFn: typeof fetch = fetch): Promise<ReportRun[]> =>
+  parse(z.object({ data: z.array(Run) }), await call(RUNS, {}, fetchFn)).data;
+export const getRun = async (id: string, fetchFn: typeof fetch = fetch): Promise<ReportRun> =>
+  parse(Run, await call(`${RUNS}/${id}`, {}, fetchFn));
+export const createRun = async (o: ReportOrder, fetchFn: typeof fetch = fetch): Promise<ReportRun> =>
+  parse(Run, await call(RUNS, json('POST', o), fetchFn));
+export const cancelRun = async (id: string, fetchFn: typeof fetch = fetch): Promise<ReportRun> =>
+  parse(Run, await call(`${RUNS}/${id}/cancel`, { method: 'POST' }, fetchFn));
+
+const Page = z.object({
+  page: z.number(),
+  pages: z.number(),
+  data: z.array(z.array(Cell)),
+});
+export type ReportPage = z.infer<typeof Page>;
+export const getPage = async (
+  id: string,
+  table: string,
+  page: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<ReportPage> => parse(Page, await call(`${RUNS}/${id}/tables/${table}?page=${String(page)}`, {}, fetchFn));
+
+/** Файлыг санах ойд татна: алдааг (эрх хасагдсан, сан унтарсан) хуудсан дээр харуулахын тулд. */
+export async function downloadFile(
+  id: string,
+  format: 'xlsx' | 'csv',
+  table: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Blob> {
+  const q = format === 'csv' ? `format=csv&table=${table}` : 'format=xlsx';
+  let res: Response;
+  try {
+    res = await fetchFn(`/api/v1/${RUNS}/${id}/file?${q}`, {
+      signal: AbortSignal.timeout(FILE_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+    if (res.ok) return await res.blob();
+  } catch {
+    throw new GeofencesError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+  }
+  if (res.status === 403) throw new GeofencesError('Энэ тайлангийн зарим машиныг харах эрх тань хасагдсан', 403);
+  if (res.status === 404) throw new GeofencesError('Файл олдсонгүй. Тайланг дахин гаргана уу', 404);
+  throw new GeofencesError(`Файл татаж чадсангүй (HTTP ${String(res.status)})`, res.status);
+}

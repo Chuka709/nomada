@@ -1,0 +1,157 @@
+-- report_runs (20270101000100): дараалал, ээлж, эрхийн шүүлт, түрээс, дахин оролдлого, цуцлалт, хугацаа, эрх.
+-- Нэг transaction, төгсгөлд ROLLBACK. Ажиллуулах: make db-check
+\set ON_ERROR_STOP 1
+BEGIN;
+
+\set T '''ea000000-0000-7000-8000-000000000001'''
+\set B '''eb000000-0000-7000-8000-000000000001'''
+-- Local санд буй бусад tenant-ийн дараалал тестэд орохгүй.
+DELETE FROM report_runs;
+INSERT INTO tenants (id, name, unit_limit) VALUES (:T, 'Тайлан A', 10), (:B, 'Тайлан B', 10);
+INSERT INTO units (id, tenant_id, name, plate_number, ignition_sensor) VALUES
+  ('ea000000-0000-7000-8000-000000000101', :T, 'Б машин', '1234УБА', 'connected'),
+  ('ea000000-0000-7000-8000-000000000102', :T, 'А машин', NULL, 'none'),
+  ('eb000000-0000-7000-8000-000000000101', :B, 'B машин', NULL, 'connected');
+INSERT INTO unit_groups (id, tenant_id, name, parent_id) VALUES
+  ('ea000000-0000-7000-8000-0000000000a1', :T, 'Эцэг', NULL),
+  ('ea000000-0000-7000-8000-0000000000a2', :T, 'Хүү', 'ea000000-0000-7000-8000-0000000000a1');
+INSERT INTO unit_group_members (tenant_id, group_id, unit_id) VALUES
+  (:T, 'ea000000-0000-7000-8000-0000000000a2', 'ea000000-0000-7000-8000-000000000101');
+INSERT INTO roles (id, tenant_id, name) VALUES
+  ('ea000000-0000-7000-8000-000000000201', :T, 'Тайлан'), ('eb000000-0000-7000-8000-000000000201', :B, 'Тайлан');
+INSERT INTO role_permissions VALUES
+  (:T, 'ea000000-0000-7000-8000-000000000201', 'reports.view'), (:B, 'eb000000-0000-7000-8000-000000000201', 'reports.view');
+-- 1 бүх машин; 2 эцэг бүлгээр (хүүгийн машиныг харна).
+INSERT INTO users (id, tenant_id, email, display_name, role_id, unit_access) VALUES
+  ('ea000000-0000-7000-8000-000000000301', :T, 'a1@rep.test', 'A1', 'ea000000-0000-7000-8000-000000000201', 'all'),
+  ('ea000000-0000-7000-8000-000000000302', :T, 'a2@rep.test', 'A2', 'ea000000-0000-7000-8000-000000000201', 'groups'),
+  ('eb000000-0000-7000-8000-000000000301', :B, 'b1@rep.test', 'B1', 'eb000000-0000-7000-8000-000000000201', 'all');
+INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES
+  (:T, 'ea000000-0000-7000-8000-000000000302', 'ea000000-0000-7000-8000-0000000000a1');
+
+CREATE FUNCTION pg_temp.expect_eq(actual text, expected text, label text) RETURNS void
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF actual IS DISTINCT FROM expected THEN
+    RAISE EXCEPTION 'FAIL %: хүлээсэн %, гарсан %', label, expected, actual;
+  END IF;
+  RAISE NOTICE 'ok   %', label;
+END $$;
+CREATE FUNCTION pg_temp.expect_error(sql text, sqlstate_expected text, label text) RETURNS void
+  LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE sql;
+  RAISE EXCEPTION 'FAIL %: алдаа гарах ёстой байсан (%)', label, sqlstate_expected;
+EXCEPTION WHEN OTHERS THEN
+  IF SQLSTATE = 'P0001' OR SQLSTATE <> sqlstate_expected THEN
+    RAISE EXCEPTION 'FAIL %: хүлээсэн % , гарсан % (%)', label, sqlstate_expected, SQLSTATE, SQLERRM;
+  END IF;
+  RAISE NOTICE 'ok   %', label;
+END $$;
+-- A-гийн n дугаар тайлан: `ago` өмнө захиалсан, хэрэглэгч u, хоёр машин.
+CREATE FUNCTION pg_temp.run(n integer, u integer DEFAULT 1, ago interval DEFAULT '0') RETURNS void
+  LANGUAGE sql AS $$
+  INSERT INTO report_runs (tenant_id, id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone, created_at)
+  VALUES ('ea000000-0000-7000-8000-000000000001', ('ea000000-0000-7000-8000-00000000090' || n)::uuid,
+          ('ea000000-0000-7000-8000-00000000030' || u)::uuid, '{trips}',
+          '{ea000000-0000-7000-8000-000000000101,ea000000-0000-7000-8000-000000000102}', 'Бүх машин',
+          '2026-12-01', '2026-12-02', 'Asia/Ulaanbaatar', now() - ago)
+$$;
+CREATE FUNCTION pg_temp.state(n integer) RETURNS text
+  LANGUAGE sql AS $$
+  SELECT concat_ws('/', status, attempts, error) FROM report_runs WHERE id = ('ea000000-0000-7000-8000-00000000090' || n)::uuid
+$$;
+CREATE FUNCTION pg_temp.claim() RETURNS text
+  LANGUAGE sql AS $$
+  SELECT coalesce((SELECT concat_ws('/', tenant_name, right(id::text, 1), attempt, units_hidden,
+           (SELECT string_agg((x ->> 'name') || CASE WHEN (x ->> 'ignition')::boolean THEN '+' ELSE '-' END, ',') FROM jsonb_array_elements(units) x))
+           FROM app.claim_report_run()), '∅')
+$$;
+
+-- ---------- Авах, ээлж ----------
+SELECT pg_temp.run(1, 1, '3 minutes'), pg_temp.run(2, 1, '2 minutes');
+INSERT INTO report_runs (tenant_id, id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone) VALUES
+  (:B, 'eb000000-0000-7000-8000-000000000909', 'eb000000-0000-7000-8000-000000000301', '{trips}',
+   '{eb000000-0000-7000-8000-000000000101}', 'Бүх машин', '2026-12-01', '2026-12-01', 'Asia/Ulaanbaatar');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/1/1/0/А машин-,Б машин+', 'эхний захиалга, машин нэрээр, асаалтын мэдрэгч');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан B/9/1/0/B машин+', 'A ажиллаж байхад A-гийн 2 дахь биш, B-гийнх');
+SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'байгууллага бүрд зэрэг нэг');
+
+-- ---------- Явц, дуусгах ----------
+SELECT pg_temp.expect_eq(app.report_progress(:T, 'ea000000-0000-7000-8000-000000000901', 1, 1)::text, 'true', 'явц');
+SELECT pg_temp.expect_eq(app.report_progress(:T, 'ea000000-0000-7000-8000-000000000901', 2, 1)::text, 'false', 'өөр оролдлогынх биш');
+SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000901', 1, '{"tables":[]}', '{k1}', NULL, false),
+  'done', 'амжилттай');
+SELECT pg_temp.expect_eq((SELECT units_done::text FROM report_runs WHERE id = 'ea000000-0000-7000-8000-000000000901'), '2', 'явц бүрэн');
+SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000901', 1, '{}', '{}', NULL, false), 'stale', 'дахин дуусахгүй');
+UPDATE report_runs SET status = 'cancelled' WHERE tenant_id = :B;
+
+-- ---------- Түр саатал, дахин оролдлого ----------
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/1/0/А машин-,Б машин+', '2 дахь');
+SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000902', 1, NULL, NULL, 'unavailable', true), 'queued', 'түр саатал');
+SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'шууд биш, завсарлаад');
+UPDATE report_runs SET lease_until = now() - interval '1 second' WHERE status = 'queued';
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/2/0/А машин-,Б машин+', 'дахин оролдлого');
+-- Процесс унасан: түрээс дуусмагц дахин авна, 3 дахь удаад бүтэлгүйтнэ.
+UPDATE report_runs SET lease_until = now() - interval '1 second' WHERE status = 'running';
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/3/0/А машин-,Б машин+', 'унасан процессынх');
+SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000902', 2, '{}', '{}', NULL, false), 'stale', 'хуучин процессын дүн');
+UPDATE report_runs SET lease_until = now() - interval '1 second' WHERE status = 'running';
+SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', '3 оролдлого дууссан');
+SELECT pg_temp.expect_eq(pg_temp.state(2), 'failed/3/crashed', 'crashed');
+
+-- ---------- Эрх ----------
+SELECT pg_temp.run(3, 2);
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/3/1/1/Б машин+', 'бүлгийн эрх: дэд бүлгийн машин, харагдахгүйг хассан');
+SELECT app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000903', 1, NULL, NULL, 'internal', false);
+SELECT pg_temp.expect_eq(pg_temp.state(3), 'failed/1/internal', 'байнгын алдаа дахин оролдохгүй');
+SELECT pg_temp.run(4, 2), pg_temp.run(5, 1);
+UPDATE users SET status = 'disabled' WHERE id = 'ea000000-0000-7000-8000-000000000302';
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/5/1/0/А машин-,Б машин+', 'идэвхгүй хэрэглэгчийнхийг алгасаад дараагийнх');
+SELECT pg_temp.expect_eq(pg_temp.state(4), 'failed/0/no_access', 'no_access');
+SELECT app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000905', 1, NULL, NULL, 'internal', false);
+DELETE FROM role_permissions WHERE tenant_id = :T;
+SELECT pg_temp.run(6, 1);
+SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'reports.view хасагдсан');
+SELECT pg_temp.expect_eq(pg_temp.state(6), 'failed/0/no_access', 'эрхгүй');
+INSERT INTO role_permissions VALUES (:T, 'ea000000-0000-7000-8000-000000000201', 'reports.view');
+SELECT pg_temp.run(7, 1);
+UPDATE tenants SET status = 'suspended' WHERE id = :T;
+SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'түдгэлзсэн байгууллага');
+SELECT pg_temp.expect_eq((SELECT queued::text FROM app.report_backlog()), '0', 'хоцрогдолд ч тооцохгүй');
+UPDATE tenants SET status = 'active' WHERE id = :T;
+
+-- ---------- gps_app: RLS, цуцлах ----------
+SELECT set_config('app.tenant_id', :T, true);
+SET LOCAL ROLE gps_app;
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM report_runs), '7', 'зөвхөн өөрийн tenant');
+SELECT pg_temp.expect_error($$UPDATE report_runs SET result = '{}'$$, '42501', 'үр дүнг API бичихгүй');
+SELECT pg_temp.expect_error($$DELETE FROM report_runs$$, '42501', 'API устгахгүй');
+SELECT pg_temp.expect_error($$SELECT * FROM app.claim_report_run()$$, '42501', 'дарааллыг API авахгүй');
+RESET ROLE;
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/7/1/0/А машин-,Б машин+', '7 дахь');
+SET LOCAL ROLE gps_app;
+UPDATE report_runs SET status = 'cancelled', finished_at = now() WHERE status = 'running';
+RESET ROLE;
+SELECT pg_temp.expect_eq(app.report_progress(:T, 'ea000000-0000-7000-8000-000000000907', 1, 2)::text, 'false', 'цуцлагдсаныг процесс мэднэ');
+SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000907', 1, '{}', '{}', NULL, false), 'stale', 'цуцлагдсан дуусахгүй');
+
+-- ---------- Хугацаа ----------
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.expired_report_runs(10)), '0', '30 хоног болоогүй');
+SELECT pg_temp.expect_eq(app.delete_report_run(:T, 'ea000000-0000-7000-8000-000000000901')::text, 'false', 'хугацаа нь болоогүйг устгахгүй');
+UPDATE report_runs SET expires_at = now() WHERE id = 'ea000000-0000-7000-8000-000000000901';
+SELECT pg_temp.expect_eq((SELECT object_keys::text FROM app.expired_report_runs(10)), '{k1}', 'дууссан');
+SELECT pg_temp.expect_eq(app.delete_report_run(:T, 'ea000000-0000-7000-8000-000000000901')::text, 'true', 'устгана');
+
+-- ---------- gps_reports: зөвхөн функц ----------
+SET LOCAL ROLE gps_reports;
+SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'дуудаж чадна');
+SELECT pg_temp.expect_error($$SELECT 1 FROM report_runs$$, '42501', 'хүснэгтийг шууд үзэхгүй');
+SELECT pg_temp.expect_error($$SELECT 1 FROM units$$, '42501', 'машиныг шууд үзэхгүй');
+RESET ROLE;
+SELECT pg_temp.expect_error($$INSERT INTO report_runs (tenant_id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone)
+  VALUES ('ea000000-0000-7000-8000-000000000001', 'ea000000-0000-7000-8000-000000000301', '{trips}',
+          '{ea000000-0000-7000-8000-000000000101}', 'x', '2026-01-01', '2026-04-04', 'UTC')$$, '23514', '93 хоногоос урт');
+
+DO $$ BEGIN RAISE NOTICE 'report_runs: бүх тест давлаа'; END $$;
+ROLLBACK;

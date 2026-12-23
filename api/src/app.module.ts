@@ -13,11 +13,12 @@ import { HistoryModule } from './history/history.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PlacesModule } from './places/places.module';
 import { RawModule } from './raw/raw.module';
+import { ReportsModule } from './reports/reports.module';
 import { StateModule } from './state/state.module';
 import { UnitsModule } from './units/units.module';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, GeofencesModule, PlacesModule, AlertsModule, NotificationsModule],
+  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, GeofencesModule, PlacesModule, AlertsModule, NotificationsModule, ReportsModule],
   controllers: [HealthController],
   // Бүх алдаа RFC 9457 Problem (OpenAPI гэрээ).
   providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],

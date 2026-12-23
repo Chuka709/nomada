@@ -17,6 +17,9 @@ const PASS_HEADERS = [
   'x-content-type-options',
   'content-security-policy',
 ];
+/** Тайлангийн файл (≤ хэдэн арван МБ): хугацаа нь биеийг дамжуулж дуустал тооцогдоно, удаан холболтод 10 секунд хүрэхгүй. */
+const FILE_TIMEOUT_MS = 120_000;
+const isReportFile = (s: readonly string[]): boolean => s.length === 4 && s[0] === 'reports' && s[3] === 'file';
 export const isImage = (contentType: string | null): boolean => /^image\//i.test(contentType ?? '');
 
 /** `['states']` + `?limit=10` → `http://api/v1/states?limit=10`. `..`, хоосон, тусгай тэмдэгт → null. */
@@ -29,7 +32,10 @@ export function upstreamUrl(apiUrl: string, segments: readonly string[], search:
 const json = (status: number, code: string, message: string, cookie?: CookieSpec): ProxyResult => ({
   response: new Response(JSON.stringify({ error: { code, message } }), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+    },
   }),
   cookie,
 });
@@ -82,7 +88,10 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
     if (size > max) return json(413, 'too_large', 'Хүсэлт хэт том');
   }
 
-  const headers = new Headers({ authorization: `Bearer ${session.at}`, accept: 'application/json' });
+  const headers = new Headers({
+    authorization: `Bearer ${session.at}`,
+    accept: 'application/json',
+  });
   if (body !== undefined && ct) headers.set('content-type', ct);
 
   let upstream: Response;
@@ -91,7 +100,7 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
       method: req.method,
       headers,
       ...(body === undefined ? {} : { body }),
-      signal: AbortSignal.timeout(env.API_TIMEOUT_MS),
+      signal: AbortSignal.timeout(isReportFile(req.segments) ? FILE_TIMEOUT_MS : env.API_TIMEOUT_MS),
       redirect: 'manual',
       cache: 'no-store',
     });
@@ -116,5 +125,11 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   if (upstream.ok && isImage(upstream.headers.get('content-type')) && cache?.startsWith('private')) {
     out.set('cache-control', cache);
   }
-  return { response: new Response(upstream.body, { status: upstream.status, headers: out }), cookie };
+  return {
+    response: new Response(upstream.body, {
+      status: upstream.status,
+      headers: out,
+    }),
+    cookie,
+  };
 }

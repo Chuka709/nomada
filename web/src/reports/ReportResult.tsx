@@ -1,0 +1,285 @@
+'use client';
+
+// Нэг тайлан: явц, алдаа, эсвэл хүснэгтүүд ба файл татах.
+import { useEffect, useRef, useState } from 'react';
+import { cellText, dateTime, errorText, isNumeric, number, period } from './report-format';
+import { downloadFile, getPage, type ReportPage, type ReportRun, type ReportTable } from './reports-api';
+
+export function ReportResult({
+  run,
+  onCancel,
+  onNew,
+  onError,
+}: {
+  run: ReportRun;
+  onCancel: () => void;
+  onNew: () => void;
+  onError: (err: unknown) => string;
+}) {
+  const tables = run.result?.tables ?? [];
+  const [key, setKey] = useState<string | null>(null);
+  const table = tables.find((t) => t.key === key) ?? tables[0];
+  const [busy, setBusy] = useState<'xlsx' | 'csv' | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  const download = async (format: 'xlsx' | 'csv'): Promise<void> => {
+    if (!table || busy) return;
+    setBusy(format);
+    setFileError(null);
+    try {
+      const url = URL.createObjectURL(await downloadFile(run.id, format, table.key));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${format === 'csv' ? table.title : 'Тайлан'} ${period(run)}.${format}`;
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 60_000);
+    } catch (err) {
+      setFileError(onError(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className="rep-run" aria-labelledby="rep-title">
+      <header className="nm-pagehead rep-run__head">
+        <div>
+          <h1 id="rep-title">{run.scope_label}</h1>
+          <p className="nm-muted rep-run__meta">
+            {period(run)} · {number(run.units_total, 0)} машин · {run.timezone}
+          </p>
+        </div>
+        {table && (
+          <div className="units-page__actions">
+            <button
+              type="button"
+              className="nm-btn nm-btn--secondary"
+              disabled={busy !== null}
+              title={`Зөвхөн «${table.title}» хүснэгт`}
+              onClick={() => void download('csv')}
+            >
+              {busy === 'csv' ? 'Татаж байна…' : 'CSV'}
+            </button>
+            <button
+              type="button"
+              className="nm-btn nm-btn--primary"
+              disabled={busy !== null}
+              title="Бүх хүснэгт нэг файлд"
+              onClick={() => void download('xlsx')}
+            >
+              {busy === 'xlsx' ? 'Татаж байна…' : 'Excel татах'}
+            </button>
+          </div>
+        )}
+      </header>
+
+      {fileError && (
+        <div className="nm-notice nm-notice--danger rep-run__notice" role="alert">
+          <div>{fileError}</div>
+        </div>
+      )}
+
+      {run.result && table ? (
+        <>
+          <div className="rep-run__bar">
+            <div className="nm-segmented" role="group" aria-label="Хүснэгт">
+              {tables.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  aria-pressed={t === table}
+                  onClick={() => {
+                    setKey(t.key);
+                  }}
+                >
+                  {t.title} <span className="rep-run__count">{number(t.rows, 0)}</span>
+                </button>
+              ))}
+            </div>
+            <Remarks run={run} />
+          </div>
+          <TableView key={`${run.id}/${table.key}`} run={run} table={table} onError={onError} />
+        </>
+      ) : (
+        <Waiting run={run} onCancel={onCancel} onNew={onNew} />
+      )}
+    </section>
+  );
+}
+
+/** Дүнг буруу ойлгуулахгүйн тулд: дутуу машин, холбоогүй гүйлт. */
+function Remarks({ run }: { run: ReportRun }) {
+  const r = run.result;
+  if (!r) return null;
+  const silent = r.tables
+    .map((t) => {
+      const v = t.total?.[t.columns.findIndex((c) => c.key === 'silent_km')];
+      return typeof v === 'number' ? v : 0;
+    })
+    .reduce((a, b) => Math.max(a, b), 0);
+  const parts = [
+    ...(r.units_without_data > 0 ? [`${number(r.units_without_data, 0)} машин мэдээлэлгүй`] : []),
+    ...(r.units_hidden > 0 ? [`${number(r.units_hidden, 0)} машины эрх хасагдсан тул ороогүй`] : []),
+  ];
+  return (
+    <p className="nm-muted rep-run__remarks">
+      {parts.join(' · ')}
+      {silent > 0 && (
+        <span title="Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, бодит зам үүнээс урт байж болно.">
+          {parts.length > 0 && ' · '}
+          {number(silent, 0)} км-ийг холбоогүй үед туулсан
+        </span>
+      )}
+    </p>
+  );
+}
+
+function Waiting({ run, onCancel, onNew }: { run: ReportRun; onCancel: () => void; onNew: () => void }) {
+  if (run.status === 'queued' || run.status === 'running') {
+    return (
+      <div className="rep-wait" role="status">
+        <p className="rep-wait__title">{run.status === 'queued' ? 'Дараалалд хүлээж байна' : 'Тооцож байна'}</p>
+        <progress className="rep-wait__bar" max={run.units_total} value={run.units_done} aria-label="Явц" />
+        <p className="nm-muted">
+          {number(run.units_done, 0)} / {number(run.units_total, 0)} машин. Хуудсаа хааж болно, тайлан хадгалагдана.
+        </p>
+        <button type="button" className="nm-btn nm-btn--secondary" onClick={onCancel}>
+          Цуцлах
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="rep-wait">
+      <p className="rep-wait__title">{run.status === 'cancelled' ? 'Тайланг цуцалсан' : 'Тайлан гарсангүй'}</p>
+      {run.status === 'failed' && <p className="nm-muted">{errorText(run.error)}</p>}
+      <button type="button" className="nm-btn nm-btn--secondary" onClick={onNew}>
+        Шинэ тайлан
+      </button>
+    </div>
+  );
+}
+
+function TableView({ run, table, onError }: { run: ReportRun; table: ReportTable; onError: (err: unknown) => string }) {
+  const [page, setPage] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const [shown, setShown] = useState<ReportPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPage(run.id, table.key, page).then(
+      (p) => {
+        if (cancelled) return;
+        setShown(p);
+        setError(null);
+        box.current?.scrollTo({ top: 0 });
+      },
+      (err: unknown) => {
+        if (!cancelled) setError(onError(err));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [run.id, table.key, page, attempt, onError]);
+
+  if (error) {
+    return (
+      <div className="nm-notice nm-notice--danger rep-run__notice" role="alert">
+        <div>
+          <div className="nm-notice__title">Хүснэгтийг ачаалж чадсангүй</div>
+          {error}{' '}
+          <button
+            type="button"
+            className="nm-btn nm-btn--ghost nm-btn--sm"
+            onClick={() => {
+              setError(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Дахин оролдох
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (table.rows === 0) return <p className="nm-muted units-page__msg">Энэ хугацаанд бичлэг алга.</p>;
+  const cls = (type: string): string | undefined => (isNumeric(type) ? 'nm-num' : undefined);
+  const pages = Math.max(1, shown?.pages ?? 1);
+  return (
+    <>
+      <div className="units-page__table rep-table" ref={box} aria-busy={!shown || shown.page !== page}>
+        <table className="nm-table" aria-label={table.title}>
+          <thead>
+            <tr>
+              {table.columns.map((c) => (
+                <th key={c.key} scope="col" className={cls(c.type)}>
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown?.data.map((row, i) => (
+              <tr key={i}>
+                {table.columns.map((c, k) => (
+                  <td key={c.key} className={cls(c.type)}>
+                    {cellText(row[k] ?? null, c, run.timezone)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          {table.total && (
+            <tfoot>
+              <tr>
+                {table.columns.map((c, k) => (
+                  <td key={c.key} className={cls(c.type)}>
+                    {table.total?.[k] == null ? '' : cellText(table.total[k], c, run.timezone)}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      <footer className="units-page__foot">
+        <span className="nm-muted">
+          {number(table.rows, 0)} мөр · {dateTime(Date.parse(run.expires_at), run.timezone).slice(0, 10)} хүртэл
+          хадгалагдана
+        </span>
+        {pages > 1 && (
+          <span className="units-page__pager">
+            <button
+              type="button"
+              className="nm-btn nm-btn--secondary nm-btn--sm"
+              disabled={page <= 1}
+              onClick={() => {
+                setPage(page - 1);
+              }}
+            >
+              Өмнөх
+            </button>
+            <span className="rep-run__page">
+              {page} / {pages}
+            </span>
+            <button
+              type="button"
+              className="nm-btn nm-btn--secondary nm-btn--sm"
+              disabled={page >= pages}
+              onClick={() => {
+                setPage(page + 1);
+              }}
+            >
+              Дараах
+            </button>
+          </span>
+        )}
+      </footer>
+    </>
+  );
+}

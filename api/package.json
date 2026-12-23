@@ -16,6 +16,8 @@
     "start:admin": "node dist/admin-main.js",
     "dev:notify": "tsx watch src/notify-main.ts",
     "start:notify": "node dist/notify-main.js",
+    "dev:reports": "tsx watch src/reports-main.ts",
+    "start:reports": "node dist/reports-main.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --project unit",

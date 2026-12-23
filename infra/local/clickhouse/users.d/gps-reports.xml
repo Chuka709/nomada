@@ -1,0 +1,26 @@
+<!--
+  Зөвхөн local: `reports` процессын ClickHouse хэрэглэгч (ADR-0020 §3). Зөвхөн `positions`-ийг уншина, санах ой, thread
+  хязгаартай: хүнд тайлан газрын зураг, түүхийг удаашруулахгүй. Production-д DBA тохируулна, нууц үг Vault-аас.
+-->
+<clickhouse>
+    <profiles>
+        <gps_reports>
+            <max_memory_usage>1000000000</max_memory_usage>
+            <max_threads>2</max_threads>
+            <priority>5</priority>
+        </gps_reports>
+    </profiles>
+    <users>
+        <gps_reports>
+            <password>gps_reports_ch_local</password>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <profile>gps_reports</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT SELECT ON gps.positions</query>
+            </grants>
+        </gps_reports>
+    </users>
+</clickhouse>

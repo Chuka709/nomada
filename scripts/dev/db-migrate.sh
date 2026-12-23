@@ -124,6 +124,24 @@ SQL
   ok "Local notify login: gps_notifier (gps_notify-ийн гишүүн)"
 }
 
+# Тайлан гаргагч (api reports, ADR-0020): зөвхөн app.claim_report_run() зэрэг функцуудыг дуудна.
+ensure_local_reports_login() {
+  local pw="${REPORTS_PG_PASSWORD:-gps_reports_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "REPORTS_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_reporter') THEN
+    CREATE ROLE gps_reporter LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_reporter LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_reports TO gps_reporter WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local reports login: gps_reporter (gps_reports-ийн гишүүн)"
+}
+
 # Админ API-ийн login (ADR-0016): gps_platform-ийн эрхийг өвлөнө — зөвхөн `platform` schema-ийн зөвшөөрөгдсөн
 # функцууд, хүснэгтэд шууд эрхгүй. Postgres-т шууд (5432) холбогдоно. API эхлэхдээ шалгана
 # (api/src/db/platform-login.ts). Production-д DBA гараар, нууц үг Vault-аас.
@@ -172,6 +190,7 @@ run() { # $1 = pg|ch
               ensure_local_app_login; ensure_local_relay_login; ensure_local_command_status_login
               ensure_local_alert_sink_login
               ensure_local_notify_login
+              ensure_local_reports_login
               ensure_local_admin_login
             fi ;;
     down)   dbmate "$dir" "$url" rollback ;;
