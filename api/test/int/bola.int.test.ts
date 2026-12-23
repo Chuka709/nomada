@@ -86,6 +86,14 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/orders/batch': 'tenant',
   'PATCH /v1/orders/:order_id': 'tenant',
   'POST /v1/orders/:order_id/status': 'tenant',
+  'GET /v1/routes': 'tenant',
+  'GET /v1/routes/:route_id': 'tenant',
+  'POST /v1/routes': 'tenant',
+  'POST /v1/routes/preview': 'tenant',
+  'PUT /v1/routes/:route_id': 'tenant',
+  'DELETE /v1/routes/:route_id': 'tenant',
+  'POST /v1/routes/:route_id/start': 'tenant',
+  'POST /v1/routes/:route_id/plan': 'tenant',
   'GET /v1/places': 'tenant',
   'GET /v1/places/:place_id': 'tenant',
   'POST /v1/places': 'tenant',
@@ -524,6 +532,36 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     await owner.query(`DELETE FROM order_events WHERE order_id IN (SELECT id FROM orders WHERE external_id = 'bola-order')`);
     await owner.query(`DELETE FROM orders WHERE external_id = 'bola-order'`);
     await owner.query(`DELETE FROM places WHERE name = 'bola-order'`);
+  });
+
+  it('маршрут: өөр tenant-ийнх 404; захиалга, машиныг нь ашиглахгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const make = async (u: typeof v) =>
+      (
+        await app.post('/v1/orders', u, { external_id: 'bola-route', dropoff: { address: 'bola', location: { lat: 47.9, lon: 106.9 } } })
+      ).json() as { id: string };
+    const unitOf = async (u: typeof v) =>
+      ((await app.get('/v1/units?limit=1', u)).json() as { data: { id: string }[] }).data[0]?.id;
+    const [vo, ao, vu, au] = [await make(v), await make(a), await unitOf(v), await unitOf(a)];
+    const body = (unit_id: string | undefined, order_id: string) => ({
+      unit_id, start_at: '2026-12-24T01:00:00Z', stops: [{ orders: [{ order_id, action: 'dropoff' }] }],
+    });
+    const mine = (await app.post('/v1/routes', v, body(vu, vo.id))).json() as { id: string };
+    const path = `/v1/routes/${mine.id}`;
+    expect((await app.get(path, a)).statusCode).toBe(404);
+    expect((await app.put(path, a, { ...body(au, ao.id), version: 1 })).statusCode).toBe(404);
+    expect((await app.delete(path, a)).statusCode).toBe(404);
+    expect((await app.post(`${path}/start`, a, {})).statusCode).toBe(404);
+    expect((await app.post(`${path}/plan`, a, {})).statusCode).toBe(404);
+    expect((await app.get('/v1/routes?date=2026-12-24', a)).json()).toEqual({ data: [], next_cursor: null });
+    expect((await app.post('/v1/routes', a, body(vu, ao.id))).statusCode).toBe(400);
+    expect((await app.post('/v1/routes', a, body(au, vo.id))).statusCode).toBe(400);
+    expect((await app.post('/v1/routes/preview', a, { start_at: '2026-12-24T01:00:00Z', stops: body(au, vo.id).stops })).statusCode).toBe(400);
+    expect((await app.get(path, v)).json()).toMatchObject({ status: 'planned', version: 1 });
+    const orders = `(SELECT id FROM orders WHERE external_id = 'bola-route')`;
+    for (const q of ['order_events WHERE order_id IN', 'route_stop_orders WHERE order_id IN']) await owner.query(`DELETE FROM ${q} ${orders}`);
+    await owner.query(`DELETE FROM orders WHERE external_id = 'bola-route'`);
+    await owner.query('DELETE FROM routes WHERE id = $1', [mine.id]);
   });
 
   it('цэг: өөр tenant-ийнх → 404, жагсаалтад гарахгүй, өөрчлөгдөхгүй; ижил external_id болно', async () => {

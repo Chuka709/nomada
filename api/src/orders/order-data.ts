@@ -160,7 +160,15 @@ const sameTarget = (a: Stop | null, b: Stop | null): boolean =>
 /** Энэ төлөвт ийм өөрчлөлт хийж болох эсэх; болохгүй бол шалтгаан. Замд гарсны дараа хаяг, ачаа өөрчлөгдөхгүй. */
 export function editBlock(status: OrderStatus, changes: Changes): string | null {
   if (status === 'delivered' || status === 'failed' || status === 'cancelled') return 'Дууссан захиалгыг засахгүй';
-  if (status !== 'in_progress') return null;
+  if (status === 'new') return null;
+  // Маршрутын цэг нь хаягийн хуулбар: чимээгүй зөрүүлэхгүй. Цонх, ачааг засаж болно.
+  if (status === 'assigned' || status === 'accepted') {
+    const moved = (['pickup', 'dropoff'] as const).some((k) => {
+      const c = changes[k];
+      return c !== undefined && !sameTarget(c[0] as Stop | null, c[1] as Stop | null);
+    });
+    return moved ? 'Маршрутад орсон захиалгын хаягийг өөрчлөхийн тулд эхлээд маршрутаас нь хасна уу' : null;
+  }
   const allowed = (Object.keys(changes) as (keyof OrderData)[]).every((k) => {
     if (k === 'customer' || k === 'phone' || k === 'note') return true;
     const c = changes[k];

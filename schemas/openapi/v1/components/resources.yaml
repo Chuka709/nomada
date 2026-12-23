@@ -803,12 +803,375 @@ components:
             - type: 'null'
         dropoff:
           $ref: '#/components/schemas/OrderStop'
+        route:
+          description: Одоо орсон маршрут.
+          oneOf:
+            - $ref: '#/components/schemas/OrderRoute'
+            - type: 'null'
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+
+    OrderRoute:
+      type: object
+      required: [id, date, unit_id, unit_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        unit_id:
+          type: string
+          format: uuid
+        unit_name:
+          type: string
+
+    RouteStart:
+      type: object
+      additionalProperties: false
+      required: [name, location]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 500
+        location:
+          $ref: '#/components/schemas/RoutePoint'
+
+    RoutePoint:
+      type: object
+      additionalProperties: false
+      required: [lat, lon]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+
+    RouteStopInput:
+      type: object
+      additionalProperties: false
+      required: [orders]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Маршрутад байгаа цэг; шинэ бол өгөхгүй.
+        service_min:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          default: 10
+          description: Цэг дээр зогсох минут.
+        orders:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: Нэг цэгт хэд хэдэн захиалга байж болно; хаягууд нь 100 м дотор.
+          items:
+            type: object
+            additionalProperties: false
+            required: [order_id, action]
+            properties:
+              order_id:
+                type: string
+                format: uuid
+              action:
+                type: string
+                enum: [pickup, dropoff]
+
+    RouteInput:
+      type: object
+      additionalProperties: false
+      required: [unit_id, start_at, stops]
+      properties:
+        unit_id:
+          type: string
+          format: uuid
+        start_at:
+          type: string
+          format: date-time
+          description: Гарах цаг. Маршрутын өдөр үүнээс гарна.
+        start:
+          description: Эхлэх газар; `null` бол эхний цэгээс эхэлнэ.
+          oneOf:
+            - $ref: '#/components/schemas/RouteStart'
+            - type: 'null'
+        return_to_start:
+          type: boolean
+          default: false
+          description: Эцэст нь эхэлсэн газартаа буцна.
+        stops:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/RouteStopInput'
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 2000
+
+    RouteReplace:
+      type: object
+      additionalProperties: false
+      required: [unit_id, start_at, stops, version]
+      properties:
+        version:
+          type: integer
+          description: Уншсан хувилбар.
+        unit_id:
+          type: string
+          format: uuid
+        start_at:
+          type: string
+          format: date-time
+          description: Гарах цаг. Маршрутын өдөр үүнээс гарна.
+        start:
+          description: Эхлэх газар; `null` бол эхний цэгээс эхэлнэ.
+          oneOf:
+            - $ref: '#/components/schemas/RouteStart'
+            - type: 'null'
+        return_to_start:
+          type: boolean
+          default: false
+          description: Эцэст нь эхэлсэн газартаа буцна.
+        stops:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/RouteStopInput'
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 2000
+
+    RoutePreviewInput:
+      type: object
+      additionalProperties: false
+      required: [start_at, stops]
+      properties:
+        route_id:
+          type: string
+          format: uuid
+        start_at:
+          type: string
+          format: date-time
+          description: Гарах цаг. Маршрутын өдөр үүнээс гарна.
+        start:
+          description: Эхлэх газар; `null` бол эхний цэгээс эхэлнэ.
+          oneOf:
+            - $ref: '#/components/schemas/RouteStart'
+            - type: 'null'
+        return_to_start:
+          type: boolean
+          default: false
+          description: Эцэст нь эхэлсэн газартаа буцна.
+        stops:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/RouteStopInput'
+
+    RoutePlan:
+      type: object
+      description: Замын дагуух тооцоо. Явах цагт бодит түүхээр гаргасан засвар (×1.2) орсон; амралт ороогүй.
+      required: [distance_m, drive_s, end_at, path]
+      properties:
+        distance_m:
+          type: number
+        drive_s:
+          type: number
+          description: Зөвхөн явах хугацаа.
+        end_at:
+          type: string
+          format: date-time
+        path:
+          type: [array, 'null']
+          description: Замын зураас, `[уртраг, өргөрөг]`.
+          items:
+            type: array
+            items:
+              type: number
+
+    RouteStopPlan:
+      type: object
+      required: [leg_m, leg_s, arrive_at, leave_at, late]
+      properties:
+        leg_m:
+          type: number
+          description: Өмнөх цэгээс.
+        leg_s:
+          type: number
+        arrive_at:
+          type: string
+          format: date-time
+        leave_at:
+          type: string
+          format: date-time
+        late:
+          type: boolean
+          description: Цонхны төгсгөлөөс хойш очихоор байна.
+
+    RouteWindow:
+      type: object
+      description: Цэгийн бүх захиалгын цонхны огтлолцол.
+      required: [from, to]
+      properties:
+        from:
+          type: [string, 'null']
+          format: date-time
+        to:
+          type: [string, 'null']
+          format: date-time
+
+    RoutePlanError:
+      type: [string, 'null']
+      enum: [unavailable, no_route, null]
+      description: '`unavailable` — замын үйлчилгээ ажиллаагүй; `no_route` — цэгүүдийг замаар холбож чадаагүй.'
+
+    RouteStop:
+      type: object
+      required: [id, name, address, location, radius_m, service_min, window, plan, orders]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: [string, 'null']
+        address:
+          type: string
+        location:
+          $ref: '#/components/schemas/RoutePoint'
+        radius_m:
+          type: number
+          description: Ирсэнд тооцох зай.
+        service_min:
+          type: integer
+        window:
+          $ref: '#/components/schemas/RouteWindow'
+        plan:
+          oneOf:
+            - $ref: '#/components/schemas/RouteStopPlan'
+            - type: 'null'
+        orders:
+          type: array
+          items:
+            type: object
+            required: [order_id, action, number, status, customer, phone, goods, weight_kg, volume_m3]
+            properties:
+              order_id:
+                type: string
+                format: uuid
+              action:
+                type: string
+                enum: [pickup, dropoff]
+              number:
+                type: integer
+              status:
+                $ref: '#/components/schemas/OrderStatus'
+              customer:
+                type: [string, 'null']
+              phone:
+                type: [string, 'null']
+              goods:
+                type: [string, 'null']
+              weight_kg:
+                type: [number, 'null']
+              volume_m3:
+                type: [number, 'null']
+
+    Route:
+      type: object
+      required: [id, unit, date, status, start_at, start, return_to_start, note, version, plan, plan_error, stops]
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [planned, in_progress, done]
+          description: Захиалгуудын төлвөөс гарна.
+        start_at:
+          type: string
+          format: date-time
+        start:
+          oneOf:
+            - $ref: '#/components/schemas/RouteStart'
+            - type: 'null'
+        return_to_start:
+          type: boolean
+        note:
+          type: [string, 'null']
+        version:
+          type: integer
+        plan:
+          oneOf:
+            - $ref: '#/components/schemas/RoutePlan'
+            - type: 'null'
+        plan_error:
+          $ref: '#/components/schemas/RoutePlanError'
+        stops:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteStop'
+
+    RoutePage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Route'
+        next_cursor:
+          type: [string, 'null']
+
+    RoutePreview:
+      type: object
+      required: [plan, plan_error, stops]
+      properties:
+        plan:
+          oneOf:
+            - $ref: '#/components/schemas/RoutePlan'
+            - type: 'null'
+        plan_error:
+          $ref: '#/components/schemas/RoutePlanError'
+        stops:
+          type: array
+          items:
+            type: object
+            required: [window, plan]
+            properties:
+              window:
+                $ref: '#/components/schemas/RouteWindow'
+              plan:
+                oneOf:
+                  - $ref: '#/components/schemas/RouteStopPlan'
+                  - type: 'null'
 
     OrderPage:
       type: object

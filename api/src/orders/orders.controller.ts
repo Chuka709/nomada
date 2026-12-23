@@ -41,7 +41,7 @@ import {
 } from './order-data';
 
 // OpenAPI `listOrders` … `setOrderStatus` (M07, ADR-0021 1-р PR). Эрх `orders.manage`. Захиалга устахгүй, цуцлагдана.
-// Төлөвийг зөвхөн `app.transition_order` өөрчилнө. Машинд оноосон захиалгын ACL нь маршруттай хамт нэмэгдэнэ.
+// Төлөвийг зөвхөн `app.transition_order` өөрчилнө. Машинд оноосон захиалга тэр машиныг хардаг хүнд л харагдана.
 
 export const MAX_ORDER_BATCH = 500;
 /** Сүлжээгүй байсан төхөөрөмжийн үйлдлийг хэр хожуу хүлээж авах. */
@@ -53,7 +53,10 @@ const COLS = `id::text AS id, number::float8 AS number, external_id, status, sta
          pickup_place_id::text AS pickup_place_id, pickup_name, pickup_address, pickup_from, pickup_to,
          ST_Y(pickup_location) AS pickup_lat, ST_X(pickup_location) AS pickup_lon,
          dropoff_place_id::text AS dropoff_place_id, dropoff_name, dropoff_address, dropoff_from, dropoff_to,
-         ST_Y(dropoff_location) AS dropoff_lat, ST_X(dropoff_location) AS dropoff_lon, created_at, updated_at`;
+         ST_Y(dropoff_location) AS dropoff_lat, ST_X(dropoff_location) AS dropoff_lon, created_at, updated_at,
+         (SELECT jsonb_build_object('id', r.id, 'date', r.service_date, 'unit_id', r.unit_id, 'unit_name', u.name)
+            FROM routes r JOIN units u ON u.tenant_id = r.tenant_id AND u.id = r.unit_id
+           WHERE r.tenant_id = orders.tenant_id AND r.id = orders.route_id) AS route`;
 const LIST_SQL = `SELECT ${COLS} FROM orders
    WHERE tenant_id = $1
      AND ($2::text[] IS NULL OR status = ANY($2::text[]))
@@ -64,19 +67,30 @@ const LIST_SQL = `SELECT ${COLS} FROM orders
      AND ($7::timestamptz IS NULL OR coalesce(dropoff_from, dropoff_to) < $7)
      AND (NOT $8::boolean OR dropoff_location IS NULL)
      AND ($9::bigint IS NULL OR number < $9)
+     AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($11::uuid) v))
    ORDER BY number DESC
    LIMIT $10`;
-const GET_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND id = $2::uuid`;
-const LOCK_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND id = $2::uuid FOR UPDATE`;
+const GET_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND id = $2::uuid
+     AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($3::uuid) v))`;
+const LOCK_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND id = $2::uuid
+     AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($3::uuid) v)) FOR UPDATE`;
 // Дарааллаар түгжинэ: зэрэг явсан хоёр импорт бие биенээ хүлээлгэж түгжрэхгүй.
 const LOCK_EXTERNAL_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND external_id = ANY($2::text[])
+     AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($3::uuid) v))
    ORDER BY id FOR UPDATE`;
 const SUMMARY_SQL = `SELECT status, count(*)::int AS n, (count(*) FILTER (WHERE dropoff_location IS NULL))::int AS unmarked
-    FROM orders WHERE tenant_id = $1 AND status = ANY($2::text[]) GROUP BY status`;
+    FROM orders WHERE tenant_id = $1 AND status = ANY($2::text[])
+     AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($3::uuid) v)) GROUP BY status`;
 const TZ_SQL = 'SELECT timezone FROM tenants WHERE id = $1';
 const PLACES_SQL = `SELECT id::text AS id, name, address, ST_Y(location) AS lat, ST_X(location) AS lon
     FROM places WHERE tenant_id = $1 AND id = ANY($2::uuid[]) FOR SHARE`;
-const EVENTS_SQL = `SELECT e.id::float8 AS id, e.kind, e.from_status, e.to_status, e.attempt, e.reason, e.note, e.changes,
+const EVENTS_SQL = `SELECT e.id::float8 AS id, e.kind, e.from_status, e.to_status, e.attempt, e.reason, e.note,
+         -- Урьд нь харагдахгүй машинд оноосон байсан бол нэрийг нь нууна.
+         CASE WHEN e.changes ? 'route' AND NOT EXISTS (
+                SELECT 1 FROM app.visible_unit_ids($3::uuid) v
+                 WHERE v.unit_id::text IN (e.changes #>> '{route,0,unit_id}', e.changes #>> '{route,1,unit_id}'))
+              THEN e.changes #- '{route,0,unit}' #- '{route,0,unit_id}' #- '{route,1,unit}' #- '{route,1,unit_id}'
+              ELSE e.changes END AS changes,
          e.source, u.display_name AS actor, e.occurred_at, e.recorded_at
     FROM order_events e LEFT JOIN users u ON u.tenant_id = e.tenant_id AND u.id = e.actor_id
    WHERE e.tenant_id = $1 AND e.order_id = $2::uuid
@@ -145,15 +159,23 @@ type OrderRow = Omit<OrderData, 'pickup' | 'dropoff'> &
     attempt: number;
     pickup_address: string | null;
     dropoff_address: string;
+    route: OrderRoute | null;
     created_at: Date;
     updated_at: Date;
   };
+interface OrderRoute {
+  id: string;
+  date: string;
+  unit_id: string;
+  unit_name: string;
+}
 export interface OrderView extends OrderData {
   id: string;
   number: number;
   status: OrderStatus;
   status_at: string;
   attempt: number;
+  route: OrderRoute | null;
   created_at: string;
   updated_at: string;
 }
@@ -210,6 +232,7 @@ const view = (r: OrderRow): OrderView => ({
   status_at: r.status_at.toISOString(),
   attempt: r.attempt,
   ...data(r),
+  route: r.route,
   created_at: r.created_at.toISOString(),
   updated_at: r.updated_at.toISOString(),
 });
@@ -298,6 +321,7 @@ export class OrdersController {
         q.missing_location,
         q.after ?? null,
         q.limit + 1,
+        p.userId,
       ]),
       await tx.query<{ timezone: string }>(TZ_SQL, [p.tenantId]),
     ]);
@@ -315,7 +339,7 @@ export class OrdersController {
   async summary(@CurrentPrincipal() p: Principal): Promise<{ counts: Record<string, number>; missing_location: number }> {
     OrdersController.allow(p);
     const rows = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<{ status: OrderStatus; n: number; unmarked: number }>(SUMMARY_SQL, [p.tenantId, OPEN]),
+      tx.query<{ status: OrderStatus; n: number; unmarked: number }>(SUMMARY_SQL, [p.tenantId, OPEN, p.userId]),
     );
     return {
       counts: Object.fromEntries(OPEN.map((s) => [s, rows.find((r) => r.status === s)?.n ?? 0])),
@@ -329,8 +353,8 @@ export class OrdersController {
     OrdersController.allow(p);
     const id = orderId(raw);
     const [[row], events] = await this.db.withTenant(p.tenantId, async (tx) => [
-      await tx.query<OrderRow>(GET_SQL, [p.tenantId, id]),
-      await tx.query<EventRow>(EVENTS_SQL, [p.tenantId, id]),
+      await tx.query<OrderRow>(GET_SQL, [p.tenantId, id, p.userId]),
+      await tx.query<EventRow>(EVENTS_SQL, [p.tenantId, id, p.userId]),
     ]);
     if (!row) throw new NotFoundException();
     return {
@@ -382,7 +406,11 @@ export class OrdersController {
         const places = await loadPlaces(tx, p.tenantId, items);
         const known = new Map(
           (
-            await tx.query<OrderRow>(LOCK_EXTERNAL_SQL, [p.tenantId, items.flatMap((b) => b.external_id ?? [])])
+            await tx.query<OrderRow>(LOCK_EXTERNAL_SQL, [
+              p.tenantId,
+              items.flatMap((b) => b.external_id ?? []),
+              p.userId,
+            ])
           ).map((r) => [r.external_id, r]),
         );
         const errors: BatchError[] = [];
@@ -439,7 +467,7 @@ export class OrdersController {
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
         const places = await loadPlaces(tx, p.tenantId, [b]);
-        const [old] = await tx.query<OrderRow>(LOCK_SQL, [p.tenantId, id]);
+        const [old] = await tx.query<OrderRow>(LOCK_SQL, [p.tenantId, id, p.userId]);
         if (!old) throw new NotFoundException();
         const bad = unknownPlace(b, places);
         if (bad) throw new BadRequestException(bad);
@@ -474,8 +502,9 @@ export class OrdersController {
     }
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
-        const [old] = await tx.query<OrderRow>(LOCK_SQL, [p.tenantId, id]);
-        if (old?.status === 'delivered' && b.status === 'new' && b.note == null) {
+        const [old] = await tx.query<OrderRow>(LOCK_SQL, [p.tenantId, id, p.userId]);
+        if (!old) throw new NotFoundException();
+        if (old.status === 'delivered' && b.status === 'new' && b.note == null) {
           throw new BadRequestException('note: хүргэснийг буцаах шалтгаанаа бичнэ үү');
         }
         const [r] = await tx.query<{ result: string }>(TRANSITION_SQL, [
@@ -489,7 +518,7 @@ export class OrdersController {
         ]);
         if (r?.result === 'not_found') throw new NotFoundException();
         if (r?.result === 'invalid') throw new ConflictException('Төлөв нь өөрчлөгдсөн байна. Шинэчилж үзнэ үү');
-        const [row] = await tx.query<OrderRow>(GET_SQL, [p.tenantId, id]);
+        const [row] = await tx.query<OrderRow>(GET_SQL, [p.tenantId, id, p.userId]);
         if (!row) throw new NotFoundException();
         return view(row);
       });

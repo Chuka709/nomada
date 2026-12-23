@@ -152,6 +152,7 @@ describe('маягт', () => {
       from: null,
       to: null,
     },
+    route: null,
     created_at: '',
   };
   it('өөрчлөөгүй бол хоосон; зөвхөн өөрчилсөн талбар', () => {
