@@ -6,6 +6,7 @@ import type { MyRoute, MyStop } from '@/api';
 import { clock, dayTitle, windowText } from '@/dates';
 import { DriverTabs } from '@/DriverTabs';
 import { InstallCard } from '@/InstallCard';
+import { PushOffer } from '@/push';
 import { currentStop, onlyPickup, routeStep, stopDone, stopTitle, summary } from '@/progress';
 import { isOpen } from '@/queue';
 import { SyncNote } from '@/SyncNote';
@@ -64,6 +65,7 @@ export default function Home() {
       {list.map((r) => (
         <RouteList key={r.id} route={r} timezone={timezone} />
       ))}
+      <PushOffer />
       <InstallCard />
     </Screen>
   );

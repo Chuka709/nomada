@@ -14,7 +14,27 @@ export interface Store {
   keys(prefix: string): Promise<string[]>;
 }
 
+export type PushPermission = 'unsupported' | 'ask' | 'denied' | 'granted';
+export type PushKind = 'message' | 'route';
+export interface PushDevice {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+export interface Push {
+  /** `unsupported` — хөтөч дэмжихгүй, эсвэл iPhone-д нүүр дэлгэцэд нэмээгүй. */
+  permission(): PushPermission;
+  /** Шаардлагатай бол зөвшөөрөл асууна (товч дарснаас шууд дуудна). Зөвшөөрөөгүй бол `null`. `fresh` — шинэ хаяг. */
+  subscribe(publicKey: string, fresh: boolean): Promise<PushDevice | null>;
+  unsubscribe(): Promise<void>;
+  /** Самбарт байгаа мэдэгдлийг арилгана. */
+  clear(kind: PushKind): Promise<void>;
+  /** Аппыг нээлттэй байхад мэдэгдэл дарсан. */
+  onOpen(listener: (kind: PushKind) => void): () => void;
+}
+
 export interface Capabilities {
+  push: Push;
   store: Store;
   newId(): string;
   /** Өөр цонхонд ажиллаж байвал `run`-ийг дуудахгүй. */

@@ -44,6 +44,7 @@ const INVITE_SQL = `INSERT INTO driver_app_invites (tenant_id, driver_id, token_
 const CLOSE_SQL = `UPDATE users SET status = 'disabled' WHERE tenant_id = $1 AND kind = 'driver'
      AND id = (SELECT user_id FROM drivers WHERE tenant_id = $1 AND id = $2::uuid)`;
 const CLEAR_SQL = 'UPDATE drivers SET app_activated_at = NULL WHERE tenant_id = $1 AND id = $2::uuid';
+const DROP_DEVICES_SQL = 'DELETE FROM driver_push_devices WHERE tenant_id = $1 AND driver_id = $2::uuid';
 const DROP_INVITE_SQL = 'DELETE FROM driver_app_invites WHERE tenant_id = $1 AND driver_id = $2::uuid';
 
 const OpenBody = z
@@ -175,6 +176,8 @@ export class AppAccessController {
   @HttpCode(204)
   async logout(@CurrentPrincipal() p: Principal, @Param('driver_id') raw: string): Promise<void> {
     await this.idp.logout(await this.#subject(p, raw));
+    // Алдсан утсанд мэдэгдэл ирэхгүй. Эзэн нь дахин нэвтрэхэд апп өөрөө бүртгүүлнэ.
+    await this.db.withTenant(p.tenantId, (tx) => tx.query(DROP_DEVICES_SQL, [p.tenantId, pathId(raw)]));
   }
 
   @Post('unlock')

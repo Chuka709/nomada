@@ -12,7 +12,7 @@ export function InstallCard() {
       <T size="lead">Нүүр дэлгэцэд нэмэх</T>
       <T size="small" tone="muted">
         {hint === 'ios'
-          ? 'Safari-ийн «Share» товчийг дараад «Add to Home Screen»-ийг сонгоно. Дараа нь апп шиг нэг дараад нээнэ.'
+          ? 'Safari-ийн «Share» товчийг дараад «Add to Home Screen»-ийг сонгоно. Дараа нь апп шиг нэг дараад нээж, мэдэгдэл авах боломжтой болно.'
           : 'Дараагийн удаа апп шиг нэг дараад нээнэ.'}
       </T>
       {hint === 'prompt' ? (

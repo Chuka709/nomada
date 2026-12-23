@@ -5130,6 +5130,62 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/push:
+    get:
+      tags: [DriverApp]
+      operationId: getMyPush
+      summary: Мэдэгдлийн тохиргоо
+      description: |
+        `public_key` — хөтчийн `PushManager.subscribe`-д өгөх VAPID түлхүүр. `null` — сервер дээр мэдэгдэл тохируулаагүй.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyPush'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/push/devices:
+    post:
+      tags: [DriverApp]
+      operationId: putMyPushDevice
+      summary: Утсыг мэдэгдэл хүлээн авахаар бүртгүүлэх
+      description: |
+        Апп нээх бүрд давтан дуудаж болно: ижил хаяг нэг л мөр. Нэг жолоочийн сүүлийн 5 төхөөрөмж. Зөвхөн Google, Apple,
+        Mozilla, Microsoft-ийн push үйлчилгээний хаяг. Мэдэгдэлд зөвхөн төрөл дамжина: `{"kind": "message" | "route"}`.
+        Унтраахад хөтчийн бүртгэлийг цуцална: дараагийн илгээлтээр сервер мөрийг өөрөө хасна.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyPushDevice'
+      responses:
+        '204':
+          description: Бүртгэсэн
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Энэ боломж системд тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
   /chats:
     get:
       tags: [Chat]
@@ -9289,6 +9345,30 @@ components:
         recorded_at:
           type: string
           format: date-time
+    MyPush:
+      type: object
+      required: [public_key]
+      properties:
+        public_key:
+          type: [string, 'null']
+          description: P-256 нийтийн түлхүүр, base64url
+    MyPushDevice:
+      type: object
+      additionalProperties: false
+      required: [endpoint, p256dh, auth]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1000
+        p256dh:
+          type: string
+          maxLength: 100
+          description: Хөтчийн нийтийн түлхүүр, base64url (65 байт)
+        auth:
+          type: string
+          maxLength: 100
+          description: base64url (16 байт)
     MyConsent:
       type: object
       additionalProperties: false

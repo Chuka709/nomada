@@ -36,7 +36,13 @@ const Schema = z.object({
   WEBHOOK_SECRET_KEY: WebhookKey,
   // Зөвхөн local: http://localhost хүлээн авагч руу илгээнэ.
   WEBHOOK_ALLOW_LOCAL: z.stringbool().default(false),
-});
+  // Жолоочийн push (ADR-0022 §7). API-ийн VAPID_PUBLIC_KEY-ийн хос; солибол бүх төхөөрөмж дахин бүртгүүлнэ.
+  VAPID_PRIVATE_KEY: blank(z.string().regex(/^[\w-]{43}$/, 'base64url-аар 32 байт байх ёстой')),
+  // Push үйлчилгээ асуудал гарвал холбогдох хаяг: mailto: эсвэл https:.
+  VAPID_SUBJECT: z.string().regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/).optional(),
+  // Зөвхөн local, тест: http://localhost push үйлчилгээ рүү илгээнэ.
+  PUSH_ALLOW_LOCAL: z.stringbool().default(false),
+}).refine((e) => !e.VAPID_PRIVATE_KEY || e.VAPID_SUBJECT, { path: ['VAPID_SUBJECT'], error: 'VAPID_PRIVATE_KEY-тэй хамт заавал' });
 export type NotifyEnv = z.infer<typeof Schema>;
 
 export function loadNotifyEnv(source: NodeJS.ProcessEnv = process.env): NotifyEnv {

@@ -3,8 +3,9 @@ import type { AddressInfo } from 'node:net';
 import { NotifyDb } from '../db/notify-db';
 import { emailSender } from './email-sender';
 import type { NotifyEnv } from './notify-env';
+import { pushSender } from './push-sender';
 import { pollTelegram, telegramSender } from './telegram';
-import type { Channel, Message, ReportMail, Send } from './types';
+import type { Channel, DriverPush, Message, ReportMail, Send } from './types';
 import { webhookSender } from './webhook-sender';
 import { ChannelWorker } from './worker';
 
@@ -80,6 +81,23 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
     add('webhook', webhookSender({ key: env.WEBHOOK_SECRET_KEY, policy: { allowLocal: env.WEBHOOK_ALLOW_LOCAL }, timeoutMs }), 64);
   } else {
     log('warn', 'WEBHOOK_SECRET_KEY алга: webhook илгээхгүй');
+  }
+
+  if (env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT) {
+    const send = pushSender({
+      privateKey: env.VAPID_PRIVATE_KEY,
+      subject: env.VAPID_SUBJECT,
+      policy: { allowLocal: env.PUSH_ALLOW_LOCAL },
+      timeoutMs,
+    });
+    workers.push(
+      new ChannelWorker<DriverPush>(
+        { claim: (n) => db.claimPushes(n), finish: (m, r) => db.finishPush(m, r) },
+        { channel: 'driver_push', send, concurrency: 32, pollMs: env.NOTIFY_POLL_MS, log },
+      ),
+    );
+  } else {
+    log('warn', 'VAPID_PRIVATE_KEY алга: жолоочид push илгээхгүй');
   }
 
   const stop = new AbortController();
