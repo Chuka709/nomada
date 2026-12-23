@@ -11,6 +11,8 @@ export type Person = z.infer<typeof Person>;
 export const Alert = z.object({
   id: z.string(),
   rule_id: z.string(),
+  // Маршрут хоцрох мэдэгдэл; хуучин API-тай түр зэрэгцэх үед байхгүй байж болно.
+  route_id: z.string().nullable().default(null),
   rule_name: z.string(),
   severity: Severity,
   unit: z.object({

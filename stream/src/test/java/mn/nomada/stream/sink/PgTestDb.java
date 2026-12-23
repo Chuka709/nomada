@@ -1,4 +1,4 @@
-package mn.nomada.stream.alerts;
+package mn.nomada.stream.sink;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,16 +12,15 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
-import mn.nomada.stream.sink.PgSession;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
-/** Бүх migration-тай PostgreSQL контейнер, анхааруулгын sink-ийн эрхтэй login. */
-final class AlertTestDb {
+/** Бүх migration-тай PostgreSQL контейнер, анхааруулга, маршрутын sink-ийн эрхтэй login-ууд. */
+public final class PgTestDb {
 
-  private AlertTestDb() {}
+  private PgTestDb() {}
 
-  static GenericContainer<?> container() {
+  public static GenericContainer<?> container() {
     return new GenericContainer<>("postgis/postgis:17-3.6")
         .withEnv("POSTGRES_USER", "gps")
         .withEnv("POSTGRES_PASSWORD", "gps")
@@ -35,14 +34,14 @@ final class AlertTestDb {
     return "jdbc:postgresql://" + pg.getHost() + ":" + pg.getMappedPort(5432) + "/gps";
   }
 
-  static void owner(GenericContainer<?> pg, String sql) throws SQLException {
+  public static void owner(GenericContainer<?> pg, String sql) throws SQLException {
     try (Connection c = DriverManager.getConnection(url(pg), "gps", "gps");
         Statement s = c.createStatement()) {
       s.execute(sql);
     }
   }
 
-  static String one(GenericContainer<?> pg, String sql) throws SQLException {
+  public static String one(GenericContainer<?> pg, String sql) throws SQLException {
     try (Connection c = DriverManager.getConnection(url(pg), "gps", "gps");
         Statement s = c.createStatement();
         ResultSet rs = s.executeQuery(sql)) {
@@ -51,7 +50,7 @@ final class AlertTestDb {
     }
   }
 
-  static void migrate(GenericContainer<?> pg) throws IOException, SQLException {
+  public static void migrate(GenericContainer<?> pg) throws IOException, SQLException {
     owner(
         pg,
         Files.readString(
@@ -65,10 +64,13 @@ final class AlertTestDb {
       owner(pg, sql.substring(sql.indexOf("-- migrate:up"), sql.indexOf("-- migrate:down")));
     }
     owner(
-        pg, "CREATE ROLE sink_test LOGIN PASSWORD 'sink_test'; GRANT gps_alert_sink TO sink_test");
+        pg,
+        "CREATE ROLE sink_test LOGIN PASSWORD 'sink_test'; GRANT gps_alert_sink TO sink_test;"
+            + "CREATE ROLE route_test LOGIN PASSWORD 'sink_test'; GRANT gps_route_sink TO route_test");
   }
 
-  static PgSession.ConnectionFactory sinkLogin(GenericContainer<?> pg) {
-    return PgSession.jdbc(url(pg), "sink_test", "sink_test", "test");
+  /** {@code login}: sink_test (анхааруулга) | route_test (маршрут). */
+  public static PgSession.ConnectionFactory login(GenericContainer<?> pg, String login) {
+    return PgSession.jdbc(url(pg), login, "sink_test", "test");
   }
 }

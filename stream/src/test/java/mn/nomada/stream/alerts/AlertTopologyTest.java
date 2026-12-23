@@ -38,7 +38,7 @@ class AlertTopologyTest {
   private static final String GROUP = "55555555-5555-4555-8555-555555555555";
 
   private final RuleBook book = new RuleBook();
-  private final RuleBook.Copy copy = new RuleBook.Copy();
+  private final RuleBook.Copy copy = book.new Copy();
   private final AlertStats stats = new AlertStats(new SimpleMeterRegistry());
   private long lag;
   private TopologyTestDriver driver;
@@ -57,7 +57,7 @@ class AlertTopologyTest {
     out =
         driver.createOutputTopic(
             Topics.ALERT_EVENTS, new StringDeserializer(), new ByteArrayDeserializer());
-    book.replace(copy);
+    copy.install();
   }
 
   @AfterEach

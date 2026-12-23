@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import mn.nomada.stream.CompactedLoader;
 import mn.nomada.stream.Topics;
 import mn.nomada.stream.dlq.KafkaDlqWriter;
 import mn.nomada.stream.health.ConsumerLag;
@@ -146,7 +147,7 @@ public final class AlertsCommand implements Runnable {
     AlertStats stats = new AlertStats(meters);
     RuleBook book = new RuleBook();
     try (MetricsServer metrics = metrics(meters);
-        RuleBookLoader loader = new RuleBookLoader(bootstrap, book)) {
+        CompactedLoader loader = book.loader(bootstrap)) {
       if (metrics != null) {
         LOG.info("/metrics: {}:{}", metricsHost, metrics.port());
       }

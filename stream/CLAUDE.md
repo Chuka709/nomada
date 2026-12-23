@@ -61,7 +61,7 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
 
 ## DLQ (`stream.dlq`, docs/12)
 - Алгассан мессеж алдагдахгүй: value = эх байт (өөрчлөлтгүй), key = эх түлхүүр. Header: `dlq.stage`
-  (`dedupe`/`clickhouse`/`command_status`/`alerts`), `dlq.reason` (`protobuf`/`invalid_id`/`invalid`/`rejected`), `dlq.detail` (≤ 500),
+  (`dedupe`/`clickhouse`/`command_status`/`alerts`/`routes`), `dlq.reason` (`protobuf`/`invalid_id`/`invalid`/`rejected`), `dlq.detail` (≤ 500),
   `dlq.source.topic`/`.partition`/`.offset`, `dlq.at_ms` (`stream/.../dlq/Dlq.java`). Retention 30 хоног.
 - **dedupe:** `telemetry.decoded`-ийн задрахгүй мессеж → topology-ийн салаагаар `stream.dlq` (EOS-ийн нэг
   transaction-д). Partition зогсохгүй.
@@ -176,6 +176,20 @@ alert.rules, geofences (outbox relay, compacted) ─► RuleBook (санах о�
   2026-12-22 (local WSL2, 20 000 машин × 10 дүрэм, 400 геозон, 2000 бичлэг/сек, 60 сек, секундэд ~120 анхааруулга; Kafka-гийн
   өгөгдөл санах ойд): хоцрогдол 0, `server_time` → цонхны хүсэлт p50 0.32, p95 0.47, p99 0.74, max 1.2 сек.
   «Холболт тасрах» дүрэмтэй (30 сек тутмын шалгалттай): p50 0.33, p95 0.47, p99 1.27, max 1.6 сек.
+
+## Маршрут (`routes/`, `stream routes`, ADR-0021 §4)
+Тусдаа процесс (`make dev-routes`), consumer group `nomada-routes`.
+```
+telemetry.clean ─► StopTracker (unit бүрийн төлөв: KV store) ─► route.events ─► RouteSink ─► PostgreSQL app.apply_route_event()
+route.stops (outbox relay, compacted) ─► RouteBook (санах ой) ┘
+```
+- Ирсэн = радиус дотор 2 минут (цаг нь **орсон** мөч); явсан = ирмэгээс 50 м гарсан. Цаг зөвхөн `device_time`-аас.
+- Хожуу ирсэн бичлэг тусдаа урсгалаар шалгагдана: шинэ байршлын төлөвийг эвдэхгүй, өнгөрсөн ирсэн цагийг нөхнө.
+- Зогсохдоо унтдаг төхөөрөмж (5 туршилтын машины 3 нь): радиус дотор дуугүй болоод тэндээсээ сэрвэл тэнд байсанд тооцно.
+- «Хүргэсэн»-ийг систем тавихгүй. Гараар тэмдэглэсэн цагийг функц дарж бичихгүй (`stale`).
+- Дүрэмтэй адил `RouteBook` эхнээсээ дуустал уншигдаагүй бол шалгаж эхлэхгүй (`CompactedLoader`, анхааруулгатай дундын).
+- Login: `gps_route_sink`-ийн гишүүн (local: `gps_routes`; нууц үг `ROUTE_SINK_PG_PASSWORD`). Зөвхөн функц.
+- Метрик `:9405`. Ирэх цагийг энд биш, API-ийн `dispatch` процесс тооцно (`api/src/dispatch/`).
 
 ## Хэмжилт (local WSL2, 1 Kafka broker, 2026-12-14)
 `stream-e2e.sh`, 500 төхөөрөмж × 1 сек:

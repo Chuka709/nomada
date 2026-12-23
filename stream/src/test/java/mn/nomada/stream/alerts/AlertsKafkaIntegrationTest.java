@@ -31,11 +31,13 @@ import mn.nomada.schemas.telemetry.v1.DeviceTimeStatus;
 import mn.nomada.schemas.telemetry.v1.Position;
 import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
+import mn.nomada.stream.CompactedLoader;
 import mn.nomada.stream.TestRecords;
 import mn.nomada.stream.Topics;
 import mn.nomada.stream.dlq.RecordingDlqWriter;
 import mn.nomada.stream.sink.BatchingConsumer;
 import mn.nomada.stream.sink.CentrifugoClient;
+import mn.nomada.stream.sink.PgTestDb;
 import mn.nomada.stream.sink.SinkConsumers;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -99,7 +101,7 @@ class AlertsKafkaIntegrationTest {
     RuleBook book = new RuleBook();
     assertFalse(book.ready());
     try (KafkaProducer<String, byte[]> p = producer();
-        RuleBookLoader loader = new RuleBookLoader(KAFKA.getBootstrapServers(), book)) {
+        CompactedLoader loader = book.loader(KAFKA.getBootstrapServers())) {
       AlertRule.Builder rule =
           EvaluatorTest.rule(EvaluatorTest.speedSpec(80, 0, 0))
               .setTenantId(tenant)
@@ -156,12 +158,12 @@ class AlertsKafkaIntegrationTest {
     AlertStats stats = new AlertStats(new SimpleMeterRegistry());
     RuleBook book = new RuleBook();
     Random random = new Random(7);
-    try (GenericContainer<?> pg = AlertTestDb.container();
+    try (GenericContainer<?> pg = PgTestDb.container();
         KafkaProducer<String, byte[]> p = producer();
-        RuleBookLoader loader = new RuleBookLoader(KAFKA.getBootstrapServers(), book)) {
+        CompactedLoader loader = book.loader(KAFKA.getBootstrapServers())) {
       pg.start();
-      AlertTestDb.migrate(pg);
-      AlertTestDb.owner(
+      PgTestDb.migrate(pg);
+      PgTestDb.owner(
           pg,
           """
           INSERT INTO tenants (id, name, unit_limit) VALUES ('%1$s', 'load', 30000);
@@ -321,7 +323,7 @@ class AlertsKafkaIntegrationTest {
     RecordingSink(GenericContainer<?> pg, HttpServer http, AlertStats stats) {
       sink =
           new AlertSink(
-              AlertTestDb.sinkLogin(pg),
+              PgTestDb.login(pg, "sink_test"),
               new RecordingDlqWriter(),
               new CentrifugoClient(
                   "http://localhost:" + http.getAddress().getPort(), "k", Duration.ofSeconds(3)),

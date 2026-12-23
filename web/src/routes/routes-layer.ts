@@ -14,7 +14,7 @@ export interface MapRoute {
   active: boolean;
   path: [number, number][] | null;
   start: Point | null;
-  stops: { location: Point; late: boolean }[];
+  stops: { location: Point; late: boolean; done: boolean }[];
 }
 export interface RoutesLayer {
   setRoutes: (routes: readonly MapRoute[]) => void;
@@ -91,6 +91,8 @@ export function attachRoutesLayer(
         muted,
         ['get', 'start'],
         ink,
+        ['get', 'done'],
+        muted,
         ['get', 'late'],
         token('--danger', '#b42318'),
         brand,
@@ -155,9 +157,18 @@ export function attachRoutesLayer(
       set(
         STOPS,
         routes.flatMap((r) => [
-          ...(r.start ? [point(r.start, { id: r.id, active: r.active, start: true, late: false, n: '' })] : []),
+          ...(r.start
+            ? [point(r.start, { id: r.id, active: r.active, start: true, late: false, done: false, n: '' })]
+            : []),
           ...r.stops.map((s, i) =>
-            point(s.location, { id: r.id, active: r.active, start: false, late: s.late, n: String(i + 1) }),
+            point(s.location, {
+              id: r.id,
+              active: r.active,
+              start: false,
+              late: s.late,
+              done: s.done,
+              n: String(i + 1),
+            }),
           ),
         ]),
       );

@@ -94,6 +94,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/routes/:route_id': 'tenant',
   'POST /v1/routes/:route_id/start': 'tenant',
   'POST /v1/routes/:route_id/plan': 'tenant',
+  'PUT /v1/routes/:route_id/stops/:stop_id/visit': 'tenant',
   'GET /v1/places': 'tenant',
   'GET /v1/places/:place_id': 'tenant',
   'POST /v1/places': 'tenant',
@@ -548,6 +549,9 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     });
     const mine = (await app.post('/v1/routes', v, body(vu, vo.id))).json() as { id: string };
     const path = `/v1/routes/${mine.id}`;
+    const [stop] = ((await app.get(path, v)).json() as { stops: { id: string }[] }).stops;
+    const visit = `${path}/stops/${stop?.id ?? ''}/visit`;
+    expect((await app.put(visit, a, { arrived_at: null, departed_at: null })).statusCode).toBe(404);
     expect((await app.get(path, a)).statusCode).toBe(404);
     expect((await app.put(path, a, { ...body(au, ao.id), version: 1 })).statusCode).toBe(404);
     expect((await app.delete(path, a)).statusCode).toBe(404);

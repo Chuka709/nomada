@@ -1,22 +1,20 @@
 // /v1/routes (M07, ADR-0021 2-р PR): төлөвлөх, оноох, дараалал, төлөв, машины ACL, замын үйлчилгээ унасан үе.
 import { randomUUID } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { createPool } from '../../src/db/pool';
 import type { OrderView } from '../../src/orders/orders.controller';
 import type { RouteView } from '../../src/routes/routes.controller';
 import { buildSeed, type SeedUser, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
 import { startApp, type TestApp } from './helpers/app';
+import { type FakeValhalla, fakeValhalla } from './helpers/valhalla';
 
 const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
 const t = buildSeed().find((s) => s.groups.length > 2) as TenantSeed;
 let api: TestApp;
 let owner: Pool;
-let valhalla: Server;
-let road: 'ok' | 'none' | 'down' = 'ok';
+let valhalla: FakeValhalla;
 const boss = t.users.find((x) => x.email.startsWith('owner@')) as SeedUser;
 // Бүлгийн эрхтэй диспетчер: зөвхөн өөрийн бүлгийн машин.
 const limited: SeedUser = { ...(t.users.find((x) => x.email.startsWith('dispatcher@')) as SeedUser) };
@@ -24,21 +22,6 @@ let mine = '';
 let other = '';
 let hidden = '';
 
-const encode = (points: readonly { lat: number; lon: number }[]): string => {
-  let [a, b, out] = [0, 0, ''];
-  const put = (v: number) => {
-    let n = v < 0 ? ~(v << 1) : v << 1;
-    for (; n >= 32; n >>= 5) out += String.fromCharCode(((n & 31) | 32) + 63);
-    out += String.fromCharCode(n + 63);
-  };
-  for (const p of points) {
-    const [y, x] = [Math.round(p.lat * 1e6), Math.round(p.lon * 1e6)];
-    put(y - a);
-    put(x - b);
-    [a, b] = [y, x];
-  }
-  return out;
-};
 const order = async (lon: number, body: object = {}): Promise<OrderView> => {
   const r = await api.post('/v1/orders', boss, { dropoff: { address: `int ${String(lon)}`, location: { lat: 47.9, lon } }, ...body });
   expect(r.statusCode).toBe(201);
@@ -61,18 +44,8 @@ const getOrder = async (id: string, u = boss) => (await api.get(`/v1/orders/${id
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
-  valhalla = createServer((req, res) => {
-    let raw = '';
-    req.on('data', (c: Buffer) => (raw += c.toString()));
-    req.on('end', () => {
-      const { locations } = JSON.parse(raw) as { locations: { lat: number; lon: number }[] };
-      res.statusCode = road === 'ok' ? 200 : road === 'none' ? 400 : 503;
-      const legs = locations.slice(1).map((l, i) => ({ shape: encode([locations[i] ?? l, l]), summary: { time: 500, length: 5 } }));
-      res.end(JSON.stringify(road === 'ok' ? { trip: { legs } } : road === 'none' ? { error_code: 442 } : {}));
-    });
-  });
-  await new Promise<void>((r) => valhalla.listen(0, '127.0.0.1', r));
-  api = await startApp({ VALHALLA_URL: `http://127.0.0.1:${String((valhalla.address() as AddressInfo).port)}` });
+  valhalla = await fakeValhalla();
+  api = await startApp({ VALHALLA_URL: valhalla.url });
   const units = async (sql: string) =>
     (await owner.query<{ id: string }>(sql, [t.tenant.id, limited.id])).rows.map((r) => r.id);
   await owner.query(`UPDATE users SET unit_access = 'groups' WHERE tenant_id = $1 AND id = $2`, [t.tenant.id, limited.id]);
@@ -91,7 +64,7 @@ beforeAll(async () => {
   expect([mine, other, hidden].every((x) => x !== '')).toBe(true);
 }, 300_000);
 beforeEach(() => {
-  road = 'ok';
+  valhalla.road = 'ok';
 });
 afterAll(async () => {
   const id = [t.tenant.id];
@@ -237,7 +210,8 @@ describe('/v1/routes', () => {
     const path = `/v1/routes/${secret.id}`;
     const codes = [
       await api.get(path, u), await api.put(path, u, body([drop(a)], { version: 1 })), await api.delete(path, u),
-      await api.post(`${path}/start`, u, {}), await api.post(`${path}/plan`, u, {}), await api.get(`/v1/orders/${a.id}`, u),
+      await api.post(`${path}/start`, u, {}), await api.post(`${path}/plan`, u, {}),
+      await api.put(`${path}/stops/${secret.stops[0]?.id ?? ''}/visit`, u, { arrived_at: null, departed_at: null }), await api.get(`/v1/orders/${a.id}`, u),
       await api.patch(`/v1/orders/${a.id}`, u, { note: 'x' }), await api.post(`/v1/orders/${a.id}/status`, u, { status: 'cancelled' }),
       await api.post('/v1/routes/preview', u, { route_id: secret.id, start_at: START, stops: [drop(a)] }),
     ].map((r) => r.statusCode);
@@ -261,21 +235,44 @@ describe('/v1/routes', () => {
     const id = randomUUID();
     expect((await api.get('/v1/routes?date=2026-12-24', v)).statusCode).toBe(403);
     for (const p of ['', '/preview', `/${id}/start`, `/${id}/plan`]) expect((await api.post(`/v1/routes${p}`, v, {})).statusCode).toBe(403);
+    expect((await api.put(`/v1/routes/${id}/stops/${id}/visit`, v, {})).statusCode).toBe(403);
     expect((await api.get(`/v1/routes/${id}`, v)).statusCode).toBe(403);
     expect((await api.put(`/v1/routes/${id}`, v, {})).statusCode).toBe(403);
     expect((await api.delete(`/v1/routes/${id}`, v)).statusCode).toBe(403);
   });
 
   it('замын үйлчилгээ унасан ч маршрут хадгалагдаж, дараа нь тооцно; 20-оос олон цэг', async () => {
-    road = 'down';
+    valhalla.road = 'down';
     const many = await Promise.all(Array.from({ length: 25 }, (_, i) => order(106 + i / 10)));
     const r = await create(many.map((o) => drop(o)));
     expect(r).toMatchObject({ plan: null, plan_error: 'unavailable', stops: Array.from({ length: 25 }, () => ({ plan: null })) });
-    road = 'none';
+    valhalla.road = 'none';
     expect((await api.post(`/v1/routes/${r.id}/plan`, boss, {})).json()).toMatchObject({ plan: null, plan_error: 'no_route' });
-    road = 'ok';
+    valhalla.road = 'ok';
     const ok = (await api.post(`/v1/routes/${r.id}/plan`, boss, {})).json() as RouteView;
     expect(ok).toMatchObject({ plan_error: null, version: 1, plan: { distance_m: 24 * 5000 } });
     expect(ok.stops.every((s) => s.plan)).toBe(true);
+  });
+
+  it('төлөв солих нь маршрутыг захиалгаас түрүүлж түгжинэ: зэрэг засвартай түгжирэхгүй', async () => {
+    const a = await order(106.9);
+    const r = await create([drop(a)]);
+    const editor = await owner.connect();
+    try {
+      await editor.query('BEGIN');
+      await editor.query('SELECT 1 FROM routes WHERE id = $1 FOR UPDATE', [r.id]);
+      const change = status(a.id, { status: 'accepted' });
+      await vi.waitFor(async () => {
+        const { rows } = await owner.query(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND state = 'active'`);
+        expect(rows.length).toBeGreaterThan(0);
+      }, 5_000);
+      // Захиалга нь чөлөөтэй: засвар үргэлжилж чадна.
+      await editor.query('SELECT 1 FROM orders WHERE id = $1 FOR UPDATE NOWAIT', [a.id]);
+      await editor.query('COMMIT');
+      expect((await change).statusCode).toBe(200);
+    } finally {
+      await editor.query('ROLLBACK');
+      editor.release();
+    }
   });
 });

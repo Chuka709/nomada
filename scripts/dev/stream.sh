@@ -14,6 +14,7 @@ require_docker
 need="kafka clickhouse valkey"
 [[ "${1:-}" == relay ]] && need="kafka postgres"   # outbox relay (make dev-relay)
 [[ "${1:-}" == alerts ]] && need="kafka postgres"  # анхааруулгын шалгагч (make dev-alerts)
+[[ "${1:-}" == routes ]] && need="kafka postgres"  # маршрутын явц (make dev-routes)
 [[ "${1:-}" == dlq-replay ]] && need="kafka"       # DLQ → эх topic (make dev-dlq-replay)
 for s in $need; do
   service_running "$s" || die "$s асаагүй байна — 'make dev-up-telemetry && make dev-seed'"
@@ -22,7 +23,7 @@ command -v java >/dev/null || die "java олдсонгүй — JDK 21 суулг
 
 info "Stream-ийг build хийж байна (gradle installDist)"
 (cd "$ROOT/stream" && ./gradlew --quiet installDist) || die "Stream build амжилтгүй"
-# /metrics (:9401, alerts :9402) — local-д зөвхөн 127.0.0.1 (docs/17 дүрэм 6). relay/dlq-replay-д хамаарахгүй.
+# /metrics (:9401, alerts :9402, routes :9405) — local-д зөвхөн 127.0.0.1 (docs/17 дүрэм 6). relay/dlq-replay-д хамаарахгүй.
 if [[ "${1:-}" != relay && "${1:-}" != dlq-replay && " $* " != *" --metrics-host"* ]]; then
   set -- "$@" --metrics-host=127.0.0.1
 fi

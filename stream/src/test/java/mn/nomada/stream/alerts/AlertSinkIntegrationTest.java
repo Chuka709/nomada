@@ -24,6 +24,7 @@ import mn.nomada.stream.Topics;
 import mn.nomada.stream.dlq.RecordingDlqWriter;
 import mn.nomada.stream.sink.CentrifugoClient;
 import mn.nomada.stream.sink.PgSession;
+import mn.nomada.stream.sink.PgTestDb;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -46,7 +47,7 @@ class AlertSinkIntegrationTest {
   private static final String USER = "a8000000-0000-7000-8000-000000000401";
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  @Container static final GenericContainer<?> PG = AlertTestDb.container();
+  @Container static final GenericContainer<?> PG = PgTestDb.container();
 
   private final RecordingDlqWriter dlq = new RecordingDlqWriter();
   private final AlertStats stats = new AlertStats(new SimpleMeterRegistry());
@@ -57,16 +58,16 @@ class AlertSinkIntegrationTest {
   private long offset;
 
   private static void owner(String sql) throws SQLException {
-    AlertTestDb.owner(PG, sql);
+    PgTestDb.owner(PG, sql);
   }
 
   private static String one(String sql) throws SQLException {
-    return AlertTestDb.one(PG, sql);
+    return PgTestDb.one(PG, sql);
   }
 
   @BeforeAll
   static void migrate() throws Exception {
-    AlertTestDb.migrate(PG);
+    PgTestDb.migrate(PG);
     owner(
         """
         INSERT INTO tenants (id, name, unit_limit) VALUES ('%1$s', 'alerts', 5);
@@ -105,7 +106,7 @@ class AlertSinkIntegrationTest {
           exchange.close();
         });
     centrifugo.start();
-    sink = sink(AlertTestDb.sinkLogin(PG));
+    sink = sink(PgTestDb.login(PG, "sink_test"));
   }
 
   private AlertSink sink(PgSession.ConnectionFactory connections) {

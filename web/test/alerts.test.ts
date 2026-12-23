@@ -17,6 +17,7 @@ const T = Date.parse('2026-12-22T04:00:00.000Z');
 const alert = (id: string, minutesAgo: number): Alert => ({
   id,
   rule_id: 'r',
+  route_id: null,
   rule_name: 'Хурд',
   severity: 'warning',
   unit: { id: 'u', name: 'Ачааны 12', plate_number: null, type: 'truck', icon: null, color: null },

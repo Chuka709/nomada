@@ -39,6 +39,9 @@ const StopOrder = z.object({
   volume_m3: z.number().nullable(),
 });
 export type StopOrder = z.infer<typeof StopOrder>;
+const Visit = z.object({ at: z.string(), source: z.enum(['gps', 'user']) }).nullable();
+const Range = z.object({ from: z.string(), to: z.string() }).nullable();
+export type Range = z.infer<typeof Range>;
 const Stop = z.object({
   id: z.string(),
   name: z.string().nullable(),
@@ -47,6 +50,10 @@ const Stop = z.object({
   service_min: z.number(),
   window: Window,
   plan: StopPlan.nullable(),
+  arrived: Visit,
+  departed: Visit,
+  out_of_order: z.boolean(),
+  eta: z.object({ arrive_at: z.string(), range: Range, late: z.boolean() }).nullable(),
   orders: z.array(StopOrder),
 });
 export type RouteStop = z.infer<typeof Stop>;
@@ -62,6 +69,17 @@ const Route = z.object({
   version: z.number(),
   plan: Plan.nullable(),
   plan_error: PlanError,
+  started_at: z.string().nullable(),
+  finished_at: z.string().nullable(),
+  eta: z
+    .object({
+      computed_at: z.string().nullable(),
+      stale: z.boolean(),
+      error: z.enum(['position', 'unavailable', 'no_route']).nullable(),
+      end_at: z.string().nullable(),
+      end_range: Range,
+    })
+    .nullable(),
   stops: z.array(Stop),
 });
 export type Route = z.infer<typeof Route>;
@@ -75,12 +93,18 @@ export type Preview = z.infer<typeof Preview>;
 
 export interface PreviewInput {
   route_id?: string;
+  /** Машины өөрийнх нь хурдаар тооцно. */
+  unit_id?: string;
   start_at: string;
   start: Start | null;
   return_to_start: boolean;
   stops: { id?: string; service_min: number; orders: { order_id: string; action: Action }[] }[];
 }
-export type RouteInput = Omit<PreviewInput, 'route_id'> & { unit_id: string; note: string | null; version?: number };
+export type RouteInput = Omit<PreviewInput, 'route_id' | 'unit_id'> & {
+  unit_id: string;
+  note: string | null;
+  version?: number;
+};
 
 export const ROUTE_STATUS: Record<Route['status'], string> = {
   planned: 'Төлөвлөсөн',
@@ -117,8 +141,20 @@ export async function saveRoute(id: string | null, b: RouteInput, fetchFn: typeo
 export async function deleteRoute(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
   await call(path(id), { method: 'DELETE' }, fetchFn);
 }
+export async function getRoute(id: string, fetchFn: typeof fetch = fetch): Promise<Route> {
+  return parse(Route, await call(path(id), {}, fetchFn));
+}
 export async function startRoute(id: string, fetchFn: typeof fetch = fetch): Promise<Route> {
   return parse(Route, await call(`${path(id)}/start`, json('POST', {}), fetchFn));
+}
+/** Ирсэн, явсныг гараар; `null` — арилгана. */
+export async function setVisit(
+  id: string,
+  stopId: string,
+  b: { arrived_at: string | null; departed_at: string | null },
+  fetchFn: typeof fetch = fetch,
+): Promise<Route> {
+  return parse(Route, await call(`${path(id)}/stops/${encodeURIComponent(stopId)}/visit`, json('PUT', b), fetchFn));
 }
 export async function replanRoute(id: string, fetchFn: typeof fetch = fetch): Promise<Route> {
   return parse(Route, await call(`${path(id)}/plan`, json('POST', {}), fetchFn, 20_000));

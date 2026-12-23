@@ -3629,6 +3629,70 @@ label.rt-free__row {
 .rt-stop__n[data-late] {
   background: var(--danger);
 }
+/* Хүлээж буй нь хоосон, одоо байгаа нь цагирагтай, өнгөрсөн нь бүдэг: явц нэг харцаар уншигдана. */
+.rt-stop__n[data-state='waiting'] {
+  border: 2px solid var(--brand);
+  background: var(--surface);
+  color: var(--brand);
+}
+.rt-stop__n[data-state='waiting'][data-late] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.rt-stop__n[data-state='here'] {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.rt-stop__n[data-state='left'],
+.rt-stop__n[data-state='closed'] {
+  background: var(--ink-muted);
+}
+.rt-stop__at {
+  flex: none;
+}
+.rt-here {
+  color: var(--brand);
+  font-weight: 600;
+}
+.rt-mark {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.rt-mark:hover {
+  text-decoration: underline;
+}
+.rt-live {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.rt-live a {
+  color: var(--brand);
+}
+.rt-card__next {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.rt-card__next > :last-child {
+  flex: none;
+}
+.rt-visit {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+.rt-clear {
+  margin-right: auto;
+}
 .rt-stop__body {
   flex: 1;
   min-width: 0;

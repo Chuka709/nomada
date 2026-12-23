@@ -10,7 +10,7 @@ export const MAX_STOPS = 100;
 export const SAME_STOP_M = 100;
 /** Анхдагч радиус (ADR-0021 §1): 100 м нь буруу тэмдэглэсэн хаягт очилтын тавны нэгийг алдана. */
 export const STOP_RADIUS_M = 200;
-/** Valhalla дутуу тооцдог: 5 машины бодит хугацаагаар (ADR-0021, хэмжилт 2). Машин бүрийнх 3-р PR-т. */
+/** Valhalla дутуу тооцдог: 5 машины бодит хугацаагаар (ADR-0021, хэмжилт 2). Машин бүрийнх: unit_drive_factors. */
 export const DRIVE_FACTOR = 1.2;
 const PATH_TOLERANCE_M = 8;
 
@@ -70,7 +70,7 @@ export const ReplaceBody = z
   .strictObject({ ...FULL, version: z.number({ error: 'version: заавал' }).int() })
   .refine(returns, RETURNS);
 export const PreviewBody = z
-  .strictObject({ ...SHAPE, route_id: z.guid({ error: 'route_id: UUID биш' }).toLowerCase().optional() })
+  .strictObject({ ...SHAPE, route_id: z.guid({ error: 'route_id: UUID биш' }).toLowerCase().optional(), unit_id: FULL.unit_id.optional() })
   .refine(returns, RETURNS);
 export type StopInput = z.infer<typeof StopBody>;
 
@@ -130,8 +130,8 @@ export const waypoints = (r: PlanInput): LatLon[] => [
 ];
 
 /** Цонхоос эрт ирвэл эхлэхийг нь хүлээнэ. `road.legs` нь `waypoints`-ийн хөрш хос бүрд нэг. */
-export function schedule(r: PlanInput, road: PlannedPath): Plan {
-  const legs = road.legs.map((l) => ({ m: l.meters, s: l.seconds * DRIVE_FACTOR }));
+export function schedule(r: PlanInput, road: PlannedPath, factor = DRIVE_FACTOR): Plan {
+  const legs = road.legs.map((l) => ({ m: l.meters, s: l.seconds * factor }));
   // Эхлэх газаргүй бол эхний цэг дээр start_at-д байна.
   const toStops = r.start ? legs : [{ m: 0, s: 0 }, ...legs];
   let t = Date.parse(r.start_at);
@@ -165,4 +165,32 @@ export function stopWindow(items: readonly { from: string | null; to: string | n
   const froms = items.flatMap((i) => i.from ?? []).sort();
   const tos = items.flatMap((i) => i.to ?? []).sort();
   return { from: froms.at(-1) ?? null, to: tos[0] ?? null };
+}
+
+/** Гараар тэмдэглэсэн ирсэн, явсан. Бүтнээр нь солино; `null` — арилгана. */
+export const VisitBody = z
+  .strictObject({ arrived_at: time('arrived_at').nullable(), departed_at: time('departed_at').nullable() })
+  .refine((b) => b.departed_at === null || (b.arrived_at !== null && Date.parse(b.departed_at) >= Date.parse(b.arrived_at)), {
+    error: 'departed_at: ирсэн цагаас хойш байх ёстой',
+  });
+
+/** Сүүлийн тооцоо үүнээс хуучин бол «шинэ» гэж харуулахгүй: тооцогч процесс зогссон. */
+const ETA_FRESH_MS = 5 * 60_000;
+export const etaStale = (at: Date | null, error: string | null, now: number): boolean =>
+  error !== null || at === null || now - at.getTime() > ETA_FRESH_MS;
+
+const FAR_MS = 2 * 3_600_000;
+const HALF_HOUR = 30 * 60_000;
+/** 2 цагаас хол бол минут биш, нэг цагийн хүрээ (ADR-0021 §5): 14:47 → 14:30–15:30. Амралт тооцоогүй. */
+export function etaRange(arrive: Date, computed: Date): { from: string; to: string } | null {
+  if (arrive.getTime() - computed.getTime() <= FAR_MS) return null;
+  const mid = Math.round(arrive.getTime() / HALF_HOUR) * HALF_HOUR;
+  return { from: new Date(mid - HALF_HOUR).toISOString(), to: new Date(mid + HALF_HOUR).toISOString() };
+}
+
+/** Энэ цэгт ирэхэд өмнөх нь үлдсэн, эсвэл дараа нь очсон. */
+export function outOfOrder(stops: readonly { arrived_at: Date | null; open: boolean }[], i: number): boolean {
+  const here = stops[i]?.arrived_at;
+  if (!here) return false;
+  return stops.slice(0, i).some((s) => (s.arrived_at ? s.arrived_at > here : s.open));
 }

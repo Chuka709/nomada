@@ -39,7 +39,9 @@ public final class Dlq {
     /** Командын үр дүн → PostgreSQL (ADR-0015). */
     COMMAND_STATUS("command_status"),
     /** Анхааруулга → PostgreSQL (ADR-0019). */
-    ALERTS("alerts");
+    ALERTS("alerts"),
+    /** Маршрутын цэгт ирсэн, явсан → PostgreSQL (ADR-0021). */
+    ROUTES("routes");
 
     final String value;
 

@@ -15,8 +15,9 @@ import FreeOrders from './FreeOrders';
 import RouteDetail from './RouteDetail';
 import RouteEditor from './RouteEditor';
 import { addOrder, canRoute, clock, type Draft, fromRoute, km, removeOrder, shiftDate, toInput } from './route-draft';
-import { listRoutes, type Point, type Route, saveRoute } from './routes-api';
+import { getRoute, listRoutes, type Point, type Route, saveRoute } from './routes-api';
 import { attachRoutesLayer, type RoutesLayer } from './routes-layer';
+import { etaText, isLate, nextStop, stopState } from './route-progress';
 import { RouteStatus } from './RouteStatus';
 import { usePreview } from './use-preview';
 
@@ -97,6 +98,22 @@ export default function RoutesView({
       cancelled = true;
     };
   }, [version, handle]);
+  // Анхааруулгаас ирэхэд өдөр нь мэдэгдэхгүй: маршрутаас нь авна.
+  useEffect(() => {
+    if (initialDate !== null || initialRoute === null) return;
+    let cancelled = false;
+    getRoute(initialRoute).then(
+      (r) => {
+        if (!cancelled) setPicker((cur) => cur ?? r.date);
+      },
+      (err: unknown) => {
+        if (!cancelled) setError(handle(err));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [initialDate, initialRoute, handle]);
   useEffect(() => {
     if (!date) return;
     let cancelled = false;
@@ -224,7 +241,11 @@ export default function RoutesView({
           active: !draft && r.id === selected,
           path: r.plan?.path ?? null,
           start: r.start?.location ?? null,
-          stops: r.stops.map((s) => ({ location: s.location, late: s.plan?.late ?? false })),
+          stops: r.stops.map((s) => ({
+            location: s.location,
+            late: isLate(r, s),
+            done: r.started_at !== null && ['left', 'closed'].includes(stopState(s)),
+          })),
         })),
       ...(draft
         ? [
@@ -237,6 +258,7 @@ export default function RoutesView({
               stops: draft.stops.map((s) => ({
                 location: s.location,
                 late: preview.stops.get(s.key)?.plan?.late ?? false,
+                done: false,
               })),
             },
           ]
@@ -491,7 +513,8 @@ function RouteCard({ route: r, tz, onOpen }: { route: Route; tz: string; onOpen:
   const drops = r.stops.flatMap((s) => s.orders).filter((o) => o.action === 'dropoff');
   const done = drops.filter((o) => o.status === 'delivered').length;
   const failed = drops.filter((o) => o.status === 'failed').length;
-  const late = r.stops.filter((s) => s.plan?.late).length;
+  const late = r.stops.filter((s) => isLate(r, s)).length;
+  const next = nextStop(r);
   return (
     <button type="button" className="rt-card" onClick={onOpen}>
       <span className="rt-card__head">
@@ -510,6 +533,12 @@ function RouteCard({ route: r, tz, onOpen }: { route: Route; tz: string; onOpen:
       {r.status !== 'planned' && (
         <span className="nm-muted nm-num">
           {done}/{drops.length} хүргэсэн{failed > 0 && ` · ${String(failed)} амжилтгүй`}
+        </span>
+      )}
+      {next?.eta && (
+        <span className={`rt-card__next nm-num${r.eta?.stale ? ' nm-muted' : ''}`}>
+          <span className="ord-clip">Дараагийн: {next.name ?? next.address}</span>
+          <span className="nm-strong">{etaText(next.eta.arrive_at, next.eta.range, { date: r.date, tz })}</span>
         </span>
       )}
       {late > 0 && r.status !== 'done' && <span className="ord-late">{late} цэгт хоцорно</span>}

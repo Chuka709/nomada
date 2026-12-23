@@ -18,6 +18,8 @@
     "start:notify": "node dist/notify-main.js",
     "dev:reports": "tsx watch src/reports-main.ts",
     "start:reports": "node dist/reports-main.js",
+    "dev:dispatch": "tsx watch src/dispatch-main.ts",
+    "start:dispatch": "node dist/dispatch-main.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --project unit",

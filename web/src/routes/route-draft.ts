@@ -146,6 +146,7 @@ function shape(d: Draft, tz: string): Omit<PreviewInput, 'route_id'> {
 }
 export const toPreview = (d: Draft, tz: string): PreviewInput => ({
   ...(d.id ? { route_id: d.id } : {}),
+  ...(d.unit_id ? { unit_id: d.unit_id } : {}),
   ...shape(d, tz),
 });
 export function toInput(d: Draft, tz: string): RouteInput {

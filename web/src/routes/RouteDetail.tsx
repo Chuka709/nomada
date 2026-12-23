@@ -7,9 +7,11 @@ import { StatusTag } from '@/orders/StatusTag';
 import { useModal } from '@/ui/use-modal';
 import { clock, duration, isLocked, km, load } from './route-draft';
 import { deleteRoute, PLAN_ERROR, replanRoute, type Route, startRoute } from './routes-api';
+import { etaNotice, etaText, isLate, STOP_STATE, stopState, visitText } from './route-progress';
 import { RouteStatus } from './RouteStatus';
+import VisitDialog from './VisitDialog';
 
-export const PLAN_NOTE = 'Цаг нь ойролцоо: амралт, замын түгжрэл ороогүй.';
+export const PLAN_NOTE = 'Цаг нь ойролцоо: амралт, замын түгжрэл, шороон замын байдал ороогүй.';
 
 export default function RouteDetail({
   route: r,
@@ -31,6 +33,7 @@ export default function RouteDetail({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [marking, setMarking] = useState<string | null>(null);
   const run = <T,>(job: Promise<T>, done: (v: T) => void) => {
     setBusy(true);
     setError(null);
@@ -47,6 +50,10 @@ export default function RouteDetail({
   const removable = !orders.some(isLocked);
   const total = load(r.stops);
   const size = sizeText(total);
+  const ctx = { date: r.date, tz };
+  const notice = r.eta && etaNotice(r.eta, ctx);
+  const marked = r.stops.find((s) => s.id === marking);
+  const ranged = r.eta?.end_range ?? r.stops.some((s) => s.eta?.range);
   return (
     <div className="geo__form">
       <header className="geo__head">
@@ -79,9 +86,17 @@ export default function RouteDetail({
             {clock(r.start_at, r.date, tz)}
             {r.start && ` · ${r.start.name}`}
           </dd>
+          {r.eta?.end_at && (
+            <>
+              <dt>Одоогийнхоор дуусах</dt>
+              <dd className={`nm-num ${r.eta.stale ? 'nm-muted' : 'nm-strong'}`}>
+                {etaText(r.eta.end_at, r.eta.end_range, ctx)}
+              </dd>
+            </>
+          )}
           {r.plan && (
             <>
-              <dt>Дуусах</dt>
+              <dt>{r.started_at ? 'Төлөвлөсөн дуусах' : 'Дуусах'}</dt>
               <dd className="nm-num">
                 {clock(r.plan.end_at, r.date, tz)}
                 {r.return_to_start && ' · эхэлсэн газартаа буцна'}
@@ -90,6 +105,12 @@ export default function RouteDetail({
               <dd className="nm-num">
                 {km(r.plan.distance_m)} · {duration(r.plan.drive_s)} явна
               </dd>
+            </>
+          )}
+          {r.finished_at && (
+            <>
+              <dt>Дууссан</dt>
+              <dd className="nm-num">{clock(r.finished_at, r.date, tz)}</dd>
             </>
           )}
           <dt>Ачаа</dt>
@@ -118,29 +139,68 @@ export default function RouteDetail({
             </button>
           </div>
         )}
+        {r.eta && (
+          <p className="rt-live" role="status">
+            {notice && <span className={r.eta.error ? 'ord-warn' : 'nm-muted'}>{notice}</span>}
+            <Link href={`/map?unit=${r.unit.id}`}>Машиныг газрын зурагт харах</Link>
+          </p>
+        )}
         <ol className="rt-stops">
           {r.stops.map((s, i) => {
             const when = windowText(s.window, tz);
+            const state = r.started_at ? stopState(s) : 'waiting';
+            const late = isLate(r, s);
+            const visited = visitText(s, ctx);
             return (
               <li key={s.id} className="rt-stop">
-                <span className="rt-stop__n nm-num" data-late={s.plan?.late || undefined}>
+                <span
+                  className="rt-stop__n nm-num"
+                  data-late={late || undefined}
+                  data-state={r.started_at ? state : undefined}
+                  title={r.started_at ? STOP_STATE[state] : undefined}
+                >
                   {i + 1}
                 </span>
                 <div className="rt-stop__body">
                   <div className="rt-stop__head">
                     <span className="nm-strong">{s.name ?? s.address}</span>
-                    {s.plan && <span className="nm-num nm-strong">{clock(s.plan.arrive_at, r.date, tz)}</span>}
+                    {s.eta ? (
+                      <span className={`rt-stop__at nm-num ${r.eta?.stale ? 'nm-muted' : 'nm-strong'}`}>
+                        {etaText(s.eta.arrive_at, s.eta.range, ctx)}
+                      </span>
+                    ) : (
+                      !r.started_at &&
+                      s.plan && (
+                        <span className="rt-stop__at nm-num nm-strong">{clock(s.plan.arrive_at, r.date, tz)}</span>
+                      )
+                    )}
                   </div>
+                  {visited && <small className="nm-num">{visited}</small>}
                   <small className="nm-muted nm-num">
                     {[
-                      s.plan && s.plan.leg_m > 0 && `${km(s.plan.leg_m)}, ${duration(s.plan.leg_s)}`,
-                      `${String(s.service_min)} мин зогсоно`,
+                      r.started_at && !s.arrived && s.plan && `төлөвлөсөн ${clock(s.plan.arrive_at, r.date, tz)}`,
+                      !r.started_at && s.plan && s.plan.leg_m > 0 && `${km(s.plan.leg_m)}, ${duration(s.plan.leg_s)}`,
+                      !s.arrived && `${String(s.service_min)} мин зогсоно`,
                       when && `цонх ${when}`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </small>
-                  {s.plan?.late && <small className="ord-late">Цонхноосоо хоцорно</small>}
+                  {state === 'here' && <small className="rt-here">Одоо энд байна</small>}
+                  {late && <small className="ord-late">Цонхноосоо хоцорно</small>}
+                  {s.out_of_order && <small className="ord-warn">Дараалал зөрсөн</small>}
+                  {r.started_at && (
+                    <button
+                      type="button"
+                      className="rt-mark"
+                      aria-label={`${String(i + 1)}-р цэг: ${s.arrived ? 'цагийг засах' : 'ирснийг тэмдэглэх'}`}
+                      onClick={() => {
+                        setMarking(s.id);
+                      }}
+                    >
+                      {s.arrived ? 'Цагийг засах' : 'Ирснийг тэмдэглэх'}
+                    </button>
+                  )}
                   <ul className="rt-items">
                     {s.orders.map((o) => (
                       <li key={`${o.order_id}${o.action}`}>
@@ -157,7 +217,12 @@ export default function RouteDetail({
             );
           })}
         </ol>
-        {r.plan && <p className="nm-muted rt-note">{PLAN_NOTE}</p>}
+        {(r.plan ?? r.eta) && (
+          <p className="nm-muted rt-note">
+            {PLAN_NOTE}
+            {ranged && ' 2 цагаас хол цэгийг нэг цагийн хүрээгээр харуулна.'}
+          </p>
+        )}
       </div>
       {(waiting || removable) && (
         <footer className="geo__foot ord-actions">
@@ -186,6 +251,22 @@ export default function RouteDetail({
             </button>
           )}
         </footer>
+      )}
+      {marked && (
+        <VisitDialog
+          key={marked.id}
+          route={r}
+          stop={marked}
+          tz={tz}
+          onClose={() => {
+            setMarking(null);
+          }}
+          onSaved={(next) => {
+            setMarking(null);
+            onChanged(next);
+          }}
+          onError={onError}
+        />
       )}
       {removing && (
         <RemoveDialog
