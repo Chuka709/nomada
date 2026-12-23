@@ -48,12 +48,13 @@ export function SignaturePad({ onChange }: { onChange: (get: (() => Promise<Blob
         role="img"
         aria-label="Гарын үсэг зурах талбар"
         onPointerDown={(e) => {
-          if (e.button !== 0) return;
+          // Хоёр дахь хуруу, алганы хүрэлт зураас татахгүй.
+          if (e.button !== 0 || !e.isPrimary) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           last.current = at(e);
         }}
         onPointerMove={(e) => {
-          if (!last.current) return;
+          if (!last.current || !e.isPrimary) return;
           line(at(e));
           onChange(blob);
         }}

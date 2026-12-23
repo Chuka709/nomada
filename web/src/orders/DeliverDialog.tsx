@@ -48,7 +48,13 @@ export default function DeliverDialog({
   const [hasDrawn, setHasDrawn] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [action] = useState(() => crypto.randomUUID());
+  // Ижил хүсэлтийг дахин илгээхэд ижил id: хоёр удаа хадгалагдахгүй. Засаад илгээвэл шинэ id: засвар чимээгүй алдагдахгүй.
+  const action = useRef({ body: '', id: '' });
+  const actionFor = (b: object): string => {
+    const body = JSON.stringify(b);
+    if (action.current.body !== body) action.current = { body, id: crypto.randomUUID() };
+    return action.current.id;
+  };
   const input = useRef<HTMLInputElement>(null);
 
   const filled = recipient.trim() !== '' || photos.length > 0 || signature !== null || hasDrawn;
@@ -88,16 +94,17 @@ export default function DeliverDialog({
     }
     const proof = { recipient: text(recipient), note: text(note), photos, signature: sign };
     if (mode === 'proof') {
-      await addProof(order.id, { ...proof, action_id: action, ...(old && { reason: reason.trim() }) });
+      const b = { ...proof, ...(old && { reason: reason.trim() }) };
+      await addProof(order.id, { ...b, action_id: actionFor(b) });
       return getOrder(order.id);
     }
     const changed = when.date !== opened.date || when.time !== opened.time;
-    return setOrderStatus(order.id, {
-      status: 'delivered',
-      action_id: action,
+    const b = {
+      status: 'delivered' as const,
       ...(changed && { occurred_at: zonedIso(when.date, when.time, tz) }),
       ...(filled ? { proof } : proof.note !== null && { note: proof.note }),
-    });
+    };
+    return setOrderStatus(order.id, { ...b, action_id: actionFor(b) });
   };
   const title = mode === 'deliver' ? 'Хүргэсэн гэж тэмдэглэх' : old ? 'Баталгаа засварлах' : 'Баталгаа нэмэх';
   return (

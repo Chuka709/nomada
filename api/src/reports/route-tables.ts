@@ -110,7 +110,7 @@ export function routeStopRows(who: readonly Cell[], list: readonly RouteRow[]): 
         s.to, isLate(s) ? Math.max(1, minutes((s.arrived ?? 0) - (s.to ?? 0))) : null, s.departed,
         s.service_s * 1000, s.arrived === null || s.departed === null ? null : s.departed - s.arrived,
         s.arrived === null ? null : s.manual ? 'Гараар' : 'GPS',
-        result.length > 0 ? result.join(', ') : s.drops === 0 ? 'Ачсан' : null,
+        result.length > 0 ? result.join(', ') : s.drops === 0 && s.arrived !== null ? 'Ачих цэгт очсон' : null,
         s.arrived === null ? 'Очсон нь бүртгэгдээгүй' : early ? 'Дараалал зөрсөн' : null,
       ];
     });

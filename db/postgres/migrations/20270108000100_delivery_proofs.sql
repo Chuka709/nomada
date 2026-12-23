@@ -145,7 +145,7 @@ CREATE FUNCTION app.report_routes(p_tenant uuid, p_id uuid, p_attempt integer, p
   AS $$
   SELECT jsonb_build_object(
            'date', x.service_date, 'start_at', x.start_at, 'has_start', x.start_location IS NOT NULL,
-           'started_at', x.started_at, 'finished_at', x.finished_at,
+           'started_at', x.started_at,
            'planned', coalesce(x.plan_version = x.version AND x.plan_error IS NULL, false),
            'stops', (
              SELECT coalesce(jsonb_agg(jsonb_build_object(

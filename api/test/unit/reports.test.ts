@@ -286,7 +286,10 @@ describe('маршрутын биелэлт', () => {
   it('дараалал зөрсөн, ачсан цэг, маршрутгүй машин', () => {
     const rows = run(route([s(1, 1800, { drops: 0, delivered: 0 }), s(2, 1200), s(3, 2400), s(4, null)])).route_stops ?? [];
     expect(rows.map((r) => cell('route_stops', r, 'note'))).toEqual([null, 'Дараалал зөрсөн', null, 'Очсон нь бүртгэгдээгүй']);
-    expect(cell('route_stops', rows[0], 'result')).toBe('Ачсан');
+    expect(cell('route_stops', rows[0], 'result')).toBe('Ачих цэгт очсон');
+    // Очоогүй ачих цэг (захиалга нь амжилтгүй болсон) «очсон» гэж гарахгүй.
+    const missed = run(route([s(1, null, { drops: 0, delivered: 0 }), s(2, 1200)])).route_stops ?? [];
+    expect(cell('route_stops', missed[0], 'result')).toBeNull();
     expect(unitRows(unit, p, zone, days, new Set(['routes']), extras()).routes).toEqual([]);
   });
 });
