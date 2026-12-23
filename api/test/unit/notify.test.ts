@@ -161,6 +161,19 @@ describe('агуулга', () => {
       sequence: 1_797_919_501_234_567,
     });
   });
+  it('webhook: захиалгын мэдээ хуулбараас, анхааруулгын талбаргүй', () => {
+    const payload = { occurred_at: new Date('2026-12-22T06:00:00Z'), late: true, order: { id: 'o1', status: 'delivered' }, unit: null };
+    const m = message({ event: 'order_delivered', items: [item({ alert_id: null, payload })] });
+    expect(JSON.parse(webhookBody(m))).toEqual({
+      event_id: 'd1',
+      type: 'order.delivered',
+      occurred_at: '2026-12-22T06:00:00.000Z',
+      sequence: 1_797_919_501_234_567,
+      late: true,
+      order: { id: 'o1', status: 'delivered' },
+      unit: null,
+    });
+  });
   it('гарын үсэг (docs/16-ийн жишээ хүлээн авагч ингэж шалгана)', () => {
     expect(sign('key', 1, '{}')).toMatch(/^t=1,v1=[0-9a-f]{64}$/);
     expect(sign('key', 1, '{}')).not.toBe(sign('key', 2, '{}'));

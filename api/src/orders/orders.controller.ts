@@ -16,7 +16,8 @@ import {
   Res,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { AllowApiKey } from '../auth/api-key';
+import { actorOf, CurrentPrincipal, type Principal } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch } from '../common/batch';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -98,8 +99,9 @@ const EVENTS_SQL = `SELECT e.id::float8 AS id, e.kind, e.from_status, e.to_statu
                  WHERE v.unit_id::text IN (e.changes #>> '{route,0,unit_id}', e.changes #>> '{route,1,unit_id}'))
               THEN e.changes #- '{route,0,unit}' #- '{route,0,unit_id}' #- '{route,1,unit}' #- '{route,1,unit_id}'
               ELSE e.changes END AS changes,
-         e.source, u.display_name AS actor, e.occurred_at, e.recorded_at
+         e.source, coalesce(u.display_name, k.name) AS actor, e.occurred_at, e.recorded_at
     FROM order_events e LEFT JOIN users u ON u.tenant_id = e.tenant_id AND u.id = e.actor_id
+    LEFT JOIN api_keys k ON k.tenant_id = e.tenant_id AND k.id = e.api_key_id
    WHERE e.tenant_id = $1 AND e.order_id = $2::uuid
    ORDER BY e.id DESC LIMIT 200`;
 const INSERT_SQL = `INSERT INTO orders
@@ -118,9 +120,12 @@ const UPDATE_SQL = `UPDATE orders SET
      dropoff_location = ST_SetSRID(ST_MakePoint($19::float8, $20::float8), 4326), dropoff_from = $21, dropoff_to = $22
    WHERE tenant_id = $1 AND id = $23::uuid
   RETURNING ${COLS}`;
-const EVENT_SQL = `INSERT INTO order_events (tenant_id, order_id, kind, changes, actor_id, attempt)
-  VALUES ($1, $2::uuid, $3, $4::jsonb, $5::uuid, $6)`;
-const TRANSITION_SQL = `SELECT app.transition_order($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::timestamptz, 'user') AS result`;
+const EVENT_SQL = `INSERT INTO order_events (tenant_id, order_id, kind, changes, actor_id, attempt, api_key_id, source)
+  VALUES ($1, $2::uuid, $3, $4::jsonb, $5::uuid, $6, $7::uuid, CASE WHEN $7::uuid IS NULL THEN 'user' ELSE 'api' END)`;
+const TRANSITION_SQL = `SELECT app.transition_order($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::timestamptz, $8) AS result`;
+
+// Хариу нь алдагдвал гадны систем дахин илгээнэ: дугааргүй бол захиалга давхардана.
+const NO_EXTERNAL_ID = 'external_id: API түлхүүрээр илгээхэд заавал';
 
 const PROOF_ACTION_SQL = `SELECT id::text AS id FROM delivery_proofs
    WHERE tenant_id = $1 AND order_id = $2::uuid AND action_id = $3::uuid`;
@@ -257,7 +262,7 @@ const stopArgs = (s: Stop | null): unknown[] => [
   s?.from ?? null,
   s?.to ?? null,
 ];
-const args = (tenantId: string, d: OrderData, last: string): unknown[] => [
+const args = (tenantId: string, d: OrderData, last: string | null): unknown[] => [
   tenantId,
   d.external_id,
   d.customer,
@@ -292,15 +297,15 @@ async function loadPlaces(tx: TenantTx, tenantId: string, items: readonly OrderP
 }
 
 async function insert(tx: TenantTx, p: Principal, d: OrderData): Promise<OrderRow> {
-  const [row] = await tx.query<OrderRow>(INSERT_SQL, args(p.tenantId, d, p.userId));
+  const [row] = await tx.query<OrderRow>(INSERT_SQL, args(p.tenantId, d, actorOf(p)));
   if (!row) throw new Error('захиалга үүссэнгүй');
-  await tx.query(EVENT_SQL, [p.tenantId, row.id, 'created', null, p.userId, row.attempt]);
+  await tx.query(EVENT_SQL, [p.tenantId, row.id, 'created', null, actorOf(p), row.attempt, p.apiKey?.id ?? null]);
   return row;
 }
 async function save(tx: TenantTx, p: Principal, old: OrderRow, next: OrderData, changes: Changes): Promise<OrderRow> {
   const [row] = await tx.query<OrderRow>(UPDATE_SQL, args(p.tenantId, next, old.id));
   if (!row) throw new NotFoundException();
-  await tx.query(EVENT_SQL, [p.tenantId, old.id, 'edited', JSON.stringify(changes), p.userId, old.attempt]);
+  await tx.query(EVENT_SQL, [p.tenantId, old.id, 'edited', JSON.stringify(changes), actorOf(p), old.attempt, p.apiKey?.id ?? null]);
   return row;
 }
 
@@ -316,6 +321,7 @@ export class OrdersController {
   }
 
   @Get()
+  @AllowApiKey('orders:read')
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -350,6 +356,7 @@ export class OrdersController {
   }
 
   @Get('summary')
+  @AllowApiKey('orders:read')
   @Header('Cache-Control', 'no-store')
   async summary(@CurrentPrincipal() p: Principal): Promise<{ counts: Record<string, number>; missing_location: number }> {
     OrdersController.allow(p);
@@ -363,6 +370,7 @@ export class OrdersController {
   }
 
   @Get(':order_id')
+  @AllowApiKey('orders:read')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('order_id') raw: string): Promise<OrderView & { events: unknown[]; proofs: ProofView[] }> {
     OrdersController.allow(p);
@@ -377,14 +385,17 @@ export class OrdersController {
       ...view(row),
       events: events.map((e) => ({
         ...e,
+        // Ажилтны нэр гадны системд гарахгүй (ADR-0021 §6).
+        actor: p.apiKey && e.source !== 'api' ? null : e.actor,
         occurred_at: e.occurred_at.toISOString(),
         recorded_at: e.recorded_at.toISOString(),
       })),
-      proofs,
+      proofs: p.apiKey ? proofs.map((x) => ({ ...x, actor: null })) : proofs,
     };
   }
 
   @Post()
+  @AllowApiKey('orders:write')
   @HttpCode(201)
   async create(
     @CurrentPrincipal() p: Principal,
@@ -393,6 +404,7 @@ export class OrdersController {
   ): Promise<OrderView> {
     OrdersController.allow(p);
     const b = parse(CreateBody, body);
+    if (p.apiKey && !b.external_id) throw new BadRequestException(NO_EXTERNAL_ID);
     try {
       const row = await this.db.withTenant(p.tenantId, async (tx) => {
         const places = await loadPlaces(tx, p.tenantId, [b]);
@@ -410,6 +422,7 @@ export class OrdersController {
 
   /** `external_id`-аар шинэчилнэ, бусдыг үүсгэнэ. Бүгд эсвэл юу ч үгүй; `validate_only` бол юу ч бичихгүй. */
   @Post('batch')
+  @AllowApiKey('orders:write')
   @HttpCode(200)
   async batch(
     @CurrentPrincipal() p: Principal,
@@ -430,7 +443,9 @@ export class OrdersController {
             ])
           ).map((r) => [r.external_id, r]),
         );
-        const errors: BatchError[] = [];
+        const errors: BatchError[] = p.apiKey
+          ? items.flatMap((b, index) => (b.external_id ? [] : [{ index, field: 'external_id', message: NO_EXTERNAL_ID }]))
+          : [];
         const seen = new Set<string>();
         const plan = items.map((b, index) => {
           const bad = unknownPlace(b, places);
@@ -473,6 +488,7 @@ export class OrdersController {
   }
 
   @Patch(':order_id')
+  @AllowApiKey('orders:write')
   async update(
     @CurrentPrincipal() p: Principal,
     @Param('order_id') raw: string,
@@ -502,6 +518,7 @@ export class OrdersController {
   }
 
   @Post(':order_id/status')
+  @AllowApiKey('orders:write')
   @HttpCode(200)
   async setStatus(
     @CurrentPrincipal() p: Principal,
@@ -511,6 +528,7 @@ export class OrdersController {
     OrdersController.allow(p);
     const id = orderId(raw);
     const b = parse(StatusBody, body);
+    if (p.apiKey && b.status !== 'cancelled') throw new ForbiddenException('API түлхүүрээр захиалгыг зөвхөн цуцална');
     if (b.occurred_at && Date.parse(b.occurred_at) > Date.now() + 120_000) {
       throw new BadRequestException('occurred_at: ирээдүйн цаг');
     }
@@ -535,8 +553,12 @@ export class OrdersController {
           b.note ?? null,
           b.action_id ?? null,
           b.occurred_at ?? null,
+          p.apiKey ? 'api' : 'user',
         ]);
         if (r?.result === 'not_found') throw new NotFoundException();
+        if (r?.result === 'invalid' && p.apiKey && old.status === 'in_progress') {
+          throw new ConflictException('Замд гарсан захиалгыг диспетчер цуцална');
+        }
         if (r?.result === 'invalid') throw new ConflictException('Төлөв нь өөрчлөгдсөн байна. Шинэчилж үзнэ үү');
         // Давтан илгээсэн бол баталгаа нь эхний удаад хамт хадгалагдсан.
         if (b.proof && r?.result === 'ok') {

@@ -2,9 +2,10 @@ import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES } from './image';
 
 /** Fastify ба `application/merge-patch+json` (RFC 7396, OpenAPI гэрээ) — энгийн JSON-той ижил уншина.
- * Зургийн бие (`image/*`) Buffer болно. */
-export function createHttpAdapter(): FastifyAdapter {
-  const adapter = new FastifyAdapter();
+ * Зургийн бие (`image/*`) Buffer болно. `X-Forwarded-For`-д зөвхөн `trustedProxies`-оос ирсэн үед итгэнэ: бусад тохиолдолд
+ * API түлхүүрийн IP хязгаарыг толгой бичээд тойрох болно. */
+export function createHttpAdapter(trustedProxies: readonly string[] = []): FastifyAdapter {
+  const adapter = new FastifyAdapter({ trustProxy: trustedProxies.length > 0 ? [...trustedProxies] : false });
   const fastify = adapter.getInstance();
   fastify.addContentTypeParser(
     'application/merge-patch+json',

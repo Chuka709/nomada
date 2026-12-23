@@ -29,6 +29,12 @@ const EnvSchema = z.object({
   DB_IDLE_IN_TX_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(10_000),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  // Урд байрлах load balancer-ийн хаяг (таслалаар, CIDR болно). Хоосон бол X-Forwarded-For-ыг тоохгүй.
+  TRUSTED_PROXIES: z
+    .string()
+    .default('')
+    .transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean))
+    .pipe(z.array(z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]))),
   // Keycloak realm (local: http://localhost:8180/realms/gps). Token-ийн `iss` яг үүнтэй тэнцүү байх ёстой.
   OIDC_ISSUER: oidcUrl,
   OIDC_AUDIENCE: z.string().min(1).max(255).default('gps-api'),

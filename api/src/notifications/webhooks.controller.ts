@@ -33,34 +33,46 @@ import { seal, webhookContext } from '../notify/secret-box';
 
 export const MAX_WEBHOOKS = 10;
 
+export const WEBHOOK_EVENTS = [
+  'alert.triggered',
+  'alert.resolved',
+  'order.status_changed',
+  'order.arrived',
+  'order.delivered',
+] as const;
 const FIELDS = {
   name: z.string().trim().min(1, { error: 'name: хоосон байж болохгүй' }).max(100, { error: 'name: 100 тэмдэгтээс урт' }),
   url: z.string().trim().max(2000, { error: 'url: хэт урт' }),
   enabled: z.boolean(),
   min_severity: z.enum(['info', 'warning', 'critical'], { error: 'min_severity: info | warning | critical' }),
   include_location: z.boolean(),
+  events: z
+    .array(z.enum(WEBHOOK_EVENTS, { error: `events: ${WEBHOOK_EVENTS.join(' | ')}` }))
+    .min(1, { error: 'events: дор хаяж нэгийг сонгоно' })
+    .transform((v) => WEBHOOK_EVENTS.filter((e) => v.includes(e))),
 };
 const CreateBody = z.strictObject({
   ...FIELDS,
   enabled: FIELDS.enabled.default(true),
   min_severity: FIELDS.min_severity.default('info'),
   include_location: FIELDS.include_location.default(false),
+  events: FIELDS.events.default(['alert.triggered', 'alert.resolved']),
 });
 const UpdateBody = z
   .strictObject(FIELDS)
   .partial()
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
 
-const COLS = `id::text AS id, name, url, enabled, min_severity, include_location, created_at, failing_since, auto_disabled_at,
+const COLS = `id::text AS id, name, url, enabled, min_severity, include_location, events, created_at, failing_since, auto_disabled_at,
     consecutive_failures`;
 const LIST_SQL = `SELECT ${COLS} FROM webhooks WHERE tenant_id = $1 ORDER BY name, id`;
 const GET_SQL = `SELECT ${COLS} FROM webhooks WHERE tenant_id = $1 AND id = $2::uuid FOR UPDATE`;
 const COUNT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('webhooks:' || $1, 0))`;
 const COUNT_SQL = 'SELECT count(*)::int AS n FROM webhooks WHERE tenant_id = $1';
-const INSERT_SQL = `INSERT INTO webhooks (tenant_id, id, name, url, enabled, min_severity, include_location, secret_encrypted, created_by)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${COLS}`;
+const INSERT_SQL = `INSERT INTO webhooks (tenant_id, id, name, url, enabled, min_severity, include_location, secret_encrypted, created_by, events)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${COLS}`;
 // Хаяг солих, дахин асаах: өмнөх алдааны тоолуур шинэ хүлээн авагчид хамаагүй.
-const UPDATE_SQL = `UPDATE webhooks SET name = $3, url = $4, enabled = $5, min_severity = $6, include_location = $7, updated_at = now(),
+const UPDATE_SQL = `UPDATE webhooks SET name = $3, url = $4, enabled = $5, min_severity = $6, include_location = $7, events = $9, updated_at = now(),
     consecutive_failures = CASE WHEN $8 THEN 0 ELSE consecutive_failures END,
     failing_since = CASE WHEN $8 THEN NULL ELSE failing_since END,
     blocked_until = CASE WHEN $8 THEN NULL ELSE blocked_until END,
@@ -73,7 +85,8 @@ const RECENT_SQL = `SELECT 1 FROM alert_deliveries WHERE tenant_id = $1 AND webh
 const TEST_SQL = `INSERT INTO alert_deliveries (tenant_id, webhook_id, channel, event, alert_started_at, expires_at)
   VALUES ($1, $2::uuid, 'webhook', 'test', now(), now() + interval '5 minutes') RETURNING id::text AS id`;
 const LOG_SQL = `SELECT d.id::text AS id, d.event, d.status, d.attempts, d.response_code, d.duration_ms, d.error, d.created_at,
-      d.finished_at, d.next_attempt_at, d.alert_id::text AS alert_id, a.rule_name, u.name AS unit_name
+      d.finished_at, d.next_attempt_at, d.alert_id::text AS alert_id, a.rule_name, u.name AS unit_name,
+      d.payload -> 'order' AS "order", d.payload #>> '{unit,name}' AS order_unit
     FROM alert_deliveries d
     LEFT JOIN alerts a ON a.tenant_id = d.tenant_id AND a.id = d.alert_id AND a.started_at = d.alert_started_at
     LEFT JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id
@@ -81,7 +94,7 @@ const LOG_SQL = `SELECT d.id::text AS id, d.event, d.status, d.attempts, d.respo
    ORDER BY d.created_at DESC, d.id LIMIT 50`;
 const RETRY_SQL = `UPDATE alert_deliveries SET status = 'pending', attempts = 0, next_attempt_at = now(),
       expires_at = now() + interval '24 hours', finished_at = NULL, error = NULL, response_code = NULL, duration_ms = NULL
-   WHERE tenant_id = $1 AND webhook_id = $2::uuid AND id = $3::uuid AND channel = 'webhook' AND event IN ('triggered', 'resolved')
+   WHERE tenant_id = $1 AND webhook_id = $2::uuid AND id = $3::uuid AND channel = 'webhook' AND event NOT IN ('test', 'webhook_disabled')
      AND status IN ('sent', 'failed') RETURNING 1`;
 
 interface Row {
@@ -91,6 +104,7 @@ interface Row {
   enabled: boolean;
   min_severity: string;
   include_location: boolean;
+  events: string[];
   created_at: Date;
   failing_since: Date | null;
   auto_disabled_at: Date | null;
@@ -110,6 +124,8 @@ interface LogRow {
   alert_id: string | null;
   rule_name: string | null;
   unit_name: string | null;
+  order: { id: string; number: number; external_id: string | null; status: string } | null;
+  order_unit: string | null;
 }
 interface WebhookView {
   id: string;
@@ -118,6 +134,7 @@ interface WebhookView {
   enabled: boolean;
   min_severity: string;
   include_location: boolean;
+  events: string[];
   created_at: string;
   failing_since: string | null;
   auto_disabled_at: string | null;
@@ -134,6 +151,7 @@ interface DeliveryView {
   finished_at: string | null;
   next_attempt_at: string | null;
   alert: { id: string; rule_name: string; unit_name: string } | null;
+  order: { id: string; number: number; external_id: string | null; status: string; unit_name: string | null } | null;
 }
 
 const view = (r: Row): WebhookView => ({
@@ -143,6 +161,7 @@ const view = (r: Row): WebhookView => ({
   enabled: r.enabled,
   min_severity: r.min_severity,
   include_location: r.include_location,
+  events: r.events,
   created_at: r.created_at.toISOString(),
   failing_since: r.failing_since?.toISOString() ?? null,
   auto_disabled_at: r.auto_disabled_at?.toISOString() ?? null,
@@ -195,7 +214,7 @@ export class WebhooksController {
         const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
         if ((c?.n ?? 0) >= MAX_WEBHOOKS) throw new ConflictException(`Webhook ${String(MAX_WEBHOOKS)}-аас олон байж болохгүй`);
         const [r] = await tx.query<Row>(INSERT_SQL, [
-          p.tenantId, id, b.name, b.url, b.enabled, b.min_severity, b.include_location, box, p.userId,
+          p.tenantId, id, b.name, b.url, b.enabled, b.min_severity, b.include_location, box, p.userId, b.events,
         ]);
         if (!r) throw new Error('webhook үүссэнгүй');
         return r;
@@ -224,6 +243,7 @@ export class WebhooksController {
           b.min_severity ?? old.min_severity,
           b.include_location ?? old.include_location,
           url !== old.url || (enabled && !old.enabled),
+          b.events ?? old.events,
         ]);
         if (!r) throw new NotFoundException();
         return view(r);
@@ -292,6 +312,13 @@ export class WebhooksController {
           finished_at: r.finished_at?.toISOString() ?? null,
           next_attempt_at: r.status === 'pending' ? r.next_attempt_at.toISOString() : null,
           alert: r.alert_id === null ? null : { id: r.alert_id, rule_name: r.rule_name ?? '', unit_name: r.unit_name ?? '' },
+          order: r.order && {
+            id: r.order.id,
+            number: r.order.number,
+            external_id: r.order.external_id,
+            status: r.order.status,
+            unit_name: r.order_unit,
+          },
         })),
       };
     });

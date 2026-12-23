@@ -3,8 +3,7 @@
 // Valkey унтарсан бол хүсэлт хүлээлгүй шууд 503 (CLAUDE.md: гадагш дуудлага бүр timeout-той).
 import { Inject, Injectable, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import Redis from 'iovalkey';
-
-export const VALKEY = Symbol('VALKEY');
+import { VALKEY } from '../valkey/valkey.module';
 
 /** Нэг page-ийн дээд хэмжээ (OpenAPI `limit` ≤ 1000) — нэг pipeline. */
 const MAX_KEYS = 1_000;

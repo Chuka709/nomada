@@ -12,6 +12,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS, type Permission } from '../access/builtin-roles';
 import { DatabaseService } from '../db/database.service';
+import { API_KEY_SCOPE, type ApiKeyScope, parseApiKey } from './api-key';
 import {
   ALLOW_INACTIVE_TENANT,
   type AuthRequest,
@@ -20,6 +21,7 @@ import {
   TENANT_STATUSES,
   type TenantStatus,
 } from './principal';
+import { RateLimiter } from './rate-limiter';
 import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from './token-verifier';
 
 export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');
@@ -49,8 +51,31 @@ const USER_SQL = `SELECT u.id, u.email, u.display_name, u.unit_access, r.id AS r
        JOIN tenants t ON t.id = u.tenant_id
  WHERE u.tenant_id = $1 AND u.idp_subject = $2 AND u.status = 'active'`;
 
+interface KeyRow {
+  id: string;
+  name: string;
+  scopes: string[];
+  unit_access: 'all' | 'groups';
+  ip_ok: boolean;
+  touch: boolean;
+  tenant_status: string;
+}
+// 90 хоног ашиглаагүй түлхүүр ажиллахгүй (docs/16): мартагдсан түлхүүр нээлттэй үлдэхгүй.
+const KEY_SQL = `SELECT k.id::text AS id, k.name, k.scopes, k.unit_access,
+       cardinality(k.allowed_ips) = 0 OR $3::inet <<= ANY(k.allowed_ips) AS ip_ok,
+       k.last_used_at IS NULL OR k.last_used_at < now() - interval '1 minute'
+         OR k.last_used_ip IS DISTINCT FROM $3::inet AS touch,
+       t.status AS tenant_status
+  FROM api_keys k JOIN tenants t ON t.id = k.tenant_id
+ WHERE k.tenant_id = $1 AND (k.key_hash = $2 OR (k.previous_hash = $2 AND k.previous_expires_at > now()))
+   AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now())
+   AND greatest(k.renewed_at, k.last_used_at) > now() - interval '90 days'`;
+// Зэрэг ирсэн хүсэлтүүд нэг мөрийг хүлээхгүй.
+const TOUCH_SQL = `UPDATE api_keys SET last_used_at = now(), last_used_ip = $3::inet
+ WHERE tenant_id = $1 AND id = (SELECT k.id FROM api_keys k WHERE k.tenant_id = $1 AND k.id = $2::uuid FOR UPDATE SKIP LOCKED)`;
+
 /**
- * Глобал guard: @Public()-гүй бүх endpoint Bearer token шаардана. 401 — token алга/хүчингүй;
+ * Глобал guard: @Public()-гүй бүх endpoint Bearer token (эсвэл @AllowApiKey-тэй бол `X-API-Key`) шаардана. 401 — token алга/хүчингүй;
  * 403 — token хүчинтэй ч энэ tenant-д идэвхтэй хэрэглэгч алга; 503 — Keycloak-ийн JWKS хүрэхгүй.
  */
 @Injectable()
@@ -59,11 +84,13 @@ export class AuthGuard implements CanActivate {
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
     @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()])) return true;
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
+    if (req.headers['x-api-key'] !== undefined) return this.apiKey(ctx, req);
     const header = req.headers.authorization;
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (!token) throw unauthorized(ctx);
@@ -92,7 +119,60 @@ export class AuthGuard implements CanActivate {
     }
     return true;
   }
+
+  private async apiKey(ctx: ExecutionContext, req: AuthRequest): Promise<boolean> {
+    const raw = req.headers['x-api-key'];
+    // Token хамт ирвэл аль эрхээр ажиллах нь тодорхойгүй.
+    const parsed = typeof raw === 'string' && req.headers.authorization === undefined ? parseApiKey(raw) : null;
+    if (!parsed) throw unauthorized(ctx);
+    const { tenantId } = parsed;
+    const ip = req.ip.replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
+    const [row] = await this.db.withTenant(tenantId, (tx) => tx.query<KeyRow>(KEY_SQL, [tenantId, parsed.hash, ip]));
+    if (!row) throw unauthorized(ctx);
+    if (!row.ip_ok) throw keyForbidden('api_key_ip', 'Энэ IP хаягаас түлхүүрийг ашиглах эрхгүй');
+
+    const rate = await this.limiter.hit(tenantId, row.id);
+    if (rate) {
+      const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown }>();
+      res.header('RateLimit-Limit', String(rate.limit));
+      res.header('RateLimit-Remaining', String(rate.remaining));
+      res.header('RateLimit-Reset', String(rate.resetS));
+      if (!rate.allowed) {
+        res.header('Retry-After', String(rate.resetS));
+        throw new HttpException('Хэт олон хүсэлт', HttpStatus.TOO_MANY_REQUESTS);
+      }
+    }
+    if (row.touch) await this.db.withTenant(tenantId, (tx) => tx.query(TOUCH_SQL, [tenantId, row.id, ip]));
+
+    // Тэмдэглээгүй endpoint түлхүүрт хаалттай: шинэ endpoint санамсаргүй нээгдэхгүй.
+    const scope = this.reflector.get<ApiKeyScope | undefined>(API_KEY_SCOPE, ctx.getHandler());
+    if (!scope) throw keyForbidden('api_key_not_supported', 'Энэ үйлдлийг API түлхүүрээр хийх боломжгүй');
+    if (!row.scopes.includes(scope)) throw keyForbidden('api_key_scope', `Түлхүүрт ${scope} эрх алга`);
+    const status = toStatus(row.tenant_status);
+    if (status !== 'active') throw tenantBlocked(status);
+    req.principal = {
+      tenantId,
+      userId: row.id,
+      sub: `api-key:${row.id}`,
+      email: '',
+      displayName: row.name,
+      role: { id: row.id, name: 'API', builtin: null },
+      unitAccess: row.unit_access,
+      // Scope нь энэ endpoint-ийг аль хэдийн шийдсэн; controller-ийн эрхийн шалгалт түүнийг давтана.
+      permissions: ['orders.manage'],
+      tenantStatus: status,
+      apiKey: { id: row.id, name: row.name },
+    };
+    return true;
+  }
 }
+
+const keyForbidden = (code: string, message: string): ForbiddenException =>
+  new ForbiddenException({ statusCode: 403, error: 'Forbidden', code, message });
+
+/** Сангийн CHECK-ээс гадуурх утга гарвал хамгийн хатуугаар (suspended). */
+const toStatus = (raw: string): TenantStatus =>
+  (TENANT_STATUSES as readonly string[]).includes(raw) ? (raw as TenantStatus) : 'suspended';
 
 /**
  * Tenant блоклогдсон (docs/07 төлбөрийн урсгал): soft_blocked — 402 (вэб төлбөрийн хуудас; төхөөрөмжийн өгөгдөл
@@ -128,9 +208,6 @@ function toPrincipal(tenantId: string, sub: string, row: UserRow): Principal {
     unitAccess: row.unit_access,
     // Domain нь каталогоос гадуурх утгыг зөвшөөрөхгүй; энд зөвхөн төрлийг нарийсгана.
     permissions: row.permissions.filter((p): p is Permission => KNOWN.has(p)),
-    // Сангийн CHECK-ээс гадуурх утга гарвал хамгийн хатуугаар (suspended).
-    tenantStatus: (TENANT_STATUSES as readonly string[]).includes(row.tenant_status)
-      ? (row.tenant_status as TenantStatus)
-      : 'suspended',
+    tenantStatus: toStatus(row.tenant_status),
   };
 }

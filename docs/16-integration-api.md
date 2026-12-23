@@ -66,7 +66,15 @@ Scope-ийн жишээ: `units:read`, `states:read`, `tracks:read`, `trips:read
 
 Дүрэм: түлхүүр үүсгэгчийн эрхээс хэтрэхгүй; `commands:send` нь MFA-тай админаар тусад нь идэвхжинэ; «хувийн горим»-ын (ажлын бус цаг) өгөгдөл API-аар **гарахгүй**; түлхүүр 90 хоног ашиглагдаагүй бол автоматаар идэвхгүй.
 
+**Одоо ажиллаж буй нь** (ADR-0021 §8, 5-р PR): түлхүүрийг `X-API-Key` толгойд өгнө; `orders:read`, `orders:write` scope — бусад endpoint түлхүүрт хаалттай (403 `api_key_not_supported`). Санд зөвхөн SHA-256, цуцалсан түлхүүр захиалгын түүхэнд нэрээр үлдэнэ. Тохиргоо → «API түлхүүр». IP жагсаалтыг шууд холбогдсон хаягаар шалгана; load balancer-ийн цаана ажиллуулах бол `TRUSTED_PROXIES`-д хаягийг нь заавал өгнө.
+```bash
+curl -X POST "$API/v1/orders/batch" -H "X-API-Key: $NOMADA_KEY" -H 'content-type: application/json' \
+  -d '{"items":[{"external_id":"TMS-1042","customer":"Номин","dropoff":{"address":"БЗД, 26-р хороо","location":{"lat":47.91,"lon":106.95}}}]}'
+```
+Түлхүүрээр захиалга нэмнэ, засна, цуцална. «Хүргэсэн»-ийг зөвхөн хүн тэмдэглэнэ; замд гарсны дараа хаяг, ачааг өөрчлөх, цуцлахад 409 (багцад 422, мөрийн `index`-тэй).
+
 ## Хязгаарлалт (rate limit, quota)
+- **Одоо:** түлхүүр бүрд 10 секундэд 100, байгууллагын бүх түлхүүрт нийлээд 200 хүсэлт (Valkey; ажиллахгүй бол хязгааргүй нэвтрүүлнэ). Тарифаар ялгах нь M09 тарифтай хамт.
 - Түлхүүр бүрээр болон tenant-аар token bucket; тарифаас хамаарна (`docs/07`). Эхлэх утга: Суурь 5 хүсэлт/сек, Парк 20, Логистик 50; tenant-ийн нийлбэр ×2.
 - Хариуд `RateLimit-Limit/Remaining/Reset`; хэтэрвэл `429` + `Retry-After`.
 - Хүнд endpoint (зам, мэдрэгчийн цуваа, экспорт) тусдаа, бага хязгаартай; зэрэг ажиллах асинхрон ажил ≤ 3/tenant.
@@ -82,13 +90,20 @@ Scope-ийн жишээ: `units:read`, `states:read`, `tracks:read`, `trips:read
 - Хоцорсон мессежээс үүссэн event `late: true` тэмдэгтэй (дүрэм №4).
 - Аюулгүй байдал: egress proxy, дотоод IP хориотой (SSRF, `docs/05` API7).
 
-**Одоо ажиллаж буй нь** (ADR-0019 §7, `notify` процесс; бусад event `integration.events`-ээр дараа нэмэгдэнэ): `alert.triggered`, `alert.resolved`, `webhook.test`. Байгууллагын бүх машинаар, түвшний шүүлтүүртэй; удирдах эрх — `users.manage` ба бүх машиныг харах. Байршлыг зөвхөн `include_location` асаасан үед илгээнэ. Redirect дагахгүй. `X-Event-Id` толгой = `event_id`. 24 цагт хүрээгүй бол `failed` болж бүртгэлд үлдэнэ, гараар дахин илгээнэ.
+**Одоо ажиллаж буй нь** (ADR-0019 §7, `notify` процесс; бусад event `integration.events`-ээр дараа нэмэгдэнэ): `alert.triggered`, `alert.resolved`, `webhook.test`, мөн захиалгын `order.status_changed`, `order.arrived`, `order.delivered` (ADR-0021 §8). Аль үйл явдлыг авахаа webhook бүрд `events`-ээр сонгоно. Байгууллагын бүх машинаар, түвшний шүүлтүүртэй; удирдах эрх — `users.manage` ба бүх машиныг харах. Байршлыг зөвхөн `include_location` асаасан үед илгээнэ. Redirect дагахгүй. `X-Event-Id` толгой = `event_id`. 24 цагт хүрээгүй бол `failed` болж бүртгэлд үлдэнэ, гараар дахин илгээнэ.
 ```json
 {"event_id": "…", "type": "alert.triggered", "occurred_at": "2026-12-22T06:05:00.000Z", "sequence": 1797919501234567, "late": false,
  "alert": {"id": "…", "rule_id": "…", "rule_name": "Хурд", "severity": "warning", "started_at": "…", "fired_at": "…", "ended_at": null, "max_speed_kmh": 96},
  "unit": {"id": "…", "name": "Машин 001", "plate_number": "1234УБА"}}
 ```
 Маршрут хоцрох мэдэгдэлд (M07) дүрэм байхгүй тул `rule_id` нь `null`, `rule_name`-д мэдэгдлийн бичвэр ирнэ.
+
+Захиалгын мэдээнд харилцагчийн нэр, утас, хаяг, тэмдэглэл **орохгүй** (ADR-0021 §6); шаардлагатай бол `GET /v1/orders/{id}`-ээр уншина. `order.arrived`-д `stop` нь `pickup` эсвэл `dropoff`, `source` нь `device` (GPS) эсвэл `user`:
+```json
+{"event_id": "…", "type": "order.status_changed", "occurred_at": "2026-12-23T04:10:00.000Z", "sequence": 1797998401234567, "late": false,
+ "order": {"id": "…", "number": 1042, "external_id": "TMS-1042", "status": "delivered", "previous_status": "in_progress", "attempt": 1, "reason": null},
+ "unit": {"id": "…", "name": "Машин 001", "plate_number": "1234УБА"}, "source": "user"}
+```
 
 ## Feed (алгасахгүй синк)
 `GET /v1/feed/{type}?cursor=` — `type`: `positions`, `trips`, `events`, `fuel-events`, `units`. Хариу: өгөгдөл + `next_cursor`. Cursor-оо хадгалсан хэрэглэгч тасалдсаны дараа яг үргэлжлүүлнэ. Хоцорч ирсэн (хар хайрцгийн) өгөгдөл feed-д **ирсэн дарааллаар** орно — `device_time` болон `server_time` хоёулаа байна. Хадгалалт: 7 хоног (түүнээс хуучныг REST-ээр).
