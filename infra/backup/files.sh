@@ -82,7 +82,7 @@ case "${1:-}" in
     date -u +%Y-%m-%dT%H:%M:%SZ | rclone rcat "$ROOT/complete/$MONTH"
     drop_older
     ;;
-  recent) m="$(latest)"; vault "$m"; copy --max-age 2h copy "$FILES" vault: ;;
+  recent) m="$(latest)"; vault "$m"; copy --max-age 2h copy "$FILES" vault:; date -u +%Y-%m-%dT%H:%M:%SZ | rclone rcat "$ROOT/recent" ;;
   restore) m="$(latest)"; vault "$m"; readable "$m"; [ "$plain" -gt 0 ] || fail "хуулбар хоосон"; echo "хуулбар: $m${AT:+ ($AT)}, $plain файл"; copy --ignore-existing copy vault: "$FILES" ;;
   list) m="$(latest)"; vault "$m"; readable "$m"; rclone lsf -R --files-only --format sp --separator ' ' vault: ;;
   *) fail "хэрэглээ: files.sh <daily|recent|restore|list>" ;;

@@ -18,7 +18,7 @@ SELECT name, status, error, end_time FROM system.backups ORDER BY end_time DESC 
 ```
 
 ## Засах алхам
-`<нөөц>` = `S3('https://…/clickhouse/<огноо>', '<түлхүүр>', '<нууц>')`. Нэмэлт нөөцөөс сэргээхэд суурь full-ийг өөрөө олно:
+`<нөөц>` = `S3('https://…/clickhouse/<багц>/<full|incr-цаг>', '<түлхүүр>', '<нууц>')`; жагсаалт: `/backup/clickhouse.sh list`. Нэмэлт нөөцөөс сэргээхэд суурь full-ийг өөрөө олно:
 full-ийг нэмэлтээс нь өмнө устгаж болохгүй.
 
 **A. Нэг сар:** үлдсэн мөр байвал эхлээд тэр сарыг `DROP PARTITION ID` (эс бөгөөс давхардана).

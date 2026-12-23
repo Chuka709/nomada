@@ -44,7 +44,7 @@ PostgreSQL-ийг logical dump-аас (`pg_dump`/`pg_restore`) шинэ санд
 
 `make dr-drill` (`scripts/dr/drill.sh`) local санг зөвхөн уншиж түр орчинд хуулаад сан, байршлын түүх, зургийн ослуудыг жинхэнээр нь үүсгэж
 сэргээнэ. CI сар бүр ажиллуулна (`.github/workflows/dr-drill.yml`). Дүн: `infra/runbooks/restore-drills.md`; заавар:
-`infra/runbooks/postgres-restore.md`, `clickhouse-restore.md`, `files-restore.md`.
+`infra/runbooks/postgres-restore.md`, `clickhouse-restore.md`, `files-restore.md`, `backup-alerts.md`.
 
 Туршилтаар тогтоосон, production-д заавал:
 
@@ -57,9 +57,19 @@ PostgreSQL-ийг logical dump-аас (`pg_dump`/`pg_restore`) шинэ санд
 - **Зураг, гарын үсэг** (`infra/backup/files.sh`, шифртэй): өдөр бүр бүтэн тулгалт, 15 минут тутам шинэ файл. Object Lock
   файл бичигдсэнээс хойш л тоологддог тул **сар бүр шинэ бүтэн хуулбар** авч, өмнөх сарынхыг хасна. Эхэд устсан зураг
   35 хоногийн дараа нөөцөөс ч арилна (хувийн мэдээлэл). Тайлан орохгүй. Нөөцийн зай: зургийн хэмжээ × ~2–3.
-- **ClickHouse-ийн нэмэлт нөөц суурь full-ээсээ хамаарна**: full-ийг нэмэлтүүдээс нь өмнө устгахгүй.
+- **ClickHouse-ийн нэмэлт нөөц суурь full-ээсээ хамаарна**: `clickhouse.sh` full ба нэмэлтүүдийг нэг багцаар хадгалж,
+  бүтнээр нь хасна (сүүлийн 5 долоо хоног).
 
-Хийгдээгүй: нөөцийн хуваарь ба анхааруулга (staging-тай хамт); ClickHouse
+**Хуваарь** (`infra/backup/schedule.conf`, Улаанбаатарын цагаар): PostgreSQL 03:05, ClickHouse 03:35, зураг 04:05, шинэ зураг
+15 минут тутам; full долоо хоног бүр. Нөөцлөгч (`infra/postgres/Dockerfile`-ийн `backup`) PGDATA-г шууд уншдаг тул сангийн
+серверт ажиллана. Унтарсан үеийн ажлыг асмагцаа гүйцээнэ, алдааг 30 минутын дараа давтана.
+
+**Анхааруулга** (`infra/monitoring/backup.rules.yaml`, заавар `infra/runbooks/backup-alerts.md`): ажил дууссан эсэхээр биш,
+сан дахь бодит нөөцөөр шалгана. Нөөцлөгч өөрөө унасныг Prometheus мэднэ. **Prometheus, Alertmanager өөрөө унасныг зөвхөн
+гадны үйлчилгээ мэднэ**: `Watchdog`-ийг staging-д заавал холбоно.
+
+Хийгдээгүй (staging-тай хамт): хуваарийг production орчинд асаах, хүлээн авагч, Watchdog-ийн гадны үйлчилгээ, нөөцийн
+сангийн зай 80%, replica ба MirrorMaker-ийн хоцролт. Мөн: ClickHouse
 нөөцийн шифрлэлт (байршлын түүх агуулдаг тул гуравдахь байршил руу гарахаас өмнө заавал); сарын 12, жилийн 5 full-ийг
 35 хоногийн мөчлөгөөс тусад нь хадгалах; Keycloak-ийн сан (local-д H2); Patroni, DC2 руу шилжих дасгал.
 
