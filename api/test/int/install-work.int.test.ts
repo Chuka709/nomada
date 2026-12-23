@@ -249,11 +249,15 @@ describe('дуусгах', () => {
     expect(r.events[0]).toMatchObject({ kind: 'job_finished', unit: null, detail: { unfinished: 1 } });
   });
 
-  it('ClickHouse унтарсан бол 503, холболт хадгалагдсан үлдэнэ', async () => {
+  it('ClickHouse унтарсан: холболт, зураг хадгалагдана, шалгалт null, дуусгах 503', async () => {
     const unit = await newUnit();
     const { id, me } = await start({ unit_ids: [unit] });
     await bind(me, id, unit);
-    expect((await chDown.get(base(id, unit), me)).statusCode).toBe(503);
+    const down = await chDown.get(base(id, unit), me);
+    expect(down.statusCode).toBe(200);
+    expect(down.json()).toMatchObject({ device: { mine: true }, checks: null });
+    await photo(me, id, unit);
+    expect((await chDown.post(`${base(id, unit)}/finish`, me, { note: 'x' })).statusCode).toBe(503);
     expect((await view(me, id, unit)).device?.mine).toBe(true);
   });
 });

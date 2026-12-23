@@ -33,5 +33,5 @@ export function checkSerial(s: string): { error: string } | { doubt: string } | 
   return null;
 }
 
-/** 4 оронгоор: шошготой нүдээр тулгахад. */
-export const spaced = (s: string): string => (/^\d{12,}$/.test(s) ? s.replace(/(\d{4})(?=\d)/g, '$1 ') : s);
+/** 4 оронгоор: шошготой нүдээр тулгахад. Таслагдахгүй зайтай: дугаар мөр дундуур хуваагдахгүй. */
+export const spaced = (s: string): string => (/^\d{12,}$/.test(s) ? s.replace(/(\d{4})(?=\d)/g, '$1\u00a0') : s);

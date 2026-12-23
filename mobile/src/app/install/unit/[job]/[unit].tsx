@@ -30,6 +30,8 @@ const KINDS: readonly { kind: PhotoKind; title: string; hint: string }[] = [
 ];
 const noteKey = (job: string, unit: string): string => `install/note/${job}/${unit}`;
 
+const INCOMPLETE = 'Шалгалт дутуу байна. Шалтгааныг тайлбарт бичнэ үү';
+
 export default function UnitWork() {
   const { job, unit: id } = useLocalSearchParams<{ job: string; unit: string }>();
   const state = useUnit(job, id);
@@ -81,7 +83,7 @@ function Work({
   }, [job, unit.id, unit.note]);
 
   const { device, checks } = unit;
-  const mine = device?.mine === true && checks !== null;
+  const mine = device?.mine === true;
   const local = (pending ?? []).filter((p) => p.job === job && p.unit === unit.id);
   const tiles = (kind: PhotoKind): Tile[] => [
     ...unit.photos.filter((p) => p.kind === kind).map((p) => ({ id: p.id, uri: photoUrl(job, unit.id, p.id) })),
@@ -130,8 +132,7 @@ function Work({
     attempt('finish', async () => {
       const text = note?.trim() ?? '';
       if (tiles('placement').length === 0) throw new ApiError('rejected', 'Төхөөрөмжийн байрлалын зураг авна уу');
-      if (!checks?.complete && !text)
-        throw new ApiError('rejected', 'Шалгалт дутуу байна. Шалтгааныг тайлбарт бичнэ үү');
+      if (checks && !checks.complete && !text) throw new ApiError('rejected', INCOMPLETE);
       await flushPhotos();
       await change(() => finishUnit(job, unit.id, text || null));
       await capabilities.store.remove([noteKey(job, unit.id)]).catch(() => undefined);
@@ -146,7 +147,8 @@ function Work({
       fallback={JOBS}
       footer={
         <>
-          {problem ? <ErrorNote>{problem}</ErrorNote> : null}
+          {/* Шалгалт энэ хооронд бүрэн болсон бол шаардлага хүчингүй. */}
+          {problem && !(problem === INCOMPLETE && checks?.complete) ? <ErrorNote>{problem}</ErrorNote> : null}
           {mine ? (
             unit.finished_at ? null : (
               <Button label="Машиныг дуусгах" busy={busy === 'finish'} onPress={() => void finish()} />
@@ -248,40 +250,48 @@ function Work({
       {mine ? (
         <>
           <Section title="Шалгалт">
-            <View role="list">
-              {checkRows(checks).map((r) => (
-                <View key={r.key} role="listitem" style={styles.check}>
-                  <State tone={r.tone} />
-                  <View style={{ flex: 1 }}>
-                    <T style={{ fontWeight: '600' }}>{r.title}</T>
-                    <T size="small" tone="muted">
-                      {r.text}
-                    </T>
-                  </View>
+            {checks ? (
+              <>
+                <View role="list">
+                  {checkRows(checks).map((r) => (
+                    <View key={r.key} role="listitem" style={styles.check}>
+                      <State tone={r.tone} />
+                      <View style={{ flex: 1 }}>
+                        <T style={{ fontWeight: '600' }}>{r.title}</T>
+                        <T size="small" tone="muted">
+                          {r.text}
+                        </T>
+                      </View>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-            {checks.connection.status === 'waiting' && waitedMin(checks) >= HINT_AFTER_MIN ? (
-              <Card tone="warning">
-                <T style={{ fontWeight: '600' }}>{waitedMin(checks)} минут хүлээлээ. Дараахыг шалгаарай</T>
-                {HINTS.map((h) => (
-                  <T key={h} size="small">
-                    {h}
-                  </T>
-                ))}
-              </Card>
-            ) : null}
-            {checks.ignition.status === 'ok' ? null : (
-              <Button
-                kind="secondary"
-                busy={busy === 'ignition'}
-                label={checks.ignition.status === 'not_wired' ? 'Асаалтын утас холбосон' : 'Асаалтын утас холбоогүй'}
-                onPress={() =>
-                  void attempt('ignition', () =>
-                    change(() => setIgnition(job, unit.id, checks.ignition.status === 'not_wired')),
-                  )
-                }
-              />
+                {checks.connection.status === 'waiting' && waitedMin(checks) >= HINT_AFTER_MIN ? (
+                  <Card tone="warning">
+                    <T style={{ fontWeight: '600' }}>{waitedMin(checks)} минут хүлээлээ. Дараахыг шалгаарай</T>
+                    {HINTS.map((h) => (
+                      <T key={h} size="small">
+                        {h}
+                      </T>
+                    ))}
+                  </Card>
+                ) : null}
+                {checks.ignition.status === 'ok' ? null : (
+                  <Button
+                    kind="secondary"
+                    busy={busy === 'ignition'}
+                    label={
+                      checks.ignition.status === 'not_wired' ? 'Асаалтын утас холбосон' : 'Асаалтын утас холбоогүй'
+                    }
+                    onPress={() =>
+                      void attempt('ignition', () =>
+                        change(() => setIgnition(job, unit.id, checks.ignition.status === 'not_wired')),
+                      )
+                    }
+                  />
+                )}
+              </>
+            ) : (
+              <T tone="muted">Шалгалт түр уншигдахгүй байна. Автоматаар дахин оролдоно.</T>
             )}
           </Section>
 
@@ -301,12 +311,13 @@ function Work({
 
           {note === null ? null : (
             <Input
-              label={checks.complete ? 'Тайлбар (заавал биш)' : 'Тайлбар: юу дутуу, яагаад'}
+              label={checks?.complete ? 'Тайлбар (заавал биш)' : 'Тайлбар: юу дутуу, яагаад'}
               value={note}
               maxLength={1000}
               multiline
               onChangeText={(v) => {
                 setNote(v);
+                setProblem(null);
                 void capabilities.store.set(noteKey(job, unit.id), v).catch(() => undefined);
               }}
             />

@@ -188,6 +188,7 @@ function Form({
           onChangeText={(v) => {
             setSerial(v);
             setScanned(false);
+            setProblem(null);
           }}
         />
         {scanned ? (
@@ -214,7 +215,10 @@ function Form({
         label="Загвар"
         value={model}
         options={models.map((m) => ({ key: m.id, label: `${m.vendor} ${m.name}` }))}
-        onChange={setModel}
+        onChange={(m) => {
+          setModel(m);
+          setProblem(null);
+        }}
       />
       <Input
         label="SIM-ийн утасны дугаар (заавал биш)"

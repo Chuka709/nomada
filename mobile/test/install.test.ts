@@ -73,7 +73,7 @@ it('IMEI: шалгах цифр, шошгоны бичвэрээс олох', ()
   expect(checkSerial('490154203237581')).toHaveProperty('doubt');
   expect(checkSerial('49015420323751')).toHaveProperty('doubt');
   expect(checkSerial('ab')).toHaveProperty('error');
-  expect(spaced('490154203237518')).toBe('4901 5420 3237 518');
+  expect(spaced('490154203237518')).toBe('4901\u00a05420\u00a03237\u00a0518');
 });
 
 it('шалгалтын бичвэр: дараагийн алхмыг хэлнэ, «муу» гэхгүй', () => {

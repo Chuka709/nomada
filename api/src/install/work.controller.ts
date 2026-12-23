@@ -496,6 +496,16 @@ export class InstallWorkController {
     }
   }
 
+  /** Харуулах шалгалт. ClickHouse түр унавал `null`: хадгалагдсан холболт, зураг алдаа мэт харагдах ёсгүй. */
+  async #visibleChecks(at: At, u: UnitRow): Promise<Checks | null> {
+    try {
+      return await this.#checks(at, u);
+    } catch (err) {
+      if (err instanceof ServiceUnavailableException) return null;
+      throw err;
+    }
+  }
+
   async #view(me: Installer, at: At): Promise<InstallerUnitView> {
     const { u, photos } = await this.db.withTenant(at.tenant, async (tx) => ({
       u: await readUnit(tx, at, me),
@@ -519,7 +529,7 @@ export class InstallWorkController {
             replaced: u.replaced_identifier ? { identifier: u.replaced_identifier, model: u.replaced_model } : null,
           }
         : null,
-      checks: u.device_id && u.mine ? await this.#checks(at, u) : null,
+      checks: u.device_id && u.mine ? await this.#visibleChecks(at, u) : null,
       photos: photos.map((p) => ({ ...p, created_at: p.created_at.toISOString() })),
       note: u.note,
       finished_at: u.finished_at?.toISOString() ?? null,

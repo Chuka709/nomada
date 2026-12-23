@@ -10453,6 +10453,7 @@ components:
                 model:
                   type: [string, 'null']
         checks:
+          description: Энэ ажлаар холбосон төхөөрөмжгүй, эсвэл шалгалтын өгөгдөл түр уншигдахгүй бол null
           oneOf:
             - $ref: '#/components/schemas/InstallationChecks'
             - type: 'null'
