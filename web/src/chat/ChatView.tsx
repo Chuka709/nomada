@@ -135,14 +135,17 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
           </div>
         </div>
         <div className="chat__rows">
-          {error ? (
+          {error && (
             <p className="nm-field__error chat__msg" role="alert">
               {error}
             </p>
-          ) : !list ? (
-            <p className="nm-muted chat__msg" role="status">
-              Ачаалж байна…
-            </p>
+          )}
+          {!list ? (
+            !error && (
+              <p className="nm-muted chat__msg" role="status">
+                Ачаалж байна…
+              </p>
+            )
           ) : (
             <>
               {list.data.length > 0 && (

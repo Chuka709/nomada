@@ -52,8 +52,8 @@ export default function Composer({
     try {
       for (const f of files) {
         onSend({ body: null, photo: await shrink(f), order });
-        setOrder(null);
       }
+      setOrder(null);
     } catch (err) {
       setError(onError(err));
     }

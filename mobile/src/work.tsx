@@ -133,11 +133,13 @@ export function WorkProvider({ children }: { children: ReactNode }) {
     const items = await pending(id);
     merge({ items });
     const [stop] = stops;
-    if (stop) throw stop;
+    // Зөвхөн чат үлдсэн бол (том зураг, удаан сүлжээ) маршрутаа шинэчилсээр байна.
+    if (stop && items.some((i) => i.kind !== 'message' && i.problem === null)) throw stop;
     const routes = await getRoutes();
     await capabilities.store.set(routesKey(id), routes);
     await dropDrafts(routes);
     merge({ routes, error: null, items: await pending(id) });
+    if (stop) throw stop;
   }, [merge]);
 
   const sync = useCallback((): Promise<void> => {

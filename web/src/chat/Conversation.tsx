@@ -18,6 +18,7 @@ import {
 import { announce, CHANGED, TOUCHED } from './chat-events';
 import { clock, isLate, mergeMessages, mergeRead, toBlocks } from './chat-list';
 import Composer from './Composer';
+import { changeOutbox, dropFromOutbox, patchOutbox, type Sending, useOutbox } from './outbox';
 
 interface Thread {
   tz: string;
@@ -28,10 +29,6 @@ interface Thread {
   read: Read;
   /** Нээх үед диспетчерүүдийн уншсан хязгаар: «Шинэ» зураас энд. */
   openedAt: number;
-}
-interface Sending extends Outgoing {
-  uri: string | null;
-  error: string | null;
 }
 const NEAR_PX = 80;
 
@@ -46,7 +43,7 @@ export default function Conversation({
 }) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState<Sending[]>([]);
+  const outbox = useOutbox(id);
   const [viewing, setViewing] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [below, setBelow] = useState(false);
@@ -135,6 +132,8 @@ export default function Conversation({
     };
   }, [pull, seen]);
 
+  const known = new Set(thread?.messages.map((m) => m.id));
+  const sending = outbox.filter((m) => !known.has(m.id));
   const count = (thread?.messages.length ?? 0) + sending.length;
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -181,13 +180,11 @@ export default function Conversation({
           // Завсарт нь жолоочийн мессеж орсон бол алгасалгүй нөхөж уншина.
           return done.seq <= last + 1 ? { ...t, messages: mergeMessages(t.messages, [done]) } : t;
         });
-        if ((current.current?.messages.at(-1)?.seq ?? 0) < done.seq) await pull();
-        setSending((s) => s.filter((x) => x.id !== m.id));
-        if (m.uri) URL.revokeObjectURL(m.uri);
+        if (alive.current && (current.current?.messages.at(-1)?.seq ?? 0) < done.seq) await pull();
+        dropFromOutbox(id, m);
         announce(CHANGED);
       } catch (err) {
-        const text = onError(err);
-        setSending((s) => s.map((x) => (x.id === m.id ? { ...x, error: text } : x)));
+        patchOutbox(id, m.id, onError(err));
       }
     });
   };
@@ -199,7 +196,7 @@ export default function Conversation({
       error: null,
     };
     atEnd.current = true;
-    setSending((s) => [...s, item]);
+    changeOutbox(id, (s) => [...s, item]);
     deliver(item);
   };
 
@@ -313,7 +310,7 @@ export default function Conversation({
                     type="button"
                     className="drv-link"
                     onClick={() => {
-                      setSending((s) => s.map((x) => (x.id === m.id ? { ...x, error: null } : x)));
+                      patchOutbox(id, m.id, null);
                       deliver(m);
                     }}
                   >
@@ -323,8 +320,7 @@ export default function Conversation({
                     type="button"
                     className="drv-link"
                     onClick={() => {
-                      setSending((s) => s.filter((x) => x.id !== m.id));
-                      if (m.uri) URL.revokeObjectURL(m.uri);
+                      dropFromOutbox(id, m);
                     }}
                   >
                     Болих

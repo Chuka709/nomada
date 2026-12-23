@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listChats, listMessages, type Message, sendMessage } from '@/chat/chat-api';
+import { changeOutbox, dropFromOutbox, outboxOf, patchOutbox, type Sending } from '@/chat/outbox';
 import { dayLabel, isLate, mergeMessages, mergeRead, shortWhen, toBlocks } from '@/chat/chat-list';
 
 const TZ = 'Asia/Hovd';
@@ -80,4 +81,14 @@ describe('API', () => {
       body: photo,
     });
   });
+});
+
+it('илгээж буй мессеж яриа бүрд тусдаа, бүтээгүй нь үлдэнэ', () => {
+  const m: Sending = { id: 'a', body: 'x', photo: null, order: null, uri: null, error: null };
+  changeOutbox('d', (s) => [...s, m, { ...m, id: 'b' }]);
+  patchOutbox('d', 'a', 'Сүлжээ');
+  expect(outboxOf('d').map((x) => x.error)).toEqual(['Сүлжээ', null]);
+  expect(outboxOf('e')).toEqual([]);
+  dropFromOutbox('d', m);
+  expect(outboxOf('d').map((x) => x.id)).toEqual(['b']);
 });
