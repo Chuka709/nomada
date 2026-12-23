@@ -51,6 +51,8 @@ tags:
     description: Цэг (POI) — харилцагч, агуулах зэрэг байршил.
   - name: Orders
     description: Захиалга (хүргэлт).
+  - name: Routes
+    description: Маршрут — нэг машины нэг өдрийн дараалсан цэгүүд (M07)
   - name: Me
     description: Нэвтэрсэн хэрэглэгч.
   - name: Realtime
@@ -3904,6 +3906,269 @@ paths:
       responses:
         '204':
           description: Устгасан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /routes:
+    get:
+      tags: [Routes]
+      operationId: listRoutes
+      summary: Нэг өдрийн маршрутууд
+      description: Эрх `orders.manage`. Зөвхөн харагдах машинуудынх.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: Байгууллагын цагийн бүсээр.
+          schema:
+            type: string
+            format: date
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/RoutePage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Routes]
+      operationId: createRoute
+      summary: Маршрут үүсгэж, захиалгуудыг машинд оноох
+      description: >-
+        Эрх `orders.manage`. Захиалга бүр `new` төлөвтэй, байршил нь тэмдэглэгдсэн байх ёстой; ачих цэгтэй бол ачих,
+        буулгах хоёулаа орно. Зам тооцож чадаагүй ч маршрут хадгалагдана (`plan_error`).
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/RouteInput'
+      responses:
+        '201':
+          description: Үүссэн
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Route'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /routes/preview:
+    post:
+      tags: [Routes]
+      operationId: previewRoute
+      summary: Хадгалахгүйгээр зам, цагийг тооцох
+      description: Эрх `orders.manage`. Байгаа маршрутыг засаж байвал `route_id`-г өгнө.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/RoutePreviewInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/RoutePreview'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /routes/{route_id}:
+    parameters:
+      - name: route_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Routes]
+      operationId: getRoute
+      summary: Нэг маршрут
+      description: Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Route'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    put:
+      tags: [Routes]
+      operationId: replaceRoute
+      summary: Маршрутыг бүтнээр нь солих
+      description: >-
+        Эрх `orders.manage`. Хассан захиалга `new` болно. Замд гарсан, дууссан захиалгыг хасахгүй, эхэлсэн маршрутын
+        машиныг солихгүй; `version` хуучирсан бол 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/RouteReplace'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Route'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Routes]
+      operationId: deleteRoute
+      summary: Эхлээгүй маршрутыг устгах
+      description: Эрх `orders.manage`. Захиалгууд нь `new` болно.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /routes/{route_id}/start:
+    parameters:
+      - name: route_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Routes]
+      operationId: startRoute
+      summary: Оноосон бүх захиалгыг «замдаа» болгох
+      description: Эрх `orders.manage`. Эхлүүлэх захиалга байхгүй бол 409.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Route'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /routes/{route_id}/plan:
+    parameters:
+      - name: route_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Routes]
+      operationId: replanRoute
+      summary: Зам, цагийг дахин тооцох
+      description: Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Route'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':

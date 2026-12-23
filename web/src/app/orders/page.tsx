@@ -10,16 +10,23 @@ export const metadata: Metadata = { title: 'Захиалга — Nomada' };
 export const dynamic = 'force-dynamic';
 
 // Server Component: нэвтрээгүй бол Keycloak руу. Эрхийг (`orders.manage`) API шалгана.
-export default async function OrdersPage() {
+export default async function OrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await readSession(serverEnv(), raw);
   if (!session) redirect('/auth/login?to=/orders');
+
+  const { order } = await searchParams;
+  const open = typeof order === 'string' && /^[0-9a-f-]{36}$/i.test(order) ? order : null;
 
   return (
     <div className="app">
       <TopBar current="/orders" email={session.email || session.sub} />
       <main className="app__body">
-        <OrdersView />
+        <OrdersView initialOrder={open} />
       </main>
     </div>
   );

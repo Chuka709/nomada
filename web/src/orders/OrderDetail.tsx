@@ -1,5 +1,6 @@
 'use client';
 // Нэг захиалга: мэдээлэл, байршил, төлөв солих, түүх.
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { phoneNumbers } from '@/places/places-api';
 import { number } from '@/reports/report-format';
@@ -31,7 +32,18 @@ const FIELD_LABEL: Record<string, string> = {
   pickup: 'ачаа авах',
   dropoff: 'хүргэх хаяг, цаг',
 };
+/** Оноосон, хассан машин, өдөр: `[өмнөх, дараах]`. Харах эрхгүй машины нэр ирэхгүй. */
+const routeText = (e: OrderEvent): string | null => {
+  const pair = e.changes?.['route'];
+  if (!Array.isArray(pair)) return null;
+  const [from, to] = pair as ({ unit?: string; date?: string } | null)[];
+  const at = to ?? from;
+  const text = [at?.unit ?? 'өөр машин', at?.date].filter(Boolean).join(', ');
+  return to ? `Машинд оноосон: ${text}` : `Маршрутаас хассан: ${text}`;
+};
 const eventText = (e: OrderEvent): string => {
+  const route = routeText(e);
+  if (route) return route;
   if (e.kind === 'created') return 'Үүсгэсэн';
   if (e.kind === 'edited') {
     return `Зассан: ${Object.keys(e.changes ?? {})
@@ -39,6 +51,7 @@ const eventText = (e: OrderEvent): string => {
       .join(', ')}`;
   }
   if (e.to_status === 'new') return e.attempt > 1 ? `Дахин нээсэн (${String(e.attempt)}-р оролдлого)` : 'Дахин нээсэн';
+  if (e.to_status === 'assigned') return 'Дахин нээсэн';
   return e.to_status ? STATUS_LABEL[e.to_status] : '';
 };
 
@@ -162,6 +175,16 @@ export default function OrderDetail({
             )
           )}
           <dl className="nm-dl">
+            {order.route && (
+              <>
+                <dt>Машин</dt>
+                <dd>
+                  <Link href={`/routes?date=${order.route.date}&route=${order.route.id}`}>
+                    {order.route.unit_name}, <span className="nm-num">{order.route.date}</span>
+                  </Link>
+                </dd>
+              </>
+            )}
             {order.customer && (
               <>
                 <dt>Хүлээн авагч</dt>
@@ -239,6 +262,11 @@ export default function OrderDetail({
             <>
               {act('cancelled', 'Цуцлах', 'nm-btn--ghost')}
               {act('failed', 'Амжилтгүй', 'nm-btn--secondary')}
+              {order.status === 'new' && order.dropoff.location && (
+                <Link className="nm-btn nm-btn--secondary" href={`/routes?order=${order.id}`}>
+                  Машинд оноох
+                </Link>
+              )}
               {order.status !== 'in_progress' && (
                 <button
                   type="button"

@@ -50,6 +50,7 @@ export const Order = z.object({
   note: z.string().nullable(),
   pickup: Stop.nullable(),
   dropoff: Stop,
+  route: z.object({ id: z.string(), date: z.string(), unit_id: z.string(), unit_name: z.string() }).nullable(),
   created_at: z.string(),
 });
 export type Order = z.infer<typeof Order>;

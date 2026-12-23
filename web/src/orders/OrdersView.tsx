@@ -16,6 +16,7 @@ import { isLate, StatusTag } from './StatusTag';
 const TABS: { key: string; label: string; status: readonly OrderStatus[] | null }[] = [
   { key: 'open', label: 'Нээлттэй', status: OPEN },
   { key: 'new', label: 'Шинэ', status: ['new'] },
+  { key: 'assigned', label: 'Оноосон', status: ['assigned', 'accepted'] },
   { key: 'in_progress', label: 'Замдаа', status: ['in_progress'] },
   { key: 'delivered', label: 'Хүргэсэн', status: ['delivered'] },
   { key: 'failed', label: 'Амжилтгүй', status: ['failed'] },
@@ -24,7 +25,7 @@ const TABS: { key: string; label: string; status: readonly OrderStatus[] | null 
 ];
 type Panel = { kind: 'detail'; id: string } | { kind: 'form'; order: Order | null } | { kind: 'import' } | null;
 
-export default function OrdersView() {
+export default function OrdersView({ initialOrder }: { initialOrder: string | null }) {
   const { block, handle } = useSettingsErrors();
   const [tab, setTab] = useState('open');
   const [q, setQ] = useState('');
@@ -37,7 +38,7 @@ export default function OrdersView() {
   const [more, setMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel>(initialOrder ? { kind: 'detail', id: initialOrder } : null);
   // Маягтад хадгалаагүй зүйл байхад өөр самбар нээх гэвэл эхлээд асууна.
   const dirty = useRef(false);
   const [pending, setPending] = useState<Panel>(null);
@@ -131,6 +132,7 @@ export default function OrdersView() {
   const count = (key: string): number | null => {
     if (!summary) return null;
     if (key === 'open') return Object.values(summary.counts).reduce((a, b) => a + b, 0);
+    if (key === 'assigned') return (summary.counts['assigned'] ?? 0) + (summary.counts['accepted'] ?? 0);
     return summary.counts[key] ?? null;
   };
   const filtered = query.trim() !== '' || missing || tab !== 'open';
@@ -265,6 +267,7 @@ export default function OrdersView() {
                       </td>
                       <td>
                         <StatusTag order={o} />
+                        {o.route && <small className="nm-muted">{o.route.unit_name}</small>}
                       </td>
                       <td>
                         <div className="ord-clip nm-strong">{o.dropoff.name ?? o.dropoff.address}</div>

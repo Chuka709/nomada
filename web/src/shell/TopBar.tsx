@@ -9,6 +9,7 @@ export const NAV = [
   { href: '/map', label: 'Газрын зураг' },
   { href: '/units', label: 'Машинууд' },
   { href: '/orders', label: 'Захиалга' },
+  { href: '/routes', label: 'Маршрут' },
   { href: '/geofences', label: 'Геозон' },
   { href: '/places', label: 'Цэг' },
   { href: '/reports', label: 'Тайлан' },
