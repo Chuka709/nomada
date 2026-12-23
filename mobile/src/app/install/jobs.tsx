@@ -24,11 +24,7 @@ export default function InstallerJobs() {
   const [error, setError] = useState<ApiError | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const router = useRouter();
-  const running = useRef(false);
-  const load = useCallback(async () => {
-    // Зэрэг ачаалбал ажил хүлээж авахаас өмнөх жагсаалт хожуу ирж дарж болзошгүй.
-    if (running.current) return;
-    running.current = true;
+  const refresh = useCallback(async () => {
     try {
       const pending = capabilities.pendingInvite.take();
       if (pending) {
@@ -58,12 +54,23 @@ export default function InstallerJobs() {
       // Эрх хаагдсан бол машины мэдээлэл дэлгэцэд үлдэхгүй.
       if (e.kind === 'blocked') setData(null);
       setError(e);
-    } finally {
-      running.current = false;
     }
   }, [router]);
+  // Нэг нэгээр: зэрэг ачаалбал хуучин жагсаалт хожуу ирж шинийг дарна. Дундуур нь ирсэн хүсэлт (танилцуулга зөвшөөрсөн,
+  // апп сэргэсэн) алдагдахгүй: дуусмагц дахин ачаална.
+  const running = useRef(false);
+  const again = useRef(false);
+  const load = useCallback(async () => {
+    again.current = true;
+    if (running.current) return;
+    running.current = true;
+    while (again.current) {
+      again.current = false;
+      await refresh();
+    }
+    running.current = false;
+  }, [refresh]);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load() төлөвөө зөвхөн await-ийн дараа өөрчилнө
     void load();
     return capabilities.onWake(() => void load());
   }, [load]);

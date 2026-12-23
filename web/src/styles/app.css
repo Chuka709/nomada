@@ -3999,6 +3999,10 @@ label.rt-free__row {
   align-self: flex-start;
   margin-bottom: var(--space-4);
 }
+.in-url {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .in-more {
   margin-top: var(--space-4);
 }

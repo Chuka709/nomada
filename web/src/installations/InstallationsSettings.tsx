@@ -594,7 +594,7 @@ function LinkDialog({
   invite: Invite;
   onClose: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const url = installUrl(window.location.origin, invite.token);
   return (
     <Dialog title="Холбоос бэлэн" onClose={onClose}>
@@ -610,6 +610,11 @@ function LinkDialog({
         <p className="nm-muted">
           {whenText(invite.expires_at, new Date())} хүртэл, нэг удаа ажиллана. Цонхыг хаасны дараа дахин харуулахгүй.
         </p>
+        {copied === false && (
+          <p className="uf-dialog__error" role="alert">
+            Хуулж чадсангүй. Холбоосыг сонгож хуулна уу: <span className="in-url">{url}</span>
+          </p>
+        )}
       </div>
       <div className="nm-dialog__footer">
         <button

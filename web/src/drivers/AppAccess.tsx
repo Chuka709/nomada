@@ -205,7 +205,7 @@ function InviteDialog({
   const [invite, setInvite] = useState<Invite | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const field = useId();
   if (invite) {
     const url = inviteUrl(window.location.origin, invite.token);
@@ -224,6 +224,11 @@ function InviteDialog({
             {localTime(invite.expires_at).slice(0, 16)} хүртэл, нэг удаа ажиллана. Холбоосыг зөвхөн энэ хүнд өгнө үү:
             цонхыг хаасны дараа дахин харуулахгүй.
           </p>
+          {copied === false && (
+            <p className="uf-dialog__error" role="alert">
+              Хуулж чадсангүй. Холбоосыг сонгож хуулна уу: <span className="in-url">{url}</span>
+            </p>
+          )}
         </div>
         <div className="nm-dialog__footer">
           <button
