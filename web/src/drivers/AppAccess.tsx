@@ -1,9 +1,9 @@
 'use client';
 // Жолоочийн самбар дахь «Аппын эрх»: нээх, нэг удаагийн холбоос (QR), түгжээ, бүх төхөөрөмжөөс гаргах, хаах.
 import { useCallback, useEffect, useId, useState } from 'react';
-import { encode } from 'uqr';
 import { localTime } from '@/messages/messages-api';
 import { Confirm, Dialog } from '@/ui/dialogs';
+import { Qr } from '@/ui/Qr';
 import {
   accessText,
   type AppAccess as Access,
@@ -308,19 +308,5 @@ function InviteDialog({
         </div>
       </form>
     </Dialog>
-  );
-}
-
-/** Шөнийн горимд ч цагаан дэвсгэр дээр: олон камер урвуу өнгийг уншдаггүй. */
-function Qr({ text }: { text: string }) {
-  const { data, size } = encode(text, { ecc: 'M', border: 4 });
-  const d = data
-    .flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${String(x)} ${String(y)}h1v1h-1z`] : [])))
-    .join('');
-  return (
-    <svg className="drv-qr" viewBox={`0 0 ${String(size)} ${String(size)}`} role="img" aria-label="Холбоосын QR код">
-      <rect width={size} height={size} fill="#fff" />
-      <path d={d} fill="#000" shapeRendering="crispEdges" />
-    </svg>
   );
 }

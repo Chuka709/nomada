@@ -3994,6 +3994,20 @@ label.rt-free__row {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
+/* Суурилуулалтын ажил */
+.in-view {
+  align-self: flex-start;
+  margin-bottom: var(--space-4);
+}
+.in-more {
+  margin-top: var(--space-4);
+}
+.in-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
 .drv-invite ol {
   margin: 0;
   padding-inline-start: var(--space-5);

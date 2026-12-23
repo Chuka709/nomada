@@ -107,6 +107,7 @@ export function WorkProvider({ children }: { children: ReactNode }) {
     const { id } = fresh;
     await capabilities.store.set(PROFILE, fresh);
     capabilities.lastLogin.set(fresh.login);
+    capabilities.lastMode.set('driver');
     merge({ profile, items: await pending(id) });
     if (!fresh.consent.accepted_at) return;
     const stops: ApiError[] = [];

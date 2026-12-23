@@ -3,7 +3,7 @@
 import type { Capabilities } from './types';
 
 export { SignaturePad } from './SignaturePad';
-export type { InstallHint, MapApp, PushDevice, PushPermission, Store } from './types';
+export type { InstallHint, MapApp, Mode, PushDevice, PushPermission, Store } from './types';
 
 const later = (): never => {
   throw new Error('Store-ийн хувилбар хараахан бэлэн биш (ADR-0017)');
@@ -34,12 +34,15 @@ export const capabilities: Capabilities = {
   openMap: later,
   call: later,
   apiBase: '',
+  installApiBase: '',
   signIn: later,
   signOut: later,
   inviteToken: () => null,
   clearInvite: () => undefined,
   signInFailed: () => false,
   lastLogin: { get: () => null, set: () => undefined },
+  lastMode: { get: () => 'driver', set: () => undefined },
+  pendingInvite: { set: later, take: () => null },
   onInstallHint: () => () => undefined,
   install: later,
   start: () => undefined,

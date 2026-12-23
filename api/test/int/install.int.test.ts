@@ -119,6 +119,7 @@ describe('ажил үүсгэх', () => {
 
   it('дуусах өдрийн төгсгөл байгууллагын цагаар', async () => {
     const { job: j } = await create();
+    expect(j.expires_on).toBe(day(5));
     const { rows } = await owner.query<{ d: string }>(
       `SELECT to_char($1::timestamptz AT TIME ZONE timezone, 'YYYY-MM-DD HH24:MI') AS d FROM tenants WHERE id = $2`,
       [j.expires_at, t.tenant.id],

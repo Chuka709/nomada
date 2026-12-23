@@ -1,8 +1,10 @@
 // Нэвтэрсэн жолоочийн дэлгэцүүдийн нийтлэг хаалга: ачаалах, эрх, танилцуулга.
 import { Stack } from 'expo-router';
 import { View } from 'react-native';
+import { giveConsent } from '@/api';
 import { ChatProvider } from '@/chat';
 import { Consent } from '@/Consent';
+import { CONSENT, CONSENT_VERSION } from '@/consent';
 import { PushProvider } from '@/push';
 import { usePalette } from '@/theme';
 import { Button, Loading, Screen, T, Title } from '@/ui';
@@ -16,6 +18,7 @@ export default function DriverLayout() {
   );
 }
 
+const TERMS = { version: CONSENT_VERSION, sections: CONSENT };
 const TITLE = { offline: 'Холбогдож чадсангүй', blocked: 'Эрх хаалттай' } as const;
 
 function Gate() {
@@ -40,7 +43,9 @@ function Gate() {
     );
   }
   if (!profile) return <Loading />;
-  if (!profile.consent.accepted_at) return <Consent version={profile.consent.version} onDone={retry} />;
+  if (!profile.consent.accepted_at) {
+    return <Consent version={profile.consent.version} terms={TERMS} give={giveConsent} onDone={retry} />;
+  }
   return (
     <ChatProvider key={profile.id} driver={profile.id}>
       <PushProvider driver={profile.id}>

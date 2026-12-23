@@ -2,11 +2,12 @@
 import 'server-only';
 import { z } from 'zod';
 
-/** Нэвтрэлтийн нэг тал: ажилтны вэб (`/`) эсвэл жолоочийн апп (`/m`, ADR-0022). Cookie, хугацаа, буцах хаяг тусдаа. */
+/** Нэвтрэлтийн нэг тал: ажилтны вэб (`/`), жолоочийн апп (`/m`, ADR-0022), суурилуулагчийн горим (`/m/install`, ADR-0023).
+ * Cookie, хугацаа, буцах хаяг тусдаа. */
 export interface Realm {
-  kind: 'staff' | 'driver';
+  kind: 'staff' | 'driver' | 'installer';
   /** Cookie-ийн `Path` ба `/auth/*` замын угтвар. */
-  base: '' | '/m';
+  base: '' | '/m' | '/m/install';
   sessionCookie: string;
   txCookie: string;
   /** Cookie-ийн дээд хугацаа; бодит хүчинтэй эсэхийг Keycloak-ийн refresh token шийднэ. */
@@ -29,6 +30,14 @@ export const DRIVER: Realm = {
   sessionTtlSec: 30 * 24 * 60 * 60,
   home: '/m/home',
 };
+export const INSTALLER: Realm = {
+  kind: 'installer',
+  base: '/m/install',
+  sessionCookie: 'nomada_installer_session',
+  txCookie: 'nomada_installer_auth_tx',
+  sessionTtlSec: 30 * 24 * 60 * 60,
+  home: '/m/install/jobs',
+};
 
 const httpUrl = z.url({ protocol: /^https?$/ }).transform((u) => u.replace(/\/+$/, ''));
 
@@ -41,6 +50,9 @@ const Schema = z
     // Жолоочийн апп (`/m`). Хоосон бол хаалттай.
     DRIVER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
     DRIVER_OIDC_CLIENT_ID: z.string().min(1).default('nomada-driver-app'),
+    // Суурилуулагчийн горим (`/m/install`). Хоосон бол хаалттай.
+    INSTALLER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
+    INSTALLER_OIDC_CLIENT_ID: z.string().min(1).default('nomada-installer-app'),
     // Session cookie-г шифрлэх түлхүүр (≥ 32 тэмдэгт). Production-д нууцын сангаас.
     SESSION_SECRET: z.string().min(32),
     API_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
@@ -55,6 +67,14 @@ const Schema = z
     {
       error: 'DRIVER_OIDC_ISSUER нь https эсвэл localhost байх ёстой',
       path: ['DRIVER_OIDC_ISSUER'],
+    },
+  )
+  .refine(
+    (e) =>
+      !e.INSTALLER_OIDC_ISSUER || e.INSTALLER_OIDC_ISSUER.startsWith('https://') || isLocal(e.INSTALLER_OIDC_ISSUER),
+    {
+      error: 'INSTALLER_OIDC_ISSUER нь https эсвэл localhost байх ёстой',
+      path: ['INSTALLER_OIDC_ISSUER'],
     },
   );
 
@@ -78,6 +98,16 @@ export function parseServerEnv(src: Record<string, string | undefined>): ServerE
 export function driverEnv(env: ServerEnv = serverEnv()): ServerEnv | null {
   if (!env.DRIVER_OIDC_ISSUER) return null;
   return { ...env, OIDC_ISSUER: env.DRIVER_OIDC_ISSUER, OIDC_CLIENT_ID: env.DRIVER_OIDC_CLIENT_ID, realm: DRIVER };
+}
+/** Суурилуулагчийн тал. Тохируулаагүй бол `null`. */
+export function installerEnv(env: ServerEnv = serverEnv()): ServerEnv | null {
+  if (!env.INSTALLER_OIDC_ISSUER) return null;
+  return {
+    ...env,
+    OIDC_ISSUER: env.INSTALLER_OIDC_ISSUER,
+    OIDC_CLIENT_ID: env.INSTALLER_OIDC_CLIENT_ID,
+    realm: INSTALLER,
+  };
 }
 
 let cached: ServerEnv | undefined;

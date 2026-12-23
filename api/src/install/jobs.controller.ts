@@ -39,14 +39,16 @@ const VISIBLE = `(NOT EXISTS (SELECT 1 FROM installation_job_units ju JOIN units
              JOIN units u ON u.tenant_id = ju.tenant_id AND u.id = ju.unit_id AND u.status <> 'deleted'
             WHERE ju.tenant_id = j.tenant_id AND ju.job_id = j.id)))`;
 const SELECT = `SELECT j.id::text AS id, j.status, j.expires_at <= now() AS over, j.installer_name, j.installer_login, j.note,
-         j.new_unit_limit, j.expires_at, j.installer_id IS NOT NULL AS linked, j.accepted_at, j.detached_at, j.closed_at, j.created_at,
+         j.new_unit_limit, j.expires_at, to_char((j.expires_at - interval '1 second') AT TIME ZONE t.timezone, 'YYYY-MM-DD') AS expires_on,
+         j.installer_id IS NOT NULL AS linked, j.accepted_at, j.detached_at, j.closed_at, j.created_at,
          c.display_name AS created_by,
          (SELECT i.expires_at FROM installation_invites i WHERE i.tenant_id = j.tenant_id AND i.job_id = j.id
              AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()) AS invite_expires_at,
          coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'plate_number', u.plate_number) ORDER BY u.name, u.id)
             FROM installation_job_units ju JOIN units u ON u.tenant_id = ju.tenant_id AND u.id = ju.unit_id
            WHERE ju.tenant_id = j.tenant_id AND ju.job_id = j.id AND u.status <> 'deleted'), '[]') AS units
-    FROM installation_jobs j LEFT JOIN users c ON c.tenant_id = j.tenant_id AND c.id = j.created_by
+    FROM installation_jobs j JOIN tenants t ON t.id = j.tenant_id
+    LEFT JOIN users c ON c.tenant_id = j.tenant_id AND c.id = j.created_by
    WHERE j.tenant_id = $1 AND ${VISIBLE}`;
 const ONE_SQL = `${SELECT} AND j.id = $4::uuid`;
 const LIST_SQL = `${SELECT} AND (j.status = 'open' AND j.expires_at > now()) = $4
@@ -105,6 +107,7 @@ interface Row {
   note: string | null;
   new_unit_limit: number;
   expires_at: Date;
+  expires_on: string;
   linked: boolean;
   accepted_at: Date | null;
   detached_at: Date | null;
@@ -124,6 +127,8 @@ export interface JobView {
   new_unit_limit: number;
   units: Row['units'];
   expires_at: string;
+  /** Хүчинтэй сүүлийн өдөр, байгууллагын цагаар. */
+  expires_on: string;
   accepted_at: string | null;
   /** Суурилуулагч PIN-ээ шинэчилсэн тул шинэ холбоос хэрэгтэй. */
   detached: boolean;
@@ -149,6 +154,7 @@ function toView(r: Row): JobView {
     new_unit_limit: r.new_unit_limit,
     units: r.units,
     expires_at: r.expires_at.toISOString(),
+    expires_on: r.expires_on,
     accepted_at: r.linked ? (r.accepted_at?.toISOString() ?? null) : null,
     detached: r.detached_at !== null && !r.linked,
     invite_expires_at: r.status === 'open' && !r.over ? (r.invite_expires_at?.toISOString() ?? null) : null,

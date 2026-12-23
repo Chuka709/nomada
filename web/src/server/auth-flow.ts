@@ -1,4 +1,4 @@
-// Нэвтрэлтийн урсгал (code + PKCE S256, state, nonce). Ажилтан (`/auth/*`) ба жолооч (`/m/auth/*`) ижил кодоор, тусдаа realm,
+// Нэвтрэлтийн урсгал (code + PKCE S256, state, nonce). Ажилтан (`/auth/*`), жолооч (`/m/auth/*`), суурилуулагч (`/m/install/auth/*`) ижил кодоор, тусдаа realm,
 // cookie-гоор (`env.realm`).
 import 'server-only';
 import * as oidc from 'openid-client';
@@ -56,7 +56,7 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
   const failed = (status: number, body: string): Response =>
     env.realm.kind === 'staff'
       ? text(status, body)
-      : NextResponse.redirect(new URL('/m/login?failed=1', env.APP_URL), 303);
+      : NextResponse.redirect(new URL(`${env.realm.base}/login?failed=1`, env.APP_URL), 303);
   if (!tx) return failed(400, 'Нэвтрэлтийн хугацаа дууссан эсвэл буруу хүсэлт. /auth/login-оос дахин эхлүүлнэ үү.');
 
   // Proxy-гийн ард `req.url` дотоод хаяг байж болох тул APP_URL дээр сэргээнэ (redirect_uri-тай яг таарна).
@@ -69,7 +69,7 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
       expectedNonce: tx.nonce,
       idTokenExpected: true,
     });
-    session = sessionFromTokens(tokens);
+    session = sessionFromTokens(env, tokens);
   } catch (err) {
     console.error('Нэвтрэлт амжилтгүй:', err);
     return failed(401, 'Нэвтрэлт амжилтгүй боллоо. /auth/login-оос дахин оролдоно уу.');

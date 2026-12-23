@@ -32,11 +32,16 @@ export function oidcConfig(env: ServerEnv): Promise<oidc.Configuration> {
 export const callbackUrl = (env: ServerEnv): string => `${env.APP_URL}${env.realm.base}/auth/callback`;
 
 /** Token-ий хариунаас session. `tenant_id` claim-гүй token-ыг API ч хүлээж авахгүй — энд эрт татгалзана. */
-export function sessionFromTokens(t: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers): Session {
+export function sessionFromTokens(
+  env: ServerEnv,
+  t: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers,
+): Session {
   const claims = t.claims();
   if (!t.refresh_token) throw new Error('Keycloak refresh token буцаасангүй');
   if (!claims) throw new Error('Keycloak ID token буцаасангүй');
-  if (typeof claims['tenant_id'] !== 'string') throw new Error('Хэрэглэгчид tenant_id тохируулаагүй');
+  // Суурилуулагч аль ч байгууллагад уягдаагүй (ADR-0023).
+  if (env.realm.kind !== 'installer' && typeof claims['tenant_id'] !== 'string')
+    throw new Error('Хэрэглэгчид tenant_id тохируулаагүй');
   const expiresIn = t.expiresIn() ?? 60;
   return {
     at: t.access_token,
@@ -57,7 +62,7 @@ export function refreshSession(env: ServerEnv, s: Session): Promise<Session> {
   if (!p) {
     p = oidcConfig(env)
       .then((c) => oidc.refreshTokenGrant(c, s.rt))
-      .then(sessionFromTokens)
+      .then((t) => sessionFromTokens(env, t))
       .finally(() => setTimeout(() => inflight.delete(s.rt), 5_000));
     inflight.set(s.rt, p);
   }

@@ -2,6 +2,9 @@
 // хувилбарт `index.ts`. Платформын салаа (`Platform.OS`) дэлгэцэд бичихгүй.
 export type InstallHint = 'prompt' | 'ios' | null;
 
+/** Нэг апп, хоёр тусдаа нэвтрэлт (ADR-0023): жолооч `/m/`, суурилуулагч `/m/install/`. */
+export type Mode = 'driver' | 'installer';
+
 export type MapApp = 'google' | '2gis' | 'waze';
 
 /** Төхөөрөмж дээрх жижиг сан (вэбд IndexedDB). Blob хадгалж болно. */
@@ -50,12 +53,13 @@ export interface Capabilities {
   /** Зөвхөн цэгийн координат дамжина (ADR-0022 §4). */
   openMap(app: MapApp, to: { lat: number; lon: number }): void;
   call(phone: string): void;
-  /** Аппын API-ийн үндсэн хаяг. */
+  /** Жолоочийн API-ийн үндсэн хаяг. */
   apiBase: string;
+  installApiBase: string;
   /** Нэвтрэх урсгал руу шилжинэ. `login` — урьдчилж бөглөх нэр. */
-  signIn(login: string | null): void;
+  signIn(login: string | null, mode?: Mode): void;
   /** Энэ төхөөрөмжийн нэвтрэлтийг дуусгана. */
-  signOut(): Promise<void>;
+  signOut(mode?: Mode): Promise<void>;
   /** Нээсэн холбоосны нэг удаагийн token. */
   inviteToken(): string | null;
   /** Ашигласан token-ийг хаяг, түүхээс арилгана. */
@@ -63,7 +67,11 @@ export interface Capabilities {
   /** Нэвтрэлт бүтэлгүйтээд буцаж ирсэн. */
   signInFailed(): boolean;
   /** Сүүлд нэвтэрсэн нэр: нууц биш, зөвхөн бөглөхөд. */
-  lastLogin: { get(): string | null; set(login: string): void };
+  lastLogin: { get(mode?: Mode): string | null; set(login: string, mode?: Mode): void };
+  /** Сүүлд ашигласан горим: нүүр дэлгэцээс нээхэд зөв нэвтрэх хуудас гарна. */
+  lastMode: { get(): Mode; set(mode: Mode): void };
+  /** Нэвтэрч ирэх хүртэл хадгалах ажлын холбоос. Зөвхөн энэ цонхонд, хаяг болон серверт гарахгүй. `take` — авмагц устгана. */
+  pendingInvite: { set(token: string): void; take(): string | null };
   /** Нүүр дэлгэцэд нэмэх боломж. Өөрчлөгдөхөд `listener` дуудагдана; буцаасан функц нь салгана. */
   onInstallHint(listener: (hint: InstallHint) => void): () => void;
   install(): Promise<void>;

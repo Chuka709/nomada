@@ -9475,7 +9475,7 @@ components:
           format: uuid
     InstallationJob:
       type: object
-      required: [id, status, installer_name, installer_phone, note, new_unit_limit, units, expires_at, accepted_at, detached, invite_expires_at, closed_at, created_at, created_by]
+      required: [id, status, installer_name, installer_phone, note, new_unit_limit, units, expires_at, expires_on, accepted_at, detached, invite_expires_at, closed_at, created_at, created_by]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -9510,6 +9510,10 @@ components:
         expires_at:
           type: string
           format: date-time
+        expires_on:
+          type: string
+          format: date
+          description: Хүчинтэй сүүлийн өдөр, байгууллагын цагаар
         accepted_at:
           type: [string, 'null']
           format: date-time

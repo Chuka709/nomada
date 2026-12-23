@@ -1,4 +1,4 @@
-// Аппын бүрхүүлийг сүлжээгүй нээнэ. Өгөгдөл (`/m/api`), нэвтрэлт (`/m/auth`) энд ХЭЗЭЭ Ч кэшлэгдэхгүй.
+// Аппын бүрхүүлийг сүлжээгүй нээнэ. Өгөгдөл (`/m/api`), нэвтрэлт (`/m/auth`; суурилуулагчийнх `/m/install/…`) энд ХЭЗЭЭ Ч кэшлэгдэхгүй.
 // VERSION, FILES-ийг build бөглөнө (scripts/export-web.mjs): агуулга өөрчлөгдвөл шинэ кэш.
 const VERSION = '__VERSION__';
 const FILES = self.__FILES__;
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/m/')) return;
-  if (url.pathname.startsWith('/m/api/') || url.pathname.startsWith('/m/auth/')) return;
+  if (/^\/m\/(install\/)?(api|auth)\//.test(url.pathname)) return;
   if (request.mode === 'navigate') {
     // Шинэ хувилбарыг сүлжээнээс; 4 секундэд ирэхгүй бол хадгалснаас.
     event.respondWith(
