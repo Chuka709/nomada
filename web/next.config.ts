@@ -8,6 +8,8 @@ if (REALTIME_ORIGIN !== '' && !/^wss?:\/\/[\w.-]+(:\d+)?$/.test(REALTIME_ORIGIN)
 
 const DRIVER_APP_CSP = [
   "default-src 'self'",
+  // Баркод уншигчийн WebAssembly (ADR-0023 §5). JS-ийн `unsafe-eval` биш: eval, new Function хориотой хэвээр.
+  "script-src 'self' 'wasm-unsafe-eval'",
   // react-native-web хэв маягаа ажиллах үедээ <style>-д бичдэг. Скриптэд inline, eval зөвшөөрөхгүй.
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
@@ -43,6 +45,11 @@ const config: NextConfig = {
       {
         // Нэр нь агуулгын hash-тай. index.html, sw.js нь анхдагчаар (`max-age=0`) дахин шалгагдана.
         source: '/m/_expo/static/:path*',
+        headers: [{ key: 'cache-control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        // Нэрэнд нь багцын хувилбар бий.
+        source: '/m/assets/:file(zxing_reader-.*\\.wasm)',
         headers: [{ key: 'cache-control', value: 'public, max-age=31536000, immutable' }],
       },
       {

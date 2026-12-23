@@ -10,12 +10,14 @@ import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { Confirm, Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
 import { Qr } from '@/ui/Qr';
-import { type BriefUnit, listBriefUnits } from '@/units/groups-api';
+import { loadDriverAccess } from '@/drivers/drivers-api';
+import { type BriefUnit, buildTree, type GroupNode, listBriefUnits, listGroups } from '@/units/groups-api';
 import {
   cancelJob,
   createJob,
   dayFrom,
   extendJob,
+  hasResult,
   installUrl,
   type Invite,
   type Job,
@@ -26,12 +28,13 @@ import {
   MAX_JOB_UNITS,
   newInvite,
 } from './jobs-api';
+import ResultDialog from './ResultDialog';
 
 type View = 'open' | 'closed';
 type Open =
   | { what: 'create' }
   | { what: 'link'; name: string; phone: string; invite: Invite }
-  | { what: 'renew' | 'extend' | 'cancel'; job: Job };
+  | { what: 'result' | 'renew' | 'extend' | 'cancel'; job: Job };
 type OnError = (err: unknown) => string;
 
 export default function InstallationsSettings() {
@@ -198,6 +201,7 @@ export default function InstallationsSettings() {
           }}
         />
       )}
+      {open?.what === 'result' && <ResultDialog job={open.job} onClose={close} onError={handle} />}
       {open?.what === 'link' && <LinkDialog {...open} onClose={close} />}
       {open?.what === 'renew' && (
         <RenewDialog
@@ -241,7 +245,7 @@ function JobRow({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: (o: Open
   const status = jobStatus(j, (iso) => whenText(iso, now));
   const units = jobUnits(j);
   const closed = j.status === 'done' || j.status === 'cancelled';
-  const act = (what: 'renew' | 'extend' | 'cancel', label: string) => (
+  const act = (what: 'result' | 'renew' | 'extend' | 'cancel', label: string) => (
     <button
       type="button"
       className={`nm-btn nm-btn--ghost nm-btn--sm${what === 'cancel' ? ' uf-table__del' : ''}`}
@@ -269,6 +273,7 @@ function JobRow({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: (o: Open
         <span className="nm-muted ar-table__text nm-num">{status.detail}</span>
       </td>
       <td className="is-num uf-table__actions">
+        {hasResult(j) && act('result', 'Дүн')}
         {!closed && (
           <>
             {j.status !== 'expired' && act('renew', j.status === 'accepted' ? 'PIN шинэчлэх' : 'Шинэ холбоос')}
@@ -298,14 +303,18 @@ function CreateDialog({
   const [day, setDay] = useState(() => dayFrom(today, 7));
   const [note, setNote] = useState('');
   const [units, setUnits] = useState<BriefUnit[] | null>(null);
+  const [groups, setGroups] = useState<{ list: GroupNode[]; required: boolean } | null>(null);
+  const [group, setGroup] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    listBriefUnits().then(
-      (u) => {
-        if (!cancelled) setUnits(u);
+    Promise.all([listBriefUnits(), listGroups(), loadDriverAccess()]).then(
+      ([u, g, access]) => {
+        if (cancelled) return;
+        setUnits(u);
+        setGroups({ list: buildTree(g), required: access.groupRequired });
       },
       (err: unknown) => {
         if (!cancelled) setError(onError(err));
@@ -326,6 +335,10 @@ function CreateDialog({
       setError('Машин сонгох эсвэл шинэ машины тоо оруулна уу');
       return;
     }
+    if (extra > 0 && groups?.required && !group) {
+      setError('Шинэ машин орох бүлгийг сонгоно уу');
+      return;
+    }
     setBusy(true);
     setError(null);
     createJob({
@@ -333,6 +346,7 @@ function CreateDialog({
       installer_phone: phone.trim(),
       unit_ids: unitIds,
       new_unit_limit: extra,
+      new_unit_group_id: extra > 0 && group ? group : null,
       note: note.trim() || null,
       expires_on: day,
     }).then(
@@ -416,6 +430,28 @@ function CreateDialog({
             </Field>
             <DayField day={day} today={today} onChange={setDay} />
           </div>
+          {Number(limit) > 0 && groups && groups.list.length > 0 && (
+            <Field label="Шинэ машин орох бүлэг" optional={!groups.required}>
+              {(id) => (
+                <select
+                  id={id}
+                  className="nm-input"
+                  value={group}
+                  onChange={(e) => {
+                    setGroup(e.target.value);
+                  }}
+                >
+                  <option value="">{groups.required ? 'Сонгоно уу' : 'Бүлэггүй'}</option>
+                  {groups.list.map((n) => (
+                    <option key={n.group.id} value={n.group.id}>
+                      {'\u00a0\u00a0'.repeat(n.depth)}
+                      {n.group.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
           <Field label="Заавар" optional>
             {(id) => (
               <textarea

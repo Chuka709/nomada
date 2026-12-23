@@ -2,6 +2,7 @@
 // түгээгдэнэ (ADR-0017); энд дуудагдвал чимээгүй буруу ажиллахын оронд шууд алдаа өгнө.
 import type { Capabilities } from './types';
 
+export { Scanner } from './Scanner';
 export { SignaturePad } from './SignaturePad';
 export type { InstallHint, MapApp, Mode, PushDevice, PushPermission, Store } from './types';
 

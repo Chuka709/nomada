@@ -16,9 +16,14 @@ const JOBS_SQL = 'SELECT tenant_id::text AS tenant_id, job_id::text AS job_id FR
 const ACCEPT_SQL = 'SELECT app.accept_installation($1, $2::uuid) AS result';
 const CONSENT_SQL = 'SELECT app.installer_consent($1::uuid, $2)';
 const DETAIL_SQL = `SELECT j.id::text AS id, t.name AS organization, t.timezone, j.note, j.new_unit_limit, j.expires_at,
+         (SELECT count(*)::int FROM installation_job_units a WHERE a.tenant_id = j.tenant_id AND a.job_id = j.id AND a.added) AS added_units,
          coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'plate_number', u.plate_number, 'type', u.type,
                     'has_device', EXISTS (SELECT 1 FROM devices d
-                       WHERE d.tenant_id = u.tenant_id AND d.unit_id = u.id AND d.removed_at IS NULL)) ORDER BY u.name, u.id)
+                       WHERE d.tenant_id = u.tenant_id AND d.unit_id = u.id AND d.removed_at IS NULL),
+                    'state', CASE WHEN ju.finished_at IS NOT NULL THEN 'finished' WHEN EXISTS (SELECT 1 FROM devices d
+                       JOIN installation_devices w ON w.tenant_id = d.tenant_id AND w.device_id = d.id AND w.job_id = ju.job_id
+                      WHERE d.tenant_id = u.tenant_id AND d.unit_id = u.id AND d.removed_at IS NULL) THEN 'installed' ELSE 'todo' END)
+                  ORDER BY u.name, u.id)
             FROM installation_job_units ju JOIN units u ON u.tenant_id = ju.tenant_id AND u.id = ju.unit_id
            WHERE ju.tenant_id = j.tenant_id AND ju.job_id = j.id AND u.status <> 'deleted'), '[]') AS units
     FROM installation_jobs j JOIN tenants t ON t.id = j.tenant_id
@@ -36,8 +41,10 @@ interface Row {
   timezone: string;
   note: string | null;
   new_unit_limit: number;
+  /** `new_unit_limit`-ээс ашигласан нь. */
+  added_units: number;
   expires_at: Date;
-  units: { id: string; name: string; plate_number: string | null; type: string; has_device: boolean }[];
+  units: { id: string; name: string; plate_number: string | null; type: string; has_device: boolean; state: 'todo' | 'installed' | 'finished' }[];
 }
 export interface InstallerJobView extends Omit<Row, 'expires_at'> {
   expires_at: string;

@@ -3,6 +3,7 @@ import { push } from './push.web';
 import { store } from './store.web';
 import type { Capabilities, InstallHint, MapApp, Mode } from './types';
 
+export { Scanner } from './Scanner';
 export { SignaturePad } from './SignaturePad';
 export type { InstallHint, MapApp, Mode, PushDevice, PushPermission, Store } from './types';
 

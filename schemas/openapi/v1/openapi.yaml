@@ -7286,6 +7286,573 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+  /installation-jobs/{job_id}/result:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Installations]
+      operationId: getInstallationResult
+      summary: Суурилуулалтын дүн
+      description: |
+        `units.configure`. Машин бүрийн төхөөрөмж, дуусгах үеийн шалгалт, зураг, тайлбар ба үйлдлийн бүртгэл (сүүлийн 500).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationResult'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /installation-jobs/{job_id}/photos/{photo_id}:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Installations]
+      operationId: getInstallationPhoto
+      summary: Суурилуулалтын зураг
+      description: |
+        `units.configure`.
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Объект сан боломжгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/models:
+    get:
+      tags: [InstallerApp]
+      operationId: listInstallerModels
+      summary: Төхөөрөмжийн загварууд
+      description: |
+        Нийтийн лавлах; хуучирсан загвар орохгүй.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerModelList'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/jobs/{job_id}/units:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [InstallerApp]
+      operationId: addInstallerUnit
+      summary: Шинэ машин бүртгэх
+      description: |
+        Ажлын `new_unit_limit`-д багтаана. 409-ийн `code`: `new_unit_limit`, `unit_limit` (байгууллагын хязгаар), `plate_exists`.
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerUnitInput'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerUnitCreated'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/jobs/{job_id}/units/{unit_id}:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [InstallerApp]
+      operationId: getInstallerUnit
+      summary: Нэг машины байдал, шууд шалгалт
+      description: |
+        Шалгалт нь зөвхөн энэ ажлаар холбосон төхөөрөмжийн, холбосноос хойших өгөгдлөөр. Цуцалсан, дууссан, хугацаа нь өнгөрсөн ажил — 404.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerUnit'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: 'Шалгалтын өгөгдөл түр уншигдахгүй байна. Өөрчлөлт хадгалагдсан байж болно: `getInstallerUnit`-ээр шалгана'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/jobs/{job_id}/units/{unit_id}/device:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [InstallerApp]
+      operationId: installInstallerDevice
+      summary: Төхөөрөмж холбох, солих
+      description: |
+        Машинд төхөөрөмж байгаа бол `replaces`-ээр яг түүнийг нэрлэж, салгана. 409-ийн `code`: `device_changed`, `device_in_job`,
+        `device_taken` (аль байгууллагынх болохыг хэлэхгүй), `unit_inactive`.
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerDeviceInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerUnit'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: 'Шалгалтын өгөгдөл түр уншигдахгүй байна. Өөрчлөлт хадгалагдсан байж болно: `getInstallerUnit`-ээр шалгана'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/jobs/{job_id}/units/{unit_id}/device/remove:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [InstallerApp]
+      operationId: removeInstallerDevice
+      summary: Холбосон төхөөрөмжөө салгах
+      description: |
+        Зөвхөн энэ ажлаар холбосон төхөөрөмж; бусад нь 409 `not_mine`.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerUnit'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: 'Шалгалтын өгөгдөл түр уншигдахгүй байна. Өөрчлөлт хадгалагдсан байж болно: `getInstallerUnit`-ээр шалгана'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/jobs/{job_id}/units/{unit_id}/ignition:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [InstallerApp]
+      operationId: setInstallerIgnition
+      summary: Асаалтын утас холбосон эсэх
+      description: |
+        `wired: false` бол машины `ignition_sensor` нь `none` болно.
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerIgnition'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerUnit'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: 'Шалгалтын өгөгдөл түр уншигдахгүй байна. Өөрчлөлт хадгалагдсан байж болно: `getInstallerUnit`-ээр шалгана'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/jobs/{job_id}/units/{unit_id}/finish:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [InstallerApp]
+      operationId: finishInstallerUnit
+      summary: Машиныг дуусгах
+      description: |
+        Шалгалтын дүн хуулагдан үлдэнэ. 409-ийн `code`: `no_device`, `photo_required` (байрлалын зураг), `note_required` (шалгалт дутуу),
+        `device_changed`.
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerFinish'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerUnit'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: 'Шалгалтын өгөгдөл түр уншигдахгүй байна. Өөрчлөлт хадгалагдсан байж болно: `getInstallerUnit`-ээр шалгана'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/jobs/{job_id}/units/{unit_id}/photos/{photo_id}:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [InstallerApp]
+      operationId: putInstallerPhoto
+      summary: Зураг илгээх
+      description: |
+        Бие нь зургийн файл өөрөө (≤ 5 MB). `photo_id`-г апп үүсгэнэ: дахин илгээхэд давхардахгүй. Нэг машинд 10 хүртэл.
+        409-ийн `code`: `photo_limit`, `photo_taken`.
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/InstallationPhotoKind'
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '204':
+          description: Хадгалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Объект сан боломжгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    get:
+      tags: [InstallerApp]
+      operationId: getInstallerPhoto
+      summary: Илгээсэн зураг
+      description: |
+        Зөвхөн энэ ажлын энэ машиных.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Объект сан боломжгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/jobs/{job_id}/units/{unit_id}/photos/{photo_id}/remove:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [InstallerApp]
+      operationId: removeInstallerPhoto
+      summary: Зураг устгах
+      description: |
+        Дууссан машин дахин нээгдэнэ.
+      security:
+        - InstallerApp: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/jobs/{job_id}/finish:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [InstallerApp]
+      operationId: finishInstallerJob
+      summary: Ажлыг дуусгах
+      description: |
+        Суурилуулагчийн эрх тэр даруй хаагдана. Дуусаагүй машинтай бол тайлбар заавал: 409 `note_required`.
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerFinish'
+      responses:
+        '204':
+          description: Дууссан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
 components:
   securitySchemes:
@@ -9421,6 +9988,10 @@ components:
           maximum: 100
           default: 0
           description: Суурилуулагч аппаас нэмж болох шинэ машины тоо
+        new_unit_group_id:
+          type: [string, 'null']
+          format: uuid
+          description: Шинэ машин орох бүлэг. Эрх нь бүлгээр хязгаарлагдсан хэрэглэгч `new_unit_limit` > 0 үед заавал өгнө
         note:
           type: [string, 'null']
           maxLength: 1000
@@ -9475,7 +10046,7 @@ components:
           format: uuid
     InstallationJob:
       type: object
-      required: [id, status, installer_name, installer_phone, note, new_unit_limit, units, expires_at, expires_on, accepted_at, detached, invite_expires_at, closed_at, created_at, created_by]
+      required: [id, status, installer_name, installer_phone, note, new_unit_limit, units, expires_at, expires_on, accepted_at, detached, invite_expires_at, closed_at, created_at, created_by, result_note, finished_units]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -9532,6 +10103,11 @@ components:
         created_by:
           type: [string, 'null']
           description: Үүсгэсэн хүний нэр
+        result_note:
+          type: [string, 'null']
+          description: Суурилуулагчийн дуусгахдаа бичсэн тайлбар
+        finished_units:
+          type: integer
     InstallerInviteCheck:
       type: object
       additionalProperties: false
@@ -9602,9 +10178,297 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/InstallerJob'
+    InstallationPhotoKind:
+      type: string
+      enum: [placement, wiring, plate]
+      description: Байрлал, утасны холболт, улсын дугаар
+    InstallationPhoto:
+      type: object
+      required: [id, kind, created_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/InstallationPhotoKind'
+        created_at:
+          type: string
+          format: date-time
+    InstallationChecks:
+      type: object
+      required: [since, checked_at, connection, gps, ignition, power, complete]
+      properties:
+        since:
+          type: string
+          format: date-time
+          description: Төхөөрөмжийг холбосон цаг
+        checked_at:
+          type: string
+          format: date-time
+        connection:
+          type: object
+          required: [status, messages, last_at]
+          properties:
+            status:
+              type: string
+              enum: [ok, waiting]
+            messages:
+              type: integer
+            last_at:
+              type: [string, 'null']
+              format: date-time
+        gps:
+          type: object
+          required: [status, position, satellites]
+          properties:
+            status:
+              type: string
+              enum: [ok, waiting, not_sent]
+            position:
+              type: [object, 'null']
+              required: [lat, lon, at]
+              properties:
+                lat:
+                  type: number
+                lon:
+                  type: number
+                at:
+                  type: string
+                  format: date-time
+            satellites:
+              type: [integer, 'null']
+        ignition:
+          type: object
+          required: [status, seen_on, seen_off, now]
+          properties:
+            status:
+              type: string
+              enum: [ok, waiting, not_sent, not_wired]
+              description: '`ok` — асаасан, унтраасан хоёулаа ирсэн; `not_wired` — суурилуулагч утасгүй гэж баталсан'
+            seen_on:
+              type: boolean
+            seen_off:
+              type: boolean
+            now:
+              type: [boolean, 'null']
+        power:
+          type: object
+          required: [status, volts]
+          properties:
+            status:
+              type: string
+              enum: [ok, waiting, not_sent]
+            volts:
+              type: [number, 'null']
+        complete:
+          type: boolean
+          description: Тайлбаргүй дуусгаж болно
+    InstallationResult:
+      type: object
+      required: [job, units, events]
+      properties:
+        job:
+          $ref: '#/components/schemas/InstallationJob'
+        units:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstallationUnitResult'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstallationEvent'
+    InstallationUnitResult:
+      type: object
+      required: [id, name, plate_number, added, note, checks, finished_at, device, photos]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
+        added:
+          type: boolean
+          description: Суурилуулагч аппаас бүртгэсэн
+        note:
+          type: [string, 'null']
+        checks:
+          oneOf:
+            - $ref: '#/components/schemas/InstallationChecks'
+            - type: 'null'
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        device:
+          description: Энэ ажлаар хамгийн сүүлд холбосон төхөөрөмж
+          type: [object, 'null']
+          required: [identifier, model, sim_phone, sim_iccid, installed_at, removed_at, replaced]
+          properties:
+            identifier:
+              type: string
+            model:
+              type: string
+            sim_phone:
+              type: [string, 'null']
+            sim_iccid:
+              type: [string, 'null']
+            installed_at:
+              type: string
+              format: date-time
+            removed_at:
+              type: [string, 'null']
+              format: date-time
+            replaced:
+              type: [string, 'null']
+              description: Оронд нь салгасан төхөөрөмжийн дугаар
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstallationPhoto'
+    InstallationEvent:
+      type: object
+      required: [kind, unit, phone, detail, at]
+      properties:
+        kind:
+          type: string
+          enum: [unit_added, device_installed, device_removed, ignition_none, ignition_connected, photo_removed, unit_finished, job_finished]
+        unit:
+          type: [string, 'null']
+          description: Машины нэр
+        phone:
+          type: string
+          description: Хийсэн суурилуулагчийн утас
+        detail:
+          type: object
+          additionalProperties: true
+        at:
+          type: string
+          format: date-time
+    InstallerModelList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, vendor, name]
+            properties:
+              id:
+                type: string
+              vendor:
+                type: string
+              name:
+                type: string
+    InstallerUnitInput:
+      type: object
+      additionalProperties: false
+      required: [plate_number]
+      properties:
+        plate_number:
+          type: string
+          minLength: 1
+          maxLength: 20
+        type:
+          type: string
+          enum: [car, truck, bus, special, trailer, motorcycle, other]
+          default: car
+    InstallerUnitCreated:
+      type: object
+      required: [id]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    InstallerDeviceInput:
+      type: object
+      additionalProperties: false
+      required: [device_identifier, model_id]
+      properties:
+        device_identifier:
+          type: string
+          pattern: '^[0-9A-Za-z_-]{4,32}$'
+        model_id:
+          type: string
+          maxLength: 64
+        sim_phone:
+          type: string
+        sim_iccid:
+          type: string
+        replaces:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    InstallerIgnition:
+      type: object
+      additionalProperties: false
+      required: [wired]
+      properties:
+        wired:
+          type: boolean
+    InstallerFinish:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+    InstallerUnit:
+      type: object
+      required: [id, name, plate_number, type, active, device, checks, photos, note, finished_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
+        type:
+          type: string
+        active:
+          type: boolean
+          description: '`false` — менежер түр зогсоосон'
+        device:
+          type: [object, 'null']
+          required: [id, identifier, model, installed_at, mine, sim_phone, sim_iccid, replaced]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            identifier:
+              type: string
+            model:
+              type: [string, 'null']
+            installed_at:
+              type: string
+              format: date-time
+            mine:
+              type: boolean
+              description: Энэ ажлаар холбосон. Үгүй бол SIM, шалгалт өгөхгүй
+            sim_phone:
+              type: [string, 'null']
+            sim_iccid:
+              type: [string, 'null']
+            replaced:
+              type: [object, 'null']
+              required: [identifier, model]
+              properties:
+                identifier:
+                  type: string
+                model:
+                  type: [string, 'null']
+        checks:
+          description: Энэ ажлаар холбосон төхөөрөмжгүй, эсвэл шалгалтын өгөгдөл түр уншигдахгүй бол null
+          oneOf:
+            - $ref: '#/components/schemas/InstallationChecks'
+            - type: 'null'
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstallationPhoto'
+        note:
+          type: [string, 'null']
+        finished_at:
+          type: [string, 'null']
+          format: date-time
     InstallerJob:
       type: object
-      required: [id, organization, timezone, note, new_unit_limit, expires_at, units]
+      required: [id, organization, timezone, note, new_unit_limit, added_units, expires_at, units]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -9618,6 +10482,9 @@ components:
           type: integer
           minimum: 0
           maximum: 100
+        added_units:
+          type: integer
+          description: '`new_unit_limit`-ээс ашигласан нь'
         expires_at:
           type: string
           format: date-time
@@ -9625,7 +10492,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, name, plate_number, type, has_device]
+            required: [id, name, plate_number, type, has_device, state]
             properties:
               id:
                 $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -9637,6 +10504,9 @@ components:
                 type: string
               has_device:
                 type: boolean
+              state:
+                type: string
+                enum: [todo, installed, finished]
     MyProfile:
       type: object
       required: [id, name, login, organization, timezone, unit, consent]

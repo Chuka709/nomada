@@ -227,7 +227,7 @@ const INSERT_SQL = `INSERT INTO units (tenant_id, external_id, name, plate_numbe
 
 // Бүлэг: tenant-д байгаа, бүлгийн эрхтэй хэрэглэгчид өөрийн бүлэг (дэд бүлгийн хамт) — app.visible_unit_ids-тэй
 // ижил мод. Тоолоод өгсөнтэй тулгана.
-const GROUPS_OK_SQL = `WITH RECURSIVE allowed AS (
+export const GROUPS_OK_SQL = `WITH RECURSIVE allowed AS (
     SELECT ug.group_id AS id FROM user_unit_groups ug WHERE ug.tenant_id = $1 AND ug.user_id = $2
     UNION
     SELECT c.id FROM unit_groups c JOIN allowed a ON c.parent_id = a.id WHERE c.tenant_id = $1
@@ -239,7 +239,7 @@ const GROUPS_OK_SQL = `WITH RECURSIVE allowed AS (
 const ADD_MEMBERS_SQL = `INSERT INTO unit_group_members (tenant_id, unit_id, group_id)
   SELECT $1, $2::uuid, g FROM unnest($3::uuid[]) AS g ON CONFLICT DO NOTHING`;
 
-const TREE_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('unit_groups:' || $1, 0))`;
+export const TREE_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('unit_groups:' || $1, 0))`;
 
 // Харагдах бүлгүүдээс шинэ жагсаалтад ороогүй гишүүнчлэлийг хасна ($5 — бүх бүлэг харагдана).
 const DROP_MEMBERS_SQL = `WITH RECURSIVE allowed AS (

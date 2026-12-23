@@ -1,13 +1,14 @@
 // Суурилуулагчийн ажлууд, бүх байгууллагаас (ADR-0023 §3).
-import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { ApiError, errorText } from '@/api';
 import { capabilities } from '@/capabilities';
 import { Consent } from '@/Consent';
 import { acceptJob, getProfile, giveConsent, type InstallerJob, type InstallerProfile, listJobs } from '@/install/api';
 import { CONSENT, CONSENT_VERSION } from '@/install/consent';
 import { deadlineText } from '@/install/text';
+import { dropPending, usePending } from '@/install/photos';
 import { InstallCard } from '@/InstallCard';
 import { usePalette } from '@/theme';
 import { Button, Card, ErrorNote, Loading, Screen, T, Title } from '@/ui';
@@ -70,10 +71,12 @@ export default function InstallerJobs() {
     }
     running.current = false;
   }, [refresh]);
-  useEffect(() => {
-    void load();
-    return capabilities.onWake(() => void load());
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      return capabilities.onWake(() => void load());
+    }, [load]),
+  );
 
   if (!data) {
     if (!error) return <Loading />;
@@ -131,6 +134,7 @@ export default function InstallerJobs() {
       ) : (
         jobs.map((j) => <Job key={j.id} job={j} now={at} />)
       )}
+      <Stuck jobs={jobs} />
       <InstallCard />
       <View style={{ marginTop: 'auto' }}>
         <SignOut label="Гарах" kind="secondary" />
@@ -139,8 +143,42 @@ export default function InstallerJobs() {
   );
 }
 
+/** Хаагдсан ажил, ажлаас хасагдсан машины илгээгдээгүй зураг (машиных нь хуудас нээгдэхгүй): чимээгүй устгахгүй, өөрөө шийднэ. */
+function Stuck({ jobs }: { jobs: InstallerJob[] }) {
+  const lost =
+    usePending()?.filter(
+      (p) => p.problem !== null && !jobs.some((j) => j.id === p.job && j.units.some((u) => u.id === p.unit)),
+    ) ?? [];
+  if (lost.length === 0) return null;
+  return (
+    <Card tone="warning">
+      <T style={{ fontWeight: '600' }}>{lost.length} зураг илгээгдсэнгүй</T>
+      <T size="small">
+        Ажил хаагдсан эсвэл машин нь хасагдсан тул хүлээж авахгүй. Хэрэгтэй бол ажил өгсөн хүндээ хэлж ажлыг дахин авна
+        уу.
+      </T>
+      <Button
+        kind="secondary"
+        label="Утаснаас устгах"
+        onPress={() => {
+          for (const p of lost) void dropPending(p.id);
+        }}
+      />
+    </Card>
+  );
+}
+
+const STATE = {
+  todo: ['Хийгээгүй', 'muted'],
+  installed: ['Дуусгаагүй', 'warning'],
+  finished: ['Дууссан', 'brand'],
+} as const;
+
 function Job({ job, now }: { job: InstallerJob; now: number }) {
   const c = usePalette();
+  const router = useRouter();
+  const spare = job.new_unit_limit - job.added_units;
+  const allDone = job.units.length > 0 && job.units.every((u) => u.state === 'finished');
   return (
     <View role="region" aria-label={job.organization} style={{ gap: 8 }}>
       <View style={{ gap: 2 }}>
@@ -152,47 +190,68 @@ function Job({ job, now }: { job: InstallerJob; now: number }) {
         </T>
       </View>
       {job.note ? <T>{job.note}</T> : null}
-      <View role="list" style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
-        {job.units.map((u, i) => (
-          <View
-            key={u.id}
-            role="listitem"
-            style={{
-              minHeight: 56,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              paddingHorizontal: 16,
-              paddingVertical: 8,
-              borderTopWidth: i === 0 ? 0 : 1,
-              borderColor: c.border,
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <T style={{ fontWeight: '600' }}>{u.name}</T>
-              {u.plate_number && u.plate_number !== u.name ? (
-                <T size="small" tone="muted">
-                  {u.plate_number}
-                </T>
-              ) : null}
-            </View>
-            <T size="small" tone={u.has_device ? 'brand' : 'muted'}>
-              {u.has_device ? 'Төхөөрөмжтэй' : 'Төхөөрөмжгүй'}
-            </T>
-          </View>
-        ))}
-        {job.new_unit_limit > 0 ? (
-          <View
-            role="listitem"
-            style={{ padding: 16, borderTopWidth: job.units.length > 0 ? 1 : 0, borderColor: c.border }}
-          >
-            <T size="small" tone="muted">
-              Бүртгэлгүй машин {job.new_unit_limit} хүртэл нэмж болно
-            </T>
+      <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
+        {job.units.map((u, i) => {
+          const [state, tone] = STATE[u.state];
+          return (
+            <Pressable
+              key={u.id}
+              role="link"
+              onPress={() => {
+                router.push({ pathname: '/install/unit/[job]/[unit]', params: { job: job.id, unit: u.id } });
+              }}
+              style={({ pressed }) => ({
+                minHeight: 60,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+                borderTopWidth: i === 0 ? 0 : 1,
+                borderColor: c.border,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <View style={{ flex: 1 }}>
+                <T style={{ fontWeight: '600' }}>{u.name}</T>
+                {u.plate_number && u.plate_number !== u.name ? (
+                  <T size="small" tone="muted">
+                    {u.plate_number}
+                  </T>
+                ) : null}
+              </View>
+              <T size="small" tone={tone}>
+                {u.state === 'todo' && u.has_device ? 'Төхөөрөмжтэй' : state}
+              </T>
+              <T tone="muted" aria-hidden>
+                ›
+              </T>
+            </Pressable>
+          );
+        })}
+        {job.units.length === 0 ? (
+          <View style={{ padding: 16 }}>
+            <T tone="muted">Машин нэмээгүй байна.</T>
           </View>
         ) : null}
       </View>
+      {spare > 0 ? (
+        <Button
+          kind="secondary"
+          label={`Шинэ машин нэмэх · ${spare} үлдсэн`}
+          onPress={() => {
+            router.push({ pathname: '/install/new/[job]', params: { job: job.id } });
+          }}
+        />
+      ) : null}
+      <Button
+        kind={allDone ? 'primary' : 'secondary'}
+        label="Ажлыг дуусгах"
+        onPress={() => {
+          router.push({ pathname: '/install/finish/[job]', params: { job: job.id } });
+        }}
+      />
     </View>
   );
 }
