@@ -89,7 +89,8 @@ RESET ROLE;
 
 -- ---------- Шийдвэр ----------
 CREATE FUNCTION pg_temp.req(p_module text) RETURNS uuid LANGUAGE sql AS $$
-  SELECT id FROM public.module_requests WHERE module::text = p_module ORDER BY requested_at DESC, status = 'pending' DESC LIMIT 1 $$;
+  SELECT id FROM public.module_requests WHERE tenant_id = 'cd000000-0000-7000-8000-0000000000a1' AND module::text = p_module
+   ORDER BY requested_at DESC, status = 'pending' DESC LIMIT 1 $$;
 SELECT pg_temp.expect_error($$SELECT platform.decide_module_request('cd000000-0000-7000-8000-000000000003', pg_temp.req('reports'), true, 'туршилт')$$, '42501', 'support батлахгүй');
 SELECT pg_temp.expect_error($$SELECT platform.set_module('cd000000-0000-7000-8000-000000000002', 'cd000000-0000-7000-8000-0000000000a1', 'reports', false, 'туршилт')$$, '55000', 'хүсэлттэй үед шууд солихгүй');
 SELECT platform.decide_module_request(:FIN, pg_temp.req('reports'), true, 'баталлаа');

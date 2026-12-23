@@ -1,4 +1,5 @@
-import type { Item, Message, ReportMail } from './types';
+import { amount, invoiceTitle } from '../billing/invoice-files';
+import type { InvoiceMail, Item, Message, ReportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -89,6 +90,46 @@ export function composeReport(r: ReportMail, webUrl: string): Text {
         lines: [...lines, 'Шалтгааныг тайлангийн хуудаснаас харж, дахин захиална уу. Дараагийн тайлан хуваарийн дагуу гарна.'],
         link: { label: 'Дэлгэрэнгүй', url: `${webUrl}/reports?id=${r.id}` },
       };
+}
+
+export function composeInvoice(m: InvoiceMail, webUrl: string): Text {
+  const d = m.doc;
+  const number = d.number ?? '';
+  const link = { label: 'Нэхэмжлэлийг нээх', url: `${webUrl}/settings/invoices?id=${m.invoice_id}` };
+  if (d.kind === 'correction') {
+    return {
+      subject: `Залруулгын нэхэмжлэл ${number}`,
+      title: `Залруулгын нэхэмжлэл ${number}`,
+      lines: [`${d.corrects?.number ?? ''} нэхэмжлэлийг залруулсан дүн: ${amount(d.total)} ₮`, 'Төлөх үлдэгдэл үүгээр өөрчлөгдсөн. PDF хавсаргав.'],
+      link,
+    };
+  }
+  const pay = d.seller
+    ? [`Данс: ${d.seller.bank_name}, ${d.seller.bank_account}, ${d.seller.name}`, `Гүйлгээний утга: ${number}`]
+    : [];
+  const due = `Төлөх хугацаа: ${d.due_on ?? ''}`;
+  if (m.kind === 'issued') {
+    const zero = m.outstanding <= 0;
+    return {
+      subject: `${invoiceTitle(d)}: ${amount(d.total)} ₮`,
+      title: invoiceTitle(d),
+      lines: [`Дугаар: ${number}`, `Нийт дүн: ${amount(d.total)} ₮`, ...(zero ? ['Төлөх дүнгүй.'] : [due, ...pay]), 'Нэхэмжлэлийг хавсаргав.'],
+      link,
+    };
+  }
+  const late = m.kind === 'overdue';
+  return {
+    subject: late ? `Төлбөрийн хугацаа хэтэрсэн: ${number}` : `Төлбөрийн сануулга: ${number}, ${d.due_on ?? ''}`,
+    title: late ? 'Төлбөрийн хугацаа хэтэрсэн' : 'Төлөх хугацаа дөхөж байна',
+    lines: [
+      `Нэхэмжлэл: ${number}`,
+      `Төлөх үлдэгдэл: ${amount(m.outstanding)} ₮`,
+      due,
+      ...pay,
+      late ? 'Төлөөгүй хэвээр бол вэб, аппын эрх хязгаарлагдаж болно. Саяхан төлсөн бол энэ захидлыг үл тооно уу.' : 'Төлсөн бол энэ захидлыг үл тооно уу.',
+    ],
+    link,
+  };
 }
 
 export const plain = (t: Text): string => [t.title, '', ...t.lines, '', `${t.link.label}: ${t.link.url}`].join('\n');

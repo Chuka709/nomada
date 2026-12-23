@@ -173,13 +173,17 @@ export class Sheet {
 }
 
 /** `about` — эхний хуудас: «нэр, утга» мөрүүд. */
-export function workbook(about: readonly (readonly [string, string])[], sheets: readonly { name: string; entry: Entry }[]): Buffer {
+export function workbook(
+  about: readonly (readonly [string, string])[],
+  sheets: readonly { name: string; entry: Entry }[],
+  aboutName = 'Тайлангийн тухай',
+): Buffer {
   const file = (name: string, text: string): Entry => {
     const m = new Member(name);
     m.write(text);
     return m.end();
   };
-  const names = ['Тайлангийн тухай', ...sheets.map((s) => s.name)];
+  const names = [aboutName, ...sheets.map((s) => s.name)];
   const ids = names.map((_, i) => i + 1);
   const sheetType = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   return zip([

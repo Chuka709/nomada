@@ -13,6 +13,8 @@ const FILES = [
   'src/app/auth/callback/route.ts',
   'src/app/auth/login/route.ts',
   'src/app/auth/logout/route.ts',
+  'src/billing/InvoiceSheet.tsx',
+  'src/billing/invoice-text.ts',
   'src/billing/module-text.ts',
   'src/installations/job-text.ts',
   'src/server/api-proxy.ts',

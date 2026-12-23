@@ -1,5 +1,5 @@
 // Харилцагчийн төлөв, лимит, түүхийн бичвэр (UI-гүй, тестлэгдэнэ).
-import { type Item, ITEM_LABEL, monthName, priceText } from '@/billing/module-text';
+import { type Item, ITEM_LABEL, money, monthName, priceText } from '@/billing/module-text';
 import type { HistoryItem, Status, Tenant } from './tenants-api';
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -40,6 +40,8 @@ const priceOf = (x: Record<string, unknown> | null): string => {
     ? priceText({ basis, amount: Number(x['amount']) })
     : 'жагсаалтын үнэ';
 };
+
+const moneyOf = (v: unknown): string => money(Number(v ?? 0));
 
 /** Түүхийн нэг мөр: юу хийсэн, юунаас юу болсон. */
 export function historyText(h: Pick<HistoryItem, 'action' | 'object_id' | 'before' | 'after'>): {
@@ -94,6 +96,31 @@ export function historyText(h: Pick<HistoryItem, 'action' | 'object_id' | 'befor
         title: `Гэрээний үнэ: ${itemText(h.object_id)}`,
         lines: [`${priceOf(h.before)} → ${priceOf(h.after)}, ${monthName(str(a['from']))}аас`],
       };
+    case 'billing_details.update':
+      return { title: 'Төлөгчийн мэдээлэл өөрчилсөн', lines: [`${str(a['legal_name'])}, ${str(a['register_no'])}`] };
+    case 'invoice.create':
+      return a['kind'] === 'correction'
+        ? { title: `Залруулгын ноорог үүсгэсэн: ${str(a['corrects'])}`, lines: [] }
+        : { title: 'Гар нэхэмжлэлийн ноорог үүсгэсэн', lines: [] };
+    case 'invoice.lines':
+      return { title: 'Нэхэмжлэлийн гар мөр өөрчилсөн', lines: [] };
+    case 'invoice.issue':
+      return { title: `Нэхэмжлэл гаргасан: ${str(a['number'])}`, lines: [moneyOf(a['total'])] };
+    case 'invoice.skip':
+      return { title: 'Нэхэмжлэл алгассан', lines: [moneyOf(a['total'])] };
+    case 'invoice.reopen':
+      return { title: 'Алгассан нэхэмжлэлийг ноорог болгосон', lines: [moneyOf(a['total'])] };
+    case 'invoice.ebarimt':
+      return { title: 'И-баримт тэмдэглэсэн', lines: [str(a['ebarimt_id'])] };
+    case 'invoice.resend':
+      return { title: 'Нэхэмжлэлийг дахин илгээсэн', lines: [] };
+    case 'payment.add':
+      return {
+        title: `Төлбөр бүртгэсэн: ${str(a['number'])}`,
+        lines: [`${moneyOf(a['amount'])}, ${str(a['paid_on'])}`],
+      };
+    case 'payment.void':
+      return { title: 'Төлбөрийг хүчингүй болгосон', lines: [`${moneyOf(b['amount'])}, ${str(b['paid_on'])}`] };
     default:
       return { title: h.action, lines: [] };
   }

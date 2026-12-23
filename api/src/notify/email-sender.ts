@@ -1,6 +1,7 @@
 import { createTransport } from 'nodemailer';
-import { compose, composeReport, html, plain, type Text } from './messages';
-import type { Outcome, ReportMail, Send } from './types';
+import { FILE_TYPE, fileName, invoicePdf, type InvoiceUnitRow, invoiceXlsx } from '../billing/invoice-files';
+import { compose, composeInvoice, composeReport, html, plain, type Text } from './messages';
+import type { InvoiceMail, Outcome, ReportMail, Send } from './types';
 
 export interface SmtpOptions {
   host: string;
@@ -16,7 +17,18 @@ export interface SmtpOptions {
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '::1']);
 
-export function emailSender(o: SmtpOptions): { send: Send; sendReport: (r: ReportMail) => Promise<Outcome>; close: () => void } {
+interface Attachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
+export function emailSender(o: SmtpOptions): {
+  send: Send;
+  sendReport: (r: ReportMail) => Promise<Outcome>;
+  sendInvoice: (m: InvoiceMail, units: readonly InvoiceUnitRow[]) => Promise<Outcome>;
+  close: () => void;
+} {
   const transport = createTransport({
     host: o.host,
     port: o.port,
@@ -33,7 +45,13 @@ export function emailSender(o: SmtpOptions): { send: Send; sendReport: (r: Repor
     disableFileAccess: true,
     disableUrlAccess: true,
   });
-  const deliver = async (to: { address: string; name: string }, id: string, text: Text, footer: { label: string; url: string }): Promise<Outcome> => {
+  const deliver = async (
+    to: { address: string; name: string },
+    id: string,
+    text: Text,
+    footer: { label: string; url: string },
+    attachments: Attachment[] = [],
+  ): Promise<Outcome> => {
     try {
       await transport.sendMail({
         from: o.from,
@@ -41,6 +59,7 @@ export function emailSender(o: SmtpOptions): { send: Send; sendReport: (r: Repor
         subject: text.subject,
         text: plain(text),
         html: html(text, footer),
+        attachments,
         // Дахин илгээсэн хуулбарыг шуудангийн програм давхардуулахгүй.
         messageId: `<${id}@notify.nomada>`,
         headers: { 'Auto-Submitted': 'auto-generated' },
@@ -71,5 +90,13 @@ export function emailSender(o: SmtpOptions): { send: Send; sendReport: (r: Repor
         label: 'Хуваарьт тайлангаа тохируулах',
         url: `${o.webUrl}/reports/schedules`,
       }),
+    sendInvoice: async (m, units) => {
+      const files: Attachment[] = [{ filename: fileName(m.doc, 'pdf'), content: await invoicePdf(m.doc), contentType: FILE_TYPE.pdf }];
+      if (m.kind === 'issued' && units.length > 0) {
+        files.push({ filename: fileName(m.doc, 'xlsx'), content: invoiceXlsx(m.doc, units), contentType: FILE_TYPE.xlsx });
+      }
+      const footer = { label: 'Бүх нэхэмжлэл', url: `${o.webUrl}/settings/invoices` };
+      return deliver({ address: m.email, name: m.name }, m.message_id, composeInvoice(m, o.webUrl), footer, files);
+    },
   };
 }

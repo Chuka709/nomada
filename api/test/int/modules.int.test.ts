@@ -20,7 +20,7 @@ const NIL = '00000000-0000-4000-8000-000000000000';
 
 /** Модульгүй controller: шинийг энд эсвэл `@NeedsModule`-д ЗААВАЛ шийдэж бүртгэнэ. */
 const BASE = [
-  'audit/audit', 'auth/me', 'billing/billing', 'devices/device-models', 'devices/devices', 'devices/devices-import',
+  'audit/audit', 'auth/me', 'billing/billing', 'billing/invoices', 'devices/device-models', 'devices/devices', 'devices/devices-import',
   'driver-app/activation', 'drivers/driver-assignments', 'drivers/driver-fields', 'drivers/driver-photo', 'drivers/drivers',
   'health/health', 'history/messages', 'history/track', 'install/activation', 'install/install', 'install/jobs', 'install/result',
   'install/work', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/raw-packets', 'realtime/realtime',

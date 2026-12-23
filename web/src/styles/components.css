@@ -1212,3 +1212,97 @@ svg.nm-ui {
   height: 16px;
   accent-color: var(--brand-fill);
 }
+
+/* ---------- Нэхэмжлэл (харилцагчийн ба админ вэб) ---------- */
+.inv-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+.inv-lines td {
+  height: auto;
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.inv-lines .is-num {
+  white-space: nowrap;
+}
+.inv-lines tfoot th,
+.inv-lines tfoot td {
+  height: auto;
+  padding-block: var(--space-1);
+  border-bottom: 0;
+  background: none;
+  color: var(--ink-muted);
+  font-weight: 500;
+  text-align: right;
+}
+.inv-lines tfoot tr:first-child > * {
+  padding-top: var(--space-3);
+}
+.inv-lines tfoot .inv-total > * {
+  color: var(--ink);
+  font: 600 16px/24px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.inv-copy {
+  font-weight: 600;
+  user-select: all;
+}
+.nm-tag.inv-tag--open {
+  background: var(--warning-tint);
+  color: var(--warning);
+}
+.nm-tag.inv-tag--overdue {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+.nm-tag.inv-tag--paid {
+  background: var(--success-tint);
+  color: var(--success);
+}
+/* Утас: тайлбар бүтэн мөрөнд, доор нь «86 × 20,000 ₮ … дүн». */
+@media (max-width: 640px) {
+  .inv-lines,
+  .inv-lines tbody,
+  .inv-lines tfoot,
+  .inv-lines td,
+  .inv-lines th {
+    display: block;
+  }
+  .inv-lines thead {
+    display: none;
+  }
+  .inv-lines tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0 var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .inv-lines tbody td {
+    padding: 0;
+    border: 0;
+  }
+  .inv-lines tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+  .inv-lines tbody td:nth-child(2)::after {
+    content: ' ×';
+  }
+  .inv-lines tbody td:nth-child(2),
+  .inv-lines tbody td:nth-child(3) {
+    color: var(--ink-muted);
+    text-align: left;
+  }
+  .inv-lines tfoot tr {
+    grid-template-columns: 1fr auto;
+    gap: var(--space-3);
+    padding-block: 0;
+    border: 0;
+  }
+  .inv-lines tfoot th,
+  .inv-lines tfoot td {
+    padding-inline: 0;
+  }
+}

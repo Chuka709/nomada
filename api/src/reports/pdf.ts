@@ -33,10 +33,10 @@ const WIDTH = 841.89;
 const HEIGHT = 595.28;
 const INNER = WIDTH - 2 * MARGIN;
 const BOTTOM = HEIGHT - MARGIN - 14;
-const INK = '#1a1f1c';
-const MUTED = '#5c665f';
-const RULE = '#d5dad4';
-const HEAD_FILL = '#eceee9';
+export const INK = '#1a1f1c';
+export const MUTED = '#5c665f';
+export const RULE = '#d5dad4';
+export const HEAD_FILL = '#eceee9';
 /** Дэлгэцийнхтэй ижил (`--chart-1`, `--chart-2`, цайвар). */
 const SERIES = ['#008674', '#cf7a12'];
 const SIZE = 7.5;
@@ -47,12 +47,12 @@ const PAD = 4;
 
 const FONTS = join(__dirname, '..', '..', 'assets', 'fonts');
 let fonts: { regular: Buffer; bold: Buffer } | undefined;
-const loadFonts = (): { regular: Buffer; bold: Buffer } =>
+export const loadFonts = (): { regular: Buffer; bold: Buffer } =>
   (fonts ??= { regular: readFileSync(join(FONTS, 'plex-sans-400.ttf')), bold: readFileSync(join(FONTS, 'plex-sans-600.ttf')) });
 
 /** Фонтод байхгүй тэмдэгт (иероглиф, emoji) хоосон дөрвөлжин болохгүй. */
 export const printable = (s: string): string =>
-  s.replaceAll('≥', '>=').replaceAll('≤', '<=').replace(/[^\u0020-\u00ff\u0401-\u045f\u0490-\u0491\u04ae-\u04af\u04e8-\u04e9–—‘’“”…№\n]/gu, '?');
+  s.replaceAll('₮', 'төг').replaceAll('≥', '>=').replaceAll('≤', '<=').replace(/[^\u0020-\u00ff\u0401-\u045f\u0490-\u0491\u04ae-\u04af\u04e8-\u04e9–—‘’“”…№\n]/gu, '?');
 
 function number(v: number, digits: number): string {
   const [int = '', frac] = Math.abs(v).toFixed(digits).split('.');
@@ -67,9 +67,9 @@ export function pdfCell(v: Cell, col: Column, zone: Zone): string {
 }
 const numeric = (c: Column): boolean => ['duration', 'km', 'speed', 'int'].includes(c.type);
 
-type Doc = PDFKit.PDFDocument;
+export type Doc = PDFKit.PDFDocument;
 const width = (doc: Doc, s: string): number => doc.widthOfString(s);
-function clip(doc: Doc, s: string, w: number): string {
+export function clip(doc: Doc, s: string, w: number): string {
   if (width(doc, s) <= w) return s;
   let [lo, hi] = [0, s.length];
   while (lo < hi) {
@@ -79,10 +79,10 @@ function clip(doc: Doc, s: string, w: number): string {
   }
   return `${s.slice(0, lo).trimEnd()}…`;
 }
-const put = (doc: Doc, s: string, x: number, y: number): void => {
+export const put = (doc: Doc, s: string, x: number, y: number): void => {
   doc.text(s, x, y, { lineBreak: false });
 };
-const putRight = (doc: Doc, s: string, right: number, y: number): void => {
+export const putRight = (doc: Doc, s: string, right: number, y: number): void => {
   put(doc, s, right - width(doc, s), y);
 };
 

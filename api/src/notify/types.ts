@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { InvoiceDoc } from '../billing/invoice-files';
 
 // `app.claim_notifications()`-ийн мөр (db/postgres/migrations/20261231000100_alert_delivery.sql).
 export const CHANNELS = ['email', 'telegram', 'webhook'] as const;
@@ -86,6 +87,24 @@ export const ReportMail = z
   })
   .transform((r) => ({ ...r, message_id: r.id }));
 export type ReportMail = z.infer<typeof ReportMail>;
+
+/** `app.claim_invoice_mails()`-ийн мөр: гарсан нэхэмжлэл, төлөх хугацааны сануулга (ADR-0024 §4–5). */
+export const InvoiceMail = z
+  .object({
+    tenant_id: z.string(),
+    invoice_id: z.string(),
+    kind: z.enum(['issued', 'due_soon', 'overdue']),
+    user_id: z.string(),
+    attempt: z.number().int(),
+    queued_at: z.date(),
+    email: z.string(),
+    name: z.string(),
+    outstanding: z.coerce.number(),
+    doc: InvoiceDoc,
+  })
+  // Дахин оролдлого ижил id-тай (давхардахгүй), ажилтан дахин илгээвэл шинэ id-тай (шуудангийн програм нуухгүй).
+  .transform((r) => ({ ...r, message_id: `invoice-${r.invoice_id}-${r.kind}-${r.user_id}-${String(r.queued_at.getTime())}` }));
+export type InvoiceMail = z.infer<typeof InvoiceMail>;
 
 /** `app.claim_driver_pushes()`-ийн мөр: жолоочийн нэг төхөөрөмж рүү явах мэдэгдэл (ADR-0022 §7). */
 export const DriverPush = z

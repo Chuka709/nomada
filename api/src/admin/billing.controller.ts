@@ -2,9 +2,7 @@
 import {
   BadRequestException,
   Body,
-  ConflictException,
   Controller,
-  ForbiddenException,
   Get,
   Header,
   HttpCode,
@@ -19,6 +17,7 @@ import { z } from 'zod';
 import { isModule, type Module, MODULES } from '../access/modules';
 import { PlatformDbService } from '../db/platform-db.service';
 import { CurrentStaff, RequireStaff, type StaffPrincipal } from './admin-auth.guard';
+import { dbError } from './billing-error';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Item = 'unit' | Module;
@@ -90,26 +89,6 @@ const tenant = (raw: string): string => {
 };
 const money = (basis: Basis | null, amount: string | null): { basis: Basis; amount: number } | null =>
   basis && amount !== null ? { basis, amount: Number(amount) } : null;
-
-/** 22023, 55000-ийн текст нь бидний RAISE: ажилтанд шууд ойлгомжтой. */
-function dbError(err: unknown): unknown {
-  const e = err as { code?: unknown; message?: unknown };
-  const text = typeof e.message === 'string' ? e.message.replace(/^\w+: /, '') : '';
-  switch (e.code) {
-    case '42501':
-      return new ForbiddenException();
-    case 'P0002':
-      return new NotFoundException(text);
-    case '22023':
-      return new BadRequestException(text);
-    case '23514':
-      return new BadRequestException('утга хязгаараас гадуур');
-    case '55000':
-      return new ConflictException(text);
-    default:
-      return err;
-  }
-}
 
 @Controller('admin/v1')
 export class AdminBillingController {

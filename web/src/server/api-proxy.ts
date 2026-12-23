@@ -17,10 +17,11 @@ const PASS_HEADERS = [
   'x-content-type-options',
   'content-security-policy',
 ];
-/** Тайлангийн файл (≤ хэдэн арван МБ): хугацаа нь биеийг дамжуулж дуустал тооцогдоно, удаан холболтод 10 секунд хүрэхгүй. */
+/** Тайлан, нэхэмжлэлийн файл (≤ хэдэн арван МБ): хугацаа нь биеийг дамжуулж дуустал тооцогдоно, удаан холболтод 10 секунд хүрэхгүй. */
 const FILE_TIMEOUT_MS = 120_000;
-const isReportFile = (s: readonly string[]): boolean =>
-  s.length === 4 && s[0] === 'reports' && (s[3] === 'file' || s[3] === 'map');
+const isFile = (s: readonly string[]): boolean =>
+  (s.length === 4 && s[0] === 'reports' && (s[3] === 'file' || s[3] === 'map')) ||
+  (s.at(-1) === 'file' && s.at(-3) === 'invoices');
 export const isImage = (contentType: string | null): boolean => /^image\//i.test(contentType ?? '');
 
 /** `['states']` + `?limit=10` → `http://api/v1/states?limit=10`. `..`, хоосон, тусгай тэмдэгт → null. */
@@ -103,7 +104,7 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
       method: req.method,
       headers,
       ...(body === undefined ? {} : { body }),
-      signal: AbortSignal.timeout(isReportFile(req.segments) ? FILE_TIMEOUT_MS : env.API_TIMEOUT_MS),
+      signal: AbortSignal.timeout(isFile(req.segments) ? FILE_TIMEOUT_MS : env.API_TIMEOUT_MS),
       redirect: 'manual',
       cache: 'no-store',
     });
