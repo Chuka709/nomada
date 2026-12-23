@@ -16,6 +16,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -96,6 +97,7 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   return r.data;
 }
 
+@NeedsModule('alerts')
 @Controller('v1/me/notifications')
 export class MeNotificationsController {
   constructor(

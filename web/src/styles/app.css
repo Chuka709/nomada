@@ -4776,3 +4776,45 @@ label.rt-free__row {
 .ar-units__acts {
   justify-content: flex-end;
 }
+
+/* ---------- Модуль, үнэ ---------- */
+.module-off {
+  align-content: center;
+  height: 100%;
+}
+/* Бүх модуль нь унтарсан бүлгийн гарчиг үлдэхгүй. */
+.settings__group:not(:has(a)) {
+  display: none;
+}
+.bl-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: 0 0 var(--space-5);
+}
+.bl-sum dt {
+  color: var(--ink-muted);
+}
+.bl-sum dd {
+  margin: 0;
+  font: 600 20px/28px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.bl-table td {
+  height: auto;
+  padding-block: var(--space-2);
+  vertical-align: top;
+}
+.bl-table td > span {
+  display: block;
+}
+.bl-act {
+  text-align: right;
+  white-space: nowrap;
+}
+.bl-quote {
+  margin: 0;
+}
+.bl-quote strong {
+  font-weight: 600;
+}

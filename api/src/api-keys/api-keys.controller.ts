@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { API_KEY_SCOPES, newApiKey } from '../auth/api-key';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -154,6 +155,7 @@ function keyId(raw: string): string {
 const isUniqueViolation = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && 'code' in err && err.code === '23505';
 
+@NeedsModule('integration')
 @Controller('v1/api-keys')
 export class ApiKeysController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

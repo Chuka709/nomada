@@ -7,7 +7,17 @@ import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { ListState } from '@/users/ListState';
 import { listUsers, type User } from '@/users/users-api';
 import { type AuditEntry, type AuditFilter, DAYS, listAudit, NO_FILTER } from './audit-api';
-import { ACTOR_KINDS, actionText, actorText, byDay, dayTitle, type Line, lines, OBJECT_LABEL } from './audit-text';
+import {
+  ACTOR_KINDS,
+  actionText,
+  actorText,
+  byDay,
+  dayTitle,
+  type Line,
+  lines,
+  OBJECT_LABEL,
+  objectName,
+} from './audit-text';
 
 const SHOWN = 4;
 const IDLE = { busy: false, error: '' };
@@ -209,7 +219,7 @@ function Entry({ e, time, tz }: { e: AuditEntry; time: string; tz: string }) {
       <div className="au-item__body">
         <p className="au-item__title">
           <span className="nm-muted">{OBJECT_LABEL[e.object.type] ?? e.object.type}</span>
-          {e.object.name && <span className="nm-strong">{e.object.name}</span>}
+          {e.object.name && <span className="nm-strong">{objectName(e.object)}</span>}
           <span className={`au-act is-${e.action}`}>{actionText(e)}</span>
         </p>
         {shown.length > 0 && (

@@ -19,6 +19,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { guardRuleUse } from '../common/rule-in-use';
@@ -209,6 +210,7 @@ async function assertGroups(tx: TenantTx, tenantId: string, groups: string[]): P
   if ((await missingGroups(tx, tenantId, groups)).size > 0) throw new UnprocessableEntityException(UNKNOWN_GROUP);
 }
 
+@NeedsModule('alerts')
 @Controller('v1/geofences')
 export class GeofencesController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

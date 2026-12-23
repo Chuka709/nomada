@@ -3,6 +3,7 @@ import {
   NotFoundException, Param, Post, Put,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -77,6 +78,7 @@ const values = (b: z.infer<typeof TemplateBody>): unknown[] => [
   JSON.stringify({ speed_limit_kmh: b.speed_limit_kmh, geofence_ids: b.geofence_ids }),
 ];
 
+@NeedsModule('reports')
 @Controller('v1/reports/templates')
 export class ReportTemplatesController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

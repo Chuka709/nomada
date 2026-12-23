@@ -3,19 +3,21 @@
 import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
 import { ChatNav } from '@/chat/ChatNav';
+import type { Module } from '@/billing/module-text';
 import { AccountMenu } from './AccountMenu';
 import { Logo } from './Logo';
+import { IfModule } from './ModuleGate';
 
-export const NAV = [
+export const NAV: readonly { href: string; label: string; module?: Module }[] = [
   { href: '/map', label: 'Газрын зураг' },
   { href: '/units', label: 'Машинууд' },
   { href: '/drivers', label: 'Жолооч' },
-  { href: '/orders', label: 'Захиалга' },
-  { href: '/routes', label: 'Маршрут' },
-  { href: '/geofences', label: 'Геозон' },
+  { href: '/orders', label: 'Захиалга', module: 'delivery' },
+  { href: '/routes', label: 'Маршрут', module: 'delivery' },
+  { href: '/geofences', label: 'Геозон', module: 'alerts' },
   { href: '/places', label: 'Цэг' },
-  { href: '/reports', label: 'Тайлан' },
-] as const;
+  { href: '/reports', label: 'Тайлан', module: 'reports' },
+];
 
 /** Имэйлээс 2 үсэг (нэр одоогоор session-д байхгүй). */
 export function initials(email: string): string {
@@ -31,13 +33,26 @@ export function TopBar({ current, email }: { current: string; email: string }) {
     <header className="nm-topbar">
       <Logo />
       <nav aria-label="Үндсэн">
-        {NAV.map((n) => (
-          <Link key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined}>
-            {n.label}
-          </Link>
-        ))}
-        <ChatNav current={current === '/chat'} />
-        <AlertsNav current={current === '/alerts'} user={email} />
+        {NAV.map((n) => {
+          const link = (
+            <Link key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined}>
+              {n.label}
+            </Link>
+          );
+          return n.module ? (
+            <IfModule key={n.href} module={n.module}>
+              {link}
+            </IfModule>
+          ) : (
+            link
+          );
+        })}
+        <IfModule module="delivery">
+          <ChatNav current={current === '/chat'} />
+        </IfModule>
+        <IfModule module="alerts">
+          <AlertsNav current={current === '/alerts'} user={email} />
+        </IfModule>
       </nav>
       <Link
         href="/settings/unit-fields"

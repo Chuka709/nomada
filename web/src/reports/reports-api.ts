@@ -1,5 +1,6 @@
 // Тайлан (M03, ADR-0020, `/v1/reports/runs`): захиалах, төлөв асуух, мөр унших, файл татах. Эрх — `reports.view`.
 import { z } from 'zod';
+import { ITEM_LABEL, type Module } from '@/billing/module-text';
 import { call, GeofencesError, json, parse } from '@/geofences/geofence-api';
 
 export const TABLE_GROUPS = [
@@ -51,10 +52,22 @@ const NEEDS: Record<string, string> = {
   'positions.view': 'Байршил харах эрх хэрэгтэй',
   'orders.manage': 'Захиалга харах эрх хэрэгтэй',
 };
+const TABLE_MODULE: Partial<Record<TableKey, Module>> = {
+  geofence_visits: 'alerts',
+  events: 'alerts',
+  routes: 'delivery',
+  route_stops: 'delivery',
+};
 /** Энэ хүснэгтийг яагаад сонгож болохгүй; болох бол null. `permissions` null бол мэдэгдэхгүй: эцсийн шалгалт серверт. */
-export function tableBlocked(k: TableKey, permissions: ReadonlySet<string> | null): string | null {
-  const need = TABLE_PERMISSION[k];
-  return need === undefined || !permissions || permissions.has(need) ? null : (NEEDS[need] ?? null);
+export function tableBlocked(
+  k: TableKey,
+  permissions: ReadonlySet<string> | null,
+  modules: readonly string[] | null,
+): string | null {
+  const need = TABLE_MODULE[k];
+  if (need && modules && !modules.includes(need)) return `«${ITEM_LABEL[need]}» модуль идэвхгүй`;
+  const permission = TABLE_PERMISSION[k];
+  return permission === undefined || !permissions || permissions.has(permission) ? null : (NEEDS[permission] ?? null);
 }
 
 const Cell = z.union([z.string(), z.number(), z.null()]);

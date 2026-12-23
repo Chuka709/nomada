@@ -17,6 +17,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -236,6 +237,7 @@ function sound<R extends RuleLogic>(rule: R): R {
   return rule;
 }
 
+@NeedsModule('alerts')
 @Controller('v1/alert-rules')
 export class AlertRulesController {
   constructor(

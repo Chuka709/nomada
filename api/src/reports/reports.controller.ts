@@ -4,13 +4,14 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { Uuid } from '../alerts/rule-schema';
+import { moduleOff, NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { MAX_UNITS, Selection } from './order';
 import { fileKey, PAGE_ROWS, pageKey, ReportResult, RowsSchema, type RunRef } from './result';
-import { type Row, TABLE_PERMISSION, TABLES } from './tables';
+import { type Row, TABLE_MODULE, TABLE_PERMISSION, TABLES } from './tables';
 import { dayCount } from './zone';
 
 // OpenAPI `createReportRun` … `getReportFile` (M03, ADR-0020). Эрх — `reports.view`; тайланг зөвхөн захиалсан хүн үзнэ.
@@ -118,6 +119,7 @@ const FILE_TYPES = {
 };
 const PageQuery = z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1) });
 
+@NeedsModule('reports')
 @Controller('v1/reports/runs')
 export class ReportsController {
   constructor(
@@ -129,6 +131,8 @@ export class ReportsController {
     if (!p.permissions.includes('reports.view')) throw new ForbiddenException();
   }
   private static allowTables(p: Principal, tables: readonly string[]): void {
+    const off = tables.map((t) => TABLE_MODULE[t]).find((x) => x !== undefined && !p.modules.includes(x));
+    if (off) throw moduleOff(off);
     const missing = tables.map((t) => TABLE_PERMISSION[t]).find((x) => x !== undefined && !p.permissions.includes(x));
     if (missing === undefined) return;
     throw new ForbiddenException(

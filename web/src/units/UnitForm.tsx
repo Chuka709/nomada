@@ -13,6 +13,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { getBilling, perUnit } from '@/billing/billing-api';
+import { money } from '@/billing/module-text';
 import { toLogin } from '@/shell/to-login';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { CustomInput } from '@/ui/CustomInput';
@@ -56,6 +58,21 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
   const [fatal, setFatal] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [extra, setExtra] = useState<number | null>(null);
+  useEffect(() => {
+    if (unitId !== null) return;
+    let gone = false;
+    // Төлбөр харах эрхгүй бол зөвхөн дүрмийг хэлнэ.
+    getBilling().then(
+      (o) => {
+        if (!gone) setExtra(perUnit(o));
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [unitId]);
   const [asking, setAsking] = useState<'archive' | 'delete' | null>(null);
   const { handle } = useSettingsErrors();
 
@@ -406,6 +423,11 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
       )}
 
       <div className="nm-formbar">
+        {unitId === null && !saveError && !Object.values(errors).some(Boolean) && (
+          <span className="nm-muted unit-form__barmsg">
+            Нэмсэн сар бүтнээр бодогдоно{extra ? `: сард +${money(extra)}, НӨАТ-гүй` : ''}
+          </span>
+        )}
         {saveError ? (
           <span className="nm-field__error unit-form__barmsg" role="alert">
             {saveError}

@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS, type Permission } from '../access/builtin-roles';
+import { isModule, type Module, moduleOff, NEEDS_MODULE } from '../access/modules';
 import { setActor } from '../common/actor';
 import { DatabaseService } from '../db/database.service';
 import { API_KEY_SCOPE, type ApiKeyScope, parseApiKey } from './api-key';
@@ -50,16 +51,19 @@ interface UserRow {
   role_name: string;
   builtin: string | null;
   permissions: string[];
+  modules: string[];
   tenant_status: string;
   touch: boolean;
 }
 
+const MODULES_SQL = `ARRAY(SELECT m.module::text FROM tenant_modules m WHERE m.tenant_id = t.id
+                AND (m.ends_on IS NULL OR m.ends_on > (now() AT TIME ZONE t.timezone)::date) ORDER BY 1) AS modules`;
 // Идэвхтэй хэрэглэгч л. RLS + tenant_id шүүлтүүр: token-ий tenant-аас өөр tenant-ийн мөр хэзээ ч олдохгүй.
 // `kind` — token-ийн realm: нэг realm-ийн `sub` нөгөө төрлийн хэрэглэгч болохгүй.
 const USER_SQL = `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
        ARRAY(SELECT rp.permission::text FROM role_permissions rp
               WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions,
-       t.status AS tenant_status,
+       t.status AS tenant_status, ${MODULES_SQL},
        u.kind = 'staff' AND (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '5 minutes') AS touch
   FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id
        JOIN tenants t ON t.id = u.tenant_id
@@ -78,13 +82,14 @@ interface KeyRow {
   ip_ok: boolean;
   touch: boolean;
   tenant_status: string;
+  modules: string[];
 }
 // 90 хоног ашиглаагүй түлхүүр ажиллахгүй (docs/16): мартагдсан түлхүүр нээлттэй үлдэхгүй.
 const KEY_SQL = `SELECT k.id::text AS id, k.name, k.scopes, k.unit_access,
        cardinality(k.allowed_ips) = 0 OR $3::inet <<= ANY(k.allowed_ips) AS ip_ok,
        k.last_used_at IS NULL OR k.last_used_at < now() - interval '1 minute'
          OR k.last_used_ip IS DISTINCT FROM $3::inet AS touch,
-       t.status AS tenant_status
+       t.status AS tenant_status, ${MODULES_SQL}
   FROM api_keys k JOIN tenants t ON t.id = k.tenant_id
  WHERE k.tenant_id = $1 AND (k.key_hash = $2 OR (k.previous_hash = $2 AND k.previous_expires_at > now()))
    AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now())
@@ -145,7 +150,13 @@ export class AuthGuard implements CanActivate {
     ) {
       throw tenantBlocked(principal.tenantStatus);
     }
+    this.needModule(ctx, principal.modules);
     return true;
+  }
+
+  private needModule(ctx: ExecutionContext, modules: readonly Module[]): void {
+    const need = this.reflector.getAllAndOverride<Module | undefined>(NEEDS_MODULE, [ctx.getHandler(), ctx.getClass()]);
+    if (need && !modules.includes(need)) throw moduleOff(need);
   }
 
   private marked(ctx: ExecutionContext, key: string): boolean {
@@ -194,6 +205,9 @@ export class AuthGuard implements CanActivate {
     if (!row.scopes.includes(scope)) throw closed('api_key_scope', `Түлхүүрт ${scope} эрх алга`);
     const status = toStatus(row.tenant_status);
     if (status !== 'active') throw tenantBlocked(status);
+    const modules = row.modules.filter(isModule);
+    if (!modules.includes('integration')) throw moduleOff('integration');
+    this.needModule(ctx, modules);
     req.principal = {
       tenantId,
       userId: row.id,
@@ -204,6 +218,7 @@ export class AuthGuard implements CanActivate {
       unitAccess: row.unit_access,
       // Scope нь энэ endpoint-ийг аль хэдийн шийдсэн; controller-ийн эрхийн шалгалт түүнийг давтана.
       permissions: ['orders.manage'],
+      modules,
       tenantStatus: status,
       apiKey: { id: row.id, name: row.name },
     };
@@ -263,6 +278,7 @@ function toPrincipal(tenantId: string, sub: string, row: UserRow): Principal {
     unitAccess: row.unit_access,
     // Domain нь каталогоос гадуурх утгыг зөвшөөрөхгүй; энд зөвхөн төрлийг нарийсгана.
     permissions: row.permissions.filter((p): p is Permission => KNOWN.has(p)),
+    modules: row.modules.filter(isModule),
     tenantStatus: toStatus(row.tenant_status),
     ...(row.driver_id ? { driverId: row.driver_id } : {}),
   };

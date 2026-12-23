@@ -21,6 +21,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -104,6 +105,7 @@ interface ActiveDevice {
   commands: Record<string, unknown> | null;
 }
 
+@NeedsModule('commands')
 @Controller('v1/units/:unit_id/commands')
 export class CommandsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

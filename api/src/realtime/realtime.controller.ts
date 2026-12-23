@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Header, HttpCode, Inject, Post } from '@nestjs/common';
 import { z } from 'zod';
+import { type Module, moduleOff } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -59,6 +60,8 @@ export class RealtimeController {
     if (!parsed.success) throw new BadRequestException('purpose: positions | alerts | chat');
     const chat = parsed.data.purpose === 'chat';
     if (!p.permissions.includes(chat ? 'chat.use' : 'positions.view')) throw new ForbiddenException();
+    const need: Module | null = chat ? 'delivery' : parsed.data.purpose === 'alerts' ? 'alerts' : null;
+    if (need && !p.modules.includes(need)) throw moduleOff(need);
     let channels: string[];
     if (chat) {
       channels = [staffChatChannel(p.tenantId)];

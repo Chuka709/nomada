@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { BUILTIN_ROLES } from '../access/builtin-roles';
+import { MODULES } from '../access/modules';
 import { PlatformDbService } from '../db/platform-db.service';
 import { EmailTakenError, UserIdp } from '../idp/user-idp';
 import { CurrentStaff, RequireStaff, type StaffPrincipal } from './admin-auth.guard';
@@ -38,6 +39,8 @@ const CreateBody = z.strictObject({
     .regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/)
     .max(64)
     .optional(),
+  /** Гэрээнд орсон модулиуд. Хоосон — зөвхөн үндсэн хэсэг. */
+  modules: z.array(z.enum(MODULES)).max(MODULES.length),
   reason,
 });
 
@@ -203,8 +206,8 @@ export class TenantsController {
     const b = parsed.data;
     try {
       const [row] = await this.db.query<{ id: string }>(
-        'SELECT platform.create_tenant($1, $2, $3, $4, $5)::text AS id',
-        [staff.staffId, b.name, b.unit_limit, b.timezone ?? null, b.reason],
+        'SELECT platform.create_tenant($1, $2, $3, $4, $5::text[], $6)::text AS id',
+        [staff.staffId, b.name, b.unit_limit, b.timezone ?? null, b.modules, b.reason],
       );
       if (!row) throw new Error('create_tenant хоосон');
       return { id: row.id };

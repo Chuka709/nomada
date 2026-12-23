@@ -1,5 +1,6 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import type { Permission } from '../access/builtin-roles';
+import type { Module } from '../access/modules';
 import { AllowInactiveTenant, CurrentPrincipal, type Principal, type TenantStatus } from './principal';
 
 /** OpenAPI `Me` (schemas/openapi/v1/components/resources.yaml) — гэрээний бусад талбартай адил snake_case. */
@@ -11,6 +12,7 @@ export interface MeResponse {
   role: Principal['role'];
   unit_access: Principal['unitAccess'];
   permissions: Permission[];
+  modules: Module[];
   tenant_status: TenantStatus;
 }
 
@@ -29,6 +31,7 @@ export class MeController {
       role: p.role,
       unit_access: p.unitAccess,
       permissions: p.permissions,
+      modules: p.modules,
       tenant_status: p.tenantStatus,
     };
   }

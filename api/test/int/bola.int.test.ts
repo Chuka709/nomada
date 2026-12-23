@@ -3,14 +3,13 @@
 // Халдагч — бүх эрхтэй tenant эзэн (эрхийн 403-д бус, tenant тусгаарлалтад тулгуурлана).
 // Шинэ endpoint нэмбэл ROUTES-д бүртгэнэ: доорх тест controller-уудыг уншиж бүртгэлгүй замыг илрүүлнэ.
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createPool } from '../../src/db/pool';
 import { buildSeed, type SeedDevice, type SeedUnit, type TenantSeed, type SeedUser } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
 import { startApp, type TestApp } from './helpers/app';
+import { declaredRoutes } from './helpers/routes';
 
 const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
 const [victim, attacker] = buildSeed() as [TenantSeed, TenantSeed, ...TenantSeed[]];
@@ -138,6 +137,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/users/:user_id/send-link': 'tenant',
   'POST /v1/users/:user_id/reset-mfa': 'tenant',
   'GET /v1/audit-log': 'tenant',
+  // Өөр байгууллагын хүсэлт: modules.int.test.ts.
+  'GET /v1/billing/modules': 'scoped',
+  'POST /v1/billing/module-requests': 'scoped',
+  'DELETE /v1/billing/module-requests/:request_id': 'tenant',
   'GET /v1/roles': 'tenant',
   'POST /v1/roles': 'tenant',
   'PATCH /v1/roles/:role_id': 'tenant',
@@ -265,32 +268,6 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/unit-fields/:key': 'tenant',
 };
 
-/** src/**\/*.controller.ts (admin-аас бусад) → "METHOD /path". */
-function declaredRoutes(): string[] {
-  const root = join(__dirname, '../../src');
-  const files: string[] = [];
-  const walk = (dir: string): void => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name !== 'admin') walk(p);
-      } else if (e.name.endsWith('.controller.ts')) files.push(p);
-    }
-  };
-  walk(root);
-  const out: string[] = [];
-  for (const f of files) {
-    const src = readFileSync(f, 'utf8');
-    const base = /@Controller\('([^']*)'\)/.exec(src)?.[1];
-    if (base === undefined) continue;
-    for (const m of src.matchAll(/@(Get|Post|Patch|Delete|Put)\((?:'([^']*)')?\)/g)) {
-      const sub = m[2] ?? '';
-      out.push(`${(m[1] ?? '').toUpperCase()} /${[base, sub].filter((s) => s !== '').join('/')}`);
-    }
-  }
-  return out.sort();
-}
-
 async function victimSnapshot(): Promise<unknown> {
   const { rows } = await owner.query(
     `SELECT (SELECT json_agg(d ORDER BY d.id) FROM devices d WHERE d.tenant_id = $1) AS devices,
@@ -315,7 +292,7 @@ afterAll(async () => {
 describe('BOLA: өөр tenant-ийн ID', () => {
   it('controller-ийн зам бүр ROUTES-д бүртгэлтэй (шинэ endpoint BOLA тестгүй үлдэхгүй)', () => {
     // Дэд олонлог: ROUTES-д урьдчилан бүртгэсэн (өөр PR-д хэрэгжиж буй) зам байж болно — дуудахад 404.
-    const declared = declaredRoutes();
+    const declared = declaredRoutes().map((r) => `${r.method} ${r.path}`).sort();
     expect(declared.length).toBeGreaterThan(10);
     expect(declared.filter((r) => !(r in ROUTES))).toEqual([]);
   });

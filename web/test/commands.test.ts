@@ -43,8 +43,11 @@ const routes = (table: Record<string, Response | (() => Response)>) =>
 
 describe('commands-api', () => {
   it('commands.send эрхийг /me-ээс', async () => {
-    expect(await canSendCommands(routes({ '/api/v1/me': json(200, { permissions: ['units.read', 'commands.send'] }) }))).toBe(true);
-    expect(await canSendCommands(routes({ '/api/v1/me': json(200, { permissions: ['units.read'] }) }))).toBe(false);
+    const can = (permissions: string[], modules: string[]) =>
+      canSendCommands(routes({ '/api/v1/me': json(200, { permissions, modules }) }));
+    expect(await can(['units.read', 'commands.send'], ['commands'])).toBe(true);
+    expect(await can(['units.read'], ['commands'])).toBe(false);
+    expect(await can(['commands.send'], ['reports'])).toBe(false);
   });
 
   it('идэвхтэй төхөөрөмжийн загварын уншдаг командууд; загваргүй бол хоосон', async () => {

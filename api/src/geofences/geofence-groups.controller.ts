@@ -17,6 +17,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
@@ -103,6 +104,7 @@ async function load(tx: TenantTx, tenantId: string, id: string): Promise<Geofenc
   return view(row);
 }
 
+@NeedsModule('alerts')
 @Controller('v1/geofence-groups')
 export class GeofenceGroupsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}

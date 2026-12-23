@@ -13,6 +13,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { need, parse, pathId, requireDriver } from '../drivers/shared';
@@ -81,6 +82,7 @@ export interface AppAccessView {
   locked: boolean | null;
 }
 
+@NeedsModule('delivery')
 @Controller('v1/drivers/:driver_id/app-access')
 export class AppAccessController {
   constructor(

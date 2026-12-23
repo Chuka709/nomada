@@ -19,6 +19,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -485,6 +486,7 @@ async function resolve(
   return { stops, add, items };
 }
 
+@NeedsModule('delivery')
 @Controller('v1/routes')
 export class RoutesController {
   private readonly log = new Logger(RoutesController.name);

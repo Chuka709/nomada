@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Post, ServiceUnavailableException } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, driverOf, ForDriver, type Principal } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -33,6 +34,7 @@ const DeviceBody = z.strictObject({
   auth: bytes('auth', 16),
 });
 
+@NeedsModule('delivery')
 @Controller('v1/my/push')
 @ForDriver()
 export class MyPushController {

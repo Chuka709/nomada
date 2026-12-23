@@ -3,6 +3,7 @@
 // Тайлан захиалах маягт: хугацаа → машин → хүснэгт.
 import { type SyntheticEvent, useEffect, useMemo, useState } from 'react';
 import { PickList, type PickOption } from '@/alerts/PickList';
+import { useModules } from '@/shell/modules-store';
 import { GeofencesError, listGeofences } from '@/geofences/geofence-api';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from '@/units/groups-api';
 import { dateError, limitError, type Preset, PRESETS, presetDates } from './report-format';
@@ -117,6 +118,7 @@ export function NewReport({
     };
   }, [pickingZones, zones, onError]);
 
+  const modules = useModules();
   const [permissions, setPermissions] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -181,7 +183,7 @@ export function NewReport({
     setPreset(t.period);
     setDates(presetDates(t.period, new Date()));
     setScope(t.scope);
-    setTables(TABLES.filter((k) => t.tables.includes(k) && !tableBlocked(k, permissions)));
+    setTables(TABLES.filter((k) => t.tables.includes(k) && !tableBlocked(k, permissions, modules)));
     setLimit(String(t.speed_limit_kmh));
     setAllZones(t.geofence_ids.length === 0);
     setZoneIds(t.geofence_ids);
@@ -337,7 +339,7 @@ export function NewReport({
                     <input
                       type="checkbox"
                       className="nm-check"
-                      disabled={tableBlocked(t.key, permissions) !== null}
+                      disabled={tableBlocked(t.key, permissions, modules) !== null}
                       checked={tables.includes(t.key)}
                       onChange={(e) => {
                         setTables(TABLES.filter((k) => (k === t.key ? e.target.checked : tables.includes(k))));
@@ -345,7 +347,9 @@ export function NewReport({
                     />
                     <span>
                       {t.label}
-                      <span className="nm-muted rep-new__hint">{tableBlocked(t.key, permissions) ?? t.hint}</span>
+                      <span className="nm-muted rep-new__hint">
+                        {tableBlocked(t.key, permissions, modules) ?? t.hint}
+                      </span>
                     </span>
                   </label>
                   {t.key === 'speeding' && tables.includes('speeding') && (

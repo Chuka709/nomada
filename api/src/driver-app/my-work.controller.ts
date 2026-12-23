@@ -15,6 +15,7 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, driverOf, ForDriver, type Principal } from '../auth/principal';
 import { sniffImage } from '../common/image';
 import { DatabaseService } from '../db/database.service';
@@ -228,6 +229,7 @@ export function occurredAt(occurred: string, sent: string, now: number): number 
   return Math.min(now, Date.parse(occurred) + (Math.abs(skew) > MAX_SKEW_MS ? skew : 0));
 }
 
+@NeedsModule('delivery')
 @Controller('v1/my')
 @ForDriver()
 export class MyWorkController {

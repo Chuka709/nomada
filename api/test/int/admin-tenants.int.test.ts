@@ -28,7 +28,7 @@ let app: NestFastifyApplication;
 let idp: FakeIdp;
 const created: string[] = [];
 
-async function call(method: 'GET' | 'POST' | 'PATCH', url: string, sub: string, payload?: Record<string, unknown>) {
+async function call(method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, sub: string, payload?: Record<string, unknown>) {
   const token = await new SignJWT({ typ: 'Bearer' })
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
     .setSubject(sub)
@@ -112,7 +112,7 @@ afterAll(async () => {
 describe('/admin/v1/tenants', () => {
   it('эрх: installer жагсаахгүй, support/finance үүсгэхгүй, support засахгүй', async () => {
     expect((await call('GET', '/admin/v1/tenants', STAFF.installer.sub)).statusCode).toBe(403);
-    const body = { name: 'TN', unit_limit: 5, reason: 'гэрээ #1' };
+    const body = { name: 'TN', unit_limit: 5, modules: [], reason: 'гэрээ #1' };
     expect((await call('POST', '/admin/v1/tenants', STAFF.support.sub, body)).statusCode).toBe(403);
     expect((await call('POST', '/admin/v1/tenants', STAFF.finance.sub, body)).statusCode).toBe(403);
     const seeded = '019b76e9-ea40-7ea1-8569-05cf5691a602';
@@ -122,7 +122,7 @@ describe('/admin/v1/tenants', () => {
 
   it('буруу оролт → 400; байхгүй → 404', async () => {
     expect((await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'x', unit_limit: 1 })).statusCode).toBe(400);
-    const badTz = { name: 'x', unit_limit: 1, timezone: 'Mars/Base', reason: 'гэрээ' };
+    const badTz = { name: 'x', unit_limit: 1, timezone: 'Mars/Base', modules: [], reason: 'гэрээ' };
     expect((await call('POST', '/admin/v1/tenants', STAFF.super.sub, badTz)).statusCode).toBe(400);
     const noField = { reason: 'юу ч биш' };
     const missing = '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff';
@@ -135,6 +135,7 @@ describe('/admin/v1/tenants', () => {
     const res = await call('POST', '/admin/v1/tenants', STAFF.super.sub, {
       name: ' TN тест ',
       unit_limit: 1,
+      modules: ['reports'],
       reason: 'гэрээ #77',
     });
     expect(res.statusCode).toBe(201);
@@ -205,7 +206,7 @@ describe('/admin/v1/tenants', () => {
   });
 
   it('анхны эзэн: зөвхөн super_admin; үүрэгтэй нь үүсэж, хоёр шатлалттай урина; буруу хаягийг солино; эзэнтэйд хаалттай', async () => {
-    const { id } = (await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'TN эзэн', unit_limit: 1, reason: 'гэрээ #78' })).json<{ id: string }>();
+    const { id } = (await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'TN эзэн', unit_limit: 1, modules: [], reason: 'гэрээ #78' })).json<{ id: string }>();
     created.push(id);
     const invite = (email: string, who: string = STAFF.super.sub) =>
       call('POST', `/admin/v1/tenants/${id}/owner`, who, { email, name: 'Бат', reason: 'гэрээ #78' });
@@ -240,5 +241,66 @@ describe('/admin/v1/tenants', () => {
     await owner((c) => c.query('UPDATE users SET last_seen_at = now() WHERE tenant_id = $1', [id]));
     expect(await owners()).toMatchObject([{ joined: true }]);
     expect((await invite('c@tn.test')).statusCode).toBe(409);
+  });
+
+  it('модуль, үнэ, хүсэлт: эрх, батлах, татгалзах, гэрээний үнэ', async () => {
+    const { id } = (
+      await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'TN модуль', unit_limit: 5, modules: ['reports'], reason: 'гэрээ #79' })
+    ).json<{ id: string }>();
+    created.push(id);
+    type Item = { item: string; enabled: boolean; ends_on: string | null; price: { basis: string; amount: number; contract: boolean } | null };
+    const base = `/admin/v1/tenants/${id}`;
+    const state = async (m: string) => (await call('GET', `${base}/modules`, STAFF.support.sub)).json<{ items: Item[] }>().items.find((i) => i.item === m);
+    expect(await state('reports')).toMatchObject({ enabled: true, ends_on: null });
+    expect(await state('alerts')).toMatchObject({ enabled: false });
+
+    // Харах: дэмжлэг, санхүү; өөрчлөх: санхүү.
+    expect((await call('GET', '/admin/v1/prices', STAFF.installer.sub)).statusCode).toBe(403);
+    const month = `${String(new Date().getUTCFullYear() + 1)}-06`;
+    const price = { basis: 'unit', amount: 1500, from: month, reason: 'үнэ шинэчлэв' };
+    expect((await call('PUT', '/admin/v1/prices/alerts', STAFF.support.sub, price)).statusCode).toBe(403);
+    expect((await call('PUT', '/admin/v1/prices/nope', STAFF.finance.sub, price)).statusCode).toBe(404);
+    expect((await call('PUT', '/admin/v1/prices/alerts', STAFF.finance.sub, { ...price, from: '2020-01' })).statusCode).toBe(400);
+    expect((await call('PUT', '/admin/v1/prices/alerts', STAFF.finance.sub, price)).statusCode).toBe(204);
+    const list = (await call('GET', '/admin/v1/prices', STAFF.support.sub)).json<{ items: object[] }>();
+    expect(list.items).toContainEqual({ item: 'alerts', from: month, basis: 'unit', amount: 1500 });
+
+    // Сангийн сар: харилцагчийн цагаар (Улаанбаатар).
+    const now = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 7);
+    const contract = { basis: 'tenant', amount: 50_000, from: now, reason: 'гэрээ #79' };
+    expect((await call('PUT', `${base}/prices/alerts`, STAFF.finance.sub, contract)).statusCode).toBe(204);
+    expect((await state('alerts'))?.price).toEqual({ basis: 'tenant', amount: 50_000, contract: true });
+
+    const ask = (module: string) =>
+      owner(async (c) =>
+        (
+          await c.query<{ id: string }>(
+            `INSERT INTO module_requests (tenant_id, module, action, basis, amount) VALUES ($1, $2, 'enable', 'tenant', 50000) RETURNING id::text`,
+            [id, module],
+          )
+        ).rows[0]?.id,
+      );
+    const pending = async () =>
+      (await call('GET', `/admin/v1/module-requests?tenant_id=${id}`, STAFF.support.sub)).json<{ items: { id: string; module: string }[] }>().items;
+    const first = await ask('alerts');
+    expect(await pending()).toMatchObject([{ id: first, module: 'alerts', tenant_name: 'TN модуль', price: { basis: 'tenant', amount: 50_000 } }]);
+    const decide = (rid: string | undefined, approve: boolean, who: string = STAFF.finance.sub) =>
+      call('POST', `/admin/v1/module-requests/${String(rid)}/decision`, who, { approve, reason: 'шалгасан' });
+    expect((await decide(first, true, STAFF.support.sub)).statusCode).toBe(403);
+    expect((await decide(first, true)).statusCode).toBe(204);
+    expect((await decide(first, true)).statusCode).toBe(409);
+    expect(await state('alerts')).toMatchObject({ enabled: true });
+    expect(await pending()).toEqual([]);
+
+    await call('PUT', `${base}/prices/delivery`, STAFF.finance.sub, contract);
+    expect((await decide(await ask('delivery'), false)).statusCode).toBe(204);
+    expect(await state('delivery')).toMatchObject({ enabled: false });
+
+    // Унтраахад сарын эцэс хүртэл ажиллана.
+    const off = { enabled: false, reason: 'хүсэлтээр' };
+    expect((await call('PUT', `${base}/modules/reports`, STAFF.support.sub, off)).statusCode).toBe(403);
+    expect((await call('PUT', `${base}/modules/unit`, STAFF.finance.sub, off)).statusCode).toBe(404);
+    expect((await call('PUT', `${base}/modules/reports`, STAFF.finance.sub, off)).statusCode).toBe(204);
+    expect((await state('reports'))?.ends_on).toMatch(/-01$/);
   });
 });

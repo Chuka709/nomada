@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { ITEM_ABOUT, ITEM_LABEL, type Module, MODULES } from '@/billing/module-text';
 import { dayFrom } from '@/installations/job-text';
 import { useLoad } from '@/lib/use-load';
 import { useCan } from '@/shell/staff';
@@ -135,6 +136,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [limit, setLimit] = useState('');
   const [zone, setZone] = useState<string>(TIMEZONES[0].id);
+  const [modules, setModules] = useState<Module[]>([]);
   const [reason, setReason] = useState('');
   return (
     <FormDialog
@@ -142,7 +144,13 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
       action="Үүсгэх"
       onClose={onClose}
       submit={async () => {
-        const id = await createTenant({ name: name.trim(), unit_limit: Number(limit), timezone: zone, reason });
+        const id = await createTenant({
+          name: name.trim(),
+          unit_limit: Number(limit),
+          timezone: zone,
+          modules,
+          reason,
+        });
         router.push(`/tenants/${id}`);
       }}
     >
@@ -180,6 +188,25 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
           </select>
         )}
       </Field>
+      <fieldset className="ad-choice">
+        <legend className="nm-field__label">Гэрээнд орсон модуль</legend>
+        {MODULES.map((m) => (
+          <label key={m}>
+            <input
+              type="checkbox"
+              checked={modules.includes(m)}
+              onChange={(e) => {
+                setModules(e.target.checked ? [...modules, m] : modules.filter((x) => x !== m));
+              }}
+            />
+            <span>
+              <span>{ITEM_LABEL[m]}</span>
+              <span className="nm-muted">{ITEM_ABOUT[m]}</span>
+            </span>
+          </label>
+        ))}
+        <p className="nm-field__hint">Сонгоогүй бол зөвхөн үндсэн хэсэг. Дараа нь асааж болно</p>
+      </fieldset>
       <ReasonField value={reason} onChange={setReason} />
     </FormDialog>
   );

@@ -56,13 +56,13 @@ SELECT pg_temp.expect_eq(
 SELECT pg_temp.expect_error($$SELECT * FROM platform.list_tenants('c8000000-0000-7000-8000-000000000004')$$,
                             '42501', 'installer жагсаахгүй');
 SELECT pg_temp.expect_error($$SELECT platform.create_tenant('c8000000-0000-7000-8000-000000000002', 'X', 5, NULL,
-                              'гэрээ #1')$$, '42501', 'finance үүсгэхгүй');
+                              '{}', 'гэрээ #1')$$, '42501', 'finance үүсгэхгүй');
 SELECT pg_temp.expect_error($$SELECT platform.create_tenant('c8000000-0000-7000-8000-000000000001', 'X', 5,
-                              'Mars/Base', 'гэрээ #1')$$, '22023', 'буруу цагийн бүс');
+                              'Mars/Base', '{}', 'гэрээ #1')$$, '22023', 'буруу цагийн бүс');
 SELECT pg_temp.expect_error($$SELECT platform.create_tenant('c8000000-0000-7000-8000-000000000001', 'X', -1, NULL,
-                              'гэрээ #1')$$, '23514', 'сөрөг лимит');
+                              '{}', 'гэрээ #1')$$, '23514', 'сөрөг лимит');
 SELECT pg_temp.expect_eq(
-  (SELECT (platform.create_tenant('c8000000-0000-7000-8000-000000000001', '  TA шинэ  ', 50, NULL, 'гэрээ #1')
+  (SELECT (platform.create_tenant('c8000000-0000-7000-8000-000000000001', '  TA шинэ  ', 50, NULL, '{}', 'гэрээ #1')
            IS NOT NULL)::text), 'true', 'super_admin үүсгэнэ');
 SELECT pg_temp.expect_error($$SELECT platform.update_tenant('c8000000-0000-7000-8000-000000000003',
     'c8000000-0000-7000-8000-0000000000a1', NULL, 10, NULL, 'нэмэх')$$, '42501', 'support засахгүй');

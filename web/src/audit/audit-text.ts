@@ -1,6 +1,7 @@
 // Бүртгэлийн мөрийг хүний хэлээр. Танихгүй төрөл, талбар, утга (шинэ хувилбарын API) түүхийгээрээ гарна, унахгүй.
 import { CONDITION_LABEL, SEVERITY_LABEL } from '@/alerts/rule-form';
 import { SCOPE_LABEL } from '@/api-keys/api-keys-api';
+import { type Item, ITEM_LABEL } from '@/billing/module-text';
 import { COMMAND_LABEL } from '@/commands/commands-api';
 import { KIND_LABEL } from '@/geofences/geofence-api';
 import { WEBHOOK_EVENT_LABEL } from '@/notifications/delivery-text';
@@ -34,6 +35,8 @@ export const OBJECT_LABEL: Record<string, string> = {
   route: 'Маршрут',
   api_key: 'API түлхүүр',
   webhook: 'Webhook',
+  module: 'Модуль',
+  module_request: 'Модулийн хүсэлт',
 };
 const ACTION: Record<string, string> = {
   create: 'нэмсэн',
@@ -45,6 +48,8 @@ const ACTION_OF: Record<string, Record<string, string>> = {
   device: { create: 'холбосон', delete: 'салгасан' },
   device_command: { create: 'илгээсэн', update: 'цуцалсан' },
   user: { create: 'урьсан' },
+  module: { create: 'асаасан', delete: 'унтраасан' },
+  module_request: { create: 'илгээсэн', update: 'шийдсэн' },
   api_key: { delete: 'хүчингүй болгосон' },
 };
 /** Архив = устгасан төлөв + `archived_at`; архиваас бүр мөсөн устгахад зөвхөн `archived_at` арилна. */
@@ -75,6 +80,10 @@ const FIELD: Record<string, string> = {
   display_name: 'Нэр',
   label: 'Нэр',
   status: 'Төлөв',
+  enabled_at: 'Асаасан',
+  ends_on: 'Дуусах өдөр',
+  action: 'Хүсэлт',
+  decision_note: 'Шалтгаан',
   unit_limit: 'Машины тооны хязгаар',
   timezone: 'Цагийн бүс',
   email: 'И-мэйл',
@@ -174,9 +183,14 @@ const STATUS: Record<string, string> = {
   done: 'Дууссан',
   cancelled: 'Цуцалсан',
   queued: 'Хүлээгдэж байна',
+  pending: 'Хүлээгдэж байна',
+  approved: 'Баталсан',
+  rejected: 'Татгалзсан',
+  withdrawn: 'Буцаасан',
 };
 const VALUES: Record<string, Record<string, string>> = {
   status: STATUS,
+  action: { enable: 'Асаах', cancel: 'Цуцлах' },
   unit_access: { all: 'Бүх машин', groups: 'Зөвхөн олгосон бүлэг' },
   ignition_sensor: { connected: 'Холбосон', none: 'Холбоогүй' },
   fuel_type: FUEL_LABEL,
@@ -193,9 +207,15 @@ const VALUES: Record<string, Record<string, string>> = {
   weekday: { 1: 'Даваа', 2: 'Мягмар', 3: 'Лхагва', 4: 'Пүрэв', 5: 'Баасан', 6: 'Бямба', 7: 'Ням' },
 };
 const TYPES: Record<string, string> = Object.fromEntries(UNIT_TYPES);
-const TIMES = new Set(['expires_at', 'start_at']);
+const TIMES = new Set(['expires_at', 'start_at', 'enabled_at']);
 /** Утга нь дотоод код: хүнд хэлэх зүйлгүй тул зөвхөн өөрчлөгдсөнийг нь хэлнэ. */
 const CODES = new Set(['icon', 'schedule', 'period', 'tables', 'scope']);
+
+/** Модулийн нэр нь дотоод түлхүүр. */
+export const objectName = (o: AuditEntry['object']): string | null =>
+  (o.type === 'module' || o.type === 'module_request') && o.name && o.name in ITEM_LABEL
+    ? ITEM_LABEL[o.name as Item]
+    : o.name;
 
 /** `null` — утгыг харуулах боломжгүй. */
 function valueText(type: string, field: string, v: unknown, tz: string): string | null {

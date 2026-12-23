@@ -29,6 +29,7 @@ export async function runSeed(ownerPool: Pool, options: WithTenantOptions): Prom
     summaries.push(await withTenant(ownerPool, t.tenant.id, (tx) => seedTenant(tx, t), options));
   }
   await seedStaff(ownerPool);
+  await seedPrices(ownerPool);
   return summaries;
 }
 
@@ -63,6 +64,25 @@ async function seedStaff(ownerPool: Pool): Promise<void> {
       DEMO_STAFF.map((s) => s.displayName),
       DEMO_STAFF.map((s) => s.role),
     ],
+  );
+}
+
+/** ТУРШИЛТЫН үнэ (₮, НӨАТ-гүй), бодит биш: жинхэнийг админ вэбээс санхүү оруулна (ADR-0024). */
+export const DEMO_PRICES = [
+  { item: 'unit', basis: 'unit', amount: 20_000 },
+  { item: 'alerts', basis: 'unit', amount: 2_000 },
+  { item: 'reports', basis: 'unit', amount: 2_000 },
+  { item: 'delivery', basis: 'unit', amount: 5_000 },
+  { item: 'commands', basis: 'unit', amount: 1_000 },
+  { item: 'integration', basis: 'tenant', amount: 100_000 },
+] as const;
+
+async function seedPrices(ownerPool: Pool): Promise<void> {
+  await ownerPool.query(
+    `INSERT INTO app.price_list (item, effective_from, basis, amount)
+     SELECT i, '2026-12-01', b, a FROM unnest($1::text[], $2::text[], $3::numeric[]) x (i, b, a)
+     ON CONFLICT DO NOTHING`,
+    [DEMO_PRICES.map((p) => p.item), DEMO_PRICES.map((p) => p.basis), DEMO_PRICES.map((p) => p.amount)],
   );
 }
 
