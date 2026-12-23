@@ -49,6 +49,8 @@ tags:
     description: Геозон.
   - name: Places
     description: Цэг (POI) — харилцагч, агуулах зэрэг байршил.
+  - name: Orders
+    description: Захиалга (хүргэлт).
   - name: Me
     description: Нэвтэрсэн хэрэглэгч.
   - name: Realtime
@@ -3910,6 +3912,313 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /orders:
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: Захиалгын жагсаалт
+      description: Эрх `orders.manage`. Шинэ нь эхэндээ.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: status
+          in: query
+          description: Таслалаар хэд хэдэн төлөв.
+          schema:
+            type: string
+          example: new,in_progress
+        - name: q
+          in: query
+          description: Дугаар, код, харилцагч, утас, хүргэх хаяг, ачаагаар.
+          schema:
+            type: string
+            maxLength: 200
+        - name: external_id
+          in: query
+          schema:
+            type: string
+            maxLength: 128
+        - name: due_from
+          in: query
+          description: Хүргэх цонх нь энэ мөчөөс хойш дуусах.
+          schema:
+            type: string
+            format: date-time
+        - name: due_to
+          in: query
+          description: Хүргэх цонх нь энэ мөчөөс өмнө эхлэх.
+          schema:
+            type: string
+            format: date-time
+        - name: missing_location
+          in: query
+          description: Зөвхөн хүргэх хаяг нь газрын зураг дээр тэмдэглэгдээгүй.
+          schema:
+            type: boolean
+            default: false
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/OrderPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Захиалга үүсгэх
+      description: Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/OrderCreate'
+      responses:
+        '201':
+          description: Үүссэн.
+          headers:
+            Location:
+              description: Шинэ захиалгын URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Order'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /orders/summary:
+    get:
+      tags: [Orders]
+      operationId: getOrdersSummary
+      summary: Нээлттэй захиалгын тоо
+      description: Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [counts, missing_location]
+                properties:
+                  counts:
+                    type: object
+                    description: Нээлттэй төлөв бүрийн тоо (new, assigned, accepted, in_progress).
+                    additionalProperties:
+                      type: integer
+                  missing_location:
+                    type: integer
+                    description: Хүргэх хаяг нь тэмдэглэгдээгүй нээлттэй захиалга.
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /orders/batch:
+    post:
+      tags: [Orders]
+      operationId: upsertOrdersBatch
+      summary: Захиалга олноор үүсгэх, шинэчлэх (импорт)
+      description: |
+        `external_id` нь бүртгэлтэй бол шинэчилнэ (өгөөгүй талбар хэвээр), үгүй бол үүсгэнэ. Нэг удаад ≤ 500.
+        Бүгд эсвэл юу ч үгүй: буруу мөр байвал мөр бүрийн алдааг `index`-тэй нь (422) буцаана. Замд гарсан захиалгын
+        хаяг, ачааг өөрчлөх мөр мөн алдаа. `validate_only` бол юу ч бичихгүй. Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                validate_only:
+                  type: boolean
+                  default: false
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    $ref: './components/resources.yaml#/components/schemas/OrderCreate'
+      responses:
+        '200':
+          description: "`items`-ийн дарааллаар."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [result, id, number]
+                      properties:
+                        result:
+                          type: string
+                          enum: [created, updated, unchanged]
+                        id:
+                          type: [string, 'null']
+                          description: Шалгах горимд шинэ мөрд `null`.
+                        number:
+                          type: [integer, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          description: Зарим мөр буруу. Юу ч бичигдээгүй.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BatchProblem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /orders/{order_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Нэг захиалга, түүхтэй
+      description: Эрх `orders.manage`. `events` нь сүүлийн 200, шинэ нь эхэндээ.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/OrderDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Orders]
+      operationId: updateOrder
+      summary: Захиалга засах
+      description: |
+        Эрх `orders.manage`. `pickup`, `dropoff`-ийг бүтнээр нь өгнө; `from`, `to` (мөн хаяг нь хэвээр бол
+        `location`) өгөөгүй бол хэвээр үлдэнэ. Замд гарсны дараа зөвхөн харилцагч, утас, тэмдэглэл,
+        цагийн цонх (мөн тэмдэглээгүй байсан байршлыг нөхөж); дууссан захиалга өөрчлөгдөхгүй (409).
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/OrderPatch'
+      responses:
+        '200':
+          description: Шинэчилсэн захиалга.
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Order'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /orders/{order_id}/status:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Orders]
+      operationId: setOrderStatus
+      summary: Төлөв солих
+      description: |
+        Эрх `orders.manage`. Боломжгүй шилжилт 409. `failed`-д `reason` заавал. `new` — дууссан захиалгыг дахин нээнэ
+        (`failed`-ээс бол `attempt` нэмэгдэнэ; `delivered`-ээс бол `note` заавал). `assigned` нь маршрутаар л тавигдана.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/OrderStatusChange'
+      responses:
+        '200':
+          description: Шинэ төлөвтэй захиалга.
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/Order'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 

@@ -333,8 +333,6 @@ function AlertMap({ lat, lon, severity }: { lat: number; lon: number; severity: 
   const marker = useRef<Marker | null>(null);
   // Байрлал өөрчлөгдөхгүй: өөр анхааруулга сонгоход хэсэг бүхэлдээ шинээр үүснэ (key).
   const [onReady] = useState(() => (map: MlMap) => {
-    // Жижиг зурагт эх сурвалжийн бичиг дэлгээтэй эхэлбэл байрлалыг дарна; «i» товчоор нээгдэнэ.
-    map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
     void import('maplibre-gl').then((ml) => {
       const el = document.createElement('span');
       el.className = `al-pin is-${severity}`;

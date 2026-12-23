@@ -8,6 +8,7 @@ import { Logo } from './Logo';
 export const NAV = [
   { href: '/map', label: 'Газрын зураг' },
   { href: '/units', label: 'Машинууд' },
+  { href: '/orders', label: 'Захиалга' },
   { href: '/geofences', label: 'Геозон' },
   { href: '/places', label: 'Цэг' },
   { href: '/reports', label: 'Тайлан' },

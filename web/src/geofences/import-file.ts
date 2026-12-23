@@ -1,10 +1,10 @@
 // KML, KMZ, GeoJSON файлыг геозон/цэгийн нэрс болгож уншина. Хөтөч дээр ажиллана: файл сервер рүү явахгүй,
 // зөвхөн хэрэглэгчийн баталсан мөрүүд `…/batch`-аар очно.
 import { type Geometry, type Kind, MAX_RADIUS, MAX_VERTICES, MAX_WIDTH } from './geofence-api';
+import { openZip, ZipError } from '@/ui/zip';
 import type { LngLat } from './geometry';
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const MAX_UNZIPPED = 100 * 1024 * 1024;
 
 export interface Candidate {
   name: string;
@@ -377,67 +377,17 @@ export function parseKml(text: string): Parsed {
 
 // ---------------------------------------------------------------- KMZ (zip)
 
-async function inflate(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
-  const source = new ReadableStream<BufferSource>({
-    start: (c) => {
-      c.enqueue(data);
-      c.close();
-    },
-  });
-  const reader = source.pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-  const chunks: Uint8Array[] = [];
-  let n = 0;
-  for (let r = await reader.read(); !r.done; r = await reader.read()) {
-    n += r.value.length;
-    if (n > MAX_UNZIPPED) {
-      await reader.cancel();
-      throw new ImportError('KMZ доторх файл хэт том');
-    }
-    chunks.push(r.value);
-  }
-  const out = new Uint8Array(n);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.length;
-  }
-  return out;
-}
-
 /** KMZ-ийн үндсэн KML: `doc.kml`, үгүй бол эхний `.kml`. */
 export async function unzipKml(file: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
-  const bad = new ImportError('KMZ файл гэмтсэн байна');
-  const v = new DataView(file.buffer, file.byteOffset, file.byteLength);
   try {
-    // Төгсгөлийн бичлэг (22 байт + 64 KB хүртэл тайлбар).
-    let end = file.length - 22;
-    while (end >= 0 && end > file.length - 22 - 65_536 && v.getUint32(end, true) !== 0x06054b50) end -= 1;
-    if (end < 0 || v.getUint32(end, true) !== 0x06054b50) throw bad;
-    let at = v.getUint32(end + 16, true);
-    const found: { name: string; method: number; size: number; offset: number }[] = [];
-    for (let i = v.getUint16(end + 10, true); i > 0; i -= 1) {
-      if (v.getUint32(at, true) !== 0x02014b50) throw bad;
-      const len = v.getUint16(at + 28, true);
-      const name = new TextDecoder().decode(file.subarray(at + 46, at + 46 + len));
-      if (name.toLowerCase().endsWith('.kml')) {
-        found.push({
-          name,
-          method: v.getUint16(at + 10, true),
-          size: v.getUint32(at + 20, true),
-          offset: v.getUint32(at + 42, true),
-        });
-      }
-      at += 46 + len + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
-    }
-    const e = found.find((f) => f.name.toLowerCase() === 'doc.kml') ?? found[0];
-    if (!e) throw new ImportError('KMZ дотор KML файл алга');
-    const start = e.offset + 30 + v.getUint16(e.offset + 26, true) + v.getUint16(e.offset + 28, true);
-    const data = file.slice(start, start + e.size);
-    if (e.method === 0) return data;
-    if (e.method === 8) return await inflate(data);
-    throw bad;
+    const zip = openZip(file);
+    const names = zip.names.filter((n) => n.toLowerCase().endsWith('.kml'));
+    const name = names.find((n) => n.toLowerCase() === 'doc.kml') ?? names[0];
+    if (name === undefined) throw new ImportError('KMZ дотор KML файл алга');
+    return await zip.read(name);
   } catch (err) {
-    throw err instanceof ImportError ? err : bad;
+    if (err instanceof ImportError) throw err;
+    throw new ImportError(err instanceof ZipError && err.tooBig ? 'KMZ доторх файл хэт том' : 'KMZ файл гэмтсэн байна');
   }
 }
 

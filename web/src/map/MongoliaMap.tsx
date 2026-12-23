@@ -26,6 +26,21 @@ interface Props {
 
 let protocolAdded = false;
 
+/** Эх сурвалжийн бичвэрийг эхнээс нь ⓘ товч болгож хураана (maplibre анх дэлгэж, зургийг халхалдаг). Дарж нээнэ. */
+function collapseCredit(map: MlMap): void {
+  const collapse = () => {
+    const credit = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+    // maplibre эх сурвалж мэдэгдмэгц нэг л удаа дэлгэнэ; түүнийг нь хураагаад цааш хэрэглэгчийн сонголтод үлдээнэ.
+    if (!credit?.classList.contains('maplibregl-compact-show')) return;
+    credit.classList.remove('maplibregl-compact-show');
+    credit.removeAttribute('open');
+    map.off('styledata', collapse);
+    map.off('sourcedata', collapse);
+  };
+  map.on('styledata', collapse);
+  map.on('sourcedata', collapse);
+}
+
 export default function MongoliaMap({
   center = [104.5, 46.8],
   zoom = 4.6,
@@ -58,6 +73,7 @@ export default function MongoliaMap({
         protocolAdded = true;
       }
       map = new ml.Map({ container: ref.current, style, center: c, zoom: z, attributionControl: { compact: true } });
+      collapseCredit(map);
       map.addControl(new ml.NavigationControl(), 'top-right');
       map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
       if (with3D) map.addControl(new Map3DControl(), 'top-right');
