@@ -228,13 +228,19 @@ export class UsersController {
   async remove(@CurrentPrincipal() p: Principal, @Param('user_id') raw: string): Promise<void> {
     manage(p);
     const id = pathId(raw);
-    const subject = await this.db.withTenant(p.tenantId, async (tx) => {
-      const r = await target(tx, p, id);
-      if ((await tx.query(REMOVE_SQL, [p.tenantId, id])).length === 0) {
-        throw new ConflictException('Нэвтэрч байсан хэрэглэгчийг устгахгүй, идэвхгүй болгоно');
-      }
-      return r.subject;
-    });
+    const subject = await this.db
+      .withTenant(p.tenantId, async (tx) => {
+        const r = await target(tx, p, id);
+        if ((await tx.query(REMOVE_SQL, [p.tenantId, id])).length === 0) {
+          throw new ConflictException('Нэвтэрч байсан хэрэглэгчийг устгахгүй, идэвхгүй болгоно');
+        }
+        return r.subject;
+      })
+      .catch((err: unknown) => {
+        // Анхааруулга зэрэгт аль хэдийн оноосон.
+        if (pgCode(err) === '23503') throw new ConflictException('Энэ хүнд ажил оноосон тул устгахгүй, идэвхгүй болгоно');
+        throw err;
+      });
     if (subject !== null) await this.idp.removeQuietly(subject);
   }
 
@@ -281,6 +287,9 @@ export class UsersController {
       await this.idp.removeQuietly(subject);
       throw new ConflictException('Энэ хооронд өөр хүн өөрчилсөн байна. Дахин оролдоно уу');
     }
+    // Бүртгэл үүсэх зуур үүрэгт нь хоёр шатлалт шаардах эрх нэмэгдсэн бол (холбогдохоос өмнө үүргийн засвар түүнийг олохгүй).
+    const now = await this.db.withTenant(p.tenantId, (tx) => load(tx, p, r.id));
+    if (needsMfa(now.permissions) && !needsMfa(r.permissions)) await this.idp.requireMfa(subject);
     return subject;
   }
 

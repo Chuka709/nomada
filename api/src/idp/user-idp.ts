@@ -88,9 +88,10 @@ export class UserIdp {
     return res.status === 404 ? null : (await this.#kc.json(res, Credentials)).some((c) => c.type === 'otp');
   }
 
-  /** Асаагаагүй бол дараагийн нэвтрэлтэд заавал тохируулуулна. */
+  /** Асаагаагүй бол заавал тохируулуулна. Нээлттэй session-ийг дуусгана: эс бөгөөс шинэ эрхээ хоёр шатлалтгүй ашиглана. */
   async requireMfa(id: string): Promise<void> {
-    if ((await this.mfa(id)) === false) await this.#merge(id, (u) => ({ requiredActions: [...new Set([...(u.requiredActions ?? []), TOTP])] }));
+    if ((await this.mfa(id)) !== false) return;
+    if (await this.#merge(id, (u) => ({ requiredActions: [...new Set([...(u.requiredActions ?? []), TOTP])] }))) await this.#logout(id);
   }
 
   /** Утсаа гээсэн: хуучин баталгаажуулах аппыг салгаж, session-ийг дуусгана. `again` — дараагийн нэвтрэлтэд дахин заавал. */

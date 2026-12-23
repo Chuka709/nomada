@@ -107,8 +107,9 @@ describe('/v1/users', () => {
     account(plain.email).requiredActions = [];
     Object.assign(account(ready.email), { otp: true, requiredActions: [] });
     for (const x of [plain, ready]) expect((await api.patch(`/v1/users/${x.id}`, boss, { role_id: roles['owner'] })).statusCode).toBe(200);
-    expect(account(plain.email).requiredActions).toEqual(['CONFIGURE_TOTP']);
-    expect(account(ready.email).requiredActions).toEqual([]);
+    // Нээлттэй session нь дуусна: шинэ эрхээ хоёр шатлалтгүй ашиглахгүй.
+    expect(account(plain.email)).toMatchObject({ requiredActions: ['CONFIGURE_TOTP'], logouts: 1 });
+    expect(account(ready.email)).toMatchObject({ requiredActions: [], logouts: 0 });
 
     // Keycloak хариу өгөхгүй бол эрх нь дээшлэхгүй.
     const third = await invited();
@@ -183,6 +184,17 @@ describe('/v1/users', () => {
     await login(b);
     expect((await api.delete(`/v1/users/${b.id}`, boss)).statusCode).toBe(409);
     expect((await api.delete(`/v1/users/${dispatcher.id}`, boss)).statusCode).toBe(409);
+    // Ороогүй ч ажил оноосон.
+    const c = await invited({ group_ids: [t.groups[0]?.id] });
+    await owner.query(
+      `INSERT INTO device_commands (tenant_id, unit_id, device_id, device_identifier, protocol, command, type, text, created_by, expires_at)
+       SELECT d.tenant_id, d.unit_id, d.id, 'x', 'teltonika', 'getver', 'custom', 'getver', $2, now() + interval '1 hour'
+         FROM devices d WHERE d.tenant_id = $1 AND d.unit_id IS NOT NULL LIMIT 1`,
+      [t.tenant.id, c.id],
+    );
+    expect((await api.delete(`/v1/users/${c.id}`, boss)).statusCode).toBe(409);
+    await owner.query('DELETE FROM device_commands WHERE created_by = $1', [c.id]);
+    expect((await api.delete(`/v1/users/${c.id}`, boss)).statusCode).toBe(204);
   });
 
   it('утсаа гээсэн: апп салж, гарна; удирдах эрхтэйд дахин заавал', async () => {
