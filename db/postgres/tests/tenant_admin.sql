@@ -89,6 +89,24 @@ SELECT pg_temp.expect_eq(
 SELECT pg_temp.expect_eq(
   (SELECT name || '|' || timezone FROM tenants WHERE name = 'TA шинэ'), 'TA шинэ|Asia/Ulaanbaatar', 'нэр trim, анхдагч бүс');
 
+-- Админ вэбийн дэлгэрэнгүй ба түүх (20270121000100): зөвхөн өөрийн байгууллагынх, installer уншихгүй.
+SET LOCAL ROLE gps_platform;
+SELECT pg_temp.expect_eq(
+  (SELECT units || '|' || jsonb_array_length(months) || '|' || (months -> 0 ->> 'units')
+     FROM platform.get_tenant('c8000000-0000-7000-8000-000000000003', 'c8000000-0000-7000-8000-0000000000a1')),
+  '2|1|2', 'дэлгэрэнгүй: машин, төлбөрийн сар (24 цагт устгасан нь тоологдохгүй)');
+SELECT pg_temp.expect_eq(
+  (SELECT string_agg(action || ':' || reason, ',')
+     FROM platform.tenant_history('c8000000-0000-7000-8000-000000000003', 'c8000000-0000-7000-8000-0000000000a1', NULL, 20)),
+  'tenant.update:төлбөр хоцорсон', 'түүх: өөр харилцагчийн үйлдэл орохгүй');
+SELECT pg_temp.expect_error($$SELECT * FROM platform.get_tenant('c8000000-0000-7000-8000-000000000004',
+    'c8000000-0000-7000-8000-0000000000a1')$$, '42501', 'installer дэлгэрэнгүй үзэхгүй');
+SELECT pg_temp.expect_error($$SELECT * FROM platform.tenant_history('c8000000-0000-7000-8000-000000000004',
+    'c8000000-0000-7000-8000-0000000000a1', NULL, 20)$$, '42501', 'installer түүх үзэхгүй');
+SELECT pg_temp.expect_error('SELECT 1 FROM platform.audit_log', '42501', 'gps_platform аудитыг шууд уншихгүй');
+SELECT pg_temp.expect_error('SELECT 1 FROM public.billing_unit_months', '42501', 'gps_platform төлбөрийн сарыг шууд уншихгүй');
+RESET ROLE;
+
 -- Апп tenants-ийг өөрчлөхгүй (хуучин дүрэм хэвээр).
 SELECT set_config('app.tenant_id', 'c8000000-0000-7000-8000-0000000000a1', true);
 SET LOCAL ROLE gps_app;

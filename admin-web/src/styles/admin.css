@@ -1,0 +1,379 @@
+/* Админ вэбийн бүтэц. Өнгө, зай зөвхөн tokens.css-ээс; нийтлэг хэсэг components.css-д (`web/`-ээс хуулсан). */
+.ad-app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+  height: 100vh;
+}
+.ad-main {
+  overflow: auto;
+}
+.ad-home {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+}
+.ad-badge {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font: 600 12px/20px var(--font-sans);
+}
+.ad-home,
+.ad-topbar .app-account {
+  flex-shrink: 0;
+}
+.ad-topbar nav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ad-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+.ad-page p {
+  margin: 0;
+}
+.ad-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.ad-head h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: 600 20px/28px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.ad-head__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.ad-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.ad-filter .nm-input {
+  width: min(320px, 100%);
+}
+.ad-filter .nm-segmented {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.ad-filter .nm-segmented button {
+  flex-shrink: 0;
+}
+.ad-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.ad-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.ad-table--tall td {
+  height: auto;
+  padding-block: var(--space-2);
+  vertical-align: top;
+}
+.ad-table--tall td > span {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ad-link {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.ad-link:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.ad-warn {
+  color: var(--warning);
+  font-weight: 500;
+}
+.ad-tag--active {
+  background: var(--success-tint);
+  color: var(--success);
+}
+.ad-tag--soft_blocked {
+  background: var(--warning-tint);
+  color: var(--warning);
+}
+.ad-tag--suspended {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+.ad-notice {
+  color: var(--success);
+  font-weight: 500;
+}
+.ad-notice:empty {
+  display: none;
+}
+.ad-effect {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
+}
+
+/* Харилцагчийн хуудас */
+.ad-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.ad-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.ad-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-sm);
+}
+.ad-section h2 {
+  margin: 0;
+  font: 600 16px/24px var(--font-sans);
+}
+.ad-section > .ad-table {
+  width: 100%;
+}
+.ad-section > .nm-empty {
+  justify-self: center;
+}
+.ad-months th {
+  background: none;
+}
+.ad-months th:first-child,
+.ad-months td:first-child {
+  padding-left: 0;
+}
+.ad-months th:last-child,
+.ad-months td:last-child {
+  padding-right: 0;
+}
+.ad-note {
+  font-size: 13px;
+  line-height: 18px;
+}
+.ad-owners,
+.ad-history,
+.ad-units {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ad-owners {
+  gap: var(--space-3);
+}
+.ad-owners li > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ad-history {
+  gap: var(--space-3);
+}
+.ad-history li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.ad-history li span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* Цонх, маягт */
+dialog.uf-dialog {
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  width: min(480px, calc(100% - 32px));
+}
+dialog.uf-dialog::backdrop {
+  background: var(--scrim);
+}
+.wh-title {
+  padding: var(--space-6) var(--space-6) 0;
+}
+.ad-form {
+  display: grid;
+  gap: var(--space-4);
+  max-height: 64vh;
+  overflow: auto;
+}
+.ad-form p {
+  margin: 0;
+}
+.ad-form__error {
+  margin: 0;
+  padding: 0 var(--space-6) var(--space-4);
+  color: var(--danger);
+}
+.ad-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.ad-textarea {
+  height: auto;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+.ad-choice {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ad-choice label,
+.ad-units label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  cursor: pointer;
+}
+.ad-choice label > span > span,
+.ad-units label > span > span {
+  display: block;
+}
+.ad-choice input,
+.ad-units input {
+  margin: 2px 0 0;
+  accent-color: var(--brand);
+}
+.ad-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ad-search {
+  display: flex;
+  gap: var(--space-2);
+}
+.ad-search .nm-input {
+  flex: 1;
+  min-width: 0;
+}
+.ad-units {
+  gap: var(--space-2);
+  max-height: 200px;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.ad-units li:has(input:disabled) {
+  opacity: 0.6;
+}
+.ad-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+.ad-chosen .nm-tag {
+  border: 0;
+  cursor: pointer;
+}
+.ad-url {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.drv-qr {
+  display: block;
+  width: min(240px, 100%);
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* Хэрэглэгчийн цэс (`web/src/styles/app.css`-ийнхтэй ижил) */
+.app-account {
+  position: relative;
+  margin-left: auto;
+}
+.app-account > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.app-account > summary::-webkit-details-marker {
+  display: none;
+}
+.app-account__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: 20;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 220px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+}
+.app-account__who {
+  display: grid;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.app-account__menu .nm-btn {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .ad-topbar {
+    gap: var(--space-3);
+  }
+  .ad-topbar .nm-logo__word {
+    display: none;
+  }
+  .ad-page {
+    padding: var(--space-4);
+  }
+  .ad-history li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

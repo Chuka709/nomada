@@ -177,6 +177,20 @@ describe('/admin/v1/tenants', () => {
       ).rows.map((r) => r.a),
     );
     expect(audit).toEqual([`tenant.create|${STAFF.super.id}|-`, `tenant.update|${STAFF.finance.id}|soft_blocked`]);
+    // Админ вэбийн дэлгэрэнгүй: энэ сард тоологдсон машин, шалтгаантай түүх, хуудаслалт.
+    const url = `/admin/v1/tenants/${id}`;
+    const detail = await call('GET', url, STAFF.finance.sub);
+    expect(detail.json()).toMatchObject({ name: 'TN тест', units: 2, owners: [], months: [{ units: 2 }] });
+    const first = (await call('GET', `${url}/history?limit=1`, STAFF.support.sub)).json<{ items: Record<string, unknown>[]; next_before: string }>();
+    expect(first.items).toMatchObject([
+      { action: 'tenant.update', staff_name: 'x', reason: 'төлбөр хоцорсон', before: { unit_limit: 1 }, after: { unit_limit: 2 } },
+    ]);
+    const rest = await call('GET', `${url}/history?before=${first.next_before}`, STAFF.support.sub);
+    expect(rest.json()).toMatchObject({ items: [{ action: 'tenant.create' }], next_before: null });
+    expect((await call('GET', `${url}/history?before=x`, STAFF.support.sub)).statusCode).toBe(400);
+    for (const u of [url, `${url}/history`]) expect((await call('GET', u, STAFF.installer.sub)).statusCode).toBe(403);
+    expect((await call('GET', '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff', STAFF.support.sub)).statusCode).toBe(404);
+
     // Харилцагчийн үйлдлийн бүртгэлд: «дэмжлэг», ажилтны нэр, шалтгаангүй.
     const theirs = await owner(async (c) =>
       (
@@ -221,7 +235,10 @@ describe('/admin/v1/tenants', () => {
     expect(rows).toEqual([
       { email: 'b@tn.test', unit_access: 'all', builtin: 'owner', idp_subject: [...idp.users.keys()][0], roles: 6, permissions: PERMISSIONS.length },
     ]);
+    const owners = async () => (await call('GET', `/admin/v1/tenants/${id}`, STAFF.support.sub)).json<{ owners: unknown }>().owners;
+    expect(await owners()).toEqual([{ name: 'Бат', email: 'b@tn.test', status: 'active', joined: false }]);
     await owner((c) => c.query('UPDATE users SET last_seen_at = now() WHERE tenant_id = $1', [id]));
+    expect(await owners()).toMatchObject([{ joined: true }]);
     expect((await invite('c@tn.test')).statusCode).toBe(409);
   });
 });

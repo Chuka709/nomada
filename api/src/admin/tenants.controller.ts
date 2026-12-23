@@ -12,6 +12,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { BUILTIN_ROLES } from '../access/builtin-roles';
@@ -68,6 +69,28 @@ export interface AdminTenant {
   created_at: string;
 }
 
+export interface AdminTenantDetail extends AdminTenant {
+  owners: { name: string; email: string | null; status: string; joined: boolean }[];
+  /** Төлбөрийн бүртгэл: сар бүр тоологдсон машин, шинэ нь эхэндээ, 12 хүртэл. */
+  months: { month: string; units: number }[];
+}
+
+export interface TenantHistoryItem {
+  id: string;
+  at: string;
+  staff_name: string;
+  action: string;
+  object_id: string | null;
+  reason: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+}
+
+const HistoryQuery = z.object({
+  before: z.string().regex(/^[1-9]\d{0,17}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 interface TenantRow {
   id: string;
   name: string;
@@ -122,6 +145,50 @@ export class TenantsController {
         [staff.staffId],
       );
       return { items: rows.map((r) => ({ ...r, created_at: r.created_at.toISOString() })) };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  @Get(':id')
+  @RequireStaff('tenants.view')
+  @Header('Cache-Control', 'no-store')
+  async get(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string): Promise<AdminTenantDetail> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    try {
+      const [row] = await this.db.query<TenantRow & Pick<AdminTenantDetail, 'owners' | 'months'>>(
+        `SELECT id::text, name, status, unit_limit, timezone, units, active_devices, created_at, owners, months
+           FROM platform.get_tenant($1, $2)`,
+        [staff.staffId, id],
+      );
+      if (!row) throw new NotFoundException('харилцагч олдсонгүй');
+      return { ...row, created_at: row.created_at.toISOString() };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Манай ажилтны хийсэн өөрчлөлт, шалтгаантай (platform.audit_log). */
+  @Get(':id/history')
+  @RequireStaff('tenants.view')
+  @Header('Cache-Control', 'no-store')
+  async history(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') id: string,
+    @Query() query: unknown,
+  ): Promise<{ items: TenantHistoryItem[]; next_before: string | null }> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = HistoryQuery.safeParse(query);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    const { before, limit } = parsed.data;
+    try {
+      const rows = await this.db.query<Omit<TenantHistoryItem, 'at'> & { at: Date }>(
+        `SELECT id::text, at, staff_name, action, object_id, reason, before, after
+           FROM platform.tenant_history($1, $2, $3::bigint, $4)`,
+        [staff.staffId, id, before ?? null, limit + 1],
+      );
+      const items = rows.slice(0, limit).map((r) => ({ ...r, at: r.at.toISOString() }));
+      return { items, next_before: rows.length > limit ? (items.at(-1)?.id ?? null) : null };
     } catch (err) {
       throw dbError(err);
     }

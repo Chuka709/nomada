@@ -1,0 +1,64 @@
+// Харилцагч (`/admin/v1/tenants`, M09).
+import { z } from 'zod';
+import { call } from '@/lib/api';
+
+export const STATUSES = ['active', 'soft_blocked', 'suspended'] as const;
+export type Status = (typeof STATUSES)[number];
+
+const Tenant = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(STATUSES),
+  unit_limit: z.number(),
+  timezone: z.string(),
+  units: z.number(),
+  active_devices: z.number(),
+  created_at: z.string(),
+});
+export type Tenant = z.infer<typeof Tenant>;
+const Detail = Tenant.extend({
+  owners: z.array(
+    z.object({ name: z.string(), email: z.string().nullable(), status: z.string(), joined: z.boolean() }),
+  ),
+  months: z.array(z.object({ month: z.string(), units: z.number() })),
+});
+export type TenantDetail = z.infer<typeof Detail>;
+const Json = z.record(z.string(), z.unknown()).nullable();
+const HistoryItem = z.object({
+  id: z.string(),
+  at: z.string(),
+  staff_name: z.string(),
+  action: z.string(),
+  object_id: z.string().nullable(),
+  reason: z.string().nullable(),
+  before: Json,
+  after: Json,
+});
+export type HistoryItem = z.infer<typeof HistoryItem>;
+const History = z.object({ items: z.array(HistoryItem), next_before: z.string().nullable() });
+export type History = z.infer<typeof History>;
+
+const path = (id: string, rest = ''): string => `tenants/${encodeURIComponent(id)}${rest}`;
+
+export const listTenants = async (): Promise<Tenant[]> =>
+  (await call(z.object({ items: z.array(Tenant) }), 'tenants')).items;
+export const getTenant = (id: string): Promise<TenantDetail> => call(Detail, path(id));
+export const tenantHistory = (id: string, before: string | null): Promise<History> =>
+  call(History, path(id, `/history?limit=20${before ? `&before=${before}` : ''}`));
+export const createTenant = async (body: {
+  name: string;
+  unit_limit: number;
+  timezone: string;
+  reason: string;
+}): Promise<string> => (await call(z.object({ id: z.string() }), 'tenants', { method: 'POST', body })).id;
+export const updateTenant = async (
+  id: string,
+  body: { name?: string; unit_limit?: number; status?: Status; reason: string },
+): Promise<void> => {
+  await call(z.null(), path(id), { method: 'PATCH', body });
+};
+export const inviteOwner = async (
+  id: string,
+  body: { name: string; email: string; reason: string },
+): Promise<{ email_sent: boolean }> =>
+  call(z.object({ email_sent: z.boolean() }), path(id, '/owner'), { method: 'POST', body });

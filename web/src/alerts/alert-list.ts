@@ -2,6 +2,8 @@
 import type { Action, Alert, AlertPage } from './alerts-api';
 import { durationText } from './rule-form';
 
+export { clock, whenText } from '@/ui/when';
+
 /** Эрэмбэ: API-тай ижил — мэдэгдсэн цаг, дараа нь id, шинэ нь эхэнд. */
 const newerFirst = (a: Alert, b: Alert): number =>
   Date.parse(b.fired_at) - Date.parse(a.fired_at) || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1);
@@ -22,18 +24,6 @@ export function mergeFirstPage(old: readonly Alert[], page: AlertPage): Alert[] 
 export function appendPage(old: readonly Alert[], page: AlertPage): Alert[] {
   const known = new Set(old.map((a) => a.id));
   return [...old, ...page.data.filter((a) => !known.has(a.id))];
-}
-
-const two = (n: number): string => String(n).padStart(2, '0');
-export const clock = (d: Date): string => `${two(d.getHours())}:${two(d.getMinutes())}`;
-/** Өнөөдөр бол «10:18», өчигдөр «Өчигдөр 10:18», бусад нь «12-05 10:18» (хэрэглэгчийн цагийн бүсээр). */
-export function whenText(iso: string, now: Date): string {
-  const d = new Date(iso);
-  if (d.toDateString() === now.toDateString()) return clock(d);
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return `Өчигдөр ${clock(d)}`;
-  const year = d.getFullYear() === now.getFullYear() ? '' : `${String(d.getFullYear())}-`;
-  return `${year}${two(d.getMonth() + 1)}-${two(d.getDate())} ${clock(d)}`;
 }
 
 /** «5 мин 20 сек» эсвэл «үргэлжилж байна». */
