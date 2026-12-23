@@ -50,6 +50,13 @@ const EnvSchema = z.object({
   DRIVER_IDP_CLIENT_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
   // Нэг дуудлагын хугацаа. Нэг үйлдэлд хэд хэдэн дуудлага ордог: нийт нь вэбийн API_TIMEOUT_MS (10 с)-ээс бага.
   DRIVER_IDP_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000).default(2_000),
+  // Суурилуулагч (ADR-0023): байгууллагагүй realm. Хоосон бол хаалттай (503).
+  INSTALLER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
+  INSTALLER_OIDC_AUDIENCE: z.string().min(1).max(255).default('nomada-install-api'),
+  INSTALLER_OIDC_JWKS_URL: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
+  // Зөвхөн суурилуулагчийн realm-д хэрэглэгч үүсгэх service account. Нууц — хэвлэхгүй.
+  INSTALLER_IDP_CLIENT_ID: z.string().min(1).max(255).default('nomada-provisioner'),
+  INSTALLER_IDP_CLIENT_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8).optional()),
   // Сүүлийн төлөв (stream бичнэ). Local: compose-ийн valkey.
   VALKEY_URL: z.url({ protocol: /^rediss?$/ }).default('redis://127.0.0.1:6379'),
   VALKEY_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),

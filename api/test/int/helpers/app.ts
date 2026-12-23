@@ -13,8 +13,9 @@ import type { SeedUser } from '../../../src/seed/data';
 
 const ISS = 'http://localhost:8180/realms/gps';
 const DRIVER_ISS = 'http://localhost:8180/realms/nomada-drivers';
-/** `driver: true` — жолоочийн realm-ийн token. */
-export type TestUser = Pick<SeedUser, 'tenantId' | 'idpSubject'> & { driver?: true };
+const INSTALLER_ISS = 'http://localhost:8180/realms/nomada-installers';
+/** `driver: true` — жолоочийн, `installer: true` — суурилуулагчийн realm-ийн token (байгууллагагүй). */
+export type TestUser = Pick<SeedUser, 'tenantId' | 'idpSubject'> & { driver?: true; installer?: true };
 export const CENTRIFUGO_SECRET = 'int_test_centrifugo_secret';
 
 export interface TestResponse {
@@ -74,6 +75,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
         OIDC_ISSUER: ISS,
         DRIVER_OIDC_ISSUER: DRIVER_ISS,
         DRIVER_OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
+        INSTALLER_OIDC_ISSUER: INSTALLER_ISS,
+        INSTALLER_OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
         CENTRIFUGO_TOKEN_HMAC_SECRET: CENTRIFUGO_SECRET,
         OIDC_JWKS_URL: `http://127.0.0.1:${String((jwks.address() as AddressInfo).port)}/certs`,
         // Local-д ажиллаж буй Centrifugo руу тестийн дохио явуулахгүй.
@@ -88,11 +91,17 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
   await fastify.ready();
 
   const token = (u: TestUser) =>
-    new SignJWT({ typ: 'Bearer', tenant_id: u.tenantId })
+    new SignJWT({ typ: 'Bearer', ...(u.installer ? {} : { tenant_id: u.tenantId }) })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
       .setSubject(u.idpSubject)
-      .setIssuer(u.driver ? (env['DRIVER_OIDC_ISSUER'] ?? DRIVER_ISS) : ISS)
-      .setAudience(u.driver ? 'nomada-my-api' : 'gps-api')
+      .setIssuer(
+        u.driver
+          ? (env['DRIVER_OIDC_ISSUER'] ?? DRIVER_ISS)
+          : u.installer
+            ? (env['INSTALLER_OIDC_ISSUER'] ?? INSTALLER_ISS)
+            : ISS,
+      )
+      .setAudience(u.driver ? 'nomada-my-api' : u.installer ? 'nomada-install-api' : 'gps-api')
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(pair.privateKey);

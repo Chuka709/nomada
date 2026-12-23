@@ -65,6 +65,7 @@ services:
       - ./keycloak:/opt/keycloak/data/import:ro
       - ../keycloak/themes/nomada:/opt/keycloak/themes/nomada:ro
       - ../keycloak/themes/nomada-driver:/opt/keycloak/themes/nomada-driver:ro
+      - ../keycloak/themes/nomada-installer:/opt/keycloak/themes/nomada-installer:ro
     ports: ["127.0.0.1:8180:8180"]
     mem_limit: 900m
 

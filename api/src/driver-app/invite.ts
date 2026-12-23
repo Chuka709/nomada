@@ -1,22 +1,23 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-// Жолоочийн нэг удаагийн холбоос ба PIN-ий дүрэм (ADR-0022 §2).
+// Жолооч (ADR-0022 §2), суурилуулагчийн (ADR-0023 §2) нэг удаагийн холбоос ба PIN-ий дүрэм.
 
 export const INVITE_TTL_H = 24;
-// `drv_` + base64url(байгууллагын id 16 байт + санамсаргүй 32 байт), API түлхүүртэй ижил бүтэц: id нь нууц биш, RLS-ийн
+// Угтвар (`drv_` жолооч, `ins_` суурилуулагч) + base64url(байгууллагын id 16 байт + санамсаргүй 32 байт), API түлхүүртэй ижил бүтэц: id нь нууц биш, RLS-ийн
 // дотор хайхад л хэрэгтэй.
-const FORMAT = /^drv_[A-Za-z0-9_-]{64}$/;
+type InviteKind = 'drv' | 'ins';
+const FORMAT = /^(drv|ins)_[A-Za-z0-9_-]{64}$/;
 const hashOf = (token: string): Buffer => createHash('sha256').update(token).digest();
 
-export function newInvite(tenantId: string): { token: string; hash: Buffer } {
+export function newInvite(tenantId: string, kind: InviteKind = 'drv'): { token: string; hash: Buffer } {
   const raw = Buffer.concat([Buffer.from(tenantId.replaceAll('-', ''), 'hex'), randomBytes(32)]);
-  const token = `drv_${raw.toString('base64url')}`;
+  const token = `${kind}_${raw.toString('base64url')}`;
   return { token, hash: hashOf(token) };
 }
 
-/** Хэлбэр нь буруу бол `null`. */
-export function parseInvite(raw: string): { tenantId: string; hash: Buffer } | null {
-  if (!FORMAT.test(raw)) return null;
+/** Хэлбэр нь буруу, өөр төрлийн холбоос бол `null`. */
+export function parseInvite(raw: string, kind: InviteKind = 'drv'): { tenantId: string; hash: Buffer } | null {
+  if (FORMAT.exec(raw)?.[1] !== kind) return null;
   const hex = Buffer.from(raw.slice(4), 'base64url').toString('hex', 0, 16);
   return { tenantId: hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'), hash: hashOf(raw) };
 }

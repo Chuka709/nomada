@@ -13,6 +13,7 @@ import { DevicesModule } from './devices/devices.module';
 import { DriversModule } from './drivers/drivers.module';
 import { GeofencesModule } from './geofences/geofences.module';
 import { HistoryModule } from './history/history.module';
+import { InstallModule } from './install/install.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
 import { RoutesModule } from './routes/routes.module';
@@ -23,7 +24,7 @@ import { StateModule } from './state/state.module';
 import { UnitsModule } from './units/units.module';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule],
+  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule],
   controllers: [HealthController],
   // Бүх алдаа RFC 9457 Problem (OpenAPI гэрээ).
   providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],

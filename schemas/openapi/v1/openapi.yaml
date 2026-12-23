@@ -51,6 +51,10 @@ tags:
     description: Цэг (POI) — харилцагч, агуулах зэрэг байршил.
   - name: Drivers
     description: Жолооч, машинд оноолт.
+  - name: Installations
+    description: Суурилуулалтын ажил (ADR-0023)
+  - name: InstallerApp
+    description: Суурилуулагчийн горим (ADR-0023)
   - name: DriverApp
     description: Жолоочийн апп (M10, ADR-0022) — тусдаа realm-ийн token, зөвхөн өөрийн мэдээлэл.
   - name: Chat
@@ -6890,9 +6894,408 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /installation-jobs:
+    get:
+      tags: [Installations]
+      operationId: listInstallationJobs
+      summary: Суурилуулалтын ажлууд
+      description: |
+        `units.configure`. Хэрэглэгчид харагдахгүй машин агуулсан ажил орохгүй. Шинэ нь эхэнд.
+      parameters:
+        - name: status
+          in: query
+          description: '`open` — нээлттэй, хугацаа нь дуусаагүй. `closed` — дууссан, цуцалсан, хугацаа нь өнгөрсөн'
+          schema:
+            type: string
+            enum: [open, closed]
+            default: open
+        - name: after
+          in: query
+          description: Өмнөх хуудасны `next_after`
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationJobList'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Installations]
+      operationId: createInstallationJob
+      summary: Ажил үүсгэж, суурилуулагчийн холбоос авах
+      description: |
+        `units.configure`. Холбоосны token зөвхөн энэ хариунд гарна; 24 цаг хүчинтэй, нэг удаагийн.
+        `unit_ids`, `new_unit_limit`-ийн аль нэг нь заавал.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationJobInput'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationJobCreated'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /installation-jobs/{job_id}:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Installations]
+      operationId: getInstallationJob
+      summary: Нэг ажил
+      description: |
+        `units.configure`.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationJob'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Installations]
+      operationId: extendInstallationJob
+      summary: Хугацаа өөрчлөх
+      description: |
+        `units.configure`. Хугацаа нь өнгөрсөн ажлыг ч сунгана.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationJobPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationJob'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '409':
+          description: Ажил хаагдсан
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /installation-jobs/{job_id}/invite:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Installations]
+      operationId: createInstallationInvite
+      summary: Шинэ холбоос
+      description: |
+        `units.configure`. Өмнөх холбоос хүчингүй болно. `reset_pin` — суурилуулагч PIN-ээ мартсан: шинэ PIN тавихад
+        хуучин нэвтрэлт нь хаагдаж, бусад байгууллагын ажил түүнээс салж, тэд шинэ холбоос өгнө. Нэг утсанд хоногт 3 хүртэл.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationInviteInput'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationInvite'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '409':
+          description: Ажил хаагдсан эсвэл хугацаа нь дууссан
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /installation-jobs/{job_id}/cancel:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Installations]
+      operationId: cancelInstallationJob
+      summary: Ажил цуцлах
+      description: |
+        `units.configure`. Суурилуулагчийн эрх тэр даруй хаагдана.
+      responses:
+        '204':
+          description: Цуцалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '409':
+          description: Ажил хаагдсан
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /installer-activation/check:
+    post:
+      tags: [InstallerApp]
+      operationId: checkInstallerInvite
+      summary: Суурилуулагчийн холбоос шалгах
+      description: |
+        Нэвтрэлтгүй. Token хаягт биш, биед ирнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerInviteCheck'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerInviteInfo'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '410':
+          description: Холбоос хүчингүй (ашигласан, хугацаа дууссан, солигдсон, ажил хаагдсан). Шалтгааныг ялгахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /installer-activation:
+    post:
+      tags: [InstallerApp]
+      operationId: activateInstaller
+      summary: Холбоосоор PIN тавих
+      description: |
+        Нэвтрэлтгүй. Амархан таагдах PIN — 400, холбоос үлдэнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerActivation'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerActivated'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '409':
+          description: '`sign_in` — энэ утас бүртгэлтэй, өөрийн PIN-ээр нэвтэрч ажлаа авна; `busy` — PIN яг одоо тавигдаж байна'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '410':
+          description: Холбоос хүчингүй (ашигласан, хугацаа дууссан, солигдсон, ажил хаагдсан). Шалтгааныг ялгахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '503':
+          description: Нэвтрэлтийн үйлчилгээ түр ажиллахгүй, эсвэл энэ горим тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+  /install/profile:
+    get:
+      tags: [InstallerApp]
+      operationId: getInstallerProfile
+      summary: Нэвтэрсэн суурилуулагч
+      description: |
+        Зөвхөн суурилуулагчийн горимын token.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerProfile'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/consent:
+    post:
+      tags: [InstallerApp]
+      operationId: giveInstallerConsent
+      summary: Танилцуулгыг зөвшөөрөх
+      description: |
+        `version` — `getInstallerProfile`-ийн `consent.version`. Давтан илгээхэд анхны цаг үлдэнэ.
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerConsent'
+      responses:
+        '204':
+          description: Хадгалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/jobs:
+    get:
+      tags: [InstallerApp]
+      operationId: listInstallerJobs
+      summary: Суурилуулагчийн нээлттэй ажлууд
+      description: |
+        Бүх байгууллагаас, эрт дуусах нь эхэнд. Цуцалсан, дууссан, хугацаа нь өнгөрсөн ажил орохгүй.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallerJobList'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/jobs/accept:
+    post:
+      tags: [InstallerApp]
+      operationId: acceptInstallationJob
+      summary: Шинэ ажлыг холбоосоор хүлээн авах
+      description: |
+        Ажил өгсөн утас нь нэвтэрсэн хүнийхтэй таарна.
+      security:
+        - InstallerApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallerInviteCheck'
+      responses:
+        '204':
+          description: Хүлээн авсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '409':
+          description: '`other_phone` — өөр утсанд өгсөн ажил, холбоос үлдэнэ'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '410':
+          description: Холбоос хүчингүй (ашигласан, хугацаа дууссан, солигдсон, ажил хаагдсан). Шалтгааныг ялгахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
 
 components:
   securitySchemes:
+    InstallerApp:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Суурилуулагчийн realm-ийн (`nomada-installers`) access token, байгууллагад уягдаагүй. Зөвхөн `/install/*`; бусад endpoint
+        403 `installer_not_supported`, бусад token `/install/*`-д 403 `installer_only`.
     DriverApp:
       type: http
       scheme: bearer
@@ -8992,6 +9395,244 @@ components:
       properties:
         login:
           type: string
+    InstallationJobInput:
+      type: object
+      additionalProperties: false
+      required: [installer_name, installer_phone, expires_on]
+      properties:
+        installer_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        installer_phone:
+          type: string
+          minLength: 1
+          maxLength: 40
+          examples: ['99112233']
+        unit_ids:
+          type: array
+          maxItems: 100
+          default: []
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        new_unit_limit:
+          type: integer
+          minimum: 0
+          maximum: 100
+          default: 0
+          description: Суурилуулагч аппаас нэмж болох шинэ машины тоо
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+        expires_on:
+          type: string
+          format: date
+          description: Энэ өдрийн төгсгөл хүртэл, байгууллагын цагаар. Өнөөдрөөс 30 хоногийн дотор
+    InstallationJobPatch:
+      type: object
+      additionalProperties: false
+      required: [expires_on]
+      properties:
+        expires_on:
+          type: string
+          format: date
+          description: Энэ өдрийн төгсгөл хүртэл, байгууллагын цагаар. Өнөөдрөөс 30 хоногийн дотор
+    InstallationInviteInput:
+      type: object
+      additionalProperties: false
+      properties:
+        reset_pin:
+          type: boolean
+          default: false
+    InstallationInvite:
+      type: object
+      required: [token, expires_at]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+        expires_at:
+          type: string
+          format: date-time
+    InstallationJobCreated:
+      type: object
+      required: [job, invite]
+      properties:
+        job:
+          $ref: '#/components/schemas/InstallationJob'
+        invite:
+          $ref: '#/components/schemas/InstallationInvite'
+    InstallationJobList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstallationJob'
+        next_after:
+          type: [string, 'null']
+          format: uuid
+    InstallationJob:
+      type: object
+      required: [id, status, installer_name, installer_phone, note, new_unit_limit, units, expires_at, accepted_at, detached, invite_expires_at, closed_at, created_at, created_by]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [invited, link_needed, accepted, expired, done, cancelled]
+          description: >-
+            `invited` — холбоос хүлээгдэж байна; `link_needed` — хүлээн аваагүй, хүчинтэй холбоосгүй; `accepted` — хүлээн авсан;
+            `expired` — хугацаа нь өнгөрсөн
+        installer_name:
+          type: string
+        installer_phone:
+          type: string
+        note:
+          type: [string, 'null']
+        new_unit_limit:
+          type: integer
+          minimum: 0
+          maximum: 100
+        units:
+          type: array
+          items:
+            type: object
+            required: [id, name, plate_number]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              plate_number:
+                type: [string, 'null']
+        expires_at:
+          type: string
+          format: date-time
+        accepted_at:
+          type: [string, 'null']
+          format: date-time
+        detached:
+          type: boolean
+          description: Суурилуулагч PIN-ээ шинэчилсэн тул салсан, шинэ холбоос хэрэгтэй
+        invite_expires_at:
+          type: [string, 'null']
+          format: date-time
+        closed_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: [string, 'null']
+          description: Үүсгэсэн хүний нэр
+    InstallerInviteCheck:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+    InstallerInviteInfo:
+      type: object
+      required: [name, login, organization, mode]
+      properties:
+        name:
+          type: string
+        login:
+          type: string
+        organization:
+          type: string
+        mode:
+          type: string
+          enum: [set_pin, sign_in]
+          description: '`sign_in` — бүртгэлтэй: нэвтэрч ажлаа авна'
+    InstallerActivation:
+      type: object
+      additionalProperties: false
+      required: [token, pin]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+        pin:
+          type: string
+          pattern: '^\d{6}$'
+    InstallerActivated:
+      type: object
+      required: [login]
+      properties:
+        login:
+          type: string
+    InstallerProfile:
+      type: object
+      required: [login, consent]
+      properties:
+        login:
+          type: string
+        consent:
+          type: object
+          required: [version, accepted_at]
+          properties:
+            version:
+              type: string
+            accepted_at:
+              description: Энэ хувилбарыг зөвшөөрсөн цаг
+              type: [string, 'null']
+              format: date-time
+    InstallerConsent:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: string
+    InstallerJobList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstallerJob'
+    InstallerJob:
+      type: object
+      required: [id, organization, timezone, note, new_unit_limit, expires_at, units]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        organization:
+          type: string
+        timezone:
+          type: string
+        note:
+          type: [string, 'null']
+        new_unit_limit:
+          type: integer
+          minimum: 0
+          maximum: 100
+        expires_at:
+          type: string
+          format: date-time
+        units:
+          type: array
+          items:
+            type: object
+            required: [id, name, plate_number, type, has_device]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              plate_number:
+                type: [string, 'null']
+              type:
+                type: string
+              has_device:
+                type: boolean
     MyProfile:
       type: object
       required: [id, name, login, organization, timezone, unit, consent]

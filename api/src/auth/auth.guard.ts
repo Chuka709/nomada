@@ -17,6 +17,8 @@ import {
   ALLOW_INACTIVE_TENANT,
   type AuthRequest,
   FOR_DRIVER,
+  FOR_INSTALLER,
+  type Installer,
   IS_PUBLIC,
   type Principal,
   TENANT_STATUSES,
@@ -28,6 +30,10 @@ import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from 
 export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');
 /** Жолоочийн realm-ийнх; тохируулаагүй бол `null`. */
 export const DRIVER_TOKEN_VERIFIER = Symbol('DRIVER_TOKEN_VERIFIER');
+/** Суурилуулагчийн realm-ийнх; тохируулаагүй бол `null`. */
+export const INSTALLER_TOKEN_VERIFIER = Symbol('INSTALLER_TOKEN_VERIFIER');
+/** Байгууллагагүй хүсэлт (`app.installer_*` функц): RLS-ээр аль ч байгууллагын мөр харагдахгүй. */
+export const NO_TENANT = '00000000-0000-0000-0000-000000000000';
 
 // Scheme-ийн нэр том, жижиг үсэг ялгахгүй (RFC 7235); token-ийн тэмдэгт нь хатуу.
 const BEARER = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
@@ -80,6 +86,9 @@ const KEY_SQL = `SELECT k.id::text AS id, k.name, k.scopes, k.unit_access,
 const TOUCH_SQL = `UPDATE api_keys SET last_used_at = now(), last_used_ip = $3::inet
  WHERE tenant_id = $1 AND id = (SELECT k.id FROM api_keys k WHERE k.tenant_id = $1 AND k.id = $2::uuid FOR UPDATE SKIP LOCKED)`;
 
+const INSTALLER_SQL = `SELECT id::text AS id, login, consent_version AS "consentVersion", consent_at AS "consentAt"
+  FROM app.installer_by_subject($1)`;
+
 /**
  * Глобал guard: @Public()-гүй бүх endpoint Bearer token (эсвэл @AllowApiKey-тэй бол `X-API-Key`) шаардана. 401 — token алга/хүчингүй;
  * 403 — token хүчинтэй ч энэ tenant-д идэвхтэй хэрэглэгч алга; 503 — Keycloak-ийн JWKS хүрэхгүй.
@@ -92,6 +101,7 @@ export class AuthGuard implements CanActivate {
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(DRIVER_TOKEN_VERIFIER) private readonly driverVerifier: TokenVerifier | null,
+    @Inject(INSTALLER_TOKEN_VERIFIER) private readonly installerVerifier: TokenVerifier | null,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -103,18 +113,11 @@ export class AuthGuard implements CanActivate {
     if (!token) throw unauthorized(ctx);
 
     // Issuer-ийг эндээс зөвхөн аль түлхүүрээр шалгахыг сонгоход: итгэх эсэхийг сонгосон verifier нь шийднэ.
+    if (this.installerVerifier?.issued(token)) return this.installer(ctx, req, token, this.installerVerifier);
     const driver = this.driverVerifier !== null && this.driverVerifier.issued(token);
-    let verified;
-    try {
-      verified = await (driver ? this.driverVerifier : this.verifier).verify(token);
-    } catch (err) {
-      if (err instanceof InvalidTokenError) throw unauthorized(ctx, 'invalid_token');
-      if (err instanceof TokenVerifierUnavailableError) throw new ServiceUnavailableException();
-      throw err;
-    }
-
-    const forDriver = this.reflector.getAllAndOverride<boolean | undefined>(FOR_DRIVER, [ctx.getHandler(), ctx.getClass()]);
-    if (driver !== (forDriver === true)) {
+    const verified = await check(ctx, () => (driver ? this.driverVerifier : this.verifier).verify(token));
+    if (this.marked(ctx, FOR_INSTALLER)) throw closed('installer_only', 'Зөвхөн суурилуулагчийн горимд');
+    if (driver !== this.marked(ctx, FOR_DRIVER)) {
       throw driver
         ? closed('driver_not_supported', 'Жолоочийн аппаас энэ үйлдлийг хийх боломжгүй')
         : closed('driver_only', 'Зөвхөн жолоочийн аппад');
@@ -133,6 +136,21 @@ export class AuthGuard implements CanActivate {
     ) {
       throw tenantBlocked(principal.tenantStatus);
     }
+    return true;
+  }
+
+  private marked(ctx: ExecutionContext, key: string): boolean {
+    return this.reflector.getAllAndOverride<boolean | undefined>(key, [ctx.getHandler(), ctx.getClass()]) === true;
+  }
+
+  private async installer(ctx: ExecutionContext, req: AuthRequest, token: string, verifier: TokenVerifier): Promise<boolean> {
+    const { sub } = await check(ctx, () => verifier.verifyTenantless(token));
+    if (!this.marked(ctx, FOR_INSTALLER)) {
+      throw closed('installer_not_supported', 'Суурилуулагчийн горимоос энэ үйлдлийг хийх боломжгүй');
+    }
+    const [row] = await this.db.withTenant(NO_TENANT, (tx) => tx.query<Installer>(INSTALLER_SQL, [sub]));
+    if (!row) throw new ForbiddenException();
+    req.installer = row;
     return true;
   }
 
@@ -180,6 +198,16 @@ export class AuthGuard implements CanActivate {
       apiKey: { id: row.id, name: row.name },
     };
     return true;
+  }
+}
+
+async function check<T>(ctx: ExecutionContext, verify: () => Promise<T>): Promise<T> {
+  try {
+    return await verify();
+  } catch (err) {
+    if (err instanceof InvalidTokenError) throw unauthorized(ctx, 'invalid_token');
+    if (err instanceof TokenVerifierUnavailableError) throw new ServiceUnavailableException();
+    throw err;
   }
 }
 

@@ -75,7 +75,7 @@ export class AdminAuthGuard implements CanActivate {
 
     let sub;
     try {
-      ({ sub } = await this.verifier.verifyStaff(token));
+      ({ sub } = await this.verifier.verifyTenantless(token));
     } catch (err) {
       if (err instanceof InvalidTokenError) throw unauthorized(ctx, 'invalid_token');
       if (err instanceof TokenVerifierUnavailableError) throw new ServiceUnavailableException();

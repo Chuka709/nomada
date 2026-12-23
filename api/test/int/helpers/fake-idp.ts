@@ -1,4 +1,4 @@
-// Жолоочийн realm-ийн Keycloak Admin REST-ийн хэрэглэдэг хэсэг, санах ойд. Бодит Keycloak-той тохирохыг local-д шалгасан.
+// Жолооч, суурилуулагчийн realm-ийн Keycloak Admin REST-ийн хэрэглэдэг хэсэг, санах ойд. Бодит Keycloak-той тохирохыг local-д шалгасан.
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -22,7 +22,7 @@ export interface FakeIdp {
   close(): Promise<void>;
 }
 
-export async function startFakeIdp(): Promise<FakeIdp> {
+export async function startFakeIdp(kind: 'driver' | 'installer' = 'driver'): Promise<FakeIdp> {
   const users = new Map<string, IdpUser>();
   const server = createServer((req, res) => {
     let raw = '';
@@ -37,6 +37,12 @@ export async function startFakeIdp(): Promise<FakeIdp> {
   type Reply = [number, unknown?, Record<string, string>?];
   const taken = (name: string, id?: string) => [...users.values()].some((u) => u.username === name && u.id !== id);
 
+  const hooked = async (): Promise<void> => {
+    const hook = idp.beforePin;
+    idp.beforePin = null;
+    await hook?.();
+  };
+
   async function handle(method: string, url: URL, raw: string, auth?: string): Promise<Reply> {
     if (idp.down) return [500];
     const path = url.pathname;
@@ -44,13 +50,14 @@ export async function startFakeIdp(): Promise<FakeIdp> {
       return new URLSearchParams(raw).get('client_secret') === 'idp_test_secret' ? [200, { access_token: 't', expires_in: 300 }] : [401];
     }
     if (auth !== 'Bearer t') return [401];
-    const body = (raw ? JSON.parse(raw) : {}) as Partial<IdpUser> & { value?: string };
+    const body = (raw ? JSON.parse(raw) : {}) as Partial<IdpUser> & { value?: string; credentials?: { value: string }[] };
     const parts = path.split('/').slice(4);
     if (parts[0] === 'users' && parts.length === 1) {
       if (method === 'GET') return [200, [...users.values()].filter((u) => u.username === url.searchParams.get('username'))];
       if (taken(body.username ?? '')) return [409];
+      if (body.credentials) await hooked();
       const id = randomUUID();
-      users.set(id, { id, username: body.username ?? '', enabled: body.enabled ?? false, attributes: body.attributes ?? {}, logouts: 0, locked: false });
+      users.set(id, { id, username: body.username ?? '', enabled: body.enabled ?? false, attributes: body.attributes ?? {}, logouts: 0, locked: false, ...(body.credentials?.[0] ? { pin: body.credentials[0].value } : {}) });
       return [201, undefined, { location: `${path}/${id}` }];
     }
     const u = users.get((parts[0] === 'users' ? parts[1] : parts[3]) ?? '');
@@ -61,9 +68,7 @@ export async function startFakeIdp(): Promise<FakeIdp> {
       return [204];
     }
     if (parts[2] === 'reset-password') {
-      const hook = idp.beforePin;
-      idp.beforePin = null;
-      await hook?.();
+      await hooked();
       u.pin = body.value ?? '';
       return [204];
     }
@@ -83,8 +88,9 @@ export async function startFakeIdp(): Promise<FakeIdp> {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const idp: FakeIdp = {
     env: {
-      DRIVER_OIDC_ISSUER: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/realms/nomada-drivers`,
-      DRIVER_IDP_CLIENT_SECRET: 'idp_test_secret',
+      [kind === 'driver' ? 'DRIVER_OIDC_ISSUER' : 'INSTALLER_OIDC_ISSUER']:
+        `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/realms/nomada-${kind}s`,
+      [kind === 'driver' ? 'DRIVER_IDP_CLIENT_SECRET' : 'INSTALLER_IDP_CLIENT_SECRET']: 'idp_test_secret',
     },
     users,
     down: false,

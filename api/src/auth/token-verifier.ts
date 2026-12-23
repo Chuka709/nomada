@@ -72,10 +72,10 @@ export class TokenVerifier {
   }
 
   /**
-   * Платформын ажилтны (`nomada-staff` realm, ADR-0016) access token: issuer/audience нь admin-ийнх (энэ instance-ийн
-   * тохиргоо). `tenant_id` байвал татгалзана — ажилтны token tenant-д уягдахгүй, харилцагчийн token энд хэзээ ч биш.
+   * Байгууллагад уягдаагүй realm: платформын ажилтан (`nomada-staff`, ADR-0016), суурилуулагч (`nomada-installers`, ADR-0023).
+   * `tenant_id` байвал татгалзана: харилцагчийн token энд хэзээ ч биш.
    */
-  async verifyStaff(token: string): Promise<{ sub: string }> {
+  async verifyTenantless(token: string): Promise<{ sub: string }> {
     const payload = await this.#payload(token);
     if (payload['tenant_id'] !== undefined) throw new InvalidTokenError('tenant_id');
     return { sub: subOf(payload) };
