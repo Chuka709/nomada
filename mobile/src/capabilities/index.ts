@@ -2,13 +2,29 @@
 // түгээгдэнэ (ADR-0017); энд дуудагдвал чимээгүй буруу ажиллахын оронд шууд алдаа өгнө.
 import type { Capabilities } from './types';
 
-export type { InstallHint } from './types';
+export { SignaturePad } from './SignaturePad';
+export type { InstallHint, MapApp, Store } from './types';
 
 const later = (): never => {
   throw new Error('Store-ийн хувилбар хараахан бэлэн биш (ADR-0017)');
 };
 
 export const capabilities: Capabilities = {
+  store: {
+    get: later,
+    set: later,
+    update: later,
+    remove: later,
+    keys: later,
+  },
+  newId: later,
+  exclusive: later,
+  onWake: () => () => undefined,
+  takePhoto: later,
+  imageUri: later,
+  releaseUri: () => undefined,
+  openMap: later,
+  call: later,
   apiBase: '',
   signIn: later,
   signOut: later,

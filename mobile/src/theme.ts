@@ -14,6 +14,8 @@ const light = {
   brandTint: '#e2f0ec',
   danger: '#b42318',
   dangerTint: '#fdeceb',
+  warning: '#9a5300',
+  warningTint: '#fef4e2',
   focus: '#1d4ed8',
 };
 export type Palette = typeof light;
@@ -30,6 +32,8 @@ const dark: Palette = {
   brandTint: '#123029',
   danger: '#f97066',
   dangerTint: '#3a1714',
+  warning: '#fdb022',
+  warningTint: '#36280b',
   focus: '#8ab4ff',
 };
 

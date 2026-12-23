@@ -2,7 +2,32 @@
 // хувилбарт `index.ts`. Платформын салаа (`Platform.OS`) дэлгэцэд бичихгүй.
 export type InstallHint = 'prompt' | 'ios' | null;
 
+export type MapApp = 'google' | '2gis' | 'waze';
+
+/** Төхөөрөмж дээрх жижиг сан (вэбд IndexedDB). Blob хадгалж болно. */
+export interface Store {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown): Promise<void>;
+  /** Уншаад бичихийг нэг мөр хийнэ: өөр цонх завсраар нь орохгүй. `change` синхрон. */
+  update(key: string, change: (old: unknown) => unknown): Promise<void>;
+  remove(keys: readonly string[]): Promise<void>;
+  keys(prefix: string): Promise<string[]>;
+}
+
 export interface Capabilities {
+  store: Store;
+  newId(): string;
+  /** Өөр цонхонд ажиллаж байвал `run`-ийг дуудахгүй. */
+  exclusive(name: string, run: () => Promise<void>): Promise<void>;
+  /** Сүлжээ сэргэх, апп нүүрэнд гарах. Буцаасан функц нь салгана. */
+  onWake(listener: () => void): () => void;
+  /** Камер, эсвэл зургийн сан. Багасгасан JPEG; болиулбал `null`. Уншигдахгүй бол алдаа. */
+  takePhoto(): Promise<Blob | null>;
+  imageUri(image: Blob): string;
+  releaseUri(uri: string): void;
+  /** Зөвхөн цэгийн координат дамжина (ADR-0022 §4). */
+  openMap(app: MapApp, to: { lat: number; lon: number }): void;
+  call(phone: string): void;
   /** Аппын API-ийн үндсэн хаяг. */
   apiBase: string;
   /** Нэвтрэх урсгал руу шилжинэ. `login` — урьдчилж бөглөх нэр. */

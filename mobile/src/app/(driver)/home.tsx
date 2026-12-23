@@ -1,205 +1,270 @@
-// Нэвтэрсэн жолоочийн нүүр. Өнөөдрийн маршрут ADR-0022-ийн 2-р PR-т энд орно.
+// Жолоочийн ажил: өчигдөр, өнөөдөр, маргаашийн маршрут (ADR-0022 §4).
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { ApiError, getProfile, giveConsent, type Profile } from '@/api';
-import { capabilities, type InstallHint } from '@/capabilities';
-import { CONSENT, CONSENT_VERSION } from '@/consent';
-import { dayTitle } from '@/dates';
-import { Button, Card, ErrorNote, Loading, Screen, T, Title } from '@/ui';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import type { MyRoute, MyStop } from '@/api';
+import { clock, dayTitle, windowText } from '@/dates';
+import { DriverTabs } from '@/DriverTabs';
+import { InstallCard } from '@/InstallCard';
+import { currentStop, onlyPickup, routeStep, stopDone, summary } from '@/progress';
+import { SyncNote } from '@/SyncNote';
+import { usePalette } from '@/theme';
+import { Button, Card, Row, Screen, Segmented, T, Title } from '@/ui';
+import { useWork } from '@/work';
 
-const asError = (err: unknown): ApiError =>
-  err instanceof ApiError ? err : new ApiError('server', 'Алдаа гарлаа. Дахин оролдоно уу');
+const DAYS = [
+  { key: -1, label: 'Өчигдөр' },
+  { key: 0, label: 'Өнөөдөр' },
+  { key: 1, label: 'Маргааш' },
+];
+const DAY_MS = 86_400_000;
 
 export default function Home() {
-  const router = useRouter();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    getProfile().then(
-      (p) => {
-        if (cancelled) return;
-        capabilities.lastLogin.set(p.login);
-        setProfile(p);
-        setError(null);
-      },
-      (err: unknown) => {
-        if (cancelled) return;
-        const e = asError(err);
-        if (e.kind === 'signed_out') router.replace('/login');
-        else setError(e);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt, router]);
-  const reload = () => {
-    setError(null);
-    setAttempt((n) => n + 1);
-  };
-
-  if (error) {
-    return (
-      <Screen
-        footer={
-          <>
-            <Button label="Дахин оролдох" onPress={reload} />
-            {error.kind === 'blocked' ? <SignOut /> : null}
-          </>
-        }
-      >
-        <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>
-            {error.kind === 'offline'
-              ? 'Холбогдож чадсангүй'
-              : error.kind === 'blocked'
-                ? 'Эрх хаалттай'
-                : 'Түр саатлаа'}
-          </Title>
-          <T tone="muted">{error.message}</T>
-        </View>
-      </Screen>
-    );
-  }
-  if (!profile) return <Loading />;
-  if (!profile.consent.accepted_at) return <Consent version={profile.consent.version} onDone={reload} />;
-  return <Today profile={profile} />;
-}
-
-function Today({ profile }: { profile: Profile }) {
-  const { unit } = profile;
-  return (
-    <Screen footer={<SignOut />}>
-      <View>
-        <T size="small" tone="muted">
-          {dayTitle(new Date(), profile.timezone)}
-        </T>
-        <Title>Өнөөдөр</Title>
-      </View>
-      <Card>
-        {unit ? (
-          <>
-            <T size="small" tone="muted">
-              Таны машин
-            </T>
-            <T size="lead">{[unit.name, unit.plate_number].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')}</T>
-          </>
-        ) : (
-          <>
-            <T size="lead">Машин оноогоогүй байна</T>
-            <T size="small" tone="muted">
-              Диспетчер машин оноомогц энд харагдана.
-            </T>
-          </>
-        )}
-      </Card>
-      <InstallCard />
-      <View style={{ gap: 4, marginTop: 'auto' }}>
-        <T size="lead">{profile.name}</T>
-        <T size="small" tone="muted">
-          {profile.login} · {profile.organization}
-        </T>
-      </View>
-    </Screen>
-  );
-}
-
-function InstallCard() {
-  const [hint, setHint] = useState<InstallHint>(null);
-  useEffect(() => capabilities.onInstallHint(setHint), []);
-  if (!hint) return null;
-  return (
-    <Card>
-      <T size="lead">Нүүр дэлгэцэд нэмэх</T>
-      <T size="small" tone="muted">
-        {hint === 'ios'
-          ? 'Safari-ийн «Share» товчийг дараад «Add to Home Screen»-ийг сонгоно. Дараа нь апп шиг нэг дараад нээнэ.'
-          : 'Дараагийн удаа апп шиг нэг дараад нээнэ.'}
-      </T>
-      {hint === 'prompt' ? (
-        <View style={{ marginTop: 8 }}>
-          <Button label="Нэмэх" kind="secondary" onPress={() => void capabilities.install()} />
-        </View>
-      ) : null}
-    </Card>
-  );
-}
-
-function SignOut() {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <>
-      {failed ? <ErrorNote>Гарч чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу.</ErrorNote> : null}
-      <Button
-        label="Гарах"
-        kind="secondary"
-        busy={busy}
-        onPress={() => {
-          setBusy(true);
-          capabilities
-            .signOut()
-            .then(
-              () => {
-                router.replace('/login');
-              },
-              () => {
-                setFailed(true);
-              },
-            )
-            .finally(() => {
-              setBusy(false);
-            });
-        }}
-      />
-    </>
-  );
-}
-
-function Consent({ version, onDone }: { version: string; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Сервер шинэ эх бичвэр шаардаж байхад хуучныг харуулж зөвшөөрүүлэхгүй.
-  if (version !== CONSENT_VERSION) {
-    return (
-      <Screen>
-        <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>Аппаа шинэчилнэ үү</Title>
-          <T tone="muted">Шинэ хувилбар гарсан байна. Аппаа хаагаад дахин нээнэ үү.</T>
-        </View>
-      </Screen>
-    );
-  }
+  const { profile, routes, now } = useWork();
+  const [day, setDay] = useState(0);
+  const { unit, timezone } = profile;
+  const list = (routes ?? []).filter((r) => r.day === day);
+  // Нэг өдөр хэд хэдэн маршрут байвал дуусаагүй эхнийх нь доод товчинд гарна.
+  const next = day === 1 ? undefined : list.find((r) => routeStep(r) !== null);
   return (
     <Screen
-      footer={
-        <>
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
-          <Button
-            label="Ойлголоо, зөвшөөрч байна"
-            busy={busy}
-            onPress={() => {
-              setBusy(true);
-              giveConsent(version).then(onDone, (err: unknown) => {
-                setError(asError(err).message);
-                setBusy(false);
-              });
-            }}
-          />
-        </>
-      }
+      tabs={<DriverTabs active="home" />}
+      footer={next ? <NextStep route={next} several={list.length > 1} /> : undefined}
     >
-      <Title>Таны мэдээллийн тухай</Title>
-      {CONSENT.map((s) => (
-        <View key={s.title} style={{ gap: 4 }}>
-          <T size="lead">{s.title}</T>
-          <T tone="muted">{s.text}</T>
+      <View>
+        <T size="small" tone="muted">
+          {dayTitle(new Date(now + day * DAY_MS), timezone)}
+        </T>
+        <Title>{DAYS.find((d) => d.key === day)?.label ?? ''}</Title>
+      </View>
+      <SyncNote />
+      <Segmented label="Өдөр" value={day} options={DAYS} onChange={setDay} />
+      {unit ? (
+        <Card>
+          <T size="small" tone="muted">
+            Таны машин
+          </T>
+          <T size="lead">{[unit.name, unit.plate_number].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')}</T>
+        </Card>
+      ) : (
+        <Card>
+          <T size="lead">Машин оноогоогүй байна</T>
+          <T size="small" tone="muted">
+            Диспетчер машин оноомогц ажил энд харагдана.
+          </T>
+        </Card>
+      )}
+      {unit && routes !== null && list.length === 0 ? (
+        <View style={{ gap: 4, paddingVertical: 24 }}>
+          <T size="lead">{day === 0 ? 'Өнөөдөр маршрут алга' : 'Маршрут алга'}</T>
+          <T tone="muted">Диспетчер маршрут оноомогц энд гарч ирнэ.</T>
         </View>
+      ) : null}
+      {list.map((r) => (
+        <RouteList key={r.id} route={r} timezone={timezone} />
       ))}
+      <InstallCard />
     </Screen>
   );
 }
+
+function NextStep({ route, several }: { route: MyRoute; several: boolean }) {
+  const { act, profile } = useWork();
+  const [busy, setBusy] = useState(false);
+  const step = routeStep(route);
+  if (!step) return null;
+  const time = clock(route.start_at, profile.timezone);
+  const label = `${step === 'accept' ? 'Хүлээн авах' : 'Замд гарах'}${several ? ` · ${time}` : ''}`;
+  return (
+    <Button
+      label={label}
+      busy={busy}
+      onPress={() => {
+        setBusy(true);
+        void act({ kind: step, route_id: route.id, label: `${label}, ${route.date}` }).finally(() => {
+          setBusy(false);
+        });
+      }}
+    />
+  );
+}
+
+function RouteList({ route, timezone }: { route: MyRoute; timezone: string }) {
+  const c = usePalette();
+  const done = route.stops.filter(stopDone).length;
+  const total = route.stops.length;
+  const current = currentStop(route);
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 6 }}>
+        <T size="small" tone="muted">
+          <T style={{ fontWeight: '600' }}>
+            {done} / {total}
+          </T>{' '}
+          цэг ·{' '}
+          {route.started_at
+            ? `${clock(route.started_at, timezone)}-д гарсан`
+            : `${clock(route.start_at, timezone)}-д эхэлнэ`}
+        </T>
+        <View
+          role="progressbar"
+          aria-label="Дууссан цэг"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+          style={{ height: 6, borderRadius: 3, backgroundColor: c.sunken }}
+        >
+          <View
+            style={{
+              height: 6,
+              borderRadius: 3,
+              width: `${total ? (done / total) * 100 : 0}%`,
+              backgroundColor: c.brand,
+            }}
+          />
+        </View>
+      </View>
+      {route.note ? (
+        <Card>
+          <T size="small">{route.note}</T>
+        </Card>
+      ) : null}
+      <View role="list">
+        {route.stops.map((s, i) => (
+          <StopRow
+            key={s.id}
+            route={route}
+            stop={s}
+            n={i + 1}
+            current={s.id === current?.id}
+            last={i === total - 1}
+            timezone={timezone}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function StopRow({
+  route,
+  stop,
+  n,
+  current,
+  last,
+  timezone,
+}: {
+  route: MyRoute;
+  stop: MyStop;
+  n: number;
+  current: boolean;
+  last: boolean;
+  timezone: string;
+}) {
+  const c = usePalette();
+  const router = useRouter();
+  const { act } = useWork();
+  const done = stopDone(stop);
+  const failed = done && stop.orders.some((o) => o.status === 'failed');
+  const name = stop.name ?? stop.address;
+  const eta = stop.eta_arrive_at ?? stop.plan_arrive_at;
+  const [first] = stop.orders;
+  const time = done
+    ? stop.arrived_at && clock(stop.arrived_at, timezone)
+    : stop.arrived_at
+      ? `${clock(stop.arrived_at, timezone)}-д ирсэн`
+      : (eta && `ойролцоогоор ${clock(eta, timezone)}`) || (first && windowText(first.from, first.to, timezone));
+  const open = () => {
+    router.push(`/stop/${stop.id}`);
+  };
+  return (
+    <View role="listitem" style={styles.row}>
+      <View style={{ width: 28, alignItems: 'center' }}>
+        <View
+          style={[
+            styles.line,
+            { backgroundColor: c.border },
+            n === 1 && { top: 24 },
+            last && { bottom: undefined, height: 24 },
+          ]}
+        />
+        <View
+          style={[
+            styles.circle,
+            {
+              backgroundColor: done ? c.brandFill : current ? c.ink : c.surface,
+              borderColor: done ? c.brandFill : current ? c.ink : c.borderStrong,
+            },
+          ]}
+        >
+          <T
+            size="small"
+            style={{ fontWeight: '600', lineHeight: 18, color: done ? c.onBrand : current ? c.surface : c.ink }}
+          >
+            {done ? '✓' : n}
+          </T>
+        </View>
+      </View>
+      <View style={[{ flex: 1 }, current && [styles.current, { backgroundColor: c.brandTint }]]}>
+        <Pressable role="link" aria-label={`${n}. ${name}`} onPress={open} style={styles.press}>
+          <T style={{ fontWeight: done ? '400' : '600' }} tone={done ? 'muted' : 'ink'} numberOfLines={2}>
+            {name}
+          </T>
+          <T size="small" tone="muted">
+            {[summary(stop), time].filter(Boolean).join(' · ')}
+          </T>
+          {failed ? (
+            <T size="small" tone="danger">
+              Хүргэж чадаагүй захиалгатай
+            </T>
+          ) : null}
+          {stop.orders.some((o) => o.review) ? (
+            <T size="small" tone="warning">
+              Диспетчер шалгаж байна
+            </T>
+          ) : null}
+        </Pressable>
+        {current ? (
+          <Row>
+            <Button label="Дэлгэрэнгүй" kind="secondary" grow={1} onPress={open} />
+            {stop.arrived_at === null ? (
+              <Button
+                label="Ирлээ"
+                grow={1.4}
+                onPress={() => {
+                  void act({ kind: 'arrive', route_id: route.id, stop_id: stop.id, label: `Ирсэн: ${name}` });
+                }}
+              />
+            ) : onlyPickup(stop) ? (
+              <Button
+                label="Ачаад явлаа"
+                grow={1.4}
+                onPress={() => {
+                  void act({ kind: 'depart', route_id: route.id, stop_id: stop.id, label: `Явсан: ${name}` });
+                }}
+              />
+            ) : (
+              <Button label="Хүргэх" grow={1.4} onPress={open} />
+            )}
+          </Row>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 12 },
+  line: { position: 'absolute', top: 0, bottom: 0, width: 2 },
+  circle: {
+    marginTop: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  press: { minHeight: 48, paddingVertical: 10, justifyContent: 'center' },
+  current: { borderRadius: 12, paddingHorizontal: 12, paddingBottom: 12, marginVertical: 2 },
+});

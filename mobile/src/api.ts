@@ -30,19 +30,36 @@ export function failureOf(status: number, body: unknown): ApiError {
   if (status === 402 || status === 403)
     return new ApiError('blocked', 'Аппын эрх хаалттай байна. Диспетчертээ хандана уу');
   if (status === 410) return new ApiError('gone', detail ?? 'Холбоос хүчингүй болсон. Диспетчерээсээ шинийг аваарай');
-  if (status >= 500) return new ApiError('server', 'Сервер түр ажиллахгүй байна. Хэсэг хүлээгээд дахин оролдоно уу');
+  // 408, 429: түр зуурынх. Дараалалд байгаа үйлдлийг «татгалзсан» гэж тооцохгүй.
+  if (status >= 500 || status === 408 || status === 429)
+    return new ApiError('server', 'Сервер түр ажиллахгүй байна. Хэсэг хүлээгээд дахин оролдоно уу');
   return new ApiError('rejected', detail ?? 'Хүсэлтийг хүлээж авсангүй');
 }
 
+const UPLOAD_TIMEOUT_MS = 60_000;
+const init = (body: unknown): RequestInit => {
+  if (body === undefined) return { method: 'GET', signal: AbortSignal.timeout(TIMEOUT_MS) };
+  if (body instanceof Blob)
+    return {
+      method: 'PUT',
+      headers: { 'content-type': body.type },
+      body,
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    };
+  return {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  };
+};
+
+/** `body`: байхгүй — GET, зураг — PUT, бусад — POST. */
 async function call<T extends z.ZodType>(schema: T, path: string, body?: unknown): Promise<z.infer<T>> {
   let res: Response;
   let data: unknown;
   try {
-    res = await fetch(`${capabilities.apiBase}/${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    res = await fetch(`${capabilities.apiBase}/${path}`, init(body));
     const text = await res.text();
     data = text === '' ? null : safeJson(text);
   } catch {
@@ -79,3 +96,53 @@ export const giveConsent = (version: string): Promise<null> => call(z.null(), 'm
 export const checkInvite = (token: string): Promise<Invite> => call(Invite, 'driver-activation/check', { token });
 export const activate = (token: string, pin: string): Promise<{ login: string }> =>
   call(z.object({ login: z.string() }), 'driver-activation', { token, pin });
+
+const Time = z.string().nullable();
+const MyOrder = z.object({
+  id: z.string(),
+  number: z.number(),
+  action: z.enum(['pickup', 'dropoff']),
+  status: z.enum(['new', 'assigned', 'accepted', 'in_progress', 'delivered', 'failed', 'cancelled']),
+  review: z.boolean(),
+  customer: z.string().nullable(),
+  phone: z.string().nullable(),
+  goods: z.string().nullable(),
+  weight_kg: z.number().nullable(),
+  volume_m3: z.number().nullable(),
+  note: z.string().nullable(),
+  from: Time,
+  to: Time,
+});
+export type MyOrder = z.infer<typeof MyOrder>;
+const MyStop = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  address: z.string(),
+  location: z.object({ lat: z.number(), lon: z.number() }),
+  plan_arrive_at: Time,
+  eta_arrive_at: Time,
+  arrived_at: Time,
+  departed_at: Time,
+  orders: z.array(MyOrder),
+});
+export type MyStop = z.infer<typeof MyStop>;
+const MyRoute = z.object({
+  id: z.string(),
+  date: z.string(),
+  day: z.number(),
+  start_at: z.string(),
+  started_at: Time,
+  start_name: z.string().nullable(),
+  return_to_start: z.boolean(),
+  note: z.string().nullable(),
+  stops: z.array(MyStop),
+});
+export type MyRoute = z.infer<typeof MyRoute>;
+export const MyRoutes = z.array(MyRoute);
+export const getRoutes = async (): Promise<MyRoute[]> => (await call(z.object({ data: MyRoutes }), 'my/routes')).data;
+
+const ActionResult = z.object({ result: z.enum(['applied', 'skipped', 'review']), problem: z.string().nullable() });
+export type ActionResult = z.infer<typeof ActionResult>;
+export const sendAction = (body: object): Promise<ActionResult> => call(ActionResult, 'my/actions', body);
+export const putFile = (order: string, file: string, image: Blob): Promise<null> =>
+  call(z.null(), `my/orders/${encodeURIComponent(order)}/files/${encodeURIComponent(file)}`, image);

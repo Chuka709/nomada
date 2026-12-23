@@ -14,3 +14,15 @@ export function dayTitle(now: Date, timezone: string): string {
   const [y = 1970, m = 1, d = 1] = parts;
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''}, ${m}-р сарын ${d}`;
 }
+
+/** «14:55», байгууллагын цагаар. */
+export const clock = (iso: string, timezone: string): string =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(
+    new Date(iso),
+  );
+/** «09:00–12:00», «12:00 хүртэл». */
+export function windowText(from: string | null, to: string | null, timezone: string): string | null {
+  if (from && to) return `${clock(from, timezone)}–${clock(to, timezone)}`;
+  if (from) return `${clock(from, timezone)}-аас`;
+  return to ? `${clock(to, timezone)} хүртэл` : null;
+}

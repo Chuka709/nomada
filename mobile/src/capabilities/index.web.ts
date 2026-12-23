@@ -1,6 +1,9 @@
-import type { Capabilities, InstallHint } from './types';
+import { takePhoto } from './photo.web';
+import { store } from './store.web';
+import type { Capabilities, InstallHint, MapApp } from './types';
 
-export type { InstallHint } from './types';
+export { SignaturePad } from './SignaturePad';
+export type { InstallHint, MapApp, Store } from './types';
 
 const LAST_LOGIN = 'nomada.lastLogin';
 interface InstallEvent extends Event {
@@ -19,7 +22,43 @@ const announce = (): void => {
   for (const l of listeners) l(hint());
 };
 
+const MAPS: Record<MapApp, (lat: string, lon: string) => string> = {
+  google: (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`,
+  '2gis': (lat, lon) => `https://2gis.com/directions/points/%7C${lon},${lat}`,
+  waze: (lat, lon) => `https://waze.com/ul?ll=${lat},${lon}&navigate=yes`,
+};
+
 export const capabilities: Capabilities = {
+  store,
+  newId: () => crypto.randomUUID(),
+  async exclusive(name, run) {
+    if (!('locks' in navigator)) return run();
+    await navigator.locks.request(`nomada.${name}`, { ifAvailable: true }, async (lock) => {
+      if (lock) await run();
+    });
+  },
+  onWake(listener) {
+    const visible = () => {
+      if (document.visibilityState === 'visible') listener();
+    };
+    window.addEventListener('online', listener);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      window.removeEventListener('online', listener);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  },
+  takePhoto,
+  imageUri: (image) => URL.createObjectURL(image),
+  releaseUri: (uri) => {
+    URL.revokeObjectURL(uri);
+  },
+  openMap(app, to) {
+    window.open(MAPS[app](to.lat.toFixed(6), to.lon.toFixed(6)), '_blank', 'noopener,noreferrer');
+  },
+  call(phone) {
+    window.location.assign(`tel:${phone.replace(/[^\d+]/g, '')}`);
+  },
   apiBase: '/m/api',
   signIn(login) {
     const q = new URLSearchParams({ to: '/m/home', ...(login ? { login } : {}) });
@@ -65,6 +104,8 @@ export const capabilities: Capabilities = {
     announce();
   },
   start() {
+    // Илгээгдээгүй хүргэлтийг хөтөч зай суллахдаа устгахгүй байхыг хүснэ (iOS зөвхөн суулгасан аппад).
+    if ('storage' in navigator && 'persist' in navigator.storage) void navigator.storage.persist().catch(() => false);
     // Нээлттэй апп дээр өөр холбоос нээвэл хөтөч хуудсыг дахин ачаалдаггүй.
     window.addEventListener('hashchange', () => {
       if (window.location.hash) window.location.reload();
