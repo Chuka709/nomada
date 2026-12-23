@@ -6,6 +6,7 @@ import { ChatNav } from '@/chat/ChatNav';
 import type { Module } from '@/billing/module-text';
 import { AccountMenu } from './AccountMenu';
 import { Logo } from './Logo';
+import { LogoutForm } from './LogoutForm';
 import { IfModule } from './ModuleGate';
 
 export const NAV: readonly { href: string; label: string; module?: Module }[] = [
@@ -74,11 +75,11 @@ export function TopBar({ current, email }: { current: string; email: string }) {
       </Link>
       <AccountMenu initials={initials(email)}>
         <div className="app-account__who">{email}</div>
-        <form action="/auth/logout" method="post">
+        <LogoutForm>
           <button type="submit" className="nm-btn nm-btn--ghost nm-btn--sm">
             Гарах
           </button>
-        </form>
+        </LogoutForm>
       </AccountMenu>
     </header>
   );

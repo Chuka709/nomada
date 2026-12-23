@@ -1,7 +1,6 @@
 'use client';
 // Хэрэглэгчийн цэс: <details> дээр суурилна (JS ачаалагдаагүй ч нээгдэнэ). Гадна дарах эсвэл Esc-ээр хаагдана.
 import { useEffect, useRef, type ReactNode } from 'react';
-import { forgetModules } from './modules-store';
 
 export function AccountMenu({ initials, children }: { initials: string; children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -33,10 +32,7 @@ export function AccountMenu({ initials, children }: { initials: string; children
           {initials}
         </span>
       </summary>
-      {/* Цэсэнд байгаа цорын ганц маягт нь «Гарах». */}
-      <div className="app-account__menu" onSubmit={forgetModules}>
-        {children}
-      </div>
+      <div className="app-account__menu">{children}</div>
     </details>
   );
 }
