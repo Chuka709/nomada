@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { toOrders } from '@/orders/import-rows';
 import { changed, toBody, toForm } from '@/orders/order-form';
 import { localParts, windowText, zonedIso } from '@/orders/order-time';
-import { type Order, sendOrders } from '@/orders/orders-api';
+import { claimText, conflictText } from '@/orders/DriverActionsDialog';
+import { type DriverAction, listDriverActions, type Order, resolveDriverAction, sendOrders } from '@/orders/orders-api';
 import { indexPlaces } from '@/orders/place-match';
 import { parseCsv, readSheet } from '@/orders/sheet';
 import type { Place } from '@/places/places-api';
@@ -181,4 +182,36 @@ it('импортыг шалгах горимоор илгээнэ', async () => 
   await expect(sendOrders([{ customer: 'x' }], true, f)).resolves.toEqual(['created']);
   expect(f.mock.calls[0]?.[0]).toBe('/api/v1/orders/batch');
   expect(JSON.parse(f.mock.calls[0]?.[1]?.body as string)).toEqual({ items: [{ customer: 'x' }], validate_only: true });
+});
+
+describe('жолоочийн зөрчилтэй тэмдэглэл', () => {
+  const action: DriverAction = {
+    id: 'a/1',
+    kind: 'deliver',
+    problem: 'status',
+    driver: { id: 'd', name: 'Бат' },
+    order: { id: 'o', number: 7, address: 'ХУД', status: 'cancelled', status_at: '2026-12-24T01:30:00.000Z' },
+    recipient: 'Туяа',
+    reason: null,
+    note: null,
+    photos: [],
+    signature: null,
+    occurred_at: '2026-12-24T01:00:00.000Z',
+    recorded_at: '2026-12-24T03:00:00.000Z',
+  };
+  it('тайлбар', () => {
+    expect(conflictText(action, UB)).toBe('Захиалга 2026-12-24 09:30-д «Цуцалсан» болсон.');
+    expect(conflictText({ ...action, problem: 'not_assigned' }, UB)).toContain('оноогдоогүй');
+    expect(claimText(action)).toBe('Хүргэсэн');
+    expect(claimText({ ...action, kind: 'fail', reason: 'refused' })).toBe('Хүргэж чадаагүй: авахаас татгалзсан');
+  });
+  it('жагсаалт, шийдвэр', async () => {
+    const f = vi.fn<typeof fetch>();
+    f.mockResolvedValueOnce(Response.json({ data: [action] }));
+    expect(await listDriverActions(f)).toEqual([action]);
+    f.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await resolveDriverAction('a/1', 'applied', f);
+    expect(f.mock.calls[1]?.[0]).toBe('/api/v1/driver-actions/a%2F1/resolve');
+    expect(f.mock.calls[1]?.[1]?.body).toBe('{"resolution":"applied"}');
+  });
 });

@@ -176,6 +176,13 @@ export async function withTenant<T>(
   const id = parseTenantId(tenantId);
   await initStatementParser();
   const client: PoolClient = await pool.connect();
+  // pg-pool хэрэглэж буй холболтоос алдаа сонсогчоо салгадаг: асуулгын хооронд сервер тасарвал 'error' нь процессыг
+  // бүхэлд нь унагана. Дараагийн асуулга өөрөө алдаа буцаах тул энд зөвхөн холболтыг устгахаар тэмдэглэнэ.
+  let discard = false;
+  const onError = () => {
+    discard = true;
+  };
+  client.on('error', onError);
   let open = true;
   // Transaction дууссаны дараа tx-ийг (жишээ нь хадгалсан closure-оос) ашиглавал алдаа өгнө —
   // tenant context-гүй холболт дээр асуулга явахаас сэргийлнэ.
@@ -188,7 +195,6 @@ export async function withTenant<T>(
     },
   };
 
-  let discard = false;
   try {
     await client.query('BEGIN');
     const before = (
@@ -233,6 +239,7 @@ export async function withTenant<T>(
     throw err;
   } finally {
     open = false;
+    client.off('error', onError);
     client.release(discard);
   }
 }

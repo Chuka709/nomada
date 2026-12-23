@@ -19,6 +19,9 @@ services:
       POSTGRES_USER: ${PG_USER:-gps}
       POSTGRES_PASSWORD: ${PG_PASSWORD:-gps_local}
       POSTGRES_DB: ${PG_DB:-gps}
+    # PID 1 нь postgres бол хугацаа хэтэрсэн healthcheck-ийн өнчин процессыг өөрийн backend гэж андуурч, бүгдийг дахин
+    # ачаалдаг («exited with exit code 2»). init өнчин процессыг өөртөө авна.
+    init: true
     command: >
       postgres -c shared_buffers=256MB -c max_connections=100
                -c log_min_duration_statement=200 -c shared_preload_libraries=pg_stat_statements

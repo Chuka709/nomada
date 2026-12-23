@@ -4720,6 +4720,208 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/routes:
+    get:
+      tags: [DriverApp]
+      operationId: listMyRoutes
+      summary: Жолоочийн гурван өдрийн ажил
+      description: |
+        Одоо оноогдсон машины өчигдөр, өнөөдөр, маргаашийн маршрут (байгууллагын цагийн бүсээр). Машингүй бол хоосон.
+        Зөвхөн жолоочийн аппын token, эрх `orders.perform`.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MyRoute'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/orders/{order_id}/files/{file_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: file_id
+        in: path
+        required: true
+        description: Аппын үүсгэсэн id. Давтан илгээхэд давхардахгүй, байгаа файлыг дарж бичихгүй.
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [DriverApp]
+      operationId: putMyOrderFile
+      summary: Баталгааны зураг, гарын үсэг илгээх
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Үүний дараа `sendMyAction`-ийн `proof`-д id-г нь хавсаргана;
+        хавсаргаагүй файл 7 хоногийн дараа устана. Энэ жолоочийн машинд хэзээ ч байгаагүй захиалга — 404.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '204':
+          description: Хадгалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/actions:
+    post:
+      tags: [DriverApp]
+      operationId: sendMyAction
+      summary: Жолоочийн үйлдэл
+      description: |
+        Сүлжээгүй үед хийснийг дарааллаар нь, хожуу ч илгээнэ. `action_id`-аар давтан илгээхэд эхний хариу буцна. Эрхийг
+        үйлдэл болсон цагаар шалгана. `result`: `applied` — хэрэгжсэн; `skipped` — маршрут, цэг, захиалга нь өөрчлөгдсөн тул
+        хийх зүйлгүй; `review` — хүргэлт одоогийн төлөвтэй зөрсөн, диспетчер шийднэ (`listDriverActions`).
+        Цуцлахаас өмнө болсон хүргэлт хүчинтэй. Энэ жолоочийн машинд хэзээ ч байгаагүй захиалга — 404.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyAction'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyActionResult'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /driver-actions:
+    get:
+      tags: [Orders]
+      operationId: listDriverActions
+      summary: Шалгах жолоочийн үйлдэл
+      description: |
+        Аппаас ирсэн ч захиалгын төлөвтэй зөрсөн тул хэрэгжээгүй, шийдээгүй үйлдлүүд, хуучнаас нь (≤ 200).
+        Эрх `orders.manage`; захиалга нь харагдах хүнд.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DriverAction'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /driver-actions/{action_id}/resolve:
+    parameters:
+      - name: action_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Orders]
+      operationId: resolveDriverAction
+      summary: Жолоочийн үйлдлийг шийдэх
+      description: |
+        `applied` — болсон цагаар нь хэрэгжүүлнэ (шаардлагатай бол захиалгыг эхлээд дахин нээнэ); `dismissed` — захиалга хэвээр.
+        Аль ч тохиолдолд бүртгэл үлдэнэ. Аль хэдийн шийдсэн бол 409. Эрх `orders.manage`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resolution]
+              properties:
+                resolution:
+                  type: string
+                  enum: [applied, dismissed]
+      responses:
+        '204':
+          description: Шийдсэн
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /drivers/{driver_id}/photo:
     parameters:
       - name: driver_id
@@ -8144,6 +8346,212 @@ components:
               description: Энэ хувилбарыг зөвшөөрсөн цаг, эсвэл `null`.
               type: [string, 'null']
               format: date-time
+    MyRoute:
+      type: object
+      required: [id, date, day, start_at, started_at, start_name, return_to_start, note, stops]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        date:
+          type: string
+          format: date
+        day:
+          type: integer
+          minimum: -1
+          maximum: 1
+          description: Өнөөдрөөс хэдэн өдөр.
+        start_at:
+          type: string
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        start_name:
+          type: [string, 'null']
+        return_to_start:
+          type: boolean
+        note:
+          type: [string, 'null']
+        stops:
+          type: array
+          items:
+            type: object
+            required: [id, name, address, location, plan_arrive_at, eta_arrive_at, arrived_at, departed_at, orders]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: [string, 'null']
+              address:
+                type: string
+              location:
+                type: object
+                required: [lat, lon]
+                properties:
+                  lat:
+                    type: number
+                  lon:
+                    type: number
+              plan_arrive_at:
+                type: [string, 'null']
+                format: date-time
+              eta_arrive_at:
+                type: [string, 'null']
+                format: date-time
+              arrived_at:
+                type: [string, 'null']
+                format: date-time
+              departed_at:
+                type: [string, 'null']
+                format: date-time
+              orders:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MyOrder'
+    MyOrder:
+      type: object
+      required: [id, number, action, status, review, customer, phone, goods, weight_kg, volume_m3, note, from, to]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        number:
+          type: integer
+        action:
+          type: string
+          enum: [pickup, dropoff]
+        status:
+          type: string
+          enum: [new, assigned, accepted, in_progress, delivered, failed, cancelled]
+        review:
+          type: boolean
+          description: Энэ жолоочийн үйлдлийг диспетчер шалгаж байна.
+        customer:
+          type: [string, 'null']
+        phone:
+          type: [string, 'null']
+        goods:
+          type: [string, 'null']
+        weight_kg:
+          type: [number, 'null']
+        volume_m3:
+          type: [number, 'null']
+        note:
+          type: [string, 'null']
+        from:
+          type: [string, 'null']
+          format: date-time
+        to:
+          type: [string, 'null']
+          format: date-time
+    MyAction:
+      type: object
+      additionalProperties: false
+      required: [action_id, kind, occurred_at, sent_at]
+      description: |
+        `accept`, `start` — `route_id`; `arrive`, `depart` — `route_id`, `stop_id`; `deliver` — `order_id`, `proof`;
+        `fail` — `order_id`, `reason` (`other` бол `note` заавал).
+      properties:
+        action_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        kind:
+          type: string
+          enum: [accept, start, arrive, depart, deliver, fail]
+        occurred_at:
+          type: string
+          format: date-time
+          description: Төхөөрөмжийн цагаар.
+        sent_at:
+          type: string
+          format: date-time
+          description: Илгээх мөч, төхөөрөмжийн цагаар. Серверийн цагаас зөрвөл `occurred_at`-ийг тэр хэмжээгээр засна.
+        route_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        stop_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        order_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        proof:
+          $ref: './components/resources.yaml#/components/schemas/DeliveryProofInput'
+        reason:
+          $ref: './components/resources.yaml#/components/schemas/OrderFailReason'
+        note:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1000
+    DriverActionProblem:
+      type: string
+      enum: [gone, status, not_assigned, too_old, proof_exists]
+      description: |
+        `gone` — маршрут, цэг байхгүй болсон; `status` — захиалгын төлөв өөрчлөгдсөн; `not_assigned` — тэр үед машинд нь
+        оноогдоогүй; `too_old` — 30 хоногоос хуучин; `proof_exists` — диспетчер баталгаа хавсаргасан.
+    MyActionResult:
+      type: object
+      required: [result, problem]
+      properties:
+        result:
+          type: string
+          enum: [applied, skipped, review]
+        problem:
+          oneOf:
+            - $ref: '#/components/schemas/DriverActionProblem'
+            - type: 'null'
+    DriverAction:
+      type: object
+      required: [id, kind, problem, driver, order, recipient, reason, note, photos, signature, occurred_at, recorded_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        kind:
+          type: string
+          enum: [deliver, fail]
+        problem:
+          $ref: '#/components/schemas/DriverActionProblem'
+        driver:
+          type: [object, 'null']
+          required: [id, name]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+        order:
+          type: object
+          required: [id, number, address, status, status_at]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            number:
+              type: integer
+            address:
+              type: string
+            status:
+              type: string
+              enum: [new, assigned, accepted, in_progress, delivered, failed, cancelled]
+            status_at:
+              type: string
+              format: date-time
+        recipient:
+          type: [string, 'null']
+        reason:
+          oneOf:
+            - $ref: './components/resources.yaml#/components/schemas/OrderFailReason'
+            - type: 'null'
+        note:
+          type: [string, 'null']
+        photos:
+          type: array
+          description: "`getOrderFile`-аар уншина."
+          items:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        signature:
+          type: [string, 'null']
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
     MyConsent:
       type: object
       additionalProperties: false

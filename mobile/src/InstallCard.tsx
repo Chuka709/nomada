@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { capabilities, type InstallHint } from '@/capabilities';
+import { Button, Card, T } from '@/ui';
+
+export function InstallCard() {
+  const [hint, setHint] = useState<InstallHint>(null);
+  useEffect(() => capabilities.onInstallHint(setHint), []);
+  if (!hint) return null;
+  return (
+    <Card>
+      <T size="lead">Нүүр дэлгэцэд нэмэх</T>
+      <T size="small" tone="muted">
+        {hint === 'ios'
+          ? 'Safari-ийн «Share» товчийг дараад «Add to Home Screen»-ийг сонгоно. Дараа нь апп шиг нэг дараад нээнэ.'
+          : 'Дараагийн удаа апп шиг нэг дараад нээнэ.'}
+      </T>
+      {hint === 'prompt' ? (
+        <View style={{ marginTop: 8 }}>
+          <Button label="Нэмэх" kind="secondary" onPress={() => void capabilities.install()} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}

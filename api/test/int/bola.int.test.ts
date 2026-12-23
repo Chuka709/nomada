@@ -189,6 +189,12 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   // Жолоочийн realm: зөвхөн token-ийн эзэн (driver-app.int.test.ts).
   'GET /v1/my/profile': 'scoped',
   'POST /v1/my/consent': 'scoped',
+  // Өөр жолооч, өөр байгууллагын захиалга, маршрут: driver-work.int.test.ts.
+  'GET /v1/my/routes': 'scoped',
+  'POST /v1/my/actions': 'scoped',
+  'PUT /v1/my/orders/:order_id/files/:file_id': 'scoped',
+  'GET /v1/driver-actions': 'tenant',
+  'POST /v1/driver-actions/:action_id/resolve': 'tenant',
   'GET /v1/driver-assignments': 'tenant',
   'POST /v1/driver-assignments': 'tenant',
   'POST /v1/driver-assignments/:assignment_id/end': 'tenant',
@@ -607,6 +613,24 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     await owner.query(`DELETE FROM order_events WHERE order_id IN (SELECT id FROM orders WHERE external_id IN ('bola-order', 'bola-own'))`);
     await owner.query(`DELETE FROM orders WHERE external_id IN ('bola-order', 'bola-own')`);
     await owner.query(`DELETE FROM places WHERE name = 'bola-order'`);
+  });
+
+  it('жолоочийн зөрчилтэй тэмдэглэл: өөр tenant-ийнхыг харахгүй, шийдэхгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const order = (await app.post('/v1/orders', v, { external_id: 'bola-action', dropoff: { address: 'bola' } })).json() as { id: string };
+    const id = '0199c000-0000-7000-8000-00000000b01a';
+    await owner.query(
+      `INSERT INTO driver_actions (tenant_id, id, kind, order_id, occurred_at, result, problem, details)
+       VALUES ($1, $2, 'deliver', $3, now(), 'review', 'status', '{"proof":{"recipient":"x","note":null,"photos":[],"signature":null}}')`,
+      [victim.tenant.id, id, order.id],
+    );
+    expect((await app.get('/v1/driver-actions', v)).json()).toMatchObject({ data: [{ id }] });
+    expect((await app.get('/v1/driver-actions', a)).json()).toEqual({ data: [] });
+    expect((await app.post(`/v1/driver-actions/${id}/resolve`, a, { resolution: 'dismissed' })).statusCode).toBe(404);
+    expect((await owner.query('SELECT resolution FROM driver_actions WHERE id = $1', [id])).rows).toEqual([{ resolution: null }]);
+    await owner.query('DELETE FROM driver_actions WHERE id = $1', [id]);
+    await owner.query('DELETE FROM order_events WHERE order_id = $1', [order.id]);
+    await owner.query('DELETE FROM orders WHERE id = $1', [order.id]);
   });
 
   it('маршрут: өөр tenant-ийнх 404; захиалга, машиныг нь ашиглахгүй', async () => {

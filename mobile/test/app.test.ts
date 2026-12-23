@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/capabilities', () => ({ capabilities: { apiBase: '/m/api' } }));
 import { ApiError, failureOf, getProfile, giveConsent } from '@/api';
 import { CONSENT_VERSION } from '@/consent';
-import { dayTitle } from '@/dates';
+import { clock, dayOffset, dayTitle, windowText } from '@/dates';
 import { pinProblem } from '@/pin';
 
 const api = (path: string): string =>
@@ -35,6 +35,21 @@ it('өдөр байгууллагын цагийн бүсээр', () => {
   expect(dayTitle(now, 'UTC')).toBe('Лхагва, 12-р сарын 23');
 });
 
+it('сүлжээгүй хоносон жагсаалтын өдөр', () => {
+  const now = Date.parse('2026-12-23T17:30:00Z'); // Ховдод 24-ний 00:30
+  expect(dayOffset('2026-12-23', now, 'Asia/Hovd')).toBe(-1);
+  expect(dayOffset('2026-12-24', now, 'Asia/Hovd')).toBe(0);
+  expect(dayOffset('2026-12-24', now, 'UTC')).toBe(1);
+});
+
+it('цаг, цонх', () => {
+  expect(clock('2026-12-23T00:05:00Z', 'Asia/Hovd')).toBe('07:05');
+  expect(clock('2026-12-22T17:00:00Z', 'Asia/Hovd')).toBe('00:00');
+  expect(windowText('2026-12-23T01:00:00Z', '2026-12-23T04:00:00Z', 'Asia/Ulaanbaatar')).toBe('09:00–12:00');
+  expect(windowText(null, '2026-12-23T04:00:00Z', 'Asia/Ulaanbaatar')).toBe('12:00 хүртэл');
+  expect(windowText(null, null, 'UTC')).toBeNull();
+});
+
 describe('API алдаа', () => {
   it.each([
     [401, 'signed_out'],
@@ -42,6 +57,7 @@ describe('API алдаа', () => {
     [403, 'blocked'],
     [410, 'gone'],
     [400, 'rejected'],
+    [429, 'server'],
     [503, 'server'],
   ])('%i → %s', (status, kind) => {
     expect(failureOf(status, null).kind).toBe(kind);

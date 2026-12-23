@@ -12,6 +12,8 @@ Local-д турших: docs/17, «Жолоочийн апп».
 - `src/app/` — дэлгэцүүд (expo-router): `start` (нэг удаагийн холбоос, PIN тавих), `login`, `home`.
 - `src/capabilities/` — платформоос хамаарах **бүх** зүйл: `index.web.ts` (PWA), `index.ts` (native, store-ийн хувилбарт).
   Дэлгэцэд `Platform.OS`, `window`, `navigator` бичихгүй (ADR-0017).
+- `src/app/(driver)/` — нэвтэрсэн жолоочийн дэлгэцүүд; хаалга нь `_layout.tsx` (эрх, танилцуулга, ачаалалт).
+- `src/queue.ts` — сүлжээгүй дараалал; `src/work.tsx` — хадгалсан хуулбар, синк, дэлгэцийн төлөв; `src/progress.ts` — явц.
 - `src/api.ts` — `/m/api/*` (вэбийн BFF). Token аппад хэзээ ч ирэхгүй; cookie автоматаар явна.
 - `src/ui.tsx`, `theme.ts` — батлагдсан дизайн систем (`web/src/styles/tokens.css`-тэй ижил өнгө).
 - `public/` — manifest, service worker, icon (`docs/brand`-ээс). `sw.js`-ийн хувилбар, файлын жагсаалтыг build бөглөнө.
@@ -21,6 +23,8 @@ Local-д турших: docs/17, «Жолоочийн апп».
 - CSP-д `unsafe-eval`, inline скрипт байхгүй (`web/next.config.ts`). Build шалгана.
 - Нэг удаагийн token зөвхөн хаягийн `#`-ийн ард: лог, query, storage-д бичихгүй. Ашигласны дараа арилгана.
 - PIN-ий дүрэм (`src/pin.ts`), танилцуулгын хувилбар (`src/consent.ts`) нь `api/src/driver-app/`-тэй ижил: тест шалгана.
+- Жолоочийн үйлдэл бүр `act`/`tap`-аар дараалалд орно: API-г дэлгэцээс шууд дуудахгүй. Сервер хүлээж авах хүртэл устгахгүй,
+  татгалзсаныг ч үлдээж харуулна. Дарааллын талбарыг зөвхөн нэмнэ: шинэчилсэн апп хуучин дарааллыг уншина.
 - Өдөр, цагийг байгууллагын цагийн бүсээр. Hermes-д `mn` locale байхгүй: нэрийг өөрсдөө бичнэ.
 - Хүрэх талбай ≥ 48 px. Хамаарлыг яг бэхэлнэ; `minimumReleaseAge`, `allowBuilds`-ийг сулруулахгүй.
   Expo-гийн багцыг `node_modules/expo/bundledNativeModules.json`-ийн хувилбараар нэмнэ.
