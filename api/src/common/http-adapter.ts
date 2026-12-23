@@ -1,4 +1,5 @@
 import { FastifyAdapter } from '@nestjs/platform-fastify';
+import { actorScope } from './actor';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES } from './image';
 
 /** Fastify ба `application/merge-patch+json` (RFC 7396, OpenAPI гэрээ) — энгийн JSON-той ижил уншина.
@@ -14,6 +15,10 @@ export function createHttpAdapter(trustedProxies: readonly string[] = []): Fasti
   );
   fastify.addContentTypeParser([...IMAGE_TYPES], { parseAs: 'buffer', bodyLimit: MAX_IMAGE_BYTES }, (_req, body, done) => {
     done(null, body);
+  });
+  // Биеийг уншсаны дараа: stream-ийн callback нь AsyncLocalStorage-ийн орчныг алдаж болно.
+  fastify.addHook('preValidation', (_req, _reply, done) => {
+    actorScope(done);
   });
   return adapter;
 }

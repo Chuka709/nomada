@@ -73,6 +73,8 @@ tags:
     description: Анхааруулгыг гадны систем рүү илгээх (docs/16 «Webhook»).
   - name: Users
     description: Хэрэглэгч, үүрэг, эрх (M09, docs/07).
+  - name: Audit
+    description: Үйлдлийн бүртгэл (M09).
   - name: ApiKeys
     description: Гадны системийн API түлхүүр (docs/16 «Нэвтрэлт ба эрх»).
   - name: Devices
@@ -3305,6 +3307,89 @@ paths:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
 
+  /audit-log:
+    get:
+      tags: [Audit]
+      operationId: listAuditLog
+      summary: Үйлдлийн бүртгэл
+      description: |
+        Байгууллагын тохиргоонд хэн, хэзээ, юуг, ямар утгаас ямар болгож өөрчилсөн. Шинэ нь эхэндээ. Эрх — `users.manage` ба
+        бүх машиныг харах; дуудагчид хаалттай төрлийн бичлэг (жишээ нь `drivers.view`-гүй бол жолооч) орохгүй. Захиалга,
+        анхааруулга, чат өөрийн түүхтэй тул энд байхгүй. Бичлэгийг засах, устгах боломжгүй.
+      security:
+        - OAuth2: []
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Энэ мөч орохгүй.
+          schema:
+            type: string
+            format: date-time
+        - name: object_type
+          in: query
+          schema:
+            type: string
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, route]
+        - name: object_id
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [create, update, delete, restore]
+        - name: actor_kind
+          in: query
+          schema:
+            type: string
+            enum: [user, api_key, installer, support, system]
+        - name: actor_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          description: Объектын нэрийн хэсэг.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor, timezone]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEntry'
+                  next_cursor:
+                    $ref: './components/common.yaml#/components/schemas/NextCursor'
+                  timezone:
+                    description: Байгууллагын цагийн бүс (IANA).
+                    type: string
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /roles:
     get:
       tags: [Users]
@@ -9500,6 +9585,79 @@ components:
       maxItems: 50
       items:
         $ref: './components/common.yaml#/components/schemas/Uuid'
+    AuditNamed:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          description: Тухайн үеийн нэр.
+          type: [string, 'null']
+    AuditEntry:
+      type: object
+      required: [id, at, actor, action, object, changes]
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        actor:
+          description: |
+            `support` — Nomada-гийн ажилтан (нэргүй), `system` — хүний оролцоогүй. `id`, `name` нь эдгээрт `null`.
+          type: object
+          required: [kind, id, name]
+          properties:
+            kind:
+              description: Шинэ утга нэмэгдэж болно.
+              type: string
+            id:
+              type: [string, 'null']
+            name:
+              type: [string, 'null']
+        action:
+          description: Шинэ утга нэмэгдэж болно.
+          type: string
+        object:
+          type: object
+          required: [type, id, name]
+          properties:
+            type:
+              description: Шинэ утга нэмэгдэж болно.
+              type: string
+            id:
+              type: string
+            name:
+              type: [string, 'null']
+        changes:
+          type: array
+          items:
+            type: object
+            required: [field]
+            description: |
+              Утга — `old`, `new` (хоосон бол алга); холбоос — `added`, `removed` (тус бүр эхний 20) ба бүтэн тоо; аль нь ч
+              байхгүй — утгыг нь хадгалдаггүй талбар (утас, түлхүүр, байршил).
+            properties:
+              field:
+                description: Нэмэлт талбар бол `custom_fields.<нэр>`.
+                type: string
+              old: {}
+              new: {}
+              added:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: '#/components/schemas/AuditNamed'
+              removed:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: '#/components/schemas/AuditNamed'
+              added_count:
+                type: integer
+              removed_count:
+                type: integer
     Role:
       type: object
       required: [id, name, builtin, permissions, users, editable, mfa_required]

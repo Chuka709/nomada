@@ -133,6 +133,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/users/:user_id': 'tenant',
   'POST /v1/users/:user_id/send-link': 'tenant',
   'POST /v1/users/:user_id/reset-mfa': 'tenant',
+  'GET /v1/audit-log': 'tenant',
   'GET /v1/roles': 'tenant',
   'POST /v1/roles': 'tenant',
   'PATCH /v1/roles/:role_id': 'tenant',
@@ -579,7 +580,8 @@ describe('BOLA: өөр tenant-ийн ID', () => {
 
   it('хэрэглэгч, үүрэг: өөр tenant-ийнхыг харахгүй, өөрчлөхгүй, үүрэг, бүлгийг нь олгохгүй', async () => {
     const a = ownerOf(attacker);
-    const v = victim.users.find((u) => u.email.startsWith('viewer@')) ?? ownerOf(victim);
+    const v0 = ownerOf(victim);
+    const v = victim.users.find((u) => u.email.startsWith('viewer@')) ?? v0;
     const custom = (
       await owner.query<{ id: string }>(`INSERT INTO roles (tenant_id, name) VALUES ($1, 'bola') RETURNING id::text AS id`, [victim.tenant.id])
     ).rows[0]?.id;
@@ -604,6 +606,10 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       expect((await app.post('/v1/users', a, { ...invite, group_ids: [victim.groups[0]?.id] })).statusCode).toBe(400);
       expect((await owner.query('SELECT * FROM users WHERE tenant_id = $1 ORDER BY id', [victim.tenant.id])).rows).toEqual(before.rows);
       expect((await owner.query('SELECT name FROM roles WHERE id = $1', [custom])).rows).toEqual([{ name: 'bola' }]);
+      // Дээрх INSERT хохирогчийн үйлдлийн бүртгэлд орсон.
+      const log = (q: string, u: SeedUser) => app.get(`/v1/audit-log?object_id=${custom ?? ''}${q}`, u);
+      expect((await log('', v0)).json()).toMatchObject({ data: [{ object: { name: 'bola' } }] });
+      expect((await log('', a)).json()).toMatchObject({ data: [], next_cursor: null });
     } finally {
       await owner.query('DELETE FROM roles WHERE id = $1', [custom]);
     }

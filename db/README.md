@@ -23,6 +23,9 @@ CI (`.github/workflows/db.yml`) migration → `db-check` → бүгдийг бу
 
 ## PostgreSQL-ийн дүрэм
 
+- **Үйлдлийн бүртгэл:** `audit_log`-ийг trigger бичнэ (`app.tg_audit_row`, `app.tg_audit_link`). Тохиргооны шинэ хүснэгтэд
+  trigger-ийг migration-д нь хамт нэмнэ; хувийн, нууц баганыг «утгагүй» жагсаалтад. Бүртгэх шаардлагагүй бол
+  `tests/audit_log.sql`-ийн жагсаалтад шалтгаантай нь бичнэ — эс бөгөөс `make db-check` унана.
 - **Role:** `gps_app` (апп) нь хүснэгтийн эзэн биш, `BYPASSRLS` биш. `gps_relay` нь зөвхөн
   `outbox`-ийг tenant-аас үл хамааран уншина (тусдаа policy). Хоёулаа `NOLOGIN` — LOGIN, нууц үгийг
   орчин бүр тусад нь (Vault) өгнө.

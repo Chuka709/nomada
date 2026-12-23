@@ -3,12 +3,12 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { AppModule } from '../../src/app.module';
+import { createHttpAdapter } from '../../src/common/http-adapter';
 import { ENV } from '../../src/config/config.module';
 import { loadEnv } from '../../src/config/env';
 import { createPool } from '../../src/db/pool';
@@ -68,7 +68,7 @@ beforeAll(async () => {
     .overrideProvider(ENV)
     .useValue(env)
     .compile();
-  app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  app = moduleRef.createNestApplication<NestFastifyApplication>(createHttpAdapter());
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
 });

@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { type AuditEntry, auditQuery, NO_FILTER } from '@/audit/audit-api';
+import { actionText, actorText, byDay, changeLine, dayTitle, lines } from '@/audit/audit-text';
+
+const TZ = 'Asia/Ulaanbaatar';
+const entry = (p: Partial<AuditEntry> = {}): AuditEntry => ({
+  id: '1',
+  at: '2026-12-23T01:05:00Z',
+  actor: { kind: 'user', id: 'u', name: 'Болд' },
+  action: 'update',
+  object: { type: 'role', id: 'r', name: 'Ээлж' },
+  changes: [],
+  ...p,
+});
+const line = (type: string, c: AuditEntry['changes'][number], action = 'update') =>
+  changeLine(entry({ action, object: { type, id: 'x', name: 'X' } }), c, TZ);
+
+describe('үйлдлийн бүртгэл', () => {
+  it('шүүлт → асуулга', () => {
+    const now = Date.parse('2026-12-23T00:00:00Z');
+    expect(auditQuery(NO_FILTER, null, now)).toBe('limit=50&from=2026-11-23T00%3A00%3A00.000Z');
+    const q = new URLSearchParams(auditQuery({ days: 0, actor: 'kind:support', type: 'unit', q: ' а&б ' }, '7', now));
+    expect(Object.fromEntries(q)).toEqual({
+      limit: '50',
+      actor_kind: 'support',
+      object_type: 'unit',
+      q: 'а&б',
+      after: '7',
+    });
+    expect(auditQuery({ ...NO_FILTER, actor: 'abc' }, null, now)).toContain('actor_id=abc');
+  });
+
+  it('утгыг хүний хэлээр', () => {
+    expect(line('unit', { field: 'fuel_type', old: 'diesel', new: 'gasoline' }).value).toEqual({
+      from: 'Дизель',
+      to: 'Бензин',
+    });
+    expect(line('unit', { field: 'type', new: 'truck' }).value).toEqual({ from: 'хоосон', to: 'Ачааны' });
+    expect(line('unit', { field: 'type', new: 'truck' }, 'create').value).toEqual({ from: null, to: 'Ачааны' });
+    expect(line('unit_field', { field: 'type', new: 'number' }, 'create').value?.to).toBe('Тоо');
+    expect(line('user', { field: 'role_id', old: { id: 'a', name: 'Диспетчер' }, new: { id: 'b' } }).value).toEqual({
+      from: 'Диспетчер',
+      to: 'Устсан',
+    });
+    expect(line('webhook', { field: 'enabled', old: true, new: false }).value).toEqual({ from: 'Тийм', to: 'Үгүй' });
+    expect(
+      line('alert_rule', { field: 'conditions', new: [{ type: 'speed', over_kmh: 80 }] }, 'create').value?.to,
+    ).toBe('Хурд хэтэрсэн');
+    expect(line('api_key', { field: 'expires_at', new: '2026-12-31T16:00:00Z' }).value?.to).toBe('2027-01-01 00:00');
+    expect(line('driver', { field: 'custom_fields.Цол', new: 'Ахлах' }).label).toBe('Цол');
+  });
+
+  it('утгагүй эсвэл дүрслэх боломжгүй бол зөвхөн «өөрчилсөн»; танихгүйг унагахгүй', () => {
+    expect(line('driver', { field: 'phone' })).toEqual({ label: 'Утас' });
+    expect(line('alert_rule', { field: 'schedule', new: [{ days: [1] }] })).toEqual({ label: 'Ажиллах цаг' });
+    // Ижил нэртэй ч параметр нь өөр нөхцөл.
+    expect(
+      line('alert_rule', {
+        field: 'conditions',
+        old: [{ type: 'speed', over_kmh: 80 }],
+        new: [{ type: 'speed', over_kmh: 90 }],
+      }),
+    ).toEqual({
+      label: 'Нөхцөл',
+    });
+    expect(line('x', { field: 'y', new: { z: 1 } })).toEqual({ label: 'y' });
+    expect(actionText(entry({ action: 'merge' }))).toBe('merge');
+  });
+
+  it('нэмсэн, хассан: эрхийн нэр, олон бол тоо', () => {
+    expect(
+      line('role', {
+        field: 'permissions',
+        added: [{ id: 'reports.view', name: 'reports.view' }],
+        removed: [],
+        added_count: 1,
+        removed_count: 0,
+      }),
+    ).toEqual({
+      label: 'Эрх',
+      added: 'Тайлан',
+    });
+    expect(
+      line('unit_group', { field: 'units', added: [], removed: [{ id: 'a', name: '1234' }], removed_count: 25 })
+        .removed,
+    ).toBe('1234 ба өөр 24');
+  });
+
+  it('хэн, үйлдэл, гарчигт байгаа нэрийг давтахгүй', () => {
+    expect(actorText({ kind: 'support', id: null, name: null })).toBe('Nomada дэмжлэг');
+    expect(actorText({ kind: 'api_key', id: 'k', name: 'TMS' })).toBe('TMS (API түлхүүр)');
+    expect(actionText(entry({ action: 'delete', object: { type: 'device', id: 'd', name: '1' } }))).toBe('салгасан');
+    const changes = [{ field: 'name', new: 'Ээлж' }];
+    expect(lines(entry({ action: 'create', changes }), TZ)).toEqual([]);
+    expect(lines(entry({ changes }), TZ)).toHaveLength(1);
+  });
+
+  it('байгууллагын цагаар өдөрлөнө', () => {
+    const d = byDay([entry({ at: '2026-12-22T16:30:00Z' }), entry({ id: '0', at: '2026-12-22T15:30:00Z' })], TZ);
+    expect(d.map((x) => [x.day, x.entries[0]?.time])).toEqual([
+      ['2026-12-23', '00:30'],
+      ['2026-12-22', '23:30'],
+    ]);
+    const now = Date.parse('2026-12-23T02:00:00Z');
+    expect(d.map((x) => dayTitle(x.day, TZ, now))).toEqual(['Өнөөдөр', 'Өчигдөр']);
+  });
+});

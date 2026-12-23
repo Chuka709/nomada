@@ -177,6 +177,17 @@ describe('/admin/v1/tenants', () => {
       ).rows.map((r) => r.a),
     );
     expect(audit).toEqual([`tenant.create|${STAFF.super.id}|-`, `tenant.update|${STAFF.finance.id}|soft_blocked`]);
+    // Харилцагчийн үйлдлийн бүртгэлд: «дэмжлэг», ажилтны нэр, шалтгаангүй.
+    const theirs = await owner(async (c) =>
+      (
+        await c.query<{ a: string }>(
+          `SELECT concat_ws('|', actor_kind, actor_id, actor_name, action, changes -> 'status' ->> 'new') AS a
+             FROM audit_log WHERE tenant_id = $1 AND object_type = 'tenant' ORDER BY id`,
+          [id],
+        )
+      ).rows.map((r) => r.a),
+    );
+    expect(theirs).toEqual(['support|create|active', 'support|update|soft_blocked']);
   });
 
   it('анхны эзэн: зөвхөн super_admin; үүрэгтэй нь үүсэж, хоёр шатлалттай урина; буруу хаягийг солино; эзэнтэйд хаалттай', async () => {

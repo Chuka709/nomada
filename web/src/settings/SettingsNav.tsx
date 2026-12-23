@@ -7,6 +7,7 @@ export const SETTINGS_NAV = [
     items: [
       { href: '/settings/users', label: 'Хэрэглэгч' },
       { href: '/settings/roles', label: 'Үүрэг' },
+      { href: '/settings/audit', label: 'Үйлдлийн бүртгэл' },
       { href: '/settings/groups', label: 'Машины бүлэг' },
       { href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' },
       { href: '/settings/driver-fields', label: 'Жолоочийн нэмэлт талбар' },
