@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { View } from 'react-native';
 import { addPushDevice, getPushKey } from './api';
 import { capabilities } from './capabilities';
-import { Choice, NO_CHOICE, planPush, type PushStatus } from './push-plan';
+import { Choice, choiceFor, NO_CHOICE, planPush, type PushStatus } from './push-plan';
 import { Button, Card, ErrorNote, Row, T } from './ui';
 
 const KEY = 'push';
@@ -58,7 +58,7 @@ export function PushProvider({ driver, children }: { driver: string; children: R
     let joined = false;
     const start = async () => {
       if (joined) return;
-      choice.current = await load();
+      choice.current = choiceFor(await load(), driver);
       const plan = planPush(capabilities.push.permission(), choice.current, driver);
       if (plan.status === 'hidden') return;
       const publicKey = await getPushKey();
@@ -133,14 +133,14 @@ export function PushProvider({ driver, children }: { driver: string; children: R
       disable() {
         run(async () => {
           await capabilities.push.unsubscribe();
-          await save({ off: true });
+          await save({ driver, off: true });
           setStatus('off');
           setOffer(false);
         });
       },
       later() {
         setOffer(false);
-        void save({ later: true }).catch(() => undefined);
+        void save({ driver, later: true }).catch(() => undefined);
       },
     }),
     [status, offer, busy, error, run, join, save, driver],

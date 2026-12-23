@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { PushPermission } from './capabilities';
 
 export const Choice = z.object({
-  /** Сүүлд бүртгүүлсэн жолооч: нэг утсыг хоёр хүн ээлжилж болно. */
+  /** Сүүлд сонголт хийсэн жолооч: нэг утсыг хоёр хүн ээлжилж болно. */
   driver: z.string().nullable(),
   /** Жолооч өөрөө унтраасан. */
   off: z.boolean(),
@@ -12,6 +12,10 @@ export const Choice = z.object({
 });
 export type Choice = z.infer<typeof Choice>;
 export const NO_CHOICE: Choice = { driver: null, off: false, later: false };
+
+/** Өмнөх жолоочийн «унтраасан», «одоо биш» нь дараагийнх нь сонголт биш. */
+export const choiceFor = (saved: Choice, driver: string): Choice =>
+  saved.driver === null || saved.driver === driver ? saved : { ...NO_CHOICE, driver: saved.driver };
 
 export type PushStatus = 'hidden' | 'denied' | 'off' | 'on';
 export interface Plan {

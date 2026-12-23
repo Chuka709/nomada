@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { NO_CHOICE, planPush } from '@/push-plan';
+import { choiceFor, NO_CHOICE, planPush } from '@/push-plan';
 
 const joined = { ...NO_CHOICE, driver: 'a' };
 
@@ -17,6 +17,9 @@ describe('мэдэгдлийн төлөв', () => {
   });
   it('өөр жолооч нэвтэрсэн бол шинэ хаяг авна', () => {
     expect(planPush('granted', joined, 'b')).toEqual({ status: 'off', join: { fresh: true } });
+    const off = { driver: 'a', off: true, later: true };
+    expect(choiceFor(off, 'a')).toEqual(off);
+    expect(planPush('granted', choiceFor(off, 'b'), 'b')).toEqual({ status: 'off', join: { fresh: true } });
   });
 });
 
