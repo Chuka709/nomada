@@ -7,7 +7,7 @@ import type { PlaceIndex } from '@/orders/place-match';
 import type { BriefUnit } from '@/units/groups-api';
 import FreeOrders from './FreeOrders';
 import { PLAN_NOTE } from './RouteDetail';
-import { clock, type Draft, duration, isLocked, km, load, moveStop, removeOrder } from './route-draft';
+import { clock, type Draft, duration, isLocked, km, load, moveStop } from './route-draft';
 import { PLAN_ERROR } from './routes-api';
 import type { PreviewState } from './use-preview';
 
@@ -25,6 +25,7 @@ export default function RouteEditor({
   error,
   onChange,
   onAdd,
+  onRemove,
   onSave,
   onCancel,
 }: {
@@ -39,6 +40,7 @@ export default function RouteEditor({
   error: string | null;
   onChange: (d: Draft) => void;
   onAdd: (o: Order) => void;
+  onRemove: (orderId: string) => void;
   onSave: () => void;
   onCancel: () => void;
 }) {
@@ -240,7 +242,7 @@ export default function RouteEditor({
                                 aria-label={`№ ${String(o.number)} захиалгыг маршрутаас хасах`}
                                 title="Хасах"
                                 onClick={() => {
-                                  set({ stops: removeOrder(d.stops, o.order_id) });
+                                  onRemove(o.order_id);
                                   setRefused(null);
                                 }}
                               >

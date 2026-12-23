@@ -262,7 +262,7 @@ export default function OrderDetail({
             <>
               {act('cancelled', 'Цуцлах', 'nm-btn--ghost')}
               {act('failed', 'Амжилтгүй', 'nm-btn--secondary')}
-              {order.status === 'new' && order.dropoff.location && (
+              {order.status === 'new' && order.dropoff.location && order.pickup?.location !== null && (
                 <Link className="nm-btn nm-btn--secondary" href={`/routes?order=${order.id}`}>
                   Машинд оноох
                 </Link>

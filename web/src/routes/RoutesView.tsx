@@ -6,7 +6,7 @@ import { LeaveDialog } from '@/geofences/fields';
 import MongoliaMap from '@/map/MongoliaMap';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { localParts } from '@/orders/order-time';
-import { listOrders, type Order } from '@/orders/orders-api';
+import { getOrder, listOrders, type Order } from '@/orders/orders-api';
 import { indexPlaces } from '@/orders/place-match';
 import { listPlaces, type Place } from '@/places/places-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
@@ -14,7 +14,7 @@ import { type BriefUnit, listBriefUnits } from '@/units/groups-api';
 import FreeOrders from './FreeOrders';
 import RouteDetail from './RouteDetail';
 import RouteEditor from './RouteEditor';
-import { addOrder, canRoute, clock, type Draft, fromRoute, km, shiftDate, toInput } from './route-draft';
+import { addOrder, canRoute, clock, type Draft, fromRoute, km, removeOrder, shiftDate, toInput } from './route-draft';
 import { listRoutes, type Point, type Route, saveRoute } from './routes-api';
 import { attachRoutesLayer, type RoutesLayer } from './routes-layer';
 import { RouteStatus } from './RouteStatus';
@@ -58,6 +58,8 @@ export default function RoutesView({
   const [selected, setSelected] = useState(initialRoute);
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initialOrder ? [initialOrder] : []));
   const [edit, setEdit] = useState<{ draft: Draft; base: string } | null>(null);
+  /** Засварт хассан ч санд оноосон хэвээр захиалга: дахин нэмэх боломжтой байлгана. */
+  const [released, setReleased] = useState<Order[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
@@ -72,7 +74,10 @@ export default function RoutesView({
   const routes = useMemo(() => (list && list.date === date ? list.data : null), [list, date]);
   const route = routes?.find((r) => r.id === selected) ?? null;
   const inDraft = useMemo(() => new Set(edit?.draft.stops.flatMap((s) => s.orders.map((o) => o.order_id))), [edit]);
-  const open = useMemo(() => (free?.orders ?? []).filter((o) => !inDraft.has(o.id)), [free, inDraft]);
+  const open = useMemo(
+    () => [...released, ...(free?.orders ?? [])].filter((o) => !inDraft.has(o.id)),
+    [released, free, inDraft],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -145,6 +150,19 @@ export default function RoutesView({
     const next = new Set(picked);
     if (!next.delete(o.id)) next.add(o.id);
     setPicked(next);
+  };
+  const drop = (orderId: string) => {
+    if (!edit) return;
+    setEdit({ ...edit, draft: { ...edit.draft, stops: removeOrder(edit.draft.stops, orderId) } });
+    if ([...released, ...(free?.orders ?? [])].some((o) => o.id === orderId)) return;
+    getOrder(orderId).then(
+      (o) => {
+        setReleased((old) => [o, ...old.filter((x) => x.id !== o.id)]);
+      },
+      (err: unknown) => {
+        setSaveError(handle(err));
+      },
+    );
   };
   const guard = (go: () => void) => {
     if (edit && JSON.stringify(edit.draft) !== edit.base) setLeaving(() => go);
@@ -247,6 +265,7 @@ export default function RoutesView({
 
   const begin = useCallback((draft: Draft) => {
     setSaveError(null);
+    setReleased([]);
     setEdit({ draft, base: JSON.stringify(draft) });
   }, []);
   if (block) return <TenantBlockedNotice block={block} />;
@@ -282,6 +301,7 @@ export default function RoutesView({
       .then(
         (r) => {
           setEdit(null);
+          setReleased([]);
           setPicked(new Set());
           setPicker(r.date);
           put(r);
@@ -319,10 +339,12 @@ export default function RoutesView({
               setEdit({ ...edit, draft });
             }}
             onAdd={toggle}
+            onRemove={drop}
             onSave={save}
             onCancel={() => {
               guard(() => {
                 setEdit(null);
+                setReleased([]);
               });
             }}
           />

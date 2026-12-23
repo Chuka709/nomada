@@ -156,6 +156,25 @@ describe('/v1/routes', () => {
     expect((await api.put(`/v1/routes/${r.id}`, boss, stolen)).statusCode).toBe(400);
   });
 
+  it('байгаа цэгт бүртгэлтэй газрын захиалга нэмбэл радиус нь томорно; цуцалсны цонх тооцогдохгүй', async () => {
+    const [a, b] = [await order(106.9), await order(107, { dropoff: { address: 'int цонх', location: { lat: 47.9, lon: 107 }, to: '2026-12-24T01:01:00Z' } })];
+    const r = await create([drop(a), drop(b)]);
+    expect(r.stops[1]?.plan?.late).toBe(true);
+    await status(b.id, { status: 'cancelled' });
+    expect(((await api.get(`/v1/routes/${r.id}`, boss)).json() as RouteView).stops[1]).toMatchObject({ window: { to: null }, plan: { late: false } });
+    const made = await api.post('/v1/places', boss, { name: `int ${randomUUID()}`, location: { lat: 47.9, lon: 106.9 }, radius_m: 700 });
+    expect(made.statusCode).toBe(201);
+    const place = made.json() as { id: string };
+    try {
+      const c = await order(106.9, { dropoff: { place_id: place.id } });
+      const [first, second] = keep(r);
+      const put = await api.put(`/v1/routes/${r.id}`, boss, body([{ ...first, orders: drop(a, c).orders }, second as object], { version: 1 }));
+      expect(put.json()).toMatchObject({ stops: [{ id: first?.id, radius_m: 700 }, { radius_m: 200 }] });
+    } finally {
+      await api.delete(`/v1/places/${place.id}`, boss);
+    }
+  });
+
   it('буруу оролт: давхардал, дараалал, байршилгүй, хол цэг, өөр маршрутын захиалга', async () => {
     const pickup = { address: 'int а', location: { lat: 47.9, lon: 106.8 } };
     const [a, b] = [await order(106.9, { pickup }), await order(107)];

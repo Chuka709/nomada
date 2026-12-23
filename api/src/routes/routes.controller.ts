@@ -110,7 +110,8 @@ const UPSERT_STOPS_SQL = `INSERT INTO route_stops (id, tenant_id, route_id, posi
   SELECT x.id, $1, $2::uuid, x.position, x.name, x.address, ST_SetSRID(ST_MakePoint(x.lon, x.lat), 4326), x.radius_m, x.service_s
     FROM jsonb_to_recordset($3::jsonb)
       AS x(id uuid, position int, name text, address text, lon float8, lat float8, radius_m float8, service_s int)
-  ON CONFLICT (id) DO UPDATE SET position = excluded.position, service_s = excluded.service_s`;
+  ON CONFLICT (id) DO UPDATE SET position = excluded.position, service_s = excluded.service_s,
+    radius_m = excluded.radius_m`;
 const INSERT_ITEMS_SQL = `INSERT INTO route_stop_orders (tenant_id, route_id, stop_id, order_id, action)
   SELECT $1, $2::uuid, x.stop_id, x.order_id, x.action
     FROM jsonb_to_recordset($3::jsonb) AS x(stop_id uuid, order_id uuid, action text)`;
@@ -275,7 +276,7 @@ function view(r: RouteRow, stops: readonly StopRow[], items: readonly ItemRow[])
     plan_error: ok ? null : (r.plan_error ?? 'unavailable'),
     stops: stops.map((s) => {
       const here = items.filter((i) => i.stop_id === s.id);
-      const window = stopWindow(here.filter((i) => i.current).map((i) => ({ from: iso(i.from_at), to: iso(i.to_at) })));
+      const window = stopWindow(here.filter((i) => i.current && i.status !== 'cancelled').map((i) => ({ from: iso(i.from_at), to: iso(i.to_at) })));
       const [arrive, leave] = [iso(s.plan_arrive_at), iso(s.plan_leave_at)];
       return {
         id: s.id,
@@ -384,6 +385,7 @@ async function resolve(
         orderId: order_id,
         // Түүх болсон захиалгын хаяг дараа нь өөрчлөгдсөн байж болно: шалгахгүй.
         live: !existing.has(order_id) || o.route_id === id,
+        cancelled: o.status === 'cancelled',
         name: o[`${action}_name`],
         address: o[`${action}_address`] ?? '',
         location: { lat: o[`${action}_lat`] ?? 0, lon: o[`${action}_lon`] ?? 0 },
@@ -405,7 +407,7 @@ async function resolve(
       location,
       radius_m: Math.max(STOP_RADIUS_M, old?.radius_m ?? 0, ...live.map((x) => x.radius)),
       service_s: s.service_min * 60,
-      ...stopWindow(live),
+      ...stopWindow(live.filter((x) => !x.cancelled)),
       orders: s.orders,
     };
   });
