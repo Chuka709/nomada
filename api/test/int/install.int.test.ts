@@ -140,9 +140,14 @@ describe('ажил үүсгэх', () => {
       expect((await api.get(`${JOBS}/${j.id}`, fleet)).statusCode).toBe(404);
       expect(((await api.get(JOBS, fleet)).json() as { data: unknown[] }).data).toEqual([]);
       // Зөвхөн шинэ машины ажлыг үүсгэсэн хүн нь харна.
-      const own = await create(fleet, { unit_ids: [], new_unit_limit: 1 });
+      expect((await api.post(JOBS, fleet, input({ unit_ids: [], new_unit_limit: 1 }))).statusCode).toBe(400);
+      const [mine, , hidden] = t.groups.map((g) => g.id);
+      await owner.query('INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES ($1, $2, $3)', [t.tenant.id, fleet.id, mine]);
+      expect((await api.post(JOBS, fleet, input({ unit_ids: [], new_unit_limit: 1, new_unit_group_id: hidden }))).statusCode).toBe(400);
+      const own = await create(fleet, { unit_ids: [], new_unit_limit: 1, new_unit_group_id: mine });
       expect((await job(own.job.id, fleet)).id).toBe(own.job.id);
     } finally {
+      await owner.query('DELETE FROM user_unit_groups WHERE tenant_id = $1 AND user_id = $2', [t.tenant.id, fleet.id]);
       await owner.query('UPDATE users SET unit_access = $3, role_id = $4 WHERE tenant_id = $1 AND id = $2', [t.tenant.id, fleet.id, fleet.unitAccess, fleet.roleId]);
     }
   });

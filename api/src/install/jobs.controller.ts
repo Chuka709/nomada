@@ -21,6 +21,7 @@ import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { INVITE_TTL_H, loginFromPhone, newInvite } from '../driver-app/invite';
 import { parse, pathId } from '../drivers/shared';
+import { GROUPS_OK_SQL, TREE_LOCK_SQL } from '../units/units.controller';
 import { needConfigure } from './shared';
 
 // OpenAPI `listInstallationJobs` … (ADR-0023 §1): байгууллагын `units.configure` эрхтэй хүн ажил үүсгэж, холбоос өгнө.
@@ -41,7 +42,9 @@ const VISIBLE = `(NOT EXISTS (SELECT 1 FROM installation_job_units ju JOIN units
 const SELECT = `SELECT j.id::text AS id, j.status, j.expires_at <= now() AS over, j.installer_name, j.installer_login, j.note,
          j.new_unit_limit, j.expires_at, to_char((j.expires_at - interval '1 second') AT TIME ZONE t.timezone, 'YYYY-MM-DD') AS expires_on,
          j.installer_id IS NOT NULL AS linked, j.accepted_at, j.detached_at, j.closed_at, j.created_at,
-         c.display_name AS created_by,
+         c.display_name AS created_by, j.result_note,
+         (SELECT count(*)::int FROM installation_job_units ju JOIN units u ON u.tenant_id = ju.tenant_id AND u.id = ju.unit_id
+           WHERE ju.tenant_id = j.tenant_id AND ju.job_id = j.id AND u.status <> 'deleted' AND ju.finished_at IS NOT NULL) AS finished_units,
          (SELECT i.expires_at FROM installation_invites i WHERE i.tenant_id = j.tenant_id AND i.job_id = j.id
              AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()) AS invite_expires_at,
          coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'plate_number', u.plate_number) ORDER BY u.name, u.id)
@@ -57,8 +60,8 @@ const LIST_SQL = `${SELECT} AND (j.status = 'open' AND j.expires_at > now()) = $
 // Дуусах өдрийн төгсгөл, байгууллагын цагаар. Өнөөдрөөс MAX_DAYS хоногт багтахгүй бол мөргүй.
 const EXPIRY_SQL = `SELECT (($2::date + 1)::timestamp AT TIME ZONE t.timezone) AS at FROM tenants t
    WHERE t.id = $1 AND $2::date - (now() AT TIME ZONE t.timezone)::date BETWEEN 0 AND ${String(MAX_DAYS)}`;
-const INSERT_SQL = `INSERT INTO installation_jobs (tenant_id, installer_name, installer_login, note, new_unit_limit, expires_at, created_by)
-  VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id::text AS id`;
+const INSERT_SQL = `INSERT INTO installation_jobs (tenant_id, installer_name, installer_login, note, new_unit_limit, expires_at, created_by, new_unit_group_id)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid) RETURNING id::text AS id`;
 const UNITS_SQL = `INSERT INTO installation_job_units (tenant_id, job_id, unit_id)
   SELECT $1, $2::uuid, u.id FROM units u
    WHERE u.tenant_id = $1 AND u.id = ANY($3::uuid[]) AND u.status <> 'deleted' AND u.id IN (SELECT unit_id FROM app.visible_unit_ids($4))
@@ -86,6 +89,8 @@ const CreateBody = z
       .max(MAX_JOB_UNITS, { error: `unit_ids: нэг ажилд ${String(MAX_JOB_UNITS)} хүртэл машин` })
       .default([]),
     new_unit_limit: z.int().min(0).max(100).default(0),
+    /** Шинэ машин орох бүлэг. Бүлгээр хязгаарлагдсан хэрэглэгчид заавал. */
+    new_unit_group_id: z.uuid().transform((v) => v.toLowerCase()).nullish(),
     note: z.string().trim().max(1000).nullish(),
     expires_on: Day,
   })
@@ -114,6 +119,8 @@ interface Row {
   closed_at: Date | null;
   created_at: Date;
   created_by: string | null;
+  result_note: string | null;
+  finished_units: number;
   invite_expires_at: Date | null;
   units: { id: string; name: string; plate_number: string | null }[];
 }
@@ -136,6 +143,9 @@ export interface JobView {
   closed_at: string | null;
   created_at: string;
   created_by: string | null;
+  /** Суурилуулагчийн дуусгахдаа бичсэн тайлбар. */
+  result_note: string | null;
+  finished_units: number;
 }
 export interface JobInvite {
   token: string;
@@ -161,6 +171,8 @@ function toView(r: Row): JobView {
     closed_at: r.closed_at?.toISOString() ?? null,
     created_at: r.created_at.toISOString(),
     created_by: r.created_by,
+    result_note: r.result_note,
+    finished_units: r.finished_units,
   };
 }
 
@@ -189,9 +201,18 @@ export class InstallationJobsController {
     const login = loginFromPhone(b.installer_phone);
     if (!login) throw new BadRequestException('installer_phone: утасны дугаар буруу');
     const units = [...new Set(b.unit_ids)];
+    const group = b.new_unit_limit > 0 ? (b.new_unit_group_id ?? null) : null;
+    if (b.new_unit_limit > 0 && !group && p.unitAccess === 'groups') {
+      throw new BadRequestException('Таны эрх бүлгээр хязгаарлагдсан тул шинэ машин орох бүлгийг сонгоно уу');
+    }
     return this.db.withTenant(p.tenantId, async (tx) => {
       const until = await expiry(tx, p, b.expires_on);
-      const [j] = await tx.query<{ id: string }>(INSERT_SQL, [p.tenantId, b.installer_name, login, b.note || null, b.new_unit_limit, until, p.userId]);
+      if (group) {
+        await tx.query(TREE_LOCK_SQL, [p.tenantId]);
+        const [ok] = await tx.query<{ n: number }>(GROUPS_OK_SQL, [p.tenantId, p.userId, [group], p.unitAccess === 'all']);
+        if (ok?.n !== 1) throw new BadRequestException('new_unit_group_id: бүлэг олдсонгүй');
+      }
+      const [j] = await tx.query<{ id: string }>(INSERT_SQL, [p.tenantId, b.installer_name, login, b.note || null, b.new_unit_limit, until, p.userId, group]);
       if (!j) throw new Error('ажил үүссэнгүй');
       const added = await tx.query(UNITS_SQL, [p.tenantId, j.id, units, p.userId]);
       if (added.length !== units.length) throw new BadRequestException('unit_ids: машин олдсонгүй');
@@ -263,7 +284,7 @@ export class InstallationJobsController {
 
 const scope = (p: Principal): [string, string, boolean] => [p.tenantId, p.userId, p.unitAccess === 'all'];
 
-async function one(tx: TenantTx, p: Principal, id: string): Promise<JobView> {
+export async function one(tx: TenantTx, p: Principal, id: string): Promise<JobView> {
   const [r] = await tx.query<Row>(ONE_SQL, [...scope(p), id]);
   if (!r) throw new NotFoundException();
   return toView(r);

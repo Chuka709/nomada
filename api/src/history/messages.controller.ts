@@ -179,7 +179,8 @@ const toMessage = (r: Row, ignitionKnown: boolean): UnitMessage => ({
         altitude_m: round1(r.alt),
         speed_kmh: round1(r.spd),
         course_deg: r.crs === null ? null : Math.round(r.crs) % 360,
-        satellites: r.sats,
+        // 255 — зарим төхөөрөмжийн «мэдэгдэхгүй» утга; түүхий параметр хэвээр.
+        satellites: r.sats === 255 ? null : r.sats,
         hdop: round1(r.hd),
         valid: r.ok,
       }

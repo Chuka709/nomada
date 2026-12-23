@@ -22,19 +22,13 @@ import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { conflictMessage, DEVICE_RE, type DeviceRow, installDevice, isUniqueViolation, PROTOCOLS } from './install-device';
 import { loadModels, MODEL_ID, modelProblem } from './models';
+
+export { DEVICE_RE, PROTOCOLS } from './install-device';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Gateway-ийн протоколууд (`gateway/.../protocol/*Spec`). Шинэ протокол нэмэхэд энд нэмнэ. */
-export const PROTOCOLS = ['teltonika', 'gt06', 'h02', 'gps103', 'meitrack', 'ruptela', 'wialon', 'fifotrack'] as const;
-
-/** Сангийн CHECK-тэй ижил (20261213000200, 20261217000100). Импорт ч ашиглана. */
-export const DEVICE_RE = {
-  identifier: /^[0-9A-Za-z_-]{4,32}$/,
-  phone: /^\+?[0-9]{6,15}$/,
-  iccid: /^89[0-9]{16,20}F?$/,
-};
 const model = z.string().trim().min(1).max(100);
 const simPhone = z.string().regex(DEVICE_RE.phone);
 // Хэвлэсэн ICCID-д зай, жижиг f байж болно.
@@ -91,11 +85,6 @@ const LIST_SQL = `SELECT id::text, unit_id::text, device_identifier, protocol, m
     FROM devices WHERE tenant_id = $1 AND unit_id = $2::uuid
    ORDER BY removed_at DESC NULLS FIRST, installed_at DESC, id
    LIMIT 1000`;
-const INSERT_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, model, sim_phone, sim_iccid,
-    sim_operator, model_id)
-  VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9)
-  RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
-    model_id, installed_at, removed_at`;
 // $3..$6: утга; $7..$10: тухайн талбарыг өгсөн эсэх (өгөөгүйг хэвээр үлдээнэ).
 const PATCH_SQL = `UPDATE devices SET
     model = CASE WHEN $7 THEN $3 ELSE model END,
@@ -107,35 +96,12 @@ const PATCH_SQL = `UPDATE devices SET
   WHERE tenant_id = $1 AND id = $2::uuid AND unit_id = $11::uuid AND removed_at IS NULL
   RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
     model_id, installed_at, removed_at`;
-interface Row {
-  id: string;
-  unit_id: string;
-  device_identifier: string;
-  protocol: string;
-  model: string | null;
-  sim_phone: string | null;
-  sim_iccid: string | null;
-  sim_operator: string | null;
-  model_id: string | null;
-  installed_at: Date;
-  removed_at: Date | null;
-}
+type Row = DeviceRow;
 const view = (r: Row): DeviceView => ({
   ...r,
   installed_at: r.installed_at.toISOString(),
   removed_at: r.removed_at?.toISOString() ?? null,
 });
-
-/** pg-ийн unique violation (23505). */
-const isUniqueViolation = (err: unknown): err is { constraint?: string } =>
-  typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
-
-/** Unique constraint → хэрэглэгчийн мессеж. RLS-тэй хүснэгтэд DETAIL нуугдах ч constraint-ийн нэр ирнэ. */
-function conflictMessage(constraint: string | undefined): string {
-  if (constraint === 'devices_unit_active_key') return 'машинд идэвхтэй төхөөрөмж байна — replace=true-ээр солино';
-  if (constraint === 'devices_sim_iccid_active_key') return 'энэ SIM (ICCID) өөр төхөөрөмжид бүртгэлтэй байна';
-  return 'энэ танигчтай төхөөрөмж өөр машинд суурилуулсан байна';
-}
 
 function unitIdOf(param: string): string {
   const id = param.toLowerCase();
@@ -197,42 +163,11 @@ export class DevicesController {
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
         await DevicesController.lockVisibleUnit(tx, p, unitId);
-        let protocol: string | undefined = b.protocol;
-        let modelName = b.model;
-        if (b.model_id !== undefined) {
-          const m = (await loadModels(tx, [b.model_id])).get(b.model_id);
-          const problem = modelProblem(m, b.protocol);
-          if (problem !== null || m === undefined) throw new BadRequestException(`model_id: ${problem ?? ''}`);
-          protocol = m.protocol;
-          modelName ??= m.name;
-        }
-        if (b.replace) {
-          await tx.query(
-            `UPDATE devices SET removed_at = now(), updated_at = now()
-              WHERE tenant_id = $1 AND unit_id = $2::uuid AND removed_at IS NULL`,
-            [p.tenantId, unitId],
-          );
-        }
-        const [row] = await tx.query<Row>(
-          INSERT_SQL,
-          [
-            p.tenantId,
-            unitId,
-            b.device_identifier,
-            protocol,
-            modelName ?? null,
-            b.sim_phone ?? null,
-            b.sim_iccid ?? null,
-            b.sim_operator ?? null,
-            b.model_id ?? null,
-          ],
-        );
-        if (!row) throw new Error('INSERT RETURNING хоосон');
+        const { row } = await installDevice(tx, p.tenantId, unitId, b);
         return view(row);
       });
     } catch (err) {
       if (isUniqueViolation(err)) {
-        // Аль tenant, аль машин гэдгийг задруулахгүй (танигч бүх tenant даяар давтагдашгүй).
         throw new ConflictException(conflictMessage(err.constraint));
       }
       throw err;
