@@ -52,6 +52,25 @@ afterAll(async () => {
   await owner.end();
 });
 
+describe('withTenant — холболт тасрах', () => {
+  it('асуулгын хооронд сервер тасарвал процесс унахгүй: энэ дуудлага алдаатай, дараагийнх ажиллана', async () => {
+    const run = withTenant(
+      app,
+      A,
+      async (tx) => {
+        const [c] = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+        await owner.query('SELECT pg_terminate_backend($1)', [c?.pid]);
+        // Ямар ч асуулга яваагүй байхад 'error' ирнэ.
+        await new Promise((done) => setTimeout(done, 300));
+        return countUnits(tx);
+      },
+      opts,
+    );
+    await expect(run).rejects.toThrow();
+    expect(await withTenant(app, A, countUnits, opts)).toBe(2);
+  });
+});
+
 describe('withTenant — тусгаарлалт', () => {
   it('tenant бүр зөвхөн өөрийн мөрийг харна (WHERE-гүй асуулгад ч)', async () => {
     expect(await withTenant(app, A, countUnits, opts)).toBe(2);
