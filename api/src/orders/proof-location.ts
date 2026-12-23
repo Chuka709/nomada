@@ -29,9 +29,13 @@ export class ProofLocator {
       tx.query<{ unit: string; delivered_at: Date | null }>(UNIT_SQL, [p.tenantId, order, p.userId]),
     );
     const when = at ?? o?.delivered_at?.getTime() ?? null;
-    if (!o || when === null) return null;
+    return o && when !== null ? this.ofUnit(p.tenantId, o.unit, when) : null;
+  }
+
+  /** Тухайн мөчид машин хаана байсан. Дуудагч машиныг харах эрхийг шалгасан байна. */
+  async ofUnit(tenantId: string, unit: string, at: number): Promise<ProofLocation | null> {
     try {
-      const pos = await positionAt(this.ch, p.tenantId, o.unit, when);
+      const pos = await positionAt(this.ch, tenantId, unit, at);
       return pos && { ...pos, source: 'unit', accuracy_m: null };
     } catch (err) {
       // Байршил нь нэмэлт мэдээлэл: ClickHouse унтарсан үед хүргэлт бүртгэхийг зогсоохгүй.
