@@ -121,7 +121,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await wipe();
-  await owner.query('DELETE FROM tenants WHERE id = $1', [T]).catch(() => undefined);
   await reports.close();
   await admin.close();
   await app.close();
