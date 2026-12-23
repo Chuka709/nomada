@@ -2628,6 +2628,40 @@ dialog.wh-log {
   gap: var(--space-3) var(--space-6);
   width: 100%;
 }
+.rep-new__group {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+}
+.rep-new__group + .rep-new__group {
+  margin-top: var(--space-3);
+}
+.rep-new__group-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+/* Сонгосон хүснэгтийн тохиргоо нэрнийхээ доор. */
+.rep-new__option {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1) 24px;
+}
+.rep-new__option > .ar-pick {
+  width: 100%;
+}
+.rep-new__limit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+.rep-new__limit .nm-input {
+  width: 64px;
+}
 .rep-new__table {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
@@ -2672,9 +2706,17 @@ dialog.wh-log {
   gap: var(--space-2) var(--space-4);
   padding: 0 var(--space-6) var(--space-3);
 }
+/* 12 хүснэгт хүртэл: өргөн дэлгэцэд мөр хуваана, утсанд хажуу тийш гүйлгэнэ. */
 .rep-run__bar .nm-segmented {
+  flex-wrap: wrap;
   max-width: 100%;
-  overflow-x: auto;
+}
+@media (max-width: 767px) {
+  .rep-run__bar .nm-segmented {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
 }
 .rep-run__count {
   color: var(--ink-muted);

@@ -1,8 +1,14 @@
 // Тайлангийн хүснэгтүүд: багана нэг удаа тодорхойлогдож, вэб, XLSX, CSV бүгд үүнээс зурна.
-import { type Cut, daily, distanceM, type Points, segment, spanMs, type Trip } from './segments';
+import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, STOP_MAX_SPEED, type Trip } from './segments';
+import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
 import type { Zone } from './zone';
 
-export const TABLES = ['summary', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips'] as const;
+export const TABLES = [
+  'summary', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
+  'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data',
+] as const;
+/** Геозон, анхааруулга, сүүлийн байршил: тусдаа API нь `positions.view` шаарддаг тул тайлангаар ч мөн адил. */
+export const POSITION_TABLES: ReadonlySet<string> = new Set(['geofence_visits', 'events', 'last_data']);
 export type TableKey = (typeof TABLES)[number];
 
 /** `time` — Unix мс, `duration` — мс, `point` — `lat, lon` текст, `date` — `YYYY-MM-DD`. */
@@ -84,6 +90,95 @@ export const DEFS: Record<TableKey, TableDef> = {
     columns: [...TRIP, c('cut', 'Тасарсан тал', 'text')],
     sum: ['duration', 'silent', 'km', 'silent_km', 'short_stops'],
   },
+  speeding: {
+    title: 'Хурд хэтрэлт',
+    columns: [
+      ...UNIT,
+      c('start', 'Эхэлсэн', 'time'),
+      c('end', 'Дууссан', 'time'),
+      c('duration', 'Хугацаа', 'duration'),
+      c('limit', 'Хязгаар, км/ц', 'speed'),
+      c('max', 'Дээд хурд, км/ц', 'speed'),
+      c('avg', 'Дундаж хурд, км/ц', 'speed'),
+      c('km', 'Туулсан, км', 'km'),
+      c('point', 'Байршил', 'point'),
+    ],
+    sum: ['duration', 'km'],
+  },
+  geofence_visits: {
+    title: 'Геозонд очсон',
+    columns: [
+      ...UNIT,
+      c('zone', 'Геозон', 'text'),
+      c('start', 'Орсон', 'time'),
+      c('end', 'Гарсан', 'time'),
+      c('duration', 'Дотор байсан', 'duration'),
+      c('km', 'Дотор туулсан, км', 'km'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: ['duration', 'km'],
+  },
+  engine_hours: {
+    title: 'Моточас',
+    columns: [
+      ...UNIT,
+      c('date', 'Өдөр', 'date'),
+      c('first', 'Эхэлж асаасан', 'time'),
+      c('last', 'Сүүлд унтраасан', 'time'),
+      c('engine', 'Моточас', 'duration'),
+      c('moving', 'Хөдөлгөөнтэй', 'duration'),
+      c('idle', 'Сул зогсолт', 'duration'),
+      c('starts', 'Асаалт', 'int'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: ['engine', 'moving', 'idle', 'starts'],
+  },
+  connection: {
+    title: 'Холболтын асуудал',
+    columns: [
+      ...UNIT,
+      c('start', 'Тасарсан', 'time'),
+      c('end', 'Сэргэсэн', 'time'),
+      c('duration', 'Хугацаа', 'duration'),
+      c('state', 'Энэ үед', 'text'),
+      c('note', 'Тайлбар', 'text'),
+      c('moved_km', 'Шилжсэн, км', 'km'),
+      c('start_point', 'Тасарсан цэг', 'point'),
+      c('end_point', 'Сэргэсэн цэг', 'point'),
+    ],
+    sum: ['duration', 'moved_km'],
+  },
+  events: {
+    title: 'Үйл явдал',
+    columns: [
+      ...UNIT,
+      c('rule', 'Дүрэм', 'text'),
+      c('severity', 'Түвшин', 'text'),
+      c('start', 'Эхэлсэн', 'time'),
+      c('end', 'Дууссан', 'time'),
+      c('duration', 'Хугацаа', 'duration'),
+      c('max', 'Дээд хурд, км/ц', 'speed'),
+      c('point', 'Байршил', 'point'),
+      c('acknowledged', 'Хүлээн авсан', 'time'),
+      c('acknowledged_by', 'Хэн', 'text'),
+    ],
+    sum: [],
+  },
+  last_data: {
+    title: 'Сүүлийн мэдээлэл',
+    columns: [
+      ...UNIT,
+      c('last', 'Сүүлийн байршил', 'time'),
+      c('age', 'Өнгөрсөн хугацаа', 'duration'),
+      c('state', 'Төлөв', 'text'),
+      c('since', 'Зогссон цаг', 'time'),
+      c('speed', 'Хурд, км/ц', 'speed'),
+      c('ignition', 'Асаалт', 'text'),
+      c('point', 'Байршил', 'point'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: [],
+  },
 };
 
 export interface ReportUnit {
@@ -113,14 +208,46 @@ const point = (p: Points, i: number): string => `${(p.lat[i] ?? 0).toFixed(5)}, 
 /** Зогсолтын доторх GPS-ийн хэлбэлзэл биш, бодит шилжилт (ачуулсан, төхөөрөмж унтраалттай явсан). */
 const MOVED_MIN_M = 500;
 
+export interface AlertRow {
+  rule: string;
+  severity: string;
+  start: number;
+  end: number | null;
+  maxSpeed: number | null;
+  lat: number;
+  lon: number;
+  acknowledgedAt: number | null;
+  acknowledgedBy: string | null;
+}
+/** Цэгээс гадуурх эх өгөгдөл, тохиргоо. Сонгоогүй хүснэгтийнх хоосон. */
+export interface Extras {
+  speedLimit: number;
+  visits: (p: Points) => Visit[];
+  /** Байршил нь хүчингүй бичлэгийн цаг, өсөхөөр. */
+  bad: Float64Array;
+  alerts: readonly AlertRow[];
+  /** Тайлангийн төгсгөл, гэхдээ одоогоос хойш биш: ирээгүй цагийг «тасарсан» гэж тооцохгүй. */
+  until: number;
+}
+
+const IGNITION_NOTE: Record<IgnitionFault, string> = {
+  off: 'Асаалтын мэдрэгчгүй гэж тохируулсан',
+  silent: 'Төхөөрөмж асаалтын мэдээлэл илгээгээгүй',
+  unwired: 'Явж байхдаа ч унтраалттай гэж илгээсэн: асаалтын утас холбогдоогүй бололтой',
+};
+const SEVERITY: Record<string, string> = { info: 'Мэдээлэл', warning: 'Анхааруулга', critical: 'Ноцтой' };
+
 /** Нэг машины бүх хүснэгтийн мөр. */
 export function unitRows(
   u: ReportUnit,
-  p: Points,
+  raw: Points,
   zone: Zone,
   days: readonly number[],
   wanted: ReadonlySet<TableKey>,
+  x: Extras,
 ): Partial<Record<TableKey, Row[]>> {
+  // Мэдрэгчгүй машины «унтраалттай» нь бодит биш: зогсолтод ч тооцохгүй.
+  const p = u.ignition ? raw : { ...raw, ign: new Int8Array(raw.length).fill(-1) };
   const s = segment(p);
   const perDay = daily(p, s, days);
   const who: Row = [u.name, u.plate];
@@ -183,7 +310,109 @@ export function unitRows(
   if (wanted.has('short_stops')) {
     out.short_stops = s.shortStops.map((r) => [...who, at(r.i0), at(r.i1), spanMs(p, r), point(p, r.i0)]);
   }
+  const needKm = wanted.has('speeding') || wanted.has('geofence_visits');
+  const cum = needKm ? cumulativeKm(p, s) : new Float64Array();
+  const kmOf = (r: { i0: number; i1: number }): number => (cum[r.i1] ?? 0) - (cum[r.i0] ?? 0);
+  if (wanted.has('speeding')) {
+    out.speeding = speeding(p, x.speedLimit).map((r) => {
+      const ms = spanMs(p, r);
+      return [...who, at(r.i0), at(r.i1), ms, x.speedLimit, r.max, average(kmOf(r), ms, r.max), km(kmOf(r)), point(p, r.i0)];
+    });
+  }
+  if (wanted.has('geofence_visits')) {
+    out.geofence_visits = x.visits(p).map((v) => [...who, v.zone, at(v.i0), at(v.i1), spanMs(p, v), km(kmOf(v)), visitNote(v)]);
+  }
+  if (wanted.has('engine_hours')) out.engine_hours = engineRows(u, p, s, zone, days);
+  if (wanted.has('connection')) {
+    out.connection = gaps(p, x.bad, days[0] ?? 0, x.until).map((g) => {
+      const moved = g.i0 !== null && g.i1 !== null ? distanceM(p, g.i0, g.i1) : 0;
+      return [
+        ...who, g.i0 === null ? null : g.from, g.i1 === null ? null : g.to, g.to - g.from,
+        g.moving ? 'Явж байсан' : g.i0 === null || g.i1 === null ? null : 'Зогсож байсан',
+        gapNote(g),
+        moved >= MOVED_MIN_M ? km(moved / 1000) : null,
+        g.i0 === null ? null : point(p, g.i0), g.i1 === null ? null : point(p, g.i1),
+      ];
+    });
+  }
+  if (wanted.has('events')) {
+    out.events = x.alerts.map((a) => [
+      ...who, a.rule, SEVERITY[a.severity] ?? a.severity, a.start, a.end, a.end === null ? null : a.end - a.start,
+      speed(a.maxSpeed), `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}`, a.acknowledgedAt, a.acknowledgedBy,
+    ]);
+  }
+  if (wanted.has('last_data')) out.last_data = [lastRow(u, p, s, x)];
   return out;
+}
+
+function visitNote(v: Visit): string | null {
+  if (v.fromStart && v.toEnd) return 'Бүх хугацаанд дотор';
+  if (v.fromStart) return 'Хугацааны эхэнд дотор байсан';
+  return v.toEnd ? 'Дотор хэвээр' : null;
+}
+/** GPS-гүй бичлэг хааяа нэг ирсэн бол үндсэн шалтгаан нь холбоо тасарсан: дунджаар үүнээс ойр ирвэл л GPS-ийнх. */
+const NO_FIX_EVERY_MS = 60 * 60_000;
+function gapNote(g: Gap): string {
+  const parts: string[] = [];
+  if (g.i0 === null && g.i1 === null) parts.push('Энэ хугацаанд байршил ирээгүй');
+  else if (g.i0 === null) parts.push('Хугацааны эхнээс');
+  else if (g.i1 === null) parts.push('Хараахан сэргээгүй');
+  const n = `${String(g.noFix)} бичлэг`;
+  if (g.noFix === 0) parts.push('Мэдээлэл ирээгүй');
+  else if (g.noFix * NO_FIX_EVERY_MS >= g.to - g.from) parts.push(`GPS байршил тогтоогоогүй (${n})`);
+  else parts.push(`Мэдээлэл бараг ирээгүй (GPS-гүй ${n})`);
+  return parts.join('. ');
+}
+
+/** Өдөр бүрээр: шөнө дамнасан үеийг хоёр өдөрт хуваана. Мэдрэгч нь ашиглагдахгүй бол шалтгаантай ганц мөр. */
+function engineRows(u: ReportUnit, p: Points, s: Segments, zone: Zone, days: readonly number[]): Row[] {
+  if (p.length === 0) return [];
+  const fault = ignitionFault(p, u.ignition);
+  if (fault) return [[u.name, u.plate, null, null, null, null, null, null, null, IGNITION_NOTE[fault]]];
+  const list: { d: number; first: number; last: number; moving: number; idle: number; starts: number }[] = [];
+  let d = 0;
+  let before = Number.NaN;
+  for (const span of engineSpans(p, s)) {
+    const started = span.from !== before;
+    before = span.to;
+    for (let a = span.from; a < span.to; ) {
+      while (d + 2 < days.length && (days[d + 1] ?? 0) <= a) d += 1;
+      const b = Math.min(span.to, days[d + 1] ?? span.to);
+      let day = list.at(-1);
+      if (day?.d !== d) {
+        day = { d, first: a, last: b, moving: 0, idle: 0, starts: 0 };
+        list.push(day);
+      }
+      day.last = b;
+      if (span.idle) day.idle += b - a;
+      else day.moving += b - a;
+      if (started && a === span.from) day.starts += 1;
+      a = b;
+    }
+  }
+  return list.map((x) => [
+    u.name, u.plate, zone.date(days[x.d] ?? 0), x.first, x.last, x.moving + x.idle, x.moving, x.idle, x.starts, null,
+  ]);
+}
+
+function lastRow(u: ReportUnit, p: Points, s: Segments, x: Extras): Row {
+  const who = [u.name, u.plate];
+  const lastBad = x.bad.at(-1) ?? null;
+  const i = p.length - 1;
+  if (i < 0) {
+    return [...who, null, null, null, null, null, null, null, lastBad === null ? 'Энэ хугацаанд мэдээлэл ирээгүй' : 'GPS байршил тогтоогоогүй'];
+  }
+  const t = p.t[i] ?? 0;
+  const v = p.speed[i] ?? Number.NaN;
+  const stop = s.stops.at(-1);
+  const stopped = stop?.i1 === i;
+  const ign = ignitionFault(p, u.ignition) === null ? p.ign[i] : -1;
+  return [
+    ...who, t, Math.max(0, x.until - t), stopped ? 'Зогссон' : v >= STOP_MAX_SPEED ? 'Явж байсан' : 'Түр зогссон',
+    stopped ? (p.t[stop.i0] ?? null) : null, Number.isNaN(v) ? null : round(v, 1),
+    ign === 1 ? 'Асаалттай' : ign === 0 ? 'Унтраалттай' : null, point(p, i),
+    lastBad !== null && lastBad > t ? 'Үүнээс хойш GPS байршил тогтоогоогүй' : null,
+  ];
 }
 
 /** Нийт дүнгийн мөр: `sum` баганыг нэмнэ, дээд хурд — хамгийн их, дундаж хурд — холбоотой зай / холбоотой хугацаа. */
@@ -203,7 +432,7 @@ export class Totals {
     });
   }
   row(): Row | null {
-    if (!this.#any) return null;
+    if (!this.#any || this.def.sum.length === 0) return null;
     const at = (key: string): number => this.#sum[this.def.columns.findIndex((x) => x.key === key)] ?? 0;
     return this.def.columns.map((col, i) => {
       const v = this.#sum[i] ?? 0;

@@ -1,9 +1,9 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
-import { type ReportJob, ReportsDb } from '../db/reports-db';
+import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/reports-db';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
-import { readPoints } from './point-reader';
+import { readBadTimes, readPoints } from './point-reader';
 import type { ReportsEnv } from './reports-env';
 import { ReportCancelled, type ReportIo, ReportRejected, runReport } from './run-report';
 
@@ -39,16 +39,18 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     throw err;
   }
   const storage = new ObjectStorage(env);
+  const ch = new ClickHouseClient({
+    url: env.CLICKHOUSE_URL,
+    database: env.CLICKHOUSE_DATABASE,
+    user: env.REPORTS_CLICKHOUSE_USER,
+    password: env.REPORTS_CLICKHOUSE_PASSWORD,
+    timeoutMs: env.REPORTS_CLICKHOUSE_TIMEOUT_MS,
+  });
   const io: ReportIo = {
-    points: readPoints(
-      new ClickHouseClient({
-        url: env.CLICKHOUSE_URL,
-        database: env.CLICKHOUSE_DATABASE,
-        user: env.REPORTS_CLICKHOUSE_USER,
-        password: env.REPORTS_CLICKHOUSE_PASSWORD,
-        timeoutMs: env.REPORTS_CLICKHOUSE_TIMEOUT_MS,
-      }),
-    ),
+    points: readPoints(ch),
+    badTimes: readBadTimes(ch),
+    zones: (job) => db.zones(job),
+    alerts: (job, unit, from, to, limit) => db.alerts(job, unit, from, to, limit),
     put: (key, body, type) => storage.put(key, body, type),
   };
 
@@ -100,7 +102,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       if (err instanceof ReportCancelled) {
         result = 'cancelled';
       } else {
-        const temporary = err instanceof ClickHouseUnavailableError || err instanceof StorageUnavailableError;
+        const temporary = [ClickHouseUnavailableError, StorageUnavailableError, ReportsDbUnavailableError].some((T) => err instanceof T);
         const code = err instanceof ReportRejected ? err.code : temporary ? 'unavailable' : 'internal';
         if (code === 'internal' || temporary) log('warn', `тайлан ${job.id}: ${describe(err)}`);
         result = await db.finish(job, { ok: false, error: code, retry: temporary }).catch(() => 'stale');

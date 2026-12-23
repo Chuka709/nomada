@@ -2,7 +2,8 @@ import type { ReportJob } from '../db/reports-db';
 import { csvHead, csvRow, Sheet, workbook } from './files';
 import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
 import type { Points } from './segments';
-import { DEFS, type Row, type TableKey, Totals, unitRows } from './tables';
+import { type ReportZone, visitFinder } from './signals';
+import { type AlertRow, DEFS, type Row, type TableKey, Totals, unitRows } from './tables';
 import { dayStarts, Zone } from './zone';
 
 /** Хэрэглэгчид ойлгомжтой, дахин оролдоод нэмэргүй алдаа (`report_runs.error`-ийн код). */
@@ -16,6 +17,10 @@ export class ReportCancelled extends Error {}
 
 export interface ReportIo {
   points(tenantId: string, unitId: string, from: number, to: number, signal: AbortSignal): Promise<Points>;
+  /** Байршил нь хүчингүй бичлэгийн цаг, өсөхөөр. */
+  badTimes(tenantId: string, unitId: string, from: number, to: number, signal: AbortSignal): Promise<Float64Array>;
+  zones(job: ReportJob): Promise<ReportZone[]>;
+  alerts(job: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<AlertRow[]>;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
 }
 export const MAX_ROWS = 300_000;
@@ -106,25 +111,34 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       new TableWriter(key, i + 2, zone, (table, page, body) => put(pageKey(job, table, page), body, JSON_TYPE)),
   );
   const wanted = new Set(job.tables);
-  const ahead: Promise<Points>[] = [];
+  // Зөвхөн сонгосон хүснэгтэд хэрэгтэйг уншина.
+  const needBad = wanted.has('connection') || wanted.has('last_data');
+  const until = Math.min(to, Date.now());
+  const ahead: Promise<[Points, Float64Array, AlertRow[]]>[] = [];
   let empty = 0;
   let total = 0;
   try {
+    const visits = visitFinder(wanted.has('geofence_visits') ? await io.zones(job) : []);
     for (let i = 0; i < job.units.length; i++) {
       while (ahead.length < READ_AHEAD) {
         const u = job.units[i + ahead.length];
         if (!u) break;
-        const read = io.points(job.tenant_id, u.id, from, to, o.signal);
+        const read = Promise.all([
+          io.points(job.tenant_id, u.id, from, to, o.signal),
+          needBad ? io.badTimes(job.tenant_id, u.id, from, to, o.signal) : new Float64Array(),
+          wanted.has('events') ? io.alerts(job, u.id, from, to, MAX_ROWS + 1) : [],
+        ]);
         // Энэ амлалтыг хараахан хүлээж аваагүй байхад өөр машины алдаанаас болж зогсож болно.
         read.catch(() => undefined);
         ahead.push(read);
       }
-      const points = await ahead.shift();
+      const data = await ahead.shift();
       const unit = job.units[i];
-      if (!points || !unit) break;
+      if (!data || !unit) break;
+      const [points, bad, alerts] = data;
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
-      const rows = unitRows(unit, points, zone, days, wanted);
+      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, until });
       for (const w of writers) {
         const list = rows[w.key] ?? [];
         total += list.length;
@@ -161,6 +175,16 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   }
 }
 
+const ABOUT: [TableKey, (job: ReportJob) => string][] = [
+  ['speeding', (j) => `${String(j.options.speed_limit_kmh)} км/ц-ээс дээш, дор хаяж 2 дараалсан цэг.`],
+  ['geofence_visits', (j) =>
+      `${j.options.geofence_ids.length > 0 ? `Сонгосон ${String(j.options.geofence_ids.length)} геозон. ` : 'Бүх геозон. '}Геозоны хилээс 50 метрээс цааш гарсан үед «гарсан» гэж үзнэ. Хоёр цэгийн хооронд дайраад өнгөрснийг илрүүлэхгүй.`],
+  ['engine_hours', () => 'Асаалтын мэдрэгчээр. Мэдээлэл 5 минутаас удаан тасарсан үеийг оруулаагүй. Сул зогсолт: асаалттай мөртлөө 30 секундээс удаан зогссон.'],
+  ['connection', () => 'Явж байхад 5 минут, зогсож байхад 2 цаг ба түүнээс удаан байршил ирээгүй үе.'],
+  ['events', () => 'Анхааруулгын дүрмээр бүртгэгдсэн үйл явдал.'],
+  ['last_data', () => 'Тайлангийн хугацааны доторх сүүлийн байршил.'],
+];
+
 function about(job: ReportJob, r: ReportResult, zone: Zone): [string, string][] {
   return [
     ['Байгууллага', job.tenant_name],
@@ -178,5 +202,6 @@ function about(job: ReportJob, r: ReportResult, zone: Zone): [string, string][] 
       'Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, дундаж хурдад ороогүй. Бодит зам үүнээс урт байж болно.',
     ],
     ['Дээд хурд', '200 км/ц-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.'],
+    ...ABOUT.filter(([key]) => job.tables.includes(key)).map(([key, text]): [string, string] => [DEFS[key].title, text(job)]),
   ];
 }

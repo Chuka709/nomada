@@ -2,11 +2,20 @@
 
 // Тайлан захиалах маягт: хугацаа → машин → хүснэгт.
 import { type SyntheticEvent, useEffect, useMemo, useState } from 'react';
-import { PickList } from '@/alerts/PickList';
-import { GeofencesError } from '@/geofences/geofence-api';
+import { PickList, type PickOption } from '@/alerts/PickList';
+import { GeofencesError, listGeofences } from '@/geofences/geofence-api';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from '@/units/groups-api';
-import { dateError, type Preset, PRESETS, presetDates } from './report-format';
-import { createRun, type ReportOrder, type ReportRun, type TableKey, TABLES } from './reports-api';
+import { dateError, limitError, type Preset, PRESETS, presetDates } from './report-format';
+import {
+  canSeePositions,
+  createRun,
+  POSITION_TABLES,
+  type ReportOrder,
+  type ReportRun,
+  type TableKey,
+  TABLE_GROUPS,
+  TABLES,
+} from './reports-api';
 
 const DEFAULT_TABLES: TableKey[] = ['summary', 'daily', 'trips', 'stops'];
 
@@ -31,10 +40,15 @@ export function NewReport({
   } | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [error, setError] = useState<{
-    field: 'dates' | 'scope' | 'tables' | 'form';
+    field: 'dates' | 'scope' | 'tables' | 'limit' | 'zones' | 'form';
     text: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [limit, setLimit] = useState('80');
+  const [allZones, setAllZones] = useState(true);
+  const [zoneIds, setZoneIds] = useState<string[]>([]);
+  const [zones, setZones] = useState<PickOption[] | null>(null);
+  const [zonesError, setZonesError] = useState<string | null>(null);
 
   const picking = !scope.all;
   useEffect(() => {
@@ -58,6 +72,39 @@ export function NewReport({
       cancelled = true;
     };
   }, [picking, lists, onError]);
+
+  const pickingZones = tables.includes('geofence_visits') && !allZones;
+  useEffect(() => {
+    if (!pickingZones || zones) return;
+    let cancelled = false;
+    listGeofences().then(
+      (list) => {
+        if (!cancelled) setZones(list.map((g) => ({ id: g.id, name: g.name })));
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        setZonesError(
+          err instanceof GeofencesError && err.status === 403
+            ? 'Геозоны жагсаалтыг харах эрх танд алга. «Бүх геозон»-оор гаргана уу'
+            : onError(err),
+        );
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pickingZones, zones, onError]);
+
+  const [positions, setPositions] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    void canSeePositions().then((ok) => {
+      if (!cancelled) setPositions(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const groupOptions = useMemo(
     () =>
@@ -99,6 +146,15 @@ export function NewReport({
       setError({ field: 'tables', text: 'Дор хаяж нэг хүснэгт сонгоно уу' });
       return;
     }
+    const badLimit = tables.includes('speeding') ? limitError(limit) : null;
+    if (badLimit) {
+      setError({ field: 'limit', text: badLimit });
+      return;
+    }
+    if (pickingZones && zoneIds.length === 0) {
+      setError({ field: 'zones', text: 'Дор хаяж нэг геозон сонгоно уу' });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -108,6 +164,8 @@ export function NewReport({
           scope,
           from_date: range.from,
           to_date: range.to,
+          ...(tables.includes('speeding') ? { speed_limit_kmh: Number(limit) } : {}),
+          ...(pickingZones ? { geofence_ids: zoneIds } : {}),
         }),
       );
     } catch (err) {
@@ -224,26 +282,88 @@ export function NewReport({
 
       <fieldset className="ar-sec">
         <legend>Хүснэгт</legend>
-        <div className="rep-new__tables">
-          {TABLES.map((t) => (
-            <label key={t.key} className="rep-new__table">
-              <input
-                type="checkbox"
-                className="nm-check"
-                checked={tables.includes(t.key)}
-                onChange={(e) => {
-                  setTables(
-                    TABLES.map((x) => x.key).filter((k) => (k === t.key ? e.target.checked : tables.includes(k))),
-                  );
-                }}
-              />
-              <span>
-                {t.label}
-                <span className="nm-muted rep-new__hint">{t.hint}</span>
-              </span>
-            </label>
-          ))}
-        </div>
+        {TABLE_GROUPS.map((g) => (
+          <div key={g.title} className="rep-new__group" role="group" aria-label={g.title}>
+            <p className="rep-new__group-title">{g.title}</p>
+            <div className="rep-new__tables">
+              {g.tables.map((t) => (
+                <div key={t.key} className="rep-new__cell">
+                  <label className="rep-new__table">
+                    <input
+                      type="checkbox"
+                      className="nm-check"
+                      disabled={!positions && POSITION_TABLES.has(t.key)}
+                      checked={tables.includes(t.key)}
+                      onChange={(e) => {
+                        setTables(TABLES.filter((k) => (k === t.key ? e.target.checked : tables.includes(k))));
+                      }}
+                    />
+                    <span>
+                      {t.label}
+                      <span className="nm-muted rep-new__hint">
+                        {!positions && POSITION_TABLES.has(t.key) ? 'Байршил харах эрх хэрэгтэй' : t.hint}
+                      </span>
+                    </span>
+                  </label>
+                  {t.key === 'speeding' && tables.includes('speeding') && (
+                    <div className="rep-new__option">
+                      <label className="rep-new__limit">
+                        Хязгаар
+                        <input
+                          className="nm-input nm-num"
+                          inputMode="numeric"
+                          maxLength={3}
+                          aria-invalid={error?.field === 'limit'}
+                          value={limit}
+                          onChange={(e) => {
+                            setLimit(e.target.value);
+                          }}
+                        />
+                        км/ц-ээс дээш
+                      </label>
+                      {fieldError('limit')}
+                    </div>
+                  )}
+                  {t.key === 'geofence_visits' && tables.includes('geofence_visits') && (
+                    <div className="rep-new__option">
+                      <div className="nm-segmented" role="group" aria-label="Хамрах геозон">
+                        {[true, false].map((all) => (
+                          <button
+                            key={String(all)}
+                            type="button"
+                            aria-pressed={allZones === all}
+                            onClick={() => {
+                              setAllZones(all);
+                              setZonesError(null);
+                            }}
+                          >
+                            {all ? 'Бүх геозон' : 'Сонгосон'}
+                          </button>
+                        ))}
+                      </div>
+                      {pickingZones &&
+                        (zonesError ? (
+                          <span className="nm-field__error" role="alert">
+                            {zonesError}
+                          </span>
+                        ) : (
+                          <PickList
+                            label="Геозон"
+                            options={zones}
+                            value={zoneIds}
+                            max={500}
+                            empty="Геозон үүсгээгүй байна"
+                            onChange={setZoneIds}
+                          />
+                        ))}
+                      {fieldError('zones')}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
         {fieldError('tables')}
       </fieldset>
 

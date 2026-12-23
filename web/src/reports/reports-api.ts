@@ -2,27 +2,39 @@
 import { z } from 'zod';
 import { call, GeofencesError, json, parse } from '@/geofences/geofence-api';
 
-export const TABLES = [
+export const TABLE_GROUPS = [
   {
-    key: 'summary',
-    label: 'Хураангуй',
-    hint: 'Машин бүрийн нийт гүйлт, хугацаа, хурд',
+    title: 'Аялал, зогсолт',
+    tables: [
+      { key: 'summary', label: 'Хураангуй', hint: 'Машин бүрийн нийт гүйлт, хугацаа, хурд' },
+      { key: 'daily', label: 'Өдрөөр', hint: 'Өдөр бүрийн гүйлт, хугацаа, хурд' },
+      { key: 'trips', label: 'Аялал', hint: 'Хаанаас хаашаа, хэдэн км, ямар хурдтай' },
+      { key: 'stops', label: 'Зогсолт', hint: '5 минут ба түүнээс удаан' },
+      { key: 'short_stops', label: 'Түр зогсолт', hint: '30 секундээс 5 минут' },
+      { key: 'unfinished_trips', label: 'Дуусаагүй аялал', hint: 'Хугацааны зааг дээр тасарсан' },
+    ],
   },
-  { key: 'daily', label: 'Өдрөөр', hint: 'Өдөр бүрийн гүйлт, хугацаа, хурд' },
   {
-    key: 'trips',
-    label: 'Аялал',
-    hint: 'Хаанаас хаашаа, хэдэн км, ямар хурдтай',
+    title: 'Хяналт',
+    tables: [
+      { key: 'speeding', label: 'Хурд хэтрэлт', hint: 'Хэзээ, хаана, хэр удаан хэтрүүлсэн' },
+      { key: 'geofence_visits', label: 'Геозонд очсон', hint: 'Орсон, гарсан цаг, дотор байсан хугацаа' },
+      { key: 'engine_hours', label: 'Моточас', hint: 'Хөдөлгөөнтэй ба сул зогсолт. Асаалтын мэдрэгч хэрэгтэй' },
+      { key: 'events', label: 'Үйл явдал', hint: 'Анхааруулгын дүрмээр бүртгэгдсэн' },
+    ],
   },
-  { key: 'stops', label: 'Зогсолт', hint: '5 минут ба түүнээс удаан' },
-  { key: 'short_stops', label: 'Түр зогсолт', hint: '30 секундээс 5 минут' },
   {
-    key: 'unfinished_trips',
-    label: 'Дуусаагүй аялал',
-    hint: 'Хугацааны зааг дээр тасарсан',
+    title: 'Төхөөрөмж',
+    tables: [
+      { key: 'connection', label: 'Холболтын асуудал', hint: 'Мэдээлэл тасарсан, GPS ажиллаагүй үе' },
+      { key: 'last_data', label: 'Сүүлийн мэдээлэл', hint: 'Машин бүрийн сүүлийн байршил, төлөв' },
+    ],
   },
 ] as const;
-export type TableKey = (typeof TABLES)[number]['key'];
+/** Эдгээрт `positions.view` эрх хэрэгтэй (серверт шалгадаг). */
+export const POSITION_TABLES: ReadonlySet<string> = new Set(['geofence_visits', 'events', 'last_data']);
+export type TableKey = (typeof TABLE_GROUPS)[number]['tables'][number]['key'];
+export const TABLES: readonly TableKey[] = TABLE_GROUPS.flatMap((g) => g.tables.map((t) => t.key));
 
 const Cell = z.union([z.string(), z.number(), z.null()]);
 export type Cell = z.infer<typeof Cell>;
@@ -69,6 +81,19 @@ export interface ReportOrder {
   scope: { all: boolean; unit_ids: string[]; group_ids: string[] };
   from_date: string;
   to_date: string;
+  speed_limit_kmh?: number;
+  /** Хоосон — бүх геозон. */
+  geofence_ids?: string[];
+}
+
+/** `/v1/me`-ээс. Уншиж чадаагүй бол true: эцсийн шалгалт серверт. */
+export async function canSeePositions(fetchFn: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const r = z.object({ permissions: z.array(z.string()) }).safeParse(await call('me', {}, fetchFn));
+    return !r.success || r.data.permissions.includes('positions.view');
+  } catch {
+    return true;
+  }
 }
 
 const RUNS = 'reports/runs';

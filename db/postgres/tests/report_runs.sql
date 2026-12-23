@@ -143,6 +143,46 @@ UPDATE report_runs SET expires_at = now() WHERE id = 'ea000000-0000-7000-8000-00
 SELECT pg_temp.expect_eq((SELECT object_keys::text FROM app.expired_report_runs(10)), '{k1}', 'дууссан');
 SELECT pg_temp.expect_eq(app.delete_report_run(:T, 'ea000000-0000-7000-8000-000000000901')::text, 'true', 'устгана');
 
+-- ---------- Эх өгөгдөл: геозон, анхааруулга, тохиргоо ----------
+INSERT INTO geofences (id, tenant_id, name, kind, geometry, radius_m) VALUES
+  ('ea000000-0000-7000-8000-0000000000f1', :T, 'Агуулах', 'circle', public.ST_SetSRID(public.ST_MakePoint(106.9, 47.9), 4326), 100),
+  ('ea000000-0000-7000-8000-0000000000f2', :T, 'Гараж', 'circle', public.ST_SetSRID(public.ST_MakePoint(106.8, 47.9), 4326), 100),
+  ('eb000000-0000-7000-8000-0000000000f1', :B, 'B геозон', 'circle', public.ST_SetSRID(public.ST_MakePoint(106.8, 47.9), 4326), 100);
+INSERT INTO alert_rules (id, tenant_id, name, severity, match, conditions, min_duration_s, cooldown_s, all_units) VALUES
+  ('ea000000-0000-7000-8000-000000000d01', :T, 'Хурд', 'warning', 'all', '[{"type":"speed","over_kmh":80}]', 0, 0, true);
+INSERT INTO alert_rule_versions (tenant_id, rule_id, version, changed_by, rule) VALUES
+  (:T, 'ea000000-0000-7000-8000-000000000d01', 1, 'ea000000-0000-7000-8000-000000000301', '{}') ON CONFLICT DO NOTHING;
+-- 1 хугацаанд; 2 төгсгөлийн мөчид (орохгүй); 3 өөр машин.
+INSERT INTO alerts (tenant_id, id, started_at, fired_at, rule_id, rule_version, rule_name, severity, unit_id, latitude, longitude,
+                    late, acknowledged_at, acknowledged_by)
+SELECT :T, ('ea000000-0000-7000-8000-00000000e00' || n)::uuid, s, s, 'ea000000-0000-7000-8000-000000000d01', 1, 'Хурд ' || n, 'warning',
+       u, 47.9, 106.9, false, CASE n WHEN 1 THEN s END, CASE n WHEN 1 THEN 'ea000000-0000-7000-8000-000000000301'::uuid END
+  FROM (VALUES (1, timestamptz '2026-12-01 05:00Z', 'ea000000-0000-7000-8000-000000000101'::uuid),
+               (2, timestamptz '2026-12-02 00:00Z', 'ea000000-0000-7000-8000-000000000101'::uuid),
+               (3, timestamptz '2026-12-01 05:00Z', 'ea000000-0000-7000-8000-000000000102'::uuid)) v (n, s, u);
+SELECT pg_temp.run(8, 1);
+UPDATE report_runs SET options = '{"speed_limit_kmh": 90, "geofence_ids": ["ea000000-0000-7000-8000-0000000000f2", "eb000000-0000-7000-8000-0000000000f1"]}',
+  unit_ids = '{ea000000-0000-7000-8000-000000000101}' WHERE id = 'ea000000-0000-7000-8000-000000000908';
+\set R '''ea000000-0000-7000-8000-000000000908'''
+CREATE FUNCTION pg_temp.zones(attempt integer) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(name || (geometry ->> 'type'), ',') FROM app.report_geofences('ea000000-0000-7000-8000-000000000001', 'ea000000-0000-7000-8000-000000000908', attempt) $$;
+CREATE FUNCTION pg_temp.events(n integer) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(rule_name || '/' || coalesce(acknowledged_by, '-'), ',') FROM app.report_alerts('ea000000-0000-7000-8000-000000000001',
+    'ea000000-0000-7000-8000-000000000908', 1, ('ea000000-0000-7000-8000-00000000010' || n)::uuid, '2026-12-01Z', '2026-12-02Z', 10) $$;
+SELECT pg_temp.expect_eq(pg_temp.zones(0), NULL, 'эхлээгүй тайлангаар геозон уншихгүй');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/8/1/0/Б машин+', '8 дахь');
+SET LOCAL ROLE gps_reports;
+SELECT pg_temp.expect_eq(app.report_options(:T, :R, 1) ->> 'speed_limit_kmh', '90', 'тохиргоо');
+SELECT pg_temp.expect_eq(pg_temp.zones(1), 'ГаражPoint', 'сонгосон геозон, өөр tenant-ийнх орохгүй');
+SELECT pg_temp.expect_eq(pg_temp.zones(2), NULL, 'өөр оролдлогынх биш');
+SELECT pg_temp.expect_eq(pg_temp.events(1), 'Хурд 1/A1', 'хугацаан доторх анхааруулга, хүлээн авсан хүн');
+SELECT pg_temp.expect_eq(pg_temp.events(2), NULL, 'тайланд ороогүй машиных биш');
+SELECT pg_temp.expect_error($$SELECT 1 FROM alerts$$, '42501', 'анхааруулгыг шууд үзэхгүй');
+RESET ROLE;
+UPDATE report_runs SET options = '{}' WHERE id = :R;
+SELECT pg_temp.expect_eq(pg_temp.zones(1), 'АгуулахPoint,ГаражPoint', 'сонгоогүй бол байгууллагын бүгд');
+SELECT app.finish_report_run(:T, :R, 1, NULL, NULL, 'internal', false);
+
 -- ---------- gps_reports: зөвхөн функц ----------
 SET LOCAL ROLE gps_reports;
 SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'дуудаж чадна');
