@@ -5,7 +5,8 @@ import { DatabaseService } from '../db/database.service';
 import { pathId } from '../drivers/shared';
 import { ObjectStorage } from '../storage/object-storage';
 import type { Checks } from './checks';
-import { type JobView, one } from './jobs.controller';
+import type { JobView } from './job-view';
+import { one } from './jobs.controller';
 import { installationPhotoKey, type PhotoKind, sendPhoto } from './photos';
 import { needConfigure } from './shared';
 

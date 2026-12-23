@@ -22,14 +22,13 @@ import type { TenantTx } from '../db/with-tenant';
 import { INVITE_TTL_H, loginFromPhone, newInvite } from '../driver-app/invite';
 import { parse, pathId } from '../drivers/shared';
 import { GROUPS_OK_SQL, TREE_LOCK_SQL } from '../units/units.controller';
+import { Day, hasWork, HAS_WORK, JobFields, type JobInvite, type JobRow, type JobView, ListQuery, MAX_DAYS, toView } from './job-view';
 import { needConfigure } from './shared';
 
 // OpenAPI `listInstallationJobs` … (ADR-0023 §1): байгууллагын `units.configure` эрхтэй хүн ажил үүсгэж, холбоос өгнө.
 // Ажил харагдах нөхцөл: дотор нь хэрэглэгчид харагдахгүй машин байхгүй. Машингүй (зөвхөн шинэ машины) ажлыг үүсгэсэн хүн
 // ба бүх машин хардаг хүн харна.
 
-export const MAX_JOB_UNITS = 100;
-export const MAX_DAYS = 30;
 /** Нэг утсанд байгууллагаас хоногт гаргах PIN шинэчлэх холбоос: тоглоомоор бусдын ажлыг салгахаас. */
 export const RESETS_PER_DAY = 3;
 
@@ -42,7 +41,7 @@ const VISIBLE = `(NOT EXISTS (SELECT 1 FROM installation_job_units ju JOIN units
 const SELECT = `SELECT j.id::text AS id, j.status, j.expires_at <= now() AS over, j.installer_name, j.installer_login, j.note,
          j.new_unit_limit, j.expires_at, to_char((j.expires_at - interval '1 second') AT TIME ZONE t.timezone, 'YYYY-MM-DD') AS expires_on,
          j.installer_id IS NOT NULL AS linked, j.accepted_at, j.detached_at, j.closed_at, j.created_at,
-         c.display_name AS created_by, j.result_note,
+         c.display_name AS created_by, j.by_support, j.result_note,
          (SELECT count(*)::int FROM installation_job_units ju JOIN units u ON u.tenant_id = ju.tenant_id AND u.id = ju.unit_id
            WHERE ju.tenant_id = j.tenant_id AND ju.job_id = j.id AND u.status <> 'deleted' AND ju.finished_at IS NOT NULL) AS finished_units,
          (SELECT i.expires_at FROM installation_invites i WHERE i.tenant_id = j.tenant_id AND i.job_id = j.id
@@ -79,103 +78,15 @@ const RESET_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('installer
 const EXTEND_SQL = 'UPDATE installation_jobs SET expires_at = $3 WHERE tenant_id = $1 AND id = $2::uuid';
 const CANCEL_SQL = `UPDATE installation_jobs SET status = 'cancelled', closed_at = now() WHERE tenant_id = $1 AND id = $2::uuid`;
 
-const Day = z.iso.date({ error: 'expires_on: YYYY-MM-DD' });
 const CreateBody = z
   .strictObject({
-    installer_name: z.string().trim().min(1, { error: 'installer_name: суурилуулагчийн нэр' }).max(100),
-    installer_phone: z.string().trim().min(1).max(40),
-    unit_ids: z
-      .array(z.uuid().transform((v) => v.toLowerCase()))
-      .max(MAX_JOB_UNITS, { error: `unit_ids: нэг ажилд ${String(MAX_JOB_UNITS)} хүртэл машин` })
-      .default([]),
-    new_unit_limit: z.int().min(0).max(100).default(0),
+    ...JobFields,
     /** Шинэ машин орох бүлэг. Бүлгээр хязгаарлагдсан хэрэглэгчид заавал. */
     new_unit_group_id: z.uuid().transform((v) => v.toLowerCase()).nullish(),
-    note: z.string().trim().max(1000).nullish(),
-    expires_on: Day,
   })
-  .refine((b) => b.unit_ids.length > 0 || b.new_unit_limit > 0, { error: 'Машин сонгох эсвэл шинэ машины тоо оруулна уу' });
+  .refine(hasWork, HAS_WORK);
 const InviteBody = z.strictObject({ reset_pin: z.boolean().default(false) }).default({ reset_pin: false });
 const PatchBody = z.strictObject({ expires_on: Day });
-const ListQuery = z.object({
-  status: z.enum(['open', 'closed']).default('open'),
-  after: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
-
-interface Row {
-  id: string;
-  status: 'open' | 'done' | 'cancelled';
-  over: boolean;
-  installer_name: string;
-  installer_login: string;
-  note: string | null;
-  new_unit_limit: number;
-  expires_at: Date;
-  expires_on: string;
-  linked: boolean;
-  accepted_at: Date | null;
-  detached_at: Date | null;
-  closed_at: Date | null;
-  created_at: Date;
-  created_by: string | null;
-  result_note: string | null;
-  finished_units: number;
-  invite_expires_at: Date | null;
-  units: { id: string; name: string; plate_number: string | null }[];
-}
-export interface JobView {
-  id: string;
-  /** invited — холбоос хүлээгдэж байна; link_needed — хүчинтэй холбоосгүй, хүлээж аваагүй; accepted; expired; done; cancelled. */
-  status: 'invited' | 'link_needed' | 'accepted' | 'expired' | 'done' | 'cancelled';
-  installer_name: string;
-  installer_phone: string;
-  note: string | null;
-  new_unit_limit: number;
-  units: Row['units'];
-  expires_at: string;
-  /** Хүчинтэй сүүлийн өдөр, байгууллагын цагаар. */
-  expires_on: string;
-  accepted_at: string | null;
-  /** Суурилуулагч PIN-ээ шинэчилсэн тул шинэ холбоос хэрэгтэй. */
-  detached: boolean;
-  invite_expires_at: string | null;
-  closed_at: string | null;
-  created_at: string;
-  created_by: string | null;
-  /** Суурилуулагчийн дуусгахдаа бичсэн тайлбар. */
-  result_note: string | null;
-  finished_units: number;
-}
-export interface JobInvite {
-  token: string;
-  expires_at: string;
-}
-
-function toView(r: Row): JobView {
-  const status =
-    r.status !== 'open' ? r.status : r.over ? 'expired' : r.linked ? 'accepted' : r.invite_expires_at ? 'invited' : 'link_needed';
-  return {
-    id: r.id,
-    status,
-    installer_name: r.installer_name,
-    installer_phone: r.installer_login,
-    note: r.note,
-    new_unit_limit: r.new_unit_limit,
-    units: r.units,
-    expires_at: r.expires_at.toISOString(),
-    expires_on: r.expires_on,
-    accepted_at: r.linked ? (r.accepted_at?.toISOString() ?? null) : null,
-    detached: r.detached_at !== null && !r.linked,
-    invite_expires_at: r.status === 'open' && !r.over ? (r.invite_expires_at?.toISOString() ?? null) : null,
-    closed_at: r.closed_at?.toISOString() ?? null,
-    created_at: r.created_at.toISOString(),
-    created_by: r.created_by,
-    result_note: r.result_note,
-    finished_units: r.finished_units,
-  };
-}
-
 @Controller('v1/installation-jobs')
 export class InstallationJobsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
@@ -186,7 +97,7 @@ export class InstallationJobsController {
     needConfigure(p);
     const q = parse(ListQuery, query);
     const rows = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<Row>(LIST_SQL, [...scope(p), q.status === 'open', q.after ?? null, q.limit + 1]),
+      tx.query<JobRow>(LIST_SQL, [...scope(p), q.status === 'open', q.after ?? null, q.limit + 1]),
     );
     const page = rows.slice(0, q.limit);
     return { data: page.map(toView), next_after: rows.length > q.limit ? (page.at(-1)?.id ?? null) : null };
@@ -285,7 +196,7 @@ export class InstallationJobsController {
 const scope = (p: Principal): [string, string, boolean] => [p.tenantId, p.userId, p.unitAccess === 'all'];
 
 export async function one(tx: TenantTx, p: Principal, id: string): Promise<JobView> {
-  const [r] = await tx.query<Row>(ONE_SQL, [...scope(p), id]);
+  const [r] = await tx.query<JobRow>(ONE_SQL, [...scope(p), id]);
   if (!r) throw new NotFoundException();
   return toView(r);
 }

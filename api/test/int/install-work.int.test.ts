@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createPool } from '../../src/db/pool';
 import type { InstallerJobView } from '../../src/install/install.controller';
-import type { JobInvite, JobView } from '../../src/install/jobs.controller';
+import type { JobInvite, JobView } from '../../src/install/job-view';
 import type { JobResult } from '../../src/install/result.controller';
 import type { InstallerUnitView } from '../../src/install/work.controller';
 import { buildSeed, type TenantSeed } from '../../src/seed/data';

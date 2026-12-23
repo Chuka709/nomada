@@ -262,6 +262,7 @@ function JobRow({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: (o: Open
       <td>
         <span className="nm-strong">{j.installer_name}</span>
         <span className="nm-muted ar-table__text nm-num">{j.installer_phone}</span>
+        {j.by_support && <span className="nm-muted ar-table__text">Nomada үүсгэсэн</span>}
       </td>
       <td title={j.units.map((u) => u.name).join(', ')}>
         {units.names}

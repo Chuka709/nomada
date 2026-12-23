@@ -20,6 +20,8 @@ export const Job = z.object({
   closed_at: z.string().nullable(),
   created_at: z.string(),
   created_by: z.string().nullable(),
+  /** Байгууллагын хүсэлтээр Nomada-гийн дэмжлэг үүсгэсэн. */
+  by_support: z.boolean(),
   result_note: z.string().nullable(),
   finished_units: z.number(),
 });
