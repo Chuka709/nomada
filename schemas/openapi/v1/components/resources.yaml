@@ -964,6 +964,10 @@ components:
         route_id:
           type: string
           format: uuid
+        unit_id:
+          type: string
+          format: uuid
+          description: Машины хурдны засвараар тооцно. Өгөөгүй бол `route_id`-ийн машин, эс бөгөөс анхдагч (×1.2).
         start_at:
           type: string
           format: date-time

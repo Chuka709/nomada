@@ -74,6 +74,11 @@ const GET_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND id = $2::uu
      AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($3::uuid) v))`;
 const LOCK_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND id = $2::uuid
      AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($3::uuid) v)) FOR UPDATE`;
+// Төлөв солиход trigger маршрутыг нь түгждэг. Маршрутын засвар эхлээд маршрут, дараа нь захиалгаа түгждэг тул энд ч
+// тэр дарааллаар: эс бөгөөс хоёул бие биенээ хүлээж түгжирнэ.
+const LOCK_ROUTE_SQL = `SELECT r.id FROM routes r
+   WHERE r.tenant_id = $1 AND r.id = (SELECT o.route_id FROM orders o WHERE o.tenant_id = $1 AND o.id = $2::uuid)
+   FOR UPDATE`;
 // Дарааллаар түгжинэ: зэрэг явсан хоёр импорт бие биенээ хүлээлгэж түгжрэхгүй.
 const LOCK_EXTERNAL_SQL = `SELECT ${COLS} FROM orders WHERE tenant_id = $1 AND external_id = ANY($2::text[])
      AND (route_id IS NULL OR route_id IN (SELECT v.route_id FROM app.visible_route_ids($3::uuid) v))
@@ -502,6 +507,7 @@ export class OrdersController {
     }
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
+        await tx.query(LOCK_ROUTE_SQL, [p.tenantId, id]);
         const [old] = await tx.query<OrderRow>(LOCK_SQL, [p.tenantId, id, p.userId]);
         if (!old) throw new NotFoundException();
         if (old.status === 'delivered' && b.status === 'new' && b.note == null) {

@@ -88,6 +88,7 @@ Scope-ийн жишээ: `units:read`, `states:read`, `tracks:read`, `trips:read
  "alert": {"id": "…", "rule_id": "…", "rule_name": "Хурд", "severity": "warning", "started_at": "…", "fired_at": "…", "ended_at": null, "max_speed_kmh": 96},
  "unit": {"id": "…", "name": "Машин 001", "plate_number": "1234УБА"}}
 ```
+Маршрут хоцрох мэдэгдэлд (M07) дүрэм байхгүй тул `rule_id` нь `null`, `rule_name`-д мэдэгдлийн бичвэр ирнэ.
 
 ## Feed (алгасахгүй синк)
 `GET /v1/feed/{type}?cursor=` — `type`: `positions`, `trips`, `events`, `fuel-events`, `units`. Хариу: өгөгдөл + `next_cursor`. Cursor-оо хадгалсан хэрэглэгч тасалдсаны дараа яг үргэлжлүүлнэ. Хоцорч ирсэн (хар хайрцгийн) өгөгдөл feed-д **ирсэн дарааллаар** орно — `device_time` болон `server_time` хоёулаа байна. Хадгалалт: 7 хоног (түүнээс хуучныг REST-ээр).

@@ -1,7 +1,7 @@
 // /v1/routes (M07, ADR-0021 2-р PR): төлөвлөх, оноох, дараалал, төлөв, машины ACL, замын үйлчилгээ унасан үе.
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { createPool } from '../../src/db/pool';
 import type { OrderView } from '../../src/orders/orders.controller';
 import type { RouteView } from '../../src/routes/routes.controller';
@@ -252,5 +252,27 @@ describe('/v1/routes', () => {
     const ok = (await api.post(`/v1/routes/${r.id}/plan`, boss, {})).json() as RouteView;
     expect(ok).toMatchObject({ plan_error: null, version: 1, plan: { distance_m: 24 * 5000 } });
     expect(ok.stops.every((s) => s.plan)).toBe(true);
+  });
+
+  it('төлөв солих нь маршрутыг захиалгаас түрүүлж түгжинэ: зэрэг засвартай түгжирэхгүй', async () => {
+    const a = await order(106.9);
+    const r = await create([drop(a)]);
+    const editor = await owner.connect();
+    try {
+      await editor.query('BEGIN');
+      await editor.query('SELECT 1 FROM routes WHERE id = $1 FOR UPDATE', [r.id]);
+      const change = status(a.id, { status: 'accepted' });
+      await vi.waitFor(async () => {
+        const { rows } = await owner.query(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND state = 'active'`);
+        expect(rows.length).toBeGreaterThan(0);
+      }, 5_000);
+      // Захиалга нь чөлөөтэй: засвар үргэлжилж чадна.
+      await editor.query('SELECT 1 FROM orders WHERE id = $1 FOR UPDATE NOWAIT', [a.id]);
+      await editor.query('COMMIT');
+      expect((await change).statusCode).toBe(200);
+    } finally {
+      await editor.query('ROLLBACK');
+      editor.release();
+    }
   });
 });

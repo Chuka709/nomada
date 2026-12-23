@@ -84,6 +84,8 @@ GRANT ALL ON got TO gps_dispatch;
 CREATE FUNCTION pg_temp.save(p_stop uuid, p_late boolean) RETURNS text LANGUAGE sql AS $$
   SELECT app.save_route_eta('ab000000-0000-7000-8000-000000000001', 'ab000000-0000-7000-8000-0000000000a1', 1, NULL, now() + interval '3 hours', jsonb_build_array(jsonb_build_object(
     'id', p_stop, 'arrive_at', now() + interval '150 min', 'to', now() + interval '2 hours', 'late', p_late)), 47.9, 106.9) $$;
+INSERT INTO webhooks (tenant_id, id, name, url, secret_encrypted)
+VALUES ('ab000000-0000-7000-8000-000000000001', 'ab000000-0000-7000-8000-000000000071', 'ERP', 'https://erp.example/hook', decode(repeat('ab', 40), 'hex'));
 SET LOCAL ROLE gps_dispatch;
 SELECT pg_temp.expect_error($$SELECT 1 FROM public.routes$$, '42501', 'dispatch хүснэгт уншихгүй');
 SELECT pg_temp.expect_error($$SELECT app.apply_route_event('ab000000-0000-7000-8000-000000000001', 'ab000000-0000-7000-8000-0000000000a1', 'ab000000-0000-7000-8000-000000000051', 'arrived', now())$$, '42501', 'dispatch sink-ийн функц дуудахгүй');
@@ -99,6 +101,8 @@ SELECT pg_temp.expect_true(pg_temp.save('ab000000-0000-7000-8000-000000000052', 
 RESET ROLE;
 SELECT pg_temp.expect_true((SELECT count(*) = 1 AND bool_and(rule_id IS NULL AND route_id = 'ab000000-0000-7000-8000-0000000000a1' AND severity = 'warning'
   AND rule_name LIKE 'Хоцрохоор байна: 2-р цэгт %') FROM alerts WHERE tenant_id = 'ab000000-0000-7000-8000-000000000001'), 'анхааруулгын төвд нэг мөр');
+SELECT pg_temp.expect_true((SELECT count(*) = 1 FROM alert_deliveries d JOIN alerts a ON a.tenant_id = d.tenant_id AND a.id = d.alert_id
+  WHERE d.webhook_id = 'ab000000-0000-7000-8000-000000000071' AND d.event = 'triggered' AND d.status = 'pending' AND a.route_id IS NOT NULL), 'дүрэмгүй мэдэгдэл ч гадаад сувагт очно');
 SELECT pg_temp.expect_true((SELECT eta_arrive_at IS NOT NULL AND late_notified_at IS NOT NULL FROM route_stops WHERE id = 'ab000000-0000-7000-8000-000000000052')
   AND (SELECT eta_arrive_at IS NULL FROM route_stops WHERE id = 'ab000000-0000-7000-8000-000000000051'), 'ирсэн цэгт ирэх цаг байхгүй');
 UPDATE routes SET late_notified_at = now() - interval '1 hour' WHERE id = 'ab000000-0000-7000-8000-0000000000a1';
