@@ -94,7 +94,8 @@ services:
       KAFKA_LOG_DIRS: /var/lib/kafka/data      # анхдагч нь /tmp/kafka-logs — kafka_data volume ашиглагдахгүй байсан
       # Нэг зангилаатай: компьютер ачаалалтай үед 9 сек (анхдагч)-д дохио өгөөгүй broker-ийг controller салгаж, бүх
       # partition эзэнгүй болдог. Орлох broker байхгүй тул ингэх нь ашиггүй.
-      KAFKA_BROKER_SESSION_TIMEOUT_MS: 60000
+      # Үүнээс их болговол огцом унасны дараах асалт төдий чинээ хүлээнэ (DUPLICATE_BROKER_REGISTRATION).
+      KAFKA_BROKER_SESSION_TIMEOUT_MS: 30000
       KAFKA_HEAP_OPTS: "-Xms384m -Xmx384m"
     ports: ["127.0.0.1:9092:9092"]
     volumes: [kafka_data:/var/lib/kafka/data]
