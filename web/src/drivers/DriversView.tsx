@@ -288,6 +288,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
               id={panel.id}
               version={version}
               canManage={access.manage}
+              canSeeLogins={access.logins}
               onError={handle}
               onClose={close}
               onChanged={refresh}

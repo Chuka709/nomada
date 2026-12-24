@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import type { LoginEvent } from '../idp/login-events';
 import type { AuditPurgeDb } from '../notify/audit-purge';
-import type { LoginEventDb } from '../notify/login-collector';
+import type { LoginEventDb, LoginRealm } from '../notify/login-collector';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
 import { type Channel, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, type Outcome, ReportMail } from '../notify/types';
@@ -120,13 +120,13 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
     return rows[0]?.r ?? 'stale';
   }
 
-  async loginEventsSince(): Promise<Date | null> {
-    const { rows } = await this.#pool.query<{ at: Date | null }>('SELECT app.login_events_since() AS at');
+  async loginEventsSince(realm: LoginRealm): Promise<Date | null> {
+    const { rows } = await this.#pool.query<{ at: Date | null }>('SELECT app.login_events_since($1) AS at', [realm]);
     return rows[0]?.at ?? null;
   }
 
-  async recordLoginEvents(events: LoginEvent[]): Promise<number> {
-    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.record_login_events($1::jsonb) AS n', [JSON.stringify(events)]);
+  async recordLoginEvents(realm: LoginRealm, events: LoginEvent[]): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.record_login_events($1::jsonb, $2) AS n', [JSON.stringify(events), realm]);
     return rows[0]?.n ?? 0;
   }
 

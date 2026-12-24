@@ -81,6 +81,15 @@ describe('Keycloak local realm', () => {
     expect(realm).toMatchObject({ eventsEnabled: true, eventsExpiration: 604_800, enabledEventTypes: ['LOGIN', 'LOGIN_ERROR'] });
   });
 
+  it('жолооч, суурилуулагчийн realm мөн адил; түүх уншигч зөвхөн `view-events`', () => {
+    for (const name of ['nomada-drivers', 'nomada-installers']) {
+      const r = JSON.parse(readFileSync(join(__dirname, `../../../infra/local/keycloak/${name}-realm.json`), 'utf8')) as Realm;
+      expect(r, name).toMatchObject({ eventsEnabled: true, eventsExpiration: 604_800, enabledEventTypes: ['LOGIN', 'LOGIN_ERROR'] });
+      expect(r.clients.find((c) => c.clientId === EVENTS), name).toMatchObject({ publicClient: false, standardFlowEnabled: false, directAccessGrantsEnabled: false, fullScopeAllowed: false });
+      expect(r.users.find((u) => u.serviceAccountClientId === EVENTS)?.clientRoles, name).toEqual({ 'realm-management': ['view-events'] });
+    }
+  });
+
   it('хэрэглэгч баталгаажуулах аппаа өөрөө салгахгүй; нууц үгээ имэйлээр сэргээнэ', () => {
     expect(realm.requiredActions.find((a) => a.alias === 'delete_credential')?.enabled).toBe(false);
     expect(realm.requiredActions.find((a) => a.alias === 'CONFIGURE_TOTP')?.enabled).toBe(true);

@@ -124,16 +124,19 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
 
   const stop = new AbortController();
   const audit = new AuditPurge(db, { log });
-  let logins: LoginEventCollector | null = null;
-  if (env.LOGIN_EVENTS_CLIENT_SECRET) {
-    const source = new LoginEventSource({
-      issuer: env.LOGIN_EVENTS_REALM_URL,
-      clientId: env.LOGIN_EVENTS_CLIENT_ID,
-      clientSecret: env.LOGIN_EVENTS_CLIENT_SECRET,
-      timeoutMs,
-    });
-    logins = new LoginEventCollector(db, { page: (from, first, max) => source.page(from, first, max), pollMs: env.LOGIN_EVENTS_POLL_MS, log });
-  } else log('warn', 'LOGIN_EVENTS_CLIENT_SECRET алга: нэвтрэлтийн түүх цуглуулахгүй');
+  const logins: LoginEventCollector[] = [];
+  for (const [realm, issuer, clientSecret] of [
+    ['staff', env.LOGIN_EVENTS_REALM_URL, env.LOGIN_EVENTS_CLIENT_SECRET],
+    ['driver', env.LOGIN_EVENTS_DRIVER_REALM_URL, env.LOGIN_EVENTS_DRIVER_CLIENT_SECRET],
+    ['installer', env.LOGIN_EVENTS_INSTALLER_REALM_URL, env.LOGIN_EVENTS_INSTALLER_CLIENT_SECRET],
+  ] as const) {
+    if (!issuer || !clientSecret) {
+      log('warn', `нэвтрэлтийн түүх (${realm}): тохиргоо алга, цуглуулахгүй`);
+      continue;
+    }
+    const source = new LoginEventSource({ issuer, clientId: env.LOGIN_EVENTS_CLIENT_ID, clientSecret, timeoutMs });
+    logins.push(new LoginEventCollector(db, { realm, page: (from, first, max) => source.page(from, first, max), pollMs: env.LOGIN_EVENTS_POLL_MS, log }));
+  }
   const server = createServer((req, res) => {
     void respond(req.url ?? '', workers, db, logins, audit).then(({ status, body }) => {
       res.writeHead(status, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8' }).end(body);
@@ -149,7 +152,7 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
       }),
     );
   }
-  if (logins) running.push(logins.run(stop.signal));
+  for (const l of logins) running.push(l.run(stop.signal));
   running.push(audit.run(stop.signal));
   log('info', `ажиллаж байна: ${workers.map((w) => w.channel).join(', ') || 'суваг алга'}`);
 
@@ -180,7 +183,7 @@ async function respond(
   url: string,
   workers: Worker[],
   db: NotifyDb,
-  logins: LoginEventCollector | null,
+  logins: LoginEventCollector[],
   audit: AuditPurge,
 ): Promise<{ status: number; body: string }> {
   if (url === '/healthz') {
@@ -196,9 +199,12 @@ async function respond(
   }
   lines.push('# TYPE notify_paused gauge');
   for (const w of workers) lines.push(`notify_paused{channel="${w.channel}"} ${w.paused ? '1' : '0'}`);
-  if (logins) {
-    lines.push('# TYPE notify_login_events_total counter', `notify_login_events_total ${String(logins.recorded)}`);
-    lines.push('# TYPE notify_login_events_last_success_timestamp_seconds gauge', `notify_login_events_last_success_timestamp_seconds ${String(Math.floor((logins.lastSuccessAt ?? 0) / 1000))}`);
+  if (logins.length > 0) {
+    lines.push('# TYPE notify_login_events_total counter', ...logins.map((l) => `notify_login_events_total{realm="${l.realm}"} ${String(l.recorded)}`));
+    lines.push(
+      '# TYPE notify_login_events_last_success_timestamp_seconds gauge',
+      ...logins.map((l) => `notify_login_events_last_success_timestamp_seconds{realm="${l.realm}"} ${String(Math.floor((l.lastSuccessAt ?? 0) / 1000))}`),
+    );
   }
   lines.push('# TYPE notify_audit_purged_total counter', `notify_audit_purged_total ${String(audit.deleted)}`);
   lines.push(

@@ -100,14 +100,28 @@ SELECT pg_temp.expect_eq((SELECT by_support::text FROM installation_jobs WHERE i
 SELECT pg_temp.expect_error($$UPDATE installation_jobs SET by_support = false$$, '42501', 'gps_app by_support өөрчлөхгүй');
 RESET ROLE;
 
+INSERT INTO app.installers (id, login) VALUES ('c9000000-0000-7000-8000-0000000000e1', '99112233'), ('c9000000-0000-7000-8000-0000000000e2', '99112234')
+  ON CONFLICT (login) DO NOTHING;
+DELETE FROM app.installer_login_events WHERE installer_id IN (SELECT id FROM app.installers WHERE login IN ('99112233', '99112234'));
+INSERT INTO app.installer_login_events (id, installer_id, at, failure, ip)
+SELECT ('c9000000-0000-7000-8000-0000000000f' || n)::uuid, i.id, now() - make_interval(mins => 10 - n), f, '203.0.113.' || n
+  FROM (VALUES (1, '99112233', NULL), (2, '99112233', 'credentials'), (3, '99112234', NULL)) v(n, l, f) JOIN app.installers i ON i.login = v.l;
 SET LOCAL ROLE gps_platform;
+SELECT pg_temp.expect_eq(
+  (SELECT string_agg(coalesce(failure, 'ok') || '|' || ip, ' ') FROM platform.installer_logins('c9000000-0000-7000-8000-000000000001',
+     'c9000000-0000-7000-8000-0000000000a1', :'job')), 'credentials|203.0.113.2 ok|203.0.113.1', 'суурилуулагчийн нэвтрэлт, шинэ нь эхэндээ');
+SELECT pg_temp.expect_error(format($$SELECT * FROM platform.installer_logins('c9000000-0000-7000-8000-000000000001',
+  'c9000000-0000-7000-8000-0000000000b1', %L)$$, :'job'), 'P0002', 'өөр байгууллагын ажлаар харахгүй');
+SELECT pg_temp.expect_error(format($$SELECT * FROM platform.installer_logins('c9000000-0000-7000-8000-000000000002',
+  'c9000000-0000-7000-8000-0000000000a1', %L)$$, :'job'), '42501', 'санхүү нэвтрэлт харахгүй');
+SELECT pg_temp.expect_error($$SELECT 1 FROM app.installer_login_events$$, '42501', 'gps_platform түүхийг шууд уншихгүй');
 SELECT platform.cancel_installation_job('c9000000-0000-7000-8000-000000000001', 'c9000000-0000-7000-8000-0000000000a1', :'job', 'хойшилсон');
 SELECT pg_temp.expect_error(format($$SELECT platform.extend_installation_job('c9000000-0000-7000-8000-000000000001',
   'c9000000-0000-7000-8000-0000000000a1', %L, current_date + 3, 'дахин')$$, :'job'), '55000', 'хаагдсан ажил сунгахгүй');
 RESET ROLE;
 SELECT pg_temp.expect_eq(
   (SELECT string_agg(action, ',' ORDER BY id) FROM platform.audit_log WHERE staff_id = 'c9000000-0000-7000-8000-000000000001'),
-  'installation_job.create,units.search,installation_job.invite,installation_job.invite,installation_job.invite,installation_job.extend,installation_job.cancel',
+  'installation_job.create,units.search,installation_job.invite,installation_job.invite,installation_job.invite,installation_job.extend,installer.logins,installation_job.cancel',
   'үйлдэл бүр аудиттай, бүтэлгүйтсэн нь үгүй');
 
 ROLLBACK;

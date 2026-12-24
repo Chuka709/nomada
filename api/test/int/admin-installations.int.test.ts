@@ -224,6 +224,30 @@ describe('/admin/v1/tenants/{id}/installation-jobs', () => {
     expect((await api.post(`/v1/installation-jobs/${job.id}/invite`, boss, { reset_pin: true })).statusCode).toBe(429);
   });
 
+  it('суурилуулагчийн нэвтрэлт: зөвхөн дэмжлэг, ажлынх нь мөрөөс', async () => {
+    const { job } = await create({ installer_phone: '88112299' });
+    const url = `${jobsOf(t)}/${job.id}/logins`;
+    expect((await call('GET', url, STAFF.support.sub)).json()).toEqual({ data: [] });
+    const login = '1e000000-0000-4000-8000-0000000000a9';
+    await owner.query(`INSERT INTO app.installers (login) VALUES ('88112299') ON CONFLICT DO NOTHING`);
+    await owner.query(
+      `INSERT INTO app.installer_login_events (id, installer_id, at, failure, ip)
+       SELECT $1, id, '2026-12-24T01:02:03Z', 'credentials', '203.0.113.5' FROM app.installers WHERE login = '88112299'`,
+      [login],
+    );
+    try {
+      expect((await call('GET', url, STAFF.support.sub)).json()).toEqual({
+        data: [{ id: login, at: '2026-12-24T01:02:03.000Z', failure: 'credentials', ip: '203.0.113.5' }],
+      });
+      expect((await call('GET', url, STAFF.finance.sub)).statusCode).toBe(403);
+      expect((await call('GET', `${jobsOf(other)}/${job.id}/logins`, STAFF.support.sub)).statusCode).toBe(404);
+      expect((await audit()).at(-1)).toBe('installer.logins|-');
+      expect((await api.get(`/v1/installation-jobs/${job.id}/logins`, boss)).statusCode).toBe(404);
+    } finally {
+      await owner.query(`DELETE FROM app.installers WHERE login = '88112299'`);
+    }
+  });
+
   it('машин хайх: зөвхөн тухайн байгууллагынх, аудиттай; token аудитад байхгүй', async () => {
     const before = (await audit()).length;
     const u = unitOf(t);

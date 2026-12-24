@@ -24,6 +24,12 @@
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 2592000,
   "ssoSessionMaxLifespan": 7776000,
+  "eventsEnabled": true,
+  "eventsExpiration": 604800,
+  "enabledEventTypes": [
+    "LOGIN",
+    "LOGIN_ERROR"
+  ],
   "components": {
     "org.keycloak.userprofile.UserProfileProvider": [
       {
@@ -98,6 +104,21 @@
         "kc-admin-api"
       ],
       "optionalClientScopes": []
+    },
+    {
+      "clientId": "nomada-login-events",
+      "secret": "nomada_login_events_local",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "kc-admin-api"
+      ],
+      "optionalClientScopes": []
     }
   ],
   "clientScopeMappings": {
@@ -108,6 +129,12 @@
           "manage-users",
           "view-users",
           "query-users"
+        ]
+      },
+      {
+        "client": "nomada-login-events",
+        "roles": [
+          "view-events"
         ]
       }
     ]
@@ -123,6 +150,17 @@
           "manage-users",
           "view-users",
           "query-users"
+        ]
+      }
+    },
+    {
+      "username": "service-account-nomada-login-events",
+      "enabled": true,
+      "serviceAccountClientId": "nomada-login-events",
+      "attributes": {},
+      "clientRoles": {
+        "realm-management": [
+          "view-events"
         ]
       }
     }

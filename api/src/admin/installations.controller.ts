@@ -33,6 +33,13 @@ const InviteBody = z.strictObject({ reset_pin: z.boolean().default(false), reaso
 const CancelBody = z.strictObject({ reason });
 const UnitsQuery = z.object({ q: z.string({ error: 'q: машины нэр, дугаар' }).max(64) });
 
+export interface InstallerLogin {
+  id: string;
+  at: string;
+  /** `null` — амжилттай. */
+  failure: 'credentials' | 'locked' | 'disabled' | 'other' | null;
+  ip: string | null;
+}
 export interface AdminUnit {
   id: string;
   name: string;
@@ -186,6 +193,23 @@ export class InstallationsController {
     const [tenant, job] = [pathId(rawTenant), pathId(rawJob)];
     const b = parse(CancelBody, body);
     await this.#query('SELECT platform.cancel_installation_job($1, $2, $3, $4)', [staff.staffId, tenant, job, b.reason]);
+  }
+
+  /** Ажлын суурилуулагчийн сүүлийн 50 нэвтрэлт, 90 хоног. Харилцагчид харагдахгүй: бусад байгууллагад ажилласныг илчилнэ. */
+  @Get('installation-jobs/:job_id/logins')
+  @RequireStaff('installations.manage')
+  @Header('Cache-Control', 'no-store')
+  async logins(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('tenant_id') rawTenant: string,
+    @Param('job_id') rawJob: string,
+  ): Promise<{ data: InstallerLogin[] }> {
+    const [tenant, job] = [pathId(rawTenant), pathId(rawJob)];
+    const rows = await this.#query<Omit<InstallerLogin, 'at'> & { at: Date }>(
+      'SELECT id::text, at, failure, ip FROM platform.installer_logins($1, $2, $3)',
+      [staff.staffId, tenant, job],
+    );
+    return { data: rows.map((r) => ({ ...r, at: r.at.toISOString() })) };
   }
 
   async #one(staff: StaffPrincipal, tenant: string, job: string): Promise<JobView> {

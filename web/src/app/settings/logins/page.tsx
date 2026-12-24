@@ -12,12 +12,17 @@ export const dynamic = 'force-dynamic';
 
 const PATH = '/settings/logins';
 
-export default async function LoginsPage({ searchParams }: { searchParams: Promise<{ user?: string | string[] }> }) {
+export default async function LoginsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ user?: string | string[]; driver?: string | string[] }>;
+}) {
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await readSession(serverEnv(), raw);
   if (!session) redirect(`/auth/login?to=${PATH}`);
 
-  const { user } = await searchParams;
+  const { user, driver } = await searchParams;
+  const who = typeof driver === 'string' ? `driver:${driver}` : typeof user === 'string' ? user : '';
 
   return (
     <div className="app">
@@ -25,7 +30,7 @@ export default async function LoginsPage({ searchParams }: { searchParams: Promi
       <main className="app__body settings">
         <SettingsNav current={PATH} />
         <div className="settings__main">
-          <LoginHistory user={typeof user === 'string' ? user : ''} />
+          <LoginHistory who={who} />
         </div>
       </main>
     </div>

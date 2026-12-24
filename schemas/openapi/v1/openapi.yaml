@@ -4960,8 +4960,9 @@ paths:
       operationId: listLoginEvents
       summary: Нэвтрэлтийн түүх
       description: |
-        Ажилтнууд хэзээ, хаанаас нэвтэрсэн, амжилтгүй оролдлого. Шинэ нь эхэндээ, 90 хоног хадгална, 15 секунд орчим хоцорно.
-        Эрх — `users.manage` ба бүх машиныг харах; дуудагчаас илүү эрхтэй хүнийх орохгүй. Бүртгэлгүй и-мэйлээр оролдсон нь
+        Ажилтан, жолооч хэзээ, хаанаас нэвтэрсэн, амжилтгүй оролдлого. Шинэ нь эхэндээ, 90 хоног хадгална, 15 секунд орчим хоцорно.
+        Эрх — `users.manage` ба бүх машиныг харах; дуудагчаас илүү эрхтэй ажилтных орохгүй, жолоочийнх
+        `drivers.view`-тэй хүнд. Жолоочийн апп нэвтрэлтээ удаан санадаг тул аппаа нээх бүрд бичигдэхгүй. Бүртгэлгүй и-мэйлээр оролдсон нь
         аль ч байгууллагад хамаарахгүй тул энд байхгүй. Нэг хүний цагт 100-аас олон амжилтгүй оролдлогыг хадгалахгүй.
       security:
         - OAuth2: []
@@ -4984,6 +4985,17 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: driver_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: kind
+          in: query
+          description: Зөвхөн ажилтан эсвэл зөвхөн жолооч.
+          schema:
+            type: string
+            enum: [staff, driver]
         - name: result
           in: query
           schema:
@@ -11687,7 +11699,7 @@ components:
           format: date-time
         user:
           type: object
-          required: [id, name, email]
+          required: [id, name, email, driver_id]
           properties:
             id:
               type: string
@@ -11696,6 +11708,10 @@ components:
               type: string
             email:
               type: [string, 'null']
+            driver_id:
+              description: Жолооч бол түүний id, ажилтан бол `null`.
+              type: [string, 'null']
+              format: uuid
         failure:
           description: |
             `null` — амжилттай. `credentials` — нууц үг эсвэл нэг удаагийн код буруу, `locked` — олон буруу оролдлогоос түр

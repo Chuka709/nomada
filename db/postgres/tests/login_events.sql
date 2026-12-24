@@ -1,4 +1,4 @@
--- Нэвтрэлтийн түүх (20270206000100): эрх, байгууллага олох, давхардал, хязгаар, хөтчийн нэр, цэвэрлэгээ.
+-- Нэвтрэлтийн түүх (20270206000100, 20270211000100): эрх, байгууллага олох, давхардал, хязгаар, хөтчийн нэр, цэвэрлэгээ.
 -- Нэг transaction, төгсгөлд ROLLBACK. Ажиллуулах: make db-check
 \set ON_ERROR_STOP 1
 BEGIN;
@@ -94,6 +94,40 @@ RESET ROLE;
 SET LOCAL ROLE gps_notify;
 SELECT pg_temp.expect_error($$SELECT 1 FROM login_events$$, '42501', 'notify шууд уншихгүй');
 SELECT pg_temp.expect_ok($$SELECT app.record_login_events('[]')$$, 'notify бичнэ');
+RESET ROLE;
+
+-- Жолооч: ажилтны realm-ийн `sub` жолооч болохгүй, эсрэгээр ч мөн; заагч тус тусдаа.
+INSERT INTO users (id, tenant_id, display_name, role_id, status, idp_subject, kind) VALUES
+  ('1e000000-0000-7000-8000-000000000031', '1e000000-0000-7000-8000-0000000000a1', 'Жолооч', '1e000000-0000-7000-8000-000000000011', 'active', 'hist-d', 'driver');
+INSERT INTO drivers (id, tenant_id, name, user_id) VALUES
+  ('1e000000-0000-7000-8000-000000000041', '1e000000-0000-7000-8000-0000000000a1', 'Жолооч', '1e000000-0000-7000-8000-000000000031');
+SELECT pg_temp.expect_true(app.login_events_since('driver') IS NULL, 'жолоочийн realm анх уншаагүй');
+SELECT app.login_events_since() AS staff_at \gset
+SELECT pg_temp.expect_eq(app.record_login_events(jsonb_build_array(pg_temp.ev(50, '3 min', 'hist-a', NULL, 'd1'), pg_temp.ev(51, '3 min', 'hist-d', NULL, 'd1'),
+  pg_temp.ev(52, '1 min', 'hist-d', 'invalid_user_credentials', NULL)), 'driver')::text, '2', 'жолоочийн realm-д зөвхөн жолооч');
+SELECT pg_temp.expect_eq(app.record_login_events(jsonb_build_array(pg_temp.ev(53, '5 min', 'hist-d', NULL, 'd2')))::text, '0', 'ажилтны realm-д жолооч алга');
+SELECT pg_temp.expect_true(app.login_events_since() = :'staff_at'::timestamptz AND app.login_events_since('driver') > now() - interval '61 sec', 'заагч тусдаа');
+SELECT set_config('app.tenant_id', '1e000000-0000-7000-8000-0000000000a1', true) \g /dev/null
+SET LOCAL ROLE gps_app;
+DELETE FROM drivers WHERE id = '1e000000-0000-7000-8000-000000000041';
+RESET ROLE;
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM login_events WHERE user_id = '1e000000-0000-7000-8000-000000000031'), '0', 'жолоочтой хамт түүх нь устна');
+
+-- Суурилуулагч: тусдаа хүснэгт, харилцагчийн API хүрэхгүй.
+INSERT INTO app.installers (id, login, idp_subject) VALUES ('1e000000-0000-7000-8000-000000000051', '99887766', 'hist-i');
+SELECT count(*) AS shown FROM login_events \gset
+SELECT pg_temp.expect_eq(app.record_login_events(jsonb_build_array(pg_temp.ev(60, '3 min', 'hist-i', NULL, 'i1'), pg_temp.ev(61, '2 min', 'hist-i', NULL, 'i1'),
+  pg_temp.ev(62, '1 min', 'hist-i', 'user_temporarily_disabled', NULL), pg_temp.ev(63, '1 min', 'hist-a', NULL, 'i2')), 'installer')::text, '2', 'суурилуулагч');
+SELECT pg_temp.expect_eq((SELECT string_agg(coalesce(failure, 'ok'), ' ' ORDER BY id) FROM app.installer_login_events), 'ok locked', 'үр дүн');
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM login_events), :'shown', 'байгууллагын түүхэнд орохгүй');
+SELECT pg_temp.expect_eq(app.record_login_events((SELECT jsonb_agg(pg_temp.ev(3000 + n, '30 sec', 'hist-i', 'invalid_user_credentials', NULL)) FROM generate_series(1, 150) n), 'installer')::text,
+  '99', 'суурилуулагчид ч цагт 100');
+SELECT pg_temp.expect_error($$SELECT app.record_login_events('[{"at": 1}]', 'nope')$$, '23514', 'танихгүй realm');
+UPDATE app.installer_login_events SET at = now() - interval '91 days' WHERE failure = 'locked';
+SELECT app.record_login_events('[]') \g /dev/null
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.installer_login_events WHERE failure = 'locked'), '0', 'мөн 90 хоног');
+SET LOCAL ROLE gps_app;
+SELECT pg_temp.expect_error($$SELECT 1 FROM app.installer_login_events$$, '42501', 'апп суурилуулагчийн түүх уншихгүй');
 RESET ROLE;
 DO $$ BEGIN RAISE NOTICE 'login_events: бүх шалгалт давлаа'; END $$;
 ROLLBACK;

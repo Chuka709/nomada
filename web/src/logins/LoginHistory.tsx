@@ -1,6 +1,6 @@
 'use client';
 
-// Тохиргоо → Нэвтрэлтийн түүх (M09): ажилтнууд хэзээ, хаанаас нэвтэрсэн, амжилтгүй оролдлого. Зөвхөн уншина.
+// Тохиргоо → Нэвтрэлтийн түүх (M09): ажилтан, жолооч хэзээ, хаанаас нэвтэрсэн, амжилтгүй оролдлого. Зөвхөн уншина.
 import { useEffect, useState } from 'react';
 import { dayTitle } from '@/audit/audit-text';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -27,9 +27,9 @@ interface List {
   at: number;
 }
 
-export default function LoginHistory({ user }: { user: string }) {
+export default function LoginHistory({ who }: { who: string }) {
   const { block, handle } = useSettingsErrors();
-  const [filter, setFilter] = useState<LoginFilter>({ days: 30, user, result: '' });
+  const [filter, setFilter] = useState<LoginFilter>({ days: 30, who, result: '' });
   const [version, setVersion] = useState(0);
   const [list, setList] = useState<List | null>(null);
   const [failed, setFailed] = useState<{ text: string; forbidden: boolean } | null>(null);
@@ -61,6 +61,9 @@ export default function LoginHistory({ user }: { user: string }) {
   const patch = (p: Partial<LoginFilter>) => {
     setFilter((f) => ({ ...f, ...p }));
   };
+  // Жолоочийн хуудаснаас ирсэн: нэрийг нь түүхээс авна.
+  const driver = who.startsWith('driver:') ? who : null;
+  const driverName = list?.data.find((e) => `driver:${e.user.driver_id ?? ''}` === driver)?.user.name;
   const loadMore = async (from: List) => {
     setMore({ busy: true, error: '' });
     try {
@@ -79,7 +82,8 @@ export default function LoginHistory({ user }: { user: string }) {
         <div>
           <h1 id="lh-title">Нэвтрэлтийн түүх</h1>
           <p className="nm-muted">
-            Ажилтнууд хэзээ, ямар төхөөрөмжөөс нэвтэрсэн, хэн нэвтрэх гэж оролдоод чадаагүй. 90 хоног хадгална.
+            Ажилтан, жолооч хэзээ, хаанаас нэвтэрсэн, хэн нэвтрэх гэж оролдоод чадаагүй. 90 хоног хадгална. Жолоочийн
+            апп нэг нэвтэрснээ удаан санадаг тул аппаа нээх бүрд бичигдэхгүй.
           </p>
         </div>
       </header>
@@ -88,17 +92,22 @@ export default function LoginHistory({ user }: { user: string }) {
           <select
             className="nm-select"
             aria-label="Хэн"
-            value={filter.user}
+            value={filter.who}
             onChange={(e) => {
-              patch({ user: e.target.value });
+              patch({ who: e.target.value });
             }}
           >
             <option value="">Бүх хүн</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.display_name || u.email}
-              </option>
-            ))}
+            <option value="kind:staff">Бүх ажилтан</option>
+            <option value="kind:driver">Бүх жолооч</option>
+            {driver && <option value={driver}>{driverName ?? 'Сонгосон жолооч'}</option>}
+            <optgroup label="Ажилтан">
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.display_name || u.email}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <select
             className="nm-select"
@@ -143,7 +152,7 @@ export default function LoginHistory({ user }: { user: string }) {
             <div className="nm-empty">
               <p className="nm-strong">Бичлэг алга</p>
               <p className="nm-muted">
-                {filter.user || filter.result ? 'Шүүлтээ өөрчилж үзнэ үү.' : 'Энэ хугацаанд хэн ч нэвтрээгүй байна.'}
+                {filter.who || filter.result ? 'Шүүлтээ өөрчилж үзнэ үү.' : 'Энэ хугацаанд хэн ч нэвтрээгүй байна.'}
               </p>
             </div>
           )}
@@ -187,6 +196,7 @@ function Row({ a }: { a: Attempt }) {
       <div className="au-item__body">
         <p className="au-item__title">
           <span className="nm-strong">{e.user.name || e.user.email}</span>
+          {e.user.driver_id && <span className="nm-tag">Жолооч</span>}
           <span className={e.failure === null ? 'nm-muted' : 'lh-failed'}>{resultText(e)}</span>
         </p>
         {a.count > 1 && (

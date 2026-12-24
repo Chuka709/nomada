@@ -12,10 +12,11 @@ import { Section } from '@/ui/Section';
 import { Qr } from '@/ui/Qr';
 import { whenText } from '@/ui/when';
 import { cancelJob, createJob, extendJob, type Invite, listJobs, newInvite, type Unit } from './jobs-api';
+import { LoginsDialog } from './LoginsDialog';
 import { UnitPicker } from './UnitPicker';
 
 type Open =
-  { what: 'create' } | { what: 'link'; job: Job; invite: Invite } | { what: 'renew' | 'extend' | 'cancel'; job: Job };
+  { what: 'create' } | { what: 'link'; job: Job; invite: Invite } | { what: 'renew' | 'extend' | 'cancel' | 'logins'; job: Job };
 
 export function JobsSection({
   tenant,
@@ -44,7 +45,7 @@ export function JobsSection({
     reload();
     onChanged(notice);
   };
-  const act = (what: 'renew' | 'extend' | 'cancel', label: string, job: Job) => (
+  const act = (what: 'renew' | 'extend' | 'cancel' | 'logins', label: string, job: Job) => (
     <button
       type="button"
       className="nm-btn nm-btn--ghost nm-btn--sm"
@@ -125,6 +126,7 @@ export function JobsSection({
                       <span className="nm-muted nm-num">{s.detail}</span>
                     </td>
                     <td className="is-num">
+                      {act('logins', 'Нэвтрэлт', j)}
                       {j.status !== 'done' && j.status !== 'cancelled' && (
                         <>
                           {j.status !== 'expired' &&
@@ -189,7 +191,16 @@ export function JobsSection({
           }}
         />
       )}
-      {open !== null && open.what !== 'create' && open.what !== 'link' && (
+      {open?.what === 'logins' && (
+        <LoginsDialog
+          tenant={tenant}
+          job={open.job}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      )}
+      {open !== null && open.what !== 'create' && open.what !== 'link' && open.what !== 'logins' && (
         <JobDialog
           what={open.what}
           job={open.job}
