@@ -48,10 +48,10 @@ readable(){ # crypt нь тайлагдахгүй нэрийг чимээгүй 
   raw="$(wc -l < /tmp/raw)"; plain="$(wc -l < /tmp/plain)"
   [ "$raw" -eq "$plain" ] || fail "шифрийн түлхүүр буруу: $raw файлаас $plain нь тайлагдав"
 }
-gone_from_files(){ # хуулбарт байгаа (/tmp/plain) боловч эхэд байхгүй файлын тоо
-  rclone lsf -R --files-only "$FILES" > /tmp/src || fail "файлын санг уншиж чадсангүй"
-  sort /tmp/src > /tmp/src.s; sort /tmp/plain > /tmp/plain.s
-  comm -13 /tmp/src.s /tmp/plain.s | wc -l
+gone(){ # хуулбарт байгаа (/tmp/plain) боловч эхийн жагсаалтад (/tmp/src) алга файлууд → /tmp/gone; хэт олон бол зогсоно
+  sort /tmp/plain > /tmp/plain.s; comm -13 /tmp/src /tmp/plain.s > /tmp/gone
+  n="$(wc -l < /tmp/gone)"
+  [ "$n" -le "$MAX_DELETE" ] || fail "хэт олон устгал: $n файл эхэд алга (MAX_DELETE=$MAX_DELETE)"
 }
 drop_older(){ # зөвхөн YYYY-MM нэртэй, энэ сараас өмнөх хуулбар
   rclone lsf --dirs-only "$ROOT/" | sed 's#/$##' | grep -E '^[0-9]{4}-[0-9]{2}$' | while read -r old; do
@@ -64,20 +64,25 @@ drop_older(){ # зөвхөн YYYY-MM нэртэй, энэ сараас өмнө�
 
 case "${1:-}" in
   daily)
-    # Файлын сан гэнэт хоосорсон бол устгалыг хуулбарт давтахгүй: юу ч хийхээс өмнө зогсож, хүн шийднэ. Сүүлийн БҮТЭН
-    # хуулбартай харьцуулна: сарын 1-нд энэ сарынх хоосон, түүнтэй харьцуулбал хоосон санг «бүтэн» гэж тэмдэглэнэ.
+    # Файлын сан гэнэт хоосорсон бол устгалыг хуулбарт давтахгүй: зогсоож, хүн шийднэ. Эхийг НЭГ удаа жагсааж, зөвхөн тэр
+    # жагсаалтаар шалгасан файлыг хасна: `sync` бол шалгалтаас хойш хоосорсон санг дагаад хуулбарыг хоослоно.
+    MAX_DELETE="${MAX_DELETE:-1000}"
+    rclone lsf -R --files-only "$FILES" > /tmp/src.raw || fail "файлын санг уншиж чадсангүй"
+    sort /tmp/src.raw > /tmp/src
+    # Эхлээд сүүлийн БҮТЭН хуулбартай: сарын 1-нд энэ сарынх хоосон, түүнтэй харьцуулбал хоосон санг «бүтэн» гэж тэмдэглэнэ.
     keys "$ROOT/complete" > /tmp/marks || fail "нөөцийг уншиж чадсангүй"
-    if [ -s /tmp/marks ]; then
-      m="$(latest)"; vault "$m"; readable "$m"
-      gone="$(gone_from_files)" || exit 1
-      [ "$gone" -le "${MAX_DELETE:-1000}" ] || fail "хэт олон устгал: $gone файл эхэд алга (MAX_DELETE=${MAX_DELETE:-1000})"
-    fi
-    vault "$MONTH"; readable "$MONTH"
-    copy sync "$FILES" vault:
+    if [ -s /tmp/marks ]; then m="$(latest)"; vault "$m"; readable "$m"; gone; fi
+    vault "$MONTH"; readable "$MONTH"; gone
+    copy copy "$FILES" vault:
+    if [ -s /tmp/gone ]; then rclone delete --files-from-raw /tmp/gone vault:; fi
+    # Хуулах зуур эх хоосорсон бол дутуу хуулбарыг «бүтэн» гэж тэмдэглэхгүй.
+    keys vault: > /tmp/plain || fail "нөөцийг уншиж чадсангүй"; sort /tmp/plain > /tmp/plain.s
+    n="$(comm -23 /tmp/src /tmp/plain.s | wc -l)"
+    [ "$n" -le "$MAX_DELETE" ] || fail "хуулбар дутуу: хуулах зуур $n файл эхээс алга болов"
     date -u +%Y-%m-%dT%H:%M:%SZ | rclone rcat "$ROOT/complete/$MONTH"
     drop_older
     ;;
-  recent) m="$(latest)"; vault "$m"; copy --max-age 2h copy "$FILES" vault: ;;
+  recent) m="$(latest)"; vault "$m"; copy --max-age 2h copy "$FILES" vault:; date -u +%Y-%m-%dT%H:%M:%SZ | rclone rcat "$ROOT/recent" ;;
   restore) m="$(latest)"; vault "$m"; readable "$m"; [ "$plain" -gt 0 ] || fail "хуулбар хоосон"; echo "хуулбар: $m${AT:+ ($AT)}, $plain файл"; copy --ignore-existing copy vault: "$FILES" ;;
   list) m="$(latest)"; vault "$m"; readable "$m"; rclone lsf -R --files-only --format sp --separator ' ' vault: ;;
   *) fail "хэрэглээ: files.sh <daily|recent|restore|list>" ;;

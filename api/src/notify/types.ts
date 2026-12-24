@@ -106,6 +106,31 @@ export const InvoiceMail = z
   .transform((r) => ({ ...r, message_id: `invoice-${r.invoice_id}-${r.kind}-${r.user_id}-${String(r.queued_at.getTime())}` }));
 export type InvoiceMail = z.infer<typeof InvoiceMail>;
 
+/** `app.claim_document_mails()`-ийн мөр: дуусах дөхсөн, хэтэрсэн баримтууд, хүн бүрд өдөрт нэг (M06). */
+export const DocumentMail = z
+  .object({
+    tenant_id: z.string(),
+    user_id: z.string(),
+    day: z.string(),
+    attempt: z.number().int(),
+    email: z.string(),
+    name: z.string(),
+    /** Байгууллагын цагаар илгээж буй өдөр: дахин оролдсон бол `day`-ээс хойш. */
+    today: z.string(),
+    total: z.number().int().min(1),
+    items: z.array(
+      z.object({
+        unit_name: z.string(),
+        plate_number: z.string().nullable(),
+        kind: z.enum(['insurance', 'inspection', 'permit', 'registration', 'other']),
+        title: z.string().nullable(),
+        expires_on: z.string(),
+      }),
+    ),
+  })
+  .transform((r) => ({ ...r, message_id: `documents-${r.user_id}-${r.day}` }));
+export type DocumentMail = z.infer<typeof DocumentMail>;
+
 /** `app.claim_driver_pushes()`-ийн мөр: жолоочийн нэг төхөөрөмж рүү явах мэдэгдэл (ADR-0022 §7). */
 export const DriverPush = z
   .object({

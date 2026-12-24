@@ -23,6 +23,7 @@ const OBJECTS = {
   device: 'units.configure',
   device_command: 'units.configure',
   installation_job: 'units.configure',
+  unit_document: 'units.configure',
   driver: 'drivers.view',
   driver_field: 'drivers.view',
   place: 'positions.view',
