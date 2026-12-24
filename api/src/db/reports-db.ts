@@ -182,6 +182,12 @@ export class ReportsDb {
     return rows[0]?.n ?? 0;
   }
 
+  /** Машины баримтын хугацааны сануулга: байгууллага бүрд өдөрт нэг удаа, өглөөний 8-аас. `notify` илгээнэ. */
+  async queueDocumentReminders(): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.queue_document_reminders() AS n');
+    return rows[0]?.n ?? 0;
+  }
+
   async backlog(): Promise<{ queued: number; running: number; oldest_s: number; schedule_lag_s: number }> {
     const { rows } = await this.#pool.query<{ queued: number; running: number; oldest_s: number; schedule_lag_s: number }>(
       `SELECT queued::int AS queued, running::int AS running, oldest_s, app.report_schedule_lag() AS schedule_lag_s

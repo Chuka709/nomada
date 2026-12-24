@@ -1,0 +1,5 @@
+<!-- Нөөцийн түлхүүр солих: хуучин (id 1) нь уншихад үлдэж, шинэ (id 2) нь бичихэд. infra/runbooks/clickhouse-restore.md -->
+<clickhouse><storage_configuration><disks><backup_encrypted>
+    <key_hex id="2" from_env="CH_BACKUP_CIPHER_KEY_2"/>
+    <current_key_id>2</current_key_id>
+</backup_encrypted></disks></storage_configuration></clickhouse>

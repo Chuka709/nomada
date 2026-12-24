@@ -1,0 +1,13 @@
+# Туршилтын илгээлт: и-мэйл түр орчны Mailpit руу. Production-ий хүлээн авагч, SMTP, Watchdog-ийн гадны үйлчилгээ staging-д.
+global: { smtp_smarthost: "drill-mailpit:1025", smtp_from: "alerts@nomada.test", smtp_require_tls: false }
+route:
+  receiver: ops
+  group_by: [alertname]
+  group_wait: 1s
+  group_interval: 3s
+  repeat_interval: 1h
+  routes: [ { matchers: ['alertname="Watchdog"'], receiver: none } ]
+receivers:
+  - name: none
+  - name: ops
+    email_configs: [ { to: "ops@nomada.test", send_resolved: true } ]

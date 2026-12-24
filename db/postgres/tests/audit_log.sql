@@ -35,7 +35,7 @@ SELECT pg_temp.expect_eq((
        'driver_actions', 'driver_app_invites', 'driver_push_devices', 'driver_pushes', 'driver_assignment_log',
        'chat_messages', 'chat_threads',
        'installation_devices', 'installation_events', 'installation_invites', 'installation_job_units', 'installation_photos',
-       'place_photos', 'report_runs', 'route_stops', 'unit_drive_factors', 'outbox',    -- явц, тооцоо, файл
+       'place_photos', 'report_runs', 'route_stops', 'unit_document_files', 'unit_drive_factors', 'outbox',    -- явц, тооцоо, файл
        'user_notification_settings'])                                                   -- хүний өөрийнх нь мэдэгдэл
   ), NULL, 'бүх тохиргооны хүснэгт бүртгэлтэй');
 
