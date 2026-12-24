@@ -105,7 +105,8 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
   const cleared = clearedAuthTxCookie(env);
   res.cookies.set(s.name, s.value, s.options);
   res.cookies.set(cleared.name, cleared.value, cleared.options);
-  if (env.realm.kind === 'staff') {
+  // Админ вэбийн ажилтан (энэ файлыг хуваалцдаг) байгууллагагүй, жолоочийн апп өөрийн замтай.
+  if (env.realm.kind === 'staff' && !env.realm.tenantless) {
     const zones = await loadZones(env, session.at);
     // Уншигдаагүй бол өмнөх хүнийхийг арилгана. Нууц биш, хуудасны код уншина.
     res.cookies.set(ZONE_COOKIE, zones ? zoneCookie(zones) : '', {
