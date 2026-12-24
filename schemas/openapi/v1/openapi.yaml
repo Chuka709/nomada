@@ -771,6 +771,350 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /unit-documents:
+    get:
+      tags: [Units]
+      operationId: listUnitDocuments
+      summary: Машины баримт бичгийн жагсаалт
+      description: |
+        Эрт дуусах нь эхэндээ, хугацаагүй нь төгсгөлд. Эрх `units.configure`; зөвхөн харагддаг, архивлаагүй машинуудынх.
+        Солигдсон (`replaced`) баримтыг `state=replaced` эсвэл `include_replaced=true`-гээр л буцаана.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: unit_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/UnitDocumentState'
+        - name: kind
+          in: query
+          schema:
+            $ref: '#/components/schemas/UnitDocumentKind'
+        - name: include_replaced
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: q
+          in: query
+          description: Машины нэр, улсын дугаар, баримтын дугаараар (том жижиг үсэг, зай хамаарахгүй).
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UnitDocument'
+                  next_cursor:
+                    type: [string, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-documents/summary:
+    get:
+      tags: [Units]
+      operationId: getUnitDocumentsSummary
+      summary: Хугацаа хэтэрсэн, дуусах дөхсөн баримтын тоо
+      description: |
+        Эрх `units.configure`; зөвхөн харагддаг машинуудынх.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expired, expiring]
+                properties:
+                  expired:
+                    type: integer
+                  expiring:
+                    type: integer
+                    description: 30 хоногийн дотор дуусах.
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/documents:
+    parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Units]
+      operationId: createUnitDocument
+      summary: Баримт нэмэх
+      description: |
+        Сунгахад шинээр нэмнэ: ижил төрөл, нэртэй, илүү хожуу дуусах нь байвал хуучин нь `replaced` болж, сануулга зогсоно.
+        30, 7 хоногийн өмнө болон хэтэрмэгц `units.configure` эрхтэй, машин нь харагддаг хүмүүст и-мэйлээр сануулна.
+        Нэг машинд ≤ 200 баримт (давбал 409). Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitDocumentCreate'
+      responses:
+        '201':
+          description: Нэмсэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitDocument'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-documents/{document_id}:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [Units]
+      operationId: updateUnitDocument
+      summary: Баримт засах
+      description: |
+        Илгээсэн талбар л өөрчлөгдөнө. Хугацааг засвал дахин сануулна. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitDocumentUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitDocument'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Units]
+      operationId: deleteUnitDocument
+      summary: Баримт устгах
+      description: |
+        Хавсралтын хамт. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-documents/{document_id}/files:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Units]
+      operationId: addUnitDocumentFile
+      summary: Баримтад файл хавсаргах
+      description: |
+        Хүсэлтийн бие нь файл өөрөө: PDF ≤ 10 MB, зураг ≤ 5 MB. Төрлийг агуулгаар нь шалгана. Нэг баримтад ≤ 10 файл,
+        байгууллагад нийт ≤ 10 GB (давбал 409). Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Хавсаргасан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitDocumentFile'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: Зураг 5 MB, PDF 10 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: PDF, JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /unit-documents/{document_id}/files/{file_id}:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: file_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Units]
+      operationId: getUnitDocumentFile
+      summary: Хавсаргасан файл
+      description: |
+        PDF-ийг татах файлаар (`Content-Disposition: attachment`) өгнө. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Units]
+      operationId: deleteUnitDocumentFile
+      summary: Хавсаргасан файл устгах
+      description: |
+        Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /unit-fields:
     get:
       tags: [Units]
@@ -11515,6 +11859,148 @@ components:
           uniqueItems: true
           items:
             $ref: './components/common.yaml#/components/schemas/Uuid'
+    UnitDocumentKind:
+      type: string
+      description: Даатгал, техникийн үзлэг, зөвшөөрөл, гэрчилгээ, бусад.
+      enum: [insurance, inspection, permit, registration, other]
+    UnitDocumentState:
+      type: string
+      description: |
+        `expiring` — 30 хоногийн дотор дуусна (өнөөдөр дуусах нь орно); `replaced` — сунгасан нь бий; `no_expiry` — хугацаагүй.
+      enum: [valid, expiring, expired, replaced, no_expiry]
+    UnitDocumentFile:
+      type: object
+      required: [id, content_type, size_bytes, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [application/pdf, image/jpeg, image/png, image/webp]
+        size_bytes:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    UnitDocument:
+      type: object
+      required: [id, unit, kind, title, number, issuer, issued_on, expires_on, note, state, days_left, files, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit:
+          type: object
+          required: [id, name, plate_number, type, icon, color]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            plate_number:
+              type: [string, 'null']
+            type:
+              type: string
+            icon:
+              type: [string, 'null']
+            color:
+              type: [string, 'null']
+        kind:
+          $ref: '#/components/schemas/UnitDocumentKind'
+        title:
+          type: [string, 'null']
+          maxLength: 100
+          description: Баримтын нэр. `other` төрөлд заавал.
+        number:
+          type: [string, 'null']
+          maxLength: 100
+        issuer:
+          type: [string, 'null']
+          maxLength: 200
+          description: Олгосон байгууллага, даатгалын компани.
+        issued_on:
+          type: [string, 'null']
+          format: date
+        expires_on:
+          type: [string, 'null']
+          format: date
+          description: Хүчинтэй сүүлийн өдөр. `null` — хугацаагүй, сануулахгүй.
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+        state:
+          $ref: '#/components/schemas/UnitDocumentState'
+        days_left:
+          type: [integer, 'null']
+          description: Байгууллагын цагаар дуусах хүртэлх хоног; хэтэрсэн бол сөрөг. Хугацаагүй, солигдсон бол `null`.
+        files:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/UnitDocumentFile'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    UnitDocumentCreate:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          $ref: '#/components/schemas/UnitDocumentKind'
+        title:
+          type: [string, 'null']
+          maxLength: 100
+          description: Баримтын нэр. `other` төрөлд заавал.
+        number:
+          type: [string, 'null']
+          maxLength: 100
+        issuer:
+          type: [string, 'null']
+          maxLength: 200
+          description: Олгосон байгууллага, даатгалын компани.
+        issued_on:
+          type: [string, 'null']
+          format: date
+        expires_on:
+          type: [string, 'null']
+          format: date
+          description: Хүчинтэй сүүлийн өдөр. `null` — хугацаагүй, сануулахгүй.
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+    UnitDocumentUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          $ref: '#/components/schemas/UnitDocumentKind'
+        title:
+          type: [string, 'null']
+          maxLength: 100
+          description: Баримтын нэр. `other` төрөлд заавал.
+        number:
+          type: [string, 'null']
+          maxLength: 100
+        issuer:
+          type: [string, 'null']
+          maxLength: 200
+          description: Олгосон байгууллага, даатгалын компани.
+        issued_on:
+          type: [string, 'null']
+          format: date
+        expires_on:
+          type: [string, 'null']
+          format: date
+          description: Хүчинтэй сүүлийн өдөр. `null` — хугацаагүй, сануулахгүй.
+        note:
+          type: [string, 'null']
+          maxLength: 1000
     ArchivedUnit:
       type: object
       required: [id, name, plate_number, type, icon, color, created_at, archived_at]

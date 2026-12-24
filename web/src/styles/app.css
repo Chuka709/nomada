@@ -4800,6 +4800,114 @@ label.rt-free__row {
   justify-content: flex-end;
 }
 
+/* Машины баримт бичиг */
+.docs-page__kind {
+  width: auto;
+}
+.docs-table__doc small {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+}
+.docs-table tr[data-state='replaced'] td {
+  color: var(--ink-muted);
+}
+.docs-table__date .nm-num + .nm-tag {
+  margin-inline-start: var(--space-2);
+}
+.docs-table__files a {
+  margin-inline-end: var(--space-3);
+  color: var(--brand);
+}
+.docs-unit,
+.docs-unit__foot {
+  display: grid;
+  gap: var(--space-3);
+}
+.docs-unit__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+.docs-unit__table {
+  overflow-x: auto;
+}
+.docs-table td {
+  height: 52px;
+}
+.docs-dialog__del {
+  margin-inline-end: auto;
+}
+.docs-dialog__unit {
+  margin: 0;
+}
+.docs-dialog__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: var(--space-4);
+}
+.docs-dialog__note {
+  height: auto;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+.docs-dialog__attach {
+  justify-self: start;
+}
+.docs-dialog__pick ul {
+  max-height: 168px;
+}
+.docs-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.docs-files li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.docs-files li > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Утас: мөр бүр нэг баримт — машин, баримт, хугацаа, үйлдэл доош дараалж, хажуу тийш гүйлгэхгүй. */
+@media (max-width: 640px) {
+  .docs-table,
+  .docs-table tbody {
+    display: block;
+  }
+  .docs-table thead {
+    display: none;
+  }
+  .docs-table tr {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-6);
+    border-bottom: 1px solid var(--border);
+  }
+  .docs-table td,
+  .units-page__table .docs-table td:first-child {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .docs-table__files:empty {
+    display: none;
+  }
+  .docs-table .ar-units__acts {
+    justify-content: flex-start;
+  }
+  .docs-unit .docs-table tr {
+    padding-inline: 0;
+  }
+}
+
 /* ---------- Модуль, үнэ ---------- */
 .module-off {
   align-content: center;
