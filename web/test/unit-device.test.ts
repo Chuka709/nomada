@@ -84,6 +84,8 @@ describe('холболт', () => {
   it('солихоос өмнөх мессежийг шинэ төхөөрөмжийнх гэж үзэхгүй', () => {
     expect(linkOf(state(null, 'offline'), device).kind).toBe('waiting');
     expect(linkOf(state('2026-12-19T23:59:00Z', 'online'), device).kind).toBe('waiting');
+    // Солих агшинд замд явсан хуучин төхөөрөмжийн мессеж.
+    expect(linkOf(state('2026-12-20T00:00:03Z', 'online'), device).kind).toBe('waiting');
     expect(linkOf(state('2026-12-20T00:01:00Z', 'online'), device).kind).toBe('online');
     expect(linkOf(state('2026-12-20T00:01:00Z', 'offline'), device).kind).toBe('offline');
   });

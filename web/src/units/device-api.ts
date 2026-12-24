@@ -126,10 +126,12 @@ export async function removeDevice(unitId: string, id: string, fetchFn: typeof f
 }
 
 export type Link = { kind: 'waiting' } | { kind: 'online' | 'offline'; lastMs: number };
+/** Gateway шинэ бүртгэлийг авах хооронд хуучин төхөөрөмжийн мессеж орж ирж болно. */
+const HANDOVER_MS = 10_000;
 /** Суурилуулахаас өмнөх мессеж хуучин төхөөрөмжийнх: шинэ нь холбогдсон гэж үзэхгүй. */
 export function linkOf(state: UnitState, device: Device): Link {
   const lastMs = lastSeenMs(state);
-  if (lastMs === null || lastMs < Date.parse(device.installed_at)) return { kind: 'waiting' };
+  if (lastMs === null || lastMs < Date.parse(device.installed_at) + HANDOVER_MS) return { kind: 'waiting' };
   return { kind: state.connection.status === 'online' ? 'online' : 'offline', lastMs };
 }
 

@@ -136,7 +136,10 @@ export class DevicesController {
   /** OpenAPI `listUnitDevices`: суурилуулалтын түүх, шинээс хуучин руу (идэвхтэй нь эхэнд). */
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentPrincipal() p: Principal, @Param('unit_id') unitParam: string): Promise<{ data: DeviceView[]; timezone: string }> {
+  async list(
+    @CurrentPrincipal() p: Principal,
+    @Param('unit_id') unitParam: string,
+  ): Promise<{ data: DeviceView[]; timezone: string }> {
     DevicesController.allow(p);
     const unitId = unitIdOf(unitParam);
     const [rows, zone] = await this.db.withTenant(p.tenantId, async (tx) => {
