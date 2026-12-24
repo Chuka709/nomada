@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { NotifyDb } from '../db/notify-db';
 import { LoginEventSource } from '../idp/login-events';
+import { AuditPurge } from './audit-purge';
 import { emailSender } from './email-sender';
 import { LoginEventCollector } from './login-collector';
 import type { NotifyEnv } from './notify-env';
@@ -122,6 +123,7 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
   }
 
   const stop = new AbortController();
+  const audit = new AuditPurge(db, { log });
   let logins: LoginEventCollector | null = null;
   if (env.LOGIN_EVENTS_CLIENT_SECRET) {
     const source = new LoginEventSource({
@@ -133,7 +135,7 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
     logins = new LoginEventCollector(db, { page: (from, first, max) => source.page(from, first, max), pollMs: env.LOGIN_EVENTS_POLL_MS, log });
   } else log('warn', 'LOGIN_EVENTS_CLIENT_SECRET алга: нэвтрэлтийн түүх цуглуулахгүй');
   const server = createServer((req, res) => {
-    void respond(req.url ?? '', workers, db, logins).then(({ status, body }) => {
+    void respond(req.url ?? '', workers, db, logins, audit).then(({ status, body }) => {
       res.writeHead(status, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8' }).end(body);
     });
   });
@@ -148,6 +150,7 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
     );
   }
   if (logins) running.push(logins.run(stop.signal));
+  running.push(audit.run(stop.signal));
   log('info', `ажиллаж байна: ${workers.map((w) => w.channel).join(', ') || 'суваг алга'}`);
 
   return {
@@ -173,7 +176,13 @@ const listen = (server: Server, port: number, host: string): Promise<void> =>
     });
   });
 
-async function respond(url: string, workers: Worker[], db: NotifyDb, logins: LoginEventCollector | null): Promise<{ status: number; body: string }> {
+async function respond(
+  url: string,
+  workers: Worker[],
+  db: NotifyDb,
+  logins: LoginEventCollector | null,
+  audit: AuditPurge,
+): Promise<{ status: number; body: string }> {
   if (url === '/healthz') {
     const stuck = workers.filter((w) => Date.now() - w.lastClaimAt > STUCK_MS).map((w) => w.channel);
     return stuck.length === 0 ? { status: 200, body: 'ok\n' } : { status: 503, body: `гацсан: ${stuck.join(', ')}\n` };
@@ -191,6 +200,11 @@ async function respond(url: string, workers: Worker[], db: NotifyDb, logins: Log
     lines.push('# TYPE notify_login_events_total counter', `notify_login_events_total ${String(logins.recorded)}`);
     lines.push('# TYPE notify_login_events_last_success_timestamp_seconds gauge', `notify_login_events_last_success_timestamp_seconds ${String(Math.floor((logins.lastSuccessAt ?? 0) / 1000))}`);
   }
+  lines.push('# TYPE notify_audit_purged_total counter', `notify_audit_purged_total ${String(audit.deleted)}`);
+  lines.push(
+    '# TYPE notify_audit_purge_last_success_timestamp_seconds gauge',
+    `notify_audit_purge_last_success_timestamp_seconds ${String(Math.floor((audit.lastSuccessAt ?? 0) / 1000))}`,
+  );
   let up = 1;
   try {
     const rows = await db.backlog();
