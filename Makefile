@@ -109,7 +109,7 @@ db-new:            ## Шинэ migration: DB=pg|ch NAME=add_drivers
 db-check:          ## RLS бүтэц + tenant тусгаарлалтын тест
 	./scripts/dev/db-check.sh
 
-dr-drill:          ## Нөөцлөлт, сэргээлтийн туршилт түр орчинд (~3 мин; local санг зөвхөн уншина; ONLY=postgres|clickhouse|files)
+dr-drill:          ## Нөөцлөлт, сэргээлтийн туршилт түр орчинд (~3 мин; local санг зөвхөн уншина; ONLY=postgres|clickhouse|files|schedule)
 	./scripts/dr/drill.sh $(ONLY)
 
 schemas-lint:      ## Гэрээ: buf lint/format, fixture, OpenAPI lint

@@ -1,0 +1,67 @@
+# Нөөцлөлтийн анхааруулга (docs/06-backup-dr.md). Хариу арга хэмжээ: infra/runbooks/backup-alerts.md
+# Дээд нас (max_age) нь infra/backup/schedule.conf-оос метрикээр ирнэ: хуваарь өөрчилбөл энд засах зүйлгүй.
+# Шалгах: promtool test rules infra/monitoring/backup.rules.test.yaml
+groups:
+  - name: backup
+    rules:
+      - alert: BackupLate
+        expr: time() - nomada_backup_last_success_timestamp_seconds > nomada_backup_max_age_seconds
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Нөөц хоцорсон: {{ $labels.backup }}"
+          description: "Сүүлийн бүтэн нөөцөөс хойш {{ $value | humanizeDuration }} өнгөрсөн (нэг ч нөөц байхгүй бол 1970 оноос тоолно)."
+
+      # Шинэ зургийн 15 минутын ажил нэг удаа унах нь хэвийн: үргэлжилбэл BackupLate мэдэгдэнэ.
+      - alert: BackupFailed
+        expr: nomada_backup_task_last_exit_code{task!="files-recent"} != 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Нөөцлөлт амжилтгүй: {{ $labels.task }}"
+          description: "Дүн {{ $value }} (124 — хугацаа хэтэрсэн, 137 — тасарсан). 30 минутын дараа өөрөө давтана."
+
+      - alert: WalArchiveStuck
+        expr: nomada_backup_wal_oldest_unarchived_seconds > 300
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL-ийн WAL архив зогссон"
+          description: "{{ $value | humanizeDuration }} хүлээсэн файл байна. Сервер алдагдвал энэ хугацааны өгөгдөл алдагдана; диск дүүрвэл сан зогсоно."
+
+      - alert: BackupLockWeak
+        expr: nomada_backup_lock_days < nomada_backup_lock_required_days
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Нөөцийн сангийн түгжээ (Object Lock) унтарсан эсвэл богиноссон"
+          description: "Одоо {{ $value }} хоног. Хэн нэгэн санаатай өөрчилсөн байж болзошгүй."
+
+      - alert: BackupUnreadable
+        expr: nomada_backup_readable == 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Нөөцийн төлөв уншигдахгүй байна: {{ $labels.system }}"
+          description: "Нөөц байгаа эсэхийг шалгаж чадахгүй байна."
+
+      # Хянагч өөрөө унавал бусад дүрэм чимээгүй болно.
+      - alert: BackupMonitorDown
+        expr: >-
+          absent(up{job="backup"} == 1)
+          or absent(nomada_backup_status_timestamp_seconds)
+          or time() - nomada_backup_status_timestamp_seconds > 900
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Нөөцлөгч ажиллахгүй байна"
+          description: "Нөөцлөлт ч, түүний хяналт ч зогссон."
+
+  - name: watchdog
+    rules:
+      # Үргэлж асаалттай: Alertmanager үүнийг гадны «чимээгүй болбол дуудна» үйлчилгээ рүү илгээнэ. Prometheus, Alertmanager,
+      # и-мэйл өөрөө унасныг зөвхөн ингэж мэднэ (staging-д холбоно).
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: none }
+        annotations: { summary: "Анхааруулгын зам ажиллаж байна" }
