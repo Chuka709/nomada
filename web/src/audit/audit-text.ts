@@ -95,6 +95,7 @@ const FIELD: Record<string, string> = {
   unit_access: 'Харах машин',
   permissions: 'Эрх',
   groups: 'Машины бүлэг',
+  signed_out: 'Нэвтэрсэн төхөөрөмж',
   units: 'Машин',
   geofences: 'Геозон',
   geofence_groups: 'Геозоны бүлэг',

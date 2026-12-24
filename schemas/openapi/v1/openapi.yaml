@@ -4486,6 +4486,103 @@ paths:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
 
+  /users/{user_id}/sessions:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Users]
+      operationId: listUserSessions
+      summary: Ажилтны нэвтэрсэн төхөөрөмжүүд
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Өөрийнх (`/me/sessions` ашиглана) болон илүү эрхтэй хүнийх бол 403.
+        Сүүлд ашигласнаар эрэмбэлнэ, `current` үргэлж `false`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, other_push_devices]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/MySession'
+                  other_push_devices:
+                    description: Анхааруулгын push авдаг хөтчийн тоо.
+                    type: integer
+                    minimum: 0
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+    delete:
+      tags: [Users]
+      operationId: endUserSessions
+      summary: Ажилтныг бүх төхөөрөмжөөс нь гаргах
+      description: Утас, компьютераа гээсэн үед. Бүртгэл идэвхтэй үлдэнэ, push мэдэгдэл зогсоно. Үйлдлийн бүртгэлд бичигдэнэ.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Гаргасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+
+  /users/{user_id}/sessions/{session_id}:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+    delete:
+      tags: [Users]
+      operationId: endUserSession
+      summary: Ажилтныг нэг төхөөрөмжөөс гаргах
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Гаргасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+
   /users/{user_id}/reset-mfa:
     parameters:
       - name: user_id

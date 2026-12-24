@@ -13,7 +13,9 @@ const Session = z.object({
   last_seen_at: z.string(),
 });
 export type Session = z.infer<typeof Session>;
-const Sessions = z.object({ data: z.array(Session), other_push_devices: z.number(), new_device_mail: z.boolean() });
+const UserSessions = z.object({ data: z.array(Session), other_push_devices: z.number() });
+export type UserSessions = z.infer<typeof UserSessions>;
+const Sessions = UserSessions.extend({ new_device_mail: z.boolean() });
 export type Sessions = z.infer<typeof Sessions>;
 
 const load = async (fetchFn: typeof fetch): Promise<Sessions> =>
@@ -39,6 +41,18 @@ export async function endOtherSessions(fetchFn: typeof fetch = fetch): Promise<v
 }
 export async function setNewDeviceMail(enabled: boolean, fetchFn: typeof fetch = fetch): Promise<void> {
   await call('me/sessions/mail', json('PUT', { enabled }), fetchFn);
+}
+
+// Администратор ажилтныхаа төхөөрөмжийг (`/v1/users/{id}/sessions`).
+const ofUser = (user: string): string => `users/${encodeURIComponent(user)}/sessions`;
+export async function getUserSessions(user: string, fetchFn: typeof fetch = fetch): Promise<UserSessions> {
+  return parse(UserSessions, await call(ofUser(user), {}, fetchFn));
+}
+export async function endUserSession(user: string, id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(`${ofUser(user)}/${encodeURIComponent(id)}`, { method: 'DELETE' }, fetchFn);
+}
+export async function endUserSessions(user: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(ofUser(user), { method: 'DELETE' }, fetchFn);
 }
 
 export const deviceName = (s: Pick<Session, 'browser' | 'os'>): string =>

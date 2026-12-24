@@ -27,7 +27,7 @@ const BASE = [
   'sensors/sensors',
   'state/states', 'units/groups', 'units/unit-archive', 'units/unit-copy', 'units/unit-documents', 'units/unit-fields', 'units/units',
   'users/me-sessions',
-  'users/roles', 'users/users',
+  'users/roles', 'users/user-sessions', 'users/users',
 ];
 
 let owner: Pool;

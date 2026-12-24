@@ -25,6 +25,7 @@ import { parse, pathId } from '../drivers/shared';
 import { EmailTakenError, UserIdp } from '../idp/user-idp';
 import { RealtimeKick } from '../realtime/realtime-kick';
 import { assignableRole, covers, lockAsManager, manage, needsMfa } from './access';
+import { DeviceSessions } from './device-sessions';
 
 // OpenAPI `listUsers` … `resetUserMfa` (M09). Нууц үг энэ API-аар хэзээ ч дамжихгүй: Keycloak имэйлээр холбоос илгээнэ.
 // Keycloak-ийн дуудлага transaction-ий гадна; дундаас нь тасарвал «Дахин илгээх» нь дутууг нь гүйцээнэ.
@@ -134,6 +135,7 @@ export class UsersController {
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(UserIdp) private readonly idp: UserIdp,
     @Inject(RealtimeKick) private readonly realtime: RealtimeKick,
+    @Inject(DeviceSessions) private readonly sessions: DeviceSessions,
   ) {}
 
   @Get()
@@ -265,6 +267,8 @@ export class UsersController {
     manage(p);
     const id = pathId(raw);
     const row = await this.db.withTenant(p.tenantId, (tx) => activeTarget(tx, p, id));
+    // Эхлээд: Keycloak-ийн logout дангаараа гээгдсэн утасны access token, push-ийг зогсоохгүй.
+    if (row.subject !== null) await this.sessions.endOthers({ tenantId: p.tenantId, userId: id, sub: row.subject, keep: null });
     if (row.subject === null || !(await this.idp.resetMfa(row.subject, needsMfa(row.permissions)))) {
       throw new ConflictException('Нэвтрэх бүртгэл нь үүсээгүй байна. Холбоос дахин илгээнэ үү');
     }
@@ -315,13 +319,13 @@ export class UsersController {
   }
 }
 
-async function load(tx: TenantTx, p: Principal, id: string): Promise<Row> {
+export async function load(tx: TenantTx, p: Principal, id: string): Promise<Row> {
   const [r] = await tx.query<Row>(GET_SQL, [p.tenantId, id]);
   if (!r) throw new NotFoundException();
   return r;
 }
 /** Түгжээтэй, дуудагчийн өөрчилж чадах хэрэглэгч. */
-async function target(tx: TenantTx, p: Principal, id: string, mine?: readonly string[]): Promise<Row> {
+export async function target(tx: TenantTx, p: Principal, id: string, mine?: readonly string[]): Promise<Row> {
   const permissions = mine ?? (await lockAsManager(tx, p));
   const r = await load(tx, p, id);
   if (r.id === p.userId) throw new ForbiddenException('Өөрийнхөө эрхийг өөрчлөх боломжгүй');

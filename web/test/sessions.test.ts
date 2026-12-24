@@ -2,7 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { reconnectIfAsked } from '@/realtime/kick';
 import { deviceId, recordDevice } from '@/server/auth-flow';
 import type { ServerEnv } from '@/server/env';
-import { deviceName, endOtherSessions, endSession, getSessions, setNewDeviceMail } from '@/sessions/sessions-api';
+import {
+  deviceName,
+  endOtherSessions,
+  endSession,
+  endUserSession,
+  endUserSessions,
+  getSessions,
+  getUserSessions,
+  setNewDeviceMail,
+} from '@/sessions/sessions-api';
 
 const session = {
   id: 'a',
@@ -25,6 +34,24 @@ describe('нэвтэрсэн төхөөрөмж', () => {
     expect(deviceName(session)).toBe('Chrome, Windows');
     expect(deviceName({ browser: null, os: 'Linux' })).toBe('Linux');
     expect(deviceName({ browser: null, os: null })).toBe('Танигдаагүй хөтөч');
+  });
+
+  it('ажилтных: жагсаалт, нэгийг болон бүгдийг гаргах', async () => {
+    const f = vi.fn<typeof fetch>((_, init) =>
+      Promise.resolve(
+        init?.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : Response.json({ data: [session], other_push_devices: 2 }),
+      ),
+    );
+    expect(await getUserSessions('u 1', f)).toEqual({ data: [session], other_push_devices: 2 });
+    await endUserSession('u 1', 'a/b', f);
+    await endUserSessions('u 1', f);
+    expect(f.mock.calls.map((c) => [c[0], c[1]?.method ?? 'GET'])).toEqual([
+      ['/api/v1/users/u%201/sessions', 'GET'],
+      ['/api/v1/users/u%201/sessions/a%2Fb', 'DELETE'],
+      ['/api/v1/users/u%201/sessions', 'DELETE'],
+    ]);
   });
 
   it('энэ хөтөч нэргүй бол бүртгээд дахин уншина; бүртгэж чадаагүй ч жагсаалт гарна', async () => {

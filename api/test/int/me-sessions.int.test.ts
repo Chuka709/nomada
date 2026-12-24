@@ -186,6 +186,78 @@ describe('нэвтэрсэн төхөөрөмж', () => {
   });
 });
 
+describe('ажилтны төхөөрөмж', () => {
+  const theirs = `/v1/users/${viewer.id}/sessions`;
+  const audit = async () =>
+    (
+      await owner.query<{ actor_name: string; object_name: string; names: string[] }>(
+        `SELECT actor_name, object_name, ARRAY(SELECT x ->> 'name' FROM jsonb_array_elements(changes -> 'signed_out' -> 'removed') x ORDER BY 1) AS names
+           FROM audit_log WHERE tenant_id = $1 AND changes ? 'signed_out' ORDER BY id`,
+        [t.tenant.id],
+      )
+    ).rows;
+  const clear = async () => {
+    await owner.query('ALTER TABLE audit_log DISABLE TRIGGER audit_log_no_update');
+    await owner.query(`DELETE FROM audit_log WHERE changes ? 'signed_out'`);
+    await owner.query('ALTER TABLE audit_log ENABLE TRIGGER audit_log_no_update');
+  };
+  beforeEach(clear);
+  afterAll(clear);
+
+  it('харах, нэгийг гаргах: токен шууд хүчингүй, push зогсоно, хэн гаргасан нь бүртгэгдэнэ', async () => {
+    await login(THEIRS, device('v'), viewer);
+    await push(THEIRS, 'theirs', viewer.id);
+    await push(PC, 'mine');
+    expect((await api.get(theirs, at(PC))).json()).toMatchObject({
+      data: [{ id: THEIRS, current: false, browser: 'Chrome', os: 'Windows', ip: '203.0.113.7' }],
+      other_push_devices: 1,
+    });
+    expect((await api.delete(`${theirs}/${THEIRS}`, at(PC))).statusCode).toBe(204);
+    expect((await api.get('/v1/me', at(THEIRS, viewer))).statusCode).toBe(401);
+    expect(idp.sessions.has(THEIRS)).toBe(false);
+    expect(await pushes()).toEqual(['mine']);
+    expect(kicked).toHaveLength(1);
+    expect((await owner.query('SELECT 1 FROM user_devices')).rowCount).toBe(0);
+    expect(await audit()).toEqual([{ actor_name: boss.displayName, object_name: viewer.displayName, names: ['Chrome (Windows)'] }]);
+    expect((await api.delete(`${theirs}/${THEIRS}`, at(PC))).statusCode).toBe(404);
+  });
+
+  it('бүгдийг гаргах: хэд хэдэн төхөөрөмж нэг бичлэг; өөрөө гарсан нь бүртгэгдэхгүй', async () => {
+    idp.sessions.set('their-phone', { id: 'their-phone', userId: viewer.idpSubject, ipAddress: '203.0.113.8', start: 1, lastAccess: 2 });
+    await login(THEIRS, device('v'), viewer);
+    await push(null, 'old', viewer.id);
+    expect((await api.delete(theirs, at(PC))).statusCode).toBe(204);
+    expect([...idp.sessions.keys()].sort()).toEqual([PC, PHONE, CAFE].sort());
+    expect(await pushes()).toEqual([]);
+    expect(await audit()).toEqual([
+      { actor_name: boss.displayName, object_name: viewer.displayName, names: ['Chrome (Windows)', 'Танигдаагүй хөтөч'] },
+    ]);
+    // Давтан дарахад юу ч нэмэгдэхгүй; удирдагч өөрөөсөө гарсан нь байгууллагын бүртгэлд орохгүй.
+    expect((await api.delete(theirs, at(PC))).statusCode).toBe(204);
+    expect((await api.delete(URL, at(PC))).statusCode).toBe(204);
+    expect(await audit()).toHaveLength(1);
+  });
+
+  it('утсаа гээсэн: баталгаажуулах аппыг салгахад токен ч шууд хүчингүй', async () => {
+    await push(THEIRS, 'theirs', viewer.id);
+    await api.post(`/v1/users/${viewer.id}/reset-mfa`, at(PC), {});
+    expect((await api.get('/v1/me', at(THEIRS, viewer))).statusCode).toBe(401);
+    expect(await pushes()).toEqual([]);
+  });
+
+  it('эрхгүй, өөрийнх 403; өөр хүний session 404; Keycloak унасан 503', async () => {
+    const calls = (url: string, sid: string, who: ReturnType<typeof at>) => [api.get(url, who), api.delete(url, who), api.delete(`${url}/${sid}`, who)];
+    const codes = async (xs: ReturnType<typeof calls>) => (await Promise.all(xs)).map((r) => r.statusCode);
+    expect(await codes(calls(`/v1/users/${boss.id}/sessions`, PHONE, at(THEIRS, viewer)))).toEqual([403, 403, 403]);
+    expect(await codes(calls(`/v1/users/${boss.id}/sessions`, PHONE, at(PC)))).toEqual([403, 403, 403]);
+    expect((await api.delete(`${theirs}/${PHONE}`, at(PC))).statusCode).toBe(404);
+    idp.down = true;
+    expect(await codes(calls(theirs, THEIRS, at(PC)))).toEqual([503, 503, 503]);
+    expect(idp.sessions.size).toBe(4);
+    expect((await owner.query('SELECT 1 FROM user_sessions')).rowCount).toBe(0);
+  });
+});
+
 describe('шинэ төхөөрөмжийн и-мэйл', () => {
   it('анхнаасаа унтраалттай; танил хөтчийг бүртгэсээр байх тул асаасны дараа зөвхөн танихгүйд', async () => {
     expect((await api.get(URL, at(PC))).json()).toMatchObject({ new_device_mail: false });
