@@ -88,7 +88,8 @@ services:
       - ../backup/clickhouse-disk.xml:/etc/clickhouse-server/config.d/backup-disk.xml:ro
       - ./clickhouse-no-merges.xml:/etc/clickhouse-server/config.d/no-merges.xml:ro
     mem_limit: 2g
-    healthcheck: { interval: 2s, timeout: 5s, retries: 30, test: ["CMD", "clickhouse-client", "--user", "gps", "--password", "gps_drill", "-q", "SELECT 1"] }
+    # Сүлжээний хаягаар: image эхлээд 127.0.0.1 дээр түр сервер асааж сан үүсгээд унтраадаг. Түүнийг «бэлэн» гэж андуурахгүй.
+    healthcheck: { interval: 2s, timeout: 5s, retries: 30, test: ["CMD-SHELL", "clickhouse-client --host $$HOSTNAME --user gps --password gps_drill -q 'SELECT 1'"] }
 
   # Хулгайлсан нөөцтэй, түлхүүргүй сервер.
   clickhouse-wrong:
