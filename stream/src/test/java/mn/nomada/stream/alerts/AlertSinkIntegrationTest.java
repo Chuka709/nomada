@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import mn.nomada.schemas.alert.v1.AlertEvent;
+import mn.nomada.schemas.alert.v1.AlertSensor;
 import mn.nomada.stream.Topics;
 import mn.nomada.stream.dlq.RecordingDlqWriter;
 import mn.nomada.stream.sink.CentrifugoClient;
@@ -150,6 +151,32 @@ class AlertSinkIntegrationTest {
           new ConsumerRecord<>(Topics.ALERT_EVENTS, 0, offset++, UNIT, e.build().toByteArray()));
     }
     sink.handle(batch);
+  }
+
+  @Test
+  void sensorValueIsStoredShownAndUpdatedWhenItEnds() throws Exception {
+    Instant started = Instant.now().minusSeconds(90);
+    AlertSensor low =
+        AlertSensor.newBuilder()
+            .setName("Хүчдэл")
+            .setKind("voltage")
+            .setUnit("В")
+            .setOp("below")
+            .setLimit(22)
+            .setValue(21.4)
+            .build();
+    AlertEvent.Builder open = event(started).clearEndedAt().addSensors(low);
+    handle(open);
+    JsonNode shown = published.getFirst().at("/broadcast/data/alert/sensors/0");
+    assertEquals("Хүчдэл", shown.path("name").asText());
+    assertEquals(21.4, shown.path("value").asDouble());
+    handle(
+        event(started)
+            .setEndedAt(Evaluator.ts(started.plusSeconds(60).toEpochMilli()))
+            .clearSensors()
+            .addSensors(low.toBuilder().setValue(19.8)));
+    handle(open);
+    assertEquals("19.8", one("SELECT sensors->0->>'value' FROM alerts"));
   }
 
   @Test

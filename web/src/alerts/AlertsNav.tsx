@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { TenantBlockedError } from '@/units/load-states';
 import { announceArrived, HANDLED } from './alert-events';
-import { clock } from './alert-list';
+import { clock, sensorsText } from './alert-list';
 import { countAlerts, listAlerts } from './alerts-api';
 import { connectAlerts } from './connect-alerts';
 import {
@@ -185,6 +185,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
                   }}
                 >
                   <span className="nm-strong">{p.rule_name}</span>
+                  {p.sensors.length > 0 && <span className="nm-num">{sensorsText(p)}</span>}
                   <span className="al-popup__who">
                     {p.unit_name}
                     <span className="nm-muted nm-num">

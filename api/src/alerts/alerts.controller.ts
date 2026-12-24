@@ -21,6 +21,7 @@ import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import type { SensorKind } from '../sensors/sensor';
 import { Uuid } from './rule-schema';
 
 // OpenAPI `listAlerts` … `setAlertAssignee` (M02, ADR-0019 §6): анхааруулгын төв. Мөрийг stream бичнэ; энд харах
@@ -60,7 +61,7 @@ const FROM = `FROM alerts a
     LEFT JOIN users ack ON ack.tenant_id = a.tenant_id AND ack.id = a.acknowledged_by
     LEFT JOIN users asg ON asg.tenant_id = a.tenant_id AND asg.id = a.assignee_id`;
 const COLS = `a.id::text AS id, a.rule_id::text AS rule_id, a.route_id::text AS route_id, a.rule_name, a.severity, a.started_at, a.fired_at, a.ended_at,
-    a.latitude, a.longitude, a.max_speed_kmh, a.late, a.acknowledged_at,
+    a.latitude, a.longitude, a.max_speed_kmh, a.sensors, a.late, a.acknowledged_at,
     a.acknowledged_by::text AS ack_id, ack.display_name AS ack_name,
     a.assignee_id::text AS asg_id, asg.display_name AS asg_name,
     u.id::text AS unit_id, u.name AS unit_name, u.plate_number, u.type AS unit_type, u.icon, u.color`;
@@ -129,6 +130,15 @@ const DELIVERIES_SQL = `SELECT d.channel, d.status, d.fallback, d.error, coalesc
    WHERE d.tenant_id = $1 AND d.alert_id = $2::uuid AND d.event = 'triggered' AND ($3 OR d.user_id = $4)
    ORDER BY d.created_at, d.id LIMIT 100`;
 
+/** `alerts.sensors`: мэдэгдэх мөчийн нэр, нэгж, хязгаар ба хамгийн их хазайсан утга (stream бичнэ). */
+interface AlertSensor {
+  name: string;
+  kind: SensorKind;
+  unit: string;
+  op: 'above' | 'below';
+  limit: number;
+  value: number;
+}
 interface AlertRow {
   id: string;
   rule_id: string | null;
@@ -141,6 +151,7 @@ interface AlertRow {
   latitude: number | null;
   longitude: number | null;
   max_speed_kmh: number | null;
+  sensors: AlertSensor[] | null;
   late: boolean;
   acknowledged_at: Date | null;
   ack_id: string | null;
@@ -192,6 +203,7 @@ interface AlertView {
   ended_at: string | null;
   location: { lat: number; lon: number } | null;
   max_speed_kmh: number | null;
+  sensors: AlertSensor[];
   late: boolean;
   acknowledged_at: string | null;
   acknowledged_by: Person | null;
@@ -226,6 +238,7 @@ const view = (r: AlertRow): AlertView => ({
   ended_at: r.ended_at?.toISOString() ?? null,
   location: r.latitude === null || r.longitude === null ? null : { lat: r.latitude, lon: r.longitude },
   max_speed_kmh: r.max_speed_kmh === null ? null : Math.round(r.max_speed_kmh * 10) / 10,
+  sensors: r.sensors ?? [],
   late: r.late,
   acknowledged_at: r.acknowledged_at?.toISOString() ?? null,
   acknowledged_by: person(r.ack_id, r.ack_name),

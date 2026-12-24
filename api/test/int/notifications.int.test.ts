@@ -66,8 +66,9 @@ async function fire(unit: SeedUnit, severity = 'warning'): Promise<string> {
   const id = `0a2e0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   await owner.query(
     `INSERT INTO alerts (tenant_id, id, rule_id, rule_version, rule_name, severity, unit_id, started_at, fired_at,
-                         latitude, longitude, max_speed_kmh, late)
-     VALUES ($1, $2, $3, 1, 'Хурд', $4, $5, date_trunc('second', now()), now(), 47.912345, 106.912345, 96, false)`,
+                         latitude, longitude, max_speed_kmh, sensors, late)
+     VALUES ($1, $2, $3, 1, 'Хурд', $4, $5, date_trunc('second', now()), now(), 47.912345, 106.912345, 96,
+             '[{"name":"Тэжээл","kind":"voltage","unit":"В","op":"below","limit":22,"value":21.4}]', false)`,
     [t.tenant.id, id, rule, severity, unit.id],
   );
   return id;
@@ -264,7 +265,7 @@ describe('webhook', () => {
     };
     expect(verify(hits[0], secret)).toBe(true);
     expect(JSON.parse(hits[0]?.body ?? '')).toMatchObject({
-      type: 'alert.triggered', alert: { id, location: { lat: 47.912345 } }, unit: { id: hidden.id },
+      type: 'alert.triggered', alert: { id, location: { lat: 47.912345 }, sensors: [{ name: 'Тэжээл', value: 21.4 }] }, unit: { id: hidden.id },
     });
     await owner.query(`UPDATE alerts SET ended_at = now() + interval '1 second' WHERE id = $1`, [id]);
     await soon(() => { expect(hits).toHaveLength(2); });

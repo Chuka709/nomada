@@ -172,7 +172,8 @@ alert.rules, geofences, unit.sensors (outbox relay, compacted) ─► RuleBook (
 - Мэдрэгчийн нөхцөл (`sensor`): мэдрэгчийг машин бүрд нэрээр нь (том, жижиг үсэг ялгахгүй) `unit.sensors`-оос олж, `Sensor`
   утгыг тооцно (API-ийн `readSensor`-той ижил, `schemas/sensors/cases.json`). Параметр ирээгүй бичлэгт өмнөх утга ≤ 2 цаг;
   бичлэгийн завсар > 2 цаг бол тохиолдол завсрын өмнө хаагдана. Мэдрэгчгүй, хүрээнээс гадуур, асаалт унтраалттай
-  (`only_ignition_on`) бол нөхцөл биелэхгүй.
+  (`only_ignition_on`) бол нөхцөл биелэхгүй. Хязгаар давсан утгын хамгийн их хазайсныг `RuleState.worst`-д хадгалж,
+  `AlertEvent.sensors`-оор эхлэх, дуусах мессежид илгээнэ.
 - Шинэ нөхцөлийн төрлийг танихгүй хуучин процесс тэр дүрмийг алгасна: topic → stream → migration → API → вэб дарааллаар гаргана.
 - Login: `gps_alert_sink`-ийн гишүүн (local: `gps_alerts`, `db-migrate.sh pg up` үүсгэнэ; нууц үг
   `ALERT_SINK_PG_PASSWORD`). Хүснэгтэд шууд эрхгүй, зөвхөн функц.

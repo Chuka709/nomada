@@ -63,4 +63,19 @@ message AlertEvent {
   bool late = 14;
   // Мэдэгдлийг өдөөсөн бичлэгийг gateway хүлээн авсан цаг: хоцрол хэмжих, хуучирсан цонхыг илгээхгүй байх.
   google.protobuf.Timestamp server_time = 15;
+  // Дүрмийн мэдрэгчийн нөхцөлүүдээс хязгаар давсан нь.
+  repeated AlertSensor sensors = 16;
+}
+
+// Анхааруулга гарах мөчийн нэр, нэгж: мэдрэгчийг дараа нь өөрчилсөн ч түүх хэвээр.
+message AlertSensor {
+  string name = 1;
+  // ADR-0025-ын төрөл: voltage, temperature, digital, …
+  string kind = 2;
+  string unit = 3;
+  // above, below
+  string op = 4;
+  double limit = 5;
+  // Нөхцөл биелснээс хойш хязгаараас хамгийн их хазайсан утга: above бол их нь, below бол бага нь.
+  double value = 6;
 }

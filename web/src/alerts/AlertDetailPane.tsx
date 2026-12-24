@@ -3,13 +3,13 @@
 // Нэг анхааруулга: байршил, баримт, хариуцагч, тайлбар, түүх.
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import MongoliaMap from '@/map/MongoliaMap';
 import { CHANNEL_LABEL, deliveryText } from '@/notifications/delivery-text';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { defaultIcon } from '@/units/unit-info';
 import { ARRIVED } from './alert-events';
-import { actionText, lengthText, whenText } from './alert-list';
+import { actionText, lengthText, sensorLimit, sensorValue, whenText } from './alert-list';
 import {
   acknowledgeAlerts,
   type AlertDetail,
@@ -212,6 +212,15 @@ export function AlertDetailPane({
               <dd>{lengthText(alert)}</dd>
             </>
           )}
+          {alert.sensors.map((s) => (
+            <Fragment key={`${s.name}${s.op}`}>
+              <dt>{s.name}</dt>
+              <dd>
+                <span className="nm-strong nm-num">{sensorValue(s)}</span>
+                <span className="nm-muted nm-num">{sensorLimit(s, alert.ended_at !== null)}</span>
+              </dd>
+            </Fragment>
+          ))}
           {alert.max_speed_kmh !== null && alert.max_speed_kmh > 0 && (
             <>
               <dt>Дээд хурд</dt>

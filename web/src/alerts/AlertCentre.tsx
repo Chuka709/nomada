@@ -20,6 +20,7 @@ import {
   type Period,
   PERIODS,
   periodStart,
+  sensorsText,
   speedText,
   whenText,
 } from './alert-list';
@@ -337,7 +338,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                       {a.unit.name}
                     </span>
                     <span className="nm-muted nm-num">
-                      {[!a.route_id && lengthText(a), speedText(a), a.late ? 'хожуу мэдсэн' : '']
+                      {[sensorsText(a), !a.route_id && lengthText(a), speedText(a), a.late ? 'хожуу мэдсэн' : '']
                         .filter(Boolean)
                         .join(' · ')}
                     </span>

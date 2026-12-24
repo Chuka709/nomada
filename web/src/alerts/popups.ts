@@ -1,7 +1,7 @@
 // Дэлгэцийн баруун доод цонхны дараалал (UI-гүй, тестлэгдэнэ). Хуудас хооронд шилжихэд алга болохгүйн тулд sessionStorage-д
 // хадгална: ноцтой анхааруулга хүн өөрөө хаатал үлдэнэ.
 import { z } from 'zod';
-import { type Alert, Severity } from './alerts-api';
+import { type Alert, AlertSensor, Severity } from './alerts-api';
 
 const Popup = z.object({
   id: z.string(),
@@ -9,6 +9,8 @@ const Popup = z.object({
   severity: Severity,
   unit_name: z.string(),
   fired_at: z.iso.datetime(),
+  // Хуучин stream-ийн мессеж, өмнө хадгалсан төлөвт байхгүй.
+  sensors: z.array(AlertSensor).catch([]),
   /** Дэлгэцэнд гарсан цаг, мс. */
   shown_at: z.number(),
 });
@@ -86,6 +88,7 @@ export const fromAlert = (a: Alert): Incoming => ({
   severity: a.severity,
   unit_name: a.unit.name,
   fired_at: a.fired_at,
+  sensors: a.sensors,
 });
 
 const Publication = z.object({ alert: Popup.omit({ shown_at: true }) });

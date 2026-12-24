@@ -225,12 +225,20 @@ public final class AlertTopology {
       Signals signals = Signals.of(t.getParamsMap());
       Boolean ignition = (t.hasIgnition() && !noIgnition) ? t.getIgnition() : null;
       Evaluator.Sensors sensors =
-          name -> {
-            Sensor sensor = book.sensor(tenant, unit, name);
-            // Мэдрэгчгүй (устгасан) машинд утга байхгүй: үргэлжилж буй анхааруулга дуусна.
-            return sensor == null
-                ? Sensor.Reading.NONE
-                : sensor.read(t.getParamsMap(), deviceT, ignition);
+          new Evaluator.Sensors() {
+            @Override
+            public Sensor.@Nullable Reading read(String name) {
+              Sensor sensor = book.sensor(tenant, unit, name);
+              // Мэдрэгчгүй (устгасан) машинд утга байхгүй: үргэлжилж буй анхааруулга дуусна.
+              return sensor == null
+                  ? Sensor.Reading.NONE
+                  : sensor.read(t.getParamsMap(), deviceT, ignition);
+            }
+
+            @Override
+            public Sensor.Label label(String name) {
+              return book.label(tenant, unit, name);
+            }
           };
       if (!fix) {
         var unused =

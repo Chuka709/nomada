@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Properties;
 import mn.nomada.schemas.alert.v1.AlertEvent;
+import mn.nomada.schemas.alert.v1.AlertSensor;
 import mn.nomada.schemas.alert.v1.Geofence;
 import mn.nomada.schemas.telemetry.v1.ParamValue;
 import mn.nomada.schemas.telemetry.v1.PositionQuality;
@@ -151,6 +152,8 @@ class AlertTopologyTest {
             .setSensorId(id)
             .setName(name)
             .setSpecJson(spec)
+            .setUnit("В")
+            .setKind("voltage")
             .build()
             .toByteArray());
   }
@@ -179,15 +182,25 @@ class AlertTopologyTest {
     sensor("s1", "тэжээл", spec);
     send(volts(10, 28).setIgnition(true));
     send(volts(20, 21).setIgnition(true));
-    assertEquals(1, events().size());
+    AlertSensor low = events().getFirst().getSensors(0);
+    assertEquals(
+        "тэжээл voltage В below",
+        low.getName() + " " + low.getKind() + " " + low.getUnit() + " " + low.getOp());
+    assertEquals(22, low.getLimit());
+    assertEquals(21, low.getValue());
+    // Хамгийн бага нь; хязгаар руугаа ойртсон утга түүнийг дарахгүй.
+    send(volts(24, 19.5).setIgnition(true));
+    send(volts(27, 21.5).setIgnition(true));
     // Унтраахад дуусна; зөв хүрээнээс гадуур утга нь утга биш.
     send(volts(30, 20).setIgnition(false));
-    assertTrue(events().getFirst().hasEndedAt());
+    AlertEvent ended = events().getFirst();
+    assertTrue(ended.hasEndedAt());
+    assertEquals(19.5, ended.getSensors(0).getValue());
     send(volts(40, 0.5).setIgnition(true));
     assertEquals(0, events().size());
     // Байршилгүй бичлэгээс ч.
     send(volts(50, 21).setIgnition(true).clearPosition());
-    assertEquals(1, events().size());
+    assertEquals(21, events().getFirst().getSensors(0).getValue());
     // Устгаад ижил нэрээр дахин үүсгэсэн: tombstone нь хожуу ирсэн ч шинэ нь үлдэнэ.
     sensor("s2", "Тэжээл", spec);
     copy.apply(Topics.UNIT_SENSORS, "s1", null);
