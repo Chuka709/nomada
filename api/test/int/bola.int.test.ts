@@ -167,6 +167,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/users/:user_id/sessions': 'tenant',
   'DELETE /v1/users/:user_id/sessions/:session_id': 'tenant',
   'GET /v1/audit-log': 'tenant',
+  'GET /v1/login-events': 'tenant',
   // Өөр байгууллагын хүсэлт: modules.int.test.ts.
   'GET /v1/billing/modules': 'scoped',
   'POST /v1/billing/module-requests': 'scoped',
@@ -659,8 +660,13 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       const log = (q: string, u: SeedUser) => app.get(`/v1/audit-log?object_id=${custom ?? ''}${q}`, u);
       expect((await log('', v0)).json()).toMatchObject({ data: [{ object: { name: 'bola' } }] });
       expect((await log('', a)).json()).toMatchObject({ data: [], next_cursor: null });
+      await owner.query(`INSERT INTO login_events (tenant_id, id, user_id, at, session_id) VALUES ($1, gen_random_uuid(), $2, now(), 'bola-login')`, [victim.tenant.id, v0.id]);
+      const logins = (u: SeedUser) => app.get(`/v1/login-events?user_id=${v0.id}`, u);
+      expect((await logins(v0)).json()).toMatchObject({ data: [{ user: { id: v0.id } }] });
+      expect((await logins(a)).json()).toEqual({ data: [], next_cursor: null });
     } finally {
       await owner.query('DELETE FROM roles WHERE id = $1', [custom]);
+      await owner.query(`DELETE FROM login_events WHERE session_id = 'bola-login'`);
     }
   });
 

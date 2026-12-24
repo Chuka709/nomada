@@ -34,7 +34,7 @@ export function SessionRow({
         <div className="nm-muted">
           {!s.current && <>Сүүлд {ago(Date.parse(s.last_seen_at), now)}. </>}
           Нэвтэрсэн: {whenText(s.started_at, new Date(now))}
-          {s.ip && <>. IP {s.ip}</>}
+          {s.ip && <>. IP&nbsp;{s.ip}</>}
         </div>
       </div>
       {!s.current && (

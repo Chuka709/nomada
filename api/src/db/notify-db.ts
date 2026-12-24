@@ -1,4 +1,6 @@
 import { Pool } from 'pg';
+import type { LoginEvent } from '../idp/login-events';
+import type { LoginEventDb } from '../notify/login-collector';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
 import { type Channel, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, type Outcome, ReportMail } from '../notify/types';
@@ -22,7 +24,7 @@ export interface Backlog {
  * Хүргэгч процессын сан (ADR-0019 §7): бүх tenant-ийн дарааллыг авдаг тул withTenant()-гүй, зөвхөн `gps_notify`-д
  * зөвшөөрсөн SECURITY DEFINER функцуудыг дуудна. Хүснэгтэд шууд эрхгүйг эхлэхдээ шалгана.
  */
-export class NotifyDb implements TelegramLinks {
+export class NotifyDb implements TelegramLinks, LoginEventDb {
   readonly #pool: Pool;
   readonly #role: string;
 
@@ -115,6 +117,16 @@ export class NotifyDb implements TelegramLinks {
       m.tenant_id, m.user_id, m.session_id, m.attempt, r.ok, r.ok ? false : (r.permanent ?? false), r.ok ? null : r.error,
     ]);
     return rows[0]?.r ?? 'stale';
+  }
+
+  async loginEventsSince(): Promise<Date | null> {
+    const { rows } = await this.#pool.query<{ at: Date | null }>('SELECT app.login_events_since() AS at');
+    return rows[0]?.at ?? null;
+  }
+
+  async recordLoginEvents(events: LoginEvent[]): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.record_login_events($1::jsonb) AS n', [JSON.stringify(events)]);
+    return rows[0]?.n ?? 0;
   }
 
   async dropPushDevice(tenant: string, d: { id: string; endpoint: string }): Promise<void> {

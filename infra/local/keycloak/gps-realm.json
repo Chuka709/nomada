@@ -11,6 +11,9 @@
   "editUsernameAllowed": false,
   "sslRequired": "external",
   "bruteForceProtected": true,
+  "eventsEnabled": true,
+  "eventsExpiration": 604800,
+  "enabledEventTypes": ["LOGIN", "LOGIN_ERROR"],
   "resetPasswordAllowed": true,
   "passwordPolicy": "length(10) and notUsername(undefined) and notEmail(undefined)",
   "smtpServer": {
@@ -163,6 +166,21 @@
         "kc-admin-api"
       ],
       "optionalClientScopes": []
+    },
+    {
+      "clientId": "nomada-login-events",
+      "secret": "nomada_login_events_local",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "kc-admin-api"
+      ],
+      "optionalClientScopes": []
     }
   ],
   "clientScopeMappings": {
@@ -174,6 +192,10 @@
           "view-users",
           "query-users"
         ]
+      },
+      {
+        "client": "nomada-login-events",
+        "roles": ["view-events"]
       }
     ]
   },
@@ -189,6 +211,15 @@
           "view-users",
           "query-users"
         ]
+      }
+    },
+    {
+      "username": "service-account-nomada-login-events",
+      "enabled": true,
+      "serviceAccountClientId": "nomada-login-events",
+      "attributes": {},
+      "clientRoles": {
+        "realm-management": ["view-events"]
       }
     },
     {
