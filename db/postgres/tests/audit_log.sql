@@ -126,5 +126,41 @@ SELECT pg_temp.expect_error($$SELECT app.audit_export('report', 'cb000000-0000-7
 SELECT pg_temp.expect_error($$SELECT app.audit_write('cb000000-0000-7000-8000-0000000000a1', 'report', 'x', 'x', 'export', '{}')$$, '42501', 'шууд бичихгүй');
 RESET ROLE;
 
+-- Хадгалах хугацаа: 1 жилээс хуучныг л, зөвхөн notify-ийн функцээр.
+SELECT app.purge_audit_log(1000000) \g /dev/null
+INSERT INTO audit_log (tenant_id, at, txid, actor_kind, action, object_type, object_id)
+SELECT 'cb000000-0000-7000-8000-0000000000a1', now() - age, 1, 'system', 'update', 'old', n::text
+  FROM (VALUES (1, interval '3 years'), (2, interval '1 year 2 days'), (3, interval '1 year 1 day'), (4, interval '1 year' - interval '1 hour')) v(n, age);
+CREATE FUNCTION pg_temp.old_ids() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(object_id, ',' ORDER BY object_id) FROM audit_log WHERE object_type = 'old' $$;
+SELECT count(*) AS others FROM audit_log WHERE object_type <> 'old' \gset
+SELECT pg_temp.expect_error($$DELETE FROM audit_log WHERE object_type = 'old' AND object_id = '4'$$, '42501', 'жил болоогүйг эзэн нь ч устгахгүй');
+SELECT pg_temp.expect_error($$UPDATE audit_log SET object_name = 'x' WHERE object_type = 'old'$$, '42501', 'хуучныг ч засахгүй');
+SET LOCAL ROLE gps_app;
+SELECT pg_temp.expect_error($$DELETE FROM audit_log$$, '42501', 'апп устгахгүй');
+SELECT pg_temp.expect_error($$SELECT app.purge_audit_log(10)$$, '42501', 'апп цэвэрлэгээг дуудахгүй');
+SET LOCAL ROLE gps_notify;
+SELECT pg_temp.expect_error($$DELETE FROM audit_log$$, '42501', 'notify шууд устгахгүй');
+SELECT pg_temp.expect_eq(app.purge_audit_log(2)::text, '2', 'хэсэгчлэн');
+RESET ROLE;
+SELECT pg_temp.expect_eq(pg_temp.old_ids(), '3,4', 'хамгийн хуучнаас нь');
+SET LOCAL ROLE gps_notify;
+SELECT pg_temp.expect_eq(app.purge_audit_log(100)::text, '1', 'үлдсэн нь');
+SELECT pg_temp.expect_eq(app.purge_audit_log(100)::text, '0', 'дахин дуудахад юу ч үгүй');
+RESET ROLE;
+SELECT pg_temp.expect_eq(pg_temp.old_ids(), '4', 'жил болоогүй нь үлдэнэ');
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM audit_log WHERE object_type <> 'old'), :'others', 'бусад мөр хэвээр');
+SET LOCAL ROLE gps_notify_writer;
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM (SELECT at FROM public.audit_log) x), '0', 'функцийн эзэн шинэ мөрийг харахгүй');
+RESET ROLE;
+
+-- ANALYZE хийгээгүй олон мөр: статистикгүй ч багц хурдан (өмнө нь квадрат төлөвлөгөө сонгож 10 секунд хэтэрдэг байсан).
+INSERT INTO audit_log (tenant_id, at, txid, actor_kind, action, object_type, object_id)
+SELECT 'cb000000-0000-7000-8000-0000000000a1', now() - interval '2 years' - g * interval '1 minute', 1, 'system', 'update', 'old', 'x' || g FROM generate_series(1, 12001) g;
+SET LOCAL statement_timeout = '5s';
+SET LOCAL ROLE gps_notify;
+SELECT pg_temp.expect_eq(concat_ws(',', app.purge_audit_log(5000), app.purge_audit_log(5000), app.purge_audit_log(5000)), '5000,5000,2001', 'олон мөр багцаар');
+RESET ROLE;
+
 DO $$ BEGIN RAISE NOTICE 'audit_log: бүх шалгалт давлаа'; END $$;
 ROLLBACK;

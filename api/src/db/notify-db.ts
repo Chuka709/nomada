@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import type { LoginEvent } from '../idp/login-events';
+import type { AuditPurgeDb } from '../notify/audit-purge';
 import type { LoginEventDb } from '../notify/login-collector';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
@@ -24,7 +25,7 @@ export interface Backlog {
  * Хүргэгч процессын сан (ADR-0019 §7): бүх tenant-ийн дарааллыг авдаг тул withTenant()-гүй, зөвхөн `gps_notify`-д
  * зөвшөөрсөн SECURITY DEFINER функцуудыг дуудна. Хүснэгтэд шууд эрхгүйг эхлэхдээ шалгана.
  */
-export class NotifyDb implements TelegramLinks, LoginEventDb {
+export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   readonly #pool: Pool;
   readonly #role: string;
 
@@ -126,6 +127,11 @@ export class NotifyDb implements TelegramLinks, LoginEventDb {
 
   async recordLoginEvents(events: LoginEvent[]): Promise<number> {
     const { rows } = await this.#pool.query<{ n: number }>('SELECT app.record_login_events($1::jsonb) AS n', [JSON.stringify(events)]);
+    return rows[0]?.n ?? 0;
+  }
+
+  async purgeAuditLog(limit: number): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.purge_audit_log($1) AS n', [limit]);
     return rows[0]?.n ?? 0;
   }
 
