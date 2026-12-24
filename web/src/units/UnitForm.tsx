@@ -377,6 +377,14 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
             ) : null}
 
             {unitId ? (
+              <Section title="Ижил машинууд" text="Марк, он, даац зэргийг бусад машинд дахин бичихгүй.">
+                <Link href={`/units/${unitId}/copy`} className="nm-btn nm-btn--secondary">
+                  Тохиргоог хуулах
+                </Link>
+              </Section>
+            ) : null}
+
+            {unitId ? (
               <Section
                 title="Ашиглахаа болих"
                 text={

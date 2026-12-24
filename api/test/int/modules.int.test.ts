@@ -24,7 +24,7 @@ const BASE = [
   'driver-app/activation', 'drivers/driver-assignments', 'drivers/driver-fields', 'drivers/driver-photo', 'drivers/drivers',
   'health/health', 'history/messages', 'history/track', 'install/activation', 'install/install', 'install/jobs', 'install/result',
   'install/work', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/raw-packets', 'realtime/realtime',
-  'state/states', 'units/groups', 'units/unit-archive', 'units/unit-fields', 'units/units', 'users/roles', 'users/users',
+  'state/states', 'units/groups', 'units/unit-archive', 'units/unit-copy', 'units/unit-fields', 'units/units', 'users/roles', 'users/users',
 ];
 
 let owner: Pool;

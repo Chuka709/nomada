@@ -5038,3 +5038,65 @@ label.rt-free__row {
   border-top: 1px solid var(--border);
   font-size: 13px;
 }
+
+/* ---------- Тохиргоо хуулах ---------- */
+.uc-done {
+  margin: var(--space-4) 0;
+}
+.uc-fields,
+.uc-changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uc-fields label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  cursor: pointer;
+}
+.uc-fields label > * {
+  overflow-wrap: anywhere;
+}
+.uc-fields label.is-off {
+  color: var(--ink-muted);
+  cursor: default;
+}
+.uc-units {
+  display: grid;
+  gap: var(--space-4);
+}
+.uc-pick {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.uc-pick__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.uc-changes {
+  max-height: 420px;
+  overflow: auto;
+}
+.uc-changes li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.uc-changes li > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-4);
+}
