@@ -2180,6 +2180,46 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/messages/exports:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    post:
+      tags: [History]
+      operationId: recordUnitMessageExport
+      summary: Мессежийн түүх татсаныг бүртгэх
+      description: |
+        Вэб CSV файлыг өөрөө угсардаг тул татаж эхлэхдээ үйлдлийн бүртгэлд (`/audit-log`, `action: export`) мэдэгдэнэ.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                from:
+                  type: string
+                  format: date-time
+                to:
+                  description: Энэ мөч орохгүй. Цонх 31 хоногоос хэтрэхгүй.
+                  type: string
+                  format: date-time
+      responses:
+        '204':
+          description: Бүртгэсэн.
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units/{unit_id}/messages/series:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -4810,7 +4850,8 @@ paths:
       operationId: listAuditLog
       summary: Үйлдлийн бүртгэл
       description: |
-        Байгууллагын тохиргоонд хэн, хэзээ, юуг, ямар утгаас ямар болгож өөрчилсөн. Шинэ нь эхэндээ. Эрх — `users.manage` ба
+        Байгууллагын тохиргоонд хэн, хэзээ, юуг, ямар утгаас ямар болгож өөрчилсөн; ямар тайлан (`report`), мессежийн
+        түүх (`unit_messages`) татсан (`action: export`). Шинэ нь эхэндээ. Эрх — `users.manage` ба
         бүх машиныг харах; дуудагчид хаалттай төрлийн бичлэг (жишээ нь `drivers.view`-гүй бол жолооч) орохгүй. Захиалга,
         анхааруулга, чат өөрийн түүхтэй тул энд байхгүй. Бичлэгийг засах, устгах боломжгүй.
       security:
@@ -4833,7 +4874,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, route, module, module_request]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, route, module, module_request]
         - name: object_id
           in: query
           schema:
@@ -4843,7 +4884,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [create, update, delete, restore]
+            enum: [create, update, delete, restore, export]
         - name: actor_kind
           in: query
           schema:

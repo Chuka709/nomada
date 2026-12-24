@@ -6,8 +6,8 @@ import { DatabaseService } from '../db/database.service';
 import { parse } from '../drivers/shared';
 import { manage } from '../users/access';
 
-// OpenAPI `listAuditLog` (M09): байгууллагын тохиргоонд хэн, хэзээ, юуг өөрчилсөн. Бичлэгийг сангийн trigger үүсгэнэ
-// (…_audit_log.sql); энд зөвхөн уншина. Бүх машиныг хардаг, хэрэглэгч удирддаг хүнд нээлттэй.
+// OpenAPI `listAuditLog` (M09): байгууллагын тохиргоонд хэн, хэзээ, юуг өөрчилсөн, ямар файл татсан. Бичлэгийг сангийн trigger үүсгэнэ
+// (…_audit_log.sql; татсаныг exports.ts); энд зөвхөн уншина. Бүх машиныг хардаг, хэрэглэгч удирддаг хүнд нээлттэй.
 
 /** Объектын төрөл → түүнийг харахад хэрэгтэй эрх: бүртгэлээр дамжуулж өөрт хаалттай зүйлийг харуулахгүй. */
 const OBJECTS = {
@@ -33,6 +33,9 @@ const OBJECTS = {
   alert_rule: 'positions.view',
   report_template: 'reports.view',
   report_schedule: 'reports.view',
+  // Татсан файл (`action: export`).
+  report: 'reports.view',
+  unit_messages: 'positions.view',
   route: 'orders.manage',
   module: null,
   // Тэмдэглэл, татгалзсан шалтгаан.
@@ -53,7 +56,7 @@ const ListQuery = z
     to: Time.optional(),
     object_type: z.enum(AUDIT_OBJECTS as [ObjectType, ...ObjectType[]], { error: 'object_type буруу' }).optional(),
     object_id: z.string().min(1).max(100).optional(),
-    action: z.enum(['create', 'update', 'delete', 'restore'], { error: 'action буруу' }).optional(),
+    action: z.enum(['create', 'update', 'delete', 'restore', 'export'], { error: 'action буруу' }).optional(),
     actor_kind: z.enum(['user', 'api_key', 'installer', 'support', 'system'], { error: 'actor_kind буруу' }).optional(),
     actor_id: z.uuid({ error: 'actor_id буруу' }).optional(),
     q: z.string().trim().min(1).max(100).optional(),

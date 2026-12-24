@@ -1,6 +1,6 @@
 'use client';
 
-// Тохиргоо → Үйлдлийн бүртгэл (M09): хэн, хэзээ, юуг өөрчилсөн. Зөвхөн уншина.
+// Тохиргоо → Үйлдлийн бүртгэл (M09): хэн, хэзээ, юуг өөрчилсөн, ямар файл татсан. Зөвхөн уншина.
 import { useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -91,8 +91,8 @@ export default function AuditLog() {
         <div>
           <h1 id="au-title">Үйлдлийн бүртгэл</h1>
           <p className="nm-muted">
-            Байгууллагын тохиргоог хэн, хэзээ, хэрхэн өөрчилсөн. Бичлэгийг засах, устгах боломжгүй. Утас, нууц түлхүүр
-            зэргийн утгыг хадгалахгүй, зөвхөн өөрчилснийг тэмдэглэнэ.
+            Байгууллагын тохиргоог хэн, хэзээ, хэрхэн өөрчилсөн, ямар тайлан татсан. Бичлэгийг засах, устгах боломжгүй.
+            Утас, нууц түлхүүр зэргийн утгыг хадгалахгүй, зөвхөн өөрчилснийг тэмдэглэнэ.
           </p>
         </div>
       </header>
@@ -138,6 +138,7 @@ export default function AuditLog() {
             }}
           >
             <option value="">Бүх төрөл</option>
+            <option value="action:export">Татсан файл</option>
             {Object.entries(OBJECT_LABEL).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
@@ -175,7 +176,9 @@ export default function AuditLog() {
             <div className="nm-empty">
               <p className="nm-strong">Бичлэг алга</p>
               <p className="nm-muted">
-                {filtered ? 'Шүүлтээ өөрчилж үзнэ үү.' : 'Энэ хугацаанд хэн ч тохиргоо өөрчлөөгүй байна.'}
+                {filtered
+                  ? 'Шүүлтээ өөрчилж үзнэ үү.'
+                  : 'Энэ хугацаанд хэн ч тохиргоо өөрчлөөгүй, файл татаагүй байна.'}
               </p>
             </div>
           )}

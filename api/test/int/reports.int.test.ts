@@ -175,6 +175,13 @@ describe('тайлан гаргах', () => {
     const pdf = await api.get(`${RUNS}/${run.id}/file?format=pdf`, boss);
     expect([pdf.headers['content-type'], pdf.rawPayload.subarray(0, 5).toString('latin1')]).toEqual(['application/pdf', '%PDF-']);
     expect((await api.get(`${RUNS}/${run.id}/file?format=docx`, boss)).statusCode).toBe(400);
+    // Татсан файл бүр үйлдлийн бүртгэлд; буруу хүсэлт орохгүй.
+    const log = (await api.get(`/v1/audit-log?action=export&object_id=${run.id}`, boss)).json() as { data: { changes: { field: string; new: unknown }[] }[] };
+    expect(log.data).toHaveLength(3);
+    expect(log.data[0]).toMatchObject({ actor: { id: boss.id }, object: { type: 'report', name: seen.name } });
+    const facts = log.data.map((e) => Object.fromEntries(e.changes.map((c) => [c.field, c.new])));
+    expect(facts.map((f) => f.format)).toEqual(['pdf', 'xlsx', 'csv']);
+    expect(facts[2]).toMatchObject({ table: done.result?.tables.find((x) => x.key === 'trips')?.title, from_date: run.from_date, to_date: run.to_date, units_total: 1 });
     // Нэг машин, нэг өдөр: харьцуулах график алга.
     expect(done.result).toMatchObject({ charts: [], map: true, pdf: true });
     const map = (await api.get(`${RUNS}/${run.id}/map`, boss)).json() as { units: { id: string; lines: unknown[][]; stops: number[][] }[] };

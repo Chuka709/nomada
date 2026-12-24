@@ -36,6 +36,8 @@ export const OBJECT_LABEL: Record<string, string> = {
   alert_rule: 'Анхааруулгын дүрэм',
   report_template: 'Тайлангийн загвар',
   report_schedule: 'Тайлангийн хуваарь',
+  report: 'Тайлан',
+  unit_messages: 'Мессежийн түүх',
   route: 'Маршрут',
   api_key: 'API түлхүүр',
   webhook: 'Webhook',
@@ -47,6 +49,7 @@ const ACTION: Record<string, string> = {
   update: 'өөрчилсөн',
   delete: 'устгасан',
   restore: 'сэргээсэн',
+  export: 'татсан',
 };
 const ACTION_OF: Record<string, Record<string, string>> = {
   device: { create: 'холбосон', delete: 'салгасан' },
@@ -163,6 +166,7 @@ const FIELD: Record<string, string> = {
   include_location: 'Байршил илгээх',
   url: 'Хаяг',
   secret_encrypted: 'Нууц түлхүүр',
+  format: 'Файл',
   period: 'Хугацаа',
   tables: 'Хүснэгт',
   scope: 'Хамрах машин',
@@ -177,6 +181,7 @@ const FIELD: Record<string, string> = {
   return_to_start: 'Эхэлсэн цэгтээ буцах',
 };
 const FIELD_OF: Record<string, Record<string, string>> = {
+  report: { table: 'Хүснэгт', units_total: 'Машины тоо' },
   unit_sensor: {
     unit: 'Хэмжих нэгж',
     sources: 'Өгөгдлийн эх',
@@ -216,6 +221,7 @@ const VALUES: Record<string, Record<string, string>> = {
   color: Object.fromEntries(UNIT_COLORS.map((c) => [c.key, c.label])),
   severity: SEVERITY_LABEL,
   min_severity: SEVERITY_LABEL,
+  format: { xlsx: 'Excel', pdf: 'PDF', csv: 'CSV' },
   match: { all: 'Бүгд', any: 'Аль нэг' },
   kind: { ...KIND_LABEL, ...DOCUMENT_KIND },
   command: COMMAND_LABEL,
@@ -226,7 +232,7 @@ const VALUES: Record<string, Record<string, string>> = {
   weekday: { 1: 'Даваа', 2: 'Мягмар', 3: 'Лхагва', 4: 'Пүрэв', 5: 'Баасан', 6: 'Бямба', 7: 'Ням' },
 };
 const TYPES: Record<string, string> = Object.fromEntries(UNIT_TYPES);
-const TIMES = new Set(['expires_at', 'start_at', 'enabled_at']);
+const TIMES = new Set(['expires_at', 'start_at', 'enabled_at', 'from_at', 'to_at']);
 /** Утга нь дотоод код: хүнд хэлэх зүйлгүй тул зөвхөн өөрчлөгдсөнийг нь хэлнэ. */
 const CODES = new Set(['icon', 'schedule', 'period', 'tables', 'scope', 'sources', 'calibrations']);
 
@@ -288,13 +294,34 @@ export function changeLine(e: AuditEntry, c: AuditChange, tz: string): Line {
     const last = valueText(e.object.type, c.field, c.old, tz);
     return last === null ? { label } : { label, value: { from: null, to: last } };
   }
-  const from = c.old === undefined && e.action === 'create' ? null : valueText(e.object.type, c.field, c.old, tz);
+  const from =
+    c.old === undefined && (e.action === 'create' || e.action === 'export')
+      ? null
+      : valueText(e.object.type, c.field, c.old, tz);
   const to = valueText(e.object.type, c.field, c.new, tz);
   if (to === null || (from === null && c.old !== undefined) || from === to) return { label };
   return { label, value: { from, to } };
 }
+/** Татсан файл: сан талбарын дарааллыг хадгалдаггүй, хугацаа нэг мөр. */
+function exportLines(e: AuditEntry, tz: string): Line[] {
+  const get = (f: string) => e.changes.find((c) => c.field === f);
+  const value = (f: string) => valueText(e.object.type, f, get(f)?.new, tz);
+  const row = (f: string): Line[] => {
+    const c = get(f);
+    return c ? [changeLine(e, c, tz)] : [];
+  };
+  const [from, to] = get('from_date') ? ['from_date', 'to_date'] : ['from_at', 'to_at'];
+  const period = `${value(from) ?? ''} – ${value(to) ?? ''}`;
+  return [
+    ...row('format'),
+    ...row('table'),
+    ...(get(from) && get(to) ? [{ label: 'Хугацаа', value: { from: null, to: period } }] : []),
+    ...row('units_total'),
+  ];
+}
 /** Гарчигт байгаа нэрийг давтахгүй. */
 export function lines(e: AuditEntry, tz: string): Line[] {
+  if (e.action === 'export') return exportLines(e, tz);
   const title = new Set(['name', 'display_name', 'label', 'installer_name', 'device_identifier']);
   return e.changes
     .filter(

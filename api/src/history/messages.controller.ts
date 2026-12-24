@@ -2,18 +2,22 @@
 // Tenant/ACL/эрх нь `/track`-тай адил (`positions.view`, харагдахгүй машин 404). Пакетын hex — `/raw-packets`.
 import {
   BadRequestException,
+  Body,
   Controller,
   ForbiddenException,
   Get,
   Header,
+  HttpCode,
   Inject,
   Logger,
   NotFoundException,
   Param,
+  Post,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { recordExport } from '../audit/exports';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
@@ -58,7 +62,7 @@ function decodeCursor(cursor: string, order: Order): Position {
 }
 
 const VISIBLE_SQL = `
-  SELECT u.ignition_sensor FROM app.visible_unit_ids($1) v JOIN units u ON u.id = v.unit_id
+  SELECT u.ignition_sensor, u.name FROM app.visible_unit_ids($1) v JOIN units u ON u.id = v.unit_id
    WHERE v.unit_id = $2::uuid`;
 
 // Тоог текстээр авна: Int64 нь JSON-ы тоонд нарийвчлалаа алдана, NaN/Inf JSON-д байхгүй (toParam).
@@ -291,6 +295,23 @@ export class MessagesController {
       name: q.name,
       data: rows.map((r) => ({ time: new Date(r.t).toISOString(), min: r.lo, max: r.hi, last: r.last })),
     };
+  }
+
+  /** OpenAPI `recordUnitMessageExport`: CSV-г хөтөч угсардаг тул татаж эхлэхдээ үйлдлийн бүртгэлд мэдэгдэнэ. */
+  @Post('exports')
+  @HttpCode(204)
+  async exported(@CurrentPrincipal() p: Principal, @Param('unit_id') unitParam: string, @Body() body: unknown): Promise<void> {
+    const { unitId, from, to } = this.parse(p, unitParam, Window, body);
+    await this.db.withTenant(p.tenantId, async (tx) => {
+      const [unit] = await tx.query<{ name: string }>(VISIBLE_SQL, [p.userId, unitId]);
+      if (unit === undefined) throw new NotFoundException();
+      await recordExport(tx, {
+        type: 'unit_messages',
+        id: unitId,
+        name: unit.name,
+        details: { format: 'csv', from_at: new Date(from).toISOString(), to_at: new Date(to).toISOString() },
+      });
+    });
   }
 
   private parse<T extends { from: string; to: string }>(

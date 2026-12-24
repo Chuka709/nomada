@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { Uuid } from '../alerts/rule-schema';
+import { recordExport } from '../audit/exports';
 import { moduleOff, NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
@@ -250,6 +251,20 @@ export class ReportsController {
     const title = q.format === 'csv' ? run.result.tables.find((t) => t.key === q.table)?.title : 'Тайлан';
     if (title === undefined) throw new NotFoundException();
     const body = await this.object(fileKey(run.ref, q.format === 'csv' ? `${q.table}.csv` : `report.${q.format}`));
+    await this.db.withTenant(p.tenantId, (tx) =>
+      recordExport(tx, {
+        type: 'report',
+        id: run.id,
+        name: run.scope_label,
+        details: {
+          format: q.format,
+          ...(q.format === 'csv' ? { table: title } : {}),
+          from_date: run.from_date,
+          to_date: run.to_date,
+          units_total: run.units_total,
+        },
+      }),
+    );
     const name = `${title} ${run.from_date} – ${run.to_date}.${q.format}`;
     return new StreamableFile(body, {
       type: FILE_TYPES[q.format],
