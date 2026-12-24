@@ -1,6 +1,7 @@
 // Нэвтрэлтийн урсгал (code + PKCE S256, state, nonce). Ажилтан (`/auth/*`), жолооч (`/m/auth/*`), суурилуулагч (`/m/install/auth/*`) ижил кодоор, тусдаа realm,
 // cookie-гоор (`env.realm`).
 import 'server-only';
+import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { NextResponse, type NextRequest } from 'next/server';
 import { ZONE_COOKIE, ZONE_MAX_AGE_SEC, zoneCookie, type Zones } from '@/ui/zone';
@@ -74,19 +75,28 @@ export async function loadZones(env: ServerEnv, token: string, fetchFn: typeof f
   }
 }
 
-/** Нэвтэрсэн төхөөрөмжийн жагсаалтад хөтчийн нэр гаргана. Бүтэхгүй бол тэр хуудас өөрөө нөхнө. */
+/** Хөтчийг таних санамсаргүй танигч: танихгүй хөтчөөс нэвтрэхэд API эзэнд нь и-мэйл илгээнэ. Гарахад үлдэнэ. */
+export const DEVICE_COOKIE = 'nomada_device';
+/** Хөтчүүдийн зөвшөөрдөг дээд хугацаа; нэвтрэх бүрд сунгана. */
+const DEVICE_MAX_AGE_SEC = 400 * 86_400;
+export const deviceId = (cookie: string | undefined): string =>
+  cookie && /^[A-Za-z0-9_-]{43}$/.test(cookie) ? cookie : randomBytes(32).toString('base64url');
+
+/** Нэвтэрсэн төхөөрөмжийн жагсаалтад хөтчийн нэр гаргана. Бүтэхгүй бол тэр хуудас нэрийг нь өөрөө нөхнө. */
 export async function recordDevice(
   env: ServerEnv,
   token: string,
   userAgent: string | null,
+  device: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<void> {
-  if (!userAgent) return;
+  // User-Agent-гүй нэвтрэлт ч бүртгэгдэнэ: эс бөгөөс и-мэйлээс ингэж зайлсхийнэ.
+  const name = userAgent?.trim().slice(0, 1_000) || '-';
   try {
     const res = await fetchFn(`${env.API_URL}/v1/me/sessions/current`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ user_agent: userAgent.slice(0, 1_000) }),
+      body: JSON.stringify({ user_agent: name, device_id: device }),
       signal: AbortSignal.timeout(ME_TIMEOUT_MS),
       cache: 'no-store',
       redirect: 'manual',
@@ -130,10 +140,18 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
   res.cookies.set(cleared.name, cleared.value, cleared.options);
   // Админ вэбийн ажилтан (энэ файлыг хуваалцдаг) байгууллагагүй, жолоочийн апп өөрийн замтай.
   if (env.realm.kind === 'staff' && !env.realm.tenantless) {
+    const device = deviceId(req.cookies.get(DEVICE_COOKIE)?.value);
     const [zones] = await Promise.all([
       loadZones(env, session.at),
-      recordDevice(env, session.at, req.headers.get('user-agent')),
+      recordDevice(env, session.at, req.headers.get('user-agent'), device),
     ]);
+    res.cookies.set(DEVICE_COOKIE, device, {
+      httpOnly: true,
+      secure: isSecureApp(env),
+      sameSite: 'lax',
+      path: '/auth',
+      maxAge: DEVICE_MAX_AGE_SEC,
+    });
     // Уншигдаагүй бол өмнөх хүнийхийг арилгана. Нууц биш, хуудасны код уншина.
     res.cookies.set(ZONE_COOKIE, zones ? zoneCookie(zones) : '', {
       secure: isSecureApp(env),

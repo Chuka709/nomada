@@ -162,7 +162,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data, other_push_devices]
+                required: [data, other_push_devices, new_device_mail]
                 properties:
                   data:
                     type: array
@@ -172,6 +172,9 @@ paths:
                     description: Анхааруулгын push авдаг бусад хөтөч. Нэвтрэлт нь дууссан ч мэдэгдэл авсаар байдаг.
                     type: integer
                     minimum: 0
+                  new_device_mail:
+                    description: Шинэ төхөөрөмжөөс нэвтрэхэд и-мэйл авах эсэх. Анхдагч нь үгүй.
+                    type: boolean
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '429':
@@ -202,7 +205,9 @@ paths:
       tags: [Me]
       operationId: recordMySession
       summary: Энэ төхөөрөмжийн хөтчийг бүртгэх
-      description: Жагсаалтад «Chrome, Windows» гэж танихад. User-Agent бүтнээрээ хадгалагдахгүй.
+      description: |
+        Жагсаалтад «Chrome, Windows» гэж танихад. User-Agent бүтнээрээ хадгалагдахгүй. `device_id` нь энэ хүнд танихгүй
+        бөгөөд `new_device_mail` асаалттай бол и-мэйл илгээнэ.
       security:
         - OAuth2: []
       requestBody:
@@ -218,6 +223,10 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 1000
+                device_id:
+                  description: Хөтчид өгсөн санамсаргүй танигч (32 байт, base64url). Hash нь л хадгалагдана.
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{43}$'
       responses:
         '204':
           description: Бүртгэсэн
@@ -227,6 +236,34 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /me/sessions/mail:
+    put:
+      tags: [Me]
+      operationId: setNewDeviceMail
+      summary: Шинэ төхөөрөмжийн и-мэйлийг асаах, унтраах
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '204':
+          description: Хадгалсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { reconnectIfAsked } from '@/realtime/kick';
-import { recordDevice } from '@/server/auth-flow';
+import { deviceId, recordDevice } from '@/server/auth-flow';
 import type { ServerEnv } from '@/server/env';
-import { deviceName, endOtherSessions, endSession, getSessions } from '@/sessions/sessions-api';
+import { deviceName, endOtherSessions, endSession, getSessions, setNewDeviceMail } from '@/sessions/sessions-api';
 
 const session = {
   id: 'a',
@@ -14,7 +14,11 @@ const session = {
   started_at: '2026-12-24T01:00:00Z',
   last_seen_at: '2026-12-24T01:00:00Z',
 };
-const list = (browser: string | null) => ({ data: [{ ...session, browser, os: null }], other_push_devices: 0 });
+const list = (browser: string | null) => ({
+  data: [{ ...session, browser, os: null }],
+  other_push_devices: 0,
+  new_device_mail: false,
+});
 
 describe('нэвтэрсэн төхөөрөмж', () => {
   it('нэр', () => {
@@ -48,22 +52,37 @@ describe('нэвтэрсэн төхөөрөмж', () => {
     const f = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
     await endSession('x/y', f);
     await endOtherSessions(f);
+    await setNewDeviceMail(true, f);
     expect(f.mock.calls.map((c) => [c[0], c[1]?.method])).toEqual([
       ['/api/v1/me/sessions/x%2Fy', 'DELETE'],
       ['/api/v1/me/sessions', 'DELETE'],
+      ['/api/v1/me/sessions/mail', 'PUT'],
     ]);
   });
 
   it('нэвтрэхэд хөтчөө бүртгэнэ; API унасан ч нэвтрэлт саадгүй', async () => {
     const env = { API_URL: 'http://api' } as ServerEnv;
     const f = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
-    await recordDevice(env, 't', 'UA', f);
+    const id = deviceId(undefined);
+    await recordDevice(env, 't', 'UA', id, f);
     expect(f.mock.calls[0]?.[0]).toBe('http://api/v1/me/sessions/current');
-    expect(f.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', body: '{"user_agent":"UA"}' });
-    await recordDevice(env, 't', null, f);
-    expect(f).toHaveBeenCalledTimes(1);
+    expect(f.mock.calls[0]?.[1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ user_agent: 'UA', device_id: id }),
+    });
+    // User-Agent нуусан хөтөч ч бүртгэгдэнэ.
+    await recordDevice(env, 't', null, id, f);
+    expect(f.mock.calls[1]?.[1]?.body).toContain('"user_agent":"-"');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await expect(recordDevice(env, 't', 'UA', () => Promise.reject(new Error('down')))).resolves.toBeUndefined();
+    await expect(recordDevice(env, 't', 'UA', id, () => Promise.reject(new Error('down')))).resolves.toBeUndefined();
+  });
+
+  it('хөтчийн танигч: зөв cookie хэвээр, байхгүй эсвэл эвдэрсэн бол шинэ', () => {
+    const id = deviceId(undefined);
+    expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(deviceId(id)).toBe(id);
+    expect(deviceId(`${id}x`)).not.toBe(`${id}x`);
+    expect(deviceId(undefined)).not.toBe(id);
   });
 
   it('бодит цагийн холболт: зөвхөн «шинэ токен ав» кодоор дахин холбогдоно', () => {

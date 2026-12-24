@@ -3,12 +3,21 @@
 // Тохиргоо → Нэвтэрсэн төхөөрөмж: өөрийн нээлттэй нэвтрэлтүүд, танихгүйг нь гаргах.
 import { useCallback, useEffect, useId, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
+import { Switch } from '@/notifications/Switch';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { useModal } from '@/ui/use-modal';
 import { whenText } from '@/ui/when';
 import { ago } from '@/units/device-api';
 import { ListState } from '@/users/ListState';
-import { deviceName, endOtherSessions, endSession, getSessions, type Session, type Sessions } from './sessions-api';
+import {
+  deviceName,
+  endOtherSessions,
+  endSession,
+  getSessions,
+  setNewDeviceMail,
+  type Session,
+  type Sessions,
+} from './sessions-api';
 
 export default function SessionsSettings() {
   const { block, handle } = useSettingsErrors();
@@ -46,6 +55,19 @@ export default function SessionsSettings() {
       setNotice({ text: handle(err), bad: !(err instanceof GeofencesError && err.status === 404) });
     }
     await load();
+    setBusy(null);
+  };
+
+  const toggleMail = async (on: boolean) => {
+    setBusy('mail');
+    setNotice(null);
+    try {
+      await setNewDeviceMail(on);
+      setList((l) => l && { ...l, new_device_mail: on });
+      setNotice({ text: on ? 'И-мэйл мэдэгдлийг асаалаа' : 'И-мэйл мэдэгдлийг унтраалаа' });
+    } catch (err) {
+      setNotice({ text: handle(err), bad: true });
+    }
     setBusy(null);
   };
 
@@ -109,6 +131,22 @@ export default function SessionsSettings() {
               </div>
             </div>
           )}
+          <div className="nt-card">
+            <div className="nt-row">
+              <span>
+                Шинэ төхөөрөмжөөс нэвтрэхэд и-мэйл авах
+                <span className="nm-muted nt-sub">
+                  Урьд нэвтэрч байгаагүй хөтчөөс нэвтрэхэд илгээнэ. Нууц цонх ч шинэд тооцогдоно
+                </span>
+              </span>
+              <Switch
+                on={list.new_device_mail}
+                label="Шинэ төхөөрөмжөөс нэвтрэхэд и-мэйл авах"
+                disabled={busy !== null}
+                onToggle={() => void toggleMail(!list.new_device_mail)}
+              />
+            </div>
+          </div>
           <div className="nt-card">
             <h2>Танихгүй төхөөрөмж байна уу?</h2>
             <p>

@@ -5,7 +5,7 @@ import { emailSender } from './email-sender';
 import type { NotifyEnv } from './notify-env';
 import { alertPushSender, driverPushSender, pushPoster } from './push-sender';
 import { pollTelegram, telegramSender } from './telegram';
-import type { Channel, DocumentMail, DriverPush, InvoiceMail, Message, ReportMail, Send } from './types';
+import type { Channel, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send } from './types';
 import { webhookSender } from './webhook-sender';
 import { ChannelWorker } from './worker';
 
@@ -73,6 +73,10 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
       new ChannelWorker<DocumentMail>(
         { claim: (n) => db.claimDocuments(n), finish: (m, r) => db.finishDocuments(m, r) },
         { channel: 'document_email', send: mail.sendDocuments, concurrency: 2, pollMs: env.NOTIFY_POLL_MS, log },
+      ),
+      new ChannelWorker<LoginMail>(
+        { claim: (n) => db.claimLogins(n), finish: (m, r) => db.finishLogin(m, r) },
+        { channel: 'login_email', send: mail.sendLogin, concurrency: 2, pollMs: env.NOTIFY_POLL_MS, log },
       ),
       new ChannelWorker<InvoiceMail>(
         { claim: (n) => db.claimInvoices(n), finish: (m, r) => db.finishInvoice(m, r) },
