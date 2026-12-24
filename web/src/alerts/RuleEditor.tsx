@@ -6,6 +6,8 @@ import { type Geofence, listGeofences } from '@/geofences/geofence-api';
 import { type GeofenceGroup, listGeofenceGroups } from '@/geofences/geofence-groups-api';
 import { Field } from '@/ui/fields';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups, loadAccess } from '@/units/groups-api';
+import { MessageField } from './MessageField';
+import { messageError, sampleValues } from './message-text';
 import { PickList } from './PickList';
 import { PreviewPanel } from './PreviewPanel';
 import { SensorFields } from './SensorFields';
@@ -70,7 +72,7 @@ export function RuleEditor({
   const [listError, setListError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [allowAll, setAllowAll] = useState(true);
-  const [errors, setErrors] = useState<Errors>({});
+  const [errors, setErrors] = useState<Errors & { message?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);
   const [tested, setTested] = useState<{ logic: string; result: Preview } | null>(null);
@@ -181,13 +183,26 @@ export function RuleEditor({
   const unused = addable(form.conditions);
   const urgent = isUrgent(form.conditions);
   const offline = isOffline(form.conditions);
+  const shown =
+    lists?.units.find((u) => form.scope.unit_ids.includes(u.id)) ?? (form.scope.all ? lists?.units[0] : undefined);
+  const sample = {
+    unit: shown?.name ?? 'Приус',
+    plate: shown ? (shown.plate_number ?? shown.name) : '1234 УБА',
+    place: lists?.zones[0]?.name ?? 'Төв агуулах',
+    time: '14:05',
+  };
   const setConditions = (conditions: Condition[]) => {
     setForm((f) => f && withConditions(f, conditions));
   };
 
   const check = (ignoreName: boolean): boolean => {
-    const e = validate(form);
+    const e: Errors & { message?: string } = validate(form);
+    // Нэр, текст туршихад хамаагүй.
     if (ignoreName) delete e.name;
+    else {
+      const wrong = messageError(form.message);
+      if (wrong) e.message = wrong;
+    }
     setErrors(e);
     if (Object.keys(e).length === 0) return true;
     requestAnimationFrame(() => {
@@ -200,7 +215,7 @@ export function RuleEditor({
     if (busy || !check(false)) return;
     setBusy('save');
     setError(null);
-    const input = { ...form, name: form.name.trim() };
+    const input = { ...form, name: form.name.trim(), message: form.message?.trim() ?? null };
     (rule ? updateRule(rule, input) : createRule(input)).then(onSaved, (err: unknown) => {
       setError(onError(err));
       setBusy(null);
@@ -380,6 +395,14 @@ export function RuleEditor({
                 />
               )}
             </Field>
+            <MessageField
+              value={form.message}
+              error={messageError(form.message) ?? errors.message}
+              values={sampleValues(form, sample, lists?.sensors ?? [])}
+              onChange={(message) => {
+                set({ message });
+              }}
+            />
             <div className="nm-field">
               <span className="nm-field__label">Түвшин</span>
               <div className="nm-segmented" role="group" aria-label="Түвшин">

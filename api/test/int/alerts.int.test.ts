@@ -121,7 +121,9 @@ describe('GET /v1/alerts', () => {
     expect(first.data[0]).toMatchObject({ sensors: [] });
     const low = { name: 'Тэжээл', kind: 'voltage', unit: 'В', op: 'below', limit: 22, value: 21.4 };
     await owner.query('UPDATE alerts SET sensors = $2 WHERE id = $1', [b, JSON.stringify([low])]);
-    expect((await api.get(`${PATH}/${b}`, boss)).json()).toMatchObject({ sensors: [low] });
+    expect((await api.get(`${PATH}/${b}`, boss)).json()).toMatchObject({ sensors: [low], message: null });
+    await owner.query('UPDATE alerts SET message = $2 WHERE id = $1', [b, 'Приус Гараж орчимд']);
+    expect((await list()).data.find((x) => x.id === b)).toMatchObject({ message: 'Приус Гараж орчимд' });
     const noFix = await add(seen, 0, 'critical');
     await owner.query('UPDATE alerts SET latitude = NULL, longitude = NULL WHERE id = $1', [noFix]);
     expect((await api.get(`${PATH}/${noFix}`, boss)).json()).toMatchObject({ location: null });

@@ -180,6 +180,21 @@ class AlertSinkIntegrationTest {
   }
 
   @Test
+  void popupCarriesTheRulesOwnText() throws Exception {
+    owner("UPDATE alert_rules SET message = '{unit}: {speed} км/ц, {place}'");
+    try {
+      handle(event(Instant.now()).setMaxSpeedKmh(96.4));
+    } finally {
+      owner("UPDATE alert_rules SET message = NULL");
+    }
+    handle(event(Instant.now().plusMillis(5)));
+    assertEquals(
+        "Ачааны 12: 96 км/ц, тэмдэглээгүй газар",
+        published.get(0).at("/broadcast/data/alert/message").asText());
+    assertTrue(published.get(1).at("/broadcast/data/alert/message").isNull());
+  }
+
+  @Test
   void storesOnceAndNotifiesOnlyPeopleWhoSeeTheUnit() throws Exception {
     Instant now = Instant.now();
     handle(event(now));

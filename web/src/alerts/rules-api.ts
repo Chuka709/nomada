@@ -39,6 +39,8 @@ export const AlertRule = z.object({
   name: z.string(),
   severity: z.enum(['info', 'warning', 'critical']),
   enabled: z.boolean(),
+  // Хуучин API-тай түр зэрэгцэх үед байхгүй байж болно.
+  message: z.string().nullable().default(null),
   version: z.number(),
   can_edit: z.boolean(),
   ...LOGIC,

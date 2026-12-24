@@ -42,6 +42,8 @@ export const Alert = z.object({
   max_speed_kmh: z.number().nullable(),
   // Хуучин API-тай түр зэрэгцэх үед байхгүй байж болно.
   sensors: z.array(AlertSensor).default([]),
+  /** Дүрмийн өөрийн текст, үүсэх мөчид бөглөсөн. */
+  message: z.string().nullable().default(null),
   late: z.boolean(),
   acknowledged_at: z.iso.datetime().nullable(),
   acknowledged_by: Person.nullable(),

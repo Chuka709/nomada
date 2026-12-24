@@ -183,6 +183,62 @@ RESET ROLE;
 SELECT pg_temp.expect_eq((SELECT sensors->0->>'value' FROM alerts WHERE id = 'aa000000-0000-7000-8000-000000000977'), '19.8',
   'хожуу давталт утгыг солихгүй');
 
+-- ===== Дүрмийн өөрийн текст =====
+UPDATE units SET plate_number = '1234УБА' WHERE id = 'aa000000-0000-7000-8000-000000000101';
+UPDATE tenants SET timezone = 'Asia/Hovd' WHERE id = 'aa000000-0000-7000-8000-000000000001';
+INSERT INTO geofences (tenant_id, name, kind, geometry, radius_m, width_m) VALUES
+  ('aa000000-0000-7000-8000-000000000001', 'Агуулах', 'circle', ST_SetSRID(ST_MakePoint(106.9, 47.9), 4326), 100, NULL),
+  ('aa000000-0000-7000-8000-000000000001', 'Хот', 'circle', ST_SetSRID(ST_MakePoint(106.9, 47.9), 4326), 9000, NULL),
+  ('aa000000-0000-7000-8000-000000000001', 'Талбай', 'polygon', ST_SetSRID(ST_MakeEnvelope(107.5, 47.9, 107.6, 48.0), 4326), NULL, NULL),
+  ('ba000000-0000-7000-8000-000000000001', 'B-ийн газар', 'circle', ST_SetSRID(ST_MakePoint(100, 45), 4326), 500, NULL);
+CREATE FUNCTION pg_temp.place(lon double precision, lat double precision) RETURNS text LANGUAGE sql AS $$
+  SELECT app.geofence_place('aa000000-0000-7000-8000-000000000001', lat, lon) $$;
+SELECT pg_temp.expect_eq(pg_temp.place(106.9, 47.9), 'Агуулах', 'газар: давхацсанаас жижиг нь');
+SELECT pg_temp.expect_eq(pg_temp.place(106.92, 47.9), 'Хот', 'газар: гаражийн гадна, хотын дотор');
+SELECT pg_temp.expect_eq(pg_temp.place(107.55, 47.95), 'Талбай', 'газар: олон өнцөгт дотор');
+SELECT pg_temp.expect_eq(pg_temp.place(107.603, 47.95), 'Талбай (200 м зайд)', 'газар: ойролцоо');
+SELECT pg_temp.expect_eq(pg_temp.place(107.65, 47.95), 'Талбай (3.7 км зайд)', 'газар: км');
+SELECT pg_temp.expect_eq(pg_temp.place(100, 45), 'тэмдэглээгүй газар', 'газар: хол; өөр байгууллагынхыг хэлэхгүй');
+SELECT pg_temp.expect_eq(pg_temp.place(NULL, NULL), 'байршил тодорхойгүй', 'газар: байршилгүй');
+SELECT pg_temp.expect_eq(app.alert_sensor_text(v::jsonb), want, 'мэдрэгч: ' || want) FROM (VALUES
+  ('{"name":"Тэжээл","kind":"voltage","unit":"В","limit":22,"value":21.4}', 'Тэжээл: 21.4 В'),
+  ('{"name":"Тэжээл","kind":"voltage","unit":"В","limit":22,"value":21.9961}', 'Тэжээл: 21.996 В'),
+  ('{"name":"Т","kind":"custom","unit":"","limit":-5,"value":-7.123}', 'Т: −7.12'),
+  ('{"name":"Хаалга","kind":"digital","unit":"","limit":0.5,"value":1}', 'Хаалга: тийм')) x (v, want);
+
+CREATE FUNCTION pg_temp.told(tpl text, lat double precision DEFAULT 47.9, speed real DEFAULT 95.6, sensors jsonb DEFAULT NULL,
+                             ended interval DEFAULT NULL, id uuid DEFAULT gen_random_uuid()) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE at CONSTANT timestamptz := date_trunc('day', now(), 'Asia/Hovd') - interval '3 hours';
+BEGIN
+  UPDATE alert_rules SET message = tpl WHERE alert_rules.id = 'aa000000-0000-7000-8000-0000000000e1';
+  PERFORM app.apply_alert_event('aa000000-0000-7000-8000-000000000001', told.id, 'aa000000-0000-7000-8000-0000000000e1', 1,
+    'Хурд {unit}', 'warning', 'aa000000-0000-7000-8000-000000000101', at - interval '65 min', at, at + ended, lat,
+    CASE WHEN lat IS NOT NULL THEN 106.9 END, speed, false, sensors);
+  RETURN coalesce((SELECT message FROM alerts WHERE alerts.id = told.id), '∅');
+END $$;
+SELECT pg_temp.expect_eq(pg_temp.told('{unit} ({plate}) {place} орчимд {speed} км/ц, {time}, {duration}'),
+  'Машин (1234УБА) Агуулах орчимд 96 км/ц, 21:00, 1 цаг 5 мин', 'текст: байгууллагын цагаар');
+SELECT pg_temp.expect_eq(pg_temp.told('{rule} | {sensor}', 47.9, NULL,
+  '[{"name":"А","kind":"custom","unit":"В","limit":22,"value":21},{"name":"Б","kind":"digital","unit":"","limit":0.5,"value":0}]'),
+  'Хурд {unit} | А: 21 В, Б: үгүй', 'утга доторх хувьсагчийг дахин орлуулахгүй');
+SELECT pg_temp.expect_eq(pg_temp.told('{speed}/{sensor} {place} {foo} { }', NULL, NULL), '—/— байршил тодорхойгүй {foo} { }',
+  'утгагүй, танихгүй хувьсагч');
+SELECT pg_temp.expect_eq(pg_temp.told(NULL), '∅', 'өөрийн текстгүй дүрэм');
+SELECT pg_temp.expect_eq(pg_temp.told('{sensor}', 47.9, NULL, '[{"name":"А","kind":"custom","limit":"x","value":"y"}]'), '∅',
+  'бөглөх алдаа анхааруулгыг алдуулахгүй');
+SELECT pg_temp.expect_eq(pg_temp.told('Эхний', id => 'aa000000-0000-7000-8000-000000000978'), 'Эхний', 'эхэлсэн');
+SELECT pg_temp.expect_eq(pg_temp.told('Дараах', ended => interval '1 min', id => 'aa000000-0000-7000-8000-000000000978'), 'Эхний',
+  'дуусахад, дүрмийн текстийг засахад хэвээр');
+SELECT pg_temp.expect_error($$UPDATE alert_rules SET message = E'a\nb'$$, '23514', 'нэг мөр');
+SET LOCAL ROLE gps_alert_sink;
+SELECT pg_temp.expect_eq(app.alert_message('aa000000-0000-7000-8000-000000000001', 'aa000000-0000-7000-8000-000000000978',
+  date_trunc('day', now(), 'Asia/Hovd') - interval '3 hours 65 min'), 'Эхний', 'sink текстийг авна');
+SELECT pg_temp.expect_eq(app.alert_message('ba000000-0000-7000-8000-000000000001', 'aa000000-0000-7000-8000-000000000978',
+  date_trunc('day', now(), 'Asia/Hovd') - interval '3 hours 65 min'), NULL, 'өөр байгууллагаар үгүй');
+RESET ROLE;
+SELECT pg_temp.expect_error($$SET LOCAL ROLE gps_app; SELECT app.alert_message(NULL, NULL, NULL)$$, '42501', 'апп дуудахгүй');
+RESET ROLE;
+
 -- ===== Дүрмийг унтраахад =====
 SET LOCAL ROLE gps_app;
 UPDATE alert_rules SET enabled = false, version = 2 WHERE id = 'aa000000-0000-7000-8000-0000000000e1';

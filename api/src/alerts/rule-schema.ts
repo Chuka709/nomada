@@ -92,14 +92,28 @@ const LOGIC = {
   min_duration_s: z.number().int().min(0).max(86_400),
   cooldown_s: z.number().int().min(0).max(86_400),
 };
+/** Текстэд орлуулах хувьсагч: schemas/alert-rules/message-variables.json, санд `app.render_alert_message()`. */
+export const MESSAGE_VARIABLES = ['unit', 'plate', 'rule', 'time', 'speed', 'duration', 'place', 'sensor'] as const;
+const VARIABLE = new RegExp(`\\{(?:${MESSAGE_VARIABLES.join('|')})\\}`, 'g');
+const Template = z
+  .string()
+  .trim()
+  .min(1, { error: 'message: хоосон бол null' })
+  .max(300, { error: 'message: 300 тэмдэгтээс ихгүй' })
+  .refine((s) => !/\p{Cc}/u.test(s), { error: 'message: нэг мөр байна' })
+  .refine((s) => !/[{}]/.test(s.replace(VARIABLE, '')), {
+    error: `message: танихгүй хувьсагч. Зөвхөн ${MESSAGE_VARIABLES.map((v) => `{${v}}`).join(', ')}`,
+  });
 const META = {
   name: z.string().trim().min(1, { error: 'name: хоосон байж болохгүй' }).max(200),
   severity: z.enum(['info', 'warning', 'critical']),
   enabled: z.boolean(),
+  /** Мэдэгдлийн өөрийн текст; null — ердийн текст. */
+  message: Template.nullable(),
 };
 
 export const PreviewBody = z.strictObject(LOGIC);
-export const CreateBody = z.strictObject({ ...META, enabled: META.enabled.default(true), ...LOGIC });
+export const CreateBody = z.strictObject({ ...META, enabled: META.enabled.default(true), message: META.message.default(null), ...LOGIC });
 export const UpdateBody = z
   .strictObject({ ...META, ...LOGIC })
   .partial()

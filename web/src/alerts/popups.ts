@@ -11,6 +11,7 @@ const Popup = z.object({
   fired_at: z.iso.datetime(),
   // Хуучин stream-ийн мессеж, өмнө хадгалсан төлөвт байхгүй.
   sensors: z.array(AlertSensor).catch([]),
+  message: z.string().nullable().catch(null),
   /** Дэлгэцэнд гарсан цаг, мс. */
   shown_at: z.number(),
 });
@@ -89,6 +90,7 @@ export const fromAlert = (a: Alert): Incoming => ({
   unit_name: a.unit.name,
   fired_at: a.fired_at,
   sensors: a.sensors,
+  message: a.message,
 });
 
 const Publication = z.object({ alert: Popup.omit({ shown_at: true }) });
