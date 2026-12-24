@@ -30,6 +30,9 @@ interface ReplyHeaders {
   header(name: string, value: string): unknown;
 }
 
+/** `silent_since`: чимээгүй эхэлсэн цаг (сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуу нь). */
+type InactiveState = UnitState & { silent_since: string };
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // Cursor: сүүлийн unit_id (base64url) — клиентэд тунгалаг биш ч утгагүй; keyset (OFFSET байхгүй).
@@ -203,7 +206,7 @@ export class StatesController {
     @CurrentPrincipal() p: Principal,
     @Query() query: unknown,
     @Res({ passthrough: true }) res: ReplyHeaders,
-  ): Promise<{ data: UnitState[]; next_cursor: string | null }> {
+  ): Promise<{ data: InactiveState[]; next_cursor: string | null }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const parsed = InactiveQuery.safeParse(query);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
@@ -212,7 +215,7 @@ export class StatesController {
 
     const now = Date.now();
     const cutoff = now - days * DAY_MS;
-    const found: UnitState[] = [];
+    const found: InactiveState[] = [];
     let scanned = 0;
     let more = true;
     while (more && found.length < limit && scanned < INACTIVE_SCAN_MAX) {
@@ -237,7 +240,7 @@ export class StatesController {
         // Чимээгүй эхэлсэн цаг: сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуу нь.
         const last = state.connection.last_message_at;
         const since = Math.max(last === null ? 0 : Date.parse(last), Number(page[i]?.installed_ms ?? 0));
-        if (since < cutoff) found.push(state);
+        if (since < cutoff) found.push({ ...state, silent_since: new Date(since).toISOString() });
         if (found.length === limit) {
           more ||= i < ids.length - 1;
           break;

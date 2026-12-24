@@ -29,7 +29,7 @@ const user = (t: TenantSeed, login: string) => {
 };
 
 interface Page {
-  data: { unit_id: string; connection: { status: string; last_message_at: string | null } }[];
+  data: { unit_id: string; connection: { status: string; last_message_at: string | null }; silent_since: string }[];
   next_cursor: string | null;
 }
 
@@ -127,7 +127,10 @@ describe('GET /v1/states/inactive', () => {
     const s = got.find((x) => x.unit_id === stale);
     expect(s?.connection.status).toBe('offline');
     expect(s?.connection.last_message_at).not.toBeNull();
+    expect(s?.silent_since).toBe(s?.connection.last_message_at);
     const never = got.find((x) => x.unit_id !== stale);
+    // Огт холбогдоогүй бол төхөөрөмж суурилуулсан цагаас.
+    expect(Math.abs(Date.now() - 30 * DAY - Date.parse(never?.silent_since ?? ''))).toBeLessThan(DAY);
     expect(never?.connection).toEqual({ status: 'never_connected', last_message_at: null });
   });
 
