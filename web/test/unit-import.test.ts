@@ -29,7 +29,7 @@ const ctx = {
     def('leased', 'Түрээс', 'boolean'),
     def('until', 'Гэрээ дуусах', 'date'),
   ],
-  models: [{ id: 'teltonika-fmb920', vendor: 'Teltonika', name: 'FMB920', protocol: 'teltonika' }],
+  models: [{ id: 'teltonika-fmb920', vendor: 'Teltonika', name: 'FMB920', protocol: 'teltonika', port: 5027 }],
 };
 const csv = (text: string) => toUnits(parseCsv(text), ctx);
 const errors = (text: string) => csv(text).rows.map((r) => r.errors);

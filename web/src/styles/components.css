@@ -228,6 +228,7 @@
 /* ---------- Form fields ---------- */
 .nm-field {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
 }
 .nm-field__label {
@@ -1141,6 +1142,17 @@ svg.nm-ui {
 }
 .nm-formgrid .is-wide {
   grid-column: 1 / -1;
+}
+@media (max-width: 720px) {
+  .nm-formsec {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+@media (max-width: 480px) {
+  .nm-formgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .nm-field__label .nm-opt {
   font-weight: 400;

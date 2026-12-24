@@ -1,6 +1,6 @@
 'use client';
 // Машин бүртгэх/засах (M06, дизайн систем: ScreenUnitForm + IconPicker). Хэсгүүд: үндсэн мэдээлэл (газрын зураг
-// дээрх харагдацын урьдчилсан зурагтай), үзүүлэлт, нэмэлт талбар. Жолооч, төхөөрөмж — тус тусын API бэлэн болоход.
+// дээрх харагдацын урьдчилсан зурагтай), үзүүлэлт, нэмэлт талбар. Төхөөрөмж нь маягтаас тусдаа, шууд хадгалагдана.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -24,6 +24,7 @@ import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS } from '@/
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { Confirm } from '@/ui/dialogs';
 import { ARCHIVE_TEXT, archiveUnit, canDelete, DELETE_TEXT, deleteUnit } from './archive-api';
+import UnitDevice from './UnitDevice';
 import { buildTree, type Group, listGroups } from './groups-api';
 import { defaultIcon } from './unit-info';
 import {
@@ -278,6 +279,12 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
                 </Field>
               </div>
             </Section>
+
+            {unitId ? (
+              <Section title="GPS төхөөрөмж" text="Өөрчлөлт шууд хүчинтэй болно, доорх «Хадгалах»-ыг хүлээхгүй.">
+                <UnitDevice unitId={unitId} />
+              </Section>
+            ) : null}
 
             <Section title="Үзүүлэлт" text="Тайлан, засвар үйлчилгээ, түлшний тооцоонд.">
               <div className="nm-formgrid">

@@ -1102,6 +1102,7 @@ paths:
       tags: [States]
       operationId: getUnitState
       summary: Машины сүүлийн төлөв
+      description: '`positions.view` эрх. Харах эрхгүй, өөр tenant-ийн машин 404.'
       security:
         - ApiKey: []
         - OAuth2: [states:read]
@@ -1112,6 +1113,8 @@ paths:
             application/json:
               schema:
                 $ref: './components/resources.yaml#/components/schemas/UnitState'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
@@ -1542,13 +1545,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, timezone]
                 properties:
                   data:
                     type: array
                     maxItems: 1000
                     items:
                       $ref: '#/components/schemas/Device'
+                  timezone:
+                    type: string
+                    description: Байгууллагын цагийн бүс (IANA) — огноог харуулахад.
+                    examples: [Asia/Ulaanbaatar]
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':

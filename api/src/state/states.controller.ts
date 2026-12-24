@@ -6,6 +6,8 @@ import {
   Header,
   Inject,
   Logger,
+  NotFoundException,
+  Param,
   Query,
   Res,
   ServiceUnavailableException,
@@ -95,7 +97,10 @@ function withSensor(state: UnitState, unit: { ignition_sensor: string } | undefi
   return unit?.ignition_sensor === 'none' ? { ...state, ignition: null } : state;
 }
 
-@Controller('v1/states')
+const UNIT_SQL = `SELECT u.ignition_sensor FROM units u
+  WHERE u.tenant_id = $1 AND u.id = $3::uuid AND u.id IN (SELECT unit_id FROM app.visible_unit_ids($2))`;
+
+@Controller('v1')
 export class StatesController {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
@@ -130,8 +135,27 @@ export class StatesController {
     }
   }
 
+  /** OpenAPI `getUnitState`: нэг машины сүүлийн төлөв. Харах эрхгүй, өөр tenant-ийн машин 404. */
+  @Get('units/:unit_id/state')
+  @Header('Cache-Control', 'no-store')
+  async one(
+    @CurrentPrincipal() p: Principal,
+    @Param('unit_id') unitParam: string,
+    @Res({ passthrough: true }) res: ReplyHeaders,
+  ): Promise<UnitState> {
+    if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+    const id = unitParam.toLowerCase();
+    if (!UUID.test(id)) throw new BadRequestException('unit_id: UUID биш');
+    const [unit] = await this.db.withTenant(p.tenantId, (tx) =>
+      tx.query<{ ignition_sensor: string }>(UNIT_SQL, [p.tenantId, p.userId, id]),
+    );
+    if (!unit) throw new NotFoundException();
+    const [raw] = await this.states(p.tenantId, [id], res);
+    return withSensor(toUnitState(id, raw ?? { pos: null, seenMs: null }, Date.now()), unit);
+  }
+
   /** OpenAPI `listStates`: хэрэглэгчийн харах эрхтэй машинуудын сүүлийн төлөв (газрын зургийн эхний төлөв). */
-  @Get()
+  @Get('states')
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -169,7 +193,7 @@ export class StatesController {
    * `inactive_days`-аас удаан мессеж ирүүлээгүй (эсвэл огт холбогдоогүй) машинууд. Сервер талд шүүдэг тул нэг хуудас
    * `limit`-ээс цөөн байж болно — `next_cursor` байгаа бол үргэлжлүүлнэ (хүсэлт бүр ≤ INACTIVE_SCAN_MAX машин шалгана).
    */
-  @Get('inactive')
+  @Get('states/inactive')
   @Header('Cache-Control', 'no-store')
   async inactive(
     @CurrentPrincipal() p: Principal,

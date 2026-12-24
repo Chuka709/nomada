@@ -50,8 +50,9 @@ describe('/v1/units/{unit_id}/devices', () => {
   it('seed-ийн идэвхтэй төхөөрөмж жагсаалтад', async () => {
     const res = await app.get(path(unit(small, 0)), user(small, 'owner'));
     expect(res.statusCode).toBe(200);
-    const { data } = res.json() as { data: Device[] };
+    const { data, timezone } = res.json() as { data: Device[]; timezone: string };
     expect(data.filter((d) => d.removed_at === null)).toHaveLength(1);
+    expect(timezone).toMatch(/^Asia\//);
   });
 
   it('идэвхтэй төхөөрөмжтэй машинд replace-гүй → 409; replace → хуучин нь салж түүхэнд үлдэнэ', async () => {

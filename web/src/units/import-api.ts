@@ -26,7 +26,7 @@ export async function sendUnits(
   return { results: r.data.map((d) => d.result), unitsLeft: r.units_left };
 }
 
-const DeviceModel = z.object({ id: z.string(), vendor: z.string(), name: z.string(), protocol: z.string() });
+const DeviceModel = z.object({ id: z.string(), vendor: z.string(), name: z.string(), protocol: z.string(), port: z.number() });
 export type DeviceModel = z.infer<typeof DeviceModel>;
 export const listDeviceModels = async (fetchFn: typeof fetch = fetch): Promise<DeviceModel[]> =>
   parse(z.object({ data: z.array(DeviceModel) }), await call('device-models', {}, fetchFn)).data;
