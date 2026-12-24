@@ -208,6 +208,13 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     } catch (err) {
       log('warn', `төлбөрийн ажил дуусаагүй: ${describe(err)}`);
     }
+    // Тусдаа: төлбөр алдсан ч баримтын сануулга гарна.
+    try {
+      const mails = await db.queueDocumentReminders();
+      if (mails > 0) log('info', `баримтын сануулга: ${String(mails)} и-мэйл`);
+    } catch (err) {
+      log('warn', `баримтын сануулга цуглуулж чадсангүй: ${describe(err)}`);
+    }
   };
   let billing = bill();
   const openBilling = (): void => {

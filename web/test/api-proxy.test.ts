@@ -154,4 +154,39 @@ describe('API proxy', () => {
     const down: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
     expect((await proxy(env, await req(), down)).response.status).toBe(502);
   });
+
+  it('PDF: байтаар дамжина, 10 МБ хүртэл; татах толгойг хэвээр, кэшлэхгүй', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response('%PDF-', {
+          headers: {
+            'content-type': 'application/pdf',
+            'content-disposition': 'attachment',
+            'cache-control': 'private, max-age=3600',
+          },
+        }),
+      ),
+    );
+    const post = async (bytes: number, type = 'application/pdf') =>
+      proxy(
+        env,
+        await req({
+          method: 'POST',
+          segments: ['unit-documents', 'd', 'files'],
+          headers: new Headers({
+            'content-type': type,
+            origin: env.APP_URL,
+            'sec-fetch-site': 'same-origin',
+          }),
+          body: () => Promise.resolve(new ArrayBuffer(bytes)),
+        }),
+        fetchFn,
+      );
+    const r = await post(6 * 1024 * 1024);
+    expect(r.response.status).toBe(200);
+    expect(r.response.headers.get('content-disposition')).toBe('attachment');
+    expect(r.response.headers.get('cache-control')).toBe('no-store');
+    expect((await post(10 * 1024 * 1024 + 1)).response.status).toBe(413);
+    expect((await post(300 * 1024, 'application/json')).response.status).toBe(413);
+  });
 });
