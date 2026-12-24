@@ -9,7 +9,9 @@
 #   4. ClickHouse: бүтэн, нэмэлт нөөц → сар (partition), бүх сан
 #   5. Зураг, гарын үсэг: файлын сан алдагдах, нөөцтэй нь хамт устгагдах, нэг зургийг санамсаргүй устгах
 #
-# Хэрэглээ: ./scripts/dr/drill.sh [all|postgres|clickhouse|files]
+#   6. (зөвхөн `schedule`) Хуваарь ба анхааруулга: нөөцлөгч өөрөө ажиллаж байхад эвдэж, и-мэйл ирэхийг шалгана
+#
+# Хэрэглээ: ./scripts/dr/drill.sh [all|postgres|clickhouse|files|schedule]
 # KEEP=1 — дууссаны дараа орчныг үлдээнэ (дараагийн ажиллалт эхлээд цэвэрлэнэ).
 set -euo pipefail
 . "$(dirname "$0")/../dev/lib.sh"
@@ -17,17 +19,18 @@ set -euo pipefail
 DRILL="$ROOT/infra/drill/compose.yaml"
 WORK="$(mktemp -d)"; export DRILL_TLS="$WORK/tls"
 BUCKET=nomada-backup
-PART="${1:-all}"; [[ "$PART" =~ ^(all|postgres|clickhouse|files)$ ]] || die "Хэрэглээ: $0 [all|postgres|clickhouse|files]"
+PART="${1:-all}"; [[ "$PART" =~ ^(all|postgres|clickhouse|files|schedule)$ ]] || die "Хэрэглээ: $0 [all|postgres|clickhouse|files|schedule]"
 ARCHIVE_TIMEOUT=10   # production: 60 сек. Туршилтыг хурдан байлгах гэж багасгасан; №2-ын алдагдал үүнээс хамаарна.
 RESULTS=()
 
 drill(){ docker compose -f "$DRILL" --progress quiet "$@"; }
+sch(){ drill --profile schedule "$@"; }                      # нөөцлөгч, хяналтын контейнерүүдтэй
 pg(){ drill exec -T "$@"; }                                   # pg <pg|pg-restore> <команд…>
 sql(){ local s="$1"; shift; pg "$s" psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }
 backrest(){ local s="$1"; shift; pg "$s" pgbackrest --stanza=nomada "$@"; }
 aws(){ local who="$1"; shift; drill exec -T -e "AWS_ACCESS_KEY_ID=drill-$who" -e "AWS_SECRET_ACCESS_KEY=drill_${who}_local" aws aws "$@"; }
 ch(){ drill exec -T clickhouse clickhouse-client --user gps --password gps_drill "$@"; }
-src_ch(){ compose exec -T clickhouse clickhouse-client --user "${CH_USER:-gps}" --password "${CH_PASSWORD:-gps_local}"; }
+src_ch(){ compose exec -T clickhouse clickhouse-client --user "${CH_USER:-gps}" --password "${CH_PASSWORD:-gps_local}" --max_execution_time 0; }
 
 now_ms(){ date +%s%3N; }
 since(){ awk -v a="$1" -v b="$(now_ms)" 'BEGIN{printf "%.1f", (b-a)/1000}'; }
@@ -38,12 +41,12 @@ cleanup(){
   [ "$code" -eq 0 ] || { echo "--- pg-restore лог"; pg pg-restore tail -n 25 /tmp/pg.log 2>/dev/null || true; } >&2
   [ -n "${BEAT_PID:-}" ] && kill "$BEAT_PID" 2>/dev/null || true
   if [ -n "${KEEP:-}" ]; then warn "Орчныг үлдээв: docker compose -p nomada-drill ps (түр файл: $WORK)"
-  else drill down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$WORK"; fi
+  else drill --profile '*' down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$WORK"; fi
   exit "$code"
 }
 trap cleanup EXIT
 
-pg_start(){ pg "$1" pg_ctl -s -w -t 120 -l /tmp/pg.log -o "-c listen_addresses='' -c unix_socket_directories=/tmp" start >/dev/null; }
+pg_start(){ pg "$1" pg_ctl -s -w -t 120 -l /tmp/pg.log -o "-c listen_addresses='' -c unix_socket_directories=/var/run/postgresql" start >/dev/null; }
 wait_primary(){ # сэргэлт дуусаж, бичих горимд орох хүртэл
   for _ in $(seq 240); do [ "$(sql "$1" -c 'SELECT pg_is_in_recovery()' 2>/dev/null)" = f ] && return 0; sleep 0.25; done
   die "$1: сэргэлт 60 секундэд дууссангүй"
@@ -79,15 +82,18 @@ ch_fp(){ # Local ClickHouse 2 GB-ын хязгаартаа түр тулж бо�
 # ---------- Бэлтгэл ----------
 require_docker
 need(){ local s; for s in "$@"; do service_running "$s" || die "$s асаагүй — 'make dev-up-telemetry dev-up-storage'"; done; }
-case "$PART" in all) need postgres clickhouse s3 ;; files) need postgres s3 ;; *) need "$PART" ;; esac
+case "$PART" in all|schedule) need postgres clickhouse s3 ;; files) need postgres s3 ;; *) need "$PART" ;; esac
 info "Түр орчин (nomada-drill)"
-mkdir -p "$DRILL_TLS"
+mkdir -p "$DRILL_TLS" "$WORK/rules"; export DRILL_RULES="$WORK/rules"
+# Production-ийн дүрэм, зөвхөн хүлээх хугацаагүй. Жинхэнэ босгыг promtool (backup.rules.test.yaml) шалгана.
+sed -E 's/^( +for:) .*/\1 0s/; s/(wal_oldest_unarchived_seconds >) 300/\1 5/' "$ROOT/infra/monitoring/backup.rules.yaml" > "$DRILL_RULES/backup.rules.yaml"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=nomada-drill-ca" -keyout "$WORK/ca.key" -out "$DRILL_TLS/ca.crt" 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj "/CN=backup-s3" -keyout "$DRILL_TLS/s3.key" -out "$WORK/s3.csr" 2>/dev/null
 openssl x509 -req -in "$WORK/s3.csr" -CA "$DRILL_TLS/ca.crt" -CAkey "$WORK/ca.key" -CAcreateserial -days 2 \
   -extfile <(echo "subjectAltName=DNS:backup-s3") -out "$DRILL_TLS/s3.crt" 2>/dev/null
-chmod 755 "$WORK" "$DRILL_TLS"; chmod 644 "$DRILL_TLS"/*   # түр, өөрөө гарын үсэглэсэн түлхүүр: контейнерийн хэрэглэгч уншина
-drill down -v --remove-orphans >/dev/null 2>&1 || true
+chmod 755 "$WORK" "$DRILL_TLS" "$DRILL_RULES"; chmod 644 "$DRILL_TLS"/* "$DRILL_RULES"/*   # түр, өөрөө гарын үсэглэсэн түлхүүр: контейнерийн хэрэглэгч уншина
+drill --profile '*' down -v --remove-orphans >/dev/null 2>&1 || true
+sch build backup >/dev/null
 drill up -d --build --wait >/dev/null
 # Жагсаалт ажиллах нь бичихэд бэлэн гэсэн үг биш: SeaweedFS-ийн түгжээ хожуу бүртгэгддэг, түүнээс өмнөх бичилт минутаар гацна.
 ready=
@@ -101,7 +107,7 @@ aws admin s3api create-bucket --bucket $BUCKET --object-lock-enabled-for-bucket 
 aws admin s3api put-object-lock-configuration --bucket $BUCKET \
   --object-lock-configuration 'ObjectLockEnabled=Enabled,Rule={DefaultRetention={Mode=COMPLIANCE,Days=1}}'
 
-drill_postgres(){
+clone_pg(){
 info "PostgreSQL-ийг local сангаас хуулж байна (зөвхөн уншина)"
 pg pg bash -c 'mkdir -p -m 700 $PGDATA'
 # `docker compose exec -T`-ийн урсгал 64 MB орчимд гацдаг тул контейнерүүдийг шууд холбоно.
@@ -116,7 +122,10 @@ CONF"
 # Физик хуулбарыг нэг удаа асааж, цэвэр унтраасны дараа л checksum асаана: pgBackRest нөөцлөх бүрдээ хуудас шалгана.
 pg_start pg; wait_primary pg; pg pg pg_ctl -s -m fast stop; pg pg pg_checksums --enable -P >/dev/null 2>&1
 pg_start pg
+}
 
+drill_postgres(){
+clone_pg
 sql pg -f - < "$ROOT/db/postgres/checks/rls.sql" > "$WORK/rls-source"
 
 # ---------- Нөөцлөлт ----------
@@ -187,35 +196,81 @@ ok "Буруу шифрийн түлхүүрээр сэргээгдэхгүй"
 }
 
 # ---------- 4. ClickHouse ----------
+chb(){ # infra/backup/clickhouse.sh — хуваарьтай ижил image, скрипт
+  sch run --rm -T --no-deps -e FULL_EVERY=3600 --entrypoint /backup/clickhouse.sh backup "$@" 2> "$WORK/chb.err" || { cat "$WORK/chb.err" >&2; return 1; }
+}
+seed_ch(){ # local → түр ClickHouse: зөвхөн зөөвөр, шифргүй; дараагийн бүх нөөц шифртэй
+  local seed="S3('http://backup-s3:8333/$BUCKET/seed', 'drill-backup', 'drill_backup_local')"
+  ch_fp src_ch "$WORK/ch0"
+  echo "BACKUP DATABASE gps TO $seed FORMAT Null" | src_ch
+  ch_fp src_ch "$WORK/ch1"; cmp -s "$WORK/ch0" "$WORK/ch1" || die "хуулах зуур local ClickHouse өөрчлөгдөв — make dev-stream-ийг зогсоогоод дахина уу"
+  ch -q "DROP DATABASE gps SYNC"
+  echo "RESTORE DATABASE gps FROM $seed FORMAT Null" | ch
+  ch_fp ch "$WORK/ch2"; diff "$WORK/ch1" "$WORK/ch2" >&2 || die "ClickHouse: хуулбар зөрлөө"
+}
+restore_ch(){ # <нөөц> <хүлээсэн хээ> <тайлбар>: хоосон сан руу
+  ch -q "DROP DATABASE IF EXISTS gps SYNC"
+  ch -q "RESTORE DATABASE gps FROM Disk('backup_encrypted', '$1') FORMAT Null"
+  ch_fp ch "$WORK/chr"; diff "$2" "$WORK/chr" >&2 || die "ClickHouse: $3 зөрлөө"
+}
+
 drill_clickhouse(){
-info "4. ClickHouse: бүтэн нөөц (local сангаас, зөвхөн уншина)"
-s3="'drill-backup', 'drill_backup_local'"; base="S3('http://backup-s3:8333/$BUCKET/clickhouse/full', $s3)"; incr="S3('http://backup-s3:8333/$BUCKET/clickhouse/incr', $s3)"
-ch_fp src_ch "$WORK/ch0"
-t=$(now_ms); echo "BACKUP DATABASE gps TO $base FORMAT Null" | src_ch; full_s=$(since "$t")
-ch_fp src_ch "$WORK/ch1"; cmp -s "$WORK/ch0" "$WORK/ch1" || die "нөөцлөх зуур local ClickHouse өөрчлөгдөв — make dev-stream-ийг зогсоогоод дахина уу"
-ch -q "SYSTEM STOP MERGES"; ch -q "DROP DATABASE gps SYNC"
-t=$(now_ms); echo "RESTORE DATABASE gps FROM $base FORMAT Null" | ch; rto=$(since "$t")
-ch_fp ch "$WORK/ch2"; diff "$WORK/ch1" "$WORK/ch2" >&2 || die "ClickHouse: бүтэн сэргээлт зөрлөө"
+local t rto full incr part at n full_s
+info "4. ClickHouse: local сангаас хуулж байна (зөвхөн уншина)"
+seed_ch
+t=$(now_ms); chb backup >/dev/null; full_s=$(since "$t"); full="$(chb list | tail -1)"
+[[ "$full" == */full ]] || die "full нөөц бүтсэнгүй: '$full'"
+# Файл бүр шифртэй эсэх: толгой нь ENC, схемийн бичвэр ил харагдахгүй.
+aws backup s3 cp --quiet --recursive "s3://$BUCKET/clickhouse" /tmp/ch-stolen
+n="$(drill exec -T aws sh -c 'find /tmp/ch-stolen -type f -size +0 | while read -r f; do [ "$(head -c 3 "$f")" = ENC ] || echo "$f"; done | wc -l')"
+[ "$n" = 0 ] || die "$n файл шифргүй"
+[ "$(drill exec -T aws sh -c 'find /tmp/ch-stolen -type f -size +0 | wc -l')" -gt 10 ] || die "шифрийн шалгалт хоосон: файл татагдсангүй"
+t=$(now_ms); restore_ch "$full" "$WORK/ch2" "бүтэн сэргээлт"; rto=$(since "$t")
 rows=$(awk '{s+=$3} END{print s+0}' "$WORK/ch1")
-result "ClickHouse бүхэлдээ (full)" "$rows мөр яг ижил (нөөцлөлт $full_s с)" "$rto" "0"
+result "ClickHouse бүхэлдээ (full)" "$rows мөр яг ижил, шифртэй (нөөцлөлт $full_s с)" "$rto" "0"
 
 info "   нэмэлт (incremental) нөөц → сар устгах → бүх сан устгах"
 ch -q "INSERT INTO gps.positions (tenant_id, unit_id, device_time, latitude, longitude, valid)
        SELECT generateUUIDv4(), generateUUIDv4(), now64(3) - number, 47.9, 106.9, true FROM numbers(5000)"
 ch_fp ch "$WORK/ch3"
 cmp -s "$WORK/ch2" "$WORK/ch3" && die "шинэ мөр хээнд тусаагүй — шалгалт хоосон"
-echo "BACKUP DATABASE gps TO $incr SETTINGS base_backup = $base FORMAT Null" | ch
+chb backup >/dev/null; incr="$(chb list | tail -1)"
+[[ "$incr" == "${full%/full}"/incr-* ]] || die "нэмэлт нөөц бүтсэнгүй: '$incr'"
 part="$(ch -q "SELECT _partition_id FROM gps.positions ORDER BY device_time DESC LIMIT 1")"
 ch -q "ALTER TABLE gps.positions DROP PARTITION ID '$part'"
 [ "$(ch -q "SELECT count() FROM gps.positions WHERE _partition_id = '$part'")" = 0 ] || die "осол үүссэнгүй"
-t=$(now_ms); echo "RESTORE TABLE gps.positions PARTITION ID '$part' FROM $incr SETTINGS allow_non_empty_tables = true FORMAT Null" | ch; rto=$(since "$t")
+t=$(now_ms); ch -q "RESTORE TABLE gps.positions PARTITION ID '$part' FROM Disk('backup_encrypted', '$incr') SETTINGS allow_non_empty_tables = true FORMAT Null"; rto=$(since "$t")
 ch_fp ch "$WORK/ch4"; diff "$WORK/ch3" "$WORK/ch4" >&2 || die "ClickHouse: сарын сэргээлт зөрлөө"
 result "ClickHouse-ийн нэг сар устах" "$part сар яг ижил" "$rto" "0"
-ch -q "DROP DATABASE gps SYNC"
-t=$(now_ms); echo "RESTORE DATABASE gps FROM $incr FORMAT Null" | ch; rto=$(since "$t")
-ch_fp ch "$WORK/ch5"; diff "$WORK/ch3" "$WORK/ch5" >&2 || die "ClickHouse: нэмэлт нөөцийн сэргээлт зөрлөө"
+t=$(now_ms); restore_ch "$incr" "$WORK/ch3" "нэмэлт нөөцийн сэргээлт"; rto=$(since "$t")
 result "ClickHouse бүхэлдээ (full + нэмэлт)" "$(awk '{s+=$3} END{print s+0}' "$WORK/ch3") мөр яг ижил" "$rto" "0"
 
+info "   нөөцлөгчийн түлхүүрийг хулгайлсан хүн ClickHouse-ийн нөөцийг устгав"
+chb list > "$WORK/sets"; at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; sleep 2
+aws backup s3 rm --quiet --recursive "s3://$BUCKET/clickhouse"
+[ -z "$(chb list)" ] || die "осол үүссэнгүй"
+refused "BACKUP_NOT_FOUND" "устгасан нөөцөөс энгийн сэргээлт" ch -q "RESTORE DATABASE gps AS lost FROM Disk('backup_encrypted', '$incr')"
+t=$(now_ms); chb recover "$at" | diff "$WORK/sets" - >&2 || die "нөөцийн жагсаалт зөрлөө"
+restore_ch "$incr" "$WORK/ch3" "түгжээтэй хувилбараас сэргээлт"; rto=$(since "$t")
+result "ClickHouse-ийн нөөц устгагдах" "түгжээтэй хувилбараас яг ижил" "$rto" "0 (цэвэр мөч хүртэл)"
+
+drill --profile wrong up -d --no-deps --wait clickhouse-wrong >/dev/null
+refused "DATA_ENCRYPTION_ERROR" "буруу түлхүүртэй ClickHouse" drill --profile wrong exec -T clickhouse-wrong \
+  clickhouse-client --user gps --password gps_drill -q "RESTORE DATABASE gps AS stolen FROM Disk('backup_encrypted', '$incr')"
+drill --profile wrong stop clickhouse-wrong >/dev/null
+ok "Буруу түлхүүртэй ClickHouse нөөцийг уншиж чадахгүй"
+
+# Түлхүүр солих (clickhouse-restore.md): шинэ түлхүүртэй сервер хуучин нөөцийг уншиж, түүнд суурилан шинээр нөөцөлнө.
+rot(){ drill --profile rotate exec -T clickhouse-rotated clickhouse-client --user gps --password gps_drill "$@"; }
+drill --profile rotate up -d --no-deps --wait clickhouse-rotated >/dev/null
+rot -q "DROP DATABASE gps SYNC"; rot -q "RESTORE DATABASE gps FROM Disk('backup_encrypted', '$incr') FORMAT Null"
+ch_fp rot "$WORK/ch5"; diff "$WORK/ch3" "$WORK/ch5" >&2 || die "түлхүүр сольсны дараа хуучин нөөц зөрлөө"
+rot -q "BACKUP DATABASE gps TO Disk('backup_encrypted', 'rotated') SETTINGS base_backup = Disk('backup_encrypted', '$full') FORMAT Null"
+refused "DATA_ENCRYPTION_ERROR" "хуучин түлхүүрээр шинэ нөөц" ch -q "RESTORE DATABASE gps AS old FROM Disk('backup_encrypted', 'rotated')"
+rot -q "DROP DATABASE gps SYNC"; rot -q "RESTORE DATABASE gps FROM Disk('backup_encrypted', 'rotated') FORMAT Null"
+ch_fp rot "$WORK/ch6"; diff "$WORK/ch3" "$WORK/ch6" >&2 || die "шинэ түлхүүрийн нөөц зөрлөө"
+drill --profile rotate stop clickhouse-rotated >/dev/null
+ok "Түлхүүр солив: хуучин, шинэ нөөц хоёул сэргэв"
 }
 
 # ---------- 5. Зураг, файл ----------
@@ -254,10 +309,29 @@ AWS_NAMES="$(aws backup s3api list-objects-v2 --bucket $BUCKET --prefix files/ -
 one="$(head -1 "$WORK/db-keys")"
 if grep -qF "${one%%/*}" <<<"$AWS_NAMES"; then die "нөөцөд байгууллагын дугаар ил харагдаж байна"; fi
 
+info "   нөөцлөлтийн яг дундуур файлын сан хоосорлоо"
+m="$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m)"
+rc copy "$app" app:nomada-files/keep
+# rclone-ийг орлох скрипт: эхийг жагсаасны ДАРАА, хуулахын өмнө санг хоослоно.
+drill exec -T files sh -c 'mkdir -p /tmp/shim && cat > /tmp/shim/rclone && chmod +x /tmp/shim/rclone' <<'SHIM'
+#!/bin/sh
+case " $* " in *" copy files:"*)
+  RCLONE_CONFIG_FILES_ACCESS_KEY_ID=drill-files RCLONE_CONFIG_FILES_SECRET_ACCESS_KEY=drill_files_local /usr/local/bin/rclone delete files:nomada-files/t ;;
+esac
+exec /usr/local/bin/rclone "$@"
+SHIM
+shim="PATH=/tmp/shim:/usr/local/bin:/usr/bin:/bin"
+files reader daily "$shim" MAX_DELETE=2
+[ "$(rc lsf -R --files-only "$app" | wc -l)" = 0 ] || die "осол үүссэнгүй"
+[ "$(files reader list | wc -l)" = "$n" ] || die "хоосорсон санг дагаад нөөц хоосорлоо"
+rc copy app:nomada-files/keep "$app"
+refused "хуулбар дутуу" "дутуу хуулбарыг шинэ сарын бүтэн гэж тэмдэглэх" files reader daily "$shim" MAX_DELETE=2 "MONTH=$m"
+[ "$(files reader list | wc -l)" = "$n" ] || die "дутуу хуулбарын улмаас өмнөх сарынх хасагдлаа"
+rc copy app:nomada-files/keep "$app"
+
 info "   файлын сан бүхэлдээ алга болов"
 rc delete "$app"; [ "$(rc lsf -R --files-only "$app" | wc -l)" = 0 ] || die "осол үүссэнгүй"
 refused "хэт олон устгал" "хоосон сангийн устгалыг нөөцөд давтах" files reader daily MAX_DELETE=2
-m="$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m)"
 refused "хэт олон устгал" "сар солигдох өдөр хоосон санг шинэ хуулбар болгох" files reader daily MAX_DELETE=2 "MONTH=$m"
 for c in restore daily; do refused "шифрийн түлхүүр буруу" "буруу түлхүүрээр $c" files files $c FILES_CIPHER_PASS=wrong; done
 t=$(now_ms); files files restore >/dev/null; rto=$(since "$t")
@@ -287,12 +361,100 @@ files_fp "$app" "$WORK/f4"; diff "$WORK/f0" "$WORK/f4" >&2 || die "устгас�
 result "Нэг зургийг санамсаргүй устгах" "35 хоногийн дотор мөчөөр нь сэргээв" "$rto" "0"
 }
 
+# ---------- 6. Хуваарь ба анхааруулга ----------
+web(){ drill exec -T files wget -qO- -T 5 "$1"; }
+firing(){ # «анхааруулга:шошго»
+  web http://prometheus:9090/api/v1/alerts | python3 -c '
+import json, sys
+for a in json.load(sys.stdin)["data"]["alerts"]:
+    l = a["labels"]
+    if a["state"] == "firing" and l["alertname"] != "Watchdog":
+        print(l["alertname"] + ":" + (l.get("task") or l.get("backup") or l.get("system") or ""))' | sort -u
+}
+metric(){ web http://backup:9406/metrics | awk -v k="nomada_backup_$1" '$1==k{print $2}'; }
+mails(){ web 'http://drill-mailpit:8025/api/v1/messages?limit=200' | python3 -c '
+import json, sys
+for m in json.load(sys.stdin)["messages"]: print(m["Created"][:19] + " " + m["Subject"])'; }
+until_true(){ # <секунд> <тайлбар> <команд…>
+  local n="$1" what="$2" end; shift 2; end=$((SECONDS + n))
+  until "$@" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$end" ]; then { echo "--- анхааруулга"; firing || true; echo "--- и-мэйл"; mails || true; sch logs --no-log-prefix --tail 15 alertmanager prometheus || true; sch logs --no-log-prefix --tail 60 backup || true; } >&2; die "$what: $n секундэд болсонгүй"; fi
+    sleep 1
+  done
+}
+fires(){ local f; f="$(firing)" && grep -qxF "$1" <<<"$f"; }
+mailed(){ # <FIRING|RESOLVED> <анхааруулга> <цаг>: зөвхөн тэр цагаас хойших и-мэйл
+  local m; m="$(mails)" && awk -v s="[$1" -v n=" $2 " -v t="$3" '$1>=t && index($2,s)==1 && index($0" ",n){ok=1} END{exit !ok}' <<<"$m"
+}
+quiet(){ local f; f="$(firing)" && [ -z "$f" ]; }
+all_backed_up(){
+  local b v
+  for b in postgres postgres-full clickhouse clickhouse-full files files-recent; do
+    v="$(metric "last_success_timestamp_seconds{backup=\"$b\"}")"; [ "${v:-0}" -gt 0 ] || return 1
+  done
+}
+expect(){ # <анхааруулга:шошго> <тайлбар>
+  local t at; t=$(now_ms); at="$(date -u +%Y-%m-%dT%H:%M:%S)"
+  until_true 70 "$2" fires "$1"; until_true 20 "$2: и-мэйл" mailed FIRING "${1%%:*}" "$at"
+  result "$2" "${1%%:*}, и-мэйл ирэв" "$(since "$t")" "—"
+}
+sets(){ sch exec -T backup /backup/clickhouse.sh list; }
+newer(){ local l; l="$(sets | grep '/incr-' | sed 's#.*/incr-##' | sort | tail -1)"; [[ "$l" > "$1" ]]; }
+lock_mode(){ aws admin s3api put-object-lock-configuration --bucket $BUCKET \
+  --object-lock-configuration "ObjectLockEnabled=Enabled,Rule={DefaultRetention={Mode=$1,Days=1}}"; }
+
+drill_schedule(){
+local at t last
+info "6. Хуваарь ба анхааруулга"
+clone_pg; backrest pg stanza-create
+aws admin s3api create-bucket --bucket nomada-files >/dev/null
+rc copy "src:${S3_BUCKET:-nomada-files}/t" app:nomada-files/t
+seed_ch
+# --no-deps: эс бөгөөс ажиллаж буй сан, S3-ийг дахин үүсгэнэ.
+sch up -d --build --no-deps --wait backup prometheus alertmanager drill-mailpit >/dev/null
+until_true 90 "эхний нөөцүүд" all_backed_up
+until_true 40 "эхний анхааруулгууд арилах" quiet
+ok "Хуваарь өөрөө эхэлж, бүх нөөц бүтэв; анхааруулга алга"
+
+drill stop clickhouse >/dev/null
+expect BackupFailed:clickhouse "ClickHouse унав"
+sql pg -c "ALTER SYSTEM SET archive_command = 'false'" -c "SELECT pg_reload_conf()" >/dev/null
+sql pg -c "SELECT pg_logical_emit_message(true, 'drill', 'x')" -c "SELECT pg_switch_wal()" >/dev/null
+expect WalArchiveStuck: "WAL архив зогсов"
+rc copy app:nomada-files/t app:nomada-files/keep; rc delete app:nomada-files/t
+expect BackupFailed:files "Файлын сан хоосорсон: нөөцөд давтаагүй"
+lock_mode GOVERNANCE
+expect BackupLockWeak: "Нөөцийн түгжээг суллав"
+expect BackupLate:clickhouse "ClickHouse-ийн нөөц хоцров"
+
+info "   бүгдийг засав"
+drill start clickhouse >/dev/null
+sql pg -c "ALTER SYSTEM SET archive_command = 'pgbackrest --stanza=nomada archive-push %p'" -c "SELECT pg_reload_conf()" >/dev/null
+rc copy app:nomada-files/keep app:nomada-files/t
+lock_mode COMPLIANCE
+at="$(date -u +%Y-%m-%dT%H:%M:%S)"; t=$(now_ms); until_true 90 "засварын дараа чимээгүй болох" quiet; until_true 20 "арилсан и-мэйл" mailed RESOLVED BackupLate "$at"
+result "Бүгдийг засав" "анхааруулга өөрөө арилж, и-мэйл ирэв" "$(since "$t")" "—"
+
+info "   хуваарийн хийсэн ClickHouse нөөцөөс сэргээлт"
+ch -q "INSERT INTO gps.positions (tenant_id, unit_id, device_time, latitude, longitude, valid)
+       SELECT generateUUIDv4(), generateUUIDv4(), now64(3) - number, 47.9, 106.9, true FROM numbers(1000)"
+ch_fp ch "$WORK/s0"; at="$(date -u +%Y%m%dT%H%M%SZ)"
+until_true 90 "шинэ нэмэлт нөөц" newer "$at"
+last="$(sets | grep '/incr-' | tail -1)"
+[ "$(sets | grep -c '/full$')" -le 2 ] || die "хуучин багц хасагдсангүй"
+sch stop backup >/dev/null
+expect BackupMonitorDown: "Нөөцлөгч өөрөө унав"
+t=$(now_ms); restore_ch "$last" "$WORK/s0" "хуваарийн нөөцөөс сэргээлт"
+result "Хуваарийн нөөцөөс ClickHouse" "$(awk '{s+=$3} END{print s+0}' "$WORK/s0") мөр яг ижил" "$(since "$t")" "0"
+}
+
 run(){ [[ "$PART" == all || "$PART" == "$1" ]]; }
 if run postgres; then drill_postgres; fi
 if run clickhouse; then drill_clickhouse; fi
 if run files; then drill_files; fi
+if [ "$PART" = schedule ]; then drill_schedule; fi
 
-printf '\n| Осол | Үр дүн | Сэргээсэн (с) | Алдсан өгөгдөл |\n| --- | --- | --- | --- |\n'
+printf '\n| Осол | Үр дүн | Хугацаа (с) | Алдсан өгөгдөл |\n| --- | --- | --- | --- |\n'
 printf '%s\n' "${RESULTS[@]}"
 printf '\nPostgreSQL %s, ClickHouse %s мөр, зураг %s; нийт %s с\n' "${db_size:--}" "${rows:--}" "$([ -f "$WORK/f0" ] && wc -l < "$WORK/f0" || echo -)" "$SECONDS"
 ok "Сэргээх туршилт давлаа"

@@ -13,3 +13,11 @@ export function sniffImage(b: Buffer): ImageType | null {
   if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
   return null;
 }
+
+/** Машины баримтын хавсралт: зураг эсвэл PDF. */
+export const PDF_TYPE = 'application/pdf';
+export type DocumentType = ImageType | typeof PDF_TYPE;
+export const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+export const sniffDocument = (b: Buffer): DocumentType | null =>
+  b.toString('latin1', 0, 5) === '%PDF-' ? PDF_TYPE : sniffImage(b);

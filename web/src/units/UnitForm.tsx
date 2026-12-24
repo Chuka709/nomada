@@ -28,6 +28,7 @@ import { ARCHIVE_TEXT, archiveUnit, canDelete, DELETE_TEXT, deleteUnit } from '.
 import UnitDevice from './UnitDevice';
 import { buildTree, type Group, listGroups } from './groups-api';
 import { defaultIcon } from './unit-info';
+import UnitDocuments from './UnitDocuments';
 import {
   diffPayload,
   EMPTY,
@@ -407,6 +408,12 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
                     />
                   ))}
                 </div>
+              </Section>
+            ) : null}
+
+            {unitId ? (
+              <Section title="Баримт бичиг" text="Дуусахаас 30, 7 хоногийн өмнө болон хэтрэхэд и-мэйлээр сануулна.">
+                <UnitDocuments unit={{ id: unitId, name: loaded.values.name }} />
               </Section>
             ) : null}
 

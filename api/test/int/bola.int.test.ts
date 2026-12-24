@@ -88,6 +88,14 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/units/:unit_id/restore': 'tenant',
   'POST /v1/units/:unit_id/copy-settings': 'tenant',
   'GET /v1/archived-units': 'tenant',
+  'GET /v1/unit-documents': 'tenant',
+  'GET /v1/unit-documents/summary': 'tenant',
+  'POST /v1/units/:unit_id/documents': 'tenant',
+  'PATCH /v1/unit-documents/:document_id': 'tenant',
+  'DELETE /v1/unit-documents/:document_id': 'tenant',
+  'POST /v1/unit-documents/:document_id/files': 'tenant',
+  'GET /v1/unit-documents/:document_id/files/:file_id': 'tenant',
+  'DELETE /v1/unit-documents/:document_id/files/:file_id': 'tenant',
   'GET /v1/geofences': 'tenant',
   'GET /v1/geofences/:geofence_id': 'tenant',
   'POST /v1/geofences': 'tenant',
@@ -963,6 +971,34 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     }
     expect((await app.get(`${base}/${photo.id}`, v)).rawPayload.equals(jpeg)).toBe(true);
     await owner.query(`DELETE FROM places WHERE name = 'bola-photo'`);
+  });
+
+  it('машины баримт: өөр tenant-ийн машин, баримт, файл → 404; жагсаалт, тоонд орохгүй', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    const pdf = Buffer.from('%PDF-1.7 bola');
+    const type = { 'content-type': 'application/pdf' };
+    const unitOf = async (u: typeof v): Promise<string> =>
+      ((await app.get('/v1/units?limit=1', u)).json() as { data: { id: string }[] }).data[0]?.id ?? '';
+    const [vUnit, aUnit] = [await unitOf(v), await unitOf(a)];
+    const body = { kind: 'permit', title: 'bola', expires_on: '2020-01-01' };
+    const made = (await app.post(`/v1/units/${vUnit}/documents`, v, body)).json() as { id: string };
+    const own = (await app.post(`/v1/units/${aUnit}/documents`, a, { kind: 'other', title: 'bola' })).json() as { id: string };
+    const base = `/v1/unit-documents/${made.id}`;
+    const file = (await app.post(`${base}/files`, v, pdf, type)).json() as { id: string };
+
+    expect((await app.post(`/v1/units/${vUnit}/documents`, a, body)).statusCode).toBe(404);
+    expect((await app.patch(base, a, { number: 'x' })).statusCode).toBe(404);
+    expect((await app.delete(base, a)).statusCode).toBe(404);
+    expect((await app.post(`${base}/files`, a, pdf, type)).statusCode).toBe(404);
+    for (const path of [`${base}/files/${file.id}`, `/v1/unit-documents/${own.id}/files/${file.id}`]) {
+      expect((await app.get(path, a)).statusCode).toBe(404);
+      expect((await app.delete(path, a)).statusCode).toBe(404);
+    }
+    expect((await app.get(`/v1/unit-documents?unit_id=${vUnit}`, a)).json()).toEqual({ data: [], next_cursor: null });
+    expect((await app.get('/v1/unit-documents/summary', a)).json()).toEqual({ expired: 0, expiring: 0 });
+    expect((await app.get(`${base}/files/${file.id}`, v)).rawPayload.equals(pdf)).toBe(true);
+    await owner.query(`DELETE FROM unit_documents WHERE title = 'bola'`);
   });
 
   it('цэгийн нэмэлт талбар: өөр tenant-ийн key → 404/харагдахгүй; ижил key-ийг өөрийн tenant-д үүсгэнэ', async () => {
