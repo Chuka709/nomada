@@ -72,6 +72,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/units/:unit_id/messages/series': 'tenant',
   'GET /v1/units': 'tenant',
   'POST /v1/units': 'tenant',
+  'POST /v1/units/batch': 'tenant',
   'GET /v1/units/:unit_id': 'tenant',
   'PATCH /v1/units/:unit_id': 'tenant',
   'DELETE /v1/units/:unit_id': 'tenant',
@@ -1035,6 +1036,23 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect((await app.get(path, v)).json()).toEqual(before);
     await owner.query(`DELETE FROM drivers WHERE external_id = 'bola-driver'`);
     await owner.query(`DELETE FROM driver_field_defs WHERE key = 'bola_field'`);
+  });
+
+  it('машин бөөнөөр: өөр tenant-ийн бүлэг, танигч, ижил код/дугаар → хохирогчийн өгөгдөл өөрчлөгдөхгүй', async () => {
+    const before = await victimSnapshot();
+    const { unit: vu, device: vd } = firstUnitWithDevice(victim);
+    const g = victim.groups[0];
+    if (!g) throw new Error('seed-д бүлэг алга');
+    for (const extra of [{ group_ids: [g.id] }, { device: { device_identifier: vd.deviceIdentifier, protocol: 'gt06' } }]) {
+      const res = await app.post('/v1/units/batch', ownerOf(attacker), { items: [{ name: 'bola-batch-unit', ...extra }] });
+      expect(res.statusCode).toBe(422);
+      expect(JSON.stringify(res.json())).not.toContain(vu.id);
+    }
+    // Нөгөө байгууллагын ижил нэртэй машиныг «бүртгэлтэй» гэж таньж id-г нь буцаахгүй.
+    const same = await app.post('/v1/units/batch', ownerOf(attacker), { items: [{ name: vu.name }], validate_only: true });
+    expect(JSON.stringify(same.json())).not.toContain(vu.id);
+    expect(await victimSnapshot()).toEqual(before);
+    expect((await owner.query(`SELECT 1 FROM units WHERE name = 'bola-batch-unit'`)).rowCount).toBe(0);
   });
 
   it('CSV импорт: өөр tenant-ийн unit_id → машин олдсонгүй, юу ч бичигдэхгүй', async () => {

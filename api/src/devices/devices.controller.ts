@@ -54,6 +54,9 @@ const CreateBody = z.strictObject({
   replace: z.boolean().default(false),
 });
 
+/** Машинтай нь хамт бүртгэх (`POST /v1/units/batch`): шинэ машинд солих төхөөрөмж байхгүй. */
+export const BatchDevice = CreateBody.omit({ replace: true });
+
 export interface DeviceView {
   id: string;
   unit_id: string;

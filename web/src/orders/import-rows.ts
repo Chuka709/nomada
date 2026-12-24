@@ -65,7 +65,8 @@ export interface ImportRows {
 const text = (c: Cell): string | null => String(c ?? '').trim() || null;
 const pad = (n: number): string => String(n).padStart(2, '0');
 
-function date(c: Cell, date1904: boolean): string | null | undefined {
+/** Excel-ийн тоон огноо эсвэл бичвэр → `YYYY-MM-DD`; хоосон бол `null`, буруу бол `undefined`. */
+export function readDate(c: Cell, date1904: boolean): string | null | undefined {
   if (c === null || text(c) === null) return null;
   let [y, m, d] = [0, 0, 0];
   if (typeof c === 'number') {
@@ -160,7 +161,7 @@ export function toOrders(sheet: Sheet, places: PlaceIndex, tz: string): ImportRo
       if (!location) errors.push(`Байршил буруу: ${pair}`);
     }
 
-    const day = date(get('date'), sheet.date1904);
+    const day = readDate(get('date'), sheet.date1904);
     if (day === undefined) errors.push(`Огноо буруу: ${String(get('date'))}. Жишээ: 2026-12-24`);
     let [a, b] = [get('from'), get('to')];
     const range = typeof a === 'string' && b === null ? /^\s*([\d:.]+)\s*[-–—]\s*([\d:.]+)\s*$/.exec(a) : null;

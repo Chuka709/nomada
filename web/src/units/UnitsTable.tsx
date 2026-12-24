@@ -161,6 +161,9 @@ export default function UnitsTable() {
             <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
               Нэмэлт талбар
             </Link>
+            <Link href="/units/import" className="nm-btn nm-btn--secondary">
+              Файлаас оруулах
+            </Link>
             <Link href="/units/new" className="nm-btn nm-btn--primary">
               Машин бүртгэх
             </Link>

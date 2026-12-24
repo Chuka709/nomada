@@ -5013,3 +5013,78 @@ label.rt-free__row {
     white-space: normal;
   }
 }
+
+/* Машиныг файлаас оруулах (/units/import). */
+.unit-import {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.unit-import__start {
+  max-width: 720px;
+  padding: var(--space-6);
+}
+.unit-import__start h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 18px;
+  line-height: 26px;
+}
+.unit-import__start > p {
+  margin: 0 0 var(--space-4);
+}
+.unit-import__start .nm-field__error {
+  margin: var(--space-3) 0 0;
+}
+.unit-import__help {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  margin: var(--space-6) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.unit-import__help dt {
+  font-weight: 600;
+}
+.unit-import__help dd {
+  margin: 0;
+}
+.unit-import__sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-6);
+}
+.unit-import__sum > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.unit-import__file {
+  overflow-wrap: anywhere;
+}
+.unit-import .nm-table td {
+  height: auto;
+  padding-block: var(--space-2);
+}
+.unit-import .nm-table .unit-import__result {
+  min-width: 200px;
+  max-width: 340px;
+  white-space: normal;
+}
+.unit-import__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 600px) {
+  .unit-import__help {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  .unit-import__help dd {
+    margin-bottom: var(--space-3);
+  }
+}
