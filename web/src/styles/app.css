@@ -4793,6 +4793,8 @@ label.rt-free__row {
   gap: var(--space-2);
 }
 .ar-units__acts {
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-end;
 }
 

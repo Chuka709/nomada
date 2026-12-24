@@ -39,6 +39,9 @@ export function parseStates(rows: readonly unknown[]): { states: UnitState[]; re
   return { states, rejected };
 }
 
+/** API-тай ижил (api/src/state/unit-state.ts): үүнээс хурдан бол хөдөлгөөнтэй. */
+export const MOVING_SPEED_KMH = 3;
+
 /** API-тай ижил (api/src/state/unit-state.ts): сүүлийн мессежээс хойш үүнээс удвал `offline`. */
 export const ONLINE_WINDOW_MS = 15 * 60_000;
 

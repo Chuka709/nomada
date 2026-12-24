@@ -46,16 +46,21 @@ interface Lists {
 
 export function RuleEditor({
   rule,
+  template,
   onClose,
   onSaved,
   onError,
 }: {
   rule: AlertRule | null;
+  /** Шинэ дүрмийг энэ загвараас шууд эхэлнэ (`TEMPLATES`-ийн key). */
+  template?: string | null;
   onClose: () => void;
   onSaved: (r: AlertRule) => void;
   onError: (err: unknown) => string;
 }) {
-  const [form, setForm] = useState<RuleInput | null>(rule ? toInput(rule) : null);
+  const [form, setForm] = useState<RuleInput | null>(
+    rule ? toInput(rule) : (TEMPLATES.find((t) => t.key === template)?.rule ?? null),
+  );
   const [lists, setLists] = useState<Lists | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -78,12 +83,16 @@ export function RuleEditor({
       },
     );
     void loadAccess().then((a) => {
-      if (!cancelled) setAllowAll(a.unitAccess === 'all');
+      if (cancelled) return;
+      const all = a.unitAccess === 'all';
+      setAllowAll(all);
+      // Загвараас шууд нээсэн шинэ дүрэм: эрх нь ачаалагдахаас өмнө «бүх машин» сонгогдсон байдаг.
+      if (!all && !rule) setForm((f) => f && { ...f, scope: { ...f.scope, all: false } });
     });
     return () => {
       cancelled = true;
     };
-  }, [onError, attempt]);
+  }, [onError, attempt, rule]);
 
   const groupOptions = useMemo(
     () =>

@@ -1,9 +1,10 @@
 // API түлхүүрийн унших эрхүүд (docs/16, M09): машин, байршил, зам, анхааруулга, геозон. Бүлгээр хязгаарласан түлхүүр
 // яг тэр бүлгийн эрхтэй хүнтэй ижлийг харна: нээлттэй endpoint бүр CASES-д бүртгэлтэй байх ёстой.
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { API_KEY_SCOPES } from '../../src/auth/api-key';
-import { HEAVY_KEY_LIMIT } from '../../src/auth/rate-limiter';
+import { HEAVY_KEY_LIMIT, RATE_WINDOW_S } from '../../src/auth/rate-limiter';
 import { createPool } from '../../src/db/pool';
 import { buildSeed, type SeedUnit, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
@@ -211,6 +212,8 @@ it('зам: тусдаа, бага хязгаар; бусад уншилтад �
   const key = await make({ scopes: ['tracks:read', 'states:read'] });
   const h = { 'x-api-key': key };
   const url = `/v1/units/${seen.unit}/track?${range()}`;
+  // Шинэ цонхноос: өмнөх тестүүдийн хүсэлт байгууллагын нийт хязгаарыг дүүргэсэн байж болно.
+  await sleep(RATE_WINDOW_S * 1000 - (Date.now() % (RATE_WINDOW_S * 1000)));
   let last: TestResponse | undefined;
   // Цонх дундуур солигдож болно: нэг цонхонд заавал хэтэртэл.
   for (let i = 0; i < 2 * HEAVY_KEY_LIMIT + 2; i += 1) {

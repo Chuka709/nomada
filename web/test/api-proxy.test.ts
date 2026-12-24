@@ -53,6 +53,14 @@ describe('API proxy', () => {
     expect(r.cookie).toBeUndefined();
   });
 
+  it('төлөвийн эх сурвалжийг дамжуулна', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() =>
+      Promise.resolve(Response.json({ data: [] }, { headers: { 'x-state-source': 'clickhouse' } })),
+    );
+    const r = await proxy(env, await req(), fetchFn);
+    expect(r.response.headers.get('x-state-source')).toBe('clickhouse');
+  });
+
   it('session-гүй → 401, API руу очихгүй', async () => {
     const fetchFn = vi.fn<typeof fetch>();
     const r = await proxy(env, await req({ sessionCookie: undefined }), fetchFn);

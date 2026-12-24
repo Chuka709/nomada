@@ -150,25 +150,30 @@ export default function UnitsTable() {
             <span className="nm-muted nm-num units-page__total">{rows.length.toLocaleString('mn-MN')}</span>
           ) : null}
         </h1>
-        {canEdit ? (
-          <div className="units-page__actions">
-            <Link href="/units/documents" className="nm-btn nm-btn--secondary">
-              Баримт бичиг
-            </Link>
-            <Link href="/units/archived" className="nm-btn nm-btn--secondary">
-              Архив
-            </Link>
-            <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
-              Нэмэлт талбар
-            </Link>
-            <Link href="/units/import" className="nm-btn nm-btn--secondary">
-              Файлаас оруулах
-            </Link>
-            <Link href="/units/new" className="nm-btn nm-btn--primary">
-              Машин бүртгэх
-            </Link>
-          </div>
-        ) : null}
+        <div className="units-page__actions">
+          <Link href="/units/silent" className="nm-btn nm-btn--secondary">
+            Мэдээлэл ирээгүй
+          </Link>
+          {canEdit ? (
+            <>
+              <Link href="/units/documents" className="nm-btn nm-btn--secondary">
+                Баримт бичиг
+              </Link>
+              <Link href="/units/archived" className="nm-btn nm-btn--secondary">
+                Архив
+              </Link>
+              <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
+                Нэмэлт талбар
+              </Link>
+              <Link href="/units/import" className="nm-btn nm-btn--secondary">
+                Файлаас оруулах
+              </Link>
+              <Link href="/units/new" className="nm-btn nm-btn--primary">
+                Машин бүртгэх
+              </Link>
+            </>
+          ) : null}
+        </div>
       </div>
       <div className="nm-toolbar">
         <div className="nm-search">

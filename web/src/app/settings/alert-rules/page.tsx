@@ -13,7 +13,12 @@ export const dynamic = 'force-dynamic';
 
 const PATH = '/settings/alert-rules';
 
-export default async function AlertRulesPage() {
+export default async function AlertRulesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { template } = await searchParams;
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await readSession(serverEnv(), raw);
   if (!session) redirect(`/auth/login?to=${PATH}`);
@@ -25,7 +30,7 @@ export default async function AlertRulesPage() {
         <SettingsNav current={PATH} />
         <div className="settings__main">
           <ModuleGate module="alerts">
-            <RulesSettings />
+            <RulesSettings template={typeof template === 'string' ? template : null} />
           </ModuleGate>
         </div>
       </main>

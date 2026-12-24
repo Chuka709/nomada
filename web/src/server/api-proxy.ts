@@ -18,6 +18,8 @@ const PASS_HEADERS = [
   'www-authenticate',
   'x-content-type-options',
   'content-security-policy',
+  // Төлөв кэшээс үү, нөөцөөс үү (`/v1/states*`): чимээгүй машины хуудас анхааруулна.
+  'x-state-source',
   'content-disposition',
 ];
 /** Тайлан, нэхэмжлэлийн файл (≤ хэдэн арван МБ): хугацаа нь биеийг дамжуулж дуустал тооцогдоно, удаан холболтод 10 секунд хүрэхгүй. */

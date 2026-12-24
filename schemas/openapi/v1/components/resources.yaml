@@ -628,6 +628,12 @@ components:
               oneOf:
                 - $ref: './common.yaml#/components/schemas/Timestamp'
                 - type: 'null'
+        silent_since:
+          description: |
+            Чимээгүй эхэлсэн цаг: сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуу нь. Зөвхөн
+            `GET /states/inactive`-ийн хариунд ирнэ.
+          allOf:
+            - $ref: './common.yaml#/components/schemas/Timestamp'
         driver_id:
           description: Оноогдсон жолооч. Дэлгэрэнгүйг `drivers:read` scope-оор (хувь хүний мэдээлэл).
           oneOf:
