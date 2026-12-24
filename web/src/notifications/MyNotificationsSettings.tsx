@@ -15,6 +15,8 @@ import {
   testMine,
   type UserChannel,
 } from './notifications-api';
+import { Switch } from './Switch';
+import { ThisComputer } from './ThisComputer';
 import { useSettingsErrors } from './use-settings-errors';
 
 const DEFAULT_QUIET = { from: '22:00', to: '07:00' };
@@ -26,33 +28,6 @@ const SEVERITY_HINT: Record<Severity, string> = {
   warning: 'Анхааруулга ба ноцтой',
   critical: 'Зөвхөн ноцтой',
 };
-
-function Switch({
-  on,
-  label,
-  disabled,
-  onToggle,
-}: {
-  on: boolean;
-  label: string;
-  disabled: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      className="ar-switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onToggle}
-    >
-      <span aria-hidden="true" />
-      {on ? 'Асаалттай' : 'Унтраалттай'}
-    </button>
-  );
-}
 
 export default function MyNotificationsSettings() {
   const { block, handle } = useSettingsErrors();
@@ -348,6 +323,7 @@ export default function MyNotificationsSettings() {
               />
             )}
           </div>
+          <ThisComputer />
           <p className="nm-muted nt-foot">
             Минутад 5-аас олон анхааруулга гарвал нэг мессежид нэгтгэнэ. Түвшнийг анхааруулгын дүрэм бүрд тохируулна.
           </p>
