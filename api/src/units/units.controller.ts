@@ -15,6 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { parseBatch } from '../common/batch';
 import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
@@ -530,6 +531,7 @@ export class UnitsController {
   }
 
   @Get()
+  @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -551,6 +553,7 @@ export class UnitsController {
   }
 
   @Get(':unit_id')
+  @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
   async get(
     @CurrentPrincipal() p: Principal,

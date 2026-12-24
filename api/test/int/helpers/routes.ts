@@ -12,6 +12,10 @@ export interface DeclaredRoute {
   module: string | null;
   /** Жолоочийн realm-ийн token шаарддаг. */
   driver: boolean;
+  /** `@AllowApiKey('…')` — түлхүүрт нээлттэй scope; үгүй бол хаалттай. */
+  keyScope: string | null;
+  /** `@Public()` — нэвтрэлтгүй. */
+  open: boolean;
 }
 
 /** src/**\/*.controller.ts (admin-аас бусад). */
@@ -38,7 +42,18 @@ export function declaredRoutes(): DeclaredRoute[] {
     const body = src.includes('extends FieldDefsController') ? fieldDefs : src;
     for (const m of body.matchAll(/@(Get|Post|Patch|Delete|Put)\((?:'([^']*)')?\)/g)) {
       const path = `/${[base, m[2] ?? ''].filter((s) => s !== '').join('/')}`;
-      out.push({ file: relative(root, f), method: (m[1] ?? '').toUpperCase(), path, module, driver: src.includes('@ForDriver()') });
+      // Ижил method-ийн decorator-ууд: өмнөх, дараах дараалсан `@` мөрүүд.
+      const before = /(?:^[ ]*@.*\n)*[ ]*$/m.exec(body.slice(0, m.index).split('\n\n').at(-1) ?? '')?.[0] ?? '';
+      const after = /^(?:.*\n)(?:[ ]*@.*\n)*/.exec(body.slice(m.index))?.[0] ?? '';
+      out.push({
+        file: relative(root, f),
+        method: (m[1] ?? '').toUpperCase(),
+        path,
+        module,
+        driver: src.includes('@ForDriver()'),
+        keyScope: /@AllowApiKey\('([^']*)'\)/.exec(before + after)?.[1] ?? null,
+        open: /@Public\(\)/.test(before + after) || /@Public\(\)\n(?:@.*\n)*(?:export )?class/.test(src),
+      });
     }
   }
   return out;

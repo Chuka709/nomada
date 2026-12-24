@@ -16,6 +16,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
@@ -33,11 +34,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const VISIBLE_CTE = `WITH RECURSIVE me AS (
     SELECT unit_access FROM users WHERE tenant_id = $1 AND id = $2 AND status = 'active'
+    UNION ALL
+    -- API түлхүүр: $2 нь түлхүүрийн id.
+    SELECT unit_access FROM api_keys WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL
   ), vis AS (
     SELECT g.id FROM unit_groups g, me WHERE g.tenant_id = $1 AND me.unit_access = 'all'
     UNION
     SELECT ug.group_id FROM user_unit_groups ug, me
      WHERE ug.tenant_id = $1 AND ug.user_id = $2 AND me.unit_access = 'groups'
+    UNION
+    SELECT kg.group_id FROM api_key_groups kg, me
+     WHERE kg.tenant_id = $1 AND kg.api_key_id = $2 AND me.unit_access = 'groups'
     UNION
     SELECT c.id FROM unit_groups c JOIN vis ON c.parent_id = vis.id WHERE c.tenant_id = $1
   )`;
@@ -335,6 +342,7 @@ export class GroupsController {
   }
 
   @Get()
+  @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -352,6 +360,7 @@ export class GroupsController {
   }
 
   @Get(':group_id')
+  @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('group_id') raw: string): Promise<GroupView> {
     GroupsController.allow(p);
@@ -362,6 +371,7 @@ export class GroupsController {
   }
 
   @Get(':group_id/units')
+  @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
   async units(
     @CurrentPrincipal() p: Principal,

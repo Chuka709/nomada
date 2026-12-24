@@ -1,11 +1,27 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { SetMetadata } from '@nestjs/common';
+import type { Permission } from '../access/builtin-roles';
 
 // API түлхүүр (docs/16, ADR-0021 §8): `nmd_` + base64url(байгууллагын id 16 байт + санамсаргүй 32 байт). Байгууллагын id
 // нууц биш: түлхүүрийг RLS-ийн дотор, тухайн байгууллагын мөрүүдээс хайхад л хэрэгтэй. Санд зөвхөн SHA-256.
 
-export const API_KEY_SCOPES = ['orders:read', 'orders:write'] as const;
+export const API_KEY_SCOPES = [
+  'units:read', 'states:read', 'tracks:read', 'events:read', 'geofences:read', 'orders:read', 'orders:write',
+] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
+/** Scope-ийг өгөх хүнд байх ёстой, мөн тэр scope-той хүсэлт авах эрх: түлхүүр үүсгэгчээсээ илүү эрхтэй болохгүй. */
+export const SCOPE_PERMISSION: Record<ApiKeyScope, Permission> = {
+  'units:read': 'positions.view',
+  'states:read': 'positions.view',
+  'tracks:read': 'positions.view',
+  'events:read': 'positions.view',
+  'geofences:read': 'positions.view',
+  'orders:read': 'orders.manage',
+  'orders:write': 'orders.manage',
+};
+/** ClickHouse-оос түүх уншдаг хүнд хүсэлт: тусдаа, бага хурдны хязгаартай (`RateLimiter`). */
+export const HEAVY_SCOPES: readonly ApiKeyScope[] = ['tracks:read'];
 
 const FORMAT = /^nmd_[A-Za-z0-9_-]{64}$/;
 

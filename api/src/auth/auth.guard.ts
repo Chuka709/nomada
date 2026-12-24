@@ -14,7 +14,7 @@ import { PERMISSIONS, type Permission } from '../access/builtin-roles';
 import { isModule, type Module, moduleOff, NEEDS_MODULE } from '../access/modules';
 import { setActor } from '../common/actor';
 import { DatabaseService } from '../db/database.service';
-import { API_KEY_SCOPE, type ApiKeyScope, parseApiKey } from './api-key';
+import { API_KEY_SCOPE, type ApiKeyScope, HEAVY_SCOPES, parseApiKey, SCOPE_PERMISSION } from './api-key';
 import {
   ALLOW_INACTIVE_TENANT,
   type AuthRequest,
@@ -186,7 +186,8 @@ export class AuthGuard implements CanActivate {
     if (!row) throw unauthorized(ctx);
     if (!row.ip_ok) throw closed('api_key_ip', 'Энэ IP хаягаас түлхүүрийг ашиглах эрхгүй');
 
-    const rate = await this.limiter.hit(tenantId, row.id);
+    const scope = this.reflector.get<ApiKeyScope | undefined>(API_KEY_SCOPE, ctx.getHandler());
+    const rate = await this.limiter.hit(tenantId, row.id, scope !== undefined && HEAVY_SCOPES.includes(scope));
     if (rate) {
       const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown }>();
       res.header('RateLimit-Limit', String(rate.limit));
@@ -200,7 +201,6 @@ export class AuthGuard implements CanActivate {
     if (row.touch) await this.db.withTenant(tenantId, (tx) => tx.query(TOUCH_SQL, [tenantId, row.id, ip]));
 
     // Тэмдэглээгүй endpoint түлхүүрт хаалттай: шинэ endpoint санамсаргүй нээгдэхгүй.
-    const scope = this.reflector.get<ApiKeyScope | undefined>(API_KEY_SCOPE, ctx.getHandler());
     if (!scope) throw closed('api_key_not_supported', 'Энэ үйлдлийг API түлхүүрээр хийх боломжгүй');
     if (!row.scopes.includes(scope)) throw closed('api_key_scope', `Түлхүүрт ${scope} эрх алга`);
     const status = toStatus(row.tenant_status);
@@ -217,7 +217,7 @@ export class AuthGuard implements CanActivate {
       role: { id: row.id, name: 'API', builtin: null },
       unitAccess: row.unit_access,
       // Scope нь энэ endpoint-ийг аль хэдийн шийдсэн; controller-ийн эрхийн шалгалт түүнийг давтана.
-      permissions: ['orders.manage'],
+      permissions: [SCOPE_PERMISSION[scope]],
       modules,
       tenantStatus: status,
       apiKey: { id: row.id, name: row.name },

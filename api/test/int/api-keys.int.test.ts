@@ -89,7 +89,7 @@ describe('/v1/api-keys', () => {
     for (const b of [
       { name: '', scopes: ['orders:read'] },
       { name: 'x', scopes: [] },
-      { name: 'x', scopes: ['units:read'] },
+      { name: 'x', scopes: ['users:manage'] },
       { name: 'x', scopes: ['orders:read'], allowed_ips: ['localhost'] },
       { name: 'x', scopes: ['orders:read'], expires_at: '2020-01-01T00:00:00Z' },
       { name: 'x', scopes: ['orders:read'], group_ids: [] },
@@ -116,7 +116,7 @@ describe('түлхүүрээр нэвтрэх', () => {
     expect(ok.headers['ratelimit-limit']).toBe(String(KEY_LIMIT));
     const w = await batch(key, [{ external_id: 'x', dropoff }]);
     expect([w.statusCode, code(w)]).toEqual([403, 'api_key_scope']);
-    for (const url of ['/v1/me', '/v1/units', '/v1/states', '/v1/routes', '/v1/webhooks', '/v1/api-keys', '/v1/reports/runs']) {
+    for (const url of ['/v1/me', '/v1/routes', '/v1/units/00000000-0000-4000-8000-000000000000/messages', '/v1/webhooks', '/v1/api-keys', '/v1/reports/runs']) {
       const r = await api.get(url, undefined, as(key));
       expect([r.statusCode, code(r)], url).toEqual([403, 'api_key_not_supported']);
     }

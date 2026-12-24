@@ -2,12 +2,47 @@
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
-export const SCOPES = ['orders:read', 'orders:write'] as const;
+export const SCOPES = [
+  'units:read',
+  'states:read',
+  'tracks:read',
+  'events:read',
+  'geofences:read',
+  'orders:read',
+  'orders:write',
+] as const;
 export type Scope = (typeof SCOPES)[number];
 export const SCOPE_LABEL: Record<Scope, string> = {
+  'units:read': 'Машин, бүлгийн жагсаалт унших',
+  'states:read': 'Сүүлийн байршил, төлөв унших',
+  'tracks:read': 'Явсан зам унших',
+  'events:read': 'Анхааруулга унших',
+  'geofences:read': 'Геозон унших',
   'orders:read': 'Захиалга унших',
   'orders:write': 'Захиалга нэмэх, засах, цуцлах',
 };
+/** Маягтын хэсэг: эхнийх нь зөвхөн унших, гадагш өгөх өгөгдөл. */
+export const SCOPE_GROUPS: readonly { title: string; scopes: readonly Scope[] }[] = [
+  { title: 'Машины өгөгдөл', scopes: ['units:read', 'states:read', 'tracks:read', 'events:read', 'geofences:read'] },
+  { title: 'Захиалга', scopes: ['orders:read', 'orders:write'] },
+];
+const SHORT: Record<Scope, string> = {
+  'units:read': 'машин',
+  'states:read': 'байршил',
+  'tracks:read': 'зам',
+  'events:read': 'анхааруулга',
+  'geofences:read': 'геозон',
+  'orders:read': 'захиалга',
+  'orders:write': 'захиалга нэмэх, засах, цуцлах',
+};
+const isScope = (s: string): s is Scope => (SCOPES as readonly string[]).includes(s);
+/** Жагсаалтад: «Унших: машин, байршил», «Бичих: захиалга …». Танихгүй scope-ийг нэрээр нь. */
+export function scopeLines(scopes: readonly string[]): string[] {
+  const text = (list: readonly string[]) => list.map((s) => (isScope(s) ? SHORT[s] : s)).join(', ');
+  const write = scopes.filter((s) => s.endsWith(':write'));
+  const read = scopes.filter((s) => !write.includes(s));
+  return [...(read.length > 0 ? [`Унших: ${text(read)}`] : []), ...(write.length > 0 ? [`Бичих: ${text(write)}`] : [])];
+}
 export const MAX_IPS = 20;
 export const MAX_GROUPS = 50;
 
