@@ -2,6 +2,7 @@
 // (токены `channels` claim) — клиент өөрөө ямар ч суваг руу бүртгүүлэхгүй (docs/05).
 import type { UnitsStore } from '@/units/units-store';
 import { AuthRequiredError } from '@/units/load-states';
+import { reconnectIfAsked } from './kick';
 import { FLUSH_INTERVAL_MS, PositionBuffer } from './position-buffer';
 import { parsePublication } from './positions';
 import { fetchRealtimeToken, RealtimeForbiddenError } from './realtime-token';
@@ -39,6 +40,7 @@ export async function connectRealtime(
       try {
         return (await fetchRealtimeToken()).token;
       } catch (err) {
+        if (err instanceof AuthRequiredError) onAuthRequired();
         if (err instanceof RealtimeForbiddenError || err instanceof AuthRequiredError) {
           throw new UnauthorizedError(err.message);
         }
@@ -56,6 +58,7 @@ export async function connectRealtime(
     onStatus(everConnected ? 'reconnecting' : 'connecting');
   });
   client.on('disconnected', (ctx) => {
+    if (reconnectIfAsked(client, ctx.code)) return;
     console.warn('Centrifugo салсан:', ctx.code, ctx.reason);
     onStatus('error');
   });

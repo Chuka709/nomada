@@ -2599,6 +2599,40 @@ dialog.gu-dialog {
 .pf-where dd {
   margin: 0;
 }
+.ss-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ss-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+.ss-row > svg {
+  flex: none;
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.ss-row__main {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ss-row__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-weight: 600;
+}
+.ss-row .nm-btn {
+  flex: none;
+}
 .nt-foot {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);

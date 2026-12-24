@@ -147,6 +147,118 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /me/sessions:
+    get:
+      tags: [Me]
+      operationId: listMySessions
+      summary: Миний нэвтэрсэн төхөөрөмжүүд
+      description: Одоогийнх эхэнд, дараа нь сүүлд ашигласнаар.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, other_push_devices]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/MySession'
+                  other_push_devices:
+                    description: Анхааруулгын push авдаг бусад хөтөч. Нэвтрэлт нь дууссан ч мэдэгдэл авсаар байдаг.
+                    type: integer
+                    minimum: 0
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+    delete:
+      tags: [Me]
+      operationId: endOtherSessions
+      summary: Бусад бүх төхөөрөмжөөс гаргах
+      description: Одоогийнхоос бусад бүх нэвтрэлтийг хааж, бусад хөтчийн push мэдэгдлийг зогсооно.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Гаргасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+
+  /me/sessions/current:
+    put:
+      tags: [Me]
+      operationId: recordMySession
+      summary: Энэ төхөөрөмжийн хөтчийг бүртгэх
+      description: Жагсаалтад «Chrome, Windows» гэж танихад. User-Agent бүтнээрээ хадгалагдахгүй.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_agent]
+              properties:
+                user_agent:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+      responses:
+        '204':
+          description: Бүртгэсэн
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /me/sessions/{session_id}:
+    parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+    delete:
+      tags: [Me]
+      operationId: endMySession
+      summary: Нэг төхөөрөмжөөс гаргах
+      description: Токен нь шууд хүчингүй болж, тэр хөтчийн push мэдэгдэл зогсоно. Одоогийнхоо төхөөрөмжийг гаргахгүй (409).
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Гаргасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+
   /me/notifications:
     get:
       tags: [Me]

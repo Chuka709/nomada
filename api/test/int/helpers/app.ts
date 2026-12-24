@@ -15,7 +15,7 @@ const ISS = 'http://localhost:8180/realms/gps';
 const DRIVER_ISS = 'http://localhost:8180/realms/nomada-drivers';
 const INSTALLER_ISS = 'http://localhost:8180/realms/nomada-installers';
 /** `driver: true` — жолоочийн, `installer: true` — суурилуулагчийн realm-ийн token (байгууллагагүй). */
-export type TestUser = Pick<SeedUser, 'tenantId' | 'idpSubject'> & { driver?: true; installer?: true };
+export type TestUser = Pick<SeedUser, 'tenantId' | 'idpSubject'> & { driver?: true; installer?: true; sid?: string };
 export const CENTRIFUGO_SECRET = 'int_test_centrifugo_secret';
 
 export interface TestResponse {
@@ -91,7 +91,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
   await fastify.ready();
 
   const token = (u: TestUser) =>
-    new SignJWT({ typ: 'Bearer', ...(u.installer ? {} : { tenant_id: u.tenantId }) })
+    new SignJWT({ typ: 'Bearer', ...(u.installer ? {} : { tenant_id: u.tenantId }), ...(u.sid ? { sid: u.sid } : {}) })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
       .setSubject(u.idpSubject)
       .setIssuer(

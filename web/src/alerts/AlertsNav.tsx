@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GeofencesError } from '@/geofences/geofence-api';
+import { useSessionId } from '@/shell/modules-store';
 import { TenantBlockedError } from '@/units/load-states';
 import { announce } from './announce';
 import { announceArrived, HANDLED } from './alert-events';
@@ -41,6 +42,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
   const state = useRef<PopupState | null>(null);
   const paused = useRef(false);
   const router = useRouter();
+  const session = useSessionId();
 
   const update = useCallback((f: (s: PopupState) => PopupState) => {
     if (!state.current) return;
@@ -159,13 +161,18 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
   }, [router, update, user]);
 
   useEffect(() => {
-    syncPush(user).catch((err: unknown) => {
+    syncPush(user, session).catch((err: unknown) => {
       console.warn('Push бүртгэл шинэчлэгдсэнгүй:', err);
     });
-    return onPushOpen((path) => {
-      router.push(path);
-    });
-  }, [router, user]);
+  }, [user, session]);
+
+  useEffect(
+    () =>
+      onPushOpen((path) => {
+        router.push(path);
+      }),
+    [router],
+  );
 
   // Хөтөч эхний даралтаас өмнө дуу гаргуулдаггүй.
   useEffect(() => {

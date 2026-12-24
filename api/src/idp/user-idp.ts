@@ -28,6 +28,10 @@ const Rep = z.looseObject({
   attributes: z.record(z.string(), z.array(z.string())).optional(),
 });
 const Reps = z.array(Rep);
+const Sessions = z.array(
+  z.object({ id: z.string(), ipAddress: z.string().optional(), start: z.number(), lastAccess: z.number() }),
+);
+export type IdpSession = z.infer<typeof Sessions>[number];
 const Credentials = z.array(z.object({ id: z.string(), type: z.string() }));
 
 const PASSWORD = 'UPDATE_PASSWORD';
@@ -42,7 +46,7 @@ export class UserIdp {
   readonly #kc: KeycloakAdmin;
 
   constructor(private readonly o: UserIdpOptions) {
-    this.#kc = new KeycloakAdmin({ ...o, offMessage: 'Хэрэглэгч урих боломж энэ серверт тохируулагдаагүй' });
+    this.#kc = new KeycloakAdmin({ ...o, offMessage: 'Хэрэглэгчийн бүртгэлийн удирдлага энэ серверт тохируулагдаагүй' });
   }
 
   /**
@@ -104,6 +108,16 @@ export class UserIdp {
       if (c.type === 'otp') this.#kc.done('DELETE credential', await this.#kc.call('DELETE', `${user(id)}/credentials/${encodeURIComponent(c.id)}`));
     }
     return this.#logout(id);
+  }
+
+  /** Нээлттэй session-ууд. Бүртгэл байхгүй бол хоосон. */
+  async sessions(id: string): Promise<IdpSession[]> {
+    const res = await this.#kc.call('GET', `${user(id)}/sessions`);
+    return res.status === 404 ? [] : this.#kc.json(res, Sessions);
+  }
+  /** Дуудагч эзнийг нь шалгасан байх ёстой: Keycloak энэ realm-ийн аль ч session-ийг хаана. Аль хэдийн дууссан бол `false`. */
+  async endSession(sessionId: string): Promise<boolean> {
+    return this.#kc.done('DELETE /sessions/{id}', await this.#kc.call('DELETE', `/sessions/${encodeURIComponent(sessionId)}`));
   }
 
   async enable(id: string): Promise<boolean> {

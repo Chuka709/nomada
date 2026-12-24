@@ -18,6 +18,8 @@ export interface Principal {
   tenantStatus: TenantStatus;
   /** API түлхүүрээр нэвтэрсэн: `userId` нь түлхүүрийн id. Хүний хүсэлтэд байхгүй. */
   apiKey?: { id: string; name: string };
+  /** Энэ хүсэлтийн Keycloak session. */
+  sessionId?: string;
   /** Жолоочийн аппаар нэвтэрсэн (ADR-0022): `drivers.id`. Ажилтанд байхгүй. */
   driverId?: string;
 }

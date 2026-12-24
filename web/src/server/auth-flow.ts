@@ -74,6 +74,29 @@ export async function loadZones(env: ServerEnv, token: string, fetchFn: typeof f
   }
 }
 
+/** Нэвтэрсэн төхөөрөмжийн жагсаалтад хөтчийн нэр гаргана. Бүтэхгүй бол тэр хуудас өөрөө нөхнө. */
+export async function recordDevice(
+  env: ServerEnv,
+  token: string,
+  userAgent: string | null,
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  if (!userAgent) return;
+  try {
+    const res = await fetchFn(`${env.API_URL}/v1/me/sessions/current`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ user_agent: userAgent.slice(0, 1_000) }),
+      signal: AbortSignal.timeout(ME_TIMEOUT_MS),
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+    if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
+  } catch (err) {
+    console.error('Төхөөрөмж бүртгэгдсэнгүй:', err);
+  }
+}
+
 /** `?code=…&state=…` → token солилцоо → session cookie → буцах хаяг руу. */
 export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Response> {
   const tx = await readAuthTx(env, req.cookies.get(env.realm.txCookie)?.value);
@@ -107,7 +130,10 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
   res.cookies.set(cleared.name, cleared.value, cleared.options);
   // Админ вэбийн ажилтан (энэ файлыг хуваалцдаг) байгууллагагүй, жолоочийн апп өөрийн замтай.
   if (env.realm.kind === 'staff' && !env.realm.tenantless) {
-    const zones = await loadZones(env, session.at);
+    const [zones] = await Promise.all([
+      loadZones(env, session.at),
+      recordDevice(env, session.at, req.headers.get('user-agent')),
+    ]);
     // Уншигдаагүй бол өмнөх хүнийхийг арилгана. Нууц биш, хуудасны код уншина.
     res.cookies.set(ZONE_COOKIE, zones ? zoneCookie(zones) : '', {
       secure: isSecureApp(env),

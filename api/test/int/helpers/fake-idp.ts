@@ -17,9 +17,18 @@ export interface IdpUser {
   /** Имэйлээр илгээсэн холбоос бүрийн үйлдлүүд. */
   links?: string[][];
 }
+export interface IdpOpenSession {
+  id: string;
+  userId: string;
+  ipAddress: string;
+  start: number;
+  lastAccess: number;
+}
 export interface FakeIdp {
   env: Record<string, string>;
   users: Map<string, IdpUser>;
+  /** Нээлттэй session, хэрэглэгчээс хамаарахгүй. */
+  sessions: Map<string, IdpOpenSession>;
   /** true — бүх дуудлага 500. */
   down: boolean;
   /** true — зөвхөн имэйл илгээлт 500 (SMTP унасан). */
@@ -31,6 +40,7 @@ export interface FakeIdp {
 
 export async function startFakeIdp(kind: 'driver' | 'installer' | 'user' = 'driver'): Promise<FakeIdp> {
   const users = new Map<string, IdpUser>();
+  const sessions = new Map<string, IdpOpenSession>();
   const server = createServer((req, res) => {
     let raw = '';
     req.on('data', (c: Buffer) => (raw += c.toString()));
@@ -67,6 +77,8 @@ export async function startFakeIdp(kind: 'driver' | 'installer' | 'user' = 'driv
       users.set(id, { id, username: body.username ?? '', enabled: body.enabled ?? false, attributes: body.attributes ?? {}, requiredActions: body.requiredActions ?? [], logouts: 0, locked: false, ...(body.credentials?.[0] ? { pin: body.credentials[0].value } : {}) });
       return [201, undefined, { location: `${path}/${id}` }];
     }
+    if (parts[0] === 'sessions') return [sessions.delete(parts[1] ?? '') ? 204 : 404];
+    if (parts[2] === 'sessions') return [200, [...sessions.values()].filter((s) => s.userId === parts[1])];
     const u = users.get((parts[0] === 'users' ? parts[1] : parts[3]) ?? '');
     if (!u) return [404];
     if (parts[0] === 'attack-detection') {
@@ -115,6 +127,7 @@ export async function startFakeIdp(kind: 'driver' | 'installer' | 'user' = 'driv
       [names[kind][1]]: 'idp_test_secret',
     },
     users,
+    sessions,
     down: false,
     mailDown: false,
     beforePin: null,

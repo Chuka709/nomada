@@ -10,12 +10,14 @@ const FRESH_MS = 5 * 60_000;
 const TIMEOUT_MS = 10_000;
 const Me = z.object({
   modules: z.array(z.string()),
+  session_id: z.string().nullish(),
   // Хуучин API-д байхгүй: цаг компьютерийн бүсээр үлдэнэ.
   preferences: z.object({ timezone: z.string(), organization_timezone: z.string() }).optional(),
 });
 const Saved = z.array(z.string());
 
 let known: readonly string[] | null = null;
+let session: string | null = null;
 let restored = false;
 let askedAt = 0;
 const listeners = new Set<() => void>();
@@ -32,6 +34,11 @@ function restore(): void {
 const snapshot = (): readonly string[] | null => {
   restore();
   return known;
+};
+const notify = (): void => {
+  listeners.forEach((l) => {
+    l();
+  });
 };
 const unknown = (): null => null;
 const subscribe = (cb: () => void): (() => void) => {
@@ -60,21 +67,27 @@ export async function refreshModules(fetchFn: typeof fetch = fetch): Promise<voi
     }
     const p = me.data.preferences;
     if (p) rememberZones({ user: p.timezone, tenant: p.organization_timezone });
-    if (known && known.join() === me.data.modules.join()) return;
+    const was = session;
+    session = me.data.session_id ?? null;
+    if (known && known.join() === me.data.modules.join()) {
+      if (session !== was) notify();
+      return;
+    }
     known = me.data.modules;
     try {
       sessionStorage.setItem(KEY, JSON.stringify(known));
     } catch {
       // дээрхтэй адил
     }
-    listeners.forEach((l) => {
-      l();
-    });
+    notify();
   } catch {
     // Сүлжээ: дараагийн хуудсанд дахин асууна.
     askedAt = 0;
   }
 }
+
+/** Энэ нэвтрэлт; `null` — хараахан мэдэгдээгүй. */
+export const useSessionId = (): string | null => useSyncExternalStore(subscribe, () => session, unknown);
 
 /** Асаалттай модулиуд; `null` — хараахан мэдэгдээгүй. */
 export function useModules(): readonly string[] | null {

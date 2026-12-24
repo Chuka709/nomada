@@ -3,11 +3,12 @@ import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { UserIdp } from '../idp/user-idp';
 import { RealtimeKick } from '../realtime/realtime-kick';
+import { MeSessionsController } from './me-sessions.controller';
 import { RolesController } from './roles.controller';
 import { UsersController } from './users.controller';
 
 @Module({
-  controllers: [UsersController, RolesController],
+  controllers: [MeSessionsController, UsersController, RolesController],
   providers: [
     RealtimeKick,
     {
