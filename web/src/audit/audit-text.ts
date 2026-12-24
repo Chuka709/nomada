@@ -7,6 +7,7 @@ import { KIND_LABEL } from '@/geofences/geofence-api';
 import { WEBHOOK_EVENT_LABEL } from '@/notifications/delivery-text';
 import { dateTime } from '@/reports/report-format';
 import { KIND_LABEL as SENSOR_KIND_LABEL } from '@/sensors/sensor-api';
+import { DOCUMENT_KIND } from '@/units/documents-api';
 import { FIELD_TYPE_LABEL } from '@/units/unit-fields-api';
 import { UNIT_TYPES } from '@/units/unit-form';
 import { FUEL_LABEL } from '@/units/units-list';
@@ -22,6 +23,7 @@ export const OBJECT_LABEL: Record<string, string> = {
   unit_group: 'Машины бүлэг',
   unit_field: 'Машины нэмэлт талбар',
   unit_sensor: 'Мэдрэгч',
+  unit_document: 'Машины баримт',
   device: 'Төхөөрөмж',
   device_command: 'Төхөөрөмжийн команд',
   installation_job: 'Суурилуулалт',
@@ -127,6 +129,9 @@ const FIELD: Record<string, string> = {
   new_unit_limit: 'Шинээр нэмж болох машин',
   new_unit_group_id: 'Шинэ машины бүлэг',
   expires_at: 'Дуусах хугацаа',
+  issued_on: 'Олгосон',
+  expires_on: 'Дуусах өдөр',
+  issuer: 'Олгосон байгууллага',
   licence_classes: 'Үнэмлэхийн ангилал',
   licence_expires_on: 'Үнэмлэх дуусах',
   licence_number: 'Үнэмлэхийн дугаар',
@@ -179,6 +184,7 @@ const FIELD_OF: Record<string, Record<string, string>> = {
   },
   report_template: { options: 'Тохиргоо' },
   device: { model: 'Төхөөрөмжийн загвар' },
+  unit_document: { title: 'Баримтын нэр', number: 'Дугаар' },
 };
 export const fieldText = (type: string, field: string): string =>
   field.startsWith('custom_fields.') ? field.slice(14) : (FIELD_OF[type]?.[field] ?? FIELD[field] ?? field);
@@ -209,7 +215,7 @@ const VALUES: Record<string, Record<string, string>> = {
   severity: SEVERITY_LABEL,
   min_severity: SEVERITY_LABEL,
   match: { all: 'Бүгд', any: 'Аль нэг' },
-  kind: KIND_LABEL,
+  kind: { ...KIND_LABEL, ...DOCUMENT_KIND },
   command: COMMAND_LABEL,
   scopes: SCOPE_LABEL,
   events: WEBHOOK_EVENT_LABEL,
