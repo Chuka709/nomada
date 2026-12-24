@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { getBilling, perUnit } from '@/billing/billing-api';
 import { money } from '@/billing/module-text';
+import UnitSensors from '@/sensors/UnitSensors';
 import { toLogin } from '@/shell/to-login';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { CustomInput } from '@/ui/CustomInput';
@@ -284,6 +285,11 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
             {unitId ? (
               <Section title="GPS төхөөрөмж" text="Өөрчлөлт шууд хүчинтэй болно, доорх «Хадгалах»-ыг хүлээхгүй.">
                 <UnitDevice unitId={unitId} />
+              </Section>
+            ) : null}
+            {unitId ? (
+              <Section title="Мэдрэгч" text="Түлш, хүчдэл, температур зэрэг төхөөрөмжийн илгээдэг хэмжилт.">
+                <UnitSensors unitId={unitId} />
               </Section>
             ) : null}
 

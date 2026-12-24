@@ -62,6 +62,13 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/units/:unit_id/devices': 'tenant',
   'PATCH /v1/units/:unit_id/devices/:device_id': 'tenant',
   'DELETE /v1/units/:unit_id/devices/:device_id': 'tenant',
+  'GET /v1/units/:unit_id/sensors': 'tenant',
+  'POST /v1/units/:unit_id/sensors': 'tenant',
+  'PATCH /v1/units/:unit_id/sensors/:sensor_id': 'tenant',
+  'DELETE /v1/units/:unit_id/sensors/:sensor_id': 'tenant',
+  'GET /v1/units/:unit_id/sensors/suggestions': 'tenant',
+  'POST /v1/units/:unit_id/sensors/preview': 'tenant',
+  'GET /v1/units/:unit_id/sensors/:sensor_id/series': 'tenant',
   'GET /v1/units/:unit_id/commands': 'tenant',
   'POST /v1/units/:unit_id/commands': 'tenant',
   'DELETE /v1/units/:unit_id/commands/:command_id': 'tenant',
@@ -283,10 +290,13 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/unit-fields/:key': 'tenant',
 };
 
+const PREVIEW = { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z', sources: [{ param: 'power' }] };
+
 async function victimSnapshot(): Promise<unknown> {
   const { rows } = await owner.query(
     `SELECT (SELECT json_agg(d ORDER BY d.id) FROM devices d WHERE d.tenant_id = $1) AS devices,
             (SELECT count(*) FROM device_commands c WHERE c.tenant_id = $1) AS commands,
+            (SELECT json_agg(s ORDER BY s.id) FROM unit_sensors s WHERE s.tenant_id = $1) AS sensors,
             (SELECT json_agg(u ORDER BY u.id) FROM units u WHERE u.tenant_id = $1) AS units`,
     [victim.tenant.id],
   );
@@ -313,13 +323,25 @@ describe('BOLA: өөр tenant-ийн ID', () => {
   });
 
   it('машин/төхөөрөмж/командын зам → 404, хохирогчийн өгөгдөл өөрчлөгдөхгүй', async () => {
-    const before = await victimSnapshot();
     const { unit: vu, device: vd } = firstUnitWithDevice(victim);
     const { unit: au } = firstUnitWithDevice(attacker);
     const a = ownerOf(attacker);
     const u = (unitId: string) => `/v1/units/${unitId}`;
+    const sensor = { name: 'BOLA', kind: 'voltage', sources: [{ param: 'power' }] };
+    const vs = (await app.post(`${u(vu.id)}/sensors`, ownerOf(victim), sensor)).json() as { id: string };
+    const before = await victimSnapshot();
 
     const calls: [string, () => ReturnType<TestApp['get']>][] = [
+      ['GET sensors', () => app.get(`${u(vu.id)}/sensors`, a)],
+      ['POST sensor', () => app.post(`${u(vu.id)}/sensors`, a, { ...sensor, name: 'x' })],
+      ['PATCH sensor', () => app.patch(`${u(vu.id)}/sensors/${vs.id}`, a, { name: 'hacked' })],
+      ['PATCH sensor via own unit', () => app.patch(`${u(au.id)}/sensors/${vs.id}`, a, { name: 'hacked' })],
+      ['DELETE sensor', () => app.delete(`${u(vu.id)}/sensors/${vs.id}`, a)],
+      ['DELETE sensor via own unit', () => app.delete(`${u(au.id)}/sensors/${vs.id}`, a)],
+      ['GET sensor suggestions', () => app.get(`${u(vu.id)}/sensors/suggestions`, a)],
+      ['POST sensor preview', () => app.post(`${u(vu.id)}/sensors/preview`, a, { ...PREVIEW, calibrations: [{}] })],
+      ['GET sensor series', () => app.get(`${u(vu.id)}/sensors/${vs.id}/series?${window()}`, a)],
+      ['GET sensor series via own unit', () => app.get(`${u(au.id)}/sensors/${vs.id}/series?${window()}`, a)],
       ['GET unit', () => app.get(u(vu.id), a)],
       ['PATCH unit', () => app.patch(u(vu.id), a, { name: 'hacked', ignition_sensor: 'none' })],
       ['DELETE unit', () => app.delete(u(vu.id), a)],

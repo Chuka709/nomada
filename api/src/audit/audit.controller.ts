@@ -19,6 +19,7 @@ const OBJECTS = {
   unit: 'positions.view',
   unit_group: 'positions.view',
   unit_field: 'positions.view',
+  unit_sensor: 'positions.view',
   device: 'units.configure',
   device_command: 'units.configure',
   installation_job: 'units.configure',
