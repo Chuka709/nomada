@@ -7,6 +7,7 @@ import {
   missingSensors,
   newCondition,
   ruleText,
+  sensorError,
   TEMPLATES,
   toLogic,
   validate,
@@ -138,6 +139,10 @@ describe('мэдрэгч', () => {
     expect(validate(rule({ ...low, value: NaN })).sensor).toContain('тоогоор');
     expect(validate(rule(low, { ...low, name: 'ХҮЧДЭЛ' })).sensor).toContain('хоёр удаа');
     expect(validate(rule(low, { ...low, op: 'above', value: 30 })).sensor).toBeUndefined();
+  });
+  it('алдаа зөвхөн буруу нөхцөл дээрээ гарна', () => {
+    const empty = { ...low, name: '' };
+    expect([low, empty].map((c) => sensorError(c, [low, empty]))).toEqual([undefined, 'Мэдрэгч сонгоно уу']);
   });
   it('тайлбар: нэгж, тийм/үгүй; дутуу мэдрэгч', () => {
     expect(conditionText(low, [volt])).toBe('«Хүчдэл» < 22 В');

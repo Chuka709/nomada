@@ -14,6 +14,7 @@ import {
   DAY_LABEL,
   type Errors,
   newCondition,
+  sensorError,
   SEVERITY_LABEL,
   TEMPLATES,
   toInput,
@@ -266,7 +267,7 @@ export function RuleEditor({
                   </div>
                   <ConditionFields
                     c={c}
-                    errors={errors}
+                    errors={c.type === 'sensor' && !sensorError(c, form.conditions) ? {} : errors}
                     zones={lists ? zoneOptions : null}
                     zoneGroups={lists?.zoneGroups ?? []}
                     sensors={lists?.sensors ?? null}

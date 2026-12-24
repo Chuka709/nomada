@@ -214,6 +214,16 @@ export const MAX_MOVING_MIN = 1440;
 export const MAX_STOPPED_MIN = 7 * 1440;
 const within = (v: number, min: number, max: number): boolean => Number.isInteger(v) && v >= min && v <= max;
 
+/** Энэ мэдрэгчийн нөхцөлийн алдаа: хэд хэдэн мэдрэгчтэй дүрэмд аль нь буруу болохыг ялгана. */
+export function sensorError(c: Condition, all: readonly Condition[]): string | undefined {
+  if (c.type !== 'sensor') return undefined;
+  if (c.name === '') return 'Мэдрэгч сонгоно уу';
+  if (!Number.isFinite(c.value)) return 'Хязгаарыг тоогоор оруулна уу';
+  if (Math.abs(c.value) > 1e12) return 'Хязгаар хэт их байна';
+  const twin = all.some((x) => x !== c && x.type === 'sensor' && x.op === c.op && sameName(x.name, c.name));
+  return twin ? 'Нэг мэдрэгчийг нэг чиглэлд хоёр удаа хязгаарласан байна' : undefined;
+}
+
 /** Нэр нь туршихад хамаагүй. */
 export function validate(r: RuleInput): Errors {
   const e: Errors = {};
@@ -228,13 +238,8 @@ export function validate(r: RuleInput): Errors {
       e.geofence = 'Геозон эсвэл бүлэг сонгоно уу';
     }
     if (c.type === 'sensor') {
-      const twin = r.conditions.some(
-        (x) => x !== c && x.type === 'sensor' && x.op === c.op && sameName(x.name, c.name),
-      );
-      if (c.name === '') e.sensor = 'Мэдрэгч сонгоно уу';
-      else if (!Number.isFinite(c.value)) e.sensor = 'Хязгаарыг тоогоор оруулна уу';
-      else if (Math.abs(c.value) > 1e12) e.sensor = 'Хязгаар хэт их байна';
-      else if (twin) e.sensor = 'Нэг мэдрэгчийг нэг чиглэлд хоёр удаа хязгаарласан байна';
+      const wrong = sensorError(c, r.conditions);
+      if (wrong && !e.sensor) e.sensor = wrong;
     }
     if (
       c.type === 'offline' &&
