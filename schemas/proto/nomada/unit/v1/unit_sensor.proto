@@ -16,4 +16,7 @@ message UnitSensor {
   string name = 4;
   // sources, only_ignition_on, calibrations: schemas/sensors/cases.json-ийн `readings.sensor`-той ижил хэлбэр.
   string spec_json = 5;
+  // Анхааруулгад харуулах нэгж (В, °C), төрөл (voltage, digital, …). Тооцоонд орохгүй.
+  string unit = 6;
+  string kind = 7;
 }

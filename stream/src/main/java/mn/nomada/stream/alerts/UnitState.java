@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 /** Нэг машины тооцооны төлөв: бүх дүрэмд нийтлэг хэсэг ба дүрэм тус бүрийнх. RocksDB-д байтаар. */
 final class UnitState {
 
-  private static final int FORMAT = 3;
+  private static final int FORMAT = 4;
 
   /** Цаг ба байрлал. */
   record Spot(long t, double lat, double lon) {
@@ -26,6 +26,9 @@ final class UnitState {
 
   /** Мэдрэгчийн сүүлийн хэмжилт; утгагүй бол {@code value == null}. */
   record Measured(long t, @Nullable Double value) {}
+
+  /** Нэг анхааруулгын турш хязгаараас хамгийн их хазайсан утга. */
+  record Worst(Sensor.Label label, boolean above, double limit, double value) {}
 
   /** Дүрэм тус бүрийн төлөв ({@code api/src/alerts/evaluate.ts}-ийн хувьсагчид). */
   static final class RuleState {
@@ -44,6 +47,9 @@ final class UnitState {
 
     /** Мэдрэгчийн нөхцөл тус бүрийн сүүлийн хэмжилт ({@link Rule#sensors}-ийн дарааллаар). */
     @Nullable Measured[] sensors = {};
+
+    /** Мөн дарааллаар; нөхцөл биелээгүй бол null. */
+    @Nullable Worst[] worst = {};
 
     RuleState(int logicHash, boolean armed) {
       this.logicHash = logicHash;
@@ -137,6 +143,17 @@ final class UnitState {
             writeDouble(out, m.value());
           }
         }
+        for (Worst w : r.worst) {
+          out.writeBoolean(w != null);
+          if (w != null) {
+            out.writeUTF(w.label().name());
+            out.writeUTF(w.label().kind());
+            out.writeUTF(w.label().unit());
+            out.writeBoolean(w.above());
+            out.writeDouble(w.limit());
+            out.writeDouble(w.value());
+          }
+        }
       }
     } catch (IOException e) {
       throw new UncheckedIOException(e); // санах ойд бичихэд гарахгүй
@@ -188,6 +205,17 @@ final class UnitState {
           r.sensors = new Measured[in.readByte()];
           for (int k = 0; k < r.sensors.length; k++) {
             r.sensors[k] = in.readBoolean() ? new Measured(in.readLong(), readDouble(in)) : null;
+          }
+          r.worst = new Worst[r.sensors.length];
+          for (int k = 0; format >= 4 && k < r.worst.length; k++) {
+            r.worst[k] =
+                in.readBoolean()
+                    ? new Worst(
+                        new Sensor.Label(in.readUTF(), in.readUTF(), in.readUTF()),
+                        in.readBoolean(),
+                        in.readDouble(),
+                        in.readDouble())
+                    : null;
           }
         }
         s.rules.put(id, r);

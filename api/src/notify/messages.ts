@@ -1,5 +1,5 @@
 import { amount, invoiceTitle } from '../billing/invoice-files';
-import type { DocumentMail, InvoiceMail, Item, Message, ReportMail } from './types';
+import type { AlertSensor, DocumentMail, InvoiceMail, Item, Message, ReportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -7,6 +7,16 @@ const SEVERITY = { info: 'Мэдээлэл', warning: 'Анхааруулга', 
 const label = (i: Item): string => SEVERITY[i.severity ?? 'info'];
 const unit = (i: Item): string =>
   i.plate_number && i.plate_number !== i.unit_name ? `${i.unit_name ?? ''} (${i.plate_number})` : (i.unit_name ?? '');
+
+const measure = (v: number, unit: string): string => `${String(v).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
+/** «Тэжээл: 21.4 В». Хязгаартайгаа ижил болтол тоймлохгүй: «21.996 В (хязгаар 22 В)». */
+function reading(s: AlertSensor): string {
+  if (s.kind === 'digital') return `${s.name}: ${s.value === 0 ? 'үгүй' : 'тийм'}`;
+  const round = (v: number, digits: number): number => Number(v.toFixed(digits));
+  let digits = 2;
+  while (digits < 6 && round(s.value, digits) === round(s.limit, digits)) digits += 1;
+  return `${s.name}: ${measure(round(s.value, digits), s.unit)}`;
+}
 
 function when(at: Date | null, timeZone: string): string {
   if (!at) return '';
@@ -52,7 +62,7 @@ export function compose(m: Message, webUrl: string): Text {
       subject: `${String(m.total)} шинэ анхааруулга`,
       title: `${String(m.total)} шинэ анхааруулга`,
       lines: [
-        ...m.items.map((i) => `${when(i.fired_at, zone)} · ${unit(i)} · ${i.rule_name ?? ''} (${label(i)})`),
+        ...m.items.map((i) => `${when(i.fired_at, zone)} · ${unit(i)} · ${[`${i.rule_name ?? ''} (${label(i)})`, ...(i.sensors ?? []).map(reading)].join(' · ')}`),
         ...(rest > 0 ? [`ба өөр ${String(rest)}`] : []),
       ],
       link: { label: 'Анхааруулгын төв', url: `${webUrl}/alerts` },
@@ -65,6 +75,7 @@ export function compose(m: Message, webUrl: string): Text {
       `Машин: ${unit(first)}`,
       `Түвшин: ${label(first)}`,
       `Цаг: ${when(first.fired_at, zone)}`,
+      ...(first.sensors ?? []).map((s) => (s.kind === 'digital' ? reading(s) : `${reading(s)} (хязгаар ${measure(s.limit, s.unit)})`)),
       ...(first.max_speed_kmh !== null && first.max_speed_kmh >= 1
         ? [`Дээд хурд: ${String(Math.round(first.max_speed_kmh))} км/ц`]
         : []),
@@ -218,6 +229,7 @@ export function webhookBody(m: Message): string {
       // `alert.triggered`-ийг хожуу дахин илгээсэн ч агуулга нь эхнийхтэй ижил.
       ended_at: m.event === 'resolved' ? (i.ended_at?.toISOString() ?? null) : null,
       max_speed_kmh: i.max_speed_kmh === null ? null : Math.round(i.max_speed_kmh * 10) / 10,
+      sensors: i.sensors ?? [],
       ...(m.target.include_location
         ? { location: i.latitude === null || i.longitude === null ? null : { lat: i.latitude, lon: i.longitude } }
         : {}),

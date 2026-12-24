@@ -8,6 +8,17 @@ export type Channel = (typeof CHANNELS)[number];
 /** `app.tg_order_webhooks()`-ийн хуулбар: төлөв өөрчлөгдсөн мөчийн агуулга. Танихгүй талбар шууд дамжина. */
 const OrderPayload = z.looseObject({ occurred_at: z.coerce.date(), late: z.boolean(), order: z.looseObject({ id: z.string() }) });
 
+/** `alerts.sensors`: хязгаар давсан мэдрэгч. */
+const AlertSensor = z.object({
+  name: z.string(),
+  kind: z.string(),
+  unit: z.string(),
+  op: z.enum(['above', 'below']),
+  limit: z.number(),
+  value: z.number(),
+});
+export type AlertSensor = z.infer<typeof AlertSensor>;
+
 const Item = z.object({
   delivery_id: z.string(),
   created_at: z.coerce.date(),
@@ -24,6 +35,7 @@ const Item = z.object({
   fired_at: z.coerce.date().nullable(),
   ended_at: z.coerce.date().nullable(),
   max_speed_kmh: z.number().nullable(),
+  sensors: z.array(AlertSensor).nullish(),
   late: z.boolean().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),

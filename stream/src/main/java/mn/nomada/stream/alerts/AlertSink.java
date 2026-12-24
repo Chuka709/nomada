@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import mn.nomada.schemas.alert.v1.AlertEvent;
+import mn.nomada.schemas.alert.v1.AlertSensor;
 import mn.nomada.stream.Records;
 import mn.nomada.stream.Topics;
 import mn.nomada.stream.dlq.Dlq;
@@ -43,7 +44,7 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
   private static final Logger LOG = LoggerFactory.getLogger(AlertSink.class);
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String APPLY_SQL =
-      "SELECT app.apply_alert_event(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+      "SELECT app.apply_alert_event(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)";
   private static final String RECIPIENTS_SQL =
       "SELECT unit_name, user_ids FROM app.alert_recipients(?, ?)";
   private static final String PARTITIONS_SQL = "SELECT app.maintain_alert_partitions()";
@@ -195,6 +196,22 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
       ps.setNull(13, Types.REAL);
     }
     ps.setBoolean(14, e.getLate());
+    ps.setString(15, e.getSensorsCount() == 0 ? null : sensors(e).toString());
+  }
+
+  /** OpenAPI {@code AlertSensor}: {@code alerts.sensors} ба цонхонд. */
+  private static ArrayNode sensors(AlertEvent e) {
+    ArrayNode all = JSON.createArrayNode();
+    for (AlertSensor s : e.getSensorsList()) {
+      all.addObject()
+          .put("name", s.getName())
+          .put("kind", s.getKind().isEmpty() ? "custom" : s.getKind())
+          .put("unit", s.getUnit())
+          .put("op", s.getOp())
+          .put("limit", s.getLimit())
+          .put("value", s.getValue());
+    }
+    return all;
   }
 
   /** Дараагийн саруудын хуваалт, 13 сараас хуучныг устгах. Багцын transaction-аас тусдаа. */
@@ -306,6 +323,7 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
     n.put("unit_name", unitName);
     n.put("started_at", Records.instant(e.getStartedAt()).toString());
     n.put("fired_at", Records.instant(e.getFiredAt()).toString());
+    n.set("sensors", sensors(e));
     return n;
   }
 

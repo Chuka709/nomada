@@ -25,6 +25,9 @@ final class Sensor {
     static final Reading NONE = new Reading(null);
   }
 
+  /** Анхааруулгад харуулах нэр, төрөл, нэгж. */
+  record Label(String name, String kind, String unit) {}
+
   private record Source(String param, double factor) {}
 
   private record Knot(double x, double y) {}

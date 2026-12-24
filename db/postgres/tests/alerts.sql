@@ -167,6 +167,22 @@ SELECT pg_temp.expect_eq(app.apply_alert_event('aa000000-0000-7000-8000-00000000
   'aa000000-0000-7000-8000-0000000000e1', 1, 'Холболт', 'warning', 'aa000000-0000-7000-8000-000000000102',
   now(), now(), NULL, 47.9, 106.9, NULL, false), 'stale', 'устгасан машинд анхааруулга үүсэхгүй');
 
+-- ===== Мэдрэгчийн утга =====
+CREATE FUNCTION pg_temp.sensed(ended interval, v numeric) RETURNS text
+  LANGUAGE sql AS $$
+  SELECT app.apply_alert_event('aa000000-0000-7000-8000-000000000001', 'aa000000-0000-7000-8000-000000000977',
+    'aa000000-0000-7000-8000-0000000000e1', 1, 'Хүчдэл', 'warning', 'aa000000-0000-7000-8000-000000000101',
+    now(), now(), now() + ended, 47.9, 106.9, NULL, false,
+    jsonb_build_array(jsonb_build_object('name', 'Хүчдэл', 'op', 'below', 'limit', 22, 'value', v)))
+$$;
+SELECT pg_temp.expect_eq(pg_temp.sensed(NULL, 21.4), 'created', 'мэдрэгчийн утгатай анхааруулга');
+SELECT pg_temp.expect_eq(pg_temp.sensed(interval '1 minute', 19.8), 'ended', 'дуусахад хамгийн муу утга');
+SELECT pg_temp.expect_eq(pg_temp.sensed(interval '1 minute', 19.8), 'stale', 'давтагдсан');
+SELECT pg_temp.expect_eq(pg_temp.sensed(NULL, 21.4), 'stale', 'эхэлснийх нь хожуу давтагдсан');
+RESET ROLE;
+SELECT pg_temp.expect_eq((SELECT sensors->0->>'value' FROM alerts WHERE id = 'aa000000-0000-7000-8000-000000000977'), '19.8',
+  'хожуу давталт утгыг солихгүй');
+
 -- ===== Дүрмийг унтраахад =====
 SET LOCAL ROLE gps_app;
 UPDATE alert_rules SET enabled = false, version = 2 WHERE id = 'aa000000-0000-7000-8000-0000000000e1';

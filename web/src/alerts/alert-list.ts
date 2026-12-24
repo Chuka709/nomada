@@ -1,5 +1,6 @@
 // Төвийн жагсаалтын тооцоо, текст (UI-гүй, тестлэгдэнэ).
-import type { Action, Alert, AlertPage } from './alerts-api';
+import { valueText } from '@/sensors/sensor-form';
+import type { Action, Alert, AlertPage, AlertSensor } from './alerts-api';
 import { durationText } from './rule-form';
 
 export { clock, whenText } from '@/ui/when';
@@ -33,6 +34,21 @@ export function lengthText(a: Pick<Alert, 'started_at' | 'ended_at'>): string {
 }
 export const speedText = (a: Pick<Alert, 'max_speed_kmh'>): string =>
   a.max_speed_kmh !== null && a.max_speed_kmh > 0 ? `дээд ${String(a.max_speed_kmh)} км/ц` : '';
+
+/** «21.4 В». Тоймлоход хязгаартайгаа ижил харагдвал нарийвчилна: «21.996 В». */
+export function sensorValue(s: AlertSensor): string {
+  const text = valueText(s.value, s);
+  if (s.kind === 'digital' || s.value === s.limit || text !== valueText(s.limit, s)) return text;
+  return `${String(Number(s.value.toFixed(6))).replace('-', '−')}${s.unit ? ` ${s.unit}` : ''}`;
+}
+export const sensorsText = (a: { sensors: readonly AlertSensor[] }): string =>
+  a.sensors.map((s) => `${s.name}: ${s.kind === 'digital' ? sensorValue(s).toLowerCase() : sensorValue(s)}`).join(', ');
+/** «хамгийн бага нь, хязгаар 22 В». Үргэлжилж байхад дараагийн утга мэдэгдэхгүй: «мэдэгдэх үед». */
+export function sensorLimit(s: AlertSensor, ended: boolean): string {
+  if (s.kind === 'digital') return '';
+  const which = !ended ? 'мэдэгдэх үед' : s.op === 'above' ? 'хамгийн их нь' : 'хамгийн бага нь';
+  return `${which}, хязгаар ${valueText(s.limit, s)}`;
+}
 
 export function actionText(a: Action): string {
   switch (a.type) {

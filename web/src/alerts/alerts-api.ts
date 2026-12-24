@@ -2,11 +2,23 @@
 import { z } from 'zod';
 import { DeliveryStatus } from '@/notifications/notifications-api';
 import { call, json, parse } from '@/geofences/geofence-api';
+import { Kind } from '@/sensors/sensor-api';
 import { Condition } from './rules-api';
 
 export const Severity = z.enum(['info', 'warning', 'critical']);
 const Person = z.object({ id: z.string(), name: z.string() });
 export type Person = z.infer<typeof Person>;
+
+/** Мэдэгдэх мөчийн нэр, нэгж, хязгаар ба хамгийн их хазайсан утга. */
+export const AlertSensor = z.object({
+  name: z.string(),
+  kind: Kind,
+  unit: z.string(),
+  op: z.enum(['above', 'below']),
+  limit: z.number(),
+  value: z.number(),
+});
+export type AlertSensor = z.infer<typeof AlertSensor>;
 
 export const Alert = z.object({
   id: z.string(),
@@ -28,6 +40,8 @@ export const Alert = z.object({
   ended_at: z.iso.datetime().nullable(),
   location: z.object({ lat: z.number(), lon: z.number() }).nullable(),
   max_speed_kmh: z.number().nullable(),
+  // Хуучин API-тай түр зэрэгцэх үед байхгүй байж болно.
+  sensors: z.array(AlertSensor).default([]),
   late: z.boolean(),
   acknowledged_at: z.iso.datetime().nullable(),
   acknowledged_by: Person.nullable(),

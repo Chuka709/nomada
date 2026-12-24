@@ -279,7 +279,7 @@ paths:
         нэг мессежид ≤ 500 цэг, at-least-once — клиент одоогийнхоос хуучин `device_time`-ыг алгасна.
 
         `purpose = alerts` → зөвхөн хэрэглэгчийн өөрийн `alerts:<tenant_id>:<user_id>` суваг (бүлгийн хязгааргүй). Мессеж:
-        `{"alert": {id, rule_name, severity, unit_id, unit_name, started_at, fired_at}}` — дэлгэцийн цонхонд. Баталгаагүй
+        `{"alert": {id, rule_name, severity, unit_id, unit_name, started_at, fired_at, sensors}}` — дэлгэцийн цонхонд. Баталгаагүй
         (at-most-once): алдсаныг `GET /alerts`-аас нөхнө.
 
         `purpose = chat` → `chat:<tenant_id>` суваг, эрх `chat.use` (`positions.view` биш). Мессеж `{"type": "chat"}` — агуулгагүй:
@@ -10278,7 +10278,7 @@ components:
     Alert:
       type: object
       required:
-        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, late, acknowledged_at, acknowledged_by, assignee]
+        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, sensors, late, acknowledged_at, acknowledged_by, assignee]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -10333,6 +10333,11 @@ components:
               type: number
         max_speed_kmh:
           type: [number, 'null']
+        sensors:
+          description: Хязгаар давсан мэдрэгчүүд. Мэдрэгчийн нөхцөлгүй дүрэмд хоосон.
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertSensor'
         late:
           type: boolean
         acknowledged_at:
@@ -10346,6 +10351,29 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AlertPerson'
             - type: 'null'
+    AlertSensor:
+      type: object
+      description: Мэдэгдэх мөчийн нэр, нэгж, хязгаар. Мэдрэгчийг дараа нь өөрчилсөн ч хэвээр.
+      required: [name, kind, unit, op, limit, value]
+      properties:
+        name:
+          type: string
+          examples: [Тэжээлийн хүчдэл]
+        kind:
+          $ref: './components/resources.yaml#/components/schemas/UnitSensorKind'
+        unit:
+          type: string
+          examples: [В]
+        op:
+          type: string
+          enum: [above, below]
+        limit:
+          type: number
+          examples: [22]
+        value:
+          type: number
+          description: Хязгаараас хамгийн их хазайсан утга. Үргэлжилж байхад мэдэгдэх мөчийнх, дууссаны дараа бүх хугацааных.
+          examples: [21.4]
     AlertPage:
       type: object
       required: [data, next_cursor]

@@ -113,6 +113,19 @@ describe('агуулга', () => {
     expect(page).toContain('Хурд &#60;80&#62;');
     for (const text of [plain(t), page]) expect(text).not.toMatch(/47\.9|106\.9/);
   });
+  it('мэдрэгчийн утга, хязгаар', () => {
+    const volt = { name: 'Тэжээл', kind: 'voltage', unit: 'В', op: 'below' as const, limit: 22, value: 21.4 };
+    const lines = (...sensors: (typeof volt)[]): string[] => compose(message({ items: [item({ sensors })] }), WEB).lines;
+    expect(lines(volt)).toContain('Тэжээл: 21.4 В (хязгаар 22 В)');
+    expect(lines({ ...volt, value: 21.9961 })).toContain('Тэжээл: 21.996 В (хязгаар 22 В)');
+    expect(lines({ ...volt, unit: '', limit: -5, value: -7.123 })).toContain('Тэжээл: −7.12 (хязгаар −5)');
+    expect(lines({ ...volt, name: 'Хаалга', kind: 'digital', limit: 0.5, value: 1 })).toContain('Хаалга: тийм');
+    const many = compose(message({ total: 2, items: [item({ sensors: [volt] }), item()] }), WEB);
+    expect(many.lines[0]).toMatch(/\(Ноцтой\) · Тэжээл: 21\.4 В$/);
+    const body = JSON.parse(webhookBody(message({ items: [item({ sensors: [volt] })] }))) as { alert: unknown };
+    expect(body.alert).toMatchObject({ sensors: [volt] });
+    expect(JSON.parse(webhookBody(message()))).toMatchObject({ alert: { sensors: [] } });
+  });
   it('хуваарьт тайлан: гарсан, гараагүй', () => {
     const r = {
       message_id: 'r1', id: 'r1', tenant_id: 't', attempt: 1, email: 'a@x.mn', name: 'А', schedule_name: 'Өглөөний <гүйлт>',

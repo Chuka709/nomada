@@ -37,7 +37,8 @@ public final class RuleBook {
   record Unit(String tenant, List<String> groups, boolean noIgnition) {}
 
   /** Нэг мэдрэгч, аль машиных болохтой нь. */
-  private record UnitSensors(String tenant, String unit, String name, Sensor sensor) {}
+  private record UnitSensors(
+      String tenant, String unit, String name, Sensor.Label label, Sensor sensor) {}
 
   private record TenantZone(String tenant, Zone zone) {}
 
@@ -100,6 +101,7 @@ public final class RuleBook {
                       s.getTenantId(),
                       s.getUnitId().toLowerCase(Locale.ROOT),
                       s.getName().toLowerCase(Locale.ROOT),
+                      new Sensor.Label(s.getName(), s.getKind(), s.getUnit()),
                       Sensor.parse(JSON.readTree(s.getSpecJson())));
               sensors.put(id, now);
               Map<String, UnitSensors> next =
@@ -244,8 +246,19 @@ public final class RuleBook {
 
   /** Машины мэдрэгч; байхгүй бол null. */
   @Nullable Sensor sensor(String tenant, String unit, String name) {
+    UnitSensors s = find(tenant, unit, name);
+    return s == null ? null : s.sensor();
+  }
+
+  /** Мэдрэгчийн нэр, төрөл, нэгж; байхгүй бол хайсан нэр нь. */
+  Sensor.Label label(String tenant, String unit, String name) {
+    UnitSensors s = find(tenant, unit, name);
+    return s == null ? new Sensor.Label(name, "", "") : s.label();
+  }
+
+  private @Nullable UnitSensors find(String tenant, String unit, String name) {
     UnitSensors s = copy().byUnit.getOrDefault(unit, Map.of()).get(name);
-    return s != null && s.tenant().equals(tenant) ? s.sensor() : null;
+    return s != null && s.tenant().equals(tenant) ? s : null;
   }
 
   boolean ignitionDisabled(String tenant, String unit) {

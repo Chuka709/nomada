@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { appendPage, lengthText, mergeFirstPage, periodStart, whenText } from '@/alerts/alert-list';
+import {
+  appendPage,
+  lengthText,
+  mergeFirstPage,
+  periodStart,
+  sensorLimit,
+  sensorsText,
+  whenText,
+} from '@/alerts/alert-list';
 import { acknowledgeAlerts, type Alert, AlertDetail, listAlerts } from '@/alerts/alerts-api';
 import {
   addPopups,
@@ -26,6 +34,7 @@ const alert = (id: string, minutesAgo: number): Alert => ({
   ended_at: null,
   location: { lat: 47.9, lon: 106.9 },
   max_speed_kmh: 96,
+  sensors: [],
   late: false,
   acknowledged_at: null,
   acknowledged_by: null,
@@ -37,6 +46,7 @@ const popup = (id: string, severity: Incoming['severity'] = 'warning', at = T): 
   severity,
   unit_name: 'Ачааны 12',
   fired_at: new Date(at).toISOString(),
+  sensors: [],
 });
 const ids = (list: readonly { id: string }[]): string[] => list.map((x) => x.id);
 
@@ -77,6 +87,17 @@ describe('жагсаалт', () => {
   });
 });
 
+it('мэдрэгчийн утга, хязгаар', () => {
+  const volt = { name: 'Тэжээл', kind: 'voltage', unit: 'В', op: 'below', limit: 22, value: 21.4 } as const;
+  const door = { ...volt, name: 'Хаалга', kind: 'digital', op: 'above', limit: 0.5, value: 1 } as const;
+  expect(sensorsText({ sensors: [volt, door] })).toBe('Тэжээл: 21.4 В, Хаалга: тийм');
+  expect(sensorsText({ sensors: [{ ...volt, value: 21.9961 }] })).toBe('Тэжээл: 21.9961 В');
+  expect(sensorLimit(volt, true)).toBe('хамгийн бага нь, хязгаар 22 В');
+  expect(sensorLimit(volt, false)).toBe('мэдэгдэх үед, хязгаар 22 В');
+  expect(sensorLimit(door, true)).toBe('');
+  expect(sensorsText({ sensors: [] })).toBe('');
+});
+
 describe('цонх', () => {
   it('давхардахгүй; хаасан нь дахин гарахгүй; ноцтой нь дээр', () => {
     let s = addPopups(emptyState('u', T), [popup('a'), popup('a')], T);
@@ -104,6 +125,9 @@ describe('цонх', () => {
   });
   it('мессежийн хэлбэр', () => {
     expect(parsePopup({ alert: { ...popup('a'), unit_id: 'u', started_at: 'x' } })).toEqual(popup('a'));
+    const old: Partial<Incoming> = popup('a');
+    delete old.sensors;
+    expect(parsePopup({ alert: old })).toEqual(popup('a'));
     expect(parsePopup({ positions: [] })).toBeNull();
   });
 });

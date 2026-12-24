@@ -12,9 +12,11 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongPredicate;
 import mn.nomada.schemas.alert.v1.AlertEvent;
+import mn.nomada.schemas.alert.v1.AlertSensor;
 import mn.nomada.stream.alerts.UnitState.Measured;
 import mn.nomada.stream.alerts.UnitState.RuleState;
 import mn.nomada.stream.alerts.UnitState.Spot;
+import mn.nomada.stream.alerts.UnitState.Worst;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -60,6 +62,11 @@ final class Evaluator {
     Sensors ABSENT = name -> null;
 
     Sensor.@Nullable Reading read(String name);
+
+    /** Анхааруулгад харуулах нэр, төрөл, нэгж. */
+    default Sensor.Label label(String name) {
+      return new Sensor.Label(name, "", "");
+    }
   }
 
   /** Үүнээс их хоцорч ирсэн мэдээллийн анхааруулга зөвхөн төвд орно (ADR-0019 §4). */
@@ -384,6 +391,7 @@ final class Evaluator {
     }
     if (r.sensors.length != rule.sensors.size()) {
       r.sensors = new Measured[rule.sensors.size()];
+      r.worst = new Worst[rule.sensors.size()];
     }
     return r;
   }
@@ -407,6 +415,37 @@ final class Evaluator {
       Measured old = r.sensors[c.slot()];
       if (x != null && (old == null || t > old.t())) {
         r.sensors[c.slot()] = new Measured(t, x.value());
+      }
+    }
+  }
+
+  /** Хязгаар давсан мэдрэгч бүрийн хамгийн их хазайсан утга, анхааруулгад харуулахад. */
+  private static void worst(RuleState r, Rule rule, Point p) {
+    for (Rule.Condition.Sensor c : rule.sensors) {
+      Measured m = r.sensors[c.slot()];
+      if (m == null || m.value() == null || !beyond(c, m, p.t())) {
+        continue;
+      }
+      double v = m.value();
+      Worst old = r.worst[c.slot()];
+      if (old == null || (c.above() ? v > old.value() : v < old.value())) {
+        r.worst[c.slot()] = new Worst(p.sensors().label(c.name()), c.above(), c.limit(), v);
+      }
+    }
+  }
+
+  private static void addWorst(AlertEvent.Builder e, RuleState r) {
+    e.clearSensors();
+    for (Worst w : r.worst) {
+      if (w != null) {
+        e.addSensors(
+            AlertSensor.newBuilder()
+                .setName(w.label().name())
+                .setKind(w.label().kind())
+                .setUnit(w.label().unit())
+                .setOp(w.above() ? "above" : "below")
+                .setLimit(w.limit())
+                .setValue(w.value()));
       }
     }
   }
@@ -511,6 +550,7 @@ final class Evaluator {
     if (p.speed() != null) {
       r.max = r.max == null ? p.speed() : Math.max(r.max, p.speed());
     }
+    worst(r, rule, p);
     long due = Math.max(since.t() + rule.minDurationMs, r.cooldownUntil);
     if (r.open == null && p.t() >= due) {
       open(r, rule, tenant, unit, since, due, p.serverT(), p.serverT() - p.t() > LATE_MS, out);
@@ -549,6 +589,7 @@ final class Evaluator {
     if (r.max != null) {
       e.setMaxSpeedKmh(r.max);
     }
+    addWorst(e, r);
     AlertEvent event = e.build();
     r.open = event.toByteArray();
     out.accept(event);
@@ -578,6 +619,7 @@ final class Evaluator {
     }
     r.since = null;
     r.max = null;
+    Arrays.fill(r.worst, null);
   }
 
   private static void end(RuleState r, long t, Consumer<AlertEvent> out) {
@@ -591,6 +633,7 @@ final class Evaluator {
       if (r.max != null) {
         e.setMaxSpeedKmh(r.max);
       }
+      addWorst(e, r);
       out.accept(e.build());
     } catch (InvalidProtocolBufferException e) {
       throw new IllegalStateException("төлөвт хадгалсан анхааруулга эвдэрсэн", e);
