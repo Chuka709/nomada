@@ -1944,6 +1944,16 @@ dialog.gu-dialog {
   gap: var(--space-2);
   font-size: 13px;
 }
+.ar-limit {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+.ar-table__warn {
+  display: block;
+  color: var(--warning);
+  font-size: 13px;
+}
 .ar-short.nm-input {
   width: 112px;
 }

@@ -27,6 +27,12 @@ const Condition = z.discriminatedUnion(
     z.strictObject({ type: z.literal('power_cut') }),
     z.strictObject({ type: z.literal('sos') }),
     z.strictObject({
+      type: z.literal('sensor'),
+      name: z.string().trim().min(1, { error: 'name: мэдрэгч сонгоно уу' }).max(60, { error: 'name: 60 тэмдэгтээс ихгүй' }),
+      op: z.enum(['above', 'below'], { error: 'op: above эсвэл below' }),
+      value: z.number({ error: 'value: тоо' }).min(-1e12, { error: 'value: хэт бага' }).max(1e12, { error: 'value: хэт их' }),
+    }),
+    z.strictObject({
       type: z.literal('offline'),
       moving_min: z.number().int().min(5).max(1440),
       stopped_min: z.number().int().min(5).max(10_080),
@@ -34,11 +40,13 @@ const Condition = z.discriminatedUnion(
   ],
   { error: 'conditions: нөхцөлийн төрөл буруу' },
 );
+// Мэдрэгч: «−18-аас их эсвэл −25-аас бага» гэж хоёр тийш, эсвэл өөр мэдрэгчээр давтаж болно.
+const conditionKey = (c: z.infer<typeof Condition>): string => (c.type === 'sensor' ? `sensor:${c.op}:${c.name.toLowerCase()}` : c.type);
 const Conditions = z
   .array(Condition)
   .min(1, { error: 'conditions: дор хаяж нэг нөхцөл' })
   .max(5)
-  .refine((a) => new Set(a.map((c) => c.type)).size === a.length, { error: 'conditions: нэг төрлийн нөхцөл давхардсан' });
+  .refine((a) => new Set(a.map(conditionKey)).size === a.length, { error: 'conditions: нэг төрлийн нөхцөл давхардсан' });
 
 const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'schedule: цаг HH:MM' });
 const Window = z.strictObject({

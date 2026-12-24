@@ -12,7 +12,15 @@ export type Condition =
   | { type: 'towing' }
   | { type: 'power_cut' }
   | { type: 'sos' }
+  | SensorCondition
   | OfflineCondition;
+/** Мэдрэгчийн утга хязгаараас их, бага. Мэдрэгчийг машин бүрд нэрээр нь олно (том, жижиг үсэг ялгахгүй). */
+export interface SensorCondition {
+  type: 'sensor';
+  name: string;
+  op: 'above' | 'below';
+  value: number;
+}
 /** Мэдээлэл ирэхгүй болсон. Дүрэмд ганцаараа байна. */
 export interface OfflineCondition {
   type: 'offline';
@@ -52,6 +60,8 @@ export interface Point {
   alarm?: string | null;
   /** false — хүчинтэй байршилгүй: `lat`, `lon`, `spd`-г тооцохгүй, зөвхөн дохио. */
   fix?: boolean;
+  /** Мэдрэгчийн нөхцөл бүрийн хэмжилт, дарааллаараа. undefined — параметр нь ирээгүй, null — утгагүй. */
+  sensors?: readonly (number | null | undefined)[];
 }
 
 export interface Episode {
@@ -88,12 +98,14 @@ const POWER_MIN_V = 5;
 const CUT_HOLD_MS = 10 * 60_000;
 /** Товчийг нэг дарахад дохио хэд хэд ирдэг: нэг анхааруулга. */
 const SOS_HOLD_MS = 5 * 60_000;
+/** Мэдрэгчийн утга дараагийн хэмжилт хүртэл, гэхдээ ийм хугацаанаас ихгүй хүчинтэй. */
+const SENSOR_HOLD_MS = 2 * 3_600_000;
 // Traccar-ийн нэр (`alarm`) ба GPS103-ийн түүхий команд (`command`, Wialon-оос дамжихад).
 const SOS_ALARMS = new Set(['sos', 'help me']);
 const CUT_ALARMS = new Set(['powercut', 'removing', 'ac alarm']);
 const RESTORED_ALARM = 'powerrestored';
 export const usesSignals = (rule: RuleSpec): boolean =>
-  rule.conditions.some((c) => c.type === 'sos' || c.type === 'power_cut' || c.type === 'offline');
+  rule.conditions.some((c) => c.type === 'sos' || c.type === 'power_cut' || c.type === 'offline' || c.type === 'sensor');
 
 const RAD = Math.PI / 180;
 function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -166,6 +178,9 @@ export function* evaluateSteps(
   // Орох/гарах, асах/унтрах нь шилжилт: эхний цэгээс хойш өөрчлөлт хараагүй бол үйл явдал болоогүй.
   let armed = rule.conditions.some((c) => c.type !== 'geofence' && c.type !== 'ignition');
 
+  const limits = rule.conditions.filter((c) => c.type === 'sensor');
+  const measured: ({ t: number; value: number | null } | undefined)[] = limits.map(() => undefined);
+
   const out: Episode[] = [];
   let open: Episode | null = null;
   let since: { t: number; lat: number | null; lon: number | null } | null = null;
@@ -217,6 +232,11 @@ export function* evaluateSteps(
           return (powerWorks && powerLow) || p.t - cutAt < CUT_HOLD_MS;
         case 'sos':
           return p.t - sosAt < SOS_HOLD_MS;
+        case 'sensor': {
+          const m = measured[limits.indexOf(c)];
+          if (!m || m.value === null || p.t - m.t > SENSOR_HOLD_MS) return false;
+          return c.op === 'above' ? m.value > c.value : m.value < c.value;
+        }
         case 'offline':
           return false;
       }
@@ -240,6 +260,7 @@ export function* evaluateSteps(
 
   const near = zoneIndex(zones, ZONE_BUFFER_M);
   let n = 0;
+  let seen: number | null = null;
   for (const raw of points) {
     if (++n % STEP === 0) yield;
     // Дохио нь ихэвчлэн сүүлийн байршилтайгаа ижил секундтэй: зөвхөн дохиог нь авна.
@@ -254,6 +275,18 @@ export function* evaluateSteps(
         powerLow = pwr < POWER_MIN_V;
         powerWorks ||= !powerLow;
       }
+    }
+    if (limits.length > 0) {
+      if (seen !== null && raw.t - seen > SENSOR_HOLD_MS) {
+        close(seen);
+        measured.fill(undefined);
+      }
+      limits.forEach((_, i) => {
+        const value = raw.sensors?.[i];
+        const old = measured[i];
+        if (value !== undefined && (!old || raw.t > old.t)) measured[i] = { t: raw.t, value };
+      });
+      seen = raw.t;
     }
     if (raw.fix === false || again) {
       if (useSignals) apply(raw, prev);

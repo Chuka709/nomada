@@ -58,7 +58,9 @@ function Result({ r }: { r: Preview }) {
       <p className="nm-muted">
         {r.units_total === 0
           ? 'Энэ дүрэмд хамаарах машин алга.'
-          : 'Эдгээр машинд сүүлийн 7 хоногт мэдээлэл ирээгүй байна.'}
+          : r.units_without_sensor === r.units_total
+            ? 'Эдгээр машинд ийм мэдрэгч алга: дүрэм ажиллахгүй.'
+            : 'Эдгээр машинд сүүлийн 7 хоногт мэдээлэл ирээгүй байна.'}
       </p>
     );
   }
@@ -83,6 +85,9 @@ function Result({ r }: { r: Preview }) {
         <p className="nm-muted">
           {number(r.units_without_ignition)} машинд асаалт холбогдоогүй бололтой тул энэ нөхцөл ажиллахгүй.
         </p>
+      )}
+      {r.units_without_sensor > 0 && (
+        <p className="nm-muted">{number(r.units_without_sensor)} машинд ийм мэдрэгч алга: энэ нөхцөл ажиллахгүй.</p>
       )}
       {v.noisy && (
         <p className="ar-noisy">

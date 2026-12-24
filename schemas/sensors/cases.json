@@ -1,10 +1,37 @@
 {
-  "$comment": "Мэдрэгчийн тохируулгын лавлах жишээ (ADR-0025 §1). x: параметр × үржүүлэгч. Хүснэгт хоосон бол утга хэвээр; хоёр цэгийн хооронд шулуун; захаас гадуур захын y. Тооцоо хийдэг хэрэгжүүлэлт бүр давна.",
+  "$comment": "Мэдрэгчийн тохируулгын лавлах жишээ (ADR-0025 §1). x: параметр × үржүүлэгч. Хүснэгт хоосон бол утга хэвээр; хоёр цэгийн хооронд шулуун; захаас гадуур захын y. Тооцоо хийдэг хэрэгжүүлэлт бүр давна. readings: нэг бичлэгийн хэмжилт — [параметрүүд, Unix мс, асаалт, утга]; null — утгагүй, \"absent\" — параметр нь ирээгүй (өмнөх утга хэвээр).",
   "cases": [
     { "name": "хүснэгтгүй: утга хэвээр", "table": [], "values": [[28.272, 28.272], [-4, -4], [0, 0]] },
     { "name": "хоёр цэг: шулуун, захаар таслана", "table": [[0, 0], [5, 400]], "values": [[0, 0], [2.5, 200], [5, 400], [5.4, 400], [-1, 0]] },
     { "name": "тэгш бус сав: хэсэг бүр өөр налуутай", "table": [[0, 0], [1024, 60], [2048, 200], [4095, 400]], "values": [[512, 30], [1024, 60], [1536, 130], [4095, 400]] },
     { "name": "урвуу мэдрэгч: их утга дүүрэн биш", "table": [[10, 100], [180, 0]], "values": [[10, 100], [95, 50], [200, 0], [0, 100]] },
     { "name": "тэгш хэсэг: ёроолын мэдрэхгүй зай", "table": [[0, 0], [100, 0], [200, 50]], "values": [[60, 0], [150, 25]] }
+  ],
+  "readings": [
+    {
+      "name": "ердийн: параметр × үржүүлэгч",
+      "sensor": {"sources": [{"param": "power", "factor": 0.001}], "only_ignition_on": false, "calibrations": [{"valid_from": null, "valid_min": null, "valid_max": null, "table": []}]},
+      "values": [[{"power": 21300}, 0, false, 21.3], [{"power": 21300.0}, 0, null, 21.3], [{}, 0, true, "absent"], [{"power": "x"}, 0, true, "absent"]]
+    },
+    {
+      "name": "олон эх: бичлэгт байгаа эхнийх нь",
+      "sensor": {"sources": [{"param": "a", "factor": 1}, {"param": "b", "factor": 10}], "only_ignition_on": false, "calibrations": [{"valid_from": null, "valid_min": null, "valid_max": null, "table": []}]},
+      "values": [[{"b": 2, "a": 1}, 0, null, 1], [{"b": 2}, 0, null, 20]]
+    },
+    {
+      "name": "зөвхөн асаалттай үед; тодорхойгүй бол тооцно",
+      "sensor": {"sources": [{"param": "v", "factor": 1}], "only_ignition_on": true, "calibrations": [{"valid_from": null, "valid_min": null, "valid_max": null, "table": []}]},
+      "values": [[{"v": 5}, 0, true, 5], [{"v": 5}, 0, null, 5], [{"v": 5}, 0, false, null], [{}, 0, false, "absent"]]
+    },
+    {
+      "name": "огноотой тохируулга, зөв хүрээ: гадуур бол утга байхгүй",
+      "sensor": {"sources": [{"param": "f", "factor": 1}], "only_ignition_on": false, "calibrations": [{"valid_from": null, "valid_min": null, "valid_max": null, "table": [{"x": 0, "y": 0}, {"x": 5, "y": 400}]}, {"valid_from": "2026-12-01T08:00:00+08:00", "valid_min": 0, "valid_max": 4095, "table": [{"x": 0, "y": 0}, {"x": 4095, "y": 600}]}]},
+      "values": [[{"f": 2.5}, 1764547199999, null, 200], [{"f": 2.5}, 1796083199999, null, 200], [{"f": 4095}, 1796083200000, null, 600], [{"f": 4096}, 1796083200000, null, null], [{"f": 0}, 1796083200000, null, 0]]
+    },
+    {
+      "name": "хөвөгч таслалын сүүлийг тоймлоно",
+      "sensor": {"sources": [{"param": "x", "factor": 0.1}], "only_ignition_on": false, "calibrations": [{"valid_from": null, "valid_min": null, "valid_max": null, "table": []}]},
+      "values": [[{"x": 3}, 0, null, 0.3]]
+    }
   ]
 }

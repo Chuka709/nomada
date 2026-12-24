@@ -38,6 +38,7 @@ TOPICS=(
   "integration.events"   # outbox → webhook dispatcher (docs/16)
   "device.registry"      # IMEI → unit/tenant, compacted (docs/02, nomada.device.v1)
   "unit.groups"          # unit → бүлэг + өвөг, compacted (ADR-0011, nomada.unit.v1)
+  "unit.sensors"         # мэдрэгчийн тохиргоо, compacted (ADR-0025, nomada.unit.v1)
   "alert.rules"          # идэвхтэй дүрэм, compacted (ADR-0019, nomada.alert.v1)
   "geofences"            # геозоны хэлбэр, compacted (ADR-0019, nomada.alert.v1)
   "alert.events"         # анхааруулга эхэлсэн/дууссан, retention 7 хоног (ADR-0019)
@@ -50,6 +51,7 @@ TOPICS=(
 declare -A TOPIC_CONFIG=(
   [device.registry]="--config cleanup.policy=compact"
   [unit.groups]="--config cleanup.policy=compact"
+  [unit.sensors]="--config cleanup.policy=compact"
   [alert.rules]="--config cleanup.policy=compact"
   [geofences]="--config cleanup.policy=compact"
   [alert.events]="--config retention.ms=604800000"

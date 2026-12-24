@@ -15,7 +15,7 @@ const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/alert-rul
     name: string;
     rule: RuleSpec;
     zones?: string[];
-    points: [number, number | null, number | null, number | null, boolean | null, (number | null)?, string?][];
+    points: [number, number | null, number | null, number | null, boolean | null, (number | null)?, string?, (number | '-' | null)[]?][];
     until?: number;
     expect: [number, number, number | null][];
   }[];
@@ -29,7 +29,7 @@ describe('evaluate: schemas/alert-rules/cases.json', () => {
       if (!z) throw new Error(k);
       return toShape(z);
     });
-    const points = c.points.map(([s, lat, lon, spd, ign, pwr, alarm]) => ({
+    const points = c.points.map(([s, lat, lon, spd, ign, pwr, alarm, sensors]) => ({
       t: t0 + s * 1000,
       lat: lat ?? 0,
       lon: lon ?? 0,
@@ -38,6 +38,7 @@ describe('evaluate: schemas/alert-rules/cases.json', () => {
       pwr: pwr ?? null,
       alarm: alarm ?? null,
       fix: lat !== null,
+      sensors: (sensors ?? []).map((v) => (v === null ? undefined : v === '-' ? null : v)),
     }));
     const until = c.until === undefined ? undefined : t0 + c.until * 1000;
     const rel = (t: number | null): number | null => (t === null ? null : (t - t0) / 1000);

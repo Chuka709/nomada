@@ -42,6 +42,12 @@ public final class Topics {
    */
   public static final String DEVICE_COMMAND_RESULTS = "device.command.results";
 
+  /**
+   * Машины мэдрэгчийн тохиргоо ({@code nomada.unit.v1.UnitSensor}, түлхүүр = sensor_id, compacted;
+   * ADR-0025).
+   */
+  public static final String UNIT_SENSORS = "unit.sensors";
+
   /** Идэвхтэй дүрэм ({@code nomada.alert.v1.AlertRule}, түлхүүр = rule_id, compacted; ADR-0019). */
   public static final String ALERT_RULES = "alert.rules";
 

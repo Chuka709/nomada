@@ -21,6 +21,7 @@ import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import type { SensorKind } from '../sensors/sensor';
 import { RulePreview, type PreviewView } from './rule-preview';
 import { CreateBody, PreviewBody, type RuleInput, type RuleLogic, ruleProblem, UpdateBody, Uuid } from './rule-schema';
 
@@ -96,6 +97,20 @@ const VISIBLE_GROUPS_SQL = `WITH RECURSIVE g AS (
   ) SELECT id::text AS id FROM g WHERE id = ANY($3::uuid[])`;
 const FOUND_GEOFENCES_SQL = `SELECT (SELECT count(*)::int FROM geofences WHERE tenant_id = $1 AND id = ANY($2::uuid[])) AS zones,
     (SELECT count(*)::int FROM geofence_groups WHERE tenant_id = $1 AND id = ANY($3::uuid[])) AS groups`;
+
+// Дүрэм мэдрэгчийг нэрээр нь олдог тул ижил нэртэйг нэг мөр болгоно. Харагдах машинаас л.
+const SENSORS_SQL = `SELECT mode() WITHIN GROUP (ORDER BY s.name) AS name, mode() WITHIN GROUP (ORDER BY s.kind) AS kind,
+    array_agg(DISTINCT s.unit ORDER BY s.unit) AS units_of_measure, count(*)::int AS unit_count
+    FROM app.visible_unit_ids($2) v
+    JOIN units u ON u.tenant_id = $1 AND u.id = v.unit_id AND u.status <> 'deleted'
+    JOIN unit_sensors s ON s.tenant_id = $1 AND s.unit_id = u.id
+   GROUP BY lower(s.name) ORDER BY count(*) DESC, lower(s.name) LIMIT 500`;
+export interface RuleSensorView {
+  name: string;
+  kind: SensorKind;
+  units_of_measure: string[];
+  unit_count: number;
+}
 
 type Condition = RuleLogic['conditions'][number];
 type ZoneCondition = Extract<Condition, { type: 'geofence' }>;
@@ -263,6 +278,14 @@ export class AlertRulesController {
       );
       return { data: rows.flatMap((r) => view(r, p, visible) ?? []) };
     });
+  }
+
+  /** OpenAPI `listAlertRuleSensors`: дүрэмд сонгох мэдрэгчийн нэрс. */
+  @Get('sensors')
+  @Header('Cache-Control', 'no-store')
+  async sensors(@CurrentPrincipal() p: Principal): Promise<{ data: RuleSensorView[] }> {
+    if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+    return this.db.withTenant(p.tenantId, async (tx) => ({ data: await tx.query<RuleSensorView>(SENSORS_SQL, [p.tenantId, p.userId]) }));
   }
 
   @Post()

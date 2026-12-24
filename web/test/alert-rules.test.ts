@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   addable,
+  conditionText,
   daysText,
   durationText,
+  missingSensors,
   newCondition,
   ruleText,
   TEMPLATES,
@@ -11,15 +13,27 @@ import {
   verdict,
   withConditions,
 } from '@/alerts/rule-form';
-import { createRule, listRules, type Preview, previewRule, type RuleInput, updateRule } from '@/alerts/rules-api';
+import {
+  createRule,
+  listRules,
+  type Preview,
+  previewRule,
+  type RuleInput,
+  type RuleSensor,
+  updateRule,
+} from '@/alerts/rules-api';
 
 const speed = TEMPLATES[0]?.rule as RuleInput;
 
 describe('validate', () => {
-  it('геозонтойгоос бусад загвар шууд хадгалагдахад бэлэн', () => {
+  it('геозон, мэдрэгчтэйгээс бусад загвар шууд хадгалагдахад бэлэн', () => {
     for (const t of TEMPLATES) {
       expect(validate(t.rule), t.key).toEqual(
-        t.rule.conditions.some((c) => c.type === 'geofence') ? { geofence: 'Геозон эсвэл бүлэг сонгоно уу' } : {},
+        t.key === 'sensor'
+          ? { sensor: 'Мэдрэгч сонгоно уу' }
+          : t.rule.conditions.some((c) => c.type === 'geofence')
+            ? { geofence: 'Геозон эсвэл бүлэг сонгоно уу' }
+            : {},
       );
     }
   });
@@ -98,6 +112,7 @@ describe('verdict', () => {
     units_total: 5,
     units_checked,
     units_without_ignition: 0,
+    units_without_sensor: 0,
     alerts_total,
     units: [],
     examples: [],
@@ -106,6 +121,29 @@ describe('verdict', () => {
     expect(verdict(p(42, 2))).toEqual({ perDay: 6, noisy: false });
     expect(verdict(p(43, 2))?.noisy).toBe(true);
     expect(verdict(p(0, 0))).toBeNull();
+  });
+});
+
+describe('мэдрэгч', () => {
+  const low = { type: 'sensor', name: 'Хүчдэл', op: 'below', value: 22 } as const;
+  const volt: RuleSensor = { name: 'хүчдэл', kind: 'voltage', units_of_measure: ['В'], unit_count: 2 };
+  const door: RuleSensor = { name: 'Хаалга', kind: 'digital', units_of_measure: [''], unit_count: 1 };
+  const rule = (...conditions: RuleInput['conditions']): RuleInput => ({ ...speed, conditions });
+  it('давтаж нэмж болно, гэхдээ нийт 5 нөхцөл', () => {
+    expect(addable([low])).toContain('sensor');
+    expect(addable([low, low, low, low, low])).toEqual([]);
+  });
+  it('шалгалт: сонгоогүй, хязгааргүй, нэг чиглэлд давхардсан', () => {
+    expect(validate(rule({ ...low, name: '' })).sensor).toContain('сонгоно');
+    expect(validate(rule({ ...low, value: NaN })).sensor).toContain('тоогоор');
+    expect(validate(rule(low, { ...low, name: 'ХҮЧДЭЛ' })).sensor).toContain('хоёр удаа');
+    expect(validate(rule(low, { ...low, op: 'above', value: 30 })).sensor).toBeUndefined();
+  });
+  it('тайлбар: нэгж, тийм/үгүй; дутуу мэдрэгч', () => {
+    expect(conditionText(low, [volt])).toBe('«Хүчдэл» < 22 В');
+    expect(conditionText({ ...low, op: 'above', value: -18 })).toBe('«Хүчдэл» > −18');
+    expect(conditionText({ ...low, name: 'Хаалга', op: 'above', value: 0.5 }, [door])).toBe('«Хаалга»: тийм');
+    expect(missingSensors(rule(low, { ...low, name: 'Түлш' }), [volt])).toEqual(['Түлш']);
   });
 });
 

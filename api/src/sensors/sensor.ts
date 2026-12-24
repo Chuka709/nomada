@@ -106,6 +106,12 @@ export function calibrate(table: readonly Point[], x: number): number {
   return a.y + ((x - a.x) * (b.y - a.y)) / (b.x - a.x);
 }
 
+export interface SensorFormula {
+  sources: readonly Source[];
+  only_ignition_on: boolean;
+  calibrations: readonly Calibration[];
+}
+
 /** Нэг параметрийн сүүлийн хэмжилт. */
 export interface Reading {
   ms: number;
@@ -122,7 +128,7 @@ export interface Readings {
  * `value: null`: сүүлийн хэмжилт зөв хүрээнээс гадуур — өмнөх утгыг одоогийнх шиг харуулахгүй. Нэг ч хэмжилтгүй бол null.
  */
 export function latestValue(
-  s: { sources: readonly Source[]; only_ignition_on: boolean; calibrations: readonly Calibration[] },
+  s: SensorFormula,
   read: (param: string) => Readings | undefined,
   ignitionKnown: boolean,
 ): { value: number | null; ms: number } | null {
@@ -136,9 +142,32 @@ export function latestValue(
   }
   if (!best) return null;
   const { ms, value } = best;
-  const cal = s.calibrations.findLast((c) => c.valid_from === null || Date.parse(c.valid_from) <= ms);
-  const ok = value >= (cal?.valid_min ?? -Infinity) && value <= (cal?.valid_max ?? Infinity);
-  return { ms, value: ok ? tidy(calibrate(cal?.table ?? [], value)) : null };
+  return { ms, value: valueAt(s.calibrations, value, ms) };
+}
+
+/**
+ * Нэг бичлэгийн хэмжилт (stream-ийн `Sensor.read`-тэй ижил; schemas/sensors/cases.json-ийн `readings`).
+ * undefined — параметр нь ирээгүй; null — ирсэн ч утгагүй: зөв хүрээнээс гадуур эсвэл асаалт унтраалттай.
+ * `ignition`: энэ бичлэгийнх; мэдээлэлгүй эсвэл асаалтын утас холбоогүй бол null.
+ */
+export function readSensor(
+  s: SensorFormula,
+  read: (param: string) => number | null | undefined,
+  ms: number,
+  ignition: boolean | null,
+): number | null | undefined {
+  for (const { param, factor } of s.sources) {
+    const raw = read(param);
+    const x = raw === null || raw === undefined ? NaN : raw * factor;
+    if (!Number.isFinite(x)) continue;
+    return s.only_ignition_on && ignition === false ? null : valueAt(s.calibrations, x, ms);
+  }
+  return undefined;
+}
+function valueAt(calibrations: readonly Calibration[], x: number, ms: number): number | null {
+  const cal = calibrations.findLast((c) => c.valid_from === null || Date.parse(c.valid_from) <= ms);
+  const ok = x >= (cal?.valid_min ?? -Infinity) && x <= (cal?.valid_max ?? Infinity);
+  return ok ? tidy(calibrate(cal?.table ?? [], x)) : null;
 }
 
 /** Хөвөгч таслалын сүүлийг (0.30000000000000004) гаргахгүй. */

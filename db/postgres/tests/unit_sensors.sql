@@ -59,4 +59,32 @@ SELECT pg_temp.expect_true((SELECT count(*) = 1 FROM unit_sensors WHERE tenant_i
 DELETE FROM units WHERE id = 'a9000000-0000-7000-8000-000000000201';
 SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM unit_sensors WHERE tenant_id = 'a9000000-0000-7000-8000-000000000002'), 'машинаа дагаж устана');
 
+-- Stream руу (unit.sensors): нэмэх, засах, устгах, машиныг устгах, сэргээх.
+CREATE TEMP TABLE ids (k text, v text);
+GRANT ALL ON ids TO gps_app;
+CREATE FUNCTION pg_temp.last(p_name text) RETURNS text LANGUAGE sql AS $$
+  SELECT CASE WHEN o.payload IS NULL THEN '∅' ELSE encode(o.payload, 'escape') END FROM outbox o
+   WHERE o.topic = 'unit.sensors' AND o.message_key = (SELECT v FROM ids WHERE k = p_name) ORDER BY o.id DESC LIMIT 1
+$$;
+SET LOCAL ROLE gps_app;
+WITH x AS (INSERT INTO unit_sensors (tenant_id, unit_id, name, kind, sources, calibrations)
+  VALUES ('a9000000-0000-7000-8000-000000000001', 'a9000000-0000-7000-8000-000000000101', 'Volt', 'voltage',
+          '[{"param":"power","factor":2}]', '[{"table":[]}]') RETURNING id)
+INSERT INTO ids SELECT 'volt', id::text FROM x;
+RESET ROLE;
+SELECT pg_temp.expect_true(pg_temp.last('volt') LIKE '%a9000000-0000-7000-8000-000000000101%Volt%"factor": 2%"only_ignition_on": false%', 'outbox: нэмсэн');
+SET LOCAL ROLE gps_app;
+UPDATE unit_sensors SET name = 'Amper';
+RESET ROLE;
+SELECT pg_temp.expect_true(pg_temp.last('volt') LIKE '%Amper%', 'outbox: зассан');
+UPDATE units SET status = 'deleted', deleted_at = now() WHERE id = 'a9000000-0000-7000-8000-000000000101';
+SELECT pg_temp.expect_true(pg_temp.last('volt') = '∅', 'outbox: устгасан машин — tombstone');
+UPDATE units SET status = 'active', deleted_at = NULL WHERE id = 'a9000000-0000-7000-8000-000000000101';
+SELECT pg_temp.expect_true(pg_temp.last('volt') LIKE '%Amper%', 'outbox: сэргээсэн машин');
+SET LOCAL ROLE gps_app;
+SELECT pg_temp.expect_true(app.resync_unit_sensors() = 1, 'resync: зөвхөн өөрийн байгууллагынх');
+DELETE FROM unit_sensors;
+RESET ROLE;
+SELECT pg_temp.expect_true(pg_temp.last('volt') = '∅', 'outbox: устгасан — tombstone');
+
 ROLLBACK;

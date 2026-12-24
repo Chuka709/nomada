@@ -105,8 +105,17 @@ class EvaluatorTest {
                   Signals signals =
                       Signals.parse(
                           p.path(5).isNumber() ? p.path(5).asDouble() : null, p.path(6).asText());
+                  // Нөхцөл бүр өөрийн дарааллаар асуудаг: нэр нь ижил байж болно.
+                  java.util.Iterator<JsonNode> values = p.path(7).iterator();
+                  Evaluator.Sensors sensors =
+                      name -> {
+                        JsonNode v = values.hasNext() ? values.next() : null;
+                        return v == null || v.isNull()
+                            ? null
+                            : v.isNumber() ? new Sensor.Reading(v.asDouble()) : Sensor.Reading.NONE;
+                      };
                   if (p.get(1).isNull()) {
-                    Evaluator.signal(s, TENANT, UNIT, t, t, signals, rules, out);
+                    Evaluator.signal(s, TENANT, UNIT, t, t, signals, sensors, rules, out);
                   } else {
                     Evaluator.step(
                         s,
@@ -119,7 +128,8 @@ class EvaluatorTest {
                             p.get(2).asDouble(),
                             p.get(3).isNull() ? null : p.get(3).asDouble(),
                             p.get(4).isNull() ? null : p.get(4).asBoolean(),
-                            signals),
+                            signals,
+                            sensors),
                         rules,
                         out);
                   }
@@ -193,7 +203,7 @@ class EvaluatorTest {
           s,
           TENANT,
           UNIT,
-          new Evaluator.Point(t, now, 47.5, 106.5, 40.0, null, sos),
+          new Evaluator.Point(t, now, 47.5, 106.5, 40.0, null, sos, Evaluator.Sensors.ABSENT),
           List.of(r),
           e::add);
     }
@@ -204,7 +214,8 @@ class EvaluatorTest {
     assertTrue(e.get(1).hasEndedAt());
     // Саяхных бол одоо үргэлжилж буй анхааруулга.
     e.clear();
-    Evaluator.signal(s, TENANT, UNIT, now - 60_000, now, sos, List.of(r), e::add);
+    Evaluator.signal(
+        s, TENANT, UNIT, now - 60_000, now, sos, Evaluator.Sensors.ABSENT, List.of(r), e::add);
     assertEquals(1, e.size());
     assertFalse(e.getFirst().hasEndedAt());
     assertFalse(e.getFirst().getLate());

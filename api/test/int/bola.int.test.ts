@@ -173,6 +173,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/webhooks/:webhook_id/deliveries': 'tenant',
   'POST /v1/webhooks/:webhook_id/deliveries/:delivery_id/retry': 'tenant',
   'GET /v1/alert-rules': 'tenant',
+  'GET /v1/alert-rules/sensors': 'tenant',
   'POST /v1/alert-rules': 'tenant',
   'POST /v1/alert-rules/preview': 'tenant',
   'PATCH /v1/alert-rules/:rule_id': 'tenant',
@@ -513,6 +514,16 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       cooldown_s: 900,
     };
     const rule = { ...logic, name: 'bola-дүрэм', severity: 'warning' };
+    await owner.query(
+      `INSERT INTO unit_sensors (tenant_id, unit_id, name, kind, sources, calibrations)
+       VALUES ($1, $2, 'bola-мэдрэгч', 'voltage', '[{"param":"power","factor":1}]', '[{}]')`,
+      [victim.tenant.id, vu.id],
+    );
+    const names = async (who: typeof a) =>
+      ((await app.get('/v1/alert-rules/sensors', who)).json() as { data: { name: string }[] }).data.map((s) => s.name);
+    expect(await names(v)).toContain('bola-мэдрэгч');
+    expect(await names(a)).not.toContain('bola-мэдрэгч');
+    await owner.query(`DELETE FROM unit_sensors WHERE name = 'bola-мэдрэгч'`);
     const made = await app.post('/v1/alert-rules', v, rule);
     expect(made.statusCode).toBe(201);
     const path = `/v1/alert-rules/${(made.json() as { id: string }).id}`;

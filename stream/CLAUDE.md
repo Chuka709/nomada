@@ -128,7 +128,7 @@ make dev-sim N=200
 - Хоцрол: гишүүнчлэлийн өөрчлөлт → outbox → relay → энд хэдхэн секунд; энэ хооронд хасагдсан машин бүлэгт очиж болно.
 
 ## Outbox relay (`relay/`, `stream relay`)
-PostgreSQL `outbox` → Kafka (`device.registry`, `unit.groups`, `integration.events`; docs/02, ADR-0011). Stream-ээс
+PostgreSQL `outbox` → Kafka (`device.registry`, `unit.groups`, `unit.sensors`, `integration.events`; docs/02, ADR-0011). Stream-ээс
 тусдаа процесс, нэг image: `make dev-relay` (`stream relay --help`).
 - Нэг transaction-д: нийтлээгүйг `id`-ийн дарааллаар `FOR UPDATE` (SKIP LOCKED **биш**) → Kafka (idempotent,
   `acks=all`) бүгд баталтал хүлээнэ → `published_at` → commit. At-least-once: commit унавал дахин илгээнэ —
@@ -152,7 +152,7 @@ PostgreSQL `outbox` → Kafka (`device.registry`, `unit.groups`, `integration.ev
 Тусдаа процесс (`make dev-alerts`), нэг image: байршлын урсгалыг удаашруулахгүй. Consumer group `nomada-alerts`.
 ```
 telemetry.clean ─► Evaluator (unit бүрийн төлөв: KV store) ─► alert.events ─► AlertSink ─► PostgreSQL app.apply_alert_event()
-alert.rules, geofences (outbox relay, compacted) ─► RuleBook (санах ой) ┘                 └─► Centrifugo alerts:<tenant>:<user>
+alert.rules, geofences, unit.sensors (outbox relay, compacted) ─► RuleBook (санах ой) ┘                 └─► Centrifugo alerts:<tenant>:<user>
 ```
 - `Evaluator` цэвэр функц, цагийг зөвхөн `device_time`-аас авна. API-ийн түүхээр туршилттай (`/v1/alert-rules/preview`)
   **ижил дүн** гаргах ёстой: хоёулаа нэг туршилтын хэрэгслээр шалгагдана (`EvaluatorTest`). Нэгийг нь өөрчилбөл нөгөөг нь хамт.
@@ -169,6 +169,11 @@ alert.rules, geofences (outbox relay, compacted) ─► RuleBook (санах о�
 - 2 минутаас илүү хоцорсон мэдээлэл → анхааруулга төвд орно, цонх гарахгүй (`late`).
 - Цонх: хүлээн авагчийг илгээх мөчид `app.alert_recipients()`-ээр (машины ACL, эрх) асууна — хуучирсан эрхээр илгээхгүй.
   Цонх алдагдаж болно; вэб үе үе асууж нөхнө. Мөр бичигдсэний дараа л илгээнэ.
+- Мэдрэгчийн нөхцөл (`sensor`): мэдрэгчийг машин бүрд нэрээр нь (том, жижиг үсэг ялгахгүй) `unit.sensors`-оос олж, `Sensor`
+  утгыг тооцно (API-ийн `readSensor`-той ижил, `schemas/sensors/cases.json`). Параметр ирээгүй бичлэгт өмнөх утга ≤ 2 цаг;
+  бичлэгийн завсар > 2 цаг бол тохиолдол завсрын өмнө хаагдана. Мэдрэгчгүй, хүрээнээс гадуур, асаалт унтраалттай
+  (`only_ignition_on`) бол нөхцөл биелэхгүй.
+- Шинэ нөхцөлийн төрлийг танихгүй хуучин процесс тэр дүрмийг алгасна: topic → stream → migration → API → вэб дарааллаар гаргана.
 - Login: `gps_alert_sink`-ийн гишүүн (local: `gps_alerts`, `db-migrate.sh pg up` үүсгэнэ; нууц үг
   `ALERT_SINK_PG_PASSWORD`). Хүснэгтэд шууд эрхгүй, зөвхөн функц.
 - Метрик `:9402`: `stream_alerts_*_total`, `stream_alerts_evaluate_latency_seconds`, `stream_alerts_popup_latency_seconds`

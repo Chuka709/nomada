@@ -8,6 +8,7 @@ import { Field } from '@/ui/fields';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups, loadAccess } from '@/units/groups-api';
 import { PickList } from './PickList';
 import { PreviewPanel } from './PreviewPanel';
+import { SensorFields } from './SensorFields';
 import {
   CONDITION_LABEL,
   DAY_LABEL,
@@ -29,9 +30,11 @@ import {
   type AlertRule,
   type Condition,
   createRule,
+  listRuleSensors,
   type Preview,
   previewRule,
   type RuleInput,
+  type RuleSensor,
   type Severity,
   updateRule,
   type Window,
@@ -42,6 +45,7 @@ interface Lists {
   groups: Group[];
   zones: Geofence[];
   zoneGroups: GeofenceGroup[];
+  sensors: RuleSensor[];
 }
 
 export function RuleEditor({
@@ -74,9 +78,9 @@ export function RuleEditor({
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listBriefUnits(), listGroups(), listGeofences(), listGeofenceGroups()]).then(
-      ([units, groups, zones, zoneGroups]) => {
-        if (!cancelled) setLists({ units, groups, zones, zoneGroups });
+    Promise.all([listBriefUnits(), listGroups(), listGeofences(), listGeofenceGroups(), listRuleSensors()]).then(
+      ([units, groups, zones, zoneGroups, sensors]) => {
+        if (!cancelled) setLists({ units, groups, zones, zoneGroups, sensors });
       },
       (err: unknown) => {
         if (!cancelled) setListError(onError(err));
@@ -149,6 +153,10 @@ export function RuleEditor({
                 onClick={() => {
                   // Бүлгээр хязгаарлагдсан хэрэглэгч «бүх машин» сонгохгүй.
                   setForm(allowAll ? t.rule : { ...t.rule, scope: { ...t.rule.scope, all: false } });
+                  // Доод талын загварыг дарахад маягт дунд хэсгээсээ биш, эхнээсээ нээгдэнэ.
+                  requestAnimationFrame(() => {
+                    document.getElementById(titleId)?.scrollIntoView({ block: 'center' });
+                  });
                 }}
               >
                 <span className="nm-strong">{t.title}</span>
@@ -240,7 +248,7 @@ export function RuleEditor({
             )}
             <ul className="ar-conds">
               {form.conditions.map((c, i) => (
-                <li key={c.type}>
+                <li key={`${c.type}${String(i)}`}>
                   <div className="ar-cond__head">
                     <span className="nm-strong">{CONDITION_LABEL[c.type]}</span>
                     {form.conditions.length > 1 && (
@@ -261,6 +269,7 @@ export function RuleEditor({
                     errors={errors}
                     zones={lists ? zoneOptions : null}
                     zoneGroups={lists?.zoneGroups ?? []}
+                    sensors={lists?.sensors ?? null}
                     onChange={(next) => {
                       setCondition(i, next);
                     }}
@@ -456,12 +465,14 @@ function ConditionFields({
   errors,
   zones,
   zoneGroups,
+  sensors,
   onChange,
 }: {
   c: Condition;
   errors: Errors;
   zones: { id: string; name: string }[] | null;
   zoneGroups: readonly GeofenceGroup[];
+  sensors: readonly RuleSensor[] | null;
   onChange: (c: Condition) => void;
 }) {
   switch (c.type) {
@@ -524,6 +535,8 @@ function ConditionFields({
           {errors.geofence && <span className="nm-field__error">{errors.geofence}</span>}
         </>
       );
+    case 'sensor':
+      return <SensorFields c={c} error={errors.sensor} sensors={sensors} onChange={onChange} />;
     case 'stopped':
       return <p className="nm-muted ar-note">Машин нэг газар (100 м дотор) зогссон үед</p>;
     case 'ignition':

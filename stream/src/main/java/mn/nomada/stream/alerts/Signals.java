@@ -46,7 +46,7 @@ record Signals(@Nullable Double power, boolean sos, boolean cut, boolean restore
     return v == null ? "" : v.getStringValue();
   }
 
-  private static @Nullable Double number(@Nullable ParamValue v) {
+  static @Nullable Double number(@Nullable ParamValue v) {
     if (v == null) {
       return null;
     }

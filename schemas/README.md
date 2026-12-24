@@ -30,6 +30,7 @@ make schemas-gen                        # → schemas/gen/{java,ts} (commit хи
 | `telemetry.clean` | `unit_id` | `nomada.telemetry.v1.TelemetryRecord` (stream: давхардалгүй, `quality` тавьсан) |
 | `raw.undecoded` | `device_identifier` | `nomada.telemetry.v1.UndecodedPacket` |
 | `device.registry` (compacted) | `device_identifier` | `nomada.device.v1.DeviceRegistryEntry`; устгахад tombstone |
+| `unit.sensors` (compacted) | `sensor_id` | `nomada.unit.v1.UnitSensor`; мэдрэгч, машиныг устгахад tombstone |
 | `alert.rules` (compacted) | `rule_id` | `nomada.alert.v1.AlertRule`; унтраах, устгахад tombstone |
 | `geofences` (compacted) | `geofence_id` | `nomada.alert.v1.Geofence`; устгахад tombstone |
 | `alert.events` | `unit_id` | `nomada.alert.v1.AlertEvent` (stream alerts: эхэлсэн, дууссан) |

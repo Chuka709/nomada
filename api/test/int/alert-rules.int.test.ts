@@ -38,6 +38,7 @@ interface Preview {
   units_total: number;
   units_checked: number;
   units_without_ignition: number;
+  units_without_sensor: number;
   alerts_total: number;
   units: { unit_id: string; alerts: number }[];
   examples: { unit_id: string; ended_at: string | null; max_speed_kmh: number | null }[];
@@ -319,6 +320,64 @@ describe('/v1/alert-rules/preview', () => {
     expect(sos.examples[0]).toMatchObject({ started_at: new Date(base + 90_000).toISOString(), lat: 47.9, lon: 106.9 });
     const off = await run({ ...urgent, conditions: [{ type: 'offline', moving_min: 10, stopped_min: 30 }] });
     expect(off.examples[0]).toMatchObject({ started_at: new Date(base + 120_000).toISOString(), ended_at: null });
+  });
+
+  it('мэдрэгчийн хязгаар: машин бүрийн өөрийн тохируулгаар; нэрс харагдах машинаас', async () => {
+    const base = Math.floor(Date.now() / 60_000) * 60_000 - 600_000;
+    const stamp = (s: number): string => new Date(base + s * 1000).toISOString().replace('T', ' ').replace('Z', '');
+    await ch(`DELETE FROM positions WHERE tenant_id = '${t.tenant.id}' AND unit_id = '${seen.id}' AND device_time >= '${stamp(0)}'`);
+    // Нэрэнд хашилт, таб, урвуу зураас байж болно.
+    const odd = `v"'\\\t]`;
+    const lit = `v"\\'\\\\\\t]`;
+    const row = (s: number, fix: boolean, params: string): string =>
+      `('${t.tenant.id}', '${seen.id}', '${stamp(s)}', '${stamp(s)}', 'ok', 'teltonika', '019b0000-0000-7000-8002-${String(s).padStart(12, '0')}', 0,
+        ${String(fix)}, ${fix ? '47.9, 106.9, 0' : '0, 0, NULL'}, ${String(fix)}, true, '${fix ? 'OK' : 'NO_POSITION'}', ${params})`;
+    await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id,
+      record_index, has_position, latitude, longitude, speed_kmh, valid, ignition, quality, params_float, params_int) VALUES
+      ${[
+        row(0, true, `map('${lit}', 28.1), map()`),
+        row(60, false, `map(), map('${lit}', 21)`),
+        row(120, true, 'map(), map()'),
+        row(180, true, `map('${lit}', 28), map()`),
+      ].join(',')}`);
+    const sensor = async (unit: string, name: string, unitOfMeasure: string, factor: number) => {
+      const r = await api.post(`/v1/units/${unit}/sensors`, boss, {
+        name, kind: 'voltage', unit: unitOfMeasure, sources: [{ param: odd, factor }], calibrations: [{}],
+      });
+      expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
+    };
+    await sensor(seen.id, 'Хүчдэл', 'мВ', 1000);
+    await sensor(hidden.id, 'ХҮЧДЭЛ', 'В', 1);
+    try {
+      const low = { type: 'sensor', name: 'хүчдэл', op: 'below', value: 22_000 };
+      const scope = { all: false, unit_ids: [seen.id] };
+      const r = await run({ scope, conditions: [low], min_duration_s: 0 });
+      expect(r).toMatchObject({ units_checked: 1, units_without_sensor: 0, alerts_total: 1 });
+      expect(r.examples[0]).toMatchObject({
+        started_at: new Date(base + 60_000).toISOString(),
+        ended_at: new Date(base + 180_000).toISOString(),
+      });
+      expect(await run({ scope, conditions: [{ ...low, name: 'Өөр' }] })).toMatchObject({
+        units_checked: 0, units_without_sensor: 1, alerts_total: 0,
+      });
+
+      const names = async (who: typeof boss) =>
+        ((await api.get(`${PATH}/sensors`, who)).json() as { data: { name: string }[] }).data.filter((s) => /хүчдэл/i.test(s.name));
+      expect(await names(boss)).toMatchObject([{ kind: 'voltage', units_of_measure: ['В', 'мВ'], unit_count: 2 }]);
+      expect(await names(limited)).toEqual([{ name: 'Хүчдэл', kind: 'voltage', units_of_measure: ['мВ'], unit_count: 1 }]);
+
+      // Нэг мэдрэгчийг хоёр тийш хязгаарлаж болно, нэг тийш давхардуулахгүй.
+      const range = { match: 'any', conditions: [low, { ...low, op: 'above', value: 30_000 }] };
+      expect((await make(range)).conditions).toEqual(range.conditions);
+      const twice = await api.post(PATH, boss, rule({ name: 'Давхар', conditions: [low, { ...low, name: 'ХҮЧДЭЛ' }] }));
+      expect(twice.statusCode).toBe(400);
+      const [o] = (await owner.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM outbox WHERE topic = 'unit.sensors' AND tenant_id = $1 AND payload IS NOT NULL`, [t.tenant.id],
+      )).rows;
+      expect(o?.n).toBeGreaterThanOrEqual(2);
+    } finally {
+      await owner.query('DELETE FROM unit_sensors WHERE unit_id = ANY($1)', [[seen.id, hidden.id]]);
+    }
   });
 
   it('байхгүй геозон 422, ClickHouse унтарвал 503', async () => {

@@ -15,6 +15,7 @@ import mn.nomada.schemas.telemetry.v1.ParamValue;
 import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.schemas.unit.v1.UnitGroups;
+import mn.nomada.schemas.unit.v1.UnitSensor;
 import mn.nomada.stream.TestRecords;
 import mn.nomada.stream.Topics;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
@@ -138,6 +139,63 @@ class AlertTopologyTest {
     send(at(20, 0).setIgnition(false));
     send(at(30, 0).setIgnition(true));
     assertEquals(1, events().size());
+  }
+
+  private void sensor(String id, String name, String spec) {
+    copy.apply(
+        Topics.UNIT_SENSORS,
+        id,
+        UnitSensor.newBuilder()
+            .setTenantId(TENANT)
+            .setUnitId(UNIT)
+            .setSensorId(id)
+            .setName(name)
+            .setSpecJson(spec)
+            .build()
+            .toByteArray());
+  }
+
+  private static TelemetryRecord.Builder volts(long seconds, double v) {
+    return at(seconds, 50)
+        .putParams(
+            "power",
+            mn.nomada.schemas.telemetry.v1.ParamValue.newBuilder().setDoubleValue(v).build());
+  }
+
+  @Test
+  void sensorLimitUsesTheUnitsOwnSensor() throws Exception {
+    String spec =
+        "{\"sources\":[{\"param\":\"power\",\"factor\":1}],\"only_ignition_on\":true,"
+            + "\"calibrations\":[{\"valid_from\":null,\"valid_min\":1,\"valid_max\":null,\"table\":[]}]}";
+    rule(
+        EvaluatorTest.rule(
+                "{\"match\":\"all\",\"conditions\":[{\"type\":\"sensor\",\"name\":\"Тэжээл\","
+                    + "\"op\":\"below\",\"value\":22}],\"schedule\":null,\"min_duration_s\":0,"
+                    + "\"cooldown_s\":0}")
+            .build());
+    // Мэдрэгчгүй машинд дүрэм биелэхгүй.
+    send(volts(0, 20));
+    assertEquals(0, events().size());
+    sensor("s1", "тэжээл", spec);
+    send(volts(10, 28).setIgnition(true));
+    send(volts(20, 21).setIgnition(true));
+    assertEquals(1, events().size());
+    // Унтраахад дуусна; зөв хүрээнээс гадуур утга нь утга биш.
+    send(volts(30, 20).setIgnition(false));
+    assertTrue(events().getFirst().hasEndedAt());
+    send(volts(40, 0.5).setIgnition(true));
+    assertEquals(0, events().size());
+    // Байршилгүй бичлэгээс ч.
+    send(volts(50, 21).setIgnition(true).clearPosition());
+    assertEquals(1, events().size());
+    // Устгаад ижил нэрээр дахин үүсгэсэн: tombstone нь хожуу ирсэн ч шинэ нь үлдэнэ.
+    sensor("s2", "Тэжээл", spec);
+    copy.apply(Topics.UNIT_SENSORS, "s1", null);
+    send(volts(60, 21).setIgnition(true));
+    assertEquals(0, events().size());
+    copy.apply(Topics.UNIT_SENSORS, "s2", null);
+    send(volts(70, 21).setIgnition(true));
+    assertTrue(events().getFirst().hasEndedAt());
   }
 
   @Test

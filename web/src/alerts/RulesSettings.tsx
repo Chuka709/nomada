@@ -8,8 +8,8 @@ import { toLogin } from '@/shell/to-login';
 import { useModal } from '@/ui/use-modal';
 import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
 import { RuleEditor } from './RuleEditor';
-import { ruleText, SEVERITY_LABEL } from './rule-form';
-import { type AlertRule, archiveRule, listRules, updateRule } from './rules-api';
+import { missingSensors, ruleText, SEVERITY_LABEL } from './rule-form';
+import { type AlertRule, archiveRule, listRules, listRuleSensors, type RuleSensor, updateRule } from './rules-api';
 
 type Load =
   | { state: 'loading' }
@@ -31,6 +31,8 @@ function scopeText({ scope }: AlertRule): string {
 
 export default function RulesSettings({ template = null }: { template?: string | null }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  /** null: ачаалагдаагүй эсвэл хэрэггүй; дутууг анхааруулахгүй. */
+  const [sensors, setSensors] = useState<RuleSensor[] | null>(null);
   const [canEdit, setCanEdit] = useState(false);
   const [editing, setEditing] = useState<AlertRule | 'new' | null>(null);
   /** Өөр хуудаснаас загвартай ирсэн: эхний нээлтэд л хэрэглэнэ. */
@@ -55,6 +57,11 @@ export default function RulesSettings({ template = null }: { template?: string |
       listRules().then(
         (rules) => {
           setLoad({ state: 'ready', rules });
+          if (!rules.some((r) => r.conditions.some((c) => c.type === 'sensor'))) return;
+          // Нэгж, дутуу мэдрэгчийг харуулах нэмэлт: ирэхгүй бол жагсаалт хэвээр ажиллана.
+          listRuleSensors().then(setSensors, () => {
+            setSensors(null);
+          });
         },
         (err: unknown) => {
           const message = handle(err);
@@ -183,7 +190,13 @@ export default function RulesSettings({ template = null }: { template?: string |
                 <tr key={r.id} className={r.enabled ? undefined : 'is-off'}>
                   <td>
                     <span className="nm-strong">{r.name}</span>
-                    <span className="nm-muted ar-table__text">{ruleText(r)}</span>
+                    <span className="nm-muted ar-table__text">{ruleText(r, sensors ?? [])}</span>
+                    {sensors !== null && r.enabled && missingSensors(r, sensors).length > 0 && (
+                      <span className="ar-table__warn">
+                        «{missingSensors(r, sensors).join('», «')}» мэдрэгчтэй машин алга. Нэр нь солигдсон эсэхийг
+                        шалгана уу
+                      </span>
+                    )}
                   </td>
                   <td>{scopeText(r)}</td>
                   <td>
