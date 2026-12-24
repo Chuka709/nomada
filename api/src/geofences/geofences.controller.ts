@@ -20,6 +20,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
+import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { guardRuleUse } from '../common/rule-in-use';
@@ -224,6 +225,7 @@ export class GeofencesController {
   }
 
   @Get()
+  @AllowApiKey('geofences:read')
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -248,6 +250,7 @@ export class GeofencesController {
   }
 
   @Get(':geofence_id')
+  @AllowApiKey('geofences:read')
   @Header('Cache-Control', 'no-store')
   async get(
     @CurrentPrincipal() p: Principal,

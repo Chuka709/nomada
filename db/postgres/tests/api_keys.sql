@@ -39,6 +39,9 @@ SELECT pg_temp.expect_true((SELECT array_agg(unit_id) = ARRAY['a1000000-0000-700
 SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM app.visible_unit_ids('a1000000-0000-7000-8000-0000000000a3')), 'хугацаа нь дууссан: юу ч харахгүй');
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'TMS', sha256('9'), 'dddd', '{orders:read}')$$, '23505', 'нэр давхардахгүй');
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'x', sha256('9'), 'dddd', '{users:manage}')$$, '23514', 'танихгүй scope');
+SAVEPOINT read_scopes;
+INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'Унших', sha256('r'), 'rrrr', '{units:read,states:read,tracks:read,events:read,geofences:read}');
+ROLLBACK TO SAVEPOINT read_scopes;
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'x', sha256('9'), 'dddd', '{}')$$, '23514', 'scope-гүй');
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000002', 'x', sha256('9'), 'dddd', '{orders:read}')$$, '42501', 'өөр байгууллагад');
 SELECT pg_temp.expect_error($$DELETE FROM api_keys$$, '42501', 'түлхүүр устахгүй');

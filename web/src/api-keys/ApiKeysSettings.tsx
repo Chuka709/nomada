@@ -24,7 +24,9 @@ import {
   parseIps,
   revokeApiKey,
   rotateApiKey,
+  SCOPE_GROUPS,
   SCOPE_LABEL,
+  scopeLines,
   SCOPES,
   updateApiKey,
 } from './api-keys-api';
@@ -71,8 +73,8 @@ export default function ApiKeysSettings() {
         <div>
           <h1 id="ak-title">API түлхүүр</h1>
           <p className="nm-muted">
-            TMS, ERP систем тань энэ түлхүүрээр захиалгаа шууд илгээж, явцыг нь уншина. Систем бүрд тусдаа түлхүүр
-            үүсгэвэл нэгийг нь цуцлахад бусад нь хэвийн ажиллана.
+            ERP, TMS систем тань энэ түлхүүрээр машины байршил, зам, анхааруулгыг уншиж, захиалгаа шууд илгээнэ. Систем
+            бүрд тусдаа түлхүүр үүсгэвэл нэгийг нь цуцлахад бусад нь хэвийн ажиллана.
           </p>
         </div>
         {keys !== null && !block && (
@@ -105,7 +107,7 @@ export default function ApiKeysSettings() {
       {!block && keys?.length === 0 && (
         <div className="nm-empty">
           <p className="nm-strong">API түлхүүр алга</p>
-          <p className="nm-muted">Захиалгаа гараар оруулдаг бол энэ хэсэг хэрэггүй.</p>
+          <p className="nm-muted">Nomada-г өөр системтэй холбохгүй бол энэ хэсэг хэрэггүй.</p>
         </div>
       )}
       {!block && keys !== null && keys.length > 0 && (
@@ -129,7 +131,11 @@ export default function ApiKeysSettings() {
                     <span className="uf-table__key ar-table__text ak-nowrap">nmd_…{k.hint}</span>
                   </td>
                   <td>
-                    {scopesText(k.scopes)}
+                    {scopeLines(k.scopes).map((line) => (
+                      <span key={line} className="ak-line">
+                        {line}
+                      </span>
+                    ))}
                     <span className="nm-muted ar-table__text">{limitsText(k)}</span>
                   </td>
                   <td>
@@ -197,8 +203,20 @@ export default function ApiKeysSettings() {
             <p>Түлхүүрийг одоо хуулж, системдээ хадгална уу. Дахин харуулахгүй.</p>
             <SecretBox value={open.made.key} />
             <p className="nm-muted">
-              Хүсэлт бүрийн <code>X-API-Key</code> толгойд өгнө. Захиалгуудаа <code>POST /v1/orders/batch</code> руу
-              илгээнэ: <code>external_id</code> нь ижил бол шинэчилж, давхардуулахгүй.
+              Хүсэлт бүрийн <code>X-API-Key</code> толгойд өгнө.
+              {open.made.api_key.scopes.includes('states:read') && (
+                <>
+                  {' '}
+                  Бүх машины сүүлийн байршлыг <code>GET /v1/states</code> нэг хүсэлтээр буцаана.
+                </>
+              )}
+              {open.made.api_key.scopes.includes('orders:write') && (
+                <>
+                  {' '}
+                  Захиалгуудаа <code>POST /v1/orders/batch</code> руу илгээнэ: <code>external_id</code> нь ижил бол
+                  шинэчилж, давхардуулахгүй.
+                </>
+              )}
             </p>
           </div>
           <div className="nm-dialog__footer">
@@ -225,10 +243,6 @@ export default function ApiKeysSettings() {
     </section>
   );
 }
-
-const SCOPE_VERBS: Record<string, string> = { 'orders:read': 'унших', 'orders:write': 'нэмэх, засах, цуцлах' };
-const scopesText = (scopes: readonly string[]): string =>
-  `Захиалга: ${scopes.map((s) => SCOPE_VERBS[s] ?? s).join(', ')}`;
 
 function limitsText(k: ApiKey): string {
   const groups =
@@ -275,7 +289,7 @@ function EditDialog({
   onError: (err: unknown) => string;
 }) {
   const [name, setName] = useState(apiKey?.name ?? '');
-  const [scopes, setScopes] = useState<readonly string[]>(apiKey?.scopes ?? SCOPES);
+  const [scopes, setScopes] = useState<readonly string[]>(apiKey?.scopes ?? []);
   const [all, setAll] = useState(apiKey === null || apiKey.groups === null);
   const [groupIds, setGroupIds] = useState<string[]>(() => apiKey?.groups?.map((g) => g.id) ?? []);
   const [ips, setIps] = useState(apiKey?.allowed_ips.join('\n') ?? '');
@@ -353,14 +367,14 @@ function EditDialog({
         }}
       >
         <div className="nm-dialog__body uf-dialog__fields ak-form">
-          <Field label="Нэр" hint="Аль систем ашиглахыг бичнэ. Захиалгын түүхэнд энэ нэрээр харагдана">
+          <Field label="Нэр" hint="Аль систем ашиглахыг бичнэ. Түүхэнд энэ нэрээр харагдана">
             {(id) => (
               <input
                 id={id}
                 className="nm-input"
                 maxLength={100}
                 required
-                placeholder="TMS систем"
+                placeholder="ERP систем"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -370,22 +384,28 @@ function EditDialog({
           </Field>
           <fieldset className="ak-set">
             <legend className="nm-field__label">Эрх</legend>
-            {SCOPES.map((s) => (
-              <label key={s} className="wh-check">
-                <input
-                  type="checkbox"
-                  className="nm-check"
-                  checked={scopes.includes(s)}
-                  onChange={(e) => {
-                    setScopes(e.target.checked ? [...scopes, s] : scopes.filter((x) => x !== s));
-                  }}
-                />
-                {SCOPE_LABEL[s]}
-              </label>
+            <p className="nm-muted ak-note">Системд хэрэгтэйг нь л сонгоно уу</p>
+            {SCOPE_GROUPS.map((g) => (
+              <div key={g.title} role="group" aria-label={g.title} className="ak-scopes">
+                <span className="ak-scopes__title">{g.title}</span>
+                {g.scopes.map((s) => (
+                  <label key={s} className="wh-check">
+                    <input
+                      type="checkbox"
+                      className="nm-check"
+                      checked={scopes.includes(s)}
+                      onChange={(e) => {
+                        setScopes(e.target.checked ? [...scopes, s] : scopes.filter((x) => x !== s));
+                      }}
+                    />
+                    {SCOPE_LABEL[s]}
+                  </label>
+                ))}
+              </div>
             ))}
           </fieldset>
           <fieldset className="ak-set">
-            <legend className="nm-field__label">Аль машины захиалга</legend>
+            <legend className="nm-field__label">Аль машин</legend>
             <div className="nm-segmented">
               {[true, false].map((v) => (
                 <button
@@ -403,7 +423,7 @@ function EditDialog({
             {!all && (
               <PickList
                 label="Бүлэг"
-                hint="Дэд бүлгийн машин ч орно. Машинд оноогоогүй захиалга үргэлж харагдана"
+                hint="Дэд бүлгийн машин ч орно. Геозон, машинд оноогоогүй захиалга үргэлж харагдана"
                 options={options}
                 value={groupIds}
                 max={MAX_GROUPS}

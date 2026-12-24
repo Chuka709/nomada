@@ -13,6 +13,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { ClickHouseStates } from './clickhouse-states';
@@ -137,6 +138,7 @@ export class StatesController {
 
   /** OpenAPI `getUnitState`: нэг машины сүүлийн төлөв. Харах эрхгүй, өөр tenant-ийн машин 404. */
   @Get('units/:unit_id/state')
+  @AllowApiKey('states:read')
   @Header('Cache-Control', 'no-store')
   async one(
     @CurrentPrincipal() p: Principal,
@@ -156,6 +158,7 @@ export class StatesController {
 
   /** OpenAPI `listStates`: хэрэглэгчийн харах эрхтэй машинуудын сүүлийн төлөв (газрын зургийн эхний төлөв). */
   @Get('states')
+  @AllowApiKey('states:read')
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -194,6 +197,7 @@ export class StatesController {
    * `limit`-ээс цөөн байж болно — `next_cursor` байгаа бол үргэлжлүүлнэ (хүсэлт бүр ≤ INACTIVE_SCAN_MAX машин шалгана).
    */
   @Get('states/inactive')
+  @AllowApiKey('states:read')
   @Header('Cache-Control', 'no-store')
   async inactive(
     @CurrentPrincipal() p: Principal,

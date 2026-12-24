@@ -15,7 +15,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { API_KEY_SCOPES, newApiKey } from '../auth/api-key';
+import { API_KEY_SCOPES, type ApiKeyScope, newApiKey, SCOPE_PERMISSION } from '../auth/api-key';
 import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
@@ -163,9 +163,9 @@ export class ApiKeysController {
   private static manage(p: Principal): void {
     if (!p.permissions.includes('users.manage') || p.unitAccess !== 'all') throw new ForbiddenException();
   }
-  private static grant(p: Principal): void {
-    ApiKeysController.manage(p);
-    if (!p.permissions.includes('orders.manage')) throw new ForbiddenException('Өөрт байхгүй эрхийг түлхүүрт өгөх боломжгүй');
+  /** Түлхүүрт үлдэх бүх scope-ийн эрх хүнд өөрт нь байна. */
+  private static grant(p: Principal, scopes: readonly string[]): void {
+    if (!scopes.every((s) => p.permissions.includes(SCOPE_PERMISSION[s as ApiKeyScope]))) throw new ForbiddenException('Өөрт байхгүй эрхийг түлхүүрт өгөх боломжгүй');
   }
 
   @Get()
@@ -180,8 +180,9 @@ export class ApiKeysController {
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
   async create(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<{ api_key: ApiKeyView; key: string }> {
-    ApiKeysController.grant(p);
+    ApiKeysController.manage(p);
     const b = parse(CreateBody, body);
+    ApiKeysController.grant(p, b.scopes);
     const { key, hash, hint } = newApiKey(p.tenantId);
     return this.named(() =>
       this.db.withTenant(p.tenantId, async (tx) => {
@@ -200,13 +201,14 @@ export class ApiKeysController {
 
   @Patch(':key_id')
   async update(@CurrentPrincipal() p: Principal, @Param('key_id') raw: string, @Body() body: unknown): Promise<ApiKeyView> {
-    ApiKeysController.grant(p);
+    ApiKeysController.manage(p);
     const id = keyId(raw);
     const b = parse(UpdateBody, body);
     return this.named(() =>
       this.db.withTenant(p.tenantId, async (tx) => {
         await tx.query(LOCK_SQL, [p.tenantId, id]);
         const old = await this.load(tx, p, id);
+        ApiKeysController.grant(p, b.scopes ?? old.scopes);
         const access = b.group_ids === undefined ? (old.groups ? 'groups' : 'all') : b.group_ids ? 'groups' : 'all';
         await tx.query(UPDATE_SQL, [
           p.tenantId,
@@ -235,14 +237,16 @@ export class ApiKeysController {
     @Param('key_id') raw: string,
     @Body() body: unknown,
   ): Promise<{ api_key: ApiKeyView; key: string }> {
-    ApiKeysController.grant(p);
+    ApiKeysController.manage(p);
     const id = keyId(raw);
     const { keep_previous } = parse(RotateBody, body ?? {});
     const { key, hash, hint } = newApiKey(p.tenantId);
     return this.db.withTenant(p.tenantId, async (tx) => {
       await tx.query(LOCK_SQL, [p.tenantId, id]);
+      const old = await this.load(tx, p, id);
+      ApiKeysController.grant(p, old.scopes);
       // Хугацаа хэвээр үлддэг тул шинэ түлхүүр нь ч ажиллахгүй байх байсан.
-      if ((await this.load(tx, p, id)).status === 'expired') {
+      if (old.status === 'expired') {
         throw new ConflictException('Түлхүүрийн хугацаа дууссан. Эхлээд хугацааг нь сунгана уу');
       }
       await tx.query(ROTATE_SQL, [p.tenantId, id, hash, hint, keep_previous]);

@@ -39,5 +39,5 @@
 ## Интеграц (2026-11-13)
 - [ ] Public REST `/v1` (P1 нөөцүүд), API түлхүүр (scope + бүлгийн хүрээ), rate limit, audit
 - [ ] Transactional outbox + webhook dispatcher (гарын үсэг, retry, лог)
-- [ ] «Бүлгээр хязгаарласан түлхүүр өөр бүлгийг авч чадахгүй» тест бүх endpoint-д
+- [x] «Бүлгээр хязгаарласан түлхүүр өөр бүлгийг авч чадахгүй» тест бүх endpoint-д
 - [ ] OpenAPI diff CI-д; баримтын хуудас

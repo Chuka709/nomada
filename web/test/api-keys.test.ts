@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApiKey, expiresAt, listApiKeys, parseIps, revokeApiKey, rotateApiKey } from '@/api-keys/api-keys-api';
+import {
+  createApiKey,
+  expiresAt,
+  listApiKeys,
+  parseIps,
+  revokeApiKey,
+  rotateApiKey,
+  SCOPE_GROUPS,
+  scopeLines,
+  SCOPES,
+} from '@/api-keys/api-keys-api';
 
 const KEY = {
   id: 'k/1',
@@ -33,6 +43,15 @@ describe('API түлхүүр', () => {
     const d = reply(null, 204);
     await revokeApiKey('k/1', d);
     expect(d.mock.calls[0]?.[1]?.method).toBe('DELETE');
+  });
+  it('эрх: бүгд маягтад бий; жагсаалтад унших, бичих нь тусдаа', () => {
+    expect(SCOPE_GROUPS.flatMap((g) => g.scopes)).toEqual([...SCOPES]);
+    expect(scopeLines(['units:read', 'states:read'])).toEqual(['Унших: машин, байршил']);
+    expect(scopeLines(['orders:read', 'orders:write'])).toEqual([
+      'Унших: захиалга',
+      'Бичих: захиалга нэмэх, засах, цуцлах',
+    ]);
+    expect(scopeLines(['x:read'])).toEqual(['Унших: x:read']);
   });
   it('хугацаа: хэвээр бол илгээхгүй', () => {
     const now = new Date('2026-12-23T00:00:00Z');

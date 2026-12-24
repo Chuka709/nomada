@@ -2526,6 +2526,25 @@ dialog.wh-log {
 .ak-set .nm-segmented {
   justify-self: start;
 }
+.ak-note {
+  margin: 0;
+}
+.ak-line {
+  display: block;
+  width: 26ch;
+  white-space: normal;
+}
+.ak-scopes {
+  display: grid;
+  gap: var(--space-2);
+}
+.ak-scopes + .ak-scopes {
+  margin-top: var(--space-2);
+}
+.ak-scopes__title {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
 .ak-nowrap {
   white-space: nowrap;
 }

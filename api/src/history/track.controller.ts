@@ -15,6 +15,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
@@ -146,6 +147,7 @@ export class TrackController {
 
   /** OpenAPI `getUnitTrack`: `device_time`-аар өсөхөөр. */
   @Get()
+  @AllowApiKey('tracks:read')
   @Header('Cache-Control', 'no-store')
   async get(
     @CurrentPrincipal() p: Principal,
