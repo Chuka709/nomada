@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  apiKeyUsage,
   createApiKey,
   expiresAt,
   listApiKeys,
@@ -10,6 +11,7 @@ import {
   scopeLines,
   SCOPES,
 } from '@/api-keys/api-keys-api';
+import { axisTop, count, errorShare, reason } from '@/api-keys/usage';
 
 const KEY = {
   id: 'k/1',
@@ -25,6 +27,7 @@ const KEY = {
   previous_expires_at: null,
   created_at: '2026-12-23T00:00:00Z',
   created_by: null,
+  usage_30d: { requests: 0, errors: 0 },
 };
 const reply = (body: unknown, status = 200) =>
   vi.fn<typeof fetch>(() => Promise.resolve(new Response(body === null ? null : JSON.stringify(body), { status })));
@@ -52,6 +55,26 @@ describe('API түлхүүр', () => {
       'Бичих: захиалга нэмэх, засах, цуцлах',
     ]);
     expect(scopeLines(['x:read'])).toEqual(['Унших: x:read']);
+  });
+  it('хэрэглээ: хүсэлт, тоо, хувь, шалтгаан', async () => {
+    const u = { days: [{ date: '2026-12-24', requests: 3, errors: 1 }], statuses: [{ status: 200, requests: 2 }] };
+    const f = reply(u);
+    expect(await apiKeyUsage('k/1', 90, f)).toEqual(u);
+    expect(f.mock.calls[0]?.[0]).toBe('/api/v1/api-keys/k%2F1/usage?days=90');
+    expect(count(1234567)).toBe('1\u00a0234\u00a0567');
+    expect([errorShare(0, 5), errorShare(1, 1000), errorShare(1, 4), errorShare(999, 1000), errorShare(5, 5)]).toEqual([
+      '0%',
+      '1%-иас бага',
+      '25%',
+      '99%-иас их',
+      '100%',
+    ]);
+    expect([reason(429).title, reason(503).title, reason(418).title]).toEqual([
+      'Хэт олон хүсэлт',
+      'Nomada-гийн алдаа',
+      'Бусад алдаа',
+    ]);
+    expect([0, 1, 3, 10, 11, 480, 501].map(axisTop)).toEqual([1, 1, 3, 10, 20, 500, 600]);
   });
   it('хугацаа: хэвээр бол илгээхгүй', () => {
     const now = new Date('2026-12-23T00:00:00Z');

@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
-import type { ApiKeyView } from '../../src/api-keys/api-keys.controller';
+import type { ApiKeyUsage, ApiKeyView } from '../../src/api-keys/api-keys.controller';
 import { hashApiKey, newApiKey } from '../../src/auth/api-key';
 import { KEY_LIMIT } from '../../src/auth/rate-limiter';
 import { createPool } from '../../src/db/pool';
@@ -184,6 +184,36 @@ describe('түлхүүрээр нэвтрэх', () => {
     expect(codes).toContain(429);
     expect(Number(last?.headers['retry-after'])).toBeGreaterThan(0);
     expect((await list(b.key)).statusCode).toBe(200);
+  }, 60_000);
+
+  it('хэрэглээ: өдөр, хариуны кодоор; тоо нэмэгдэнэ, хуучин нь цэвэрлэгдэнэ; апп хаагдахад алдагдахгүй', async () => {
+    const other = await startApp();
+    const { api_key: k, key } = await make({ scopes: ['orders:read'], allowed_ips: ['127.0.0.0/8'] });
+    const quiet = await make();
+    const path = `/v1/api-keys/${k.id}`;
+    const today = (await owner.query<{ d: string }>('SELECT (now() AT TIME ZONE timezone)::date::text AS d FROM tenants WHERE id = $1', [t.tenant.id])).rows[0]?.d;
+    await owner.query(
+      `INSERT INTO api_key_usage SELECT $1, $2, $3::date - n, 200, 5 FROM unnest(ARRAY[29, 30, 200]) n`, [t.tenant.id, k.id, today]);
+    const call = (url: string) => other.get(url, undefined, as(key));
+    expect([(await call('/v1/orders')).statusCode, (await call('/v1/orders?limit=x')).statusCode, (await call('/v1/me')).statusCode]).toEqual([200, 400, 403]);
+    await call('/v1/orders');
+    await api.patch(path, boss, { allowed_ips: ['203.0.113.1'] });
+    expect((await call('/v1/orders')).statusCode).toBe(403);
+    await other.close();
+
+    const u = (await api.get(`${path}/usage`, boss)).json() as ApiKeyUsage;
+    expect(u.days).toHaveLength(30);
+    expect(u.days[0]).toMatchObject({ requests: 5, errors: 0 });
+    expect(u.days[1]).toMatchObject({ requests: 0, errors: 0 });
+    expect(u.days.at(-1)).toEqual({ date: today, requests: 5, errors: 3 });
+    expect(u.statuses).toEqual([{ status: 200, requests: 7 }, { status: 403, requests: 2 }, { status: 400, requests: 1 }]);
+    expect(((await api.get(`${path}/usage?days=90`, boss)).json() as ApiKeyUsage).days).toHaveLength(90);
+    expect((await owner.query('SELECT 1 FROM api_key_usage WHERE api_key_id = $1 AND day < now() - interval \'92 days\'', [k.id])).rowCount).toBe(0);
+    const keys = ((await api.get('/v1/api-keys', boss)).json() as { data: ApiKeyView[] }).data;
+    expect(keys.find((x) => x.id === k.id)?.usage_30d).toEqual({ requests: 10, errors: 3 });
+    expect(keys.find((x) => x.id === quiet.api_key.id)?.usage_30d).toEqual({ requests: 0, errors: 0 });
+    for (const q of ['days=0', 'days=91', 'days=x', 'x=1']) expect((await api.get(`${path}/usage?${q}`, boss)).statusCode, q).toBe(400);
+    expect((await api.get(`${path}/usage`, dispatcher)).statusCode).toBe(403);
   }, 60_000);
 
   it('төлбөр хоцорсон байгууллага → 402', async () => {

@@ -46,6 +46,7 @@ export function scopeLines(scopes: readonly string[]): string[] {
 export const MAX_IPS = 20;
 export const MAX_GROUPS = 50;
 
+const Totals = { requests: z.number(), errors: z.number() };
 const ApiKey = z.object({
   id: z.string(),
   name: z.string(),
@@ -60,6 +61,7 @@ const ApiKey = z.object({
   previous_expires_at: z.string().nullable(),
   created_at: z.string(),
   created_by: z.string().nullable(),
+  usage_30d: z.object(Totals),
 });
 export type ApiKey = z.infer<typeof ApiKey>;
 const Made = z.object({ api_key: ApiKey, key: z.string() });
@@ -88,6 +90,14 @@ export async function rotateApiKey(id: string, keepPrevious: boolean, fetchFn: t
 }
 export async function revokeApiKey(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
   await call(path(id), { method: 'DELETE' }, fetchFn);
+}
+const Usage = z.object({
+  days: z.array(z.object({ date: z.string(), ...Totals })),
+  statuses: z.array(z.object({ status: z.number(), requests: z.number() })),
+});
+export type Usage = z.infer<typeof Usage>;
+export async function apiKeyUsage(id: string, days: number, fetchFn: typeof fetch = fetch): Promise<Usage> {
+  return parse(Usage, await call(path(id, `/usage?days=${String(days)}`), {}, fetchFn));
 }
 
 export type Expiry = 'keep' | 'never' | '90' | '365';

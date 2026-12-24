@@ -30,9 +30,13 @@ import {
   SCOPES,
   updateApiKey,
 } from './api-keys-api';
+import { UsageDialog } from './UsageDialog';
+import { count } from './usage';
 
 type Open =
-  { what: 'edit'; key: ApiKey | null } | { what: 'secret'; made: Made } | { what: 'rotate' | 'revoke'; key: ApiKey };
+  | { what: 'edit'; key: ApiKey | null }
+  | { what: 'secret'; made: Made }
+  | { what: 'rotate' | 'revoke' | 'usage'; key: ApiKey };
 
 export default function ApiKeysSettings() {
   const { block, handle } = useSettingsErrors();
@@ -118,6 +122,7 @@ export default function ApiKeysSettings() {
                 <th>Түлхүүр</th>
                 <th>Эрх</th>
                 <th>Төлөв</th>
+                <th>30 хоногийн хэрэглээ</th>
                 <th>
                   <span className="nm-sr">Үйлдэл</span>
                 </th>
@@ -140,6 +145,21 @@ export default function ApiKeysSettings() {
                   </td>
                   <td>
                     <KeyStatus k={k} now={now} />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="ak-use nm-num"
+                      aria-label={`${k.name}: ${count(k.usage_30d.requests)} хүсэлт, хэрэглээг харах`}
+                      onClick={() => {
+                        show({ what: 'usage', key: k });
+                      }}
+                    >
+                      {count(k.usage_30d.requests)} хүсэлт
+                    </button>
+                    {k.usage_30d.errors > 0 && (
+                      <span className="wh-bad ar-table__text nm-num">{count(k.usage_30d.errors)} алдаатай</span>
+                    )}
                   </td>
                   <td className="is-num uf-table__actions">
                     {(
@@ -186,6 +206,7 @@ export default function ApiKeysSettings() {
           }}
         />
       )}
+      {open?.what === 'usage' && <UsageDialog apiKey={open.key} onClose={close} onError={handle} />}
       {open?.what === 'rotate' && (
         <RotateDialog
           apiKey={open.key}

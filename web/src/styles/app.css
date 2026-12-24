@@ -2735,6 +2735,141 @@ dialog.wh-log {
   resize: vertical;
   font: 400 13px/20px var(--font-mono);
 }
+.ak-use {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ak-usage {
+  display: grid;
+  gap: var(--space-5);
+}
+.ak-usage > * {
+  min-width: 0;
+  margin: 0;
+}
+.ak-usage > .nm-segmented {
+  justify-self: start;
+}
+.ak-usage__title {
+  margin: 0;
+  font: 600 15px/22px var(--font-sans);
+}
+.ak-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-10);
+}
+.ak-totals dt {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.ak-totals dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+}
+.ak-totals dd span {
+  font-size: 14px;
+  font-weight: 400;
+}
+.ak-chart figcaption {
+  display: flex;
+  gap: var(--space-4);
+  min-height: 20px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.ak-chart__key::before {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--brand);
+  content: '';
+}
+.ak-chart__key.is-bad::before {
+  background: var(--danger);
+}
+.ak-chart__top,
+.ak-chart__dates {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.ak-chart__top {
+  display: block;
+  margin-top: var(--space-2);
+}
+.ak-chart__plot {
+  display: flex;
+  height: 140px;
+  border-block: 1px solid var(--border);
+}
+.ak-chart__day {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  gap: 1px;
+  min-width: 0;
+  padding-inline: 1px;
+}
+.ak-chart__day:hover {
+  background: var(--surface-hover);
+}
+.ak-chart__day span {
+  flex: none;
+  align-self: center;
+  width: 100%;
+  max-width: 24px;
+  min-height: 2px;
+  background: var(--brand);
+}
+.ak-chart__day span.is-bad {
+  background: var(--danger);
+}
+.ak-chart__day span:last-child {
+  border-radius: 2px 2px 0 0;
+}
+.ak-chart__dates {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-1);
+}
+.ak-why {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ak-why li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.ak-why__code {
+  color: var(--ink-muted);
+}
+.ak-days summary {
+  width: fit-content;
+  color: var(--brand);
+  cursor: pointer;
+}
+.ak-days table {
+  margin-top: var(--space-2);
+}
+.ak-days th {
+  position: static;
+}
 .ak-error {
   margin: var(--space-3) var(--space-6) 0;
 }

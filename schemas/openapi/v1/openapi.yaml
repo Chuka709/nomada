@@ -5236,6 +5236,48 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /api-keys/{key_id}/usage:
+    get:
+      tags: [ApiKeys]
+      operationId: getApiKeyUsage
+      summary: API түлхүүрийн хэрэглээ
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Өдөр, хариуны HTTP кодоор. Сүүлийн 10 секундийн хүсэлт хараахан
+        ороогүй байж болно. Буруу эсвэл хүчингүй түлхүүртэй хүсэлт (401) тоологдохгүй. 90 хоног хадгална.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: days
+          in: query
+          description: Өнөөдрийг оруулаад сүүлийн хэдэн өдөр.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyUsage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /api-keys/{key_id}/rotate:
     parameters:
       - name: key_id
@@ -11758,7 +11800,7 @@ components:
           $ref: '#/components/schemas/RolePermissions'
     ApiKey:
       type: object
-      required: [id, name, hint, scopes, groups, allowed_ips, expires_at, status, last_used_at, last_used_ip, previous_expires_at, created_at, created_by]
+      required: [id, name, hint, scopes, groups, allowed_ips, expires_at, status, last_used_at, last_used_ip, previous_expires_at, created_at, created_by, usage_30d]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -11811,6 +11853,51 @@ components:
           format: date-time
         created_by:
           type: [string, 'null']
+        usage_30d:
+          description: Сүүлийн 30 өдрийн хүсэлт; `errors` — хариу нь 400 ба түүнээс дээш.
+          type: object
+          required: [requests, errors]
+          properties:
+            requests:
+              type: integer
+              format: int64
+            errors:
+              type: integer
+              format: int64
+    ApiKeyUsage:
+      type: object
+      required: [days, statuses]
+      properties:
+        days:
+          description: Хуучнаас шинэ рүү, хүсэлтгүй өдөр ч орно. Байгууллагын цагийн бүсээр.
+          type: array
+          items:
+            type: object
+            required: [date, requests, errors]
+            properties:
+              date:
+                type: string
+                format: date
+              requests:
+                type: integer
+                format: int64
+              errors:
+                description: Хариу нь 400 ба түүнээс дээш.
+                type: integer
+                format: int64
+        statuses:
+          description: Олноос цөөн рүү.
+          type: array
+          items:
+            type: object
+            required: [status, requests]
+            properties:
+              status:
+                description: "HTTP код; `499` — систем хариуг хүлээлгүй салсан."
+                type: integer
+              requests:
+                type: integer
+                format: int64
     ApiKeyCreate:
       type: object
       additionalProperties: false
