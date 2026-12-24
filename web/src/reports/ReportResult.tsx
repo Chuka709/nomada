@@ -121,7 +121,13 @@ export function ReportResult({
               </button>
             ))}
           </div>
-          {view === 'chart' && <ReportCharts charts={run.result.charts} />}
+          {view === 'chart' && (
+            <ReportCharts
+              charts={run.result.charts}
+              sensors={run.result.sensor_charts}
+              more={run.result.sensor_charts_more}
+            />
+          )}
           {view === 'map' && <ReportMap run={run} focus={focus} onError={onError} />}
           {view === 'table' && (
             <>

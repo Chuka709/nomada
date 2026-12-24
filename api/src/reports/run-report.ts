@@ -4,6 +4,7 @@ import { Charts } from './charts';
 import { mapUnit, type MapUnit } from './map-data';
 import { PDF_TABLE_ROWS, type PdfTable, renderPdf } from './pdf';
 import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
+import { type Bucket, type ReportSensor, SensorCharts, type SensorDays, sensorDays } from './sensor-table';
 import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import { type ReportZone, visitFinder } from './signals';
@@ -27,6 +28,11 @@ export interface ReportIo {
   alerts(job: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<AlertRow[]>;
   /** Тайлангийн хугацаанд хамаарах маршрутууд, цэгүүдтэй нь. */
   routes(job: ReportJob, unitId: string): Promise<RouteRow[]>;
+  /** Машинд тохируулсан мэдрэгчүүд, дарааллаараа. */
+  sensors(job: ReportJob, unitId: string): Promise<ReportSensor[]>;
+  sensorBuckets(
+    tenantId: string, unitId: string, sensors: readonly ReportSensor[], ignition: boolean, days: readonly number[], signal: AbortSignal,
+  ): Promise<Bucket[]>;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
 }
 export const MAX_ROWS = 300_000;
@@ -124,8 +130,15 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const needBad = wanted.has('connection') || wanted.has('last_data');
   const needRoutes = wanted.has('routes') || wanted.has('route_stops');
   const until = Math.min(to, Date.now());
-  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[]]>[] = [];
-  const charts = new Charts(wanted, days.slice(1).map((_, i) => addDays(job.from_date, i)));
+  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[]]>[] = [];
+  const dates = days.slice(1).map((_, i) => addDays(job.from_date, i));
+  const charts = new Charts(wanted, dates);
+  const sensorCharts = new SensorCharts(dates);
+  const readSensors = async (u: ReportUnit): Promise<SensorDays[]> => {
+    const sensors = await io.sensors(job, u.id);
+    if (sensors.length === 0) return [];
+    return sensorDays(sensors, await io.sensorBuckets(job.tenant_id, u.id, sensors, u.ignition, days, o.signal));
+  };
   const routes: MapUnit[] = [];
   let empty = 0;
   let total = 0;
@@ -140,6 +153,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
           needBad ? io.badTimes(job.tenant_id, u.id, from, to, o.signal) : new Float64Array(),
           wanted.has('events') ? io.alerts(job, u.id, from, to, MAX_ROWS + 1) : [],
           needRoutes ? io.routes(job, u.id) : [],
+          wanted.has('sensors') ? readSensors(u) : [],
         ]);
         // Энэ амлалтыг хараахан хүлээж аваагүй байхад өөр машины алдаанаас болж зогсож болно.
         read.catch(() => undefined);
@@ -148,10 +162,10 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const data = await ahead.shift();
       const unit = job.units[i];
       if (!data || !unit) break;
-      const [points, bad, alerts, plans] = data;
+      const [points, bad, alerts, plans, sensors] = data;
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
-      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, until });
+      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, until });
       for (const w of writers) {
         const list = rows[w.key] ?? [];
         total += list.length;
@@ -159,6 +173,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
         await w.add(list);
         charts.add(w.key, unit.id, list);
       }
+      sensorCharts.add(unit.name, sensors);
       const route = mapUnit(unit, points, job.units.length);
       if (route) routes.push(route);
       o.onProgress(i + 1);
@@ -183,13 +198,15 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       units_without_data: empty,
       tables,
       charts: charts.result(),
+      sensor_charts: sensorCharts.list,
+      sensor_charts_more: sensorCharts.more,
       map: routes.length > 0,
       pdf: true,
     };
     const info = about(job, result, zone);
     if (routes.length > 0) await put(fileKey(job, 'map.json'), Buffer.from(JSON.stringify({ units: routes }), 'utf8'), JSON_TYPE);
     const pdf = await renderPdf(
-      { title: 'Тайлан', subtitle: `${job.scope_label} · ${job.from_date} – ${job.to_date} · ${job.tenant_name}`, about: info, charts: result.charts, tables: printed },
+      { title: 'Тайлан', subtitle: `${job.scope_label} · ${job.from_date} – ${job.to_date} · ${job.tenant_name}`, about: info, charts: result.charts, sensorCharts: result.sensor_charts, tables: printed },
       zone,
       o.signal,
     );
@@ -214,6 +231,8 @@ const ABOUT: [TableKey, (job: ReportJob) => string][] = [
   ['last_data', () => 'Тайлангийн хугацааны доторх сүүлийн байршил.'],
   ['routes', () =>
       'Эхлэх өдөр нь тайлангийн хугацаанд орсон маршрут. Зөрүү: сүүлийн цэгт төлөвлөснөөс хэдэн минут хожуу (хасах бол эрт) ирсэн. Хоцорсон: захиалгын амласан цагаас хойш ирсэн. Зайг бүх цэгтээ очсон маршрутад, буцах замгүйгээр харьцуулна; гарсан нь бүртгэгдээгүй бол эхний цэгээс.'],
+  ['sensors', () =>
+      'Өдөр бүрээр, машинд тохируулсан мэдрэгчээр. Дундаж: бичлэгүүдийн дундаж, хугацаагаар жигнээгүй. Өөрчлөлт: өдрийн эхний ба сүүлийн бичлэгийн зөрүү; түлшинд зарцуулалт биш, цэнэглэлт орсон байж болно. Хасагдсан: зөв хүрээнээс гадуур эсвэл унтраалттай үеийн утга. Тохируулга нь тайлан гаргах үеийнх.'],
   ['route_stops', () => 'Ирсэн, явсан цагийг GPS-ээр эсвэл гараар бүртгэсэн. Цуцалсан захиалгыг оруулаагүй.'],
 ];
 

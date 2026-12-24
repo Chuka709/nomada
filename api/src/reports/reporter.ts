@@ -4,6 +4,7 @@ import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clic
 import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/reports-db';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { readBadTimes, readPoints } from './point-reader';
+import { readSensorBuckets } from './sensor-reader';
 import type { ReportsEnv } from './reports-env';
 import { ReportCancelled, type ReportIo, ReportRejected, runReport } from './run-report';
 
@@ -55,6 +56,8 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     zones: (job) => db.zones(job),
     alerts: (job, unit, from, to, limit) => db.alerts(job, unit, from, to, limit),
     routes: (job, unit) => db.routes(job, unit),
+    sensors: (job, unit) => db.sensors(job, unit),
+    sensorBuckets: readSensorBuckets(ch),
     put: (key, body, type) => storage.put(key, body, type),
   };
 

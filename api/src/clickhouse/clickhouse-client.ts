@@ -28,8 +28,8 @@ export class ClickHouseClient {
   constructor(@Inject(CLICKHOUSE_OPTIONS) private readonly opts: ClickHouseOptions) {}
 
   /** `sql` нь `FORMAT JSONEachRow`-оор төгсөнө; мөр бүрийг `row` схемээр шалгана. */
-  async query<T>(sql: string, params: Readonly<Record<string, string>>, row: z.ZodType<T>): Promise<T[]> {
-    const text = (await this.bytes(sql, params)).toString('utf8');
+  async query<T>(sql: string, params: Readonly<Record<string, string>>, row: z.ZodType<T>, signal?: AbortSignal): Promise<T[]> {
+    const text = (await this.bytes(sql, params, signal)).toString('utf8');
     const rows: T[] = [];
     for (const line of text.split('\n')) {
       if (!line) continue;

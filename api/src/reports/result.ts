@@ -20,6 +20,18 @@ export const Chart = z.object({
   more: z.number(),
 });
 export type Chart = z.infer<typeof Chart>;
+/** Нэг мэдрэгчийн өдрийн бага, дундаж, их. Утгагүй өдөр null: 0 гэж зурахгүй. */
+export const SensorChart = z.object({
+  unit: z.string(),
+  sensor: z.string(),
+  /** Хэмжих нэгж; хоосон байж болно. */
+  measure: z.string(),
+  labels: z.array(z.string()),
+  min: z.array(z.number().nullable()),
+  max: z.array(z.number().nullable()),
+  avg: z.array(z.number().nullable()),
+});
+export type SensorChart = z.infer<typeof SensorChart>;
 
 /** `report_runs.result`. Багана нь кодод (`DEFS`) биш энд хадгалагдана: хуучин тайлан шинэ хувилбарт ч зөв уншигдана. */
 export const ReportResult = z.object({
@@ -37,6 +49,8 @@ export const ReportResult = z.object({
   ),
   // Эдгээргүй хуучин тайлан 30 хоног үлдэнэ.
   charts: z.array(Chart).default([]),
+  sensor_charts: z.array(SensorChart).default([]),
+  sensor_charts_more: z.number().default(0),
   map: z.boolean().default(false),
   pdf: z.boolean().default(false),
 });

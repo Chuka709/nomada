@@ -122,7 +122,7 @@ const STYLES = `${XML}<styleSheet xmlns="${MAIN}"><numFmts count="3"><numFmt num
   )
   .join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 const bold = (style: number): number => (style === 0 ? 8 : style + BOLD);
-const WIDTH: Record<Column['type'], number> = { text: 22, time: 20, date: 12, duration: 13, km: 13, speed: 12, int: 11, point: 22 };
+const WIDTH: Record<Column['type'], number> = { text: 22, time: 20, date: 12, duration: 13, km: 13, speed: 12, int: 11, value: 12, point: 22 };
 
 const DAY_MS = 86_400_000;
 /** 1970-01-01-ийн Excel дугаар. */

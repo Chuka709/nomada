@@ -163,6 +163,9 @@ SELECT :T, ('ea000000-0000-7000-8000-00000000e00' || n)::uuid, s, s, 'ea000000-0
   FROM (VALUES (1, timestamptz '2026-12-01 05:00Z', 'ea000000-0000-7000-8000-000000000101'::uuid),
                (2, timestamptz '2026-12-02 00:00Z', 'ea000000-0000-7000-8000-000000000101'::uuid),
                (3, timestamptz '2026-12-01 05:00Z', 'ea000000-0000-7000-8000-000000000102'::uuid)) v (n, s, u);
+INSERT INTO unit_sensors (tenant_id, unit_id, name, kind, sources, calibrations, position)
+SELECT :T, ('ea000000-0000-7000-8000-00000000010' || u)::uuid, n, 'custom', '[{"param": "a", "factor": 1}]', '[{"table": []}]', p
+  FROM (VALUES (1, 'Хоёр', 2), (1, 'Нэг', 1), (2, 'Б-гийнх', 0)) v (u, n, p);
 SELECT pg_temp.run(8, 1);
 UPDATE report_runs SET options = '{"speed_limit_kmh": 90, "geofence_ids": ["ea000000-0000-7000-8000-0000000000f2", "eb000000-0000-7000-8000-0000000000f1"]}',
   unit_ids = '{ea000000-0000-7000-8000-000000000101}' WHERE id = 'ea000000-0000-7000-8000-000000000908';
@@ -172,6 +175,8 @@ CREATE FUNCTION pg_temp.zones(attempt integer) RETURNS text LANGUAGE sql AS $$
 CREATE FUNCTION pg_temp.events(n integer) RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(rule_name || '/' || coalesce(acknowledged_by, '-'), ',') FROM app.report_alerts('ea000000-0000-7000-8000-000000000001',
     'ea000000-0000-7000-8000-000000000908', 1, ('ea000000-0000-7000-8000-00000000010' || n)::uuid, '2026-12-01Z', '2026-12-02Z', 10) $$;
+CREATE FUNCTION pg_temp.sensors(n integer, attempt integer, t uuid DEFAULT 'ea000000-0000-7000-8000-000000000001') RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(name, ',') FROM app.report_sensors(t, 'ea000000-0000-7000-8000-000000000908', attempt, ('ea000000-0000-7000-8000-00000000010' || n)::uuid) $$;
 SELECT pg_temp.expect_eq(pg_temp.zones(0), NULL, 'эхлээгүй тайлангаар геозон уншихгүй');
 SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/8/1/0/Б машин+(12,6)', '8 дахь');
 SET LOCAL ROLE gps_reports;
@@ -180,6 +185,10 @@ SELECT pg_temp.expect_eq(pg_temp.zones(1), 'ГаражPoint', 'сонгосон 
 SELECT pg_temp.expect_eq(pg_temp.zones(2), NULL, 'өөр оролдлогынх биш');
 SELECT pg_temp.expect_eq(pg_temp.events(1), 'Хурд 1/A1', 'хугацаан доторх анхааруулга, хүлээн авсан хүн');
 SELECT pg_temp.expect_eq(pg_temp.events(2), NULL, 'тайланд ороогүй машиных биш');
+SELECT pg_temp.expect_eq(pg_temp.sensors(1, 1), 'Нэг,Хоёр', 'машины мэдрэгч дарааллаараа');
+SELECT pg_temp.expect_eq(concat(pg_temp.sensors(2, 1), pg_temp.sensors(1, 2), pg_temp.sensors(1, 1, 'eb000000-0000-7000-8000-000000000001')), '',
+  'тайланд ороогүй машин, өөр оролдлого, өөр байгууллагынх биш');
+SELECT pg_temp.expect_error($$SELECT 1 FROM unit_sensors$$, '42501', 'мэдрэгчийг шууд үзэхгүй');
 SELECT pg_temp.expect_error($$SELECT 1 FROM alerts$$, '42501', 'анхааруулгыг шууд үзэхгүй');
 RESET ROLE;
 UPDATE report_runs SET options = '{}' WHERE id = :R;

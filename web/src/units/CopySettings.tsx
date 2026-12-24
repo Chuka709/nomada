@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PickList } from '@/alerts/PickList';
 import { GeofencesError } from '@/geofences/geofence-api';
+import { listSensors, type Sensor } from '@/sensors/sensor-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { ListState } from '@/users/ListState';
 import {
@@ -12,9 +13,14 @@ import {
   type CopyResult,
   copySettings,
   getUnit,
+  hasTable,
   inGroup,
   labelOf,
   MAX_COPY,
+  MAX_SENSOR_ROWS,
+  pickedSensors,
+  sensorChange,
+  sensorOptions,
   valueText,
 } from './copy-api';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from './groups-api';
@@ -23,10 +29,20 @@ import { type FieldDef, loadFieldDefs } from './units-list';
 interface Loaded {
   name: string;
   options: CopyOption[];
+  sensors: Sensor[];
   defs: FieldDef[];
   units: BriefUnit[];
   groups: Group[];
 }
+/** Байршил харах эрхгүй бол мэдрэгч харагдахгүй ч бусдыг нь хуулж болно. */
+const sensorsOf = (unitId: string): Promise<Sensor[]> =>
+  listSensors(unitId).then(
+    (r) => r.data,
+    (err: unknown) => {
+      if (err instanceof GeofencesError && err.status === 403) return [];
+      throw err;
+    },
+  );
 /** Урьдчилан харахад зурах мөр: үлдсэнийг тоогоор. */
 const SHOWN = 100;
 
@@ -36,6 +52,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
   const [failed, setFailed] = useState<{ text: string; forbidden: boolean } | null>(null);
   const [version, setVersion] = useState(0);
   const [keys, setKeys] = useState<string[]>([]);
+  const [calibration, setCalibration] = useState(false);
   const [group, setGroup] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState<'check' | 'copy' | null>(null);
@@ -51,12 +68,12 @@ export default function CopySettings({ unitId }: { unitId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getUnit(unitId), loadFieldDefs(), listBriefUnits(), listGroups()]).then(
-      ([unit, defs, units, groups]) => {
+    Promise.all([getUnit(unitId), loadFieldDefs(), listBriefUnits(), listGroups(), sensorsOf(unitId)]).then(
+      ([unit, defs, units, groups, sensors]) => {
         if (cancelled) return;
         const options = copyOptions(unit, defs);
-        setLoaded({ name: unit.name, options, defs, units, groups });
-        setKeys(options.filter((o) => o.preselect).map((o) => o.key));
+        setLoaded({ name: unit.name, options, sensors, defs, units, groups });
+        setKeys([...options, ...sensorOptions(sensors)].filter((o) => o.preselect).map((o) => o.key));
         setFailed(null);
       },
       (err: unknown) => {
@@ -86,11 +103,19 @@ export default function CopySettings({ unitId }: { unitId: string }) {
     setDone(null);
     setError('');
   };
+  const sensors = pickedSensors(keys, loaded?.sensors ?? []);
+  const tables = sensors.some(hasTable);
+  const tooMany = sensors.length * picked.length > MAX_SENSOR_ROWS;
+  const pick = (key: string, on: boolean) => {
+    change(() => {
+      setKeys((k) => (on ? [...k, key] : k.filter((x) => x !== key)));
+    });
+  };
   const run = async (validateOnly: boolean) => {
     setBusy(validateOnly ? 'check' : 'copy');
     setError('');
     try {
-      const r = await copySettings(unitId, picked, keys, validateOnly);
+      const r = await copySettings(unitId, picked, keys, tables && calibration, validateOnly);
       if (validateOnly) setPreview(r);
       else {
         setDone(r.changed.length);
@@ -103,7 +128,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
     setBusy(null);
   };
   const ready = !block && !failed && loaded !== null;
-  const canCheck = keys.length > 0 && picked.length > 0 && busy === null;
+  const canCheck = keys.length > 0 && picked.length > 0 && !tooMany && busy === null;
 
   return (
     <div className="unit-form">
@@ -156,29 +181,43 @@ export default function CopySettings({ unitId }: { unitId: string }) {
                   талбарыг ч хуулахгүй.
                 </p>
               </div>
-              <ul className="uc-fields">
-                {loaded.options.map((o) => (
-                  <li key={o.key}>
-                    <label className={o.value === null ? 'is-off' : undefined}>
-                      <input
-                        type="checkbox"
-                        className="nm-check"
-                        checked={keys.includes(o.key)}
-                        disabled={o.value === null || busy !== null}
-                        onChange={(e) => {
-                          const on = e.target.checked;
-                          change(() => {
-                            setKeys((k) => (on ? [...k, o.key] : k.filter((x) => x !== o.key)));
-                          });
-                        }}
-                      />
-                      <span>{o.label}</span>
-                      <span className="nm-muted">{o.value ?? 'хоосон'}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
+              <Options list={loaded.options} keys={keys} busy={busy !== null} onPick={pick} />
             </section>
+            {loaded.sensors.length > 0 && (
+              <section className="nm-formsec">
+                <div>
+                  <h2>Мэдрэгч</h2>
+                  <p>Ижил нэртэй мэдрэгч байвал засна, байхгүй бол нэмнэ. Тухайн машины бусад мэдрэгч хэвээр үлдэнэ.</p>
+                </div>
+                <div>
+                  <Options list={sensorOptions(loaded.sensors)} keys={keys} busy={busy !== null} onPick={pick} />
+                  {tables && (
+                    <div className="uc-calibration">
+                      <label>
+                        <input
+                          type="checkbox"
+                          className="nm-check"
+                          checked={calibration}
+                          disabled={busy !== null}
+                          onChange={(e) => {
+                            const on = e.target.checked;
+                            change(() => {
+                              setCalibration(on);
+                            });
+                          }}
+                        />
+                        <span>Тохируулгын хүснэгтийг хамт хуулах</span>
+                      </label>
+                      <p className="nm-muted">
+                        {calibration
+                          ? 'Сонгосон машинууд яг ижил сав, ижил мэдрэгчтэй байх ёстой. Тэдний одоогийн хүснэгт солигдоно.'
+                          : 'Савны хүснэгт машин бүрд өөр байдаг. Шинэ мэдрэгч нэгжгүй, самбарт харагдахгүй нэмэгдэнэ: хүснэгтийг нь машин бүрд оруулна уу.'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
             <section className="nm-formsec">
               <div>
                 <h2>Аль машинд</h2>
@@ -225,6 +264,12 @@ export default function CopySettings({ unitId }: { unitId: string }) {
                       });
                     }}
                   />
+                  {tooMany && (
+                    <p className="nm-field__error" role="alert">
+                      {sensors.length} мэдрэгчийг нэг удаад {Math.floor(MAX_SENSOR_ROWS / sensors.length)} хүртэл машинд
+                      хуулна. Машинаа хэсэгчлэн сонгоно уу.
+                    </p>
+                  )}
                   <div className="uc-pick__acts">
                     <button
                       type="button"
@@ -265,7 +310,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
                     автоматаар буцаахгүй.
                   </p>
                 </div>
-                <Changes result={preview} loaded={loaded} />
+                <Changes result={preview} loaded={loaded} calibration={tables && calibration} />
               </section>
             )}
           </div>
@@ -304,7 +349,41 @@ export default function CopySettings({ unitId }: { unitId: string }) {
   );
 }
 
-function Changes({ result, loaded }: { result: CopyResult; loaded: Loaded }) {
+function Options({
+  list,
+  keys,
+  busy,
+  onPick,
+}: {
+  list: readonly CopyOption[];
+  keys: readonly string[];
+  busy: boolean;
+  onPick: (key: string, on: boolean) => void;
+}) {
+  return (
+    <ul className="uc-fields">
+      {list.map((o) => (
+        <li key={o.key}>
+          <label className={o.value === null ? 'is-off' : undefined}>
+            <input
+              type="checkbox"
+              className="nm-check"
+              checked={keys.includes(o.key)}
+              disabled={o.value === null || busy}
+              onChange={(e) => {
+                onPick(o.key, e.target.checked);
+              }}
+            />
+            <span>{o.label}</span>
+            <span className="nm-muted">{o.value ?? 'хоосон'}</span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Changes({ result, loaded, calibration }: { result: CopyResult; loaded: Loaded; calibration: boolean }) {
   if (result.changed.length === 0) return <p className="nm-muted">Сонгосон машинууд аль хэдийн ижил утгатай.</p>;
   const to = new Map(loaded.options.map((o) => [o.key, o.value]));
   const rest = result.changed.length - SHOWN;
@@ -315,12 +394,15 @@ function Changes({ result, loaded }: { result: CopyResult; loaded: Loaded }) {
           <li key={u.unit_id}>
             <b>{u.name}</b>
             <span>
-              {u.changes.map((c) => (
-                <span key={c.field}>
-                  <span className="nm-muted">{labelOf(c.field, loaded.defs)}:</span>{' '}
-                  {valueText(c.field, c.from, loaded.defs)} → {to.get(c.field) ?? ''}
-                </span>
-              ))}
+              {u.changes.map((c) => {
+                const sensor = sensorChange(c, loaded.sensors, calibration);
+                return (
+                  <span key={c.field}>
+                    <span className="nm-muted">{sensor?.name ?? labelOf(c.field, loaded.defs)}:</span>{' '}
+                    {sensor?.text ?? `${valueText(c.field, c.from, loaded.defs)} → ${to.get(c.field) ?? ''}`}
+                  </span>
+                );
+              })}
             </span>
           </li>
         ))}

@@ -605,6 +605,9 @@ paths:
         Сонгосон талбарын утгыг `unit_id` машинаас `unit_ids` руу нэг transaction-д бичнэ: нэг ч машин олдохгүй эсвэл
         харах эрхгүй бол юу ч өөрчлөгдөхгүй (400). Эх машинд хоосон талбарыг хуулахгүй (400). Нэр, дугаар, VIN, бүлэг,
         төхөөрөмж хуулагдахгүй. `validate_only` бол бичихгүй, юу өөрчлөгдөхийг буцаана. Эрх `units.configure`.
+
+        Мэдрэгчийг нэрээр нь (том, жижиг үсэг ялгахгүй) тааруулна: ижил нэртэй нь байвал засна, үгүй бол нэмнэ, бусдыг нь
+        хөндөхгүй. Нэг машинд 30-аас олон болох, эсвэл машин × мэдрэгч 2000-аас их бол 400.
       security:
         - OAuth2: []
       requestBody:
@@ -639,6 +642,21 @@ paths:
                     type: string
                     minLength: 1
                     maxLength: 40
+                sensor_ids:
+                  type: array
+                  description: Эх машины мэдрэгчүүд.
+                  maxItems: 30
+                  default: []
+                  items:
+                    type: string
+                    format: uuid
+                sensor_calibration:
+                  type: boolean
+                  default: false
+                  description: |
+                    Тохируулгын хүснэгттэй мэдрэгчийн төрөл, параметр, нэгж, хүснэгтийг хамтад нь хуулах эсэх (одоо хүчинтэй үеийг,
+                    огноогүй). Савны хүснэгт машин бүрд өөр тул анхдагчаар үгүй: ижил нэртэй мэдрэгчийнх хэвээр үлдэж,
+                    шинэ нь нэгжгүй, `show: false` нэмэгдэнэ. Хүснэгтгүй мэдрэгч үргэлж бүтнээрээ хуулагдана.
                 validate_only:
                   type: boolean
                   default: false
@@ -671,9 +689,12 @@ paths:
                             properties:
                               field:
                                 type: string
-                                description: Талбарын нэр; нэмэлт талбар бол `custom_fields.<түлхүүр>`.
+                                description: Талбарын нэр; нэмэлт талбар бол `custom_fields.<түлхүүр>`, мэдрэгч бол `sensors.<эх мэдрэгчийн id>`.
                               from:
-                                description: Өмнөх утга (текст, тоо, логик); хоосон байсан бол `null`.
+                                description: |
+                                  Өмнөх утга (текст, тоо, логик); хоосон байсан бол `null`. Мэдрэгчид: шинээр нэмэгдэх бол
+                                  `null`, үгүй бол солигдох хэсгүүдийн нэр (`kind`, `unit`, `sources`, `only_ignition_on`,
+                                  `calibrations`, `show`).
                   unchanged:
                     type: integer
                     description: Аль хэдийн ижил утгатай тул өөрчлөгдөөгүй машины тоо.
@@ -10070,7 +10091,7 @@ components:
       description: |
         Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал, хурд хэтрэлт,
         геозонд очсон, мото цаг (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл,
-        маршрутын биелэлт (төлөвлөсөн ба бодит), маршрутын цэг.
+        маршрутын биелэлт (төлөвлөсөн ба бодит), маршрутын цэг, мэдрэгч (өдрөөр, `positions.view`).
       enum:
         - summary
         - daily
@@ -10086,10 +10107,12 @@ components:
         - last_data
         - routes
         - route_stops
+        - sensors
     ReportRow:
       type: array
       description: |
-        Баганын `type`-аар: `time` — Unix мс, `duration` — мс, `date` — YYYY-MM-DD, `point` — "өргөрөг, уртраг".
+        Баганын `type`-аар: `time` — Unix мс, `duration` — мс, `date` — YYYY-MM-DD, `value` — мэдрэгчийн
+        тоо эсвэл «Тийм», «Үгүй», `point` — "өргөрөг, уртраг".
       items:
         type: [string, number, 'null']
     ReportRunCreate:
@@ -10417,6 +10440,36 @@ components:
         more:
           type: integer
           description: Эхний 20-д багтаагүй машин.
+    ReportSensorChart:
+      type: object
+      description: Нэг машины нэг мэдрэгчийн өдрийн бага, дундаж, их. Утгагүй өдөр `null`.
+      required: [unit, sensor, measure, labels, min, max, avg]
+      properties:
+        unit:
+          type: string
+          description: Машины нэр.
+        sensor:
+          type: string
+        measure:
+          type: string
+          description: Хэмжих нэгж; хоосон байж болно.
+        labels:
+          type: array
+          description: Өдрүүд.
+          items:
+            type: string
+        min:
+          type: array
+          items:
+            type: [number, 'null']
+        max:
+          type: array
+          items:
+            type: [number, 'null']
+        avg:
+          type: array
+          items:
+            type: [number, 'null']
     ReportMap:
       type: object
       description: Хялбаршуулсан зам. Цэг нь `[lon, lat]`.
@@ -10460,8 +10513,16 @@ components:
                 type: integer
     ReportResult:
       type: object
-      required: [units, units_hidden, units_without_data, tables, charts, map, pdf]
+      required: [units, units_hidden, units_without_data, tables, charts, sensor_charts, sensor_charts_more, map, pdf]
       properties:
+        sensor_charts:
+          type: array
+          description: Эхний 12 нь. `positions.view` эрхгүй бол хоосон.
+          items:
+            $ref: '#/components/schemas/ReportSensorChart'
+        sensor_charts_more:
+          type: integer
+          description: Багтаагүй графикийн тоо.
         charts:
           type: array
           items:

@@ -2890,6 +2890,32 @@ dialog.wh-log {
 .rep-bars__track i + i {
   border-left-width: 1px;
 }
+.rep-range {
+  position: absolute;
+  inset-inline: 20%;
+  max-width: 14px;
+  min-height: 2px;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--chart-1) 32%, transparent);
+}
+.rep-range.is-avg {
+  height: 2px;
+  transform: translateY(50%);
+  background: var(--chart-1);
+}
+.rep-range__key {
+  background: color-mix(in srgb, var(--chart-1) 32%, transparent);
+}
+.rep-range__key.is-avg {
+  height: 2px;
+  vertical-align: middle;
+  background: var(--chart-1);
+}
+.rep-charts__more {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .rep-day__label {
   position: absolute;
   top: calc(100% + 6px);
@@ -5127,6 +5153,21 @@ label.rt-free__row {
 .uc-fields label.is-off {
   color: var(--ink-muted);
   cursor: default;
+}
+.uc-calibration {
+  margin-top: var(--space-4);
+  font-size: 14px;
+}
+.uc-calibration label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  cursor: pointer;
+}
+.uc-calibration p {
+  max-width: 60ch;
+  margin: 0;
 }
 .uc-units {
   display: grid;

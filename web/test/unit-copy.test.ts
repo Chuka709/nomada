@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { copyOptions, copySettings, inGroup, labelOf, valueText } from '../src/units/copy-api';
+import {
+  copyOptions,
+  copySettings,
+  inGroup,
+  labelOf,
+  pickedSensors,
+  sensorChange,
+  sensorOptions,
+  valueText,
+} from '../src/units/copy-api';
+import type { Sensor } from '@/sensors/sensor-api';
 import type { BriefUnit, Group } from '../src/units/groups-api';
 import { ApiUnit } from '../src/units/unit-form';
 import type { FieldDef } from '../src/units/units-list';
@@ -74,14 +84,57 @@ describe('тохиргоо хуулах', () => {
 
   it('үндсэн ба нэмэлт талбарыг салгаж илгээнэ', async () => {
     const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ changed: [], unchanged: 1 })));
-    await copySettings('u1', ['u2'], ['make', 'custom_fields.firm'], true, fetchFn);
+    await copySettings('u1', ['u2'], ['make', 'custom_fields.firm', 'sensors.s1'], true, true, fetchFn);
     const [url, init] = fetchFn.mock.calls[0] ?? [];
     expect(url).toBe('/api/v1/units/u1/copy-settings');
     expect(JSON.parse(init?.body as string)).toEqual({
       unit_ids: ['u2'],
       fields: ['make'],
       custom_fields: ['firm'],
+      sensor_ids: ['s1'],
+      sensor_calibration: true,
       validate_only: true,
     });
+  });
+
+  it('мэдрэгч: хүснэгттэйг тэмдэглэнэ, өөрчлөлтийг үгээр', () => {
+    const base = { kind: 'voltage', unit: 'В', only_ignition_on: false, show: true } as const;
+    const cal = { valid_from: null, valid_min: null, valid_max: null };
+    const sensors: Sensor[] = [
+      {
+        ...base,
+        id: 'a',
+        name: 'Хүчдэл',
+        sources: [{ param: 'power', factor: 1 }],
+        calibrations: [{ ...cal, table: [] }],
+      },
+      {
+        ...base,
+        id: 'b',
+        name: 'Түлш',
+        sources: [{ param: 'adc1', factor: 1 }],
+        calibrations: [
+          {
+            ...cal,
+            table: [
+              { x: 0, y: 0 },
+              { x: 5, y: 400 },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(sensorOptions(sensors).map((o) => [o.key, o.value, o.preselect])).toEqual([
+      ['sensors.a', 'power', true],
+      ['sensors.b', 'adc1 · тохируулгын хүснэгттэй', true],
+    ]);
+    expect(pickedSensors(['make', 'sensors.b'], sensors).map((s) => s.id)).toEqual(['b']);
+    const text = (field: string, from: unknown, calibration = false) =>
+      sensorChange({ field, from }, sensors, calibration);
+    expect(text('make', null)).toBeNull();
+    expect(text('sensors.a', null)).toEqual({ name: 'Хүчдэл', text: 'шинээр нэмнэ' });
+    expect(text('sensors.b', null)?.text).toBe('шинээр нэмнэ, хүснэгтийг нь дараа оруулна');
+    expect(text('sensors.b', null, true)?.text).toBe('шинээр нэмнэ');
+    expect(text('sensors.b', ['unit', 'calibrations'], true)?.text).toBe('нэгж, тохируулга солигдоно');
   });
 });

@@ -81,8 +81,9 @@ export interface RunView extends Omit<RunRow, 'attempts' | 'result' | 'created_a
   finished_at: string | null;
   expires_at: string;
 }
-/** Эрхгүй хүнд газрын зургийг санал болгохгүй. */
-const withMap = (r: ReportResult, p: Principal): ReportResult => ({ ...r, map: r.map && seesMap(p) });
+/** Эрхгүй хүнд газрын зураг, мэдрэгчийн утгыг өгөхгүй. */
+const withMap = (r: ReportResult, p: Principal): ReportResult =>
+  seesMap(p) ? r : { ...r, map: false, sensor_charts: [], sensor_charts_more: 0 };
 const seesMap = (p: Principal): boolean => p.permissions.includes('positions.view');
 const view = (r: RunRow, p: Principal): RunView => ({
   id: r.id,
@@ -138,7 +139,7 @@ export class ReportsController {
     throw new ForbiddenException(
       missing === 'orders.manage'
         ? 'Маршрутын хүснэгтэд захиалга харах эрх хэрэгтэй'
-        : 'Геозонд очсон, үйл явдал, сүүлийн мэдээлэл хүснэгтэд байршил харах эрх хэрэгтэй',
+        : 'Геозонд очсон, үйл явдал, сүүлийн мэдээлэл, мэдрэгчийн хүснэгтэд байршил харах эрх хэрэгтэй',
     );
   }
 

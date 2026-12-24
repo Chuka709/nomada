@@ -3,17 +3,19 @@ import type { Module } from '../access/modules';
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, type StopRule, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
 import { type RouteRow, routeRows, routeStopRows } from './route-tables';
+import { type SensorDays, sensorRows } from './sensor-table';
 import type { Zone } from './zone';
 
 export const TABLES = [
   'summary', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
-  'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data', 'routes', 'route_stops',
+  'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data', 'routes', 'route_stops', 'sensors',
 ] as const;
 /** Тусдаа API нь эдгээр эрхийг шаарддаг тул тайлангаар ч мөн адил. Хуваарьт: `app.enqueue_scheduled_report`. */
 export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' | 'orders.manage'>>> = {
   geofence_visits: 'positions.view',
   events: 'positions.view',
   last_data: 'positions.view',
+  sensors: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
 };
@@ -26,8 +28,8 @@ export const TABLE_MODULE: Readonly<Partial<Record<string, Module>>> = {
 };
 export type TableKey = (typeof TABLES)[number];
 
-/** `time` — Unix мс, `duration` — мс, `point` — `lat, lon` текст, `date` — `YYYY-MM-DD`. */
-export type ColumnType = 'text' | 'time' | 'date' | 'duration' | 'km' | 'speed' | 'int' | 'point';
+/** `value` — мэдрэгчийн тоо (нэгж нь тусдаа баганад) эсвэл «Тийм», «Үгүй»; `time` — Unix мс, `duration` — мс, `point` — `lat, lon` текст, `date` — `YYYY-MM-DD`. */
+export type ColumnType = 'text' | 'time' | 'date' | 'duration' | 'km' | 'speed' | 'int' | 'value' | 'point';
 export interface Column {
   key: string;
   label: string;
@@ -240,6 +242,26 @@ export const DEFS: Record<TableKey, TableDef> = {
     ],
     sum: [],
   },
+  sensors: {
+    title: 'Мэдрэгч',
+    columns: [
+      ...UNIT,
+      c('sensor', 'Мэдрэгч', 'text'),
+      c('measure', 'Нэгж', 'text'),
+      c('date', 'Өдөр', 'date'),
+      c('first', 'Эхний', 'value'),
+      c('last', 'Сүүлийн', 'value'),
+      c('change', 'Өөрчлөлт', 'value'),
+      c('min', 'Бага', 'value'),
+      c('avg', 'Дундаж', 'value'),
+      c('max', 'Их', 'value'),
+      c('records', 'Бичлэг', 'int'),
+      c('excluded', 'Хасагдсан', 'int'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    // Өөр мэдрэгчийн утга нэмэгдэхгүй.
+    sum: [],
+  },
 };
 
 export interface ReportUnit {
@@ -292,6 +314,7 @@ export interface Extras {
   bad: Float64Array;
   alerts: readonly AlertRow[];
   routes: readonly RouteRow[];
+  sensors: readonly SensorDays[];
   /** Тайлангийн төгсгөл, гэхдээ одоогоос хойш биш: ирээгүй цагийг «тасарсан» гэж тооцохгүй. */
   until: number;
 }
@@ -412,6 +435,7 @@ export function unitRows(
   }
   if (wanted.has('routes')) out.routes = routeRows(who, x.routes, p, cum, days[0] ?? 0, days.at(-1) ?? 0);
   if (wanted.has('route_stops')) out.route_stops = routeStopRows(who, x.routes);
+  if (wanted.has('sensors')) out.sensors = sensorRows(who, x.sensors, (d) => zone.date(days[d] ?? 0));
   if (wanted.has('last_data')) out.last_data = [lastRow(u, p, s, x)];
   return out;
 }

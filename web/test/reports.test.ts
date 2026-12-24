@@ -39,6 +39,14 @@ describe('тайлангийн утга', () => {
     expect(cellText(0, c('km'), TZ)).toBe('0.00');
     expect(cellText(12.34, c('speed'), TZ)).toBe('12.3');
     expect(cellText(7, c('litre'), TZ)).toBe('7');
+    expect([28.3, 162204.12, 0, -0.004, 400].map((v) => cellText(v, c('value'), TZ))).toEqual([
+      '28.3',
+      '162\u00a0204.12',
+      '0',
+      '−0.004',
+      '400',
+    ]);
+    expect(cellText('Тийм', c('value'), TZ)).toBe('Тийм');
   });
 });
 
@@ -71,7 +79,7 @@ it('хурдны хязгаар', () => {
   for (const v of ['', '4', '201', '80.5', '-9', 'x']) expect(limitError(v)).not.toBeNull();
 });
 it('хүснэгтийн нэр давтагдахгүй', () => {
-  expect(new Set(TABLES).size).toBe(14);
+  expect(new Set(TABLES).size).toBe(15);
 });
 
 it('тэнхлэг, хүснэгтийн цэг', () => {
