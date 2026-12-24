@@ -99,6 +99,7 @@ const PATCH_SQL = `UPDATE devices SET
   WHERE tenant_id = $1 AND id = $2::uuid AND unit_id = $11::uuid AND removed_at IS NULL
   RETURNING id::text, unit_id::text, device_identifier, protocol, model, sim_phone, sim_iccid, sim_operator,
     model_id, installed_at, removed_at`;
+const ZONE_SQL = 'SELECT timezone FROM tenants WHERE id = $1';
 type Row = DeviceRow;
 const view = (r: Row): DeviceView => ({
   ...r,
@@ -135,18 +136,24 @@ export class DevicesController {
   /** OpenAPI `listUnitDevices`: суурилуулалтын түүх, шинээс хуучин руу (идэвхтэй нь эхэнд). */
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentPrincipal() p: Principal, @Param('unit_id') unitParam: string): Promise<{ data: DeviceView[] }> {
+  async list(
+    @CurrentPrincipal() p: Principal,
+    @Param('unit_id') unitParam: string,
+  ): Promise<{ data: DeviceView[]; timezone: string }> {
     DevicesController.allow(p);
     const unitId = unitIdOf(unitParam);
-    const rows = await this.db.withTenant(p.tenantId, async (tx) => {
+    const [rows, zone] = await this.db.withTenant(p.tenantId, async (tx) => {
       const visible = await tx.query(`SELECT 1 FROM app.visible_unit_ids($1) v WHERE v.unit_id = $2::uuid`, [
         p.userId,
         unitId,
       ]);
       if (visible.length === 0) throw new NotFoundException();
-      return tx.query<Row>(LIST_SQL, [p.tenantId, unitId]);
+      return [
+        await tx.query<Row>(LIST_SQL, [p.tenantId, unitId]),
+        await tx.query<{ timezone: string }>(ZONE_SQL, [p.tenantId]),
+      ];
     });
-    return { data: rows.map(view) };
+    return { data: rows.map(view), timezone: zone[0]?.timezone ?? 'UTC' };
   }
 
   /** OpenAPI `installUnitDevice`. Машинд идэвхтэй төхөөрөмж байвал `replace` шаардана (эс бөгөөс 409). */

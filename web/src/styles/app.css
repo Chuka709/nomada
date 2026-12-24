@@ -5088,3 +5088,40 @@ label.rt-free__row {
     margin-bottom: var(--space-3);
   }
 }
+
+/* Машины хуудас: GPS төхөөрөмж */
+.unit-device {
+  display: grid;
+  gap: var(--space-4);
+}
+.unit-device__sub {
+  display: block;
+  max-width: 52ch;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.unit-device .unit-device__none {
+  color: var(--ink);
+}
+.unit-device__sim {
+  justify-self: start;
+}
+.unit-device__past summary {
+  width: fit-content;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.unit-device__past ul {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.unit-device__past li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}

@@ -150,6 +150,22 @@ describe('GET /v1/states', () => {
     expect((await api.get('/v1/states')).statusCode).toBe(401);
   });
 
+  it('нэг машины төлөв: төлөвтэй, холбогдоогүй; ACL-гүй, өөр tenant → 404; буруу id → 400', async () => {
+    const o = user(small, 'owner');
+    const [live, silent] = [small.units[0], small.units[6]];
+    const get = async (id: string | undefined, who = o) => api.get(`/v1/units/${String(id)}/state`, who);
+    const on = await get(live?.id.toUpperCase());
+    expect(on.statusCode).toBe(200);
+    expect(on.json()).toMatchObject({ unit_id: live?.id, connection: { status: 'online' }, position: { lat: 47.9 } });
+    expect((await get(silent?.id)).json()).toMatchObject({ position: null, connection: { status: 'never_connected' } });
+    // Өөр tenant-ийн машины төлөв small-ийн түлхүүрт байсан ч (beforeAll) гарахгүй.
+    expect((await get(medium.units[0]?.id)).statusCode).toBe(404);
+    const viewer = user(medium, 'viewer');
+    const seen = new Set(unitsUnder(medium, viewer.groupIds));
+    expect((await get(medium.units.find((u) => !seen.has(u.id))?.id, viewer)).statusCode).toBe(404);
+    expect((await get('x')).statusCode).toBe(400);
+  });
+
   it('Valkey хүрэхгүй бол удаан хүлээлгүй ClickHouse-оос (503 нь states-fallback-д)', async () => {
     const down = await startApp({ VALKEY_URL: 'redis://127.0.0.1:1', VALKEY_CONNECT_TIMEOUT_MS: '200' });
     try {
