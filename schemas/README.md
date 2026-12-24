@@ -45,8 +45,8 @@ Serialization: Protobuf binary. Schema registry (Apicurio) прототипий�
 
 1. **Зөвхөн нэмнэ.** Шинэ талбар, шинэ message, шинэ enum утга, шинэ endpoint, шинэ
    optional параметр. Талбар устгах, дугаар/төрөл/нэр солих, required болгох нь эвдрэл —
-   CI унана (`buf breaking` FILE дүрэм, `oasdiff`). Хариунд шинэ enum утга нэмэхэд `oasdiff` зөвхөн анхааруулна
-   (`openapi/oasdiff-levels.txt`): клиент танихгүй утгыг алдаа гэж үзэхгүй.
+   CI унана (`buf breaking` FILE дүрэм, `oasdiff`). Хариунд шинэ enum утга, `oneOf`-д шинэ төрөл нэмэхэд
+   `oasdiff` зөвхөн анхааруулна (`openapi/oasdiff-levels.txt`): клиент танихгүй утга, төрлийг алдаа гэж үзэхгүй.
 2. Талбар хэрэггүй болбол `deprecated = true` (proto) / `deprecated: true` (OpenAPI) тэмдэглэнэ,
    устгахгүй. Proto-д дугаарыг хэзээ ч дахин ашиглахгүй (`reserved`).
 3. Жинхэнэ эвдрэл хэрэгтэй бол шинэ хувилбар: `nomada.telemetry.v2` / `/v2` (≥ 12 сар зэрэг, `docs/16`).

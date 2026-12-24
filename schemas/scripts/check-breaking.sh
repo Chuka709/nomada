@@ -2,7 +2,7 @@
 # Гэрээний эвдрэлийг суурь салбартай харьцуулж шалгана (docs/11, docs/12).
 #   Protobuf: buf breaking (FILE) — талбар устгах, дугаар/төрөл солихыг хориглоно.
 #   OpenAPI:  oasdiff breaking — endpoint, талбар, required өөрчлөлтийг хориглоно.
-#             Хариунд шинэ enum утга нэмэх нь зөвхөн анхааруулга (README дүрэм 1): openapi/oasdiff-levels.txt.
+#             Хариунд шинэ enum утга, oneOf-д шинэ төрөл нэмэх нь зөвхөн анхааруулга (README дүрэм 1): openapi/oasdiff-levels.txt.
 # Хэрэглээ: check-breaking.sh [base-ref]   (анхдагч: origin/main)
 set -euo pipefail
 cd "$(dirname "$0")/.."
