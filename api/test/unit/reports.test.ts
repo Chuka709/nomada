@@ -8,7 +8,8 @@ import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/fi
 import { mapUnit, simplify } from '../../src/reports/map-data';
 import { fit, PDF_TABLE_ROWS, pdfCell, printable, rangeScale, renderPdf, scale } from '../../src/reports/pdf';
 import { decodePoints } from '../../src/reports/point-reader';
-import { ReportRejected, runReport, stopText } from '../../src/reports/run-report';
+import { ReportRejected } from '../../src/reports/rejected';
+import { runReport, stopText } from '../../src/reports/run-report';
 import { daily, type Points, segment, spanMs } from '../../src/reports/segments';
 import { engineSpans, gaps, ignitionFault, type ReportZone, speeding, visitFinder } from '../../src/reports/signals';
 import { toShape } from '../../src/alerts/zones';
