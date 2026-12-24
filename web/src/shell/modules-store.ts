@@ -3,11 +3,16 @@
 // Мэдэгдтэл `null`: юуг ч нуухгүй. Дараагийн хуудсанд анивчихгүйн тулд энэ табанд санана.
 import { useEffect, useSyncExternalStore } from 'react';
 import { z } from 'zod';
+import { rememberZones } from '@/ui/zone';
 
 const KEY = 'nomada.modules';
 const FRESH_MS = 5 * 60_000;
 const TIMEOUT_MS = 10_000;
-const Me = z.object({ modules: z.array(z.string()) });
+const Me = z.object({
+  modules: z.array(z.string()),
+  // Хуучин API-д байхгүй: цаг компьютерийн бүсээр үлдэнэ.
+  preferences: z.object({ timezone: z.string(), organization_timezone: z.string() }).optional(),
+});
 const Saved = z.array(z.string());
 
 let known: readonly string[] | null = null;
@@ -53,6 +58,8 @@ export async function refreshModules(fetchFn: typeof fetch = fetch): Promise<voi
       askedAt = 0;
       return;
     }
+    const p = me.data.preferences;
+    if (p) rememberZones({ user: p.timezone, tenant: p.organization_timezone });
     if (known && known.join() === me.data.modules.join()) return;
     known = me.data.modules;
     try {

@@ -1,6 +1,7 @@
 'use client';
 // Газрын зургийн самбар дахь мэдрэгчүүд: сүүлийн утга, хэмжсэн хугацаа; дарахад сүүлийн хэмжилт хүртэлх 24 цагийн график.
 import { Fragment, useEffect, useId, useState } from 'react';
+import { userZone } from '@/ui/zone';
 import { formatAge } from '@/units/units-list';
 import { type LastValue, sensorSeries } from './sensor-api';
 import { valueText } from './sensor-form';
@@ -81,11 +82,10 @@ function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
   }
   if (!data) return <p className="nm-muted">Ачаалж байна…</p>;
   if (data.length === 0) return <p className="nm-muted">Энэ 24 цагт зөв хүрээнд хэмжилт алга.</p>;
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <>
       <p className="nm-muted">Сүүлийн хэмжилт хүртэлх 24 цаг</p>
-      <HistoryChart data={data} from={from} to={to} tz={tz} kind={sensor.kind} unit={sensor.unit ?? ''} />
+      <HistoryChart data={data} from={from} to={to} tz={userZone()} kind={sensor.kind} unit={sensor.unit ?? ''} />
     </>
   );
 }

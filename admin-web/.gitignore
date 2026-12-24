@@ -32,5 +32,6 @@ AGENTS.md
 /src/ui/fields.tsx
 /src/ui/use-modal.ts
 /src/ui/when.ts
+/src/ui/zone.ts
 /src/app/favicon.ico
 /src/app/icon.svg

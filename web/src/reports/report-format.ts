@@ -1,30 +1,9 @@
+import { addDays, dateTime, tenantZone } from '@/ui/zone';
 import type { Cell, Column, ReportRun } from './reports-api';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
-const formats = new Map<string, Intl.DateTimeFormat>();
-function zoned(tz: string): Intl.DateTimeFormat {
-  let f = formats.get(tz);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    });
-    formats.set(tz, f);
-  }
-  return f;
-}
 /** `2026-12-14 08:00:05` — байгууллагын цагаар (файлтай ижил). */
-export function dateTime(ms: number, tz: string): string {
-  const p: Record<string, string> = {};
-  for (const x of zoned(tz).formatToParts(ms)) p[x.type] = x.value;
-  return `${p.year ?? ''}-${p.month ?? ''}-${p.day ?? ''} ${p.hour ?? ''}:${p.minute ?? ''}:${p.second ?? ''}`;
-}
+export { dateTime };
 /** `12:05:30`; 24 цагаас их ч цагаар. */
 export function duration(ms: number): string {
   const s = Math.round(ms / 1000);
@@ -64,22 +43,16 @@ export const PRESETS: { key: Preset; label: string }[] = [
   { key: 'last_month', label: 'Өнгөрсөн сар' },
   { key: 'custom', label: 'Өөр хугацаа' },
 ];
-const iso = (d: Date): string => `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-/** Хоёр өдөр хоёулаа орно. */
-export function presetDates(p: Exclude<Preset, 'custom'>, now: Date): { from: string; to: string } {
-  const day = (offset: number): Date => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  if (p === 'today') return { from: iso(now), to: iso(now) };
-  if (p === 'yesterday') return { from: iso(day(-1)), to: iso(day(-1)) };
-  if (p === 'week') return { from: iso(day(-6)), to: iso(now) };
-  if (p === 'month')
-    return {
-      from: iso(new Date(now.getFullYear(), now.getMonth(), 1)),
-      to: iso(now),
-    };
-  return {
-    from: iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
-    to: iso(new Date(now.getFullYear(), now.getMonth(), 0)),
-  };
+/** Хоёр өдөр хоёулаа орно. Байгууллагын өдрөөр: серверт тайлан мөн түүгээр хуваагдана. */
+export function presetDates(p: Exclude<Preset, 'custom'>, now: Date, tz = tenantZone()): { from: string; to: string } {
+  const today = dateTime(now.getTime(), tz).slice(0, 10);
+  const first = `${today.slice(0, 7)}-01`;
+  if (p === 'today') return { from: today, to: today };
+  if (p === 'yesterday') return { from: addDays(today, -1), to: addDays(today, -1) };
+  if (p === 'week') return { from: addDays(today, -6), to: today };
+  if (p === 'month') return { from: first, to: today };
+  const last = addDays(first, -1);
+  return { from: `${last.slice(0, 7)}-01`, to: last };
 }
 export const MAX_DAYS = 93;
 export function dateError(from: string, to: string): string | null {

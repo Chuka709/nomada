@@ -1,16 +1,9 @@
 // Захиалгын цаг: байгууллагын цагийн бүсээр харуулж, бичсэнийг UTC болгоно.
-import { dateTime } from '@/reports/report-format';
-
-const wall = (ms: number, tz: string): number => Date.parse(`${dateTime(ms, tz).replace(' ', 'T')}Z`);
+import { dateTime, zonedMs } from '@/ui/zone';
 
 /** `2026-12-24` + `09:30` (байгууллагын цаг) → UTC ISO. */
-export function zonedIso(date: string, time: string, tz: string): string {
-  const want = Date.parse(`${date}T${time}:00Z`);
-  let ms = want;
-  // Хоёр удаа: цагийн шилжилтийн ойролцоо эхний зөрүү өөр байж болно.
-  for (let i = 0; i < 2; i += 1) ms -= wall(ms, tz) - want;
-  return new Date(ms).toISOString();
-}
+export const zonedIso = (date: string, time: string, tz: string): string =>
+  new Date(zonedMs(date, `${time}:00`, tz)).toISOString();
 /** UTC ISO → байгууллагын `{date, time}`. */
 export function localParts(iso: string | null, tz: string): { date: string; time: string } {
   if (!iso) return { date: '', time: '' };

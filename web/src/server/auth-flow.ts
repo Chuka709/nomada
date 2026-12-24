@@ -3,7 +3,9 @@
 import 'server-only';
 import * as oidc from 'openid-client';
 import { NextResponse, type NextRequest } from 'next/server';
-import type { ServerEnv } from './env';
+import { ZONE_COOKIE, ZONE_MAX_AGE_SEC, zoneCookie, type Zones } from '@/ui/zone';
+import { z } from 'zod';
+import { isSecureApp, type ServerEnv } from './env';
 import { callbackUrl, oidcConfig, sessionFromTokens } from './oidc';
 import { authTxCookie, clearedAuthTxCookie, readAuthTx, safeReturnTo, sessionCookie } from './session';
 
@@ -49,6 +51,29 @@ export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Resp
   return res;
 }
 
+const ME_TIMEOUT_MS = 3_000;
+const Preferences = z.object({
+  preferences: z.object({ timezone: z.string().min(1), organization_timezone: z.string().min(1) }),
+});
+/** Эхний хуудас зөв цагаар гарахын тулд; бүтэхгүй бол `null` — нэвтрэлтийг саатуулахгүй, хуудас өөрөө асууна. */
+export async function loadZones(env: ServerEnv, token: string, fetchFn: typeof fetch = fetch): Promise<Zones | null> {
+  try {
+    const res = await fetchFn(`${env.API_URL}/v1/me`, {
+      headers: { accept: 'application/json', authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(ME_TIMEOUT_MS),
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+    const me = Preferences.safeParse(res.ok ? await res.json() : null);
+    return me.success
+      ? { user: me.data.preferences.timezone, tenant: me.data.preferences.organization_timezone }
+      : null;
+  } catch (err) {
+    console.error('Цагийн бүс уншигдсангүй:', err);
+    return null;
+  }
+}
+
 /** `?code=…&state=…` → token солилцоо → session cookie → буцах хаяг руу. */
 export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Response> {
   const tx = await readAuthTx(env, req.cookies.get(env.realm.txCookie)?.value);
@@ -80,6 +105,16 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
   const cleared = clearedAuthTxCookie(env);
   res.cookies.set(s.name, s.value, s.options);
   res.cookies.set(cleared.name, cleared.value, cleared.options);
+  if (env.realm.kind === 'staff') {
+    const zones = await loadZones(env, session.at);
+    // Уншигдаагүй бол өмнөх хүнийхийг арилгана. Нууц биш, хуудасны код уншина.
+    res.cookies.set(ZONE_COOKIE, zones ? zoneCookie(zones) : '', {
+      secure: isSecureApp(env),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: zones ? ZONE_MAX_AGE_SEC : 0,
+    });
+  }
   res.headers.set('cache-control', 'no-store');
   return res;
 }

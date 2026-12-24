@@ -113,6 +113,40 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /me/preferences:
+    put:
+      tags: [Me]
+      operationId: updateMyPreferences
+      summary: Миний тохиргоог солих
+      description: |
+        Бүхэлд нь солино. Цагийн бүс нь дэлгэц, чимээгүй цаг, өөрт ирэх мэдэгдлийн цагт үйлчилнэ. Тайлан, захиалга, маршрут
+        байгууллагын цагаар хэвээр. Одоогийн утга `GET /me`-ийн `preferences`-д.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/MyPreferencesUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/MyPreferences'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /me/notifications:
     get:
       tags: [Me]
@@ -140,7 +174,7 @@ paths:
       operationId: updateMyNotifications
       summary: Мэдэгдлийн тохиргоог солих
       description: |
-        Бүхэлд нь солино. Чимээгүй цаг байгууллагын цагийн бүсээр; SOS түүнд хамаарахгүй. Telegram холбоогүй байж асаавал 422.
+        Бүхэлд нь солино. Чимээгүй цаг хэрэглэгчийн цагийн бүсээр (`preferences.timezone`); SOS түүнд хамаарахгүй. Telegram холбоогүй байж асаавал 422.
       security:
         - OAuth2: []
       requestBody:

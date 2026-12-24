@@ -43,6 +43,7 @@ const firstUnitWithDevice = (t: TenantSeed): { unit: SeedUnit; device: SeedDevic
 const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /healthz': 'scoped',
   'GET /v1/me': 'scoped',
+  'PUT /v1/me/preferences': 'tenant',
   'POST /v1/realtime/token': 'scoped',
   'GET /v1/device-models': 'scoped',
   'GET /v1/device-models/:model_id': 'scoped',
@@ -711,8 +712,12 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       log: (await app.get(`${path}/deliveries`, a)).statusCode,
       retry: (await app.post(`${path}/deliveries/${delivery}/retry`, a)).statusCode,
       del: (await app.delete(path, a)).statusCode,
+      zone: (await app.put('/v1/me/preferences', a, { timezone: 'Asia/Tokyo' })).statusCode,
       victimSettings: ((await app.get('/v1/me/notifications', v)).json() as { email: { enabled: boolean } }).email.enabled,
-    }).toEqual({ list: { data: [] }, patch: 404, secret: 404, test: 404, log: 404, retry: 404, del: 404, victimSettings: false });
+    }).toEqual({ list: { data: [] }, patch: 404, secret: 404, test: 404, log: 404, retry: 404, del: 404, zone: 200, victimSettings: false });
+    const zones = await owner.query<{ tenant_id: string }>('SELECT tenant_id::text FROM users WHERE timezone IS NOT NULL');
+    expect(zones.rows, 'зөвхөн өөрийнх нь мөр').toEqual([{ tenant_id: attacker.tenant.id }]);
+    await owner.query('UPDATE users SET timezone = NULL WHERE timezone IS NOT NULL');
     const kept = await owner.query('SELECT url FROM webhooks');
     expect(kept.rows).toEqual([{ url: 'https://erp.example/hook' }]);
     expect((await owner.query(`SELECT 1 FROM alert_deliveries WHERE status = 'failed'`)).rowCount).toBe(1);

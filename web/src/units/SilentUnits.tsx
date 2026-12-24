@@ -8,6 +8,7 @@ import { canEditGeofences } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { toLogin } from '@/shell/to-login';
 import { UnitBadge } from '@/ui/UnitBadge';
+import { dateTime, userZone } from '@/ui/zone';
 import { ListState } from '@/users/ListState';
 import { AuthRequiredError } from './load-states';
 import {
@@ -311,8 +312,4 @@ function Row({ u, now, canEdit }: { u: SilentUnit; now: number; canEdit: boolean
   );
 }
 
-function localTime(ms: number): string {
-  const d = new Date(ms);
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${String(d.getFullYear())}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
+const localTime = (ms: number): string => dateTime(ms, userZone()).slice(0, 16);

@@ -11,6 +11,13 @@ interface Item {
 
 export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] = [
   {
+    group: 'Миний',
+    items: [
+      { href: '/settings/preferences', label: 'Цагийн бүс' },
+      { href: '/settings/notifications', label: 'Миний мэдэгдэл', module: 'alerts' },
+    ],
+  },
+  {
     group: 'Байгууллага',
     items: [
       { href: '/settings/users', label: 'Хэрэглэгч' },
@@ -30,10 +37,7 @@ export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] 
   },
   {
     group: 'Мэдэгдэл',
-    items: [
-      { href: '/settings/notifications', label: 'Миний мэдэгдэл', module: 'alerts' },
-      { href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм', module: 'alerts' },
-    ],
+    items: [{ href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм', module: 'alerts' }],
   },
   {
     group: 'Гадны систем',

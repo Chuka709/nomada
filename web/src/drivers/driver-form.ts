@@ -1,4 +1,5 @@
 // Жолоочийн маягт, үнэмлэхийн хугацаа, оноолтын текст: цэвэр функцүүд.
+import { dateTime, inputMs, tenantZone, userZone } from '@/ui/zone';
 import { customDiff, customPayload, customValues } from '@/units/unit-form';
 import type { FieldDef } from '@/units/units-list';
 import { type Assigned, type Driver, EXPIRES_SOON_DAYS } from './drivers-api';
@@ -55,13 +56,12 @@ export function initialsOf(name: string): string {
   );
 }
 
-const pad = (n: number): string => String(n).padStart(2, '0');
 const dayMs = (day: string): number => Date.parse(`${day}T00:00:00Z`);
 export type Expiry = { level: 'ok' | 'soon' | 'expired'; text: string };
-/** Үнэмлэхийн хугацаа `now`-ийн өдрөөр (хэрэглэгчийн цагийн бүс). */
-export function expiryOf(day: string | null, now: Date): Expiry | null {
+/** Үнэмлэхийн хугацаа `now`-ийн өдрөөр (байгууллагын цагийн бүс, серверийн шүүлттэй ижил). */
+export function expiryOf(day: string | null, now: Date, tz = tenantZone()): Expiry | null {
   if (!day) return null;
-  const today = `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const today = dateTime(now.getTime(), tz).slice(0, 10);
   const left = Math.round((dayMs(day) - dayMs(today)) / 86_400_000);
   if (left < 0) return { level: 'expired', text: 'Хугацаа дууссан' };
   if (left > EXPIRES_SOON_DAYS) return { level: 'ok', text: day };
@@ -82,9 +82,9 @@ export function assignedText(a: Assigned): string {
     .join(' ');
 }
 
-/** `datetime-local` (хөтчийн цаг) → UTC ISO; буруу, ирээдүй, 90 хоногоос хол бол алдааны текст. */
-export function backdate(value: string, now: Date): { iso: string } | { error: string } {
-  const ms = Date.parse(value);
+/** `datetime-local` (хэрэглэгчийн цагаар) → UTC ISO; буруу, ирээдүй, 90 хоногоос хол бол алдааны текст. */
+export function backdate(value: string, now: Date, tz = userZone()): { iso: string } | { error: string } {
+  const ms = inputMs(value, tz);
   if (value === '' || Number.isNaN(ms)) return { error: 'Огноо, цаг оруулна уу' };
   if (ms > now.getTime()) return { error: 'Ирээдүйн цаг байж болохгүй' };
   if (now.getTime() - ms > 90 * 86_400_000) return { error: '90 хоногоос өмнөх байж болохгүй' };

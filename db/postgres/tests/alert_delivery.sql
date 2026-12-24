@@ -77,6 +77,26 @@ CREATE FUNCTION pg_temp.rows(n integer) RETURNS text
 $$;
 
 -- ---------- Хэнд ----------
+-- 2-р хүний чимээгүй цаг өөрийнх нь бүсээр: УБ-ын цагаар яг одоо, Токиогийн цагаар биш.
+UPDATE users SET timezone = 'Asia/Tokyo' WHERE id = 'da000000-0000-7000-8000-000000000302';
+UPDATE user_notification_settings SET quiet_from = ((now() AT TIME ZONE 'Asia/Ulaanbaatar') - interval '10 minutes')::time,
+       quiet_to = ((now() AT TIME ZONE 'Asia/Ulaanbaatar') + interval '10 minutes')::time
+ WHERE user_id = 'da000000-0000-7000-8000-000000000302';
+SELECT pg_temp.expect_eq(pg_temp.alert(70), 'created', 'өөр цагийн бүстэй хүнтэй анхааруулга');
+SELECT pg_temp.expect_eq((SELECT status FROM alert_deliveries WHERE user_id = 'da000000-0000-7000-8000-000000000302'), 'pending',
+  'чимээгүй цаг хүний өөрийн цагийн бүсээр');
+SELECT pg_temp.expect_eq((SELECT string_agg(DISTINCT target ->> 'timezone', ',') FROM app.claim_notifications('email', 10)
+                           WHERE target ->> 'email' = 'u2@hur.test'), 'Asia/Tokyo', 'мэдэгдлийн цаг хүний бүсээр');
+SELECT pg_temp.expect_eq((SELECT string_agg(DISTINCT target ->> 'timezone', ',') FROM app.claim_notifications('webhook', 10)),
+  'Asia/Ulaanbaatar', 'webhook байгууллагын бүсээр');
+SELECT pg_temp.expect_error($$UPDATE users SET timezone = 'Mars/Base' WHERE id = 'da000000-0000-7000-8000-000000000302'$$,
+  '22023', 'танигдахгүй цагийн бүс хадгалагдахгүй');
+DELETE FROM alert_deliveries;
+UPDATE users SET timezone = NULL WHERE id = 'da000000-0000-7000-8000-000000000302';
+UPDATE user_notification_settings SET quiet_from = ((now() AT TIME ZONE 'Asia/Ulaanbaatar') - interval '1 hour')::time,
+       quiet_to = ((now() AT TIME ZONE 'Asia/Ulaanbaatar') + interval '1 hour')::time
+ WHERE user_id = 'da000000-0000-7000-8000-000000000302';
+
 SELECT pg_temp.expect_eq(pg_temp.alert(1), 'created', 'анхааруулга');
 SELECT pg_temp.expect_eq(pg_temp.rows(1),
   'email/1/triggered/pending email/2/triggered/skipped/quiet_hours telegram/1/triggered/pending webhook/triggered/pending',

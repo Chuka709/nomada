@@ -40,7 +40,7 @@ export function HistoryChart({
     return { ...s, ...p, min: lo, max: hi };
   }, [data, from, span, kind]);
   const text = (v: number): string => valueText(v, { kind, unit });
-  // Өдрийн зааг: байгууллагын цагаар.
+  // Өдрийн зааг: `tz`-ийн цагаар.
   const days = useMemo(() => {
     const out: { t: number; label: string }[] = [];
     let day = dateTime(from, tz).slice(0, 10);

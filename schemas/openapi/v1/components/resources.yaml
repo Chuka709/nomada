@@ -3,7 +3,7 @@ components:
   schemas:
     Me:
       type: object
-      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions, modules, tenant_status]
+      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions, modules, tenant_status, preferences]
       properties:
         tenant_id:
           $ref: './common.yaml#/components/schemas/Uuid'
@@ -53,6 +53,33 @@ components:
             Төхөөрөмжийн өгөгдлийг хүлээн авсаар байна.
           type: string
           enum: [active, soft_blocked, suspended]
+        preferences:
+          $ref: '#/components/schemas/MyPreferences'
+    MyPreferences:
+      type: object
+      required: [timezone, own_timezone, organization_timezone]
+      properties:
+        timezone:
+          description: Үйлчилж байгаа IANA цагийн бүс — `own_timezone`, хоосон бол `organization_timezone`.
+          type: string
+          examples: [Asia/Hovd]
+        own_timezone:
+          description: Хэрэглэгчийн өөрөө сонгосон. `null` — байгууллагынхаар.
+          type: [string, 'null']
+        organization_timezone:
+          description: Тайлан, захиалга, маршрутын өдөр үргэлж үүгээр хуваагдана.
+          type: string
+          examples: [Asia/Ulaanbaatar]
+    MyPreferencesUpdate:
+      type: object
+      additionalProperties: false
+      required: [timezone]
+      properties:
+        timezone:
+          description: IANA нэр. `null` — байгууллагын цагийн бүс рүү буцаана.
+          type: [string, 'null']
+          maxLength: 64
+          examples: [Asia/Hovd]
     ModulePrice:
       type: object
       required: [basis, amount]

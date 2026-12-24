@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
+import { userZone } from '@/ui/zone';
 import { ListState } from '@/users/ListState';
 import { listUsers, type User } from '@/users/users-api';
 import { type AuditEntry, type AuditFilter, DAYS, listAudit, NO_FILTER } from './audit-api';
@@ -54,7 +55,7 @@ export default function AuditLog() {
     listAudit(filter).then(
       (p) => {
         if (cancelled) return;
-        setList({ data: p.data, next: p.next_cursor, tz: p.timezone, at: Date.now() });
+        setList({ data: p.data, next: p.next_cursor, tz: userZone(), at: Date.now() });
         setFailed(null);
         setMore(IDLE);
       },

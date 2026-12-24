@@ -1,10 +1,7 @@
-// Хөтчүүд `mn-MN`-ийг бүрэн дэмждэггүй (AM/PM гарна) — гараар: «12/16 13:07».
-const pad = (n: number): string => String(n).padStart(2, '0');
+import { dateTime, userZone } from '@/ui/zone';
 
-export const fmtTime = (ms: number): string => {
-  const d = new Date(ms);
-  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+/** «12/16 13:07», хэрэглэгчийн цагийн бүсээр. */
+export const fmtTime = (ms: number): string => dateTime(ms, userZone()).slice(5, 16).replace('-', '/');
 export const fmtDur = (ms: number): string => {
   const m = Math.round(ms / 60_000);
   return m < 60 ? `${String(m)} мин` : `${String(Math.floor(m / 60))} ц ${String(m % 60)} мин`;
