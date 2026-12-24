@@ -7,7 +7,7 @@ import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
 import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import { type ReportZone, visitFinder } from './signals';
-import { type AlertRow, DEFS, type Row, type TableKey, Totals, unitRows } from './tables';
+import { type AlertRow, DEFS, type ReportUnit, type Row, type TableKey, Totals, unitRows } from './tables';
 import { addDays, dayStarts, Zone } from './zone';
 
 /** Хэрэглэгчид ойлгомжтой, дахин оролдоод нэмэргүй алдаа (`report_runs.error`-ийн код). */
@@ -217,6 +217,24 @@ const ABOUT: [TableKey, (job: ReportJob) => string][] = [
   ['route_stops', () => 'Ирсэн, явсан цагийг GPS-ээр эсвэл гараар бүртгэсэн. Цуцалсан захиалгыг оруулаагүй.'],
 ];
 
+const LISTED = 10;
+/** Машинууд өөр өөр босготой бол нийтлэг нь эхэнд, бусдыг нэрээр: тоо яагаад өөр байгааг тайлангаас нь ойлгоно. */
+export function stopText(units: readonly ReportUnit[]): string {
+  const groups = new Map<string, ReportUnit[]>();
+  for (const u of units) {
+    const key = `Хурд ${String(u.stop_speed)} км/ц-ээс бага, ${String(u.stop_min)} минут ба түүнээс удаан`;
+    groups.set(key, [...(groups.get(key) ?? []), u]);
+  }
+  const names = (list: readonly ReportUnit[]): string =>
+    list.slice(0, LISTED).map((u) => u.name).join(', ') + (list.length > LISTED ? ` болон өөр ${String(list.length - LISTED)}` : '');
+  const [main, ...rest] = [...groups].sort((a, b) => b[1].length - a[1].length);
+  return [
+    `${main?.[0] ?? ''}.`,
+    ...rest.map(([rule, list]) => `${names(list)}: ${rule.toLowerCase()}.`),
+    'Түр зогсолт: 30 секундээс удаан ч энэ хугацаанд хүрээгүй.',
+  ].join(' ');
+}
+
 function about(job: ReportJob, r: ReportResult, zone: Zone): [string, string][] {
   return [
     ['Байгууллага', job.tenant_name],
@@ -228,7 +246,7 @@ function about(job: ReportJob, r: ReportResult, zone: Zone): [string, string][] 
       : []),
     ['Мэдээлэлгүй машин', String(r.units_without_data)],
     ['Үүсгэсэн', zone.text(Date.now())],
-    ['Зогсолт', 'Хурд 3 км/ц-ээс бага, 5 минут ба түүнээс удаан. Түр зогсолт: 30 секундээс 5 минут.'],
+    ['Зогсолт', stopText(job.units)],
     [
       'Холбоогүй гүйлт',
       'Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, дундаж хурдад ороогүй. Бодит зам үүнээс урт байж болно.',

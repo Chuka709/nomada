@@ -14,9 +14,14 @@ export interface Points {
   ign: Int8Array;
 }
 
-export const STOP_MIN_MS = 5 * 60_000;
 export const SHORT_STOP_MIN_MS = 30_000;
 export const STOP_MAX_SPEED = 3;
+/** Машины босго (`units.stop_min_minutes`, `stop_speed_kmh`). */
+export interface StopRule {
+  minMinutes: number;
+  speedKmh: number;
+}
+export const DEFAULT_STOP: StopRule = { minMinutes: 5, speedKmh: STOP_MAX_SPEED };
 /** Ийм удаан мэдээлэлгүй хөдөлсөн бол «холбоогүй хөдөлгөөн». Богино завсар ердийн цэгийн зай. */
 export const SILENT_MIN_MS = 5 * 60_000;
 /** Үүнээс их хурд авто машинд бодитой биш, GPS-ийн үсрэлт: дээд хурдад орохгүй (бодит өгөгдөлд 327 км/ц тохиолдсон). */
@@ -43,11 +48,13 @@ export interface Trip extends Run {
   cut: Cut;
 }
 export interface Segments {
-  /** ≥ 5 мин. */
+  /** ≥ `minMinutes`. */
   stops: Run[];
-  /** 30 сек – 5 мин. */
+  /** 30 сек – `minMinutes`. */
   shortStops: Run[];
   trips: Trip[];
+  /** Мэдээлэлгүй завсрын дундаж хурд үүнээс бага бол зогссон. */
+  quietKmh: number;
 }
 
 const RAD = Math.PI / 180;
@@ -75,15 +82,22 @@ export function ignitionUnwired(p: Points): boolean {
 }
 
 /** Хөдөлгөөнгүй бүх хэсэг, хугацаа харгалзахгүй. */
-function stillRuns(p: Points): Run[] {
+const gapKmh = (p: Points, k: number): number => (distanceM(p, k - 1, k) / (time(p, k) - time(p, k - 1))) * 3600;
+/**
+ * k-1 → k нь холбоогүй явсан завсар уу. Аялал таслахгүй богино зогсоолын үеийн мэдээлэлгүй завсар (машины босго 5 минутаас
+ * их үед) «холбоогүй явсан» биш: байрандаа байсан.
+ */
+export const silentGap = (p: Points, k: number, quietKmh: number): boolean =>
+  time(p, k) - time(p, k - 1) >= SILENT_MIN_MS && gapKmh(p, k) >= quietKmh;
+
+function stillRuns(p: Points, speedKmh: number, quietKmh: number): Run[] {
   const n = p.length;
   const wired = !ignitionUnwired(p);
-  const still = (i: number): boolean => (p.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || (wired && p.ign[i] === 0);
-  // Зогссон төхөөрөмж ховор илгээдэг: 2 мин+ завсрын дундаж хурд < 3 км/ц бол зогсолт.
+  const still = (i: number): boolean => (p.speed[i] ?? Number.NaN) < speedKmh || (wired && p.ign[i] === 0);
+  // Зогссон төхөөрөмж ховор илгээдэг: 2 мин+ завсрын дундаж хурд < `quietKmh` бол зогсолт.
   const quiet = (j: number): boolean => {
     if (j + 1 >= n) return false;
-    const gap = time(p, j + 1) - time(p, j);
-    return gap >= QUIET_GAP_MS && (distanceM(p, j, j + 1) / gap) * 3600 < STOP_MAX_SPEED;
+    return time(p, j + 1) - time(p, j) >= QUIET_GAP_MS && gapKmh(p, j + 1) < quietKmh;
   };
   const runs: Run[] = [];
   let i = 0;
@@ -112,10 +126,13 @@ function stillRuns(p: Points): Run[] {
   return runs;
 }
 
-export function segment(p: Points): Segments {
-  const runs = stillRuns(p);
-  const stops = runs.filter((r) => spanMs(p, r) >= STOP_MIN_MS);
-  const shortStops = runs.filter((r) => spanMs(p, r) >= SHORT_STOP_MIN_MS && spanMs(p, r) < STOP_MIN_MS);
+export function segment(p: Points, rule: StopRule = DEFAULT_STOP): Segments {
+  // Машины босго өндөр ч 3-аас ихэсгэхгүй: тасарсан үед удаан явсан зам гүйлтээс алга болохгүй.
+  const quietKmh = Math.min(rule.speedKmh, STOP_MAX_SPEED);
+  const runs = stillRuns(p, rule.speedKmh, quietKmh);
+  const minMs = rule.minMinutes * 60_000;
+  const stops = runs.filter((r) => spanMs(p, r) >= minMs);
+  const shortStops = runs.filter((r) => spanMs(p, r) >= SHORT_STOP_MIN_MS && spanMs(p, r) < minMs);
   const trips: Trip[] = [];
   const last = p.length - 1;
   let from = 0;
@@ -123,7 +140,7 @@ export function segment(p: Points): Segments {
   for (let s = 0; s <= stops.length; s++) {
     const to = stops[s]?.i0 ?? last;
     if (to > from) {
-      const t = trip(p, from, to, s === 0, s === stops.length);
+      const t = trip(p, from, to, s === 0, s === stops.length, quietKmh);
       while (next < shortStops.length && (shortStops[next]?.i0 ?? 0) < to) {
         t.shortStops += 1;
         next += 1;
@@ -132,10 +149,10 @@ export function segment(p: Points): Segments {
     }
     from = stops[s]?.i1 ?? last;
   }
-  return { stops, shortStops, trips };
+  return { stops, shortStops, trips, quietKmh };
 }
 
-function trip(p: Points, i0: number, i1: number, openStart: boolean, openEnd: boolean): Trip {
+function trip(p: Points, i0: number, i1: number, openStart: boolean, openEnd: boolean, quietKmh: number): Trip {
   let m = 0;
   let silentM = 0;
   let silentMs = 0;
@@ -147,7 +164,7 @@ function trip(p: Points, i0: number, i1: number, openStart: boolean, openEnd: bo
     const d = distanceM(p, k - 1, k);
     const gap = time(p, k) - time(p, k - 1);
     m += d;
-    if (gap >= SILENT_MIN_MS) {
+    if (silentGap(p, k, quietKmh)) {
       silentM += d;
       silentMs += gap;
     }
@@ -215,6 +232,7 @@ export function daily(p: Points, s: Segments, days: readonly number[]): DayTotal
       const b = time(p, k);
       if (b <= a) continue;
       const km = moving ? distanceM(p, k - 1, k) / 1000 : 0;
+      const silent = moving && silentGap(p, k, s.quietKmh);
       for (let d = dayOf(a), at = a; at < b && d < out.length; d++) {
         const end = Math.min(b, days[d + 1] ?? b);
         const o = out[d];
@@ -223,7 +241,7 @@ export function daily(p: Points, s: Segments, days: readonly number[]): DayTotal
           o.covered = true;
           if (moving) {
             o.km += km * share;
-            if (b - a >= SILENT_MIN_MS) {
+            if (silent) {
               o.silentKm += km * share;
               o.silentMs += end - at;
             } else {

@@ -16,7 +16,7 @@ import { fieldDefsForWrite, UNIT_FIELDS } from '../common/field-defs.controller'
 import { DatabaseService } from '../db/database.service';
 
 // OpenAPI `copyUnitSettings` (M08): нэг машины тохиргоог бусад руу. Машин бүрд өөр байх зүйл (нэр, дугаар, VIN, бүлэг,
-// төхөөрөмж) энд байхгүй. Мэдрэгч, аялал, түлшний тохиргоо нэмэгдэхэд COPYABLE-д нэмнэ.
+// төхөөрөмж) энд байхгүй. Мэдрэгч, түлшний тохиргоо нэмэгдэхэд COPYABLE-д нэмнэ.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const Id = z
@@ -25,7 +25,9 @@ const Id = z
   .pipe(z.string().regex(UUID, { error: 'UUID биш' }));
 
 /** Дараалал нь UPDATE_SQL-ийн $4…-тэй ижил. */
-const COPYABLE = ['type', 'icon', 'color', 'ignition_sensor', 'make', 'model', 'year', 'fuel_type', 'capacity_kg'] as const;
+const COPYABLE = [
+  'type', 'icon', 'color', 'ignition_sensor', 'make', 'model', 'year', 'fuel_type', 'capacity_kg', 'stop_min_minutes', 'stop_speed_kmh',
+] as const;
 type Copyable = (typeof COPYABLE)[number];
 /** Нэг transaction-д түгжих машин. */
 const MAX_UNITS = 500;
@@ -56,7 +58,7 @@ export interface CopyView {
 
 // Эх ба хүлээн авагчийг нэг дарааллаар түгжинэ: зэрэг хоёр хуулалт гацахгүй. ACL: харагдах машин.
 const LOCK_SQL = `SELECT u.id::text AS id, u.name, u.type, u.icon, u.color, u.ignition_sensor, u.make, u.model, u.year,
-         u.fuel_type, u.capacity_kg, u.custom_fields
+         u.fuel_type, u.capacity_kg, u.stop_min_minutes, u.stop_speed_kmh, u.custom_fields
     FROM units u
    WHERE u.tenant_id = $1 AND u.id = ANY($3::uuid[]) AND u.status <> 'deleted'
      AND u.id IN (SELECT unit_id FROM app.visible_unit_ids($2))
@@ -71,7 +73,9 @@ const UPDATE_SQL = `UPDATE units u SET
          year            = CASE WHEN 'year'            = ANY($3::text[]) THEN $10::smallint ELSE u.year END,
          fuel_type       = CASE WHEN 'fuel_type'       = ANY($3::text[]) THEN $11 ELSE u.fuel_type END,
          capacity_kg     = CASE WHEN 'capacity_kg'     = ANY($3::text[]) THEN $12::integer ELSE u.capacity_kg END,
-         custom_fields   = u.custom_fields || $13::jsonb
+         stop_min_minutes = CASE WHEN 'stop_min_minutes' = ANY($3::text[]) THEN $13::smallint ELSE u.stop_min_minutes END,
+         stop_speed_kmh  = CASE WHEN 'stop_speed_kmh'  = ANY($3::text[]) THEN $14::smallint ELSE u.stop_speed_kmh END,
+         custom_fields   = u.custom_fields || $15::jsonb
    WHERE u.tenant_id = $1 AND u.id = ANY($2::uuid[])`;
 
 @Controller('v1/units')

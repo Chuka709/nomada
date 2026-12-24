@@ -1,8 +1,8 @@
 // Тайлангийн газрын зургийн тойм: машин бүрийн хялбаршуулсан зам ба удаан зогсолт. Бүтэн түүхий зам биш: 500 машин,
 // 93 хоног ч нэг файлд багтана. Нарийн замыг «Замын түүх» харуулна.
-import { distanceM, type Points, segment, SILENT_MIN_MS, spanMs } from './segments';
+import { distanceM, type Points, segment, silentGap, spanMs } from './segments';
 
-import { type ReportUnit, usable } from './tables';
+import { type ReportUnit, stopRule, usable } from './tables';
 
 const MAX_VERTICES = 60_000;
 const MAX_UNIT_VERTICES = 4_000;
@@ -63,14 +63,14 @@ const round5 = (v: number): number => Math.round(v * 1e5) / 1e5;
 export function mapUnit(u: ReportUnit, raw: Points, unitCount: number): MapUnit | null {
   if (raw.length === 0) return null;
   const p = usable(u, raw);
-  const s = segment(p);
+  const s = segment(p, stopRule(u));
   const at = (i: number): [number, number] => [round5(p.lon[i] ?? 0), round5(p.lat[i] ?? 0)];
   const budget = Math.max(20, Math.min(MAX_UNIT_VERTICES, Math.floor(MAX_VERTICES / unitCount)));
   // Төсөвт багтахгүй олон тасалдлаас хамгийн холыг нь л тасархай зурна; богиныг нь замтай залгана.
   const silent: { k: number; m: number }[] = [];
   for (const trip of s.trips) {
     for (let k = trip.i0 + 1; k <= trip.i1; k++) {
-      if ((p.t[k] ?? 0) - (p.t[k - 1] ?? 0) >= SILENT_MIN_MS) silent.push({ k, m: distanceM(p, k - 1, k) });
+      if (silentGap(p, k, s.quietKmh)) silent.push({ k, m: distanceM(p, k - 1, k) });
     }
   }
   const breaks = new Set(silent.sort((a, b) => b.m - a.m).slice(0, Math.floor(budget / 4)).map((x) => x.k));

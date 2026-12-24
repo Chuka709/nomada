@@ -5,7 +5,7 @@ import { findStops, type Track, trackStats } from '@/track/track-api';
 
 export interface DaySummary {
   km: number;
-  /** Нийт хугацаанаас 5 мин+ зогсолтуудыг хассан. */
+  /** Нийт хугацаанаас зогсолтуудыг хассан. */
   drivingMs: number;
 }
 export function daySummary(tr: Track): DaySummary {

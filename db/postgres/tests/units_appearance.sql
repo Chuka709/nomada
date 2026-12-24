@@ -56,4 +56,15 @@ SELECT pg_temp.expect_error($$UPDATE units SET ignition_sensor = NULL
 SELECT pg_temp.expect_ok($$UPDATE units SET icon = NULL, color = NULL
   WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, 'icon/өнгийг арилгах');
 
+-- Аялал, зогсолтын босго (20270126000100).
+SELECT pg_temp.expect_true(
+  (SELECT stop_min_minutes = 5 AND stop_speed_kmh = 3 FROM units WHERE id = 'a5000000-0000-7000-8000-000000000101'),
+  'анхдагч босго: 5 мин, 3 км/ц');
+SELECT pg_temp.expect_ok($$UPDATE units SET stop_min_minutes = 120, stop_speed_kmh = 10
+  WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, 'босгын дээд хязгаар');
+SELECT pg_temp.expect_error($$UPDATE units SET stop_min_minutes = 0
+  WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, '23514', 'зогсолт 0 мин');
+SELECT pg_temp.expect_error($$UPDATE units SET stop_speed_kmh = 11
+  WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, '23514', 'хөдөлгөөнгүй хурд 11');
+
 ROLLBACK;

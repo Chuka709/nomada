@@ -377,6 +377,10 @@ components:
           minimum: 0
           maximum: 200000
           description: Ачааны даац, кг.
+        stop_min_minutes:
+          $ref: '#/components/schemas/StopMinMinutes'
+        stop_speed_kmh:
+          $ref: '#/components/schemas/StopSpeedKmh'
         active:
           type: boolean
           description: false бол өгөгдөл хүлээн авахгүй (төлбөр, түр зогсоолт).
@@ -462,6 +466,18 @@ components:
         - brown
         - beige
 
+    StopMinMinutes:
+      type: integer
+      minimum: 1
+      maximum: 120
+      default: 5
+      description: Зогсолтын доод хугацаа, минут. Үүнээс удаан хөдлөөгүй бол тайлан, замд зогсолт гэж тооцож, аялал дуусна.
+    StopSpeedKmh:
+      type: integer
+      minimum: 1
+      maximum: 10
+      default: 3
+      description: Үүнээс бага хурдыг хөдөлгөөнгүй гэж үзнэ, км/ц.
     IgnitionSensor:
       type: string
       description: |

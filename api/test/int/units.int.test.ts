@@ -221,6 +221,9 @@ describe('PATCH /v1/units/{unit_id}', () => {
       ignition_sensor: 'none',
       plate_number: '1234УБА',
     });
+    const rule = await api.patch(`/v1/units/${u.id}`, o, { stop_min_minutes: 15, stop_speed_kmh: 6 });
+    expect(rule.json()).toMatchObject({ stop_min_minutes: 15, stop_speed_kmh: 6, color: 'yellow' });
+    expect((await api.patch(`/v1/units/${u.id}`, o, { stop_min_minutes: 5, stop_speed_kmh: 3 })).statusCode).toBe(200);
     const cleared = await api.patch(`/v1/units/${u.id}`, o, { icon: null, color: null, ignition_sensor: 'connected' });
     expect(cleared.json()).toMatchObject({ icon: null, color: null, ignition_sensor: 'connected', plate_number: '1234УБА' });
     const got = (await api.get(`/v1/units/${u.id}?fields=icon,color,ignition_sensor`, o)).json() as Record<string, unknown>;
@@ -258,6 +261,11 @@ describe('PATCH /v1/units/{unit_id}', () => {
       { color: 'lime' },
       { ignition_sensor: 'maybe' },
       { ignition_sensor: null },
+      { stop_min_minutes: 0 },
+      { stop_min_minutes: 121 },
+      { stop_min_minutes: null },
+      { stop_speed_kmh: 11 },
+      { stop_speed_kmh: 2.5 },
       { name: '' },
       { name: null },
       { type: 'tank' },

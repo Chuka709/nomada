@@ -66,6 +66,8 @@ describe('машины файл', () => {
       year: 2019,
       fuel_type: 'diesel',
       capacity_kg: 20500,
+      stop_min_minutes: 5,
+      stop_speed_kmh: 3,
       custom_fields: { company: 'А ХХК', leased: true, until: '2027-01-05' },
       group_ids: ['g4'],
       device: {
@@ -81,6 +83,8 @@ describe('машины файл', () => {
       plate_number: '5678 УБА',
       type: 'car',
       ignition_sensor: 'connected',
+      stop_min_minutes: 5,
+      stop_speed_kmh: 3,
       group_ids: ['g1'],
       device: { device_identifier: '861111111100001', protocol: 'gt06' },
     });

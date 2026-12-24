@@ -57,8 +57,14 @@ function decodeCursor(cursor: string): number {
 // ACL + асаалтын мэдрэгч: утас холбогдоогүй (`ignition_sensor = 'none'`) бол төхөөрөмжийн `ign` бодит биш —
 // төлөвийн API-тай адил буцаахгүй (зогсолтын тооцоог төөрөгдүүлнэ).
 const VISIBLE_SQL = `
-  SELECT u.ignition_sensor FROM app.visible_unit_ids($1) v JOIN units u ON u.id = v.unit_id
+  SELECT u.ignition_sensor, u.stop_min_minutes, u.stop_speed_kmh FROM app.visible_unit_ids($1) v JOIN units u ON u.id = v.unit_id
    WHERE v.unit_id = $2::uuid`;
+
+interface VisibleUnit {
+  ignition_sensor: string;
+  stop_min_minutes: number;
+  stop_speed_kmh: number;
+}
 
 // Sink-ийн дахин оролдлогын давхардал merge-ээс өмнө харагдаж болно — LIMIT 1 BY device_time (шинэ мөр).
 // Алиас нь баганын нэрээс өөр: ClickHouse-д алиас багана сүүдэрлэж, WHERE-ийг эвдэнэ.
@@ -153,8 +159,13 @@ export class TrackController {
     @CurrentPrincipal() p: Principal,
     @Param('unit_id') unitParam: string,
     @Query() query: unknown,
-  ): Promise<{ unit_id: string; data: TrackPoint[]; next_cursor: string | null }> {
-    const { unitId, q, rows, ignitionKnown } = await this.#read(p, unitParam, query, TrackQuery);
+  ): Promise<{
+    unit_id: string;
+    data: TrackPoint[];
+    next_cursor: string | null;
+    stop_rule: { min_minutes: number; speed_kmh: number };
+  }> {
+    const { unitId, q, rows, ignitionKnown, unit } = await this.#read(p, unitParam, query, TrackQuery);
     const page = rows.slice(0, q.limit);
     const last = page.at(-1);
     // Хялбарчлал хуудас бүрт: хуудасны эхний/сүүлийн цэг үргэлж үлдэнэ — хуудаснуудын зам тасрахгүй.
@@ -166,6 +177,7 @@ export class TrackController {
         return r === undefined ? [] : [toPoint(r, ignitionKnown)];
       }),
       next_cursor: rows.length > q.limit && last !== undefined ? encodeCursor(last.t) : null,
+      stop_rule: { min_minutes: unit.stop_min_minutes, speed_kmh: unit.stop_speed_kmh },
     };
   }
 
@@ -208,7 +220,7 @@ export class TrackController {
     unitParam: string,
     query: unknown,
     schema: z.ZodType<Q>,
-  ): Promise<{ unitId: string; q: Q; rows: Row[]; ignitionKnown: boolean }> {
+  ): Promise<{ unitId: string; q: Q; rows: Row[]; ignitionKnown: boolean; unit: VisibleUnit }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const unitId = unitParam.toLowerCase();
     if (!UUID.test(unitId)) throw new BadRequestException('unit_id: UUID биш');
@@ -223,7 +235,7 @@ export class TrackController {
     const after = q.after === undefined ? fromMs - 1 : decodeCursor(q.after);
 
     const visible = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<{ ignition_sensor: string }>(VISIBLE_SQL, [p.userId, unitId]),
+      tx.query<VisibleUnit>(VISIBLE_SQL, [p.userId, unitId]),
     );
     const unit = visible[0];
     if (unit === undefined) throw new NotFoundException();
@@ -243,7 +255,7 @@ export class TrackController {
         },
         Row,
       );
-      return { unitId, q, rows, ignitionKnown };
+      return { unitId, q, rows, ignitionKnown, unit };
     } catch (err) {
       if (err instanceof ClickHouseUnavailableError) {
         this.log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);

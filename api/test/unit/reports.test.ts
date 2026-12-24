@@ -8,8 +8,8 @@ import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/fi
 import { mapUnit, simplify } from '../../src/reports/map-data';
 import { fit, PDF_TABLE_ROWS, pdfCell, printable, renderPdf, scale } from '../../src/reports/pdf';
 import { decodePoints } from '../../src/reports/point-reader';
-import { ReportRejected, runReport } from '../../src/reports/run-report';
-import { type Points, segment, spanMs } from '../../src/reports/segments';
+import { ReportRejected, runReport, stopText } from '../../src/reports/run-report';
+import { daily, type Points, segment, spanMs } from '../../src/reports/segments';
 import { engineSpans, gaps, ignitionFault, type ReportZone, speeding, visitFinder } from '../../src/reports/signals';
 import { toShape } from '../../src/alerts/zones';
 import type { RouteRow } from '../../src/reports/route-tables';
@@ -20,7 +20,7 @@ type Sample = [number, number, number | null, boolean | null];
 const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/report-segments/cases.json'), 'utf8')) as {
   lat0: number;
   lon: number;
-  cases: { name: string; points: Sample[]; stops: [number, number][]; trip_km: number }[];
+  cases: { name: string; rule?: [number, number]; points: Sample[]; stops: [number, number][]; trip_km: number }[];
 };
 const M_PER_DEG = 111_194.93;
 const T0 = Date.parse('2026-12-14T00:00:00Z');
@@ -34,9 +34,9 @@ const points = (list: Sample[], t0 = T0): Points => ({
 });
 
 describe('segment: schemas/report-segments/cases.json', () => {
-  it.each(file.cases)('$name', ({ points: list, stops, trip_km }) => {
+  it.each(file.cases)('$name', ({ points: list, rule: [minMinutes, speedKmh] = [5, 3], stops, trip_km }) => {
     const p = points(list);
-    const s = segment(p);
+    const s = segment(p, { minMinutes, speedKmh });
     expect(s.stops.map((r) => [r.i0, r.i1].map((i) => ((p.t[i] ?? 0) - T0) / 1000))).toEqual(stops);
     expect(s.trips.reduce((a, t) => a + t.km, 0)).toBeCloseTo(trip_km, 2);
   });
@@ -48,8 +48,16 @@ describe('segment: schemas/report-segments/cases.json', () => {
     expect(trip?.cut).toBe('both');
     expect(trip && spanMs(p, trip)).toBe(3_540_000);
   });
+  it('аялалд үлдсэн зогсоолын мэдээлэлгүй завсар «холбоогүй явсан» биш', () => {
+    const p = points([[0, 0, 40, null], [60, 600, 0, null], [660, 620, 0, null], [720, 1200, 40, null], [1320, 11200, 60, null]]);
+    const s = segment(p, { minMinutes: 15, speedKmh: 3 });
+    expect(s.stops).toEqual([]);
+    expect(s.trips.map((t) => [t.silentMs, Math.round(t.silentKm), t.shortStops])).toEqual([[600_000, 10, 1]]);
+    const [day] = daily(p, s, [T0, T0 + 86_400_000]);
+    expect(day).toMatchObject({ silentMs: 600_000, driveMs: 720_000, stopMs: 0, trips: 1 });
+  });
   it('хоосон, ганц цэг', () => {
-    expect(segment(points([]))).toEqual({ stops: [], shortStops: [], trips: [] });
+    expect(segment(points([]))).toEqual({ stops: [], shortStops: [], trips: [], quietKmh: 3 });
     expect(segment(points([[0, 0, 50, null]])).trips).toEqual([]);
   });
 });
@@ -73,7 +81,7 @@ const zone = new Zone('Asia/Ulaanbaatar');
 const extras = (x: Partial<Extras> = {}): Extras => ({
   speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
 });
-const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true };
+const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true, stop_min: 5, stop_speed: 3 };
 const cell = (table: keyof typeof DEFS, row: Row | undefined, key: string) => row?.[DEFS[table].columns.findIndex((c) => c.key === key)];
 
 describe('хүснэгт', () => {
@@ -345,7 +353,7 @@ describe('график', () => {
 });
 
 describe('газрын зургийн тойм', () => {
-  const unit: ReportUnit = { id: 'u', name: 'A', plate: null, ignition: true };
+  const unit: ReportUnit = { id: 'u', name: 'A', plate: null, ignition: true, stop_min: 5, stop_speed: 3 };
   it('шулуун замын дундах цэгийг хасаж, эргэлтийг үлдээнэ', () => {
     const p = points([[0, 0, 40, null], [10, 100, 40, null], [20, 200, 40, null], [30, 300, 40, null]]);
     p.lon[3] = file.lon + 0.01;
@@ -415,7 +423,7 @@ describe('runReport', () => {
     tenant_id: 't', id: 'r', attempt: 1, tenant_name: 'A', tables: ['summary', 'stops'], scope_label: 'Бүх машин',
     from_date: '2026-12-14', to_date: '2026-12-14', timezone: 'Asia/Ulaanbaatar', created_at: new Date(), units_hidden: 1,
     options: { speed_limit_kmh: 80, geofence_ids: [] },
-    units: Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: `M${String(i)}`, plate: null, ignition: true })),
+    units: Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: `M${String(i)}`, plate: null, ignition: true, stop_min: 5, stop_speed: 3 })),
   };
   const still = points([[0, 0, 0, null], [600, 0, 0, null]]);
   const o = { signal: new AbortController().signal, onProgress: () => undefined };
@@ -495,4 +503,16 @@ it('decodePoints: RowBinary', () => {
   const p = decodePoints(b);
   expect([p.length, p.t[0], p.lat[0], p.lon[0], p.speed[0], p.ign[0]]).toEqual([1, 1_797_206_400_123, 47.9, 106.9, Number.NaN, -1]);
   expect(() => decodePoints(b.subarray(1))).toThrow();
+});
+
+describe('stopText', () => {
+  const u = (name: string, stop_min = 5, stop_speed = 3) => ({ id: name, name, plate: null, ignition: true, stop_min, stop_speed });
+  it('ижил босго нэг өгүүлбэр, өөр босготой машиныг нэрлэнэ', () => {
+    expect(stopText([u('А'), u('Б')])).toBe(
+      'Хурд 3 км/ц-ээс бага, 5 минут ба түүнээс удаан. Түр зогсолт: 30 секундээс удаан ч энэ хугацаанд хүрээгүй.',
+    );
+    expect(stopText([u('В', 15, 6), u('А'), u('Б')])).toContain('удаан. В: хурд 6 км/ц-ээс бага, 15 минут ба түүнээс удаан. Түр');
+    const many = Array.from({ length: 12 }, (_, i) => u(`М${String(i)}`, 10));
+    expect(stopText([...many, ...Array.from({ length: 13 }, (_, i) => u(`А${String(i)}`))])).toContain('М9 болон өөр 2: хурд');
+  });
 });

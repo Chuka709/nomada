@@ -10,6 +10,7 @@ import { loadMatched, type MatchedTrack } from './matched-api';
 import { PlayControls, usePlayback } from './playback';
 import SensorLane from './SensorLane';
 import {
+  DEFAULT_STOP,
   findStops,
   loadTrack,
   positionAt,
@@ -307,7 +308,7 @@ export default function TrackPanel({
               <i className="track__sw track__sw--2" /> &gt; 90
             </span>
             <span>
-              <i className="track__dot" /> зогсолт ≥ 5 мин
+              <i className="track__dot" /> зогсолт ≥ {(track.stopRule ?? DEFAULT_STOP).minMinutes} мин
             </span>
             {matched?.offRoad.includes(1) && (
               <span>

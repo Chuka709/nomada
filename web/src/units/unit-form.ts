@@ -31,6 +31,8 @@ export const ApiUnit = z.object({
   year: z.number().nullable(),
   fuel_type: z.string().nullable(),
   capacity_kg: z.number().nullable(),
+  stop_min_minutes: z.number().default(5),
+  stop_speed_kmh: z.number().default(3),
   custom_fields: z.record(z.string(), z.unknown()),
   group_ids: z.array(z.string()).default([]),
   created_at: z.string().optional(),
@@ -51,6 +53,8 @@ export interface FormValues {
   fuel_type: string;
   /** Тонноор (маягтад), API-д кг. */
   capacity_t: string;
+  stop_min_minutes: string;
+  stop_speed_kmh: string;
   /** Нэмэлт талбар: текст, тоо, огноо, сонголт — мөр; boolean — 'true' | 'false' | ''. */
   custom: Record<string, string>;
   /** Бүлгийн ID (зөвхөн хэрэглэгчид харагдах бүлгүүд — маягт ачаалахад шүүнэ). */
@@ -70,6 +74,8 @@ export const EMPTY: FormValues = {
   year: '',
   fuel_type: '',
   capacity_t: '',
+  stop_min_minutes: '5',
+  stop_speed_kmh: '3',
   custom: {},
   groups: [],
 };
@@ -91,6 +97,8 @@ export function fromUnit(u: ApiUnit, defs: readonly FieldDef[]): FormValues {
     year: u.year === null ? '' : String(u.year),
     fuel_type: str(u.fuel_type),
     capacity_t: u.capacity_kg === null ? '' : String(u.capacity_kg / 1000),
+    stop_min_minutes: String(u.stop_min_minutes),
+    stop_speed_kmh: String(u.stop_speed_kmh),
     custom,
     groups: [...u.group_ids],
   };
@@ -183,6 +191,13 @@ export function toPayload(
     capacity = Math.round(tons * 1000);
     if (!Number.isFinite(tons) || capacity < 0 || capacity > 200_000) errors.capacity_t = '0–200 тонн';
   }
+  const whole = (k: 'stop_min_minutes' | 'stop_speed_kmh', max: number): number => {
+    const n = v[k].trim() === '' ? Number.NaN : Number(v[k].trim());
+    if (!Number.isInteger(n) || n < 1 || n > max) errors[k] = `1–${String(max)} хоорондох бүхэл тоо`;
+    return n;
+  };
+  const stopMin = whole('stop_min_minutes', 120);
+  const stopSpeed = whole('stop_speed_kmh', 10);
   if (v.groups.length > MAX_GROUPS) errors.groups = `Хамгийн ихдээ ${String(MAX_GROUPS)} бүлэг`;
   const { custom, errors: customErrors } = customPayload(v.custom, defs);
   for (const [k, message] of Object.entries(customErrors)) errors[`custom.${k}`] = message;
@@ -202,6 +217,8 @@ export function toPayload(
       year,
       fuel_type: t(v.fuel_type),
       capacity_kg: capacity,
+      stop_min_minutes: stopMin,
+      stop_speed_kmh: stopSpeed,
       custom_fields: custom,
       group_ids: [...new Set(v.groups)].sort(),
     },
