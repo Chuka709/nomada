@@ -22,6 +22,7 @@ export const TABLE_GROUPS = [
       { key: 'geofence_visits', label: 'Геозонд очсон', hint: 'Орсон, гарсан цаг, дотор байсан хугацаа' },
       { key: 'engine_hours', label: 'Мото цаг', hint: 'Хөдөлгөөнтэй ба сул зогсолт. Асаалтын мэдрэгч хэрэгтэй' },
       { key: 'events', label: 'Үйл явдал', hint: 'Анхааруулгын дүрмээр бүртгэгдсэн' },
+      { key: 'sensors', label: 'Мэдрэгч', hint: 'Түлш, хүчдэл, температур: өдрийн эхний, сүүлийн, бага, их' },
     ],
   },
   {
@@ -45,6 +46,7 @@ const TABLE_PERMISSION: Partial<Record<TableKey, string>> = {
   geofence_visits: 'positions.view',
   events: 'positions.view',
   last_data: 'positions.view',
+  sensors: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
 };
@@ -98,6 +100,18 @@ const Chart = z.object({
   more: z.number(),
 });
 export type ReportChart = z.infer<typeof Chart>;
+const Days = z.array(z.number().nullable());
+const SensorChart = z.object({
+  unit: z.string(),
+  sensor: z.string(),
+  measure: z.string(),
+  labels: z.array(z.string()),
+  /** Утгагүй өдөр null. */
+  min: Days,
+  max: Days,
+  avg: Days,
+});
+export type ReportSensorChart = z.infer<typeof SensorChart>;
 const LonLat = z.tuple([z.number(), z.number()]);
 const MapUnit = z.object({
   id: z.string(),
@@ -147,6 +161,8 @@ const Run = z.object({
       units_without_data: z.number(),
       tables: z.array(Table),
       charts: z.array(Chart),
+      sensor_charts: z.array(SensorChart).default([]),
+      sensor_charts_more: z.number().default(0),
       map: z.boolean(),
       pdf: z.boolean(),
     })

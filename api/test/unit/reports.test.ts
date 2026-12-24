@@ -6,12 +6,14 @@ import type { ReportJob } from '../../src/db/reports-db';
 import { Charts } from '../../src/reports/charts';
 import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/files';
 import { mapUnit, simplify } from '../../src/reports/map-data';
-import { fit, PDF_TABLE_ROWS, pdfCell, printable, renderPdf, scale } from '../../src/reports/pdf';
+import { fit, PDF_TABLE_ROWS, pdfCell, printable, rangeScale, renderPdf, scale } from '../../src/reports/pdf';
 import { decodePoints } from '../../src/reports/point-reader';
 import { ReportRejected, runReport, stopText } from '../../src/reports/run-report';
 import { daily, type Points, segment, spanMs } from '../../src/reports/segments';
 import { engineSpans, gaps, ignitionFault, type ReportZone, speeding, visitFinder } from '../../src/reports/signals';
 import { toShape } from '../../src/alerts/zones';
+import { batches } from '../../src/reports/sensor-reader';
+import { type Bucket, type ReportSensor, SensorCharts, sensorDays, sensorRows } from '../../src/reports/sensor-table';
 import type { RouteRow } from '../../src/reports/route-tables';
 import { type AlertRow, DEFS, type Extras, type ReportUnit, type Row, TABLES, Totals, unitRows } from '../../src/reports/tables';
 import { dayCount, dayStarts, Zone } from '../../src/reports/zone';
@@ -79,7 +81,7 @@ describe('Zone', () => {
 
 const zone = new Zone('Asia/Ulaanbaatar');
 const extras = (x: Partial<Extras> = {}): Extras => ({
-  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
+  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], sensors: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
 });
 const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true, stop_min: 5, stop_speed: 3 };
 const cell = (table: keyof typeof DEFS, row: Row | undefined, key: string) => row?.[DEFS[table].columns.findIndex((c) => c.key === key)];
@@ -404,6 +406,7 @@ describe('PDF', () => {
     const input = (n: number) => ({
       title: 'Тайлан', subtitle: 'A', about: [['Байгууллага', 'A']] as [string, string][],
       charts: [{ key: 'k', title: 'Гүйлт', unit: 'км', kind: 'day' as const, series: ['a', 'b'], labels: ['2026-12-14', '2026-12-15'], values: [[1, 2], [0, 1]], more: 0 }],
+      sensorCharts: [{ unit: 'М1', sensor: 'Тэжээл', measure: 'В', labels: ['2026-12-14', '2026-12-15'], min: [27, null], max: [28.5, null], avg: [28, null] }],
       tables: [{ title: 'Аялал', columns, rows: rows.slice(0, n), total: ['Нийт', 5] as Row, count: n }, { title: 'Хоосон', columns, rows: [], total: null, count: 0 }],
     });
     const pages = async (n: number): Promise<number> => {
@@ -415,6 +418,93 @@ describe('PDF', () => {
     expect(await pages(3)).toBe(2);
     expect(await pages(PDF_TABLE_ROWS + 5)).toBe(await pages(PDF_TABLE_ROWS));
     await expect(renderPdf(input(3), zone, AbortSignal.abort())).rejects.toThrow();
+  });
+});
+
+const raw = { valid_from: null, valid_min: null, valid_max: null, table: [] };
+const volts: ReportSensor = {
+  name: 'Тэжээл', kind: 'voltage', unit: 'В', sources: [{ param: 'power', factor: 1 }], only_ignition_on: false, calibrations: [raw],
+};
+/** ClickHouse-ийн бүлэглэлт (sensor-reader.ts): өдөр, үе, хүснэгтийн хэсэг, хасагдсан эсэх. Утга: [өдөр, цаг, x, үе, ok]. */
+const group = (list: [number, number, number, number?, boolean?][], s: ReportSensor = volts, sensor = 0): Bucket[] => {
+  const out = new Map<string, Bucket>();
+  for (const [day, at, x, per = 0, ok = true] of list) {
+    const seg = (s.calibrations[per]?.table ?? []).filter((p) => p.x <= x).length;
+    const key = [day, per, seg, ok].join();
+    const b = out.get(key);
+    if (b) out.set(key, { ...b, n: b.n + 1, total: b.total + x, min: Math.min(b.min, x), max: Math.max(b.max, x), last: x, lastAt: at });
+    else out.set(key, { sensor, day, per, ok, n: 1, total: x, min: x, max: x, first: x, firstAt: at, last: x, lastAt: at });
+  }
+  return [...out.values()];
+};
+describe('мэдрэгч', () => {
+  const cases = (JSON.parse(readFileSync(join(__dirname, '../../../schemas/sensors/cases.json'), 'utf8')) as {
+    cases: { name: string; table: [number, number][]; values: [number, number][] }[];
+  }).cases;
+  const date = (d: number) => `2026-12-${String(14 + d)}`;
+  const rowsOf = (list: [ReportSensor, Bucket[]][]) =>
+    sensorRows(['М', null], sensorDays(list.map(([s]) => s), list.flatMap(([, b], i) => b.map((x) => ({ ...x, sensor: i })))), date).map((r) => r.slice(2));
+
+  it.each(cases)('cases.json: $name — бүлгээр тооцсон нь бичлэг бүрийг тохируулсантай тэнцүү', ({ table, values }) => {
+    const s = { ...volts, calibrations: [{ ...raw, table: table.map(([x, y]) => ({ x, y })) }] };
+    const [day] = sensorDays([s], group(values.map(([x], i) => [0, i, x]), s))[0]?.days ?? [];
+    const ys = values.map(([, y]) => y);
+    expect(day?.n).toBe(values.length);
+    expect(day?.value?.avg).toBeCloseTo(ys.reduce((a, b) => a + b, 0) / ys.length, 6);
+    expect([day?.value?.first, day?.value?.last]).toEqual([ys[0], ys.at(-1)]);
+    expect([day?.value?.min, day?.value?.max]).toEqual([Math.min(...ys), Math.max(...ys)]);
+  });
+  it('үе бүр өөрийн хүснэгтээр; хасагдсан утга тоонд л орно', () => {
+    const tank = { ...volts, name: 'Түлш', kind: 'fuel_level' as const, unit: 'л', calibrations: [
+      { ...raw, table: [{ x: 0, y: 0 }, { x: 10, y: 100 }] }, { ...raw, valid_from: '2026-12-14T06:00:00Z', table: [{ x: 0, y: 0 }, { x: 10, y: 400 }] },
+    ] };
+    expect(rowsOf([[tank, group([[0, 1, 5], [0, 2, 99, 0, false], [0, 3, 5, 1]], tank)]])).toEqual([
+      ['Түлш', 'л', '2026-12-14', 50, 200, 150, 50, 125, 200, 2, 1, null],
+    ]);
+  });
+  it('мэдрэгчгүй, утга ирээгүй, бүгд хасагдсан: 0 биш, шалтгаан', () => {
+    expect(rowsOf([])).toEqual([[null, null, null, null, null, null, null, null, null, null, null, 'Мэдрэгч тохируулаагүй']]);
+    expect(rowsOf([[volts, []]])[0]?.at(-1)).toBe('Энэ хугацаанд утга ирээгүй');
+    expect(rowsOf([[volts, group([[1, 1, 0, 0, false]])]])[0]).toEqual([
+      'Тэжээл', 'В', '2026-12-15', null, null, null, null, null, null, 0, 1, expect.stringContaining('хасагдсан'),
+    ]);
+  });
+  it('тоолуурт дундаж, хүчдэлд өөрчлөлт алга; тийм/үгүй үгээр', () => {
+    const odo = { ...volts, name: 'Гүйлт', kind: 'odometer' as const, unit: 'км' };
+    const door = { ...volts, name: 'Хаалга', kind: 'digital' as const, unit: '' };
+    expect(rowsOf([[odo, group([[0, 1, 100.123], [0, 2, 180.5]])], [volts, group([[0, 1, 27], [0, 2, 28.006]])], [door, group([[0, 1, 0], [0, 2, 1]])]])).toEqual([
+      ['Гүйлт', 'км', '2026-12-14', 100.12, 180.5, 80.38, 100.12, null, 180.5, 2, 0, null],
+      ['Тэжээл', 'В', '2026-12-14', 27, 28.01, null, 27, 27.5, 28.01, 2, 0, null],
+      ['Хаалга', null, '2026-12-14', 'Үгүй', 'Тийм', null, 'Үгүй', null, 'Тийм', 2, 0, null],
+    ]);
+  });
+  it('хоёр сав: нийлбэр зөвхөн хоёулаа утгатай өдөр; хувь, өөр нэгж нэмэгдэхгүй', () => {
+    const tank = (name: string, unit = 'л'): ReportSensor => ({ ...volts, name, kind: 'fuel_level', unit });
+    const a = group([[0, 1, 100], [0, 2, 80], [1, 3, 80]]);
+    const b = group([[0, 1, 50], [0, 2, 60]]);
+    const total = (x: ReportSensor, y: ReportSensor) => rowsOf([[x, a], [y, b]]).slice(3);
+    expect(total(tank('1'), tank('2'))).toEqual([['Нийт түлш (2 сав)', 'л', '2026-12-14', 150, 140, -10, null, 145, null, null, null, null]]);
+    for (const u of ['%', '', 'мм']) expect(total(tank('1', u === 'мм' ? 'л' : u), tank('2', u))).toEqual([]);
+  });
+  it('график: дутуу өдөр null, ганц өдөрт алга, 12-оос илүүг тоолно', () => {
+    const list = sensorDays([volts], group([[0, 1, 27], [0, 2, 29], [2, 3, 28]]));
+    const charts = new SensorCharts(['a', 'b', 'c']);
+    for (let i = 0; i < 14; i++) charts.add(`М${String(i)}`, list);
+    expect(charts.list).toHaveLength(12);
+    expect(charts.more).toBe(2);
+    expect(charts.list[0]).toEqual({ unit: 'М0', sensor: 'Тэжээл', measure: 'В', labels: ['a', 'b', 'c'], min: [27, null, 28], max: [29, null, 28], avg: [28, null, 28] });
+    const one = new SensorCharts(['a']);
+    one.add('М', list);
+    expect(one.list).toEqual([]);
+    expect(rangeScale(27.1, 28.4)).toEqual([27, 27.5, 28, 28.5]);
+    expect(rangeScale(0, 0)).toEqual([-1, -0.5, 0, 0.5, 1]);
+  });
+  it('асуулгад хуваах: 10 мэдрэгч, 2000 цэгээс ихгүй', () => {
+    const big = { ...volts, calibrations: [{ ...raw, table: Array.from({ length: 100 }, (_, x) => ({ x, y: x })) }] };
+    const sizes = (n: number, s: ReportSensor) => batches(Array.from({ length: n }, () => s)).map((b) => [b.from, b.list.length]);
+    expect(sizes(23, volts)).toEqual([[0, 10], [10, 10], [20, 3]]);
+    const huge = { ...big, calibrations: Array.from({ length: 12 }, () => big.calibrations).flat() };
+    expect(sizes(3, huge)).toEqual([[0, 1], [1, 1], [2, 1]]);
   });
 });
 
@@ -433,6 +523,8 @@ describe('runReport', () => {
     zones: () => Promise.reject(new Error('zones')),
     alerts: () => Promise.reject(new Error('alerts')),
     routes: () => Promise.reject(new Error('routes')),
+    sensors: () => Promise.reject(new Error('sensors')),
+    sensorBuckets: () => Promise.reject(new Error('sensorBuckets')),
   };
 
   it('машины дарааллыг хадгалж, хуудас ба файл бичнэ', async () => {
@@ -462,8 +554,11 @@ describe('runReport', () => {
   it('сонгосон хүснэгтийн эх өгөгдөл машин бүрээр', async () => {
     const seen: string[] = [];
     const r = await runReport(
-      { ...job, tables: ['geofence_visits', 'events', 'last_data', 'routes'], units: job.units.slice(0, 2) },
+      { ...job, tables: ['geofence_visits', 'events', 'last_data', 'routes', 'sensors'], units: job.units.slice(0, 2) },
       {
+        // 0-р машин мэдрэгчгүй: түүхийг нь уншихгүй.
+        sensors: (_, id) => Promise.resolve(id === '0' ? [] : [volts]),
+        sensorBuckets: (_, id) => Promise.resolve(void seen.push(`sn${id}`)).then(() => []),
         points: () => Promise.resolve(still),
         badTimes: (_, id) => Promise.resolve(void seen.push(`bad${id}`)).then(() => new Float64Array()),
         zones: () => Promise.resolve([]),
@@ -474,8 +569,8 @@ describe('runReport', () => {
       [],
       o,
     );
-    expect(seen.sort()).toEqual(['bad0', 'bad1', 'ev0', 'ev1', 'rt0', 'rt1']);
-    expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2, 0]);
+    expect(seen.sort()).toEqual(['bad0', 'bad1', 'ev0', 'ev1', 'rt0', 'rt1', 'sn1']);
+    expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2, 0, 2]);
   });
   it('бичилт унавал тайлан унана', async () => {
     const io = { ...unused, points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };

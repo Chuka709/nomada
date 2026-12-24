@@ -228,6 +228,57 @@ describe('тайлан гаргах', () => {
     }
   });
 
+  it('мэдрэгч: огноотой тохируулга, хүрээ, асаалт, давхардсан бичлэг, өдрийн зааг', async () => {
+    const at = (s: number) => new Date(BASE + s * 1000).toISOString().replace('T', ' ').replace('Z', '');
+    // [секунд, dedupe_hash, асаалт, бутархай, бүхэл параметр]. 57600 — орон нутгийн шөнө дунд.
+    const rows: [number, number, string, string, string][] = [
+      [0, 1, 'true', "{'p\\'x':10}", '{}'],
+      [0, 1, 'true', "{'p\\'x':10}", '{}'],
+      [10, 2, 'true', '{}', "{'mv':20000}"],
+      [20, 3, 'true', "{'p\\'x':990}", '{}'],
+      [30, 4, 'false', "{'p\\'x':0}", '{}'],
+      [40, 5, 'NULL', "{'p\\'x':30}", '{}'],
+      [57_599, 6, 'true', "{'p\\'x':40}", '{}'],
+      [57_600, 7, 'true', "{'p\\'x':50}", '{}'],
+      [57_610, 8, 'true', "{'other':1}", '{}'],
+    ];
+    const other = '019c0000-0000-7000-8000-0000000000aa';
+    const values = rows.map(([s, h, ign, f, i]) => `('${t.tenant.id}', '${other}', '${at(s)}', '${at(s)}', 'ok', 'teltonika', '019c0000-0000-7000-8000-000000000000', 0, ${String(h)}, false, false, '', ${ign}, ${f}, ${i})`);
+    await owner.query(`INSERT INTO units (id, tenant_id, name) VALUES ($1, $2, 'Мэдрэгчтэй')`, [other, t.tenant.id]);
+    await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id, record_index,
+      dedupe_hash, has_position, valid, quality, ignition, params_float, params_int) VALUES ${values.join(',')}`);
+    try {
+      const cal = (valid_from: string | null, table: object[] = []) => ({ valid_from, valid_min: 0, valid_max: 100, table });
+      const make = async (body: object) => {
+        const r = await api.post(`/v1/units/${other}/sensors`, boss, body);
+        expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
+      };
+      const sources = [{ param: "p'x" }, { param: 'mv', factor: 0.001 }];
+      await make({ name: 'Хүчдэл', kind: 'voltage', unit: 'В', sources, only_ignition_on: true, calibrations: [cal(null)] });
+      // Хоёр дахь үе маргаашаас: ижил түүхий утга хоёр дахин.
+      await make({ name: 'Түлш', kind: 'fuel_level', unit: 'л', sources, calibrations: [
+        cal(null, [{ x: 0, y: 0 }, { x: 20, y: 200 }, { x: 40, y: 240 }]), cal(new Date(BASE + 57_600_000).toISOString(), [{ x: 0, y: 0 }, { x: 100, y: 1000 }]),
+      ] });
+      await make({ name: 'Байхгүй', kind: 'custom', sources: [{ param: 'none' }] });
+      const run = await create(boss, { tables: ['sensors'], scope: { unit_ids: [other] }, to_date: '2026-11-03' });
+      await start();
+      const done = await until(boss, run.id, 'done');
+      const data = ((await api.get(`${RUNS}/${run.id}/tables/sensors`, boss)).json() as { data: unknown[][] }).data.map((r) => r.slice(2));
+      expect(data).toEqual([
+        ['Хүчдэл', 'В', DAY, 10, 40, null, 10, 25, 40, 4, 2, null],
+        ['Хүчдэл', 'В', '2026-11-03', 50, 50, null, 50, 50, 50, 1, 0, null],
+        // 10→100, 20→200, 0→0, 30→220, 40→240: дундаж 152.
+        ['Түлш', 'л', DAY, 100, 240, 140, 0, 152, 240, 5, 1, null],
+        ['Түлш', 'л', '2026-11-03', 500, 500, 0, 500, 500, 500, 1, 0, null],
+        ['Байхгүй', null, null, null, null, null, null, null, null, null, null, 'Энэ хугацаанд утга ирээгүй'],
+      ]);
+      expect(done.result?.sensor_charts.map((c) => [c.sensor, c.avg])).toEqual([['Хүчдэл', [25, 50]], ['Түлш', [152, 500]]]);
+      expect((await api.get(`${RUNS}/${run.id}/file?format=pdf`, boss)).statusCode).toBe(200);
+    } finally {
+      await owner.query('DELETE FROM units WHERE id = $1', [other]);
+    }
+  });
+
   it('маршрутын биелэлт: сангийн маршрут ба цэгийн зай, Excel, хуваарь ба эрх', async () => {
     const id = (n: string) => `019c0000-0000-7000-8000-00000000${n}`;
     const at = (s: number) => new Date(BASE + s * 1000);
@@ -317,7 +368,7 @@ describe('эрх, хязгаар', () => {
       WHERE u.id = $1 AND rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id AND rp.permission = 'positions.view' RETURNING rp.role_id`, [limited.id]);
     expect(role.rows).toHaveLength(1);
     try {
-      for (const k of ['geofence_visits', 'events', 'last_data']) {
+      for (const k of ['geofence_visits', 'events', 'last_data', 'sensors']) {
         expect((await api.post(RUNS, limited, order({ tables: ['summary', k] }))).statusCode).toBe(403);
       }
       expect((await api.get(`${RUNS}/${run.id}/tables/last_data`, limited)).statusCode).toBe(403);

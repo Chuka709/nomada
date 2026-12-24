@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { toShape } from '../alerts/zones';
 import type { ReportResult } from '../reports/result';
 import { RouteRow } from '../reports/route-tables';
+import { type ReportSensor, SensorRow } from '../reports/sensor-table';
 import type { ReportZone } from '../reports/signals';
 import { type AlertRow, TABLES } from '../reports/tables';
 import { assertSafeFunctionLogin } from './platform-login';
@@ -109,6 +110,11 @@ export class ReportsDb {
   async routes(j: ReportJob, unitId: string): Promise<RouteRow[]> {
     const rows = (await this.#read('SELECT r FROM app.report_routes($1, $2, $3, $4) r', [j.tenant_id, j.id, j.attempt, unitId])) as { r: unknown }[];
     return rows.map((x) => RouteRow.parse(x.r));
+  }
+
+  async sensors(j: ReportJob, unitId: string): Promise<ReportSensor[]> {
+    const rows = await this.#read('SELECT * FROM app.report_sensors($1, $2, $3, $4)', [j.tenant_id, j.id, j.attempt, unitId]);
+    return rows.map((r) => SensorRow.parse(r));
   }
 
   async #read(sql: string, params: unknown[]): Promise<unknown[]> {

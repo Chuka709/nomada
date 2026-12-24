@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import { duration } from './files';
-import type { Chart } from './result';
+import type { Chart, SensorChart } from './result';
 import type { Cell, Column, Row } from './tables';
 import type { Zone } from './zone';
 
@@ -25,6 +25,7 @@ export interface PdfInput {
   subtitle: string;
   about: readonly [string, string][];
   charts: readonly Chart[];
+  sensorCharts: readonly SensorChart[];
   tables: readonly PdfTable[];
 }
 
@@ -58,14 +59,17 @@ function number(v: number, digits: number): string {
   const [int = '', frac] = Math.abs(v).toFixed(digits).split('.');
   return `${v < 0 ? '–' : ''}${int.replace(/\B(?=(\d{3})+$)/g, '\u00a0')}${frac === undefined ? '' : `.${frac}`}`;
 }
+/** Мэдрэгчийн утга: шаардлагатай орон л. */
+const value = (v: number): string => number(v, (String(Number(v.toFixed(Math.abs(v) < 0.01 ? 6 : 2))).split('.')[1] ?? '').length);
 export function pdfCell(v: Cell, col: Column, zone: Zone): string {
   if (v === null) return '–';
   if (typeof v === 'string') return printable(v);
   if (col.type === 'time') return zone.text(v);
   if (col.type === 'duration') return duration(v);
+  if (col.type === 'value') return value(v);
   return number(v, col.type === 'km' ? 2 : col.type === 'speed' ? 1 : 0);
 }
-const numeric = (c: Column): boolean => ['duration', 'km', 'speed', 'int'].includes(c.type);
+const numeric = (c: Column): boolean => ['duration', 'km', 'speed', 'int', 'value'].includes(c.type);
 
 export type Doc = PDFKit.PDFDocument;
 const width = (doc: Doc, s: string): number => doc.widthOfString(s);
@@ -309,6 +313,55 @@ function drawChart(doc: Doc, c: Chart, x: number, y: number, w: number, h: numbe
   });
 }
 
+/** Бага, ихийг багтаасан жигд тэнхлэг; тогтмол утга голд. 0-ээс эхлэхгүй: 27–28 В-ийн хэлбэлзэл харагдана. */
+export function rangeScale(min: number, max: number): number[] {
+  const pad = max > min ? 0 : Math.max(1, Math.abs(max) * 0.1);
+  const [a, b] = [min - pad, max + pad];
+  const pow = 10 ** Math.floor(Math.log10((b - a) / 4));
+  const step = ([1, 2, 5, 10].find((m) => m * pow >= ((b - a) / 4) * 0.999) ?? 10) * pow;
+  const lo = Math.floor(a / step + 1e-9);
+  const hi = Math.max(lo + 1, Math.ceil(b / step - 1e-9));
+  return Array.from({ length: hi - lo + 1 }, (_, i) => Number(((lo + i) * step).toPrecision(12)));
+}
+
+/** Өдөр бүрийн бага–их зурвас, дунджийн зураас. */
+function drawSensorChart(doc: Doc, c: SensorChart, x: number, y: number, w: number, h: number): void {
+  const key = 'Бага–их, зураас нь дундаж';
+  doc.font('regular').fontSize(7.5).fillColor(MUTED);
+  const keyW = width(doc, key);
+  put(doc, key, x + w - keyW, y + 2);
+  doc.font('bold').fontSize(9.5).fillColor(INK);
+  put(doc, clip(doc, printable(`${c.unit} · ${c.sensor}${c.measure ? `, ${c.measure}` : ''}`), w - keyW - 12), x, y);
+  const known = [...c.min, ...c.max].filter((v) => v !== null);
+  const ticks = rangeScale(Math.min(...known), Math.max(...known));
+  const [lo, hi] = [ticks[0] ?? 0, ticks.at(-1) ?? 1];
+  doc.font('regular').fontSize(7);
+  const axisW = Math.max(...ticks.map((t) => width(doc, value(t)))) + 6;
+  const [y0, plotH, plotW] = [y + 20, h - 36, w - axisW];
+  const at = (v: number): number => y0 + plotH - ((v - lo) / (hi - lo)) * plotH;
+  for (const t of ticks) {
+    doc.moveTo(x + axisW, at(t)).lineTo(x + w, at(t)).lineWidth(0.4).strokeColor(RULE).stroke();
+    doc.fillColor(MUTED);
+    putRight(doc, value(t), x + axisW - 6, at(t) - 4.5);
+  }
+  const slot = plotW / c.labels.length;
+  const every = Math.ceil(30 / slot);
+  c.labels.forEach((l, k) => {
+    const mid = x + axisW + (k + 0.5) * slot;
+    const [min, max, avg] = [c.min[k] ?? null, c.max[k] ?? null, c.avg[k] ?? null];
+    if (min !== null && max !== null && avg !== null) {
+      const bw = Math.min(14, slot * 0.6);
+      doc.rect(mid - bw / 2, at(max), bw, Math.max(1, at(min) - at(max))).fillOpacity(0.3).fill(SERIES[0] ?? MUTED).fillOpacity(1);
+      doc.rect(mid - bw / 2, at(avg) - 0.75, bw, 1.5).fill(SERIES[0] ?? MUTED);
+    }
+    if (k % every === 0) {
+      doc.fillColor(MUTED);
+      const s = l.slice(5);
+      put(doc, s, mid - width(doc, s) / 2, y0 + plotH + 4);
+    }
+  });
+}
+
 export async function renderPdf(r: PdfInput, zone: Zone, signal: AbortSignal): Promise<Buffer> {
   const f = loadFonts();
   const doc = new PDFDocument({
@@ -349,14 +402,22 @@ export async function renderPdf(r: PdfInput, zone: Zone, signal: AbortSignal): P
 
   const cw = (INNER - 28) / 2;
   const ch = (BOTTOM - MARGIN - 24) / 2;
-  r.charts.forEach((c, i) => {
+  const drawings = [
+    ...r.charts.map((c) => (x: number, top: number) => {
+      drawChart(doc, c, x, top, cw, ch);
+    }),
+    ...r.sensorCharts.map((c) => (x: number, top: number) => {
+      drawSensorChart(doc, c, x, top, cw, ch);
+    }),
+  ];
+  drawings.forEach((draw, i) => {
     if (i % 4 === 0) doc.addPage();
-    drawChart(doc, c, MARGIN + (i % 2) * (cw + 28), MARGIN + Math.floor((i % 4) / 2) * (ch + 24), cw, ch);
+    draw(MARGIN + (i % 2) * (cw + 28), MARGIN + Math.floor((i % 4) / 2) * (ch + 24));
   });
 
   let left = PDF_ROWS;
   // Сүүлийн хуудас хагас дүүрсэн бол хүснэгт доор нь үргэлжилнэ.
-  let end = r.charts.length % 4 === 1 || r.charts.length % 4 === 2 ? MARGIN + ch : BOTTOM;
+  let end = drawings.length % 4 === 1 || drawings.length % 4 === 2 ? MARGIN + ch : BOTTOM;
   for (const t of r.tables) {
     signal.throwIfAborted();
     const rows = t.rows.slice(0, Math.min(PDF_TABLE_ROWS, left));

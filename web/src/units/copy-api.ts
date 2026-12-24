@@ -1,6 +1,7 @@
 // Нэг машины тохиргоог бусад руу хуулах (M08, `POST /v1/units/{id}/copy-settings`).
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
+import type { Sensor } from '@/sensors/sensor-api';
 import { isUnitIconKey, UNIT_COLORS, UNIT_ICONS } from '@/ui/unit-visuals';
 import type { BriefUnit, Group } from './groups-api';
 import { ApiUnit, UNIT_TYPES } from './unit-form';
@@ -8,6 +9,8 @@ import { type FieldDef, formatCustom, FUEL_LABEL } from './units-list';
 
 /** API-ийн хязгаар. */
 export const MAX_COPY = 500;
+/** Нэг удаад машин × мэдрэгч (api: MAX_SENSOR_ROWS). */
+export const MAX_SENSOR_ROWS = 2000;
 
 export const COPY_FIELDS = [
   ['type', 'Төрөл'],
@@ -28,6 +31,7 @@ const NOT_PRESELECTED: readonly CopyField[] = ['icon', 'color', 'ignition_sensor
 /** Анхдагч хэвээр бол бусдын тохируулсныг дарахгүйн тулд сонгохгүй. */
 const DEFAULTS: Partial<Record<CopyField, number>> = { stop_min_minutes: 5, stop_speed_kmh: 3 };
 const CUSTOM = 'custom_fields.';
+const SENSOR = 'sensors.';
 
 export interface CopyOption {
   /** API-ийн талбар; нэмэлт талбар бол `custom_fields.<түлхүүр>`. */
@@ -67,6 +71,42 @@ export function copyOptions(u: ApiUnit, defs: readonly FieldDef[]): CopyOption[]
     ...COPY_FIELDS.map(([k, label]) => option(k, label, u[k], !NOT_PRESELECTED.includes(k) && u[k] !== DEFAULTS[k])),
     ...defs.map((d) => option(`${CUSTOM}${d.key}`, d.label, u.custom_fields[d.key], false)),
   ];
+}
+
+export const hasTable = (s: Sensor): boolean => s.calibrations.some((c) => c.table.length > 0);
+export const sensorOptions = (sensors: readonly Sensor[]): CopyOption[] =>
+  sensors.map((s) => ({
+    key: `${SENSOR}${s.id}`,
+    label: s.name,
+    value: s.sources.map((x) => x.param).join(', ') + (hasTable(s) ? ' · тохируулгын хүснэгттэй' : ''),
+    preselect: true,
+  }));
+export const pickedSensors = (keys: readonly string[], sensors: readonly Sensor[]): Sensor[] =>
+  sensors.filter((s) => keys.includes(`${SENSOR}${s.id}`));
+
+const PART_LABEL: Record<string, string> = {
+  kind: 'төрөл',
+  unit: 'нэгж',
+  sources: 'параметр',
+  only_ignition_on: 'асаалтын нөхцөл',
+  calibrations: 'тохируулга',
+  show: 'самбарт харуулах эсэх',
+};
+/** Мэдрэгчийн өөрчлөлт: «Түлш: шинээр нэмнэ». Мэдрэгч биш талбар бол null. */
+export function sensorChange(
+  c: { field: string; from?: unknown },
+  sensors: readonly Sensor[],
+  calibration: boolean,
+): { name: string; text: string } | null {
+  if (!c.field.startsWith(SENSOR)) return null;
+  const s = sensors.find((x) => `${SENSOR}${x.id}` === c.field);
+  const name = s?.name ?? 'Мэдрэгч';
+  if (!Array.isArray(c.from)) {
+    const bare = s !== undefined && hasTable(s) && !calibration;
+    return { name, text: bare ? 'шинээр нэмнэ, хүснэгтийг нь дараа оруулна' : 'шинээр нэмнэ' };
+  }
+  const parts = c.from.map((p) => PART_LABEL[String(p)] ?? 'тохиргоо');
+  return { name, text: `${parts.join(', ')} солигдоно` };
 }
 
 /** Сонгосон бүлэг ба дэд бүлгүүдийн машин; эх машиныг хасна. */
@@ -110,13 +150,16 @@ export async function copySettings(
   id: string,
   unitIds: readonly string[],
   keys: readonly string[],
+  calibration: boolean,
   validateOnly: boolean,
   fetchFn: typeof fetch = fetch,
 ): Promise<CopyResult> {
   const body = {
     unit_ids: unitIds,
-    fields: keys.filter((k) => !k.startsWith(CUSTOM)),
+    fields: keys.filter((k) => !k.startsWith(CUSTOM) && !k.startsWith(SENSOR)),
     custom_fields: keys.filter((k) => k.startsWith(CUSTOM)).map((k) => k.slice(CUSTOM.length)),
+    sensor_ids: keys.filter((k) => k.startsWith(SENSOR)).map((k) => k.slice(SENSOR.length)),
+    sensor_calibration: calibration,
     validate_only: validateOnly,
   };
   return parse(Result, await call(`units/${encodeURIComponent(id)}/copy-settings`, json('POST', body), fetchFn));

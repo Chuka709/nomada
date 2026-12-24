@@ -3,15 +3,25 @@
 // Тайлангийн график. Утгыг сервер хүснэгтийн мөрөөс тооцсон (PDF-д мөн адил). HTML багана: өргөнийг хэмжих, график сан
 // хэрэггүй. Нарийн утга нь хүснэгтэд байгаа тул дэлгэц уншигчид товч тайлбар хангалттай.
 import { useState } from 'react';
-import { axisScale, number } from './report-format';
-import type { ReportChart } from './reports-api';
+import { scale } from '@/sensors/chart-scale';
+import { axisScale, number, sensorValue } from './report-format';
+import type { ReportChart, ReportSensorChart } from './reports-api';
 
-export function ReportCharts({ charts }: { charts: readonly ReportChart[] }) {
-  if (charts.length === 0) {
+export function ReportCharts({
+  charts,
+  sensors,
+  more,
+}: {
+  charts: readonly ReportChart[];
+  sensors: readonly ReportSensorChart[];
+  /** Багтаагүй мэдрэгчийн график. */
+  more: number;
+}) {
+  if (charts.length === 0 && sensors.length === 0) {
     return (
       <p className="nm-muted units-page__msg">
         Харьцуулах өгөгдөл алга. График нь хэд хэдэн өдөр эсвэл машинтай тайланд гарна: «Хураангуй», «Өдрөөр», «Мото
-        цаг», «Хурд хэтрэлт» хүснэгтийн аль нэгийг сонгоорой.
+        цаг», «Хурд хэтрэлт», «Мэдрэгч» хүснэгтийн аль нэгийг сонгоорой.
       </p>
     );
   }
@@ -37,6 +47,33 @@ export function ReportCharts({ charts }: { charts: readonly ReportChart[] }) {
           {c.kind === 'day' ? <DayChart chart={c} /> : <UnitChart chart={c} />}
         </figure>
       ))}
+      {sensors.map((c, i) => (
+        <figure key={`${c.unit}/${c.sensor}/${String(i)}`} className="rep-chart">
+          <figcaption className="rep-chart__head">
+            <span className="rep-chart__title">
+              {c.unit} · {c.sensor}
+              {c.measure && `, ${c.measure}`}
+            </span>
+            <span className="rep-chart__legend">
+              <span>
+                <i className="rep-chart__swatch rep-range__key" aria-hidden="true" />
+                Бага–их
+              </span>
+              <span>
+                <i className="rep-chart__swatch rep-range__key is-avg" aria-hidden="true" />
+                Дундаж
+              </span>
+            </span>
+          </figcaption>
+          <SensorChart chart={c} />
+        </figure>
+      ))}
+      {more > 0 && (
+        <p className="nm-muted rep-charts__more">
+          Өөр {number(more, 0)} мэдрэгчийн график багтсангүй, утгууд нь «Мэдрэгч» хүснэгтэд бий. Цөөн машин сонговол
+          бүгд гарна.
+        </p>
+      )}
     </div>
   );
 }
@@ -73,7 +110,7 @@ function DayChart({ chart }: { chart: ReportChart }) {
   const { step, top } = axisScale(Math.max(...totals), digits === 0);
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
   const n = chart.labels.length;
-  const every = Math.ceil(n / 12);
+  const every = Math.ceil(n / 8);
   const best = totals.indexOf(Math.max(...totals));
   const label = `${chart.title}: ${String(n)} өдөр. Хамгийн их нь ${chart.labels[best] ?? ''}, ${number(totals[best] ?? 0, digits)} ${chart.unit}.`;
   return (
@@ -126,6 +163,100 @@ function DayChart({ chart }: { chart: ReportChart }) {
             }
           >
             <Tip chart={chart} at={at} total={totals[at] ?? 0} digits={digits} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Өдрийн бага–их зурвас, дундаж нь зураас. Тэнхлэг 0-ээс эхлэхгүй: 27–28 В-ийн хэлбэлзэл харагдана. */
+function SensorChart({ chart: c }: { chart: ReportSensorChart }) {
+  const [at, setAt] = useState<number | null>(null);
+  const days = c.labels.map((_, k) => {
+    const [min, max, avg] = [c.min[k] ?? null, c.max[k] ?? null, c.avg[k] ?? null];
+    return min === null || max === null || avg === null ? null : { min, max, avg };
+  });
+  const known = days.filter((d) => d !== null);
+  const [min, max] = [Math.min(...known.map((d) => d.min)), Math.max(...known.map((d) => d.max))];
+  const { lo, hi, ticks } = scale(min, max);
+  const pct = (v: number): string => `${String((v / (hi - lo)) * 100)}%`;
+  const n = c.labels.length;
+  const every = Math.ceil(n / 8);
+  const unit = c.measure && ` ${c.measure}`;
+  const day = at === null ? null : days[at];
+  return (
+    <div
+      className="rep-day"
+      role="img"
+      aria-label={`${c.unit}, ${c.sensor}: ${String(n)} өдөр, бага ${sensorValue(min)}${unit}, их ${sensorValue(max)}${unit}.`}
+    >
+      <div className="rep-day__axis" aria-hidden="true">
+        {ticks.map((t) => (
+          <span key={t} style={{ bottom: pct(t - lo) }}>
+            {sensorValue(t)}
+          </span>
+        ))}
+      </div>
+      <div
+        className="rep-day__plot"
+        aria-hidden="true"
+        onPointerLeave={() => {
+          setAt(null);
+        }}
+      >
+        {ticks.map((t) => (
+          <i key={t} className="rep-day__line" style={{ bottom: pct(t - lo) }} />
+        ))}
+        {days.map((d, k) => (
+          <div
+            key={c.labels[k]}
+            className={`rep-day__slot${k === at ? ' is-on' : ''}`}
+            onPointerEnter={() => {
+              setAt(k);
+            }}
+            onPointerDown={() => {
+              setAt(k);
+            }}
+          >
+            {d && (
+              <>
+                <i className="rep-range" style={{ bottom: pct(d.min - lo), height: pct(d.max - d.min) }} />
+                <i className="rep-range is-avg" style={{ bottom: pct(d.avg - lo) }} />
+              </>
+            )}
+            {k % every === 0 && <span className="rep-day__label">{c.labels[k]?.slice(5)}</span>}
+          </div>
+        ))}
+        {at !== null && (
+          <div
+            className={`rep-day__tip${at < n / 2 ? '' : ' is-left'}`}
+            style={
+              at < n / 2 ? { left: `${String(((at + 1) / n) * 100)}%` } : { right: `${String((1 - at / n) * 100)}%` }
+            }
+          >
+            <span className="rep-tip">
+              <strong>{c.labels[at]}</strong>
+              {day ? (
+                (
+                  [
+                    ['Их', day.max],
+                    ['Дундаж', day.avg],
+                    ['Бага', day.min],
+                  ] as const
+                ).map(([name, v]) => (
+                  <span key={name} className="rep-tip__row">
+                    {name}
+                    <b>
+                      {sensorValue(v)}
+                      {unit}
+                    </b>
+                  </span>
+                ))
+              ) : (
+                <span>Утга ирээгүй</span>
+              )}
+            </span>
           </div>
         )}
       </div>

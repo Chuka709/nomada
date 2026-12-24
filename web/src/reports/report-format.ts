@@ -37,7 +37,11 @@ export function number(v: number, digits: number): string {
   return `${v < 0 ? '−' : ''}${grouped}${frac === undefined ? '' : `.${frac}`}`;
 }
 
-export const isNumeric = (type: string): boolean => ['duration', 'km', 'speed', 'int'].includes(type);
+/** Мэдрэгчийн утга: шаардлагатай орон л, «28.3», «162 204.12». */
+export const sensorValue = (v: number): string =>
+  number(v, (String(Number(v.toFixed(Math.abs(v) < 0.01 ? 6 : 2))).split('.')[1] ?? '').length);
+
+export const isNumeric = (type: string): boolean => ['duration', 'km', 'speed', 'int', 'value'].includes(type);
 /** Танигдаагүй төрөл (шинэ хувилбарын тайлан) текстээр гарна. */
 export function cellText(v: Cell, col: Column, tz: string): string {
   if (v === null) return '–';
@@ -47,6 +51,7 @@ export function cellText(v: Cell, col: Column, tz: string): string {
   if (col.type === 'km') return number(v, 2);
   if (col.type === 'speed') return number(v, 1);
   if (col.type === 'int') return number(v, 0);
+  if (col.type === 'value') return sensorValue(v);
   return String(v);
 }
 

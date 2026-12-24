@@ -115,6 +115,69 @@ describe('POST /v1/units/:id/copy-settings', () => {
     expect(await get(b)).toMatchObject({ stop_min_minutes: 20, stop_speed_kmh: 6, make: 'Howo' });
   });
 
+  it('мэдрэгч: нэрээр нь тааруулж засна, байхгүйг нэмнэ; савны хүснэгт зөвхөн сонговол', async () => {
+    const [from, x, y] = [await create('мэдрэгчтэй'), await create('мэдрэгч-x'), await create('мэдрэгч-y')];
+    type S = { id: string; name: string; unit: string; show: boolean; position: number; calibrations: object[]; sources: object[] };
+    const add = async (id: string, body: object): Promise<string> => {
+      const r = await api.post(`/v1/units/${id}/sensors`, o, body);
+      expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
+      return (r.json() as S).id;
+    };
+    const list = async (id: string) => ((await api.get(`/v1/units/${id}/sensors`, o)).json() as { data: S[] }).data;
+    const cal = (table: object[] = [], valid_from: string | null = null, valid_max: number | null = null) => ({ valid_from, valid_min: null, valid_max, table });
+    const table = [{ x: 0, y: 0 }, { x: 5, y: 400 }];
+    const volts = await add(from, { name: 'Хүчдэл', kind: 'voltage', unit: 'В', sources: [{ param: 'power' }], calibrations: [cal([], null, 40)] });
+    const tank = await add(from, {
+      name: 'Түлш', kind: 'fuel_level', unit: 'л', sources: [{ param: 'adc1' }],
+      calibrations: [cal([{ x: 0, y: 0 }, { x: 5, y: 100 }]), cal(table, '2026-01-01T00:00:00.000Z'), cal([], '2099-01-01T00:00:00.000Z')],
+    });
+    // y-д өөр савтай ижил нэрт мэдрэгч (том, жижиг үсэг ялгахгүй), өөрийн мэдрэгч.
+    const own = [cal([{ x: 0, y: 0 }, { x: 9, y: 200 }])];
+    await add(y, { name: 'түлш', kind: 'custom', unit: 'литр', sources: [{ param: 'fuel' }], calibrations: own, show: false });
+    await add(y, { name: 'Хаалга', kind: 'digital', sources: [{ param: 'door' }] });
+    const stamp = (await get(y)).updated_at;
+
+    const body = { unit_ids: [x, y], sensor_ids: [volts, tank] };
+    const view = (await copy(from, { ...body, validate_only: true })).json() as CopyView;
+    expect(view.changed.map((c) => c.changes)).toEqual([
+      [{ field: `sensors.${volts}`, from: null }, { field: `sensors.${tank}`, from: null }],
+      [{ field: `sensors.${volts}`, from: null }],
+    ]);
+    expect(await list(x)).toEqual([]);
+    expect((await copy(from, body)).json()).toEqual(view);
+    expect(await list(x)).toMatchObject([
+      { name: 'Хүчдэл', unit: 'В', show: true, position: 0, calibrations: [cal([], null, 40)] },
+      // Хүснэгтгүй бол литр гэж харуулахгүй.
+      { name: 'Түлш', unit: '', show: false, position: 1, sources: [{ param: 'adc1', factor: 1 }], calibrations: [cal()] },
+    ]);
+    expect(await list(y)).toMatchObject([
+      { name: 'түлш', kind: 'custom', unit: 'литр', show: false, position: 0, sources: [{ param: 'fuel', factor: 1 }], calibrations: own },
+      { name: 'Хаалга' }, { name: 'Хүчдэл', position: 2 },
+    ]);
+    expect((await get(y)).updated_at).toBe(stamp);
+    expect((await copy(from, body)).json()).toEqual({ changed: [], unchanged: 2 });
+
+    // Хүснэгттэй нь: одоо хүчинтэй үе л, огноогүй.
+    const full = (await copy(from, { ...body, sensor_calibration: true })).json() as CopyView;
+    expect(full.changed.map((c) => c.changes[0]?.from)).toEqual([['unit', 'calibrations', 'show'], ['kind', 'unit', 'sources', 'calibrations', 'show']]);
+    for (const id of [x, y]) {
+      expect((await list(id)).find((s) => s.name.toLowerCase() === 'түлш')).toMatchObject({ unit: 'л', show: true, sources: [{ param: 'adc1', factor: 1 }], calibrations: [cal(table)] });
+    }
+    const log = await owner.query(`SELECT action FROM audit_log WHERE tenant_id = $1 AND object_type = 'unit_sensor' AND object_name LIKE '%мэдрэгч-x · Түлш' ORDER BY id`, [T]);
+    expect(log.rows.map((r: { action: string }) => r.action)).toEqual(['create', 'update']);
+
+    // Өөр машины мэдрэгч, 30-аас олон болох, хэт том хүсэлт.
+    const ids = (n: number, k: string) => Array.from({ length: n }, (_, i) => `019c0000-0000-7000-8000-${k}${String(i).padStart(11, '0')}`);
+    expect((await copy(from, { unit_ids: ids(401, 'a'), sensor_ids: ids(5, 'b') })).statusCode).toBe(400);
+    const foreign = await copy(from, { unit_ids: [x], sensor_ids: [(await list(y))[1]?.id] });
+    expect(foreign.statusCode).toBe(400);
+    const z = await create('дүүрэн');
+    for (let i = 0; i < 29; i++) await add(z, { name: `м${String(i)}`, kind: 'custom', sources: [{ param: 'a' }] });
+    const over = await copy(from, { unit_ids: [x, z], sensor_ids: [volts, tank], fields: ['type'], sensor_calibration: true });
+    expect([over.statusCode, JSON.stringify(over.json())]).toEqual([400, expect.stringContaining('дүүрэн')]);
+    expect(await list(z)).toHaveLength(29);
+  }, 60_000);
+
   it('эх машинд хоосон талбар, буруу бие → 400, юу ч өөрчлөгдөхгүй', async () => {
     const before = await get(a);
     const bad: object[] = [

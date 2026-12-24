@@ -14,9 +14,11 @@ import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { checkCustomFields } from '../common/custom-fields';
 import { fieldDefsForWrite, UNIT_FIELDS } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
+import { MAX_SENSORS } from '../sensors/sensor';
+import { copySensors, MAX_SENSOR_ROWS } from './copy-sensors';
 
 // OpenAPI `copyUnitSettings` (M08): нэг машины тохиргоог бусад руу. Машин бүрд өөр байх зүйл (нэр, дугаар, VIN, бүлэг,
-// төхөөрөмж) энд байхгүй. Мэдрэгч, түлшний тохиргоо нэмэгдэхэд COPYABLE-д нэмнэ.
+// төхөөрөмж) энд байхгүй. Мэдрэгчийг нэрээр нь тааруулна (copy-sensors.ts, ADR-0025 §7).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const Id = z
@@ -41,9 +43,14 @@ const CopyBody = z
       .transform((a) => [...new Set(a)]),
     fields: z.array(z.enum(COPYABLE)).max(COPYABLE.length).default([]),
     custom_fields: z.array(z.string().min(1).max(40)).max(50).default([]),
+    sensor_ids: z.array(Id).max(MAX_SENSORS).default([]).transform((a) => [...new Set(a)]),
+    sensor_calibration: z.boolean().default(false),
     validate_only: z.boolean().default(false),
   })
-  .refine((b) => b.fields.length + b.custom_fields.length > 0, { error: 'fields: хуулах талбар сонгоно уу' });
+  .refine((b) => b.fields.length + b.custom_fields.length + b.sensor_ids.length > 0, { error: 'fields: хуулах талбар сонгоно уу' })
+  .refine((b) => b.unit_ids.length * b.sensor_ids.length <= MAX_SENSOR_ROWS, {
+    error: `sensor_ids: нэг удаад машин × мэдрэгч ${String(MAX_SENSOR_ROWS)}-аас ихгүй байна`,
+  });
 
 type Row = Record<Copyable, string | number | null> & {
   id: string;
@@ -51,7 +58,7 @@ type Row = Record<Copyable, string | number | null> & {
   custom_fields: Record<string, unknown>;
 };
 export interface CopyView {
-  /** Өөрчлөгдөх (validate_only) эсвэл өөрчлөгдсөн машинууд; `from` — өмнөх утга. */
+  /** Өөрчлөгдөх (validate_only) эсвэл өөрчлөгдсөн машинууд; `from` — өмнөх утга, мэдрэгчид `SensorChange`. */
   changed: { unit_id: string; name: string; changes: { field: string; from: unknown }[] }[];
   unchanged: number;
 }
@@ -120,21 +127,28 @@ export class UnitCopyController {
         if ('errors' in checked) throw new BadRequestException(checked.errors.join('; '));
         custom = checked.set;
       }
+      const sensors = await copySensors(tx, p.tenantId, source.id, targets, {
+        ids: b.sensor_ids, calibration: b.sensor_calibration, write: !b.validate_only,
+      });
       const changed: CopyView['changed'] = [];
+      const own: string[] = [];
       for (const t of targets) {
-        const changes = [
+        const fields = [
           ...b.fields.filter((f) => t[f] !== source[f]).map((f) => ({ field: f, from: t[f] })),
           ...Object.entries(custom)
             .filter(([k, v]) => t.custom_fields[k] !== v)
             .map(([k]) => ({ field: `custom_fields.${k}`, from: t.custom_fields[k] ?? null })),
         ];
+        if (fields.length > 0) own.push(t.id);
+        const changes = [...fields, ...(sensors.get(t.id) ?? [])];
         if (changes.length > 0) changed.push({ unit_id: t.id, name: t.name, changes });
       }
       changed.sort((x, y) => x.name.localeCompare(y.name, 'mn', { numeric: true }));
-      if (!b.validate_only && changed.length > 0) {
+      // Зөвхөн мэдрэгч нь өөрчлөгдсөн машины мөрийг хөндөхгүй.
+      if (!b.validate_only && own.length > 0) {
         await tx.query(UPDATE_SQL, [
           p.tenantId,
-          changed.map((c) => c.unit_id),
+          own,
           b.fields,
           ...COPYABLE.map((f) => source[f]),
           JSON.stringify(custom),
