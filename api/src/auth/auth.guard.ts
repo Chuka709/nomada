@@ -188,15 +188,13 @@ export class AuthGuard implements CanActivate {
 
     const scope = this.reflector.get<ApiKeyScope | undefined>(API_KEY_SCOPE, ctx.getHandler());
     const rate = await this.limiter.hit(tenantId, row.id, scope !== undefined && HEAVY_SCOPES.includes(scope));
-    if (rate) {
-      const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown }>();
-      res.header('RateLimit-Limit', String(rate.limit));
-      res.header('RateLimit-Remaining', String(rate.remaining));
-      res.header('RateLimit-Reset', String(rate.resetS));
-      if (!rate.allowed) {
-        res.header('Retry-After', String(rate.resetS));
-        throw new HttpException('Хэт олон хүсэлт', HttpStatus.TOO_MANY_REQUESTS);
-      }
+    const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown }>();
+    res.header('RateLimit-Limit', String(rate.limit));
+    res.header('RateLimit-Remaining', String(rate.remaining));
+    res.header('RateLimit-Reset', String(rate.resetS));
+    if (!rate.allowed) {
+      res.header('Retry-After', String(rate.resetS));
+      throw new HttpException('Хэт олон хүсэлт', HttpStatus.TOO_MANY_REQUESTS);
     }
     if (row.touch) await this.db.withTenant(tenantId, (tx) => tx.query(TOUCH_SQL, [tenantId, row.id, ip]));
 
