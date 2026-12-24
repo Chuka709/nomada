@@ -152,6 +152,9 @@ export default function UnitsTable() {
         </h1>
         {canEdit ? (
           <div className="units-page__actions">
+            <Link href="/units/documents" className="nm-btn nm-btn--secondary">
+              Баримт бичиг
+            </Link>
             <Link href="/units/archived" className="nm-btn nm-btn--secondary">
               Архив
             </Link>
