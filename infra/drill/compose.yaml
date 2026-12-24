@@ -3,7 +3,7 @@
 name: nomada-drill
 
 x-pg: &pg
-  build: ../postgres
+  build: { context: .., dockerfile: postgres/Dockerfile, target: postgres }
   image: nomada-postgres:drill
   init: true
   # Санг скрипт өөрөө асааж, унтрааж, устгана.
@@ -11,7 +11,7 @@ x-pg: &pg
   user: postgres
   environment: &pgenv
     PGDATA: /var/lib/postgresql/data/pg
-    PGHOST: /tmp
+    PGHOST: /var/run/postgresql
     PGUSER: gps
     PGDATABASE: gps
     PGBACKREST_REPO1_S3_KEY: drill-backup
@@ -60,16 +60,117 @@ services:
     mem_limit: 256m
 
   # Нөөцлөгдөж буй үндсэн сан ба сэргээх цэвэр сервер.
-  pg: *pg
+  pg:
+    <<: *pg
+    volumes:
+      - ../backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ${DRILL_TLS:?}:/tls:ro
+      # Нөөцлөгч зэрэгцээ контейнерээс PGDATA, socket-ийг хэрэглэнэ.
+      - pg_data:/var/lib/postgresql/data
+      - pg_sock:/var/run/postgresql
   pg-restore: *pg
 
-  clickhouse:
+  clickhouse: &ch
     image: clickhouse/clickhouse-server:25.8.33.6@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
-    environment: { CLICKHOUSE_USER: gps, CLICKHOUSE_PASSWORD: gps_drill, CLICKHOUSE_DB: gps }
+    environment: &chenv
+      CLICKHOUSE_USER: gps
+      CLICKHOUSE_PASSWORD: gps_drill
+      CLICKHOUSE_DB: gps
+      CH_BACKUP_S3_URL: http://backup-s3:8333/nomada-backup/clickhouse/
+      CH_BACKUP_S3_KEY: drill-backup
+      CH_BACKUP_S3_SECRET: drill_backup_local
+      CH_BACKUP_CIPHER_KEY: "6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c3031"
     ulimits: { nofile: { soft: 262144, hard: 262144 } }
-    volumes: ["../local/clickhouse/config.d:/etc/clickhouse-server/config.d:ro"]
+    volumes:
+      - ../local/clickhouse/config.d/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ../local/clickhouse/config.d/network.xml:/etc/clickhouse-server/config.d/network.xml:ro
+      - ../local/clickhouse/config.d/system-logs.xml:/etc/clickhouse-server/config.d/system-logs.xml:ro
+      - ../backup/clickhouse-disk.xml:/etc/clickhouse-server/config.d/backup-disk.xml:ro
+      - ./clickhouse-no-merges.xml:/etc/clickhouse-server/config.d/no-merges.xml:ro
     mem_limit: 2g
-    healthcheck: { interval: 2s, timeout: 5s, retries: 30, test: ["CMD", "clickhouse-client", "--user", "gps", "--password", "gps_drill", "-q", "SELECT 1"] }
+    # Сүлжээний хаягаар: image эхлээд 127.0.0.1 дээр түр сервер асааж сан үүсгээд унтраадаг. Түүнийг «бэлэн» гэж андуурахгүй.
+    healthcheck: { interval: 2s, timeout: 5s, retries: 30, test: ["CMD-SHELL", "clickhouse-client --host $$HOSTNAME --user gps --password gps_drill -q 'SELECT 1'"] }
+
+  # Хулгайлсан нөөцтэй, түлхүүргүй сервер.
+  clickhouse-wrong:
+    <<: *ch
+    profiles: [wrong]
+    environment:
+      <<: *chenv
+      CH_BACKUP_CIPHER_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+    mem_limit: 1g
+
+  # Түлхүүр сольсон сервер: хоёр түлхүүртэй, шинээр нь бичнэ.
+  clickhouse-rotated:
+    <<: *ch
+    profiles: [rotate]
+    environment:
+      <<: *chenv
+      CH_BACKUP_CIPHER_KEY_2: "6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c3032"
+    volumes:
+      - ../local/clickhouse/config.d/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ../backup/clickhouse-disk.xml:/etc/clickhouse-server/config.d/backup-disk.xml:ro
+      - ./clickhouse-no-merges.xml:/etc/clickhouse-server/config.d/no-merges.xml:ro
+      - ./clickhouse-key2.xml:/etc/clickhouse-server/config.d/backup-key2.xml:ro
+    mem_limit: 1g
+
+  # ---------- Хуваарь ба анхааруулга (ONLY=schedule) ----------
+  backup:
+    profiles: [schedule]
+    build: { context: .., dockerfile: postgres/Dockerfile, target: backup }
+    image: nomada-backup:drill
+    init: true
+    environment:
+      <<: *pgenv
+      BACKUP_ENDPOINT: http://backup-s3:8333
+      BACKUP_KEY: drill-backup
+      BACKUP_SECRET: drill_backup_local
+      FILES_ENDPOINT: http://backup-s3:8333
+      FILES_KEY: drill-reader
+      FILES_SECRET: drill_reader_local
+      FILES_CIPHER_PASS: drill_files_cipher_local
+      MAX_DELETE: "2"
+      CH_URL: http://clickhouse:8123
+      CH_USER: gps
+      CH_PASSWORD: gps_drill
+      CH_POLL: "1"
+      CH_KEEP: "2"
+      LOCK_DAYS: "1"
+      SCHEDULE_CONF: /schedule.conf
+      TICK: "2"
+      RETRY: 5s
+      FULL_EVERY: "25"
+      FULL_MAX_AGE: 90s
+    volumes:
+      - ./schedule.conf:/schedule.conf:ro
+      - ${DRILL_TLS:?}:/tls:ro
+      - pg_data:/var/lib/postgresql/data
+      - pg_sock:/var/run/postgresql
+    mem_limit: 512m
+
+  prometheus:
+    profiles: [schedule]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command: ["--config.file=/etc/prometheus/prometheus.yaml", "--storage.tsdb.path=/prometheus"]
+    volumes: ["./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro", "${DRILL_RULES:-../monitoring}:/rules:ro"]
+    mem_limit: 256m
+
+  alertmanager:
+    profiles: [schedule]
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command: ["--config.file=/etc/alertmanager/alertmanager.yaml", "--cluster.listen-address="]
+    volumes: ["./alertmanager.yaml:/etc/alertmanager/alertmanager.yaml:ro"]
+    mem_limit: 128m
+
+  # Local-ийн `mailpit`-ээс ӨӨР нэр: `files` хоёр сүлжээг хардаг.
+  drill-mailpit:
+    profiles: [schedule]
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    mem_limit: 128m
+
+volumes:
+  pg_data:
+  pg_sock:
 
 networks:
   source:

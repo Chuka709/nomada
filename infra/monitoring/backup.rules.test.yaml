@@ -1,0 +1,68 @@
+# promtool test rules infra/monitoring/backup.rules.test.yaml — хугацааны босго бүрийг зохиомол цагаар шалгана.
+rule_files: [backup.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: Өдрийн нөөц 26 цаг хүртэл чимээгүй, түүнээс хойш мэдэгдэнэ
+    interval: 1m
+    input_series:
+      - { series: 'nomada_backup_last_success_timestamp_seconds{backup="postgres"}', values: '0x1700' }
+      - { series: 'nomada_backup_max_age_seconds{backup="postgres"}', values: '93600x1700' }
+    alert_rule_test:
+      - { eval_time: 1560m, alertname: BackupLate, exp_alerts: [] }
+      - eval_time: 1567m
+        alertname: BackupLate
+        exp_alerts:
+          - exp_labels: { severity: critical, backup: postgres }
+            exp_annotations:
+              summary: "Нөөц хоцорсон: postgres"
+              description: "Сүүлийн бүтэн нөөцөөс хойш 1d 2h 7m 0s өнгөрсөн (нэг ч нөөц байхгүй бол 1970 оноос тоолно)."
+
+  - name: Ажил унавал мэдэгдэнэ, дахин амжилттай бол арилна; 15 минутын ажлын ганц алдаа чимээгүй
+    interval: 1m
+    input_series:
+      - { series: 'nomada_backup_task_last_exit_code{task="files"}', values: '0 0 1 1 1 1 0 0 0 0' }
+      - { series: 'nomada_backup_task_last_exit_code{task="files-recent"}', values: '1x10' }
+    alert_rule_test:
+      - { eval_time: 1m, alertname: BackupFailed, exp_alerts: [] }
+      - eval_time: 4m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: { severity: warning, task: files }
+            exp_annotations:
+              summary: "Нөөцлөлт амжилтгүй: files"
+              description: "Дүн 1 (124 — хугацаа хэтэрсэн, 137 — тасарсан). 30 минутын дараа өөрөө давтана."
+      - { eval_time: 8m, alertname: BackupFailed, exp_alerts: [] }
+
+  - name: WAL, түгжээ, уншигдахгүй сан
+    interval: 1m
+    input_series:
+      - { series: 'nomada_backup_wal_oldest_unarchived_seconds', values: '0+60x20' }
+      - { series: 'nomada_backup_lock_days', values: '35 35 0x20' }
+      - { series: 'nomada_backup_lock_required_days', values: '35x22' }
+      - { series: 'nomada_backup_readable{system="files"}', values: '0x20' }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertstate="firing",severity="critical"})', eval_time: 5m, exp_samples: [ { labels: '{}', value: 1 } ] } # хянагч
+      - expr: 'sort(count by (alertname) (ALERTS{alertstate="firing",severity="critical"}))'
+        eval_time: 12m
+        exp_samples:
+          - { labels: '{alertname="WalArchiveStuck"}', value: 1 }
+          - { labels: '{alertname="BackupLockWeak"}', value: 1 }
+          - { labels: '{alertname="BackupUnreadable"}', value: 1 }
+          - { labels: '{alertname="BackupMonitorDown"}', value: 1 }
+
+  - name: Нөөцлөгч унтрах, гацах, огт байхгүй
+    interval: 1m
+    input_series:
+      - { series: 'up{job="backup"}', values: '1x9 0x10' }
+      - { series: 'nomada_backup_status_timestamp_seconds', values: '0+60x9 _x10' }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="BackupMonitorDown",alertstate="firing"}) or vector(0)', eval_time: 9m, exp_samples: [ { labels: '{}', value: 0 } ] }
+      - { expr: 'count(ALERTS{alertname="BackupMonitorDown",alertstate="firing"}) > bool 0', eval_time: 18m, exp_samples: [ { labels: '{}', value: 1 } ] }
+  - name: Метрик хуучирсан ч үргэлжлүүлэн уншигдаж байвал
+    interval: 1m
+    input_series:
+      - { series: 'up{job="backup"}', values: '1x30' }
+      - { series: 'nomada_backup_status_timestamp_seconds', values: '0x30' }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="BackupMonitorDown",alertstate="firing"}) or vector(0)', eval_time: 15m, exp_samples: [ { labels: '{}', value: 0 } ] }
+      - { expr: 'count(ALERTS{alertname="BackupMonitorDown",alertstate="firing"})', eval_time: 22m, exp_samples: [ { labels: '{}', value: 1 } ] }

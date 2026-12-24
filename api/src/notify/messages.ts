@@ -1,5 +1,5 @@
 import { amount, invoiceTitle } from '../billing/invoice-files';
-import type { InvoiceMail, Item, Message, ReportMail } from './types';
+import type { DocumentMail, InvoiceMail, Item, Message, ReportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -129,6 +129,31 @@ export function composeInvoice(m: InvoiceMail, webUrl: string): Text {
       late ? 'Төлөөгүй хэвээр бол вэб, аппын эрх хязгаарлагдаж болно. Саяхан төлсөн бол энэ захидлыг үл тооно уу.' : 'Төлсөн бол энэ захидлыг үл тооно уу.',
     ],
     link,
+  };
+}
+
+const DOCUMENT = { insurance: 'Даатгал', inspection: 'Техникийн үзлэг', permit: 'Зөвшөөрөл', registration: 'Гэрчилгээ', other: 'Бусад' } as const;
+const DAY_MS = 86_400_000;
+
+/** Дугаар, олгосон байгууллагыг бичихгүй: и-мэйлд зөвхөн аль машины юу, хэзээ дуусахыг. */
+export function composeDocuments(m: DocumentMail, webUrl: string): Text {
+  const left = (d: string): number => Math.round((Date.parse(d) - Date.parse(m.today)) / DAY_MS);
+  const what = (i: DocumentMail['items'][number]): string => (i.kind === 'other' ? (i.title ?? DOCUMENT.other) : DOCUMENT[i.kind] + (i.title ? ` (${i.title})` : ''));
+  const machine = (i: DocumentMail['items'][number]): string =>
+    i.plate_number && i.plate_number !== i.unit_name ? `${i.unit_name} (${i.plate_number})` : i.unit_name;
+  const when = (n: number): string => (n < 0 ? `${String(-n)} хоногийн өмнө дууссан` : n === 0 ? 'өнөөдөр дуусна' : `${String(n)} хоног үлдсэн`);
+  const rest = m.total - m.items.length;
+  const [one] = m.items;
+  const title = m.total === 1 && one ? `${machine(one)}: ${what(one)} ${when(left(one.expires_on))}` : `${String(m.total)} баримтын хугацааг шалгана уу`;
+  return {
+    subject: title,
+    title,
+    lines: [
+      ...m.items.map((i) => `${machine(i)} · ${what(i)} · ${i.expires_on}, ${when(left(i.expires_on))}`),
+      ...(rest > 0 ? [`ба өөр ${String(rest)}`] : []),
+      'Сунгасан бол шинэ баримтыг нэмнэ үү: хуучных нь сануулга зогсоно.',
+    ],
+    link: { label: 'Баримтуудыг нээх', url: `${webUrl}/units/documents` },
   };
 }
 

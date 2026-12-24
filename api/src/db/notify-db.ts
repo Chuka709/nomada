@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
-import { type Channel, DriverPush, InvoiceMail, Message, type Outcome, ReportMail } from '../notify/types';
+import { type Channel, DocumentMail, DriverPush, InvoiceMail, Message, type Outcome, ReportMail } from '../notify/types';
 import { assertSafeFunctionLogin } from './platform-login';
 
 export interface NotifyDbOptions {
@@ -93,6 +93,18 @@ export class NotifyDb implements TelegramLinks {
     return rows[0]?.r ?? 'stale';
   }
 
+  async claimDocuments(limit: number): Promise<DocumentMail[]> {
+    const { rows } = await this.#pool.query('SELECT * FROM app.claim_document_mails($1)', [limit]);
+    return rows.map((r) => DocumentMail.parse(r));
+  }
+
+  async finishDocuments(m: DocumentMail, r: Outcome): Promise<string> {
+    const { rows } = await this.#pool.query<{ r: string }>('SELECT app.finish_document_mail($1, $2, $3, $4, $5, $6, $7) AS r', [
+      m.tenant_id, m.user_id, m.day, m.attempt, r.ok, r.ok ? false : (r.permanent ?? false), r.ok ? null : r.error,
+    ]);
+    return rows[0]?.r ?? 'stale';
+  }
+
   async claimPushes(limit: number): Promise<DriverPush[]> {
     const { rows } = await this.#pool.query('SELECT * FROM app.claim_driver_pushes($1)', [limit]);
     return rows.map((r) => DriverPush.parse(r));
@@ -122,6 +134,7 @@ export class NotifyDb implements TelegramLinks {
       `SELECT channel, pending::int AS pending, oldest_s FROM app.notification_backlog()
        UNION ALL SELECT 'report_email', pending::int, oldest_s FROM app.report_mail_backlog()
        UNION ALL SELECT 'invoice_email', pending::int, oldest_s FROM app.invoice_mail_backlog()
+       UNION ALL SELECT 'document_email', pending::int, oldest_s FROM app.document_mail_backlog()
        UNION ALL SELECT 'driver_push', pending::int, oldest_s FROM app.driver_push_backlog() ORDER BY channel`,
     );
     return rows;

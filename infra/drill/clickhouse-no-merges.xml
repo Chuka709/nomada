@@ -1,0 +1,8 @@
+<!-- Зөвхөн туршилт: merge давхардсан мөрийг нэгтгэж тоог өөрчилдөг тул яг ижил эсэхийг харьцуулахад саад болно.
+     SYSTEM STOP MERGES хангалтгүй: дараа нь RESTORE-оор үүссэн хүснэгтэд үйлчлэхгүй. -->
+<clickhouse>
+    <merge_tree>
+        <max_bytes_to_merge_at_max_space_in_pool>1</max_bytes_to_merge_at_max_space_in_pool>
+        <max_bytes_to_merge_at_min_space_in_pool>1</max_bytes_to_merge_at_min_space_in_pool>
+    </merge_tree>
+</clickhouse>
