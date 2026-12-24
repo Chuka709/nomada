@@ -28,7 +28,7 @@ SELECT pg_temp.expect_eq((
   SELECT string_agg(c.relname, ',' ORDER BY c.relname) FROM pg_class c
    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
      AND has_any_column_privilege('gps_app', c.oid, 'INSERT, UPDATE') AND NOT EXISTS (
-       SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid WHERE t.tgrelid = c.oid AND p.proname ~ '^tg_audit_(row|link|assignment)$')
+       SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid WHERE t.tgrelid = c.oid AND p.proname ~ '^tg_audit_(row|link|assignment|unit_sensor)$')
      AND c.relname <> ALL (ARRAY[
        'alerts', 'alert_actions', 'alert_deliveries', 'alert_rule_versions',            -- анхааруулгын өөрийн түүх
        'orders', 'order_events', 'order_counters', 'order_files', 'delivery_proofs', 'delivery_proof_files',  -- захиалгын түүх

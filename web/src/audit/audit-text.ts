@@ -6,6 +6,7 @@ import { COMMAND_LABEL } from '@/commands/commands-api';
 import { KIND_LABEL } from '@/geofences/geofence-api';
 import { WEBHOOK_EVENT_LABEL } from '@/notifications/delivery-text';
 import { dateTime } from '@/reports/report-format';
+import { KIND_LABEL as SENSOR_KIND_LABEL } from '@/sensors/sensor-api';
 import { FIELD_TYPE_LABEL } from '@/units/unit-fields-api';
 import { UNIT_TYPES } from '@/units/unit-form';
 import { FUEL_LABEL } from '@/units/units-list';
@@ -20,6 +21,7 @@ export const OBJECT_LABEL: Record<string, string> = {
   unit: 'Машин',
   unit_group: 'Машины бүлэг',
   unit_field: 'Машины нэмэлт талбар',
+  unit_sensor: 'Мэдрэгч',
   device: 'Төхөөрөмж',
   device_command: 'Төхөөрөмжийн команд',
   installation_job: 'Суурилуулалт',
@@ -168,6 +170,13 @@ const FIELD: Record<string, string> = {
   return_to_start: 'Эхэлсэн цэгтээ буцах',
 };
 const FIELD_OF: Record<string, Record<string, string>> = {
+  unit_sensor: {
+    unit: 'Хэмжих нэгж',
+    sources: 'Өгөгдлийн эх',
+    only_ignition_on: 'Асаалттай үеийн утгыг л авах',
+    calibrations: 'Тохируулга',
+    show: 'Самбарт харуулах',
+  },
   report_template: { options: 'Тохиргоо' },
   device: { model: 'Төхөөрөмжийн загвар' },
 };
@@ -211,7 +220,7 @@ const VALUES: Record<string, Record<string, string>> = {
 const TYPES: Record<string, string> = Object.fromEntries(UNIT_TYPES);
 const TIMES = new Set(['expires_at', 'start_at', 'enabled_at']);
 /** Утга нь дотоод код: хүнд хэлэх зүйлгүй тул зөвхөн өөрчлөгдсөнийг нь хэлнэ. */
-const CODES = new Set(['icon', 'schedule', 'period', 'tables', 'scope']);
+const CODES = new Set(['icon', 'schedule', 'period', 'tables', 'scope', 'sources', 'calibrations']);
 
 /** Модулийн нэр нь дотоод түлхүүр. */
 export const objectName = (o: AuditEntry['object']): string | null =>
@@ -240,6 +249,7 @@ function valueText(type: string, field: string, v: unknown, tz: string): string 
   if (TIMES.has(field)) return Number.isNaN(Date.parse(s)) ? s : dateTime(Date.parse(s), tz).slice(0, 16);
   if (field === 'hour') return `${s.padStart(2, '0')}:00`;
   if (field === 'type') return (type.endsWith('_field') ? (FIELD_TYPE_LABEL as Record<string, string>) : TYPES)[s] ?? s;
+  if (type === 'unit_sensor' && field === 'kind') return (SENSOR_KIND_LABEL as Record<string, string>)[s] ?? s;
   return VALUES[field]?.[s] ?? s;
 }
 
