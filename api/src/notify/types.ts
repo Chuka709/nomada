@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { InvoiceDoc } from '../billing/invoice-files';
 
 // `app.claim_notifications()`-ийн мөр (db/postgres/migrations/20261231000100_alert_delivery.sql).
-export const CHANNELS = ['email', 'telegram', 'webhook'] as const;
+export const CHANNELS = ['email', 'telegram', 'webhook', 'push'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** `app.tg_order_webhooks()`-ийн хуулбар: төлөв өөрчлөгдсөн мөчийн агуулга. Танихгүй талбар шууд дамжина. */
@@ -57,6 +57,8 @@ export const Message = z.object({
     email: z.string().nullish(),
     name: z.string().nullish(),
     chat_id: z.string().nullish(),
+    /** push: хэрэглэгчийн бүртгүүлсэн хөтчүүд. */
+    devices: z.array(z.object({ id: z.string(), endpoint: z.string(), p256dh: z.string(), auth: z.string() })).nullish(),
     url: z.string().nullish(),
     secret: z.string().nullish(),
     include_location: z.boolean().nullish(),

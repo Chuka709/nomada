@@ -18,6 +18,15 @@ export default tseslint.config(
     },
   },
   {
+    // Хөтөч шууд ажиллуулдаг, build-гүй JS.
+    files: ['public/alert-sw.js'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      ...tseslint.configs.disableTypeChecked.languageOptions,
+      globals: { self: 'readonly', URL: 'readonly' },
+    },
+  },
+  {
     // Node-ийн туслах скриптүүд (JS): төрлийн мэдээлэлгүй дүрмээр.
     files: ['scripts/**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,

@@ -1,6 +1,11 @@
 import type { DeliveryStatus, WebhookEvent } from './notifications-api';
 
-export const CHANNEL_LABEL: Record<string, string> = { email: 'И-мэйл', telegram: 'Telegram', webhook: 'Webhook' };
+export const CHANNEL_LABEL: Record<string, string> = {
+  email: 'И-мэйл',
+  telegram: 'Telegram',
+  webhook: 'Webhook',
+  push: 'Push',
+};
 export const STATUS_LABEL: Record<DeliveryStatus, string> = {
   pending: 'Илгээж байна',
   sent: 'Илгээсэн',
@@ -33,6 +38,7 @@ const ERROR: Record<string, string> = {
   telegram_blocked: 'Telegram дээр bot-ыг хаасан',
   telegram_service: 'Telegram хариу өгсөнгүй',
   telegram_rejected: 'Telegram мессежийг хүлээж авсангүй',
+  push_gone: 'хөтөч дээр унтраасан',
   rate_limited: 'хэт олон мессеж, хүлээж байна',
   forbidden_address: 'хаяг нь дотоод сүлжээ рүү заасан',
   timeout: '10 секундэд хариу өгсөнгүй',

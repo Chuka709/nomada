@@ -105,6 +105,10 @@ export class NotifyDb implements TelegramLinks {
     return rows[0]?.r ?? 'stale';
   }
 
+  async dropPushDevice(tenant: string, d: { id: string; endpoint: string }): Promise<void> {
+    await this.#pool.query('SELECT app.drop_push_device($1, $2, $3)', [tenant, d.id, d.endpoint]);
+  }
+
   async claimPushes(limit: number): Promise<DriverPush[]> {
     const { rows } = await this.#pool.query('SELECT * FROM app.claim_driver_pushes($1)', [limit]);
     return rows.map((r) => DriverPush.parse(r));

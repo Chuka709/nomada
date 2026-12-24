@@ -108,7 +108,7 @@ export default function MyNotificationsSettings() {
       await testMine(channel);
       for (let i = 0; i < TEST_TRIES && alive.current; i += 1) {
         await new Promise((r) => setTimeout(r, TEST_POLL_MS));
-        const r = (await getMine())[channel].last_test;
+        const r = (await getMine())[channel]?.last_test;
         if (r && r.status !== 'pending') {
           setNotice(
             r.status === 'sent'
@@ -323,7 +323,12 @@ export default function MyNotificationsSettings() {
               />
             )}
           </div>
-          <ThisComputer />
+          <ThisComputer
+            pushKey={mine.push?.public_key ?? null}
+            user={mine.email.address}
+            testing={testing === 'push'}
+            onTest={() => void test('push')}
+          />
           <p className="nm-muted nt-foot">
             Минутад 5-аас олон анхааруулга гарвал нэг мессежид нэгтгэнэ. Түвшнийг анхааруулгын дүрэм бүрд тохируулна.
           </p>

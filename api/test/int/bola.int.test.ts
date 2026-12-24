@@ -129,6 +129,8 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'PUT /v1/me/notifications': 'tenant',
   'POST /v1/me/notifications/telegram-link': 'tenant',
   'DELETE /v1/me/notifications/telegram-link': 'tenant',
+  'POST /v1/me/notifications/push-devices': 'tenant',
+  'DELETE /v1/me/notifications/push-devices/:device_id': 'tenant',
   'POST /v1/me/notifications/test': 'tenant',
   'POST /v1/reports/runs': 'tenant',
   'GET /v1/reports/runs': 'tenant',
@@ -693,6 +695,13 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       [victim.tenant.id, delivery, hook],
     );
     await app.put('/v1/me/notifications', a, { email_enabled: true, telegram_enabled: false, min_severity: 'info', quiet_hours: null });
+    const { rows: [device] } = await owner.query<{ id: string }>(
+      `INSERT INTO user_push_devices (tenant_id, user_id, endpoint, p256dh, auth)
+       VALUES ($1, $2, 'https://fcm.googleapis.com/bola', decode(repeat('04', 65), 'hex'), decode(repeat('01', 16), 'hex')) RETURNING id::text AS id`,
+      [victim.tenant.id, v.id],
+    );
+    expect((await app.delete(`/v1/me/notifications/push-devices/${device?.id ?? ''}`, a)).statusCode).toBe(204);
+    expect((await owner.query('DELETE FROM user_push_devices')).rowCount, 'өөр tenant-ийн хөтөч хэвээр').toBe(1);
     const path = `/v1/webhooks/${hook}`;
     expect({
       list: (await app.get('/v1/webhooks', a)).json(),

@@ -104,7 +104,7 @@ const EnvSchema = z.object({
   WEBHOOK_SECRET_KEY: WebhookKey,
   // Зөвхөн local: http://localhost хүлээн авагч бүртгэнэ.
   WEBHOOK_ALLOW_LOCAL: z.stringbool().default(false),
-  // Жолоочийн push (ADR-0022 §7): нууц биш, notify процессын VAPID_PRIVATE_KEY-ийн хос. Хоосон бол апп мэдэгдэл санал болгохгүй.
+  // Жолоочийн (ADR-0022 §7), анхааруулгын push: нууц биш, notify процессын VAPID_PRIVATE_KEY-ийн хос. Хоосон бол апп мэдэгдэл санал болгохгүй.
   VAPID_PUBLIC_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^B[\w-]{86}$/).optional()),
   // Зөвхөн local, тест: http://localhost push үйлчилгээ бүртгэнэ.
   PUSH_ALLOW_LOCAL: z.stringbool().default(false),

@@ -17,12 +17,14 @@ const MyNotifications = z.object({
     enabled: z.boolean(),
     last_test: TestResult,
   }),
+  // Хуучин API-д байхгүй: вэб түрүүлж шинэчлэгдсэн ч хуудас нээгдэнэ.
+  push: z.object({ public_key: z.string().nullable(), devices: z.number(), last_test: TestResult }).optional(),
   min_severity: Severity,
   quiet_hours: z.object({ from: z.string(), to: z.string() }).nullable(),
   timezone: z.string(),
 });
 export type MyNotifications = z.infer<typeof MyNotifications>;
-export type UserChannel = 'email' | 'telegram';
+export type UserChannel = 'email' | 'telegram' | 'push';
 
 const ME = 'me/notifications';
 export async function getMine(fetchFn: typeof fetch = fetch): Promise<MyNotifications> {
@@ -44,6 +46,15 @@ export async function createLink(fetchFn: typeof fetch = fetch): Promise<Telegra
 }
 export async function removeLink(fetchFn: typeof fetch = fetch): Promise<void> {
   await call(`${ME}/telegram-link`, { method: 'DELETE' }, fetchFn);
+}
+export async function addPushDevice(
+  d: { endpoint: string; p256dh: string; auth: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  return parse(z.object({ id: z.string() }), await call(`${ME}/push-devices`, json('POST', d), fetchFn)).id;
+}
+export async function removePushDevice(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(`${ME}/push-devices/${encodeURIComponent(id)}`, { method: 'DELETE' }, fetchFn);
 }
 export async function testMine(channel: UserChannel, fetchFn: typeof fetch = fetch): Promise<void> {
   await call(`${ME}/test`, json('POST', { channel }), fetchFn);

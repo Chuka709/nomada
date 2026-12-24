@@ -1,22 +1,26 @@
 // Анхааруулгын хүргэлт (M02, ADR-0019 §7): тохиргооны API → анхааруулга → notify процесс → local хуурамч SMTP, Telegram,
 // webhook хүлээн авагч. Гадагш нэг ч мессеж явахгүй.
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo, Server as TcpServer } from 'node:net';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { createPool } from '../../src/db/pool';
 import { type Notifier, startNotifier } from '../../src/notify/notifier';
+import { vapidPublicKey } from '../../src/notify/push-sender';
 import { loadNotifyEnv } from '../../src/notify/notify-env';
 import { buildSeed, type SeedUnit, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
-import { startApp, type TestApp } from './helpers/app';
+import { type Browser, startFakePush } from './helpers/fake-push';
+import { startApp, type TestApp, type TestUser } from './helpers/app';
 import { fakeSmtp } from './helpers/fake-smtp';
 
 const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
 const t = buildSeed().find((s) => s.groups.length > 2) as TenantSeed;
 const KEY = Buffer.alloc(32, 5).toString('base64');
 const ME = '/v1/me/notifications';
+const PRIVATE = randomBytes(32).toString('base64url');
+const PUBLIC = vapidPublicKey(PRIVATE).toString('base64url');
 const user = (login: string) => {
   const u = t.users.find((x) => x.email.startsWith(`${login}@`));
   if (!u) throw new Error(login);
@@ -28,6 +32,7 @@ const limited = user('viewer');
 let api: TestApp;
 let bare: TestApp;
 let owner: Pool;
+let push: Awaited<ReturnType<typeof startFakePush>>;
 let notifier: Notifier;
 let seen: SeedUnit;
 let hidden: SeedUnit;
@@ -98,13 +103,15 @@ async function clean(): Promise<void> {
   await owner.query('DELETE FROM alert_deliveries');
   await owner.query('DELETE FROM webhooks');
   await owner.query('DELETE FROM user_notification_settings');
+  await owner.query('DELETE FROM user_push_devices');
   await owner.query('DELETE FROM alerts');
 }
 
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
-  api = await startApp({ TELEGRAM_BOT_USERNAME: 'nomada_test_bot', WEBHOOK_SECRET_KEY: KEY, WEBHOOK_ALLOW_LOCAL: 'true' });
+  push = await startFakePush();
+  api = await startApp({ VAPID_PUBLIC_KEY: PUBLIC, PUSH_ALLOW_LOCAL: 'true', TELEGRAM_BOT_USERNAME: 'nomada_test_bot', WEBHOOK_SECRET_KEY: KEY, WEBHOOK_ALLOW_LOCAL: 'true' });
   bare = await startApp();
   const mine = ((await api.get('/v1/units?limit=1000&fields=id', limited)).json() as { data: { id: string }[] }).data;
   const visible = new Set(mine.map((u) => u.id));
@@ -143,6 +150,9 @@ beforeAll(async () => {
       TELEGRAM_API_URL: `http://127.0.0.1:${port(telegram)}`,
       WEBHOOK_SECRET_KEY: KEY,
       WEBHOOK_ALLOW_LOCAL: 'true',
+      VAPID_PRIVATE_KEY: PRIVATE,
+      VAPID_SUBJECT: 'https://nomada.test',
+      PUSH_ALLOW_LOCAL: 'true',
     }),
     () => undefined,
   );
@@ -152,9 +162,12 @@ beforeEach(async () => {
   for (const x of [mails, hits, chats, updates]) x.length = 0;
   hookStatus = 200;
   chatStatus = 200;
+  push.hits.length = 0;
+  push.reply.status = 201;
 });
 afterAll(async () => {
   await notifier.close();
+  await push.close();
   await clean();
   await owner.query('DELETE FROM alert_rule_versions');
   await owner.query('DELETE FROM alert_rules');
@@ -325,6 +338,76 @@ describe('webhook', () => {
     expect((await bare.post('/v1/webhooks', boss, { name: 'Z', url })).statusCode).toBe(503);
     expect((await api.delete(`/v1/webhooks/${webhook.id}`, boss)).statusCode).toBe(204);
     expect((await api.delete(`/v1/webhooks/${webhook.id}`, boss)).statusCode).toBe(404);
+  });
+});
+
+describe('push', () => {
+  const join = (as: TestUser, x: Browser, app = api) =>
+    app.post(`${ME}/push-devices`, as, { endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth });
+  interface Push { push: { public_key: string | null; devices: number; last_test: { status: string; error: string | null } | null } }
+  const mine = async (as: TestUser = boss): Promise<Push['push']> => ((await api.get(ME, as)).json() as Push).push;
+  const bodies = (x: Browser): { body: string; path: string }[] =>
+    push.hits.filter((h) => x.endpoint.endsWith(h.path)).map((h) => JSON.parse(x.open(h.body)) as { body: string; path: string });
+
+  it('асаах, давтах, өөр хүнд шилжих, унтраах, 10-ын хязгаар', async () => {
+    const a = push.browser('a');
+    expect(await mine()).toEqual({ public_key: PUBLIC, devices: 0, last_test: null });
+    expect((await api.post(`${ME}/test`, boss, { channel: 'push' })).statusCode).toBe(409);
+    const { id } = (await join(boss, a)).json() as { id: string };
+    expect((await join(boss, a)).json()).toEqual({ id });
+    expect((await mine()).devices).toBe(1);
+    expect((await api.delete(`${ME}/push-devices/${id}`, limited)).statusCode).toBe(204);
+    expect((await mine()).devices, 'бусдынхыг хасахгүй').toBe(1);
+    await join(limited, a);
+    expect([(await mine()).devices, (await mine(limited)).devices]).toEqual([0, 1]);
+    expect((await api.delete(`${ME}/push-devices/${id}`, limited)).statusCode).toBe(204);
+    expect((await mine(limited)).devices).toBe(0);
+    for (let i = 0; i < 12; i += 1) await join(boss, push.browser(`n${String(i)}`));
+    expect((await mine()).devices).toBe(10);
+    expect((await api.delete(`${ME}/push-devices/x`, boss)).statusCode).toBe(400);
+    for (const x of [{ endpoint: 'https://evil.test/x' }, { p256dh: 'AAAA' }]) {
+      expect((await join(boss, { ...a, ...x })).statusCode).toBe(400);
+    }
+    expect((await join(boss, { ...a, endpoint: 'https://fcm.googleapis.com/x' }, bare)).statusCode).toBe(503);
+  });
+
+  it('анхааруулга бүх хөтөчид нь; эрхгүй машиныхыг илгээхгүй', async () => {
+    const [a, b, c] = [push.browser('a'), push.browser('b'), push.browser('c')];
+    await join(boss, a);
+    await join(boss, b);
+    await join(limited, c);
+    await fire(hidden);
+    await soon(() => { expect([bodies(a).length, bodies(b).length]).toEqual([1, 1]); });
+    expect(bodies(a)[0]?.body).toContain(hidden.name);
+    expect(bodies(a)[0]?.path).toMatch(/^\/alerts\?id=/);
+    await fire(seen);
+    await soon(() => { expect(bodies(c)).toHaveLength(1); });
+    expect(bodies(c)[0]?.body).toContain(seen.name);
+    expect(mails).toHaveLength(0);
+  });
+
+  it('туршилт; хөтөч дээрээ унтраасан бол төхөөрөмж хасагдаж, и-мэйл явахгүй', async () => {
+    const a = push.browser('a');
+    await join(boss, a);
+    expect((await api.post(`${ME}/test`, boss, { channel: 'push' })).statusCode).toBe(202);
+    await soon(async () => { expect((await mine()).last_test).toEqual({ status: 'sent', error: null }); });
+    expect(bodies(a)[0]).toMatchObject({ test: true });
+    push.reply.status = 410;
+    await fire(seen);
+    await soon(async () => { expect((await mine()).devices).toBe(0); });
+    await soon(async () => {
+      const { rows } = await owner.query<{ c: string; s: string; e: string }>(
+        `SELECT channel AS c, status AS s, error AS e FROM alert_deliveries WHERE event = 'triggered'`);
+      expect(rows).toEqual([{ c: 'push', s: 'failed', e: 'push_gone' }]);
+    });
+  });
+
+  it('үйлчилгээ татгалзвал и-мэйлээр', async () => {
+    await join(boss, push.browser('a'));
+    push.reply.status = 403;
+    await fire(seen);
+    await soon(() => { expect(mails).toHaveLength(1); });
+    expect((await mine()).devices).toBe(1);
   });
 });
 

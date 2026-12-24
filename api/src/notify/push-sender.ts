@@ -3,12 +3,14 @@ import { importJWK, SignJWT } from 'jose';
 import { guardedPost } from './guarded-post';
 import { guardedLookup, type UrlPolicy } from './net-guard';
 import { isPushEndpoint } from './push-endpoint';
-import type { DriverPush, Outcome } from './types';
+import { composePush } from './messages';
+import type { DriverPush, Outcome, Send } from './types';
 
 const CURVE = 'prime256v1';
 const RECORD_SIZE = 4096;
-/** Утас унтарсан, сүлжээгүй бол үйлчилгээ үүнээс удаан хадгалахгүй. */
-const TTL_S = 12 * 3600;
+/** Утас, компьютер унтарсан, сүлжээгүй бол үйлчилгээ үүнээс удаан хадгалахгүй. */
+const DRIVER_TTL_S = 12 * 3600;
+const ALERT_TTL_S = 3600;
 /** Сангийн дээд хязгаартай ижил; үүнээс том тоо `integer`-т багтахгүй байж болно. */
 const MAX_RETRY_AFTER_S = 3600;
 
@@ -55,8 +57,39 @@ export interface PushOptions {
   timeoutMs: number;
 }
 
-/** Агуулга нь зөвхөн төрөл: харуулах ерөнхий бичвэр аппын service worker-т бий. Нэр, мессеж хаана ч дамжихгүй. */
-export function pushSender(o: PushOptions): (m: DriverPush) => Promise<Outcome> {
+export interface PushTarget {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+/** Нэг төхөөрөмж рүү шифрлэж илгээнэ. `topic`: төхөөрөмж салсан байхад ижил сэдвээс сүүлийнх нь л үлдэнэ. */
+export type PostPush = (to: PushTarget, text: string, x: { ttlS: number; topic?: string }) => Promise<Outcome>;
+
+/** Жолоочид: агуулга нь зөвхөн төрөл, харуулах ерөнхий бичвэр аппын service worker-т бий. Нэр, мессеж хаана ч дамжихгүй. */
+export const driverPushSender =
+  (post: PostPush) =>
+  (m: DriverPush): Promise<Outcome> =>
+    post(m, JSON.stringify({ kind: m.kind }), { ttlS: DRIVER_TTL_S, topic: m.kind });
+
+/** Анхааруулга: хүний бүх хөтөч рүү зэрэг. Аль нэгэнд нь хүрсэн бол хүргэсэнд тооцно: дахин илгээвэл бусдад нь давхардана. */
+export function alertPushSender(post: PostPush, drop: (tenant: string, d: { id: string; endpoint: string }) => Promise<void>): Send {
+  return async (m) => {
+    const text = JSON.stringify(composePush(m));
+    const devices = m.target.devices ?? [];
+    const results = await Promise.all(
+      devices.map(async (d) => {
+        const r = await post(d, text, { ttlS: ALERT_TTL_S });
+        // Хасаж чадаагүй нь илгээсэн дүнг өөрчлөхгүй: дараагийн удаа дахин хасна.
+        if (!r.ok && r.gone) await drop(m.tenant_id, d).catch(() => undefined);
+        return r;
+      }),
+    );
+    const failed = results.find((r) => !r.ok && !r.gone);
+    return results.find((r) => r.ok) ?? failed ?? { ok: false, error: 'push_gone', code: null, permanent: true };
+  };
+}
+
+export function pushPoster(o: PushOptions): PostPush {
   const lookup = guardedLookup(o.policy);
   const publicKey = vapidPublicKey(o.privateKey);
   const key = importJWK(
@@ -69,16 +102,16 @@ export function pushSender(o: PushOptions): (m: DriverPush) => Promise<Outcome> 
     },
     'ES256',
   );
-  return async (m) => {
+  return async (to, text, x) => {
     // Жагсаалтаас хасагдсан үйлчилгээ: дахин оролдоод ч нэмэргүй.
-    if (!isPushEndpoint(m.endpoint, o.policy)) return { ok: false, error: 'forbidden_address', code: null, gone: true };
+    if (!isPushEndpoint(to.endpoint, o.policy)) return { ok: false, error: 'forbidden_address', code: null, gone: true };
     let body: Buffer;
     try {
-      body = encryptPush(JSON.stringify({ kind: m.kind }), Buffer.from(m.p256dh, 'base64'), Buffer.from(m.auth, 'base64'));
+      body = encryptPush(text, Buffer.from(to.p256dh, 'base64'), Buffer.from(to.auth, 'base64'));
     } catch {
       return { ok: false, error: 'bad_key', code: null, gone: true };
     }
-    const target = new URL(m.endpoint);
+    const target = new URL(to.endpoint);
     const jwt = await new SignJWT({})
       .setProtectedHeader({ alg: 'ES256', typ: 'JWT' })
       .setAudience(target.origin)
@@ -91,10 +124,9 @@ export function pushSender(o: PushOptions): (m: DriverPush) => Promise<Outcome> 
         authorization: `vapid t=${jwt}, k=${publicKey.toString('base64url')}`,
         'content-encoding': 'aes128gcm',
         'content-type': 'application/octet-stream',
-        ttl: TTL_S,
+        ttl: x.ttlS,
         urgency: 'high',
-        // Утас салсан байхад хуримтлагдсан ижил төрлийнхөөс сүүлийнх нь л үлдэнэ.
-        topic: m.kind,
+        ...(x.topic === undefined ? {} : { topic: x.topic }),
       },
       body,
       { lookup, timeoutMs: o.timeoutMs },

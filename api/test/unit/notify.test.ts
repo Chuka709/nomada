@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
-import { compose, composeReport, html, plain, webhookBody } from '../../src/notify/messages';
+import { compose, composePush, composeReport, html, plain, webhookBody } from '../../src/notify/messages';
 import { guardedLookup, isPublicIp, webhookUrlProblem } from '../../src/notify/net-guard';
 import { loadNotifyEnv } from '../../src/notify/notify-env';
 import { open, seal } from '../../src/notify/secret-box';
@@ -41,6 +41,34 @@ const message = (x: Partial<Message> = {}): Message => ({
   target: { timezone: 'Asia/Ulaanbaatar', chat_id: '7' },
   items: [item()],
   ...x,
+});
+
+describe('хөтчийн мэдэгдэл', () => {
+  it('нэг анхааруулга: дүрэм, машин, мэдрэгч эсвэл өөрийн текст; байршилгүй', () => {
+    expect(composePush(message())).toEqual({
+      title: 'Хурд <80> — Приус (1234УБА)', body: 'Ноцтой · 14:05', tag: 'a1', path: '/alerts?id=a1', severity: 'critical', test: false,
+    });
+    const own = composePush(message({ items: [item({ message: 'Хурдаа сааруул' })] }));
+    expect(own).toMatchObject({ title: 'Хурд <80>', body: 'Хурдаа сааруул\nПриус (1234УБА) · Ноцтой · 14:05' });
+    expect(JSON.stringify(own)).not.toContain('47.9');
+  });
+  it('олон: тоо, эхний 3, хамгийн өндөр түвшин', () => {
+    const items = [item({ alert_id: 'x', severity: 'info' }), item({ severity: 'warning' }), item({ severity: 'info' }), item({ severity: 'info' })];
+    const p = composePush(message({ total: 12, items }));
+    expect(p).toMatchObject({ title: '12 шинэ анхааруулга', tag: 'x', path: '/alerts', severity: 'warning' });
+    expect(p.body.split('\n')).toHaveLength(4);
+    expect(p.body).toContain('ба өөр 9');
+  });
+  it('хамгийн урт нь ч push-ийн 4096 байтад багтана', () => {
+    const long = '₮'.repeat(3_000);
+    const big = item({ rule_name: long, unit_name: long, plate_number: long, message: long });
+    for (const m of [message({ items: [big] }), message({ total: 9, items: [big, big, big, big] })]) {
+      expect(Buffer.byteLength(JSON.stringify(composePush(m)))).toBeLessThan(3_900);
+    }
+  });
+  it('туршилт', () => {
+    expect(composePush(message({ event: 'test', items: [] }))).toMatchObject({ tag: 'test', test: true });
+  });
 });
 
 describe('дотоод сүлжээний хориг', () => {

@@ -1,10 +1,10 @@
-// Жолоочийн push (ADR-0022 §7): RFC 8291-ийн жишиг, зөвшөөрөгдсөн үйлчилгээ, толгой мэдээлэл, хариуны утга.
+// Жолоочийн (ADR-0022 §7) ба анхааруулгын push: RFC 8291-ийн жишиг, зөвшөөрөгдсөн үйлчилгээ, толгой мэдээлэл, хариуны утга.
 import { createPublicKey, randomBytes } from 'node:crypto';
 import { jwtVerify } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isPushEndpoint } from '../../src/notify/push-endpoint';
-import { encryptPush, pushSender, vapidPublicKey } from '../../src/notify/push-sender';
-import type { DriverPush } from '../../src/notify/types';
+import { alertPushSender, driverPushSender, encryptPush, pushPoster, vapidPublicKey } from '../../src/notify/push-sender';
+import type { DriverPush, Message } from '../../src/notify/types';
 import { decryptPush, startFakePush } from '../int/helpers/fake-push';
 
 const b = (v: string) => Buffer.from(v, 'base64url');
@@ -61,7 +61,8 @@ describe('илгээх', () => {
     push = await startFakePush();
   });
   afterAll(() => push.close());
-  const send = () => pushSender({ privateKey, subject: 'https://nomada.test', policy: { allowLocal: true }, timeoutMs: 2_000 });
+  const post = () => pushPoster({ privateKey, subject: 'https://nomada.test', policy: { allowLocal: true }, timeoutMs: 2_000 });
+  const send = () => driverPushSender(post());
   const job = (x: Partial<DriverPush> = {}): { m: DriverPush; open: (v: Buffer) => string } => {
     const br = push.browser('a');
     return {
@@ -112,5 +113,37 @@ describe('илгээх', () => {
     expect(await send()(job({ p256dh: bad }).m)).toMatchObject({ ok: false, error: 'bad_key', gone: true });
     expect(await send()(job({ endpoint: 'https://evil.test/x' }).m)).toMatchObject({ ok: false, error: 'forbidden_address', gone: true });
     expect(push.hits).toHaveLength(n);
+  });
+
+  it('анхааруулга: бүх хөтөч рүү; нэгэнд нь хүрвэл хангалттай, байхгүй болсныг хасна', async () => {
+    const devices = ['a', 'b'].map((id) => {
+      const br = push.browser(id);
+      return { id, endpoint: br.endpoint, p256dh: Buffer.from(br.p256dh, 'base64url').toString('base64'), auth: Buffer.from(br.auth, 'base64url').toString('base64') };
+    });
+    const m: Message = {
+      message_id: 'm', tenant_id: 't', event: 'test', urgent: false, total: 1, target: { timezone: 'Asia/Ulaanbaatar', devices }, items: [],
+    };
+    const dropped: string[] = [];
+    const run = (codes: Record<string, number>) =>
+      alertPushSender(
+        (to) => {
+          const code = codes[to.endpoint.slice(-1)] ?? 0;
+          return Promise.resolve(code === 201 ? { ok: true, code } : { ok: false, error: 'http_status', code, ...(code === 410 ? { gone: true } : {}) });
+        },
+        (tenant, d) => {
+          dropped.push(`${tenant}/${d.id}`);
+          return Promise.reject(new Error('сан'));
+        },
+      )(m);
+    expect(await run({ a: 410, b: 201 })).toEqual({ ok: true, code: 201 });
+    expect(dropped).toEqual(['t/a']);
+    expect(await run({ a: 410, b: 503 })).toMatchObject({ ok: false, code: 503 });
+    expect(await run({ a: 410, b: 410 })).toEqual({ ok: false, error: 'push_gone', code: null, permanent: true });
+
+    push.hits.length = 0;
+    expect(await alertPushSender(post(), () => Promise.resolve())(m)).toEqual({ ok: true, code: 201 });
+    expect(push.hits.map((h) => h.path).sort()).toEqual(['/a', '/b']);
+    expect(push.hits[0]?.headers).toMatchObject({ ttl: '3600', urgency: 'high' });
+    expect(push.hits[0]?.headers).not.toHaveProperty('topic');
   });
 });

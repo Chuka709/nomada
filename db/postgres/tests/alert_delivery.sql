@@ -152,6 +152,40 @@ SELECT pg_temp.expect_eq((SELECT app.finish_notification(message_id, false, fals
   'failed', '5 дахь оролдлого: төгсгөл');
 SELECT pg_temp.expect_eq((SELECT count(*)::text FROM alert_deliveries WHERE fallback), '1', 'нөөцийн нөөц байхгүй');
 
+-- Push: төхөөрөмж бүртгэсэн нь сувгаа асаасантай адил; түвшин, чимээгүй цаг хамаарна.
+DELETE FROM alert_deliveries; DELETE FROM got;
+UPDATE user_notification_settings SET email_enabled = false WHERE tenant_id = :T;
+INSERT INTO user_push_devices (tenant_id, user_id, endpoint, p256dh, auth)
+SELECT :T, ('da000000-0000-7000-8000-00000000030' || n)::uuid, 'https://fcm.googleapis.com/' || n || d,
+       decode(repeat('04', 65), 'hex'), decode(repeat('01', 16), 'hex')
+  FROM generate_series(1, 4) n, unnest(ARRAY['a', 'b']) d WHERE d = 'a' OR n = 1;
+SELECT pg_temp.alert(50);
+SELECT pg_temp.expect_eq(pg_temp.rows(50), 'push/1/triggered/pending push/2/triggered/skipped/quiet_hours webhook/triggered/pending',
+  'push: ганц асаалттай суваг, хүн бүрд нэг мөр');
+SET LOCAL ROLE gps_notify;
+INSERT INTO got SELECT * FROM app.claim_notifications('push', 50);
+RESET ROLE;
+SELECT pg_temp.expect_eq((SELECT count(*) || '/' || max(jsonb_array_length(target -> 'devices')) || '/' || bool_and(NOT target ? 'email')
+  FROM got), '1/2/true', 'бүх төхөөрөмж нь нэг мессежид');
+SELECT pg_temp.expect_eq(app.finish_notification(message_id, false, true, 'http_status', 403, 9, NULL), 'failed', 'push хүрсэнгүй') FROM got;
+SELECT pg_temp.expect_eq(split_part(pg_temp.rows(50), ' ', 1), 'email/1/triggered/pending', 'push-ийн нөөц нь и-мэйл');
+DELETE FROM alert_deliveries; DELETE FROM got;
+SELECT pg_temp.alert(51);
+INSERT INTO got SELECT * FROM app.claim_notifications('push', 50);
+SELECT pg_temp.expect_eq(app.finish_notification(message_id, false, true, 'push_gone', NULL, 9, NULL), 'failed', 'хөтөч дээр унтраасан') FROM got;
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM alert_deliveries WHERE channel = 'email'), '0', 'унтраасан бол и-мэйл явуулахгүй');
+SELECT pg_temp.alert(52);
+SET LOCAL ROLE gps_notify;
+SELECT app.drop_push_device(:T, (d ->> 'id')::uuid, CASE d ->> 'endpoint' WHEN 'https://fcm.googleapis.com/1a' THEN 'өөр' ELSE d ->> 'endpoint' END)
+  FROM got, jsonb_array_elements(target -> 'devices') d;
+RESET ROLE;
+SELECT pg_temp.expect_eq((SELECT string_agg(right(endpoint, 2), ',') FROM user_push_devices WHERE user_id::text LIKE 'da%301'), '1a',
+  'зөвхөн хаяг нь таарсан төхөөрөмж хасагдана');
+DELETE FROM user_push_devices;
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.claim_notifications('push', 50)), '0', 'төхөөрөмжгүй болсон');
+SELECT pg_temp.expect_eq(split_part(pg_temp.rows(52), ' ', 1), 'push/1/triggered/skipped/channel_off', 'шалтгаан: суваг унтраалттай');
+DELETE FROM alert_deliveries; DELETE FROM got;
+
 -- Эрх нь хасагдсан, сувгаа унтраасан, хугацаа дууссан.
 UPDATE user_notification_settings SET email_enabled = true WHERE user_id::text LIKE 'da%301';
 SELECT pg_temp.alert(31); SELECT pg_temp.alert(32); SELECT pg_temp.alert(33);
@@ -207,7 +241,7 @@ SELECT pg_temp.expect_eq(coalesce(app.link_telegram(sha256('хуучин'::bytea
 SELECT pg_temp.expect_eq(app.link_telegram(sha256('код'::bytea), 222, 'Бат'), 'Хүр A', 'холбогдов');
 SELECT pg_temp.expect_eq(coalesce(app.link_telegram(sha256('код'::bytea), 333, 'Өөр'), '∅'), '∅', 'код нэг удаа');
 SELECT pg_temp.expect_eq(app.unlink_telegram(222)::text, '1', '/stop');
-SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.notification_backlog()), '3', 'хяналт');
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.notification_backlog()), '4', 'хяналт');
 SELECT pg_temp.expect_error('SELECT 1 FROM public.alert_deliveries', '42501', 'notify: хүснэгтэд шууд эрхгүй');
 SELECT pg_temp.expect_error('SELECT 1 FROM public.webhooks', '42501', 'notify: webhook-ийн түлхүүрт шууд эрхгүй');
 RESET ROLE;

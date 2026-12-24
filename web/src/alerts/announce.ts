@@ -1,6 +1,7 @@
 // Шинэ анхааруулгыг дуу, компьютерын мэдэгдлээр хүргэнэ.
 import { canSound, chime } from './chime';
 import type { Incoming } from './popups';
+import { pushRegistration } from './push';
 import { claim, desktopText, readPrefs, soundFor, taken } from './signal';
 
 /** Харагдаж буй таб түрүүлж авах зай: тэнд цонх гарсан бол компьютерын мэдэгдэл илүү. */
@@ -33,13 +34,20 @@ export async function announce(list: readonly Incoming[], open: (href: string) =
   const text = desktopText(list.filter((a) => mine.includes(a.id)));
   if (!text) return;
   try {
-    const n = new Notification(text.title, {
+    // Chrome SVG тэмдэг харуулдаггүй.
+    const look = {
       body: text.body,
       tag: text.tag,
-      icon: '/icon.svg',
+      icon: '/apple-icon.png',
       silent,
       requireInteraction: text.critical,
-    });
+    };
+    const push = await pushRegistration();
+    if (push) {
+      await push.showNotification(text.title, { ...look, data: { path: text.href } });
+      return;
+    }
+    const n = new Notification(text.title, look);
     n.onclick = () => {
       window.focus();
       n.close();
