@@ -26,6 +26,8 @@ export default function PeriodEditor({
   onRemove: () => void;
 }) {
   const [note, setNote] = useState('');
+  // Утгаас шууд хамаарвал талбарыг арилгах мөчид хаагдана.
+  const [ranged, setRanged] = useState(value.min !== '' || value.max !== '');
   const rows = value.rows;
   const setRows = (next: PointRow[]): void => {
     onChange({ ...value, rows: next });
@@ -42,9 +44,14 @@ export default function PeriodEditor({
       setNote('Хуулсан хэсэгт хоёр баганатай тоо олдсонгүй');
       return;
     }
-    setNote(`${String(got.length)} мөр буулгалаа`);
     // Буулгасан мөрөөс доошхийг дарж бичнэ: Excel-ийн адил.
-    setRows([...rows.slice(0, i), ...got, ...rows.slice(i + got.length)].slice(0, MAX_POINTS));
+    const next = [...rows.slice(0, i), ...got, ...rows.slice(i + got.length)];
+    setNote(
+      next.length > MAX_POINTS
+        ? `${String(MAX_POINTS)} мөрөөс хэтэрсэн ${String(next.length - MAX_POINTS)} мөр орсонгүй. Цэгээ цөөлнө үү`
+        : `${String(got.length)} мөр буулгалаа`,
+    );
+    setRows(next.slice(0, MAX_POINTS));
   };
   const points = rows
     .map((r) => ({ x: toNumber(r.x), y: toNumber(r.y) }))
@@ -189,7 +196,13 @@ export default function PeriodEditor({
           {drawable && <CurveChart table={points} unit={unit.trim()} />}
         </div>
       )}
-      <details className="sn-range" open={Boolean(errors.range) || value.min !== '' || value.max !== '' || undefined}>
+      <details
+        className="sn-range"
+        open={ranged || Boolean(errors.range)}
+        onToggle={(e) => {
+          setRanged(e.currentTarget.open);
+        }}
+      >
         <summary>Алдаатай утгыг хасах</summary>
         <div className="nm-formgrid">
           {bound('min', 'Үүнээс бага бол хасах')}

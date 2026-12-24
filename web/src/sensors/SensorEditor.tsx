@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { type ReactNode, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
+import { toLogin } from '@/shell/to-login';
 import { Confirm } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
 import { loadUnit } from '@/units/unit-form';
@@ -90,6 +91,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
         const status =
           err instanceof GeofencesError ? err.status : err instanceof Error && 'status' in err ? err.status : 0;
         const text = handle(err);
+        if (status === 401) toLogin();
         setFailed({
           text: status === 404 ? 'Машин олдсонгүй эсвэл харах эрх танд алга' : text,
           forbidden: status === 403,
@@ -245,7 +247,8 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                       className="nm-select"
                       value={f.kind}
                       onChange={(e) => {
-                        set({ kind: e.target.value as SensorKind });
+                        const kind = e.target.value as SensorKind;
+                        set(kind === 'digital' ? { kind, unit: '' } : { kind });
                       }}
                     >
                       {SENSOR_KINDS.map((k) => (
