@@ -19,7 +19,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
-import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
+import { ClickHouseClient, ClickHouseUnavailableError, escapeParam } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { type Preset, suggest } from './presets';
@@ -346,8 +346,6 @@ export class SensorsController {
   }
 }
 
-/** Асуулгын параметрийг ClickHouse TSV-ийн дүрмээр задалдаг: `\` нь тусгай тэмдэгт. */
-const escapeParam = (v: string): string => v.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\n/g, '\\n');
 const duplicate = (name: string): ConflictException => new ConflictException(`«${name}» нэртэй мэдрэгч энэ машинд бүртгэлтэй`);
 function uuid(raw: string, name: string): string {
   const id = raw.toLowerCase();

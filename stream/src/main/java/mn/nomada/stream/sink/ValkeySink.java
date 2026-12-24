@@ -8,6 +8,8 @@ import io.valkey.UnifiedJedis;
 import io.valkey.exceptions.JedisNoScriptException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import mn.nomada.schemas.telemetry.v1.ParamValue;
 import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Records;
@@ -23,6 +25,10 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code unit_state:{tenant}:unit} hash: {@code pos} (JSON) + {@code device_ms} — зөвхөн
  *       чанар OK байршлаар, {@code device_time} нь хадгалснаас шинэ бол (хар хайрцгийн хуучин цэг
  *       дарахгүй); {@code seen_ms} — хамгийн сүүлийн server_time (ямар ч бичлэг).
+ *   <li>{@code unit_params:{tenant}:unit} hash — тоон параметр бүрийн сүүлийн утга, хэмжсэн цагтай
+ *       нь (мэдрэгч, ADR-0025 §3): талбар {@code 1<нэр>} (асаалттай эсвэл тодорхойгүй), {@code
+ *       0<нэр>} (унтраалттай), утга {@code <мс>:<тоо>}. Чанар муутай байршилтай бичлэгийн параметр
+ *       ч хүчинтэй.
  *   <li>{@code tenant_units:{tenant}} set — tenant-ийн unit-ууд.
  * </ul>
  *
@@ -36,12 +42,42 @@ public final class ValkeySink implements BatchingConsumer.Handler {
       redis.call('SADD', KEYS[2], ARGV[1])
       local seen = tonumber(redis.call('HGET', KEYS[1], 'seen_ms') or '-1')
       if tonumber(ARGV[2]) > seen then redis.call('HSET', KEYS[1], 'seen_ms', ARGV[2]) end
+      local n = math.floor((#ARGV - 5) / 2)
+      if n > 0 then
+        local names = {}
+        for i = 1, n do names[i] = ARGV[4 + 2 * i] end
+        local old = redis.call('HMGET', KEYS[3], unpack(names))
+        local room = tonumber(ARGV[5]) - redis.call('HLEN', KEYS[3])
+        local set = {}
+        for i = 1, n do
+          local newer = false
+          if old[i] then
+            newer = tonumber(ARGV[3]) > (tonumber(string.match(old[i], '^(-?%d+):')) or -1)
+          elseif room > 0 then
+            newer = true
+            room = room - 1
+          end
+          if newer then
+            set[#set + 1] = names[i]
+            set[#set + 1] = ARGV[3] .. ':' .. ARGV[5 + 2 * i]
+          end
+        end
+        if #set > 0 then redis.call('HSET', KEYS[3], unpack(set)) end
+      end
       if ARGV[4] == '' then return -1 end
       local cur = tonumber(redis.call('HGET', KEYS[1], 'device_ms') or '-1')
       if tonumber(ARGV[3]) <= cur then return 0 end
       redis.call('HSET', KEYS[1], 'device_ms', ARGV[3], 'pos', ARGV[4])
       return 1
       """;
+
+  /**
+   * Нэг машинд хадгалах талбарын дээд тоо: санамсаргүй нэр илгээдэг төхөөрөмж санах ойг дүүргэхгүй.
+   */
+  static final int MAX_FIELDS = 1_000;
+
+  /** Нэг бичлэгээс авах параметрийн дээд тоо (Lua-гийн {@code unpack}-ийн хязгаараас доогуур). */
+  static final int MAX_PARAMS = 500;
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -58,6 +94,10 @@ public final class ValkeySink implements BatchingConsumer.Handler {
 
   public static String stateKey(String tenant, String unit) {
     return "unit_state:{" + tenant + "}:" + unit;
+  }
+
+  public static String paramsKey(String tenant, String unit) {
+    return "unit_params:{" + tenant + "}:" + unit;
   }
 
   public static String tenantKey(String tenant) {
@@ -90,12 +130,11 @@ public final class ValkeySink implements BatchingConsumer.Handler {
         responses.add(
             pipeline.evalsha(
                 script,
-                List.of(stateKey(r.getTenantId(), r.getUnitId()), tenantKey(r.getTenantId())),
                 List.of(
-                    r.getUnitId(),
-                    Long.toString(Records.instant(r.getServerTime()).toEpochMilli()),
-                    Long.toString(Records.effectiveTime(r).toEpochMilli()),
-                    good ? position(r) : "")));
+                    stateKey(r.getTenantId(), r.getUnitId()),
+                    tenantKey(r.getTenantId()),
+                    paramsKey(r.getTenantId(), r.getUnitId())),
+                arguments(r, good)));
       }
       pipeline.sync();
     }
@@ -122,6 +161,37 @@ public final class ValkeySink implements BatchingConsumer.Handler {
       }
       stats.recordLiveLatency(now - Records.instant(records.get(i).getServerTime()).toEpochMilli());
     }
+  }
+
+  private static List<String> arguments(TelemetryRecord r, boolean good) {
+    List<String> args = new ArrayList<>(5 + 2 * r.getParamsCount());
+    args.add(r.getUnitId());
+    args.add(Long.toString(Records.instant(r.getServerTime()).toEpochMilli()));
+    args.add(Long.toString(Records.effectiveTime(r).toEpochMilli()));
+    args.add(good ? position(r) : "");
+    args.add(Integer.toString(MAX_FIELDS));
+    String prefix = r.hasIgnition() && !r.getIgnition() ? "0" : "1";
+    int taken = 0;
+    for (Map.Entry<String, ParamValue> e : r.getParamsMap().entrySet()) {
+      String value = number(e.getValue());
+      if (value != null && taken++ < MAX_PARAMS) {
+        args.add(prefix + e.getKey());
+        args.add(value);
+      }
+    }
+    return args;
+  }
+
+  /** ClickHouse-ийн {@code params_float}, {@code params_int}-д орох утгууд л (ClickHouseRows). */
+  private static @Nullable String number(ParamValue v) {
+    return switch (v.getKindCase()) {
+      case DOUBLE_VALUE ->
+          Double.isFinite(v.getDoubleValue()) ? Double.toString(v.getDoubleValue()) : null;
+      case INT64_VALUE -> Long.toString(v.getInt64Value());
+      case UINT64_VALUE -> v.getUint64Value() >= 0 ? Long.toString(v.getUint64Value()) : null;
+      case BOOL_VALUE -> v.getBoolValue() ? "1" : "0";
+      default -> null;
+    };
   }
 
   static String position(TelemetryRecord r) {

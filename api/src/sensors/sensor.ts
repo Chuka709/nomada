@@ -106,5 +106,40 @@ export function calibrate(table: readonly Point[], x: number): number {
   return a.y + ((x - a.x) * (b.y - a.y)) / (b.x - a.x);
 }
 
+/** Нэг параметрийн сүүлийн хэмжилт. */
+export interface Reading {
+  ms: number;
+  value: number;
+}
+/** `on`: асаалттай эсвэл тодорхойгүй үеийн, `off`: унтраалттай үеийн сүүлийн утга. */
+export interface Readings {
+  on: Reading | null;
+  off: Reading | null;
+}
+
+/**
+ * Мэдрэгчийн сүүлийн утга ба хэмжсэн цаг. Хамгийн сүүлд ирсэн эх параметрийг авна; зэрэг ирсэн бол дээрх нь.
+ * `value: null`: сүүлийн хэмжилт зөв хүрээнээс гадуур — өмнөх утгыг одоогийнх шиг харуулахгүй. Нэг ч хэмжилтгүй бол null.
+ */
+export function latestValue(
+  s: { sources: readonly Source[]; only_ignition_on: boolean; calibrations: readonly Calibration[] },
+  read: (param: string) => Readings | undefined,
+  ignitionKnown: boolean,
+): { value: number | null; ms: number } | null {
+  let best: Reading | null = null;
+  for (const src of s.sources) {
+    const r = read(src.param);
+    const off = s.only_ignition_on && ignitionKnown ? null : (r?.off ?? null);
+    for (const x of [r?.on ?? null, off]) {
+      if (x && Number.isFinite(x.value * src.factor) && (!best || x.ms > best.ms)) best = { ms: x.ms, value: x.value * src.factor };
+    }
+  }
+  if (!best) return null;
+  const { ms, value } = best;
+  const cal = s.calibrations.findLast((c) => c.valid_from === null || Date.parse(c.valid_from) <= ms);
+  const ok = value >= (cal?.valid_min ?? -Infinity) && value <= (cal?.valid_max ?? Infinity);
+  return { ms, value: ok ? tidy(calibrate(cal?.table ?? [], value)) : null };
+}
+
 /** Хөвөгч таслалын сүүлийг (0.30000000000000004) гаргахгүй. */
 export const tidy = (v: number): number => Number(v.toPrecision(10));

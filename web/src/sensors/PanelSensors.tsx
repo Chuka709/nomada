@@ -1,0 +1,91 @@
+'use client';
+// Газрын зургийн самбар дахь мэдрэгчүүд: сүүлийн утга, хэмжсэн хугацаа; дарахад сүүлийн хэмжилт хүртэлх 24 цагийн график.
+import { Fragment, useEffect, useId, useState } from 'react';
+import { formatAge } from '@/units/units-list';
+import { type LastValue, sensorSeries } from './sensor-api';
+import { valueText } from './sensor-form';
+import { HistoryChart } from './SensorCharts';
+
+const DAY = 86_400_000;
+/** Үүнээс хуучин утгыг одоогийнх шиг тод харуулахгүй (unit-state ONLINE_WINDOW_MS). */
+const FRESH_MS = 15 * 60_000;
+
+export default function PanelSensors({
+  unitId,
+  list,
+  now,
+}: {
+  unitId: string;
+  list: readonly LastValue[];
+  now: number;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <section className="unit-sensors" aria-label="Мэдрэгч">
+      {list.map((s) => {
+        const at = Date.parse(s.updated_at);
+        const on = open === s.id;
+        return (
+          <Fragment key={s.id}>
+            <button
+              type="button"
+              aria-expanded={on}
+              aria-controls={`${id}-${s.id}`}
+              data-old={now - at > FRESH_MS}
+              onClick={() => {
+                setOpen(on ? null : s.id);
+              }}
+            >
+              <span>{s.name}</span>
+              <b>{s.value === null ? 'Хүрээнээс гадуур' : valueText(s.value, { kind: s.kind, unit: s.unit ?? '' })}</b>
+              <small>{formatAge(at, now)}</small>
+            </button>
+            <div id={`${id}-${s.id}`} hidden={!on}>
+              {on && <DayChart unitId={unitId} sensor={s} />}
+            </div>
+          </Fragment>
+        );
+      })}
+    </section>
+  );
+}
+
+function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
+  // Нээсэн мөчийн цонх: шинэ утга ирэх бүрд график үсрэхгүй. Чимээгүй машинд сүүлийн хэмжилтээс нь ухарна.
+  const [to] = useState(() => Date.parse(sensor.updated_at) + 1);
+  const [data, setData] = useState<{ t: number; min: number; max: number; last: number }[] | null>(null);
+  const [error, setError] = useState('');
+  const from = to - DAY;
+  const { id } = sensor;
+  useEffect(() => {
+    let gone = false;
+    sensorSeries(unitId, id, { from, to, points: 200 }).then(
+      (r) => {
+        if (!gone) setData(r.data.map((d) => ({ ...d, t: Date.parse(d.time) })));
+      },
+      (err: unknown) => {
+        if (!gone) setError(err instanceof Error ? err.message : 'График ачаалагдсангүй');
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, [unitId, id, from, to]);
+  if (error) {
+    return (
+      <p className="nm-field__error" role="alert">
+        {error}
+      </p>
+    );
+  }
+  if (!data) return <p className="nm-muted">Ачаалж байна…</p>;
+  if (data.length === 0) return <p className="nm-muted">Энэ 24 цагт зөв хүрээнд хэмжилт алга.</p>;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return (
+    <>
+      <p className="nm-muted">Сүүлийн хэмжилт хүртэлх 24 цаг</p>
+      <HistoryChart data={data} from={from} to={to} tz={tz} kind={sensor.kind} unit={sensor.unit ?? ''} />
+    </>
+  );
+}

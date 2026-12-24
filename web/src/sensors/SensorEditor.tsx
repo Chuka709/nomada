@@ -275,6 +275,20 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                   </Field>
                 )}
               </div>
+              <label className="sn-check">
+                <input
+                  type="checkbox"
+                  className="nm-check"
+                  checked={f.show}
+                  onChange={(e) => {
+                    set({ show: e.target.checked });
+                  }}
+                />
+                <span>
+                  Газрын зургийн самбарт харуулах
+                  <small>Машин сонгоход сүүлийн утга, хэмжсэн хугацаа гарна</small>
+                </span>
+              </label>
             </Section>
 
             <Section

@@ -572,8 +572,12 @@ components:
         valid:
           type: boolean
 
+    UnitSensorKind:
+      type: string
+      enum: [voltage, battery, odometer, engine_hours, fuel_level, temperature, humidity, digital, custom]
     SensorValue:
       type: object
+      description: Сүүлийн хэмжилт. `updated_at` нь хэмжсэн цаг; мэдрэгч бүр өөр байж болно.
       required:
         - value
         - updated_at
@@ -582,17 +586,23 @@ components:
           type: string
           examples:
             - Түлшний түвшин
+        kind:
+          $ref: '#/components/schemas/UnitSensorKind'
         value:
           type:
             - number
             - string
             - boolean
             - 'null'
+          description: Тохируулгаар тооцсон утга. `null` — сүүлийн хэмжилт зөв хүрээнээс гадуур.
         unit:
           type:
             - string
             - 'null'
           description: Хэмжих нэгж (`l`, `°C`, `V`, `%`).
+        position:
+          type: integer
+          description: Харуулах дараалал (өсөхөөр).
         updated_at:
           $ref: './common.yaml#/components/schemas/Timestamp'
 
@@ -657,7 +667,9 @@ components:
             - type: 'null'
         sensors:
           type: object
-          description: Тооцоолсон мэдрэгчийн утгууд, мэдрэгчийн id-аар.
+          description: |
+            Самбарт харуулах (`show`) мэдрэгчийн сүүлийн утгууд, мэдрэгчийн id-аар. Нэг ч удаа ирээгүй мэдрэгч орохгүй.
+            Талбар бүхэлдээ байхгүй бол утга одоогоор мэдэгдэхгүй; `GET /states/inactive`-д ирэхгүй.
           additionalProperties:
             $ref: '#/components/schemas/SensorValue'
 

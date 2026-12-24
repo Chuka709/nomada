@@ -26,6 +26,7 @@ export interface SensorForm {
   unit: string;
   sources: { param: string; factor: string }[];
   only_ignition_on: boolean;
+  show: boolean;
   /** Эхнийх нь огноогүй. */
   periods: PeriodForm[];
 }
@@ -37,6 +38,7 @@ export const EMPTY: SensorForm = {
   unit: '',
   sources: [{ param: '', factor: '1' }],
   only_ignition_on: false,
+  show: true,
   periods: [emptyPeriod()],
 };
 /** Хөвөгч таслалын сүүлгүй: 1/3600000 → 2.777777778e-7. */
@@ -48,6 +50,7 @@ export const fromSensor = (s: Sensor, tz: string): SensorForm => ({
   unit: s.unit,
   sources: s.sources.map((x) => ({ param: x.param, factor: show(x.factor) })),
   only_ignition_on: s.only_ignition_on,
+  show: s.show,
   periods: s.calibrations.map((c) => ({
     ...emptyPeriod(),
     ...(c.valid_from ? localParts(c.valid_from, tz) : {}),
@@ -150,7 +153,15 @@ export function check(f: SensorForm, tz: string): Checked {
   return {
     ok: true,
     errors,
-    body: { name, kind: f.kind, unit: f.unit.trim(), sources, only_ignition_on: f.only_ignition_on, calibrations },
+    body: {
+      name,
+      kind: f.kind,
+      unit: f.unit.trim(),
+      sources,
+      only_ignition_on: f.only_ignition_on,
+      calibrations,
+      show: f.show,
+    },
   };
 }
 

@@ -298,6 +298,66 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Мэдрэгч: нэр, утга, хэмжсэн хугацаа. Мөр дээр дарахад доор нь график нээгдэнэ. */
+.unit-sensors {
+  border-top: 1px solid var(--border);
+}
+.unit-sensors > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 60px 10px;
+  align-items: baseline;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--ink);
+  font: 400 14px/20px var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+.unit-sensors > button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid var(--ink-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translate(1px, -3px) rotate(45deg);
+}
+.unit-sensors > button[aria-expanded='true']::after {
+  transform: translate(1px, 0) rotate(225deg);
+}
+.unit-sensors > button:hover {
+  background: var(--surface-sunken);
+}
+.unit-sensors > button[aria-expanded='true'] {
+  border-bottom-color: transparent;
+}
+.unit-sensors > button span {
+  overflow-wrap: anywhere;
+}
+.unit-sensors > button b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.unit-sensors > button small {
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-align: end;
+}
+.unit-sensors > button[data-old='true'] b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.unit-sensors > div {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.unit-sensors .sn-chart {
+  height: 150px;
+}
 .unit-panel__actions {
   display: flex;
   flex-wrap: wrap;

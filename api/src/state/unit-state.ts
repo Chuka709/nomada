@@ -39,7 +39,6 @@ export interface UnitState {
   address: null;
   connection: { status: 'online' | 'offline' | 'never_connected'; last_message_at: string | null };
   driver_id: null;
-  sensors: Record<string, never>;
 }
 
 function parsePos(raw: string | null): z.infer<typeof Pos> | null {
@@ -83,6 +82,5 @@ export function toUnitState(unitId: string, raw: RawState, nowMs: number): UnitS
       last_message_at: seenValid ? new Date(seen).toISOString() : null,
     },
     driver_id: null,
-    sensors: {},
   };
 }

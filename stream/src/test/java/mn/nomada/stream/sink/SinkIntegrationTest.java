@@ -339,4 +339,73 @@ class SinkIntegrationTest {
       assertNull(valkey.hget(ValkeySink.stateKey(TestRecords.TENANT, "other"), "pos"));
     }
   }
+
+  private static ParamValue number(double v) {
+    return ParamValue.newBuilder().setDoubleValue(v).build();
+  }
+
+  /** Параметр бүр өөрийн цагтай: хожуу ирсэн хуучин бичлэг дарахгүй, унтраалттай үеийнх тусдаа. */
+  @Test
+  void valkeyKeepsNewestParamWithItsTime() throws Exception {
+    try (JedisPooled valkey =
+        new JedisPooled(
+            new HostAndPort(VALKEY.getHost(), VALKEY.getMappedPort(6379)),
+            DefaultJedisClientConfig.builder().socketTimeoutMillis(5000).build())) {
+      ValkeySink sink = new ValkeySink(valkey, new Stats());
+      String unit = "params-unit";
+      TelemetryRecord first =
+          at(100)
+              .setUnitId(unit)
+              .setQuality(PositionQuality.POSITION_QUALITY_OK)
+              .setIgnition(true)
+              .putParams("fuel", number(1234.5))
+              .putParams("odo", ParamValue.newBuilder().setInt64Value(9_007_199L).build())
+              .putParams("door", ParamValue.newBuilder().setBoolValue(true).build())
+              .putParams("vin", ParamValue.newBuilder().setStringValue("A").build())
+              .putParams("nan", number(Double.NaN))
+              .putParams("huge", ParamValue.newBuilder().setUint64Value(-1L).build())
+              .build();
+      // Байршилгүй, асаалт унтраалттай; түлшний мэдрэгч тэжээлгүй болж 0 илгээсэн.
+      TelemetryRecord off =
+          at(200)
+              .setUnitId(unit)
+              .clearPosition()
+              .setQuality(PositionQuality.POSITION_QUALITY_NO_POSITION)
+              .setIgnition(false)
+              .putParams("fuel", number(0))
+              .build();
+      TelemetryRecord late =
+          at(50)
+              .setUnitId(unit)
+              .setQuality(PositionQuality.POSITION_QUALITY_OK)
+              .putParams("fuel", number(7))
+              .putParams("temp", number(-3.5))
+              .build();
+      sink.handle(batch(first, off, late));
+      sink.handle(batch(late, first));
+
+      long t0 = TestRecords.T0.toEpochMilli();
+      String key = ValkeySink.paramsKey(TestRecords.TENANT, unit);
+      assertEquals(
+          Map.of(
+              "1fuel", (t0 + 100_000) + ":1234.5",
+              "1odo", (t0 + 100_000) + ":9007199",
+              "1door", (t0 + 100_000) + ":1",
+              "0fuel", (t0 + 200_000) + ":0.0",
+              "1temp", (t0 + 50_000) + ":-3.5"),
+          valkey.hgetAll(key));
+
+      // Санамсаргүй нэр илгээдэг төхөөрөмж: шинэ нэр хязгаараас хэтрэхгүй, хуучин нь шинэчлэгдсээр.
+      for (int part = 0; part < 4; part++) {
+        TelemetryRecord.Builder many = at(300 + part).setUnitId(unit);
+        for (int i = 0; i < 300; i++) {
+          many.putParams("p" + part + "_" + i, number(i));
+        }
+        sink.handle(batch(many.build()));
+      }
+      sink.handle(batch(at(400).setUnitId(unit).putParams("fuel", number(8)).build()));
+      assertEquals(ValkeySink.MAX_FIELDS, valkey.hlen(key));
+      assertEquals((t0 + 400_000) + ":8.0", valkey.hget(key, "1fuel"));
+    }
+  }
 }

@@ -17,6 +17,7 @@ import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { ClickHouseStates } from './clickhouse-states';
+import { LatestSensors, type SensorValues } from './latest-sensors';
 import { StateStore, StateUnavailableError, type RawState } from './state-store';
 import { toUnitState, type UnitState } from './unit-state';
 
@@ -30,6 +31,8 @@ interface ReplyHeaders {
   header(name: string, value: string): unknown;
 }
 
+/** `sensors` алга: утга одоогоор мэдэгдэхгүй (Valkey унтарсан, мессеж хараахан ирээгүй). */
+type StateView = UnitState & { sensors?: SensorValues };
 /** `silent_since`: чимээгүй эхэлсэн цаг (сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуу нь). */
 type InactiveState = UnitState & { silent_since: string };
 
@@ -101,6 +104,10 @@ function withSensor(state: UnitState, unit: { ignition_sensor: string } | undefi
   return unit?.ignition_sensor === 'none' ? { ...state, ignition: null } : state;
 }
 
+function withValues(state: UnitState, values: SensorValues | undefined): StateView {
+  return values ? { ...state, sensors: values } : state;
+}
+
 const UNIT_SQL = `SELECT u.ignition_sensor FROM units u
   WHERE u.tenant_id = $1 AND u.id = $3::uuid AND u.id IN (SELECT unit_id FROM app.visible_unit_ids($2))`;
 
@@ -110,6 +117,7 @@ export class StatesController {
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(StateStore) private readonly store: StateStore,
     @Inject(ClickHouseStates) private readonly history: ClickHouseStates,
+    @Inject(LatestSensors) private readonly sensors: LatestSensors,
   ) {}
 
   private readonly log = new Logger(StatesController.name);
@@ -147,16 +155,20 @@ export class StatesController {
     @CurrentPrincipal() p: Principal,
     @Param('unit_id') unitParam: string,
     @Res({ passthrough: true }) res: ReplyHeaders,
-  ): Promise<UnitState> {
+  ): Promise<StateView> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const id = unitParam.toLowerCase();
     if (!UUID.test(id)) throw new BadRequestException('unit_id: UUID биш');
-    const [unit] = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<{ ignition_sensor: string }>(UNIT_SQL, [p.tenantId, p.userId, id]),
-    );
-    if (!unit) throw new NotFoundException();
-    const [raw] = await this.states(p.tenantId, [id], res);
-    return withSensor(toUnitState(id, raw ?? { pos: null, seenMs: null }, Date.now()), unit);
+    const { unit, shown } = await this.db.withTenant(p.tenantId, async (tx) => {
+      const [row] = await tx.query<{ ignition_sensor: string }>(UNIT_SQL, [p.tenantId, p.userId, id]);
+      if (!row) throw new NotFoundException();
+      return { unit: row, shown: await LatestSensors.shown(tx, p.tenantId, [id]) };
+    });
+    const [[raw], sensors] = await Promise.all([
+      this.states(p.tenantId, [id], res),
+      this.sensors.forUnit(p.tenantId, id, shown, unit.ignition_sensor !== 'none'),
+    ]);
+    return withValues(withSensor(toUnitState(id, raw ?? { pos: null, seenMs: null }, Date.now()), unit), sensors);
   }
 
   /** OpenAPI `listStates`: хэрэглэгчийн харах эрхтэй машинуудын сүүлийн төлөв (газрын зургийн эхний төлөв). */
@@ -167,29 +179,40 @@ export class StatesController {
     @CurrentPrincipal() p: Principal,
     @Query() query: unknown,
     @Res({ passthrough: true }) res: ReplyHeaders,
-  ): Promise<{ data: UnitState[]; next_cursor: string | null }> {
+  ): Promise<{ data: StateView[]; next_cursor: string | null }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const parsed = ListQuery.safeParse(query);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
     const { group_id: groupId, after, limit } = parsed.data;
     const afterId = after === undefined ? null : decodeCursor(after);
 
-    const rows = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<{ id: string; ignition_sensor: string }>(PAGE_SQL, [
+    const { rows, shown } = await this.db.withTenant(p.tenantId, async (tx) => {
+      const found = await tx.query<{ id: string; ignition_sensor: string }>(PAGE_SQL, [
         p.tenantId,
         p.userId,
         groupId ?? null,
         afterId,
         limit + 1,
-      ]),
-    );
+      ]);
+      return { rows: found, shown: await LatestSensors.shown(tx, p.tenantId, found.slice(0, limit).map((r) => r.id)) };
+    });
     const units = rows.slice(0, limit);
     const page = units.map((r) => r.id);
-    const raw = await this.states(p.tenantId, page, res);
+    const unwired = new Set(units.filter((u) => u.ignition_sensor === 'none').map((u) => u.id));
+    const [raw, values] = await Promise.all([
+      this.states(p.tenantId, page, res),
+      this.sensors.forUnits(p.tenantId, shown, (id) => !unwired.has(id)),
+    ]);
+    const configured = new Set(shown.map((s) => s.unit_id));
     const now = Date.now();
     const last = page.at(-1);
     return {
-      data: units.map((u, i) => withSensor(toUnitState(u.id, raw[i] ?? { pos: null, seenMs: null }, now), u)),
+      data: units.map((u, i) =>
+        withValues(
+          withSensor(toUnitState(u.id, raw[i] ?? { pos: null, seenMs: null }, now), u),
+          values.get(u.id) ?? (configured.has(u.id) ? undefined : {}),
+        ),
+      ),
       next_cursor: rows.length > limit && last !== undefined ? encodeCursor(last) : null,
     };
   }

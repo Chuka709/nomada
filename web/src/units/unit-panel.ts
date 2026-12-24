@@ -14,12 +14,19 @@ export function daySummary(tr: Track): DaySummary {
   return { km: distanceKm, drivingMs: Math.max(0, durationMs - stopped) };
 }
 
+/** Ижил зүйлийг хэмжих мэдрэгч тохируулсан бол түүхий параметрийг давхар харуулахгүй. */
+const SAME: Record<string, string> = { pwr_ext: 'voltage', pwr_int: 'battery' };
 /** Диспетчерт хэрэгтэй, бүх протоколд ижил утгатай параметрүүд. Бусад нь «Мессеж» хуудсанд. */
 const SHOWN = ['pwr_ext', 'pwr_int', 'gsm', 'sat'];
-export function sensorRows(params: Message['params']): { name: string; label: string; value: string }[] {
+export function sensorRows(
+  params: Message['params'],
+  kinds: readonly string[] = [],
+): { name: string; label: string; value: string }[] {
   return SHOWN.flatMap((name) => {
     const v = params[name];
-    return typeof v === 'number' ? [{ name, label: sensorLabel(name), value: sensorValue(name, v) }] : [];
+    return typeof v === 'number' && !kinds.includes(SAME[name] ?? '')
+      ? [{ name, label: sensorLabel(name), value: sensorValue(name, v) }]
+      : [];
   });
 }
 
