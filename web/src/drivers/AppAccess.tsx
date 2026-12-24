@@ -1,5 +1,6 @@
 'use client';
 // Жолоочийн самбар дахь «Аппын эрх»: нээх, нэг удаагийн холбоос (QR), түгжээ, бүх төхөөрөмжөөс гаргах, хаах.
+import Link from 'next/link';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { localTime } from '@/messages/messages-api';
 import { Confirm, Dialog } from '@/ui/dialogs';
@@ -19,10 +20,12 @@ import type { Driver } from './drivers-api';
 export default function AppAccess({
   driver,
   canManage,
+  canSeeLogins,
   onError,
 }: {
   driver: Driver;
   canManage: boolean;
+  canSeeLogins: boolean;
   onError: (err: unknown) => string;
 }) {
   const [access, setAccess] = useState<Access | null>(null);
@@ -140,6 +143,11 @@ export default function AppAccess({
                 Эрх хаах
               </button>
             </div>
+          )}
+          {canSeeLogins && access.login !== null && (
+            <p className="ss-history">
+              <Link href={`/settings/logins?driver=${encodeURIComponent(id)}`}>Нэвтрэлтийн түүх</Link>
+            </p>
           )}
         </>
       )}

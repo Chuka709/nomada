@@ -8,14 +8,15 @@ const setup = (since: Date | null, all: LoginEvent[]) => {
   const got: string[][] = [];
   const db: LoginEventDb = {
     loginEventsSince: () => Promise.resolve(since),
-    recordLoginEvents: (e) => {
+    recordLoginEvents: (realm, e) => {
+      expect(realm).toBe('driver');
       got.push(e.map((x) => x.id));
       return Promise.resolve(e.length);
     },
   };
   const page = vi.fn((_: Date, first: number, max: number) => Promise.resolve(all.slice(first, first + max)));
   const log = vi.fn();
-  return { got, page, log, c: new LoginEventCollector(db, { page, pollMs: 1, log, pageSize: 2 }) };
+  return { got, page, log, c: new LoginEventCollector(db, { realm: 'driver', page, pollMs: 1, log, pageSize: 2 }) };
 };
 
 describe('нэвтрэлтийн түүх цуглуулагч', () => {
@@ -52,6 +53,10 @@ describe('нэвтрэлтийн түүх цуглуулагч', () => {
     const base = { NOTIFY_DATABASE_URL: 'postgresql://u:p@h/db', WEB_URL: 'http://localhost:3000', LOGIN_EVENTS_CLIENT_SECRET: 'x' };
     expect(() => loadNotifyEnv(base)).toThrow('LOGIN_EVENTS_REALM_URL');
     expect(loadNotifyEnv({ ...base, LOGIN_EVENTS_REALM_URL: 'http://k/realms/gps' }).LOGIN_EVENTS_POLL_MS).toBe(15_000);
+    const none = { ...base, LOGIN_EVENTS_CLIENT_SECRET: '' };
+    for (const r of ['DRIVER', 'INSTALLER']) {
+      expect(() => loadNotifyEnv({ ...none, [`LOGIN_EVENTS_${r}_CLIENT_SECRET`]: 'x' })).toThrow(`LOGIN_EVENTS_${r}_REALM_URL`);
+    }
     expect(loadNotifyEnv({ ...base, LOGIN_EVENTS_CLIENT_SECRET: '' }).LOGIN_EVENTS_CLIENT_SECRET).toBeUndefined();
   });
 });

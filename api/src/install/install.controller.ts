@@ -10,7 +10,7 @@ import { gone, inviteOf, Token } from './shared';
 // Байгууллагыг token-оос биш `app.installer_jobs`-оос авна; дэлгэрэнгүйг тухайн байгууллагын withTenant()-ээр.
 
 /** Танилцуулгын эх бичвэр (`mobile/src/install/consent.ts`) өөрчлөгдвөл нэмнэ: бүгд дахин зөвшөөрнө. */
-export const INSTALLER_CONSENT_VERSION = '2026-12-23';
+export const INSTALLER_CONSENT_VERSION = '2026-12-24';
 
 const JOBS_SQL = 'SELECT tenant_id::text AS tenant_id, job_id::text AS job_id FROM app.installer_jobs($1::uuid)';
 const ACCEPT_SQL = 'SELECT app.accept_installation($1, $2::uuid) AS result';

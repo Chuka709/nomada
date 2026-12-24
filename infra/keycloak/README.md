@@ -38,9 +38,11 @@ python3 infra/keycloak/tools/globe_svg.py countries-50m.json infra/keycloak/them
 
 ## Нэвтрэлтийн түүх (M09)
 
-- `gps` realm: `eventsEnabled=true`, `eventsExpiration=604800` (7 хоног), `enabledEventTypes=["LOGIN","LOGIN_ERROR"]`.
-- `nomada-login-events` service account: зөвхөн `view-events`. Нууц нь зөвхөн notify процесст (`LOGIN_EVENTS_CLIENT_SECRET`).
-- Notify долоо хоногоос удаан зогсвол тэр хоорондын түүх алдагдана: `notify_login_events_last_success_timestamp_seconds`.
+- `gps`, `nomada-drivers`, `nomada-installers` realm тус бүрд: `eventsEnabled=true`, `eventsExpiration=604800` (7 хоног), `enabledEventTypes=["LOGIN","LOGIN_ERROR"]`.
+- `nomada-login-events` service account, realm бүрд өөр нууцтай: зөвхөн `view-events`. Нууц нь зөвхөн notify процесст
+  (`LOGIN_EVENTS_CLIENT_SECRET`, `LOGIN_EVENTS_DRIVER_CLIENT_SECRET`, `LOGIN_EVENTS_INSTALLER_CLIENT_SECRET`).
+- Аль хэдийн үүссэн local realm-д: `infra/local/keycloak/enable-login-events.sh` (дахин ажиллуулж болно).
+- Notify долоо хоногоос удаан зогсвол тэр хоорондын түүх алдагдана: `notify_login_events_last_success_timestamp_seconds{realm="staff|driver|installer"}`.
 - IP зөв гарахын тулд Keycloak урд талын proxy-гоос жинхэнэ хаягийг авах ёстой (`KC_PROXY_HEADERS`, `KC_PROXY_TRUSTED_ADDRESSES`).
 
 ## Realm-ийн тохиргоо

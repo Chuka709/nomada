@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { call, parse } from '@/geofences/geofence-api';
 import { dateTime } from '@/reports/report-format';
 import { deviceName } from '@/sessions/sessions-api';
+import { loginResult } from './login-text';
 
 const Entry = z.object({
   id: z.string(),
   at: z.string(),
-  user: z.object({ id: z.string(), name: z.string(), email: z.string().nullable() }),
+  user: z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), driver_id: z.string().nullable() }),
   failure: z.string().nullable(),
   browser: z.string().nullable(),
   os: z.string().nullable(),
@@ -21,13 +22,16 @@ export type LoginPage = z.infer<typeof Page>;
 export const DAYS = [7, 30, 90] as const;
 export interface LoginFilter {
   days: (typeof DAYS)[number];
-  user: string;
+  /** '' | хэрэглэгчийн id | `kind:staff`, `kind:driver` | `driver:<жолоочийн id>`. */
+  who: string;
   result: '' | 'success' | 'failure';
 }
 
 export function loginQuery(f: LoginFilter, after: string | null, now: number): string {
   const p = new URLSearchParams({ limit: '100', from: new Date(now - f.days * 86_400_000).toISOString() });
-  if (f.user) p.set('user_id', f.user);
+  if (f.who.startsWith('kind:')) p.set('kind', f.who.slice(5));
+  else if (f.who.startsWith('driver:')) p.set('driver_id', f.who.slice(7));
+  else if (f.who) p.set('user_id', f.who);
   if (f.result) p.set('result', f.result);
   if (after) p.set('after', after);
   return p.toString();
@@ -40,13 +44,7 @@ export async function listLogins(
   return parse(Page, await call(`login-events?${loginQuery(f, after, Date.now())}`, {}, fetchFn));
 }
 
-const FAILURE: Record<string, string> = {
-  credentials: 'Нууц үг эсвэл код буруу',
-  locked: 'Олон буруу оролдлогоос түр түгжигдсэн',
-  disabled: 'Бүртгэл хаалттай',
-};
-export const resultText = (e: LoginEntry): string =>
-  e.failure === null ? 'Нэвтэрсэн' : (FAILURE[e.failure] ?? 'Нэвтэрч чадаагүй');
+export const resultText = (e: LoginEntry): string => loginResult(e.failure, e.user.driver_id !== null);
 export const deviceText = (e: LoginEntry): string | null =>
   e.failure !== null || (!e.browser && !e.os) ? null : deviceName(e);
 

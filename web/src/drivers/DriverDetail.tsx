@@ -32,6 +32,7 @@ export default function DriverDetail({
   id,
   version,
   canManage,
+  canSeeLogins,
   onChanged,
   onDeleted,
   onEdit,
@@ -42,6 +43,7 @@ export default function DriverDetail({
   /** Өөрчлөгдвөл дахин ачаална. */
   version: number;
   canManage: boolean;
+  canSeeLogins: boolean;
   onChanged: () => void;
   onDeleted: () => void;
   onEdit: (d: Driver) => void;
@@ -288,7 +290,13 @@ export default function DriverDetail({
           </dl>
           {active && (
             <IfModule module="delivery">
-              <AppAccess key={driver.id} driver={driver} canManage={canManage} onError={onError} />
+              <AppAccess
+                key={driver.id}
+                driver={driver}
+                canManage={canManage}
+                canSeeLogins={canSeeLogins}
+                onError={onError}
+              />
             </IfModule>
           )}
           <section className="ord-sec">

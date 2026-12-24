@@ -12,6 +12,7 @@ AGENTS.md
 /src/app/auth/login/route.ts
 /src/app/auth/logout/route.ts
 /src/installations/job-text.ts
+/src/logins/login-text.ts
 /src/server/api-proxy.ts
 /src/server/auth-flow.ts
 /src/server/oidc.ts
