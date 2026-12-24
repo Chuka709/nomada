@@ -1,9 +1,11 @@
 'use client';
 
 // Тохиргоо → Миний мэдэгдэл: и-мэйл, Telegram, түвшин, чимээгүй цаг. Өөрчлөлт бүр шууд хадгалагдана.
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Severity } from '@/alerts/rules-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import { zoneLabel } from '@/ui/zone';
 import { deliveryText } from './delivery-text';
 import {
   createLink,
@@ -39,6 +41,7 @@ export default function MyNotificationsSettings() {
   const [copied, setCopied] = useState(false);
   const [testing, setTesting] = useState<UserChannel | null>(null);
   const alive = useRef(true);
+  const [now] = useState(() => Date.now());
 
   const refresh = useCallback(
     () =>
@@ -304,7 +307,8 @@ export default function MyNotificationsSettings() {
               <span>
                 Чимээгүй цаг
                 <span className="nm-muted nt-sub">
-                  Энэ хооронд мэдэгдэл илгээхгүй. SOS дохио үргэлж ирнэ. Цагийн бүс: {mine.timezone}
+                  Энэ хооронд мэдэгдэл илгээхгүй. SOS дохио үргэлж ирнэ. {zoneLabel(mine.timezone, now)} цагаар.{' '}
+                  <Link href="/settings/preferences">Цагийн бүс солих</Link>
                 </span>
               </span>
               <Switch

@@ -2,6 +2,7 @@
 // (250k цэгт объект биш — Float64Array). Хугацааны хүрээ, статистик, тоглуулагчийн байрлалын тооцоо энд —
 // React-гүй, тестлэгдэхүйц.
 import { z } from 'zod';
+import { addDays, dateTime, userZone, zonedMs } from '@/ui/zone';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
 
 /** Нэг хүсэлтийн цэг (API-ийн дээд хязгаар). */
@@ -155,14 +156,15 @@ export const PRESETS: readonly { key: Preset; label: string }[] = [
   { key: 'week', label: 'Сүүлийн 7 хоног' },
 ];
 
-/** Хөтчийн цагийн бүсээр (диспетчерийн өдөр). */
-export function presetRange(preset: Preset, now: Date): { from: Date; to: Date } {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+/** Өдөр нь хэрэглэгчийн цагийн бүсээр. */
+export function presetRange(preset: Preset, now: Date, tz = userZone()): { from: Date; to: Date } {
+  const today = dateTime(now.getTime(), tz).slice(0, 10);
+  const midnight = new Date(zonedMs(today, '00:00:00', tz));
   switch (preset) {
     case 'today':
       return { from: midnight, to: now };
     case 'yesterday':
-      return { from: new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate() - 1), to: midnight };
+      return { from: new Date(zonedMs(addDays(today, -1), '00:00:00', tz)), to: midnight };
     case 'day':
       return { from: new Date(now.getTime() - 24 * 3600_000), to: now };
     case 'week':

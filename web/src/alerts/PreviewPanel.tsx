@@ -1,15 +1,12 @@
 'use client';
 
 // Дүрмийг сүүлийн 7 хоногийн түүхээр туршсан дүн.
+import { dateTime, userZone } from '@/ui/zone';
 import { durationText, verdict } from './rule-form';
 import type { Preview } from './rules-api';
 
 const number = (n: number): string => n.toLocaleString('mn-MN', { maximumFractionDigits: n < 10 ? 1 : 0 });
-const two = (n: number): string => String(n).padStart(2, '0');
-function when(iso: string): string {
-  const d = new Date(iso);
-  return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
+const when = (iso: string): string => dateTime(Date.parse(iso), userZone()).slice(5, 16);
 
 const SHOWN_UNITS = 8;
 const SHOWN_EXAMPLES = 10;

@@ -10,6 +10,7 @@ import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
+import { dateTime, userZone } from '@/ui/zone';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
 import { LIST_COLUMNS as MAX_CUSTOM_COLUMNS } from './unit-fields-api';
 import { canConfigureUnits } from './unit-form';
@@ -373,7 +374,7 @@ function Row({
         const v = formatCustom(f, rec.custom_fields?.[f.key]);
         return <td key={f.key}>{v === '—' ? <span className="nm-muted">—</span> : v}</td>;
       })}
-      <td className="is-num" title={r.lastSeen ? new Date(r.lastSeen).toLocaleString('mn-MN') : undefined}>
+      <td className="is-num" title={r.lastSeen ? dateTime(r.lastSeen, userZone()) : undefined}>
         {r.lastSeen ? formatAge(r.lastSeen, now) : <span className="nm-muted">—</span>}
       </td>
       <td>

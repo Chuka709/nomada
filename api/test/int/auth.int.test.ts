@@ -142,6 +142,32 @@ describe('JWT guard', () => {
     }
   });
 
+  it('цагийн бүс: байгууллагынх → өөрийн → буцаах; буруу нэр 400, бүртгэлд бичигдэхгүй', async () => {
+    const v = user(medium, 'viewer');
+    const auth = `Bearer ${await token(v.idpSubject, medium.tenant.id)}`;
+    const put = (payload: object) =>
+      app.inject({ method: 'PUT', url: '/v1/me/preferences', headers: { authorization: auth }, payload });
+    const org = medium.tenant.timezone;
+    const mine = async () => (await get('/v1/me', auth)).json<{ preferences: unknown }>().preferences;
+    expect(await mine()).toEqual({ timezone: org, own_timezone: null, organization_timezone: org });
+    try {
+      const saved = await put({ timezone: 'Europe/Moscow' });
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json()).toEqual({ timezone: 'Europe/Moscow', own_timezone: 'Europe/Moscow', organization_timezone: org });
+      expect(await mine()).toEqual(saved.json());
+      const quiet = (await get('/v1/me/notifications', auth)).json<{ timezone: string }>();
+      expect(quiet.timezone).toBe('Europe/Moscow');
+      for (const bad of [{ timezone: 'Mars/Base' }, { timezone: 'XYZ+7' }, { timezone: '' }, {}, { timezone: null, x: 1 }]) {
+        expect((await put(bad)).statusCode, JSON.stringify(bad)).toBe(400);
+      }
+      expect(await mine()).toEqual(saved.json());
+    } finally {
+      expect((await put({ timezone: null })).json()).toMatchObject({ timezone: org, own_timezone: null });
+    }
+    const log = await get('/v1/audit-log?object_type=user&limit=50', `Bearer ${await token(user(medium, 'owner').idpSubject, medium.tenant.id)}`);
+    expect(JSON.stringify(log.json())).not.toContain('Moscow');
+  });
+
   it('харагч: бүлгийн хандалт, users.manage-гүй', async () => {
     const v = user(medium, 'viewer');
     const body = (await get('/v1/me', `Bearer ${await token(v.idpSubject, medium.tenant.id)}`)).json<{

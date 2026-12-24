@@ -1,5 +1,6 @@
 // Суурилуулалтын ажлын хэлбэр, төлөвийн бичвэр. Админ вэб (`admin-web/`) мөн ашиглана: энд API дуудахгүй.
 import { z } from 'zod';
+import { addDays, dateTime, tenantZone } from '@/ui/zone';
 
 export const MAX_JOB_UNITS = 100;
 export const MAX_DAYS = 30;
@@ -28,12 +29,9 @@ export type Job = z.infer<typeof Job>;
 /** Token нь `#`-ийн ард: хөтөч серверт илгээдэггүй тул лог, referrer-д үлдэхгүй. */
 export const installUrl = (origin: string, token: string): string => `${origin}/m/install/start#${token}`;
 
-const two = (n: number): string => String(n).padStart(2, '0');
-/** Өнөөдрөөс `offset` хоногийн дараах өдөр, хөтчийн цагаар. Эцсийн шалгалт серверт, байгууллагын цагаар. */
-export function dayFrom(now: Date, offset: number): string {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  return `${String(d.getFullYear())}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-}
+/** Өнөөдрөөс `offset` хоногийн дараах өдөр, байгууллагын цагаар (серверийн шалгалттай ижил). */
+export const dayFrom = (now: Date, offset: number, tz = tenantZone()): string =>
+  addDays(dateTime(now.getTime(), tz).slice(0, 10), offset);
 
 /** `when` — цагийг бичвэр болгоно. `bad` — хүн юм хийх шаардлагатай. */
 export function jobStatus(j: Job, when: (iso: string) => string): { title: string; detail: string; bad: boolean } {

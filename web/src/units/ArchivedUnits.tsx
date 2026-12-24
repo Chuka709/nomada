@@ -6,6 +6,7 @@ import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { Confirm } from '@/ui/dialogs';
 import { UnitBadge } from '@/ui/UnitBadge';
+import { dateTime, userZone } from '@/ui/zone';
 import { ListState } from '@/users/ListState';
 import {
   type ArchivedUnit,
@@ -239,8 +240,4 @@ export default function ArchivedUnits() {
   );
 }
 
-function localDate(iso: string): string {
-  const d = new Date(iso);
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${String(d.getFullYear())}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const localDate = (iso: string): string => dateTime(Date.parse(iso), userZone()).slice(0, 10);

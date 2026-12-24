@@ -1,5 +1,6 @@
 // M01 «Мессежийн түүх»: `/v1/units/{id}/messages`-аас хуудсаар татах ба CSV болгох. React-гүй, тестлэгдэхүйц.
 import { z } from 'zod';
+import { dateTime, inputMs, userZone } from '@/ui/zone';
 import { AuthRequiredError, REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
 
 export const PAGE = 200;
@@ -137,12 +138,8 @@ export async function loadSeries(
 export const formatParam = (v: number | string): string =>
   typeof v !== 'number' ? v : Number.isInteger(v) ? String(v) : String(+v.toPrecision(12));
 
-const pad = (n: number): string => String(n).padStart(2, '0');
-/** Хөтчийн цагийн бүсээр, Excel таних хэлбэр. */
-export function localTime(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
+/** Хэрэглэгчийн цагийн бүсээр, Excel таних хэлбэр. */
+export const localTime = (iso: string): string => dateTime(Date.parse(iso), userZone());
 
 /** RFC 4180 + CSV injection: төхөөрөмжөөс ирсэн текст Excel-д томьёо болж ажиллахгүй. */
 export function csvCell(v: string | number | boolean | null): string {
@@ -241,8 +238,8 @@ export function csvName(unit: string, r: Range): string {
 
 /** `datetime-local` талбарын утга ↔ хугацаа. Алдаа бол хэрэглэгчид харуулах текст. */
 export const toLocalInput = (d: Date): string => localTime(d.toISOString()).slice(0, 16).replace(' ', 'T');
-export function parseRange(from: string, to: string): Range | string {
-  const r = { from: new Date(from), to: new Date(to) };
+export function parseRange(from: string, to: string, tz = userZone()): Range | string {
+  const r = { from: new Date(inputMs(from, tz)), to: new Date(inputMs(to, tz)) };
   if (Number.isNaN(r.from.getTime()) || Number.isNaN(r.to.getTime())) return 'Эхлэх, дуусах хугацаагаа оруулна уу';
   if (r.from >= r.to) return 'Дуусах хугацаа эхлэхээс хойш байх ёстой';
   if (r.to.getTime() - r.from.getTime() > MAX_RANGE_MS) return 'Нэг удаад 31 хүртэл хоног';

@@ -34,6 +34,7 @@ const FILES = [
   'src/ui/fields.tsx',
   'src/ui/use-modal.ts',
   'src/ui/when.ts',
+  'src/ui/zone.ts',
 ];
 const BINARY = ['src/app/favicon.ico', 'src/app/icon.svg'];
 

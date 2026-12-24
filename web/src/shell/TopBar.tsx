@@ -75,6 +75,9 @@ export function TopBar({ current, email }: { current: string; email: string }) {
       </Link>
       <AccountMenu initials={initials(email)}>
         <div className="app-account__who">{email}</div>
+        <Link href="/settings/preferences" className="nm-btn nm-btn--ghost nm-btn--sm">
+          Миний тохиргоо
+        </Link>
         <LogoutForm>
           <button type="submit" className="nm-btn nm-btn--ghost nm-btn--sm">
             Гарах

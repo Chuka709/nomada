@@ -3,6 +3,7 @@
 // буйг цуцлах. Нээлттэй (queued/sent) команд байх хооронд түүхийг 2 сек тутам дахин асууна — gateway → stream →
 // PostgreSQL-ийн төлөв ихэвчлэн 1 сек дотор шинэчлэгдэнэ. `commands.send` эрхгүй бол юу ч харуулахгүй.
 import { useCallback, useEffect, useState } from 'react';
+import { dateTime, userZone } from '@/ui/zone';
 import { AuthRequiredError } from '@/units/load-states';
 import {
   availableCommands,
@@ -226,7 +227,4 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
   );
 }
 
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('mn-MN', { hour12: false });
-}
+const formatTime = (iso: string): string => dateTime(Date.parse(iso), userZone());

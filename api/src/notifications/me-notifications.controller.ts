@@ -42,7 +42,7 @@ const SettingsBody = z.strictObject({
 });
 const TestBody = z.strictObject({ channel: z.enum(['email', 'telegram', 'push'], { error: 'channel: email | telegram | push' }) });
 
-const GET_SQL = `SELECT u.email, t.timezone, coalesce(s.email_enabled, false) AS email_enabled,
+const GET_SQL = `SELECT u.email, coalesce(u.timezone, t.timezone) AS timezone, coalesce(s.email_enabled, false) AS email_enabled,
       coalesce(s.telegram_enabled, false) AS telegram_enabled, s.telegram_chat_id IS NOT NULL AS linked, s.telegram_name,
       coalesce(s.min_severity, 'warning') AS min_severity,
       to_char(s.quiet_from, 'HH24:MI') AS quiet_from, to_char(s.quiet_to, 'HH24:MI') AS quiet_to
