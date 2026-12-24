@@ -70,13 +70,48 @@ services:
       - pg_sock:/var/run/postgresql
   pg-restore: *pg
 
-  clickhouse:
+  clickhouse: &ch
     image: clickhouse/clickhouse-server:25.8.33.6@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
-    environment: { CLICKHOUSE_USER: gps, CLICKHOUSE_PASSWORD: gps_drill, CLICKHOUSE_DB: gps }
+    environment: &chenv
+      CLICKHOUSE_USER: gps
+      CLICKHOUSE_PASSWORD: gps_drill
+      CLICKHOUSE_DB: gps
+      CH_BACKUP_S3_URL: http://backup-s3:8333/nomada-backup/clickhouse/
+      CH_BACKUP_S3_KEY: drill-backup
+      CH_BACKUP_S3_SECRET: drill_backup_local
+      CH_BACKUP_CIPHER_KEY: "6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c3031"
     ulimits: { nofile: { soft: 262144, hard: 262144 } }
-    volumes: ["../local/clickhouse/config.d:/etc/clickhouse-server/config.d:ro"]
+    volumes:
+      - ../local/clickhouse/config.d/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ../local/clickhouse/config.d/network.xml:/etc/clickhouse-server/config.d/network.xml:ro
+      - ../local/clickhouse/config.d/system-logs.xml:/etc/clickhouse-server/config.d/system-logs.xml:ro
+      - ../backup/clickhouse-disk.xml:/etc/clickhouse-server/config.d/backup-disk.xml:ro
+      - ./clickhouse-no-merges.xml:/etc/clickhouse-server/config.d/no-merges.xml:ro
     mem_limit: 2g
     healthcheck: { interval: 2s, timeout: 5s, retries: 30, test: ["CMD", "clickhouse-client", "--user", "gps", "--password", "gps_drill", "-q", "SELECT 1"] }
+
+  # Хулгайлсан нөөцтэй, түлхүүргүй сервер.
+  clickhouse-wrong:
+    <<: *ch
+    profiles: [wrong]
+    environment:
+      <<: *chenv
+      CH_BACKUP_CIPHER_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+    mem_limit: 1g
+
+  # Түлхүүр сольсон сервер: хоёр түлхүүртэй, шинээр нь бичнэ.
+  clickhouse-rotated:
+    <<: *ch
+    profiles: [rotate]
+    environment:
+      <<: *chenv
+      CH_BACKUP_CIPHER_KEY_2: "6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c6472696c6c3032"
+    volumes:
+      - ../local/clickhouse/config.d/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ../backup/clickhouse-disk.xml:/etc/clickhouse-server/config.d/backup-disk.xml:ro
+      - ./clickhouse-no-merges.xml:/etc/clickhouse-server/config.d/no-merges.xml:ro
+      - ./clickhouse-key2.xml:/etc/clickhouse-server/config.d/backup-key2.xml:ro
+    mem_limit: 1g
 
   # ---------- Хуваарь ба анхааруулга (ONLY=schedule) ----------
   backup:
