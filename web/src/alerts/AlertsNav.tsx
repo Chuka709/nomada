@@ -3,13 +3,16 @@
 // Дээд цэсний «Анхааруулга» холбоос: хүлээн аваагүй тоо, шинэ анхааруулгын цонх (M02, ADR-0019 §7). Түлхэлт алдагдаж
 // болзошгүй тул (Centrifugo унасан, таб унтсан) тоог, сүүлийн анхааруулгуудыг үе үе асууж нөхнө.
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { TenantBlockedError } from '@/units/load-states';
+import { announce } from './announce';
 import { announceArrived, HANDLED } from './alert-events';
 import { clock, sensorsText } from './alert-list';
 import { countAlerts, listAlerts } from './alerts-api';
+import { unlockSound } from './chime';
 import { connectAlerts } from './connect-alerts';
 import {
   addPopups,
@@ -23,6 +26,7 @@ import {
   VISIBLE,
 } from './popups';
 import { SEVERITY_LABEL } from './rule-form';
+import { readPrefs } from './signal';
 
 const KEY = 'nomada.alerts';
 const COUNT_CAP = 100;
@@ -35,6 +39,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
   const [popups, setPopups] = useState<PopupState | null>(null);
   const state = useRef<PopupState | null>(null);
   const paused = useRef(false);
+  const router = useRouter();
 
   const update = useCallback((f: (s: PopupState) => PopupState) => {
     if (!state.current) return;
@@ -66,9 +71,16 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
     let disconnect: (() => void) | undefined;
 
     const show = (list: Incoming[]) => {
-      const before = state.current?.items.length ?? 0;
-      update((s) => addPopups(s, list, Date.now()));
-      if ((state.current?.items.length ?? 0) > before) announceArrived();
+      const seen = new Set(state.current?.seen);
+      const fresh = list.filter((a) => !seen.has(a.id));
+      if (fresh.length === 0) return;
+      update((s) => addPopups(s, fresh, Date.now()));
+      announceArrived();
+      announce(fresh, (href) => {
+        router.push(href);
+      }).catch((err: unknown) => {
+        console.warn('Анхааруулгын дуу, мэдэгдэл гарсангүй:', err);
+      });
     };
     const refresh = async () => {
       clearTimeout(timer);
@@ -143,7 +155,22 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
       window.removeEventListener(HANDLED, handled);
       disconnect?.();
     };
-  }, [update, user]);
+  }, [router, update, user]);
+
+  // Хөтөч эхний даралтаас өмнө дуу гаргуулдаггүй.
+  useEffect(() => {
+    const unlock = () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      if (readPrefs().sound !== 'off') void unlockSound();
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   const items = popups?.items ?? [];
   const hidden = items.length - VISIBLE;
