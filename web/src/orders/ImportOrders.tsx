@@ -3,7 +3,8 @@
 import { useId, useState } from 'react';
 import { BatchRejected } from '@/geofences/geofence-api';
 import { chunks } from '@/geofences/import-file';
-import { type ImportRow, type ImportRows, toOrders } from './import-rows';
+import { checkRows } from '@/ui/check-rows';
+import { type ImportRow, toOrders } from './import-rows';
 import { type RowResult, sendOrders } from './orders-api';
 import type { PlaceIndex } from './place-match';
 import { readSheet, SheetError } from './sheet';
@@ -16,44 +17,6 @@ interface State {
 }
 const RESULT: Record<RowResult, string> = { created: 'Шинэ', updated: 'Шинэчлэгдэнэ', unchanged: 'Өөрчлөлтгүй' };
 const VISIBLE = 300;
-
-/** Мөр бүрийг бичихгүйгээр шалгуулна; буруу мөрийг тэмдэглээд үлдсэнийг дахин шалгана. */
-async function check(parsed: ImportRows, onProgress: (n: number) => void): Promise<Checked[]> {
-  const rows: Checked[] = parsed.rows.map((r) => ({ ...r, result: null }));
-  const good = rows.flatMap((r, i) => (r.body ? [i] : []));
-  let done = 0;
-  for (const chunk of chunks(good.map((i) => rows[i]?.body))) {
-    let left = chunk.map((c) => good[c] ?? -1);
-    while (left.length > 0) {
-      const now = left;
-      try {
-        const results = await sendOrders(
-          now.map((i) => rows[i]?.body ?? {}),
-          true,
-        );
-        results.forEach((result, k) => {
-          const row = rows[now[k] ?? -1];
-          if (row) row.result = result;
-        });
-        left = [];
-      } catch (err) {
-        if (!(err instanceof BatchRejected)) throw err;
-        const bad = new Map(err.rows.map((r) => [r.index, r.message]));
-        left = now.filter((_, k) => !bad.has(k));
-        if (left.length === now.length) throw err;
-        bad.forEach((message, k) => {
-          const row = rows[now[k] ?? -1];
-          if (!row) return;
-          row.errors = [...row.errors, message.replace(/^\w+: /, '')];
-          row.body = null;
-        });
-      }
-    }
-    done += chunk.length;
-    onProgress(done);
-  }
-  return rows;
-}
 
 export default function ImportOrders({
   places,
@@ -85,9 +48,13 @@ export default function ImportOrders({
     try {
       const parsed = toOrders(await readSheet(f), places, tz);
       const total = parsed.rows.length;
-      const rows = await check(parsed, (n) => {
-        setWork(`Шалгаж байна… ${String(n)}/${String(total)}`);
-      });
+      const rows = await checkRows(
+        parsed.rows,
+        (items) => sendOrders(items, true),
+        (n) => {
+          setWork(`Шалгаж байна… ${String(n)}/${String(total)}`);
+        },
+      );
       setState({ file: f.name, rows, ignored: parsed.ignored });
     } catch (err) {
       setError(err instanceof SheetError ? err.message : onError(err));

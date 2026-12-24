@@ -391,6 +391,82 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/batch:
+    post:
+      tags: [Units]
+      operationId: createUnitsBatch
+      summary: Машин, төхөөрөмжийг олноор бүртгэх (импорт)
+      description: |
+        Нэг удаад ≤ 200, бүгд эсвэл юу ч үгүй. Бүртгэлтэй машиныг `external_id`, дараа нь улсын дугаар (зай, зураас,
+        том жижиг үсэг хамаагүй), хоёулаа байхгүй бол нэрээр таньж, дахин үүсгэхгүй: мэдээллийг нь өөрчлөхгүй, зөвхөн
+        төхөөрөмжгүй бол `device`-г суурилуулна. Өөр төхөөрөмжтэй бол алдаа, солихгүй. Буруу мөр байвал мөр бүрийн
+        алдааг `index`-тэй нь (422) буцаана. `validate_only` бол юу ч бичихгүй. 409 — машины хязгаар (`unit_limit`).
+        Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                validate_only:
+                  type: boolean
+                  default: false
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/UnitBatchItem'
+      responses:
+        '200':
+          description: "`items`-ийн дарааллаар."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, units_left]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [result, id]
+                      properties:
+                        result:
+                          type: string
+                          enum: [created, device_installed, unchanged]
+                        id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: Шалгах горимд шинэ машинд `null`.
+                  units_left:
+                    type: integer
+                    minimum: 0
+                    description: |
+                      Энэ багцаас өмнө байгууллагад нэмж болох байсан машины тоо. Шалгах горимд хязгаараас хэтэрсэн
+                      мөрийн төхөөрөмж шалгагдаагүй байна.
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          description: Зарим мөр буруу. Юу ч бичигдээгүй.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BatchProblem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /units/{unit_id}:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -10922,6 +10998,71 @@ components:
           items:
             type: string
             format: uuid
+    UnitBatchItem:
+      type: object
+      additionalProperties: false
+      required: [name]
+      description: "`UnitCreate`-ийн талбарууд ба төхөөрөмж."
+      properties:
+        name:
+          $ref: '#/components/schemas/UnitCreate/properties/name'
+        plate_number:
+          $ref: '#/components/schemas/UnitCreate/properties/plate_number'
+        vin:
+          $ref: '#/components/schemas/UnitCreate/properties/vin'
+        type:
+          $ref: '#/components/schemas/UnitCreate/properties/type'
+        icon:
+          $ref: '#/components/schemas/UnitCreate/properties/icon'
+        color:
+          $ref: '#/components/schemas/UnitCreate/properties/color'
+        ignition_sensor:
+          $ref: '#/components/schemas/UnitCreate/properties/ignition_sensor'
+        make:
+          $ref: '#/components/schemas/UnitCreate/properties/make'
+        model:
+          $ref: '#/components/schemas/UnitCreate/properties/model'
+        year:
+          $ref: '#/components/schemas/UnitCreate/properties/year'
+        fuel_type:
+          $ref: '#/components/schemas/UnitCreate/properties/fuel_type'
+        capacity_kg:
+          $ref: '#/components/schemas/UnitCreate/properties/capacity_kg'
+        custom_fields:
+          $ref: '#/components/schemas/UnitCreate/properties/custom_fields'
+        external_id:
+          $ref: '#/components/schemas/UnitCreate/properties/external_id'
+        group_ids:
+          $ref: '#/components/schemas/UnitCreate/properties/group_ids'
+        device:
+          type: object
+          additionalProperties: false
+          required: [device_identifier]
+          description: "`protocol`, `model_id`-ийн аль нэг нь заавал."
+          properties:
+            device_identifier:
+              type: string
+              pattern: '^[0-9A-Za-z_-]{4,32}$'
+              description: Ихэвчлэн 15 оронтой IMEI.
+            protocol:
+              type: string
+              enum: [teltonika, gt06, h02, gps103, meitrack, ruptela, wialon, fifotrack]
+            model_id:
+              type: string
+              maxLength: 64
+              description: "`/device-models`-ийн `id`; протоколыг эндээс авна."
+            model:
+              type: string
+              maxLength: 100
+            sim_phone:
+              type: string
+              pattern: '^\+?[0-9]{6,15}$'
+            sim_iccid:
+              type: string
+              maxLength: 64
+            sim_operator:
+              type: string
+              maxLength: 50
     DriverAppAccess:
       type: object
       required: [status, login, activated_at, invite_expires_at, consent_at, locked]

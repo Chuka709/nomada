@@ -16,10 +16,12 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { parseBatch } from '../common/batch';
 import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { fieldDefsForWrite, UNIT_FIELDS } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { BatchDevice } from '../devices/devices.controller';
 import {
   FUEL_TYPES,
   IGNITION_SENSORS,
@@ -28,6 +30,7 @@ import {
   UNIT_ICON_KEYS,
   UNIT_TYPES,
 } from './appearance';
+import { type BatchView, DryRun, writeUnits } from './units-batch';
 
 // OpenAPI `listUnits` / `getUnit` (M01, M09): хэрэглэгчийн харах эрхтэй машинууд (app.visible_unit_ids — ACL-ийн
 // ганц тодорхойлолт). Устгасан (сагсанд) машин гарахгүй. Эрх — `positions.view` (газрын зураг харж буй хүн
@@ -179,6 +182,8 @@ const CreateBody = z
       .min(1, { error: 'name: хоосон байж болохгүй' })
       .max(200),
   });
+const BatchItem = CreateBody.extend({ device: BatchDevice.optional() });
+const BatchBody = z.strictObject({ items: z.unknown(), validate_only: z.boolean().default(false) });
 type CreateBody = z.infer<typeof CreateBody>;
 type UpdateBody = z.infer<typeof UpdateBody>;
 const UPDATABLE = [
@@ -438,6 +443,32 @@ export class UnitsController {
       }
       if (e.code === '23514' && e.constraint === 'units_tenant_unit_limit') {
         throw new ConflictException(UNIT_LIMIT_MESSAGE);
+      }
+      throw err;
+    }
+  }
+
+  /** OpenAPI `createUnitsBatch` (M06, M08): файлаас машин, төхөөрөмжийг бүртгэх. Дүрэм нь `units-batch.ts`-д. */
+  @Post('batch')
+  @HttpCode(200)
+  async batch(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<BatchView> {
+    if (!p.permissions.includes('units.configure')) throw new ForbiddenException();
+    const env = parse(BatchBody, body);
+    const items = parseBatch(BatchItem, { items: env.items }, (b) => {
+      if (p.unitAccess === 'groups' && !b.group_ids?.length) {
+        return 'group_ids: таны эрх бүлгээр хязгаарлагдсан тул машиныг бүлэгт оруулна уу';
+      }
+      const noProtocol = b.device && b.device.protocol === undefined && b.device.model_id === undefined;
+      return noProtocol ? 'device: төхөөрөмжийн загвар эсвэл протокол заавал' : null;
+    });
+    try {
+      return await this.db.withTenant(p.tenantId, (tx) =>
+        writeUnits(tx, p, items, UNIT_LIMIT_MESSAGE, env.validate_only),
+      );
+    } catch (err) {
+      if (err instanceof DryRun) return err.view;
+      if (pgError(err).code === '23505') {
+        throw new ConflictException('external_id: ийм дугаартай машин бүртгэлтэй эсвэл архивт байна');
       }
       throw err;
     }
