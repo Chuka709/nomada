@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -35,6 +36,14 @@ final class Rule {
     record Sos() implements Condition {}
 
     record Offline(long movingMs, long stoppedMs) implements Condition {}
+
+    /**
+     * Мэдрэгчийн утга хязгаараас их (эсвэл бага).
+     *
+     * @param slot {@link UnitState.RuleState#sensors} дахь байр
+     * @param name жижиг үсгээр
+     */
+    record Sensor(int slot, String name, boolean above, double limit) implements Condition {}
   }
 
   private static final ObjectMapper JSON = new ObjectMapper();
@@ -68,6 +77,7 @@ final class Rule {
   final boolean usesStop;
   final boolean usesZone;
   final boolean usesMove;
+  final List<Condition.Sensor> sensors;
 
   /** Байршилгүй бичлэгээс ч шалгана. */
   final boolean usesSignals;
@@ -103,9 +113,17 @@ final class Rule {
     this.usesStop = conditions.stream().anyMatch(Condition.Stopped.class::isInstance);
     this.usesZone = conditions.stream().anyMatch(Condition.Geofence.class::isInstance);
     this.usesMove = conditions.stream().anyMatch(Condition.Moving.class::isInstance);
+    this.sensors =
+        conditions.stream()
+            .filter(Condition.Sensor.class::isInstance)
+            .map(Condition.Sensor.class::cast)
+            .toList();
     this.usesSignals =
         conditions.stream()
-            .anyMatch(c -> c instanceof Condition.Sos || c instanceof Condition.PowerCut);
+            .anyMatch(c ->
+                c instanceof Condition.Sos
+                    || c instanceof Condition.PowerCut
+                    || c instanceof Condition.Sensor);
     this.offline =
         conditions.stream()
             .filter(Condition.Offline.class::isInstance)
@@ -136,6 +154,7 @@ final class Rule {
 
   private static List<Condition> conditions(JsonNode nodes) {
     List<Condition> out = new ArrayList<>();
+    int sensors = 0;
     for (JsonNode c : nodes) {
       String type = c.path("type").asText();
       out.add(
@@ -152,6 +171,17 @@ final class Rule {
                 new Condition.Offline(
                     c.path("moving_min").asLong() * 60_000,
                     c.path("stopped_min").asLong() * 60_000);
+            case "sensor" -> {
+              String op = c.path("op").asText();
+              if (!op.equals("above") && !op.equals("below")) {
+                throw new IllegalArgumentException("op: " + op);
+              }
+              yield new Condition.Sensor(
+                  sensors++,
+                  c.path("name").asText().toLowerCase(Locale.ROOT),
+                  op.equals("above"),
+                  c.path("value").asDouble());
+            }
             default -> throw new IllegalArgumentException("нөхцөл: " + type);
           });
     }

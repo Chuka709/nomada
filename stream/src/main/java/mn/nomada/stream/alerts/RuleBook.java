@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import mn.nomada.schemas.alert.v1.AlertRule;
 import mn.nomada.schemas.alert.v1.Geofence;
 import mn.nomada.schemas.unit.v1.UnitGroups;
+import mn.nomada.schemas.unit.v1.UnitSensor;
 import mn.nomada.stream.CompactedLoader;
 import mn.nomada.stream.Topics;
 import org.jspecify.annotations.Nullable;
@@ -35,6 +36,9 @@ public final class RuleBook {
   /** Машины бүлгүүд (өвөг хамт), асаалтын мэдрэгчгүй эсэх. */
   record Unit(String tenant, List<String> groups, boolean noIgnition) {}
 
+  /** Нэг мэдрэгч, аль машиных болохтой нь. */
+  private record UnitSensors(String tenant, String unit, String name, Sensor sensor) {}
+
   private record TenantZone(String tenant, Zone zone) {}
 
   /** Нэг бүтэн хуулбар. {@code apply} — зөвхөн loader thread. */
@@ -44,6 +48,12 @@ public final class RuleBook {
     private final Set<String> dirty = new HashSet<>();
     private final Map<String, Unit> units = new ConcurrentHashMap<>();
     private final Map<String, List<Rule>> byTenant = new ConcurrentHashMap<>();
+
+    /** Мэдрэгчийн id → мэдрэгч: устгах, нэр солиход. */
+    private final Map<String, UnitSensors> sensors = new HashMap<>();
+
+    /** Машин → нэр (жижиг үсгээр) → мэдрэгч. Утга нь өөрчлөгддөггүй хуулбар. */
+    private final Map<String, Map<String, UnitSensors>> byUnit = new ConcurrentHashMap<>();
 
     /**
      * Нэг бичлэг; {@code value == null} — tombstone. Дүрмийг {@link #compile} хүртэл сольдоггүй.
@@ -81,6 +91,23 @@ public final class RuleBook {
                       u.getTenantId(), List.copyOf(u.getGroupIdsList()), u.getIgnitionDisabled()));
             }
           }
+          case Topics.UNIT_SENSORS -> {
+            drop(sensors.remove(id));
+            if (value != null) {
+              UnitSensor s = UnitSensor.parseFrom(value);
+              UnitSensors now =
+                  new UnitSensors(
+                      s.getTenantId(),
+                      s.getUnitId().toLowerCase(Locale.ROOT),
+                      s.getName().toLowerCase(Locale.ROOT),
+                      Sensor.parse(JSON.readTree(s.getSpecJson())));
+              sensors.put(id, now);
+              Map<String, UnitSensors> next =
+                  new HashMap<>(byUnit.getOrDefault(now.unit(), Map.of()));
+              next.put(now.name(), now);
+              byUnit.put(now.unit(), Map.copyOf(next));
+            }
+          }
           default -> throw new IllegalArgumentException(topic);
         }
       } catch (InvalidProtocolBufferException
@@ -89,6 +116,21 @@ public final class RuleBook {
         // Геозон: хасагдсан хэвээр → түүнийг ашигладаг дүрэм түр зогсоно (Rule.ready), худал
         // «гарсан» мэдэгдэхгүй.
         LOG.error("{}: {} бичлэг эвдэрсэн — алгаслаа: {}", topic, id, e.toString());
+      }
+    }
+
+    private void drop(@Nullable UnitSensors old) {
+      Map<String, UnitSensors> now = old == null ? null : byUnit.get(old.unit());
+      // Нэрийг нь өөр мэдрэгч аль хэдийн авсан бол (устгаад дахин үүсгэсэн) түүнийг үлдээнэ.
+      if (old == null || now == null || !old.equals(now.get(old.name()))) {
+        return;
+      }
+      Map<String, UnitSensors> next = new HashMap<>(now);
+      next.remove(old.name());
+      if (next.isEmpty()) {
+        byUnit.remove(old.unit());
+      } else {
+        byUnit.put(old.unit(), Map.copyOf(next));
       }
     }
 
@@ -143,7 +185,7 @@ public final class RuleBook {
     @Override
     public String toString() {
       int count = byTenant.values().stream().mapToInt(List::size).sum();
-      return count + " дүрэм, " + zones.size() + " геозон ачааллаа";
+      return count + " дүрэм, " + zones.size() + " геозон, " + sensors.size() + " мэдрэгч ачааллаа";
     }
   }
 
@@ -154,12 +196,12 @@ public final class RuleBook {
     return current != null;
   }
 
-  /** Энэ номын уншигч: {@code alert.rules}, {@code geofences}, {@code unit.groups}. */
+  /** Энэ номын уншигч: дүрэм, геозон, машины бүлэг, мэдрэгч. */
   CompactedLoader loader(String bootstrap) {
     return new CompactedLoader(
         bootstrap,
         "rule-book",
-        List.of(Topics.ALERT_RULES, Topics.GEOFENCES, Topics.UNIT_GROUPS),
+        List.of(Topics.ALERT_RULES, Topics.GEOFENCES, Topics.UNIT_GROUPS, Topics.UNIT_SENSORS),
         Copy::new);
   }
 
@@ -198,6 +240,12 @@ public final class RuleBook {
   boolean hasOffline() {
     return copy().byTenant.values().stream()
         .anyMatch(l -> l.stream().anyMatch(r -> r.offline != null));
+  }
+
+  /** Машины мэдрэгч; байхгүй бол null. */
+  @Nullable Sensor sensor(String tenant, String unit, String name) {
+    UnitSensors s = copy().byUnit.getOrDefault(unit, Map.of()).get(name);
+    return s != null && s.tenant().equals(tenant) ? s.sensor() : null;
   }
 
   boolean ignitionDisabled(String tenant, String unit) {

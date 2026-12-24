@@ -3310,6 +3310,38 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /alert-rules/sensors:
+    get:
+      tags: [Events]
+      operationId: listAlertRuleSensors
+      summary: Дүрэмд сонгох мэдрэгчийн нэрс
+      description: |
+        Харагдах машинуудын мэдрэгчийг нэрээр нь (том, жижиг үсэг ялгахгүй) нэгтгэсэн, олон машинтайгаас нь эхэлсэн ≤ 500.
+        Эрх — `positions.view`.
+      security:
+        - ApiKey: []
+        - OAuth2: [geofences:read]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 500
+                    items:
+                      $ref: '#/components/schemas/AlertRuleSensor'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /alert-rules/preview:
     post:
       tags: [Events]
@@ -10013,6 +10045,7 @@ components:
         - $ref: '#/components/schemas/AlertPowerCutCondition'
         - $ref: '#/components/schemas/AlertSosCondition'
         - $ref: '#/components/schemas/AlertOfflineCondition'
+        - $ref: '#/components/schemas/AlertSensorCondition'
       discriminator:
         propertyName: type
         mapping:
@@ -10025,6 +10058,7 @@ components:
           power_cut: '#/components/schemas/AlertPowerCutCondition'
           sos: '#/components/schemas/AlertSosCondition'
           offline: '#/components/schemas/AlertOfflineCondition'
+          sensor: '#/components/schemas/AlertSensorCondition'
     AlertSpeedCondition:
       type: object
       additionalProperties: false
@@ -10124,6 +10158,50 @@ components:
         type:
           type: string
           const: sos
+    AlertSensorCondition:
+      type: object
+      additionalProperties: false
+      required: [type, name, op, value]
+      description: |
+        Мэдрэгчийн утга `value`-аас их (above) эсвэл бага (below); тэнцүү бол биелэхгүй. Мэдрэгчийг машин бүрд нэрээр нь
+        олно, том жижиг үсэг ялгахгүй; ийм нэртэй мэдрэгчгүй машинд биелэхгүй. Зөв хүрээнээс гадуур, эсвэл «зөвхөн асаалттай
+        үед» мэдрэгчид асаалт унтраалттай бол утга байхгүй тул биелэхгүй. Параметр нь ирээгүй бичлэгт өмнөх утга 2 цаг
+        хүртэл хүчинтэй. Нэг дүрэмд хэд хэдэн байж болно, гэхдээ нэг мэдрэгчийн нэг `op` давхардахгүй.
+      properties:
+        type:
+          type: string
+          const: sensor
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          examples: [Тэжээлийн хүчдэл]
+        op:
+          type: string
+          enum: [above, below]
+        value:
+          type: number
+          minimum: -1000000000000
+          maximum: 1000000000000
+          description: Мэдрэгчийн нэгжээр.
+          examples: [22]
+    AlertRuleSensor:
+      type: object
+      required: [name, kind, units_of_measure, unit_count]
+      properties:
+        name:
+          type: string
+        kind:
+          $ref: './components/resources.yaml#/components/schemas/UnitSensorKind'
+        units_of_measure:
+          type: array
+          description: Нэгжүүд. Нэгээс олон бол машинууд өөр өөр нэгжтэй тул нэг хязгаар бүгдэд тохирохгүй байж болно.
+          items:
+            type: string
+        unit_count:
+          type: integer
+          minimum: 1
+          description: Ийм нэртэй мэдрэгчтэй, хэрэглэгчид харагдах машин.
     AlertOfflineCondition:
       type: object
       additionalProperties: false
@@ -11594,6 +11672,10 @@ components:
           type: integer
           minimum: 0
           description: Мэдрэгчгүй эсвэл асаалтын мэдээлэл ирээгүй тул асаалтын нөхцөл биелэхгүй машин.
+        units_without_sensor:
+          type: integer
+          minimum: 0
+          description: Дүрмийн хүрээний машинаас заасан мэдрэгчийн аль нэг нь байхгүй нь. Дүрэм биелэх боломжгүй бол тооцохгүй.
         alerts_total:
           type: integer
           minimum: 0

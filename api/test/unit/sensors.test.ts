@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { suggest } from '../../src/sensors/presets';
-import { calibrate, Formula, latestValue, type Readings, tidy } from '../../src/sensors/sensor';
+import { calibrate, Formula, latestValue, type Readings, readSensor, type SensorFormula, tidy } from '../../src/sensors/sensor';
 import { parseReading } from '../../src/state/latest-sensors';
 
 const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/sensors/cases.json'), 'utf8')) as {
   cases: { name: string; table: [number, number][]; values: [number, number][] }[];
+  readings: { name: string; sensor: SensorFormula; values: [Record<string, unknown>, number, boolean | null, number | null | 'absent'][] }[];
 };
 
 describe('calibrate: schemas/sensors/cases.json', () => {
@@ -18,6 +19,18 @@ describe('calibrate: schemas/sensors/cases.json', () => {
   it('хөвөгч таслалын сүүл гарахгүй', () => {
     expect(tidy(0.1 + 0.2)).toBe(0.3);
     expect(tidy(226_651.647)).toBe(226_651.647);
+  });
+});
+
+describe('readSensor: schemas/sensors/cases.json', () => {
+  it.each(file.readings)('$name', ({ sensor, values }) => {
+    const read = (params: Record<string, unknown>) => (p: string) => (typeof params[p] === 'number' ? params[p] : undefined);
+    expect(values.map(([params, ms, ign]) => readSensor(sensor, read(params), ms, ign) ?? null)).toEqual(
+      values.map(([, , , v]) => (v === 'absent' ? null : v)),
+    );
+    expect(values.map(([params, ms, ign]) => readSensor(sensor, read(params), ms, ign) === undefined)).toEqual(
+      values.map(([, , , v]) => v === 'absent'),
+    );
   });
 });
 

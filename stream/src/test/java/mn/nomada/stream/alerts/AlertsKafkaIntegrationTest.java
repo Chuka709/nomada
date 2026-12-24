@@ -76,6 +76,7 @@ class AlertsKafkaIntegrationTest {
                   new NewTopic(Topics.ALERT_RULES, 2, (short) 1),
                   new NewTopic(Topics.GEOFENCES, 2, (short) 1),
                   new NewTopic(Topics.UNIT_GROUPS, 2, (short) 1),
+                  new NewTopic(Topics.UNIT_SENSORS, 2, (short) 1),
                   new NewTopic(Topics.TELEMETRY_CLEAN, 12, (short) 1),
                   new NewTopic(Topics.ALERT_EVENTS, 12, (short) 1)))
           .all()

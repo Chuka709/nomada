@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package nomada.unit.v1;
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.unit.v1";
+
+// Topic: unit.sensors (compacted). Түлхүүр: sensor_id. Устгасан мэдрэгч, устгасан машинд tombstone (null утга).
+// Мэдрэгчийн хязгаарын дүрэмд (ADR-0025) stream утгыг өөрөө тооцно.
+// Анхаар: сан энэ мессежийг SQL-ээр кодлодог (app.emit_unit_sensors) — талбар нэмбэл тэнд ч нэмнэ.
+message UnitSensor {
+  string tenant_id = 1;
+  string unit_id = 2;
+  string sensor_id = 3;
+  // Дүрэм мэдрэгчийг нэрээр нь олно: нэг машинд давхардахгүй, том жижиг үсэг ялгахгүй.
+  string name = 4;
+  // sources, only_ignition_on, calibrations: schemas/sensors/cases.json-ийн `readings.sensor`-той ижил хэлбэр.
+  string spec_json = 5;
+}

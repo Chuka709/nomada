@@ -4,6 +4,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Timestamp;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongPredicate;
 import mn.nomada.schemas.alert.v1.AlertEvent;
+import mn.nomada.stream.alerts.UnitState.Measured;
 import mn.nomada.stream.alerts.UnitState.RuleState;
 import mn.nomada.stream.alerts.UnitState.Spot;
 import org.jspecify.annotations.Nullable;
@@ -49,6 +51,17 @@ final class Evaluator {
   /** Товчийг нэг дарахад дохио хэд хэд ирдэг: нэг анхааруулга. */
   private static final long SOS_HOLD_MS = 5 * 60_000;
 
+  /** Мэдрэгчийн утга дараагийн хэмжилт хүртэл, гэхдээ ийм хугацаанаас ихгүй хүчинтэй. */
+  private static final long SENSOR_HOLD_MS = 2 * 3_600_000;
+
+  /** Нэг бичлэгийн мэдрэгчийн хэмжилт, жижиг үсгээрх нэрээр; параметр нь ирээгүй бол null. */
+  @FunctionalInterface
+  interface Sensors {
+    Sensors ABSENT = name -> null;
+
+    Sensor.@Nullable Reading read(String name);
+  }
+
   /** Үүнээс их хоцорч ирсэн мэдээллийн анхааруулга зөвхөн төвд орно (ADR-0019 §4). */
   static final long LATE_MS = 2 * 60_000;
 
@@ -67,7 +80,8 @@ final class Evaluator {
       double lon,
       @Nullable Double speed,
       @Nullable Boolean ignition,
-      Signals signals) {
+      Signals signals,
+      Sensors sensors) {
     Point(
         long t,
         long serverT,
@@ -75,7 +89,7 @@ final class Evaluator {
         double lon,
         @Nullable Double speed,
         @Nullable Boolean ignition) {
-      this(t, serverT, lat, lon, speed, ignition, Signals.NONE);
+      this(t, serverT, lat, lon, speed, ignition, Signals.NONE, Sensors.ABSENT);
     }
   }
 
@@ -104,7 +118,14 @@ final class Evaluator {
     Double speed = raw.speed() == null ? null : Math.round(raw.speed() * 10) / 10.0;
     Point p =
         new Point(
-            raw.t(), raw.serverT(), raw.lat(), raw.lon(), speed, raw.ignition(), raw.signals());
+            raw.t(),
+            raw.serverT(),
+            raw.lat(),
+            raw.lon(),
+            speed,
+            raw.ignition(),
+            raw.signals(),
+            raw.sensors());
     signals(s, p.t(), p.signals());
     long prevT = s.lastT;
     boolean gap = prevT != Long.MIN_VALUE && p.t() - prevT > GAP_MS;
@@ -150,6 +171,7 @@ final class Evaluator {
       if (rule.usesZone) {
         zone(r, rule, p);
       }
+      measure(r, rule, Math.max(prevT, s.lastSignalT), p.t(), p.sensors(), out);
       apply(s, r, rule, tenant, unit, p, out);
     }
     // Унтраасан, архивласан, хүрээнээс нь гарсан дүрэм.
@@ -167,7 +189,7 @@ final class Evaluator {
   }
 
   /**
-   * Хүчинтэй байршилгүй бичлэг: зөвхөн SOS, тэжээл. Байрлал нь сүүлийн мэдэгдсэн.
+   * Хүчинтэй байршилгүй бичлэг: зөвхөн SOS, тэжээл, мэдрэгч. Байрлал нь сүүлийн мэдэгдсэн.
    *
    * @return false — хуучин бичлэг
    */
@@ -178,8 +200,10 @@ final class Evaluator {
       long t,
       long serverT,
       Signals signals,
+      Sensors sensors,
       List<Rule> rules,
       Consumer<AlertEvent> out) {
+    long prevT = Math.max(s.lastT, s.lastSignalT);
     if (t <= Math.max(s.lastT, s.lastSignalT)) {
       Spot at = new Spot(t, Double.NaN, Double.NaN);
       urgent(s, tenant, unit, at, serverT, signals, rules, out);
@@ -196,10 +220,13 @@ final class Evaluator {
             at == null ? Double.NaN : at.lon(),
             null,
             null,
-            signals);
+            signals,
+            sensors);
     for (Rule rule : rules) {
       if (rule.ready && rule.usesSignals) {
-        apply(s, state(s, rule, t, out), rule, tenant, unit, p, out);
+        RuleState r = state(s, rule, t, out);
+        measure(r, rule, prevT, t, sensors, out);
+        apply(s, r, rule, tenant, unit, p, out);
       }
     }
     return true;
@@ -239,7 +266,8 @@ final class Evaluator {
               last == null ? Double.NaN : last.lon(),
               null,
               null,
-              g);
+              g,
+              Sensors.ABSENT);
       for (Rule rule : rules) {
         if (rule.ready && rule.usesSignals) {
           apply(s, state(s, rule, now, out), rule, tenant, unit, p, out);
@@ -354,7 +382,40 @@ final class Evaluator {
       r = new RuleState(rule.logicHash, rule.armedFromStart);
       s.rules.put(rule.id, r);
     }
+    if (r.sensors.length != rule.sensors.size()) {
+      r.sensors = new Measured[rule.sensors.size()];
+    }
     return r;
+  }
+
+  /**
+   * Мэдрэгчийн утгыг шинэчилнэ.
+   *
+   * @param prevT өмнөх бичлэгийн цаг (байршилгүй нь ч)
+   */
+  private static void measure(
+      RuleState r, Rule rule, long prevT, long t, Sensors sensors, Consumer<AlertEvent> out) {
+    if (rule.sensors.isEmpty()) {
+      return;
+    }
+    if (prevT != Long.MIN_VALUE && t - prevT > SENSOR_HOLD_MS) {
+      close(r, rule, prevT, out);
+      Arrays.fill(r.sensors, null);
+    }
+    for (Rule.Condition.Sensor c : rule.sensors) {
+      Sensor.Reading x = sensors.read(c.name());
+      Measured old = r.sensors[c.slot()];
+      if (x != null && (old == null || t > old.t())) {
+        r.sensors[c.slot()] = new Measured(t, x.value());
+      }
+    }
+  }
+
+  private static boolean beyond(Rule.Condition.Sensor c, @Nullable Measured m, long t) {
+    if (m == null || m.value() == null || t - m.t() > SENSOR_HOLD_MS) {
+      return false;
+    }
+    return c.above() ? m.value() > c.limit() : m.value() < c.limit();
   }
 
   private static void signals(UnitState s, long t, Signals g) {
@@ -505,6 +566,7 @@ final class Evaluator {
       case Rule.Condition.PowerCut v ->
           (s.powerWorks && s.powerLow) || within(t, s.cutAt, CUT_HOLD_MS);
       case Rule.Condition.Sos v -> within(t, s.sosAt, SOS_HOLD_MS);
+      case Rule.Condition.Sensor v -> beyond(v, r.sensors[v.slot()], t);
       case Rule.Condition.Offline v -> false;
     };
   }

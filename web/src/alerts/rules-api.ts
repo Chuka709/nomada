@@ -1,6 +1,7 @@
 // Анхааруулгын дүрэм (M02, `/v1/alert-rules`): жагсаах, хадгалах, архивлах, түүхээр турших.
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
+import { SENSOR_KINDS } from '@/sensors/sensor-api';
 
 export const Condition = z.discriminatedUnion('type', [
   z.object({ type: z.literal('speed'), over_kmh: z.number() }),
@@ -16,6 +17,7 @@ export const Condition = z.discriminatedUnion('type', [
   z.object({ type: z.literal('towing') }),
   z.object({ type: z.literal('power_cut') }),
   z.object({ type: z.literal('sos') }),
+  z.object({ type: z.literal('sensor'), name: z.string(), op: z.enum(['above', 'below']), value: z.number() }),
   z.object({ type: z.literal('offline'), moving_min: z.number(), stopped_min: z.number() }),
 ]);
 export type Condition = z.infer<typeof Condition>;
@@ -52,6 +54,7 @@ const Preview = z.object({
   units_total: z.number(),
   units_checked: z.number(),
   units_without_ignition: z.number(),
+  units_without_sensor: z.number(),
   alerts_total: z.number(),
   units: z.array(z.object({ unit_id: z.string(), name: z.string(), alerts: z.number() })),
   examples: z.array(
@@ -66,10 +69,23 @@ const Preview = z.object({
 });
 export type Preview = z.infer<typeof Preview>;
 
+/** Дүрэмд сонгох мэдрэгч: ижил нэртэйг нэгтгэсэн. */
+const RuleSensor = z.object({
+  name: z.string(),
+  kind: z.enum(SENSOR_KINDS),
+  /** Нэгжүүд: нэгээс олон бол машинууд өөр өөр нэгжтэй. */
+  units_of_measure: z.array(z.string()),
+  unit_count: z.number(),
+});
+export type RuleSensor = z.infer<typeof RuleSensor>;
+
 const path = (id: string): string => `alert-rules/${encodeURIComponent(id)}`;
 
 export async function listRules(fetchFn: typeof fetch = fetch): Promise<AlertRule[]> {
   return parse(z.object({ data: z.array(AlertRule) }), await call('alert-rules', {}, fetchFn)).data;
+}
+export async function listRuleSensors(fetchFn: typeof fetch = fetch): Promise<RuleSensor[]> {
+  return parse(z.object({ data: z.array(RuleSensor) }), await call('alert-rules/sensors', {}, fetchFn)).data;
 }
 export async function createRule(r: RuleInput, fetchFn: typeof fetch = fetch): Promise<AlertRule> {
   return parse(AlertRule, await call('alert-rules', json('POST', r), fetchFn));

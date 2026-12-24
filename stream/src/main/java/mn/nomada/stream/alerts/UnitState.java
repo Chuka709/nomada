@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 /** Нэг машины тооцооны төлөв: бүх дүрэмд нийтлэг хэсэг ба дүрэм тус бүрийнх. RocksDB-д байтаар. */
 final class UnitState {
 
-  private static final int FORMAT = 2;
+  private static final int FORMAT = 3;
 
   /** Цаг ба байрлал. */
   record Spot(long t, double lat, double lon) {
@@ -23,6 +23,9 @@ final class UnitState {
       return Double.isNaN(lat);
     }
   }
+
+  /** Мэдрэгчийн сүүлийн хэмжилт; утгагүй бол {@code value == null}. */
+  record Measured(long t, @Nullable Double value) {}
 
   /** Дүрэм тус бүрийн төлөв ({@code api/src/alerts/evaluate.ts}-ийн хувьсагчид). */
   static final class RuleState {
@@ -38,6 +41,9 @@ final class UnitState {
 
     /** Мэдэгдсэн, үргэлжилж буй анхааруулгын {@code AlertEvent}: дуусахад нь нөхөж илгээнэ. */
     byte @Nullable [] open;
+
+    /** Мэдрэгчийн нөхцөл тус бүрийн сүүлийн хэмжилт ({@link Rule#sensors}-ийн дарааллаар). */
+    @Nullable Measured[] sensors = {};
 
     RuleState(int logicHash, boolean armed) {
       this.logicHash = logicHash;
@@ -123,6 +129,14 @@ final class UnitState {
         if (open != null) {
           out.write(open);
         }
+        out.writeByte(r.sensors.length);
+        for (Measured m : r.sensors) {
+          out.writeBoolean(m != null);
+          if (m != null) {
+            out.writeLong(m.t());
+            writeDouble(out, m.value());
+          }
+        }
       }
     } catch (IOException e) {
       throw new UncheckedIOException(e); // санах ойд бичихэд гарахгүй
@@ -170,6 +184,12 @@ final class UnitState {
         r.cooldownUntil = in.readLong();
         int len = in.readInt();
         r.open = len < 0 ? null : in.readNBytes(len);
+        if (format >= 3) {
+          r.sensors = new Measured[in.readByte()];
+          for (int k = 0; k < r.sensors.length; k++) {
+            r.sensors[k] = in.readBoolean() ? new Measured(in.readLong(), readDouble(in)) : null;
+          }
+        }
         s.rules.put(id, r);
       }
       return s;

@@ -194,10 +194,8 @@ public final class AlertTopology {
       if (ctx == null || states == null || value == null) {
         return;
       }
-      TelemetryRecord t;
-      try {
-        t = TelemetryRecord.parseFrom(value);
-      } catch (InvalidProtocolBufferException e) {
+      TelemetryRecord t = parse(value);
+      if (t == null) {
         return; // ClickHouse sink ижил мессежийг DLQ-д бичдэг
       }
       boolean fix = t.getQuality() == PositionQuality.POSITION_QUALITY_OK && t.hasPosition();
@@ -225,8 +223,18 @@ public final class AlertTopology {
       Evaluator.connected(state, serverT, rules, emit);
       long deviceT = Records.effectiveTime(t).toEpochMilli();
       Signals signals = Signals.of(t.getParamsMap());
+      Boolean ignition = (t.hasIgnition() && !noIgnition) ? t.getIgnition() : null;
+      Evaluator.Sensors sensors =
+          name -> {
+            Sensor sensor = book.sensor(tenant, unit, name);
+            // Мэдрэгчгүй (устгасан) машинд утга байхгүй: үргэлжилж буй анхааруулга дуусна.
+            return sensor == null
+                ? Sensor.Reading.NONE
+                : sensor.read(t.getParamsMap(), deviceT, ignition);
+          };
       if (!fix) {
-        var unused = Evaluator.signal(state, tenant, unit, deviceT, serverT, signals, rules, emit);
+        var unused =
+            Evaluator.signal(state, tenant, unit, deviceT, serverT, signals, sensors, rules, emit);
         states.put(unit, state.rules.isEmpty() && rules.isEmpty() ? null : state.toBytes());
         return;
       }
@@ -238,8 +246,9 @@ public final class AlertTopology {
               p.getLatitude(),
               p.getLongitude(),
               p.hasSpeedKmh() ? p.getSpeedKmh() : null,
-              (t.hasIgnition() && !noIgnition) ? t.getIgnition() : null,
-              signals);
+              ignition,
+              signals,
+              sensors);
       boolean applied = Evaluator.step(state, tenant, unit, point, rules, emit);
       // Дүрэмгүй болсон машины төлөвийг хадгалахгүй. Хуучин бичлэг ч холболтын цагийг шинэчилнэ.
       states.put(unit, state.rules.isEmpty() && rules.isEmpty() ? null : state.toBytes());
@@ -249,6 +258,14 @@ public final class AlertTopology {
       }
       stats.evaluated.increment();
       AlertStats.record(stats.evaluateLatency, System.currentTimeMillis() - serverT);
+    }
+
+    private static @Nullable TelemetryRecord parse(byte[] value) {
+      try {
+        return TelemetryRecord.parseFrom(value);
+      } catch (InvalidProtocolBufferException e) {
+        return null;
+      }
     }
 
     private void count(AlertEvent event) {

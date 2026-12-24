@@ -185,6 +185,8 @@ async function seedTenant(tx: TenantTx, t: TenantSeed): Promise<SeedSummary> {
   await tx.query('SELECT app.resync_device_registry()');
   // Геозон, анхааруулгын дүрмийг alert.rules, geofences руу (M02, ADR-0019).
   await tx.query('SELECT app.resync_alert_rules()');
+  // Мэдрэгчийн тохиргоог unit.sensors руу (M05, ADR-0025).
+  await tx.query('SELECT app.resync_unit_sensors()');
 
   // Тоолол: RLS-ийн дор, tenant_id шүүлтүүртэй (docs/15).
   const [row] = await tx.query<{ groups: number; units: number; devices: number; geofences: number; users: number }>(

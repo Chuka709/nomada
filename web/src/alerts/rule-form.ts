@@ -1,5 +1,5 @@
 // Дүрмийн маягтын төлөв, загвар, шалгалт, товч тайлбар (UI-гүй, тестлэгдэнэ).
-import type { AlertRule, Condition, Preview, RuleInput, RuleLogic, Severity, Window } from './rules-api';
+import type { AlertRule, Condition, Preview, RuleInput, RuleSensor, RuleLogic, Severity, Window } from './rules-api';
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
   info: 'Мэдээлэл',
@@ -16,6 +16,7 @@ export const CONDITION_LABEL: Record<Condition['type'], string> = {
   power_cut: 'Тэжээл тасрах',
   sos: 'SOS товч',
   offline: 'Холболт тасрах',
+  sensor: 'Мэдрэгч',
 };
 export const DAY_LABEL = ['Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя', 'Ня'] as const;
 
@@ -35,6 +36,8 @@ export const newCondition = (type: Condition['type']): Condition => {
       return { type, on: true };
     case 'offline':
       return { type, moving_min: 10, stopped_min: 24 * 60 };
+    case 'sensor':
+      return { type, name: '', op: 'below', value: NaN };
   }
 };
 
@@ -43,13 +46,18 @@ export const isUrgent = (cs: readonly Condition[]): boolean =>
   cs.some((c) => c.type === 'sos' || c.type === 'power_cut');
 /** Өөрийн хугацаатай, ганцаараа байдаг нөхцөл. */
 export const isOffline = (cs: readonly Condition[]): boolean => cs.some((c) => c.type === 'offline');
-/** Нэмж болох нөхцөлүүд. */
+const MAX_CONDITIONS = 5;
+/** Нэмж болох нөхцөлүүд. Мэдрэгч давтагдаж болно: хоёр тийш хязгаар, өөр мэдрэгч. */
 export function addable(cs: readonly Condition[]): Condition['type'][] {
-  if (isOffline(cs)) return [];
+  if (isOffline(cs) || cs.length >= MAX_CONDITIONS) return [];
   return (Object.keys(CONDITION_LABEL) as Condition['type'][]).filter(
-    (t) => !cs.some((c) => c.type === t) && (t !== 'offline' || cs.length === 0),
+    (t) => (t === 'sensor' || !cs.some((c) => c.type === t)) && (t !== 'offline' || cs.length === 0),
   );
 }
+export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+/** «Тийм / үгүй» мэдрэгч 1 эсвэл 0 өгдөг: завсрын хязгаараар ялгана. */
+export const DIGITAL_LIMIT = 0.5;
+
 /** Нөхцөлд үйлчлэхгүй тохиргоог арилгана: сервер ийм дүрмийг хүлээж авахгүй. */
 export function withConditions(r: RuleInput, conditions: Condition[]): RuleInput {
   if (isOffline(conditions)) return { ...r, conditions, min_duration_s: 0, schedule: null };
@@ -162,6 +170,12 @@ export const TEMPLATES: readonly Template[] = [
     rule: { ...base, name: 'Машиныг чирсэн', severity: 'critical', conditions: [newCondition('towing')] },
   },
   {
+    key: 'sensor',
+    title: 'Мэдрэгчийн хязгаар',
+    text: 'Хүчдэл, температур, түлш зэрэг утга хязгаараас гарахад',
+    rule: { ...base, name: 'Мэдрэгчийн хязгаар', conditions: [newCondition('sensor')], min_duration_s: 5 * 60 },
+  },
+  {
     key: 'sos',
     title: 'SOS товч',
     text: 'Жолооч яаралтай тусламжийн товч дарвал',
@@ -190,12 +204,25 @@ export const toLogic = ({ match, conditions, scope, schedule, min_duration_s, co
 });
 
 export type Errors = Partial<
-  Record<'name' | 'conditions' | 'speed' | 'geofence' | 'offline' | 'scope' | 'schedule' | 'duration', string>
+  Record<
+    'name' | 'conditions' | 'speed' | 'geofence' | 'offline' | 'sensor' | 'scope' | 'schedule' | 'duration',
+    string
+  >
 >;
 
 export const MAX_MOVING_MIN = 1440;
 export const MAX_STOPPED_MIN = 7 * 1440;
 const within = (v: number, min: number, max: number): boolean => Number.isInteger(v) && v >= min && v <= max;
+
+/** Энэ мэдрэгчийн нөхцөлийн алдаа: хэд хэдэн мэдрэгчтэй дүрэмд аль нь буруу болохыг ялгана. */
+export function sensorError(c: Condition, all: readonly Condition[]): string | undefined {
+  if (c.type !== 'sensor') return undefined;
+  if (c.name === '') return 'Мэдрэгч сонгоно уу';
+  if (!Number.isFinite(c.value)) return 'Хязгаарыг тоогоор оруулна уу';
+  if (Math.abs(c.value) > 1e12) return 'Хязгаар хэт их байна';
+  const twin = all.some((x) => x !== c && x.type === 'sensor' && x.op === c.op && sameName(x.name, c.name));
+  return twin ? 'Нэг мэдрэгчийг нэг чиглэлд хоёр удаа хязгаарласан байна' : undefined;
+}
 
 /** Нэр нь туршихад хамаагүй. */
 export function validate(r: RuleInput): Errors {
@@ -209,6 +236,10 @@ export function validate(r: RuleInput): Errors {
     }
     if (c.type === 'geofence' && c.geofence_ids.length + c.geofence_group_ids.length === 0) {
       e.geofence = 'Геозон эсвэл бүлэг сонгоно уу';
+    }
+    if (c.type === 'sensor') {
+      const wrong = sensorError(c, r.conditions);
+      if (wrong && !e.sensor) e.sensor = wrong;
     }
     if (
       c.type === 'offline' &&
@@ -234,7 +265,8 @@ export function durationText(s: number): string {
   return parts.join(' ') || '0 сек';
 }
 
-export function conditionText(c: Condition): string {
+/** `sensors`: мэдрэгчийн нэгж, төрлийг мэдэхэд; ачаалагдаагүй бол нэгжгүй. */
+export function conditionText(c: Condition, sensors: readonly RuleSensor[] = []): string {
   switch (c.type) {
     case 'speed':
       return `${String(c.over_kmh)} км/ц-ээс хурдан`;
@@ -257,13 +289,20 @@ export function conditionText(c: Condition): string {
       return 'тэжээл тасарсан';
     case 'sos':
       return 'SOS товч дарсан';
+    case 'sensor': {
+      const s = sensors.find((x) => sameName(x.name, c.name));
+      if (s?.kind === 'digital' && c.value === DIGITAL_LIMIT)
+        return `«${c.name}»: ${c.op === 'above' ? 'тийм' : 'үгүй'}`;
+      const unit = s?.units_of_measure.length === 1 ? s.units_of_measure[0] : '';
+      return `«${c.name}» ${c.op === 'above' ? '>' : '<'} ${String(c.value).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
+    }
     case 'offline':
       return `мэдээлэл ирээгүй: явж байхад ${durationText(c.moving_min * 60)}, зогсож байхад ${durationText(c.stopped_min * 60)}`;
   }
 }
 /** Жагсаалтын хоёр дахь мөр: «80 км/ц-ээс хурдан · 30 сек-ээс удаан». */
-export function ruleText(r: RuleLogic): string {
-  const text = r.conditions.map(conditionText).join(r.match === 'all' ? ' ба ' : ' эсвэл ');
+export function ruleText(r: RuleLogic, sensors: readonly RuleSensor[] = []): string {
+  const text = r.conditions.map((c) => conditionText(c, sensors)).join(r.match === 'all' ? ' ба ' : ' эсвэл ');
   const first = text.charAt(0).toLocaleUpperCase('mn') + text.slice(1);
   return [first, r.min_duration_s > 0 ? `${durationText(r.min_duration_s)} үргэлжилбэл` : '', scheduleText(r.schedule)]
     .filter(Boolean)
@@ -281,6 +320,12 @@ export function daysText(days: readonly number[]): string {
 export function scheduleText(s: readonly Window[] | null): string {
   if (s === null) return '';
   return s.map((w) => `${daysText(w.days)}${w.from === w.to ? '' : ` ${w.from}–${w.to}`}`).join('; ');
+}
+
+/** Дүрмийн мэдрэгчүүдээс аль ч (харагдах) машинд байхгүй нь: нэрийг нь сольсон, устгасан. */
+export function missingSensors(r: RuleLogic, sensors: readonly RuleSensor[]): string[] {
+  const names = r.conditions.flatMap((c) => (c.type === 'sensor' ? [c.name] : []));
+  return names.filter((n, i) => names.indexOf(n) === i && !sensors.some((s) => sameName(s.name, n)));
 }
 
 /** Нэг машинд өдөрт ногдох анхааруулга; үүнээс их бол хүн анзаарахаа болино. */
