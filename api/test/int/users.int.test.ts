@@ -243,6 +243,10 @@ describe('/v1/users', () => {
     const by = (r: Promise<{ statusCode: number }>) => r.then((x) => x.statusCode);
     expect(await by(api.patch(`/v1/users/${boss.id}`, who, { status: 'disabled' }))).toBe(403);
     expect(await by(api.patch(`/v1/users/${dispatcher.id}`, who, { status: 'disabled' }))).toBe(403);
+    const devices = `/v1/users/${boss.id}/sessions`;
+    expect(await by(api.get(devices, who))).toBe(403);
+    expect(await by(api.delete(devices, who))).toBe(403);
+    expect(await by(api.delete(`${devices}/x`, who))).toBe(403);
     const email = { email: 'hr@int.test', display_name: 'x', group_ids: null };
     expect(await by(api.post('/v1/users', who, { ...email, role_id: roles['owner'] }))).toBe(403);
     expect(await by(api.post('/v1/roles', who, { name: 'x', permissions: ['billing.manage'] }))).toBe(403);

@@ -2633,6 +2633,10 @@ dialog.gu-dialog {
 .ss-row .nm-btn {
   flex: none;
 }
+.us-sessions {
+  max-height: 60vh;
+  overflow: auto;
+}
 .nt-foot {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);

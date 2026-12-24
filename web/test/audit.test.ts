@@ -30,6 +30,11 @@ describe('үйлдлийн бүртгэл', () => {
     expect(auditQuery({ ...NO_FILTER, actor: 'abc' }, null, now)).toContain('actor_id=abc');
   });
 
+  it('удирдагч ажилтны төхөөрөмжийг гаргасан', () => {
+    const c = { field: 'signed_out', added: [], removed: [{ id: '1a', name: 'Chrome (Windows)' }], removed_count: 1 };
+    expect(line('user', c)).toEqual({ label: 'Нэвтэрсэн төхөөрөмж', removed: 'Chrome (Windows)' });
+  });
+
   it('утгыг хүний хэлээр', () => {
     expect(line('unit', { field: 'fuel_type', old: 'diesel', new: 'gasoline' }).value).toEqual({
       from: 'Дизель',

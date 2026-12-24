@@ -4,10 +4,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { PickList } from '@/alerts/PickList';
+import { endUserSessions } from '@/sessions/sessions-api';
 import { Confirm, Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
 import { buildTree, type Group, listGroups } from '@/units/groups-api';
 import { ListState } from './ListState';
+import { UserSessions } from './UserSessions';
 import { useList } from './use-list';
 import {
   inviteUser,
@@ -31,7 +33,7 @@ const load = async () => {
 };
 const SEARCH_FROM = 8;
 /** Маягтаас гарч, тусад нь баталгаажуулах үйлдэл. */
-type Ask = 'remove' | 'disable' | 'mfa';
+type Ask = 'remove' | 'disable' | 'mfa' | 'sessions' | 'signout';
 type Open = { what: 'edit'; user: User | null } | { what: Ask; user: User };
 
 export default function UsersSettings() {
@@ -169,6 +171,30 @@ export default function UsersSettings() {
           run={() => updateUser(open.user.id, { status: 'disabled' })}
           onDone={() => {
             done(`${open.user.display_name}: нэвтрэх эрхийг хаалаа`);
+          }}
+          onClose={close}
+          onError={handle}
+        />
+      )}
+      {open?.what === 'sessions' && (
+        <UserSessions
+          user={open.user}
+          onClose={close}
+          onEndAll={() => {
+            show({ what: 'signout', user: open.user });
+          }}
+          onError={handle}
+        />
+      )}
+      {open?.what === 'signout' && (
+        <Confirm
+          key="signout"
+          title={`${open.user.display_name}: бүх төхөөрөмжөөс гаргах уу?`}
+          text="Хадгалаагүй ажил нь алдагдаж, анхааруулгын мэдэгдэл очихоо болино. Бүртгэл нь хаагдахгүй: нууц үгээрээ дахин нэвтэрнэ."
+          action="Бүгдийг гаргах"
+          run={() => endUserSessions(open.user.id)}
+          onDone={() => {
+            done(`${open.user.display_name}: бүх төхөөрөмжөөс гаргалаа`);
           }}
           onClose={close}
           onError={handle}
@@ -534,9 +560,17 @@ function Access({
                 {mfa === undefined ? '…' : mfa === null ? 'мэдэх боломжгүй байна' : mfa ? 'асаалттай' : 'тохируулаагүй'}
               </span>
               {mfa &&
-                button('Утсаа гээсэн, салгах', () => {
+                button('Аппыг салгах', () => {
                   onAsk('mfa', user);
                 })}
+            </div>
+          )}
+          {active && (
+            <div className="us-access__row">
+              <span>Утас, компьютераа гээсэн бол</span>
+              {button('Төхөөрөмжүүдийг харах', () => {
+                onAsk('sessions', user);
+              })}
             </div>
           )}
           <div className="us-access__row">

@@ -163,6 +163,9 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/users/:user_id': 'tenant',
   'POST /v1/users/:user_id/send-link': 'tenant',
   'POST /v1/users/:user_id/reset-mfa': 'tenant',
+  'GET /v1/users/:user_id/sessions': 'tenant',
+  'DELETE /v1/users/:user_id/sessions': 'tenant',
+  'DELETE /v1/users/:user_id/sessions/:session_id': 'tenant',
   'GET /v1/audit-log': 'tenant',
   // Өөр байгууллагын хүсэлт: modules.int.test.ts.
   'GET /v1/billing/modules': 'scoped',
@@ -641,6 +644,9 @@ describe('BOLA: өөр tenant-ийн ID', () => {
         app.delete(user, a),
         app.post(`${user}/send-link`, a, {}),
         app.post(`${user}/reset-mfa`, a, {}),
+        app.get(`${user}/sessions`, a),
+        app.delete(`${user}/sessions`, a),
+        app.delete(`${user}/sessions/any`, a),
         app.patch(role, a, { name: 'y' }),
         app.delete(role, a),
       ];
