@@ -147,6 +147,23 @@ export const DocumentMail = z
   .transform((r) => ({ ...r, message_id: `documents-${r.user_id}-${r.day}` }));
 export type DocumentMail = z.infer<typeof DocumentMail>;
 
+/** `app.claim_login_mails()`-ийн мөр: танихгүй төхөөрөмжөөс нэвтэрсэн (M09). */
+export const LoginMail = z
+  .object({
+    tenant_id: z.string(),
+    user_id: z.string(),
+    session_id: z.string(),
+    attempt: z.number().int(),
+    email: z.string(),
+    name: z.string(),
+    browser: z.string().nullable(),
+    os: z.string().nullable(),
+    signed_in_at: z.date(),
+    timezone: z.string(),
+  })
+  .transform((r) => ({ ...r, message_id: `login-${r.user_id}-${String(r.signed_in_at.getTime())}` }));
+export type LoginMail = z.infer<typeof LoginMail>;
+
 /** `app.claim_driver_pushes()`-ийн мөр: жолоочийн нэг төхөөрөмж рүү явах мэдэгдэл (ADR-0022 §7). */
 export const DriverPush = z
   .object({

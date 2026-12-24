@@ -3,11 +3,14 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { startNotifier } from '../../src/notify/notifier';
+import { loadNotifyEnv } from '../../src/notify/notify-env';
 import { createPool } from '../../src/db/pool';
 import { buildSeed, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
 import { startApp, type TestApp } from './helpers/app';
 import { type FakeIdp, startFakeIdp } from './helpers/fake-idp';
+import { fakeSmtp } from './helpers/fake-smtp';
 
 const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
 const seeds = buildSeed();
@@ -46,6 +49,16 @@ const push = (sid: string | null, name: string, user = boss.id) =>
   );
 const pushes = async () =>
   (await owner.query<{ e: string }>(`SELECT replace(endpoint, 'https://fcm.googleapis.com/', '') AS e FROM user_push_devices ORDER BY 1`)).rows.map((r) => r.e);
+
+const device = (c: string) => c.repeat(43);
+const login = async (sid: string, id: string, u = boss) => {
+  expect((await api.put(`${URL}/current`, at(sid, u), { user_agent: CHROME, device_id: id })).statusCode).toBe(204);
+};
+const setMail = async (enabled: boolean) => {
+  expect((await api.put(`${URL}/mail`, at(PC), { enabled })).statusCode).toBe(204);
+};
+const queued = async () =>
+  (await owner.query<{ s: string }>('SELECT session_id AS s FROM user_login_mails ORDER BY created_at, 1')).rows.map((r) => r.s);
 
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
@@ -86,6 +99,8 @@ afterEach(async () => {
   kicked.length = 0;
   await owner.query('DELETE FROM user_push_devices');
   await owner.query('DELETE FROM user_sessions');
+  await owner.query('DELETE FROM user_devices');
+  await owner.query('UPDATE users SET new_device_mail = false WHERE new_device_mail');
 });
 
 describe('нэвтэрсэн төхөөрөмж', () => {
@@ -168,5 +183,91 @@ describe('нэвтэрсэн төхөөрөмж', () => {
     await api.put(`${URL}/current`, at(PC), { user_agent: CHROME });
     const { rows } = await owner.query<{ s: string }>('SELECT session_id AS s FROM user_sessions ORDER BY 1');
     expect(rows.map((r) => r.s)).toEqual(['revoked-new', PC]);
+  });
+});
+
+describe('шинэ төхөөрөмжийн и-мэйл', () => {
+  it('анхнаасаа унтраалттай; танил хөтчийг бүртгэсээр байх тул асаасны дараа зөвхөн танихгүйд', async () => {
+    expect((await api.get(URL, at(PC))).json()).toMatchObject({ new_device_mail: false });
+    await login(PC, device('a'));
+    expect(await queued()).toEqual([]);
+    await setMail(true);
+    expect((await api.get(URL, at(PC))).json()).toMatchObject({ new_device_mail: true });
+    await login(PC, device('a'));
+    await login('session-computer-2', device('a'));
+    expect(await queued()).toEqual([]);
+    await login(CAFE, device('b'));
+    await login(CAFE, device('b'));
+    // Нэг хөтчийг хоёр хүн ашиглавал хүн бүрд тусдаа; асаагаагүй хүнд очихгүй.
+    await login(THEIRS, device('a'), viewer);
+    expect(await queued()).toEqual([CAFE]);
+    const { rows } = await owner.query<{ h: string }>(`SELECT encode(device_hash, 'escape') AS h FROM user_devices`);
+    expect(JSON.stringify(rows)).not.toContain('aaaa');
+  });
+
+  it('гаргасан төхөөрөмж дахин нэвтэрвэл дахин мэдэгдэнэ, одоогийн хөтөч танил хэвээр', async () => {
+    await setMail(true);
+    await login(PC, device('a'));
+    await login(CAFE, device('b'));
+    await login(PHONE, device('a'));
+    await owner.query('DELETE FROM user_login_mails');
+    expect((await api.delete(`${URL}/${CAFE}`, at(PC))).statusCode).toBe(204);
+    // PHONE нь одоогийнхтой нэг хөтөч: гаргасан ч хөтөч нь танил.
+    expect((await api.delete(`${URL}/${PHONE}`, at(PC))).statusCode).toBe(204);
+    await login('session-again-pc', device('a'));
+    await login('session-again-cafe', device('b'));
+    expect(await queued()).toEqual(['session-again-cafe']);
+    expect((await api.delete(URL, at(PC))).statusCode).toBe(204);
+    await login('session-third-pc', device('a'));
+    await login('session-third-cafe', device('b'));
+    expect(await queued()).toEqual(['session-again-cafe', 'session-third-cafe']);
+  });
+
+  it('танигчгүй бүртгэл мэдэгдэл үүсгэхгүй, өмнөх танигчийг арилгахгүй; буруу бие 400', async () => {
+    await setMail(true);
+    await login(CAFE, device('b'));
+    await owner.query('DELETE FROM user_login_mails');
+    expect((await api.put(`${URL}/current`, at(CAFE), { user_agent: CHROME })).statusCode).toBe(204);
+    expect(await queued()).toEqual([]);
+    expect((await owner.query('SELECT 1 FROM user_sessions WHERE device_hash IS NOT NULL')).rowCount).toBe(1);
+    expect((await api.put(`${URL}/current`, at(PC), { user_agent: CHROME, device_id: 'short' })).statusCode).toBe(400);
+    expect((await api.put(`${URL}/mail`, at(PC), {})).statusCode).toBe(400);
+  });
+
+  it('танил хөтчийн жагсаалт 50-аас хэтрэхгүй, хамгийн хуучин нь хасагдана', async () => {
+    await owner.query(
+      `INSERT INTO user_devices (tenant_id, user_id, device_hash, last_seen_at)
+       SELECT $1, $2, sha256(n::text::bytea), now() - n * interval '1 day' FROM generate_series(1, 50) n`,
+      [t.tenant.id, boss.id],
+    );
+    await login(PC, device('a'));
+    const { rows } = await owner.query(`SELECT count(*)::int AS n, bool_or(device_hash = sha256('50'::bytea)) AS oldest FROM user_devices`);
+    expect(rows).toEqual([{ n: 50, oldest: false }]);
+  });
+
+  it('notify процесс илгээнэ: дараалалд орсны дараа унтраасан ч', async () => {
+    const mails: string[] = [];
+    const smtp = fakeSmtp(mails);
+    await new Promise<void>((r) => smtp.listen(0, '127.0.0.1', r));
+    await setMail(true);
+    await login(CAFE, device('b'));
+    await setMail(false);
+    const notifier = await startNotifier(
+      loadNotifyEnv({
+        NOTIFY_DATABASE_URL: inject('notifyUrl'), NOTIFY_PORT: '0', NOTIFY_POLL_MS: '50', NOTIFY_SEND_TIMEOUT_MS: '2000',
+        WEB_URL: 'http://localhost:3000', SMTP_HOST: '127.0.0.1', SMTP_PORT: String((smtp.address() as AddressInfo).port),
+      }),
+      () => undefined,
+    );
+    try {
+      const state = async () => (await owner.query<{ s: string }>('SELECT state AS s FROM user_login_mails')).rows[0]?.s;
+      await expect.poll(state, { timeout: 15_000 }).toBe('sent');
+      expect(mails.filter((m) => m.includes(boss.email))).toHaveLength(1);
+      const metrics = await (await fetch(`http://127.0.0.1:${String(notifier.port)}/metrics`)).text();
+      expect(metrics).toContain('notify_pending{channel="login_email"} 0');
+    } finally {
+      await notifier.close();
+      await new Promise((r) => smtp.close(r));
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
-import { type Channel, DocumentMail, DriverPush, InvoiceMail, Message, type Outcome, ReportMail } from '../notify/types';
+import { type Channel, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, type Outcome, ReportMail } from '../notify/types';
 import { assertSafeFunctionLogin } from './platform-login';
 
 export interface NotifyDbOptions {
@@ -105,6 +105,18 @@ export class NotifyDb implements TelegramLinks {
     return rows[0]?.r ?? 'stale';
   }
 
+  async claimLogins(limit: number): Promise<LoginMail[]> {
+    const { rows } = await this.#pool.query('SELECT * FROM app.claim_login_mails($1)', [limit]);
+    return rows.map((r) => LoginMail.parse(r));
+  }
+
+  async finishLogin(m: LoginMail, r: Outcome): Promise<string> {
+    const { rows } = await this.#pool.query<{ r: string }>('SELECT app.finish_login_mail($1, $2, $3, $4, $5, $6, $7) AS r', [
+      m.tenant_id, m.user_id, m.session_id, m.attempt, r.ok, r.ok ? false : (r.permanent ?? false), r.ok ? null : r.error,
+    ]);
+    return rows[0]?.r ?? 'stale';
+  }
+
   async dropPushDevice(tenant: string, d: { id: string; endpoint: string }): Promise<void> {
     await this.#pool.query('SELECT app.drop_push_device($1, $2, $3)', [tenant, d.id, d.endpoint]);
   }
@@ -139,6 +151,7 @@ export class NotifyDb implements TelegramLinks {
        UNION ALL SELECT 'report_email', pending::int, oldest_s FROM app.report_mail_backlog()
        UNION ALL SELECT 'invoice_email', pending::int, oldest_s FROM app.invoice_mail_backlog()
        UNION ALL SELECT 'document_email', pending::int, oldest_s FROM app.document_mail_backlog()
+       UNION ALL SELECT 'login_email', pending::int, oldest_s FROM app.login_mail_backlog()
        UNION ALL SELECT 'driver_push', pending::int, oldest_s FROM app.driver_push_backlog() ORDER BY channel`,
     );
     return rows;

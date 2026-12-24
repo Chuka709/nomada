@@ -1,5 +1,5 @@
 import { amount, invoiceTitle } from '../billing/invoice-files';
-import type { AlertSensor, DocumentMail, InvoiceMail, Item, Message, ReportMail } from './types';
+import type { AlertSensor, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -218,6 +218,22 @@ export function composeDocuments(m: DocumentMail, webUrl: string): Text {
       'Сунгасан бол шинэ баримтыг нэмнэ үү: хуучных нь сануулга зогсоно.',
     ],
     link: { label: 'Баримтуудыг нээх', url: `${webUrl}/units/documents` },
+  };
+}
+
+/** IP бичихгүй: хуудсанд нь байгаа. */
+export function composeLogin(m: LoginMail, webUrl: string): Text {
+  const device = [m.browser, m.os].filter(Boolean).join(', ') || 'Танигдаагүй хөтөч';
+  return {
+    subject: `Шинэ төхөөрөмжөөс нэвтэрлээ: ${device}`,
+    title: 'Таны бүртгэлээр шинэ төхөөрөмжөөс нэвтэрлээ',
+    lines: [
+      `Төхөөрөмж: ${device}`,
+      `Цаг: ${when(m.signed_in_at, m.timezone)} (${m.timezone})`,
+      'Та өөрөө нэвтэрсэн бол юу ч хийх шаардлагагүй.',
+      'Та биш бол тэр төхөөрөмжийг гаргаад, нууц үгээ солино уу.',
+    ],
+    link: { label: 'Нэвтэрсэн төхөөрөмжөө шалгах', url: `${webUrl}/settings/sessions` },
   };
 }
 
