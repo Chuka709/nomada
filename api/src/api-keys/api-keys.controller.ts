@@ -13,9 +13,11 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { API_KEY_SCOPES, type ApiKeyScope, newApiKey, SCOPE_PERMISSION } from '../auth/api-key';
+import { USAGE_DAYS } from '../auth/key-usage';
 import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
@@ -52,6 +54,9 @@ const CreateBody = z.strictObject({
   allowed_ips: FIELDS.allowed_ips.default([]),
   expires_at: FIELDS.expires_at.default(null),
 });
+const UsageQuery = z.strictObject({
+  days: z.coerce.number().int().min(1).max(USAGE_DAYS, { error: `days: 1–${String(USAGE_DAYS)}` }).default(30),
+});
 const UpdateBody = z
   .strictObject(FIELDS)
   .partial()
@@ -66,12 +71,20 @@ const COLS = `k.id::text AS id, k.name, k.key_hint, k.scopes, k.unit_access, k.a
     (SELECT u.display_name FROM users u WHERE u.tenant_id = k.tenant_id AND u.id = k.created_by) AS created_by,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name, g.id), '[]')
        FROM api_key_groups x JOIN unit_groups g ON g.tenant_id = x.tenant_id AND g.id = x.group_id
-      WHERE x.tenant_id = k.tenant_id AND x.api_key_id = k.id) AS groups`;
+      WHERE x.tenant_id = k.tenant_id AND x.api_key_id = k.id) AS groups,
+    (SELECT jsonb_build_object('requests', coalesce(sum(s.requests), 0), 'errors', coalesce(sum(s.requests) FILTER (WHERE s.status >= 400), 0))
+       FROM api_key_usage s JOIN tenants t ON t.id = s.tenant_id
+      WHERE s.tenant_id = k.tenant_id AND s.api_key_id = k.id AND s.day > (now() AT TIME ZONE t.timezone)::date - 30) AS usage_30d`;
 const LIST_SQL = `SELECT ${COLS} FROM api_keys k WHERE k.tenant_id = $1 AND k.revoked_at IS NULL ORDER BY k.name, k.id`;
 const GET_SQL = `SELECT ${COLS} FROM api_keys k WHERE k.tenant_id = $1 AND k.id = $2::uuid AND k.revoked_at IS NULL`;
 const LOCK_SQL = 'SELECT 1 FROM api_keys WHERE tenant_id = $1 AND id = $2::uuid AND revoked_at IS NULL FOR UPDATE';
 const COUNT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('api_keys:' || $1, 0))`;
 const COUNT_SQL = 'SELECT count(*)::int AS n FROM api_keys WHERE tenant_id = $1 AND revoked_at IS NULL';
+const USAGE_SQL = `SELECT d.day::date::text AS date, s.status, s.requests::float8 AS requests
+  FROM tenants t
+  CROSS JOIN LATERAL generate_series((now() AT TIME ZONE t.timezone)::date - ($3::int - 1), (now() AT TIME ZONE t.timezone)::date, interval '1 day') AS d(day)
+  LEFT JOIN api_key_usage s ON s.tenant_id = t.id AND s.api_key_id = $2::uuid AND s.day = d.day::date
+ WHERE t.id = $1 ORDER BY d.day, s.status`;
 // `10.0.0.5/24` гэж бичсэн ч сүлжээгээр нь: cidr төрөл илүү битийг зөвшөөрдөггүй.
 const IPS = (n: string): string => `ARRAY(SELECT DISTINCT network(x::inet) FROM unnest(${n}::text[]) x)`;
 const INSERT_SQL = `INSERT INTO api_keys
@@ -107,6 +120,12 @@ interface Row {
   status: 'active' | 'expired' | 'idle';
   created_by: string | null;
   groups: { id: string; name: string }[];
+  usage_30d: { requests: number; errors: number };
+}
+export interface ApiKeyUsage {
+  /** Өдөр бүр, хүсэлтгүй өдөр ч орно. Байгууллагын цагийн бүсээр. */
+  days: { date: string; requests: number; errors: number }[];
+  statuses: { status: number; requests: number }[];
 }
 export interface ApiKeyView {
   id: string;
@@ -122,6 +141,7 @@ export interface ApiKeyView {
   previous_expires_at: string | null;
   created_at: string;
   created_by: string | null;
+  usage_30d: { requests: number; errors: number };
 }
 
 const iso = (d: Date | null): string | null => d?.toISOString() ?? null;
@@ -140,6 +160,7 @@ const view = (r: Row): ApiKeyView => ({
   previous_expires_at: iso(r.previous_expires_at),
   created_at: r.created_at.toISOString(),
   created_by: r.created_by,
+  usage_30d: r.usage_30d,
 });
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
@@ -174,6 +195,33 @@ export class ApiKeysController {
     ApiKeysController.manage(p);
     const rows = await this.db.withTenant(p.tenantId, (tx) => tx.query<Row>(LIST_SQL, [p.tenantId]));
     return { data: rows.map(view) };
+  }
+
+  /** Өдөр, хариуны кодоор. Сүүлийн 10 секундийн хүсэлт хараахан ороогүй байж болно. */
+  @Get(':key_id/usage')
+  @Header('Cache-Control', 'no-store')
+  async usage(@CurrentPrincipal() p: Principal, @Param('key_id') raw: string, @Query() query: unknown): Promise<ApiKeyUsage> {
+    ApiKeysController.manage(p);
+    const id = keyId(raw);
+    const { days } = parse(UsageQuery, query);
+    const rows = await this.db.withTenant(p.tenantId, async (tx) => {
+      await this.load(tx, p, id);
+      return tx.query<{ date: string; status: number | null; requests: number | null }>(USAGE_SQL, [p.tenantId, id, days]);
+    });
+    const byDay = new Map<string, ApiKeyUsage['days'][number]>();
+    const byStatus = new Map<number, number>();
+    for (const r of rows) {
+      const d = byDay.get(r.date) ?? { date: r.date, requests: 0, errors: 0 };
+      byDay.set(r.date, d);
+      if (r.status === null || r.requests === null) continue;
+      d.requests += r.requests;
+      if (r.status >= 400) d.errors += r.requests;
+      byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + r.requests);
+    }
+    return {
+      days: [...byDay.values()],
+      statuses: [...byStatus].map(([status, requests]) => ({ status, requests })).sort((a, b) => b.requests - a.requests || a.status - b.status),
+    };
   }
 
   @Post()

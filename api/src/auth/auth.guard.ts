@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -26,6 +27,7 @@ import {
   TENANT_STATUSES,
   type TenantStatus,
 } from './principal';
+import { KeyUsage } from './key-usage';
 import { RateLimiter } from './rate-limiter';
 import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from './token-verifier';
 
@@ -115,6 +117,7 @@ export class AuthGuard implements CanActivate {
     @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(KeyUsage) private readonly usage: KeyUsage,
     @Inject(DRIVER_TOKEN_VERIFIER) private readonly driverVerifier: TokenVerifier | null,
     @Inject(INSTALLER_TOKEN_VERIFIER) private readonly installerVerifier: TokenVerifier | null,
   ) {}
@@ -189,11 +192,12 @@ export class AuthGuard implements CanActivate {
     const ip = req.ip.replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
     const [row] = await this.db.withTenant(tenantId, (tx) => tx.query<KeyRow>(KEY_SQL, [tenantId, parsed.hash, ip]));
     if (!row) throw unauthorized(ctx);
+    const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown; raw: ServerResponse }>();
+    this.usage.track(res.raw, tenantId, row.id);
     if (!row.ip_ok) throw closed('api_key_ip', 'Энэ IP хаягаас түлхүүрийг ашиглах эрхгүй');
 
     const scope = this.reflector.get<ApiKeyScope | undefined>(API_KEY_SCOPE, ctx.getHandler());
     const rate = await this.limiter.hit(tenantId, row.id, scope !== undefined && HEAVY_SCOPES.includes(scope));
-    const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown }>();
     res.header('RateLimit-Limit', String(rate.limit));
     res.header('RateLimit-Remaining', String(rate.remaining));
     res.header('RateLimit-Reset', String(rate.resetS));

@@ -91,6 +91,18 @@ SET LOCAL ROLE gps_notify;
 SELECT pg_temp.expect_true((SELECT count(*) = 1 FROM app.claim_notifications('webhook', 500) c WHERE c.target ->> 'webhook_id' = 'a1000000-0000-7000-8000-0000000000e2' AND c.event = 'order_delivered' AND c.items #>> '{0,payload,order,external_id}' = 'T-1'), 'илгээгч агуулгыг авна');
 RESET ROLE;
 
+-- Хэрэглээ: зөвхөн өөрийн байгууллагын түлхүүрт.
+SET LOCAL ROLE gps_app;
+INSERT INTO api_key_usage VALUES ('a1000000-0000-7000-8000-000000000001', 'a1000000-0000-7000-8000-0000000000a1', '2026-12-20', 200, 3);
+SELECT pg_temp.expect_error($$INSERT INTO api_key_usage SELECT 'a1000000-0000-7000-8000-000000000002', 'a1000000-0000-7000-8000-0000000000a1', '2026-12-20', 200, 1$$, '42501', 'өөр байгууллагад хэрэглээ бичихгүй');
+SELECT pg_temp.expect_error($$UPDATE api_key_usage SET day = '2026-12-21'$$, '42501', 'зөвхөн тоог нэмнэ');
+RESET ROLE;
+SELECT set_config('app.tenant_id', 'a1000000-0000-7000-8000-000000000002', true);
+SET LOCAL ROLE gps_app;
+SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM api_key_usage), 'өөр байгууллагын хэрэглээ харагдахгүй');
+RESET ROLE;
+SELECT set_config('app.tenant_id', 'a1000000-0000-7000-8000-000000000001', true);
+
 -- Цуцлалт эцсийн; бүлэг устахад хүрээ хоосорно.
 SET LOCAL ROLE gps_app;
 UPDATE api_keys SET revoked_at = now() WHERE id = 'a1000000-0000-7000-8000-0000000000a1';

@@ -183,6 +183,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/roles/:role_id': 'tenant',
   'GET /v1/api-keys': 'tenant',
   'POST /v1/api-keys': 'tenant',
+  'GET /v1/api-keys/:key_id/usage': 'tenant',
   'PATCH /v1/api-keys/:key_id': 'tenant',
   'POST /v1/api-keys/:key_id/rotate': 'tenant',
   'DELETE /v1/api-keys/:key_id': 'tenant',
@@ -685,6 +686,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     const path = `/v1/api-keys/${theirs.api_key.id}`;
     try {
       expect(JSON.stringify((await app.get('/v1/api-keys', a)).json())).not.toContain(theirs.api_key.id);
+      expect((await app.get(`${path}/usage`, a)).statusCode).toBe(404);
       expect((await app.patch(path, a, { name: 'x' })).statusCode).toBe(404);
       expect((await app.post(`${path}/rotate`, a, {})).statusCode).toBe(404);
       expect((await app.delete(path, a)).statusCode).toBe(404);

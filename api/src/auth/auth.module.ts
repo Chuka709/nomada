@@ -5,6 +5,7 @@ import type { Env } from '../config/env';
 import { ValkeyModule } from '../valkey/valkey.module';
 import { AuthGuard, DRIVER_TOKEN_VERIFIER, INSTALLER_TOKEN_VERIFIER, TOKEN_VERIFIER } from './auth.guard';
 import { MeController } from './me.controller';
+import { KeyUsage } from './key-usage';
 import { RateLimiter } from './rate-limiter';
 import { TokenVerifier } from './token-verifier';
 
@@ -52,6 +53,7 @@ import { TokenVerifier } from './token-verifier';
           : null,
     },
     RateLimiter,
+    KeyUsage,
     // Глобал: шинэ controller анхдагчаар хаалттай (нээхийн тулд @Public() тодорхой бичнэ).
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

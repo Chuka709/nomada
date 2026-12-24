@@ -36,6 +36,7 @@ SELECT pg_temp.expect_eq((
        'chat_messages', 'chat_threads',
        'installation_devices', 'installation_events', 'installation_invites', 'installation_job_units', 'installation_photos',
        'place_photos', 'report_runs', 'route_stops', 'unit_document_files', 'unit_drive_factors', 'outbox',    -- явц, тооцоо, файл
+       'api_key_usage',                                                                 -- тоолуур
        'user_sessions', 'user_devices', 'user_login_mails',                              -- нэвтэрсэн төхөөрөмж
        'user_notification_settings'])                                                   -- хүний өөрийнх нь мэдэгдэл
   ), NULL, 'бүх тохиргооны хүснэгт бүртгэлтэй');
