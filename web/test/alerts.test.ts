@@ -35,6 +35,7 @@ const alert = (id: string, minutesAgo: number): Alert => ({
   location: { lat: 47.9, lon: 106.9 },
   max_speed_kmh: 96,
   sensors: [],
+  message: null,
   late: false,
   acknowledged_at: null,
   acknowledged_by: null,
@@ -47,6 +48,7 @@ const popup = (id: string, severity: Incoming['severity'] = 'warning', at = T): 
   unit_name: 'Ачааны 12',
   fired_at: new Date(at).toISOString(),
   sensors: [],
+  message: null,
 });
 const ids = (list: readonly { id: string }[]): string[] => list.map((x) => x.id);
 

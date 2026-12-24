@@ -99,10 +99,12 @@ curl "$API/v1/units/$UNIT/track?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00
 **Одоо ажиллаж буй нь** (ADR-0019 §7, `notify` процесс; бусад event `integration.events`-ээр дараа нэмэгдэнэ): `alert.triggered`, `alert.resolved`, `webhook.test`, мөн захиалгын `order.status_changed`, `order.arrived`, `order.delivered` (ADR-0021 §8). Аль үйл явдлыг авахаа webhook бүрд `events`-ээр сонгоно. Байгууллагын бүх машинаар, түвшний шүүлтүүртэй; удирдах эрх — `users.manage` ба бүх машиныг харах. Байршлыг зөвхөн `include_location` асаасан үед илгээнэ. Redirect дагахгүй. `X-Event-Id` толгой = `event_id`. 24 цагт хүрээгүй бол `failed` болж бүртгэлд үлдэнэ, гараар дахин илгээнэ.
 ```json
 {"event_id": "…", "type": "alert.triggered", "occurred_at": "2026-12-22T06:05:00.000Z", "sequence": 1797919501234567, "late": false,
- "alert": {"id": "…", "rule_id": "…", "rule_name": "Хурд", "severity": "warning", "started_at": "…", "fired_at": "…", "ended_at": null, "max_speed_kmh": 96, "sensors": []},
+ "alert": {"id": "…", "rule_id": "…", "rule_name": "Хурд", "severity": "warning", "started_at": "…", "fired_at": "…", "ended_at": null, "max_speed_kmh": 96, "sensors": [], "message": null},
  "unit": {"id": "…", "name": "Машин 001", "plate_number": "1234УБА"}}
 ```
 Мэдрэгчийн хязгаарын дүрэмд `sensors` нь `[{"name": "Тэжээлийн хүчдэл", "kind": "voltage", "unit": "В", "op": "below", "limit": 22, "value": 21.4}]`. `value` нь хязгаараас хамгийн их хазайсан утга тул `alert.resolved`-д `alert.triggered`-ийнхээс өөр байж болно.
+
+`message` нь дүрмийн өөрийн текст (`{unit} машин {place} орчимд {speed} км/ц явж байна`), анхааруулга үүсэх мөчид бөглөсөн; дүрэмд текст байхгүй бол `null`. `alert.resolved`-д ижил хэвээр.
 
 Маршрут хоцрох мэдэгдэлд (M07) дүрэм байхгүй тул `rule_id` нь `null`, `rule_name`-д мэдэгдлийн бичвэр ирнэ.
 

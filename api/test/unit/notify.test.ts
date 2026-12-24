@@ -126,6 +126,20 @@ describe('агуулга', () => {
     expect(body.alert).toMatchObject({ sensors: [volt] });
     expect(JSON.parse(webhookBody(message()))).toMatchObject({ alert: { sensors: [] } });
   });
+  it('дүрмийн өөрийн текст: гарчиг, нэгтгэл, webhook', () => {
+    const own = item({ message: 'Приус Гараж орчимд <96> км/ц' });
+    const t = compose(message({ items: [own] }), WEB);
+    expect(t.subject).toBe('Ноцтой: Приус Гараж орчимд <96> км/ц');
+    expect(t.title).toBe('Приус Гараж орчимд <96> км/ц');
+    expect(t.lines.slice(0, 2)).toEqual(['Дүрэм: Хурд <80>', 'Машин: Приус (1234УБА)']);
+    expect(compose(message({ items: [item({ message: 'х'.repeat(900) })] }), WEB).subject.length).toBeLessThan(165);
+    const many = compose(message({ total: 2, items: [own, item()] }), WEB);
+    expect(many.lines[0]).toMatch(/· Приус Гараж орчимд <96> км\/ц \(Ноцтой\)$/);
+    const long = Array.from({ length: 10 }, () => item({ message: 'х'.repeat(1000) }));
+    expect(plain(compose(message({ total: 99, items: long }), WEB)).length).toBeLessThan(4096);
+    expect(JSON.parse(webhookBody(message({ items: [own] })))).toMatchObject({ alert: { message: own.message, rule_name: 'Хурд <80>' } });
+    expect(JSON.parse(webhookBody(message()))).toMatchObject({ alert: { message: null } });
+  });
   it('хуваарьт тайлан: гарсан, гараагүй', () => {
     const r = {
       message_id: 'r1', id: 'r1', tenant_id: 't', attempt: 1, email: 'a@x.mn', name: 'А', schedule_name: 'Өглөөний <гүйлт>',

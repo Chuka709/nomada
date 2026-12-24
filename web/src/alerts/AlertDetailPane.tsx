@@ -168,6 +168,7 @@ export function AlertDetailPane({
             {error}
           </p>
         )}
+        {alert.message && <p className="al-message">{alert.message}</p>}
         {alert.location ? (
           <AlertMap lat={alert.location.lat} lon={alert.location.lon} severity={alert.severity} />
         ) : (

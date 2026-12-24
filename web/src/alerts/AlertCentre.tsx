@@ -337,8 +337,14 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                       <UnitBadge icon={a.unit.icon ?? defaultIcon(a.unit.type)} color={a.unit.color} size="sm" />
                       {a.unit.name}
                     </span>
+                    {a.message && <span className="nm-num">{a.message}</span>}
                     <span className="nm-muted nm-num">
-                      {[sensorsText(a), !a.route_id && lengthText(a), speedText(a), a.late ? 'хожуу мэдсэн' : '']
+                      {[
+                        !a.message && sensorsText(a),
+                        !a.route_id && lengthText(a),
+                        speedText(a),
+                        a.late ? 'хожуу мэдсэн' : '',
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>

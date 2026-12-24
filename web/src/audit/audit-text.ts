@@ -150,6 +150,7 @@ const FIELD: Record<string, string> = {
   match: 'Нөхцөл биелэх',
   conditions: 'Нөхцөл',
   schedule: 'Ажиллах цаг',
+  message: 'Мэдэгдлийн текст',
   min_duration_s: 'Үргэлжлэх хугацаа, сек',
   cooldown_s: 'Дахин мэдэгдэх зай, сек',
   all_units: 'Бүх машинд',

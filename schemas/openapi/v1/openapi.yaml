@@ -279,7 +279,7 @@ paths:
         нэг мессежид ≤ 500 цэг, at-least-once — клиент одоогийнхоос хуучин `device_time`-ыг алгасна.
 
         `purpose = alerts` → зөвхөн хэрэглэгчийн өөрийн `alerts:<tenant_id>:<user_id>` суваг (бүлгийн хязгааргүй). Мессеж:
-        `{"alert": {id, rule_name, severity, unit_id, unit_name, started_at, fired_at, sensors}}` — дэлгэцийн цонхонд. Баталгаагүй
+        `{"alert": {id, rule_name, severity, unit_id, unit_name, started_at, fired_at, sensors, message}}` — дэлгэцийн цонхонд. Баталгаагүй
         (at-most-once): алдсаныг `GET /alerts`-аас нөхнө.
 
         `purpose = chat` → `chat:<tenant_id>` суваг, эрх `chat.use` (`positions.view` биш). Мессеж `{"type": "chat"}` — агуулгагүй:
@@ -10278,7 +10278,7 @@ components:
     Alert:
       type: object
       required:
-        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, sensors, late, acknowledged_at, acknowledged_by, assignee]
+        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, sensors, message, late, acknowledged_at, acknowledged_by, assignee]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -10338,6 +10338,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AlertSensor'
+        message:
+          description: Дүрмийн өөрийн текст, анхааруулга үүсэх мөчид бөглөсөн. Дүрэмд текст байхгүй бол null.
+          type: [string, 'null']
+          examples: [Приус машин Гараж орчимд 96 км/ц явж байна]
         late:
           type: boolean
         acknowledged_at:
@@ -11495,7 +11499,7 @@ components:
           format: uuid
     AlertRule:
       type: object
-      required: [id, name, severity, enabled, version, can_edit, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
+      required: [id, name, severity, enabled, message, version, can_edit, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -11508,6 +11512,13 @@ components:
           enum: [info, warning, critical]
         enabled:
           type: boolean
+        message:
+          description: >-
+            Мэдэгдлийн өөрийн текст, нэг мөр. null — ердийн текст (дүрмийн нэр, машин, цаг). Хувьсагч: `{unit}` нэр, `{plate}` улсын дугаар, `{rule}` дүрмийн нэр, `{time}` мэдэгдсэн цаг, `{speed}` дээд хурд (тоо), `{duration}` үргэлжилсэн хугацаа, `{place}` геозоны нэр эсвэл хамгийн ойр нь, `{sensor}` мэдрэгчийн утга. Танихгүй хувьсагч — 400.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 300
+          examples: ['{unit} машин {place} орчимд {speed} км/ц явж байна']
         version:
           type: integer
           minimum: 1
@@ -11565,6 +11576,14 @@ components:
         enabled:
           type: boolean
           default: true
+        message:
+          description: >-
+            Мэдэгдлийн өөрийн текст, нэг мөр. null — ердийн текст (дүрмийн нэр, машин, цаг). Хувьсагч: `{unit}` нэр, `{plate}` улсын дугаар, `{rule}` дүрмийн нэр, `{time}` мэдэгдсэн цаг, `{speed}` дээд хурд (тоо), `{duration}` үргэлжилсэн хугацаа, `{place}` геозоны нэр эсвэл хамгийн ойр нь, `{sensor}` мэдрэгчийн утга. Танихгүй хувьсагч — 400.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 300
+          default: null
+          examples: ['{unit} машин {place} орчимд {speed} км/ц явж байна']
         match:
           type: string
           enum: [all, any]
@@ -11613,6 +11632,13 @@ components:
           enum: [info, warning, critical]
         enabled:
           type: boolean
+        message:
+          description: >-
+            Мэдэгдлийн өөрийн текст, нэг мөр. null — ердийн текст (дүрмийн нэр, машин, цаг). Хувьсагч: `{unit}` нэр, `{plate}` улсын дугаар, `{rule}` дүрмийн нэр, `{time}` мэдэгдсэн цаг, `{speed}` дээд хурд (тоо), `{duration}` үргэлжилсэн хугацаа, `{place}` геозоны нэр эсвэл хамгийн ойр нь, `{sensor}` мэдрэгчийн утга. Танихгүй хувьсагч — 400.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 300
+          examples: ['{unit} машин {place} орчимд {speed} км/ц явж байна']
         match:
           type: string
           enum: [all, any]

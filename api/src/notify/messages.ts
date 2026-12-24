@@ -26,6 +26,11 @@ function when(at: Date | null, timeZone: string): string {
 const escape = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 
+const MAX_SUBJECT = 150;
+/** Нэгтгэсэн 10 мөр Telegram-ын 4096 тэмдэгтэд багтана. */
+const MAX_LINE = 350;
+const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
 export interface Text {
   subject: string;
   title: string;
@@ -62,16 +67,17 @@ export function compose(m: Message, webUrl: string): Text {
       subject: `${String(m.total)} шинэ анхааруулга`,
       title: `${String(m.total)} шинэ анхааруулга`,
       lines: [
-        ...m.items.map((i) => `${when(i.fired_at, zone)} · ${unit(i)} · ${[`${i.rule_name ?? ''} (${label(i)})`, ...(i.sensors ?? []).map(reading)].join(' · ')}`),
+        ...m.items.map((i) => clip(`${when(i.fired_at, zone)} · ${unit(i)} · ${i.message ? `${i.message} (${label(i)})` : [`${i.rule_name ?? ''} (${label(i)})`, ...(i.sensors ?? []).map(reading)].join(' · ')}`, MAX_LINE)),
         ...(rest > 0 ? [`ба өөр ${String(rest)}`] : []),
       ],
       link: { label: 'Анхааруулгын төв', url: `${webUrl}/alerts` },
     };
   }
   return {
-    subject: `${label(first)}: ${first.rule_name ?? ''} — ${first.unit_name ?? ''}`,
-    title: first.rule_name ?? '',
+    subject: `${label(first)}: ${first.message ? clip(first.message, MAX_SUBJECT) : `${first.rule_name ?? ''} — ${first.unit_name ?? ''}`}`,
+    title: first.message ?? first.rule_name ?? '',
     lines: [
+      ...(first.message ? [`Дүрэм: ${first.rule_name ?? ''}`] : []),
       `Машин: ${unit(first)}`,
       `Түвшин: ${label(first)}`,
       `Цаг: ${when(first.fired_at, zone)}`,
@@ -230,6 +236,7 @@ export function webhookBody(m: Message): string {
       ended_at: m.event === 'resolved' ? (i.ended_at?.toISOString() ?? null) : null,
       max_speed_kmh: i.max_speed_kmh === null ? null : Math.round(i.max_speed_kmh * 10) / 10,
       sensors: i.sensors ?? [],
+      message: i.message ?? null,
       ...(m.target.include_location
         ? { location: i.latitude === null || i.longitude === null ? null : { lat: i.latitude, lon: i.longitude } }
         : {}),

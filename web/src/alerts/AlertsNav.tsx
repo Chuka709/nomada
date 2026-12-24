@@ -185,7 +185,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
                   }}
                 >
                   <span className="nm-strong">{p.rule_name}</span>
-                  {p.sensors.length > 0 && <span className="nm-num">{sensorsText(p)}</span>}
+                  {(p.message ?? sensorsText(p)) && <span className="nm-num">{p.message ?? sensorsText(p)}</span>}
                   <span className="al-popup__who">
                     {p.unit_name}
                     <span className="nm-muted nm-num">

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluate, type RuleSpec, scheduleCheck } from '../../src/alerts/evaluate';
 import { unblocked } from '../../src/alerts/rule-preview';
+import { CreateBody, MESSAGE_VARIABLES } from '../../src/alerts/rule-schema';
 import { toShape, zoneDistanceM, zoneIndex } from '../../src/alerts/zones';
 
 type Zone = Parameters<typeof toShape>[0];
@@ -149,5 +150,22 @@ describe('scheduleCheck', () => {
     expect(on(Date.parse('2026-12-18T16:00:00Z'))).toBe(true); // Бямба 00:00
     expect(on(Date.parse('2026-12-20T15:59:00Z'))).toBe(true); // Ням 23:59
     expect(on(Date.parse('2026-12-20T16:00:00Z'))).toBe(false);
+  });
+});
+
+describe('мэдэгдлийн текст', () => {
+  const body = (message?: unknown) =>
+    CreateBody.safeParse({
+      name: 'Хурд', severity: 'info', match: 'all', conditions: [{ type: 'sos' }], scope: { all: true }, schedule: null, min_duration_s: 0, cooldown_s: 0,
+      ...(message === undefined ? {} : { message }),
+    });
+  it('хувьсагчдын жагсаалт гэрээтэй ижил', () => {
+    expect(JSON.parse(readFileSync(join(__dirname, '../../../schemas/alert-rules/message-variables.json'), 'utf8'))).toEqual(MESSAGE_VARIABLES);
+  });
+  it('шалгалт', () => {
+    expect(body().data?.message).toBeNull();
+    expect(body(` ${MESSAGE_VARIABLES.map((v) => `{${v}}`).join(' ')} `).data?.message).toMatch(/^\{unit\}.*\{sensor\}$/);
+    expect(body('{address}').error?.issues[0]?.message).toMatch(/танихгүй хувьсагч/);
+    for (const bad of ['', '  ', '{unit', 'unit}', '{Unit}', '{{unit}}', 'а\nб', 'х'.repeat(301), 5]) expect(body(bad).success, String(bad)).toBe(false);
   });
 });

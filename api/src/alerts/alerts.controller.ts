@@ -61,7 +61,7 @@ const FROM = `FROM alerts a
     LEFT JOIN users ack ON ack.tenant_id = a.tenant_id AND ack.id = a.acknowledged_by
     LEFT JOIN users asg ON asg.tenant_id = a.tenant_id AND asg.id = a.assignee_id`;
 const COLS = `a.id::text AS id, a.rule_id::text AS rule_id, a.route_id::text AS route_id, a.rule_name, a.severity, a.started_at, a.fired_at, a.ended_at,
-    a.latitude, a.longitude, a.max_speed_kmh, a.sensors, a.late, a.acknowledged_at,
+    a.latitude, a.longitude, a.max_speed_kmh, a.sensors, a.message, a.late, a.acknowledged_at,
     a.acknowledged_by::text AS ack_id, ack.display_name AS ack_name,
     a.assignee_id::text AS asg_id, asg.display_name AS asg_name,
     u.id::text AS unit_id, u.name AS unit_name, u.plate_number, u.type AS unit_type, u.icon, u.color`;
@@ -152,6 +152,7 @@ interface AlertRow {
   longitude: number | null;
   max_speed_kmh: number | null;
   sensors: AlertSensor[] | null;
+  message: string | null;
   late: boolean;
   acknowledged_at: Date | null;
   ack_id: string | null;
@@ -204,6 +205,7 @@ interface AlertView {
   location: { lat: number; lon: number } | null;
   max_speed_kmh: number | null;
   sensors: AlertSensor[];
+  message: string | null;
   late: boolean;
   acknowledged_at: string | null;
   acknowledged_by: Person | null;
@@ -239,6 +241,7 @@ const view = (r: AlertRow): AlertView => ({
   location: r.latitude === null || r.longitude === null ? null : { lat: r.latitude, lon: r.longitude },
   max_speed_kmh: r.max_speed_kmh === null ? null : Math.round(r.max_speed_kmh * 10) / 10,
   sensors: r.sensors ?? [],
+  message: r.message,
   late: r.late,
   acknowledged_at: r.acknowledged_at?.toISOString() ?? null,
   acknowledged_by: person(r.ack_id, r.ack_name),

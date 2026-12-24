@@ -115,6 +115,21 @@ afterAll(async () => {
 });
 
 describe('/v1/alert-rules', () => {
+  it('өөрийн текст: хадгалах, засах, арилгах, түүх, бүртгэл', async () => {
+    expect(await make()).toMatchObject({ message: null });
+    const made = await make({ name: 'Текст', message: ' {unit}: {speed} км/ц ' });
+    expect(made).toMatchObject({ message: '{unit}: {speed} км/ц' });
+    const patch = (version: number, x: object) => api.patch(`${PATH}/${made.id}`, boss, { version, ...x });
+    expect((await patch(1, { enabled: false })).json()).toMatchObject({ message: '{unit}: {speed} км/ц', version: 2 });
+    expect((await patch(2, { message: '{address}' })).statusCode).toBe(400);
+    expect((await patch(2, { message: null })).json()).toMatchObject({ message: null, version: 3 });
+    const { rows } = await owner.query<{ m: string | null }>(
+      `SELECT rule->>'message' AS m FROM alert_rule_versions WHERE rule_id = $1 ORDER BY version`, [made.id]);
+    expect(rows.map((r) => r.m)).toEqual(['{unit}: {speed} км/ц', '{unit}: {speed} км/ц', null]);
+    const log = await owner.query<{ changes: unknown }>(
+      `SELECT changes FROM audit_log WHERE object_id = $1 AND changes ? 'message' ORDER BY id`, [made.id]);
+    expect(log.rows.at(-1)?.changes).toMatchObject({ message: { old: '{unit}: {speed} км/ц' } });
+  });
   it('үүсгэх → засах → архивлах; хувилбар бүр түүхэнд', async () => {
     const zone = t.geofences[0]?.id;
     const made = await make({

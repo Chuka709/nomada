@@ -36,6 +36,8 @@ const Item = z.object({
   ended_at: z.coerce.date().nullable(),
   max_speed_kmh: z.number().nullable(),
   sensors: z.array(AlertSensor).nullish(),
+  /** Дүрмийн өөрийн текст, анхааруулга үүсэх мөчид бөглөсөн. */
+  message: z.string().nullish(),
   late: z.boolean().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),

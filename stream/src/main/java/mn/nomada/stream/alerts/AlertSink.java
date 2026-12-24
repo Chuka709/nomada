@@ -46,7 +46,7 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
   private static final String APPLY_SQL =
       "SELECT app.apply_alert_event(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)";
   private static final String RECIPIENTS_SQL =
-      "SELECT unit_name, user_ids FROM app.alert_recipients(?, ?)";
+      "SELECT r.unit_name, r.user_ids, app.alert_message(?, ?, ?) FROM app.alert_recipients(?, ?) r";
   private static final String PARTITIONS_SQL = "SELECT app.maintain_alert_partitions()";
   private static final int QUERY_TIMEOUT_SECONDS = 15;
   private static final Duration PARTITIONS_EVERY = Duration.ofHours(12);
@@ -285,7 +285,10 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
       ps.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
       for (Row row : fresh) {
         ps.setObject(1, row.tenant());
-        ps.setObject(2, row.unit());
+        ps.setObject(2, row.id());
+        ps.setObject(3, Records.instant(row.event().getStartedAt()).atOffset(ZoneOffset.UTC));
+        ps.setObject(4, row.tenant());
+        ps.setObject(5, row.unit());
         try (ResultSet rs = ps.executeQuery()) {
           if (!rs.next()) {
             continue; // машин устсан
@@ -299,7 +302,7 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
           for (UUID user : users) {
             channels.add(channel(row.tenant(), user));
           }
-          broadcast.putObject("data").set("alert", view(row, rs.getString(1)));
+          broadcast.putObject("data").set("alert", view(row, rs.getString(1), rs.getString(3)));
           sent.add(row);
         }
       }
@@ -313,7 +316,7 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
   }
 
   /** OpenAPI {@code AlertPopup}. */
-  private static ObjectNode view(Row row, String unitName) {
+  private static ObjectNode view(Row row, String unitName, @Nullable String message) {
     AlertEvent e = row.event();
     ObjectNode n = JSON.createObjectNode();
     n.put("id", row.id().toString());
@@ -324,6 +327,7 @@ public final class AlertSink implements BatchingConsumer.Handler, AutoCloseable 
     n.put("started_at", Records.instant(e.getStartedAt()).toString());
     n.put("fired_at", Records.instant(e.getFiredAt()).toString());
     n.set("sensors", sensors(e));
+    n.put("message", message);
     return n;
   }
 
