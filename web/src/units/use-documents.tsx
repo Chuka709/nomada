@@ -110,6 +110,8 @@ export function useDocuments({ unit, state, kind, q, replaced }: Filter): {
             onDelete={(d) => {
               setEditing(null);
               setAsking(d);
+              // Устгахаа болиход өмнө нь хадгалсан өөрчлөлт харагдана.
+              reload();
             }}
             onError={handle}
           />

@@ -144,7 +144,7 @@ describe('машины баримт', () => {
     const img = (await api.post(base, o, png, { 'content-type': 'image/png' })).json() as { id: string };
     const got = await api.get(`${base}/${pdf.id}`, o);
     expect(got.rawPayload.equals(PDF)).toBe(true);
-    expect(got.headers).toMatchObject({ 'content-type': 'application/pdf', 'x-content-type-options': 'nosniff', 'content-disposition': 'attachment; filename="document.pdf"' });
+    expect(got.headers).toMatchObject({ 'content-type': 'application/pdf', 'x-content-type-options': 'nosniff', 'content-disposition': 'attachment' });
     expect((await api.get(`${base}/${img.id}`, o)).headers['content-disposition']).toBe('inline');
     expect((await list(`unit_id=${d.unit.id}`))[0]?.files.map((f) => [f.id, f.content_type, f.size_bytes])).toEqual([
       [pdf.id, 'application/pdf', PDF.length],

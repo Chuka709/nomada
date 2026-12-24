@@ -69,6 +69,8 @@ export default function DocumentDialog({
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Хуучныг солих нөхцөл нь төрөл, нэр ижил байх: сунгахад өөрчлүүлэхгүй.
+  const renewing = editing.what === 'renew';
   const room = MAX_FILES - kept.length - staged.length;
 
   const set = <K extends keyof Values>(k: K, value: Values[K]): void => {
@@ -121,6 +123,7 @@ export default function DocumentDialog({
           className="nm-input"
           value={v[k]}
           maxLength={max}
+          disabled={k === 'title' && renewing}
           aria-invalid={bad}
           onChange={(e) => {
             set(k, e.target.value);
@@ -181,6 +184,7 @@ export default function DocumentDialog({
               id={id}
               className="nm-select"
               value={v.kind}
+              disabled={renewing}
               onChange={(e) => {
                 set('kind', KINDS.find((k) => k === e.target.value) ?? 'other');
               }}
@@ -193,7 +197,7 @@ export default function DocumentDialog({
             </select>
           )}
         </Field>
-        {(v.kind === 'permit' || v.kind === 'insurance' || v.kind === 'other' || v.title !== '') &&
+        {((!renewing && (v.kind === 'permit' || v.kind === 'insurance' || v.kind === 'other')) || v.title !== '') &&
           text('title', 'Баримтын нэр', 100, TITLE_HINT[v.kind])}
         <div className="docs-dialog__pair">
           {date('issued_on', 'Олгосон')}

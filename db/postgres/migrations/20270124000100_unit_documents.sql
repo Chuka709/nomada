@@ -139,7 +139,9 @@ BEGIN
     SELECT x.id, (now() AT TIME ZONE x.timezone)::date AS today FROM public.tenants x
      WHERE x.status = 'active' AND extract(hour FROM now() AT TIME ZONE x.timezone) >= 8
   LOOP
-    CONTINUE WHEN EXISTS (SELECT 1 FROM public.unit_document_reminders r WHERE r.tenant_id = t.id AND r.day = t.today);
+    -- Дарааллыг ч шалгана: сануулсан баримтыг устгавал сануулгын мөр нь хамт алга болдог.
+    CONTINUE WHEN EXISTS (SELECT 1 FROM public.unit_document_reminders r WHERE r.tenant_id = t.id AND r.day = t.today)
+               OR EXISTS (SELECT 1 FROM public.unit_document_mails m WHERE m.tenant_id = t.id AND m.day = t.today);
     INSERT INTO public.unit_document_reminders (tenant_id, document_id, expires_on, stage, day)
     SELECT d.tenant_id, d.id, d.expires_on,
            CASE WHEN d.expires_on < t.today THEN 'expired' WHEN d.expires_on <= t.today + 7 THEN 'days_7' ELSE 'days_30' END, t.today
@@ -189,7 +191,8 @@ BEGIN
              jsonb_agg(jsonb_build_object('unit_name', g.unit_name, 'plate_number', g.plate_number, 'kind', g.kind, 'title', g.title,
                                           'expires_on', g.expires_on) ORDER BY g.expires_on, g.unit_name) FILTER (WHERE g.n <= 20) AS items
         FROM (SELECT z.*, row_number() OVER (ORDER BY z.expires_on, z.unit_name) AS n
-                FROM app.document_digest(m.tenant_id, m.user_id, m.day) z) g) x;
+                FROM app.document_digest(m.tenant_id, m.user_id, m.day) z) g) x
+   WHERE x.total > 0;
 END $$;
 
 -- Бүтэлгүйтвэл 1, 4, 16, 60, 60 минутын дараа; 6 дахь оролдлого сүүлийнх (finish_invoice_mail-тай ижил).

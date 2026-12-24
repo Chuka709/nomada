@@ -307,8 +307,8 @@ export class UnitDocumentsController {
     if (!row) throw new NotFoundException();
     const bytes = await this.storage.get(documentFileKey(p.tenantId, doc, file)).catch(unavailable);
     if (!bytes) throw new NotFoundException();
-    // PDF-ийг манай домэйн дээр нээхгүй: дотор нь скрипт байж болно.
-    res.header('Content-Disposition', row.content_type === 'application/pdf' ? 'attachment; filename="document.pdf"' : 'inline');
+    // PDF-ийг манай домэйн дээр нээхгүй: дотор нь скрипт байж болно. Нэр өгөхгүй: өгвөл вэбийн `download` нэрийг дардаг.
+    res.header('Content-Disposition', row.content_type === 'application/pdf' ? 'attachment' : 'inline');
     return new StreamableFile(bytes, { type: row.content_type, length: bytes.length });
   }
 

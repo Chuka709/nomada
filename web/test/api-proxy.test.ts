@@ -153,7 +153,7 @@ describe('API proxy', () => {
         new Response('%PDF-', {
           headers: {
             'content-type': 'application/pdf',
-            'content-disposition': 'attachment; filename="document.pdf"',
+            'content-disposition': 'attachment',
             'cache-control': 'private, max-age=3600',
           },
         }),
@@ -176,7 +176,7 @@ describe('API proxy', () => {
       );
     const r = await post(6 * 1024 * 1024);
     expect(r.response.status).toBe(200);
-    expect(r.response.headers.get('content-disposition')).toBe('attachment; filename="document.pdf"');
+    expect(r.response.headers.get('content-disposition')).toBe('attachment');
     expect(r.response.headers.get('cache-control')).toBe('no-store');
     expect((await post(10 * 1024 * 1024 + 1)).response.status).toBe(413);
     expect((await post(300 * 1024, 'application/json')).response.status).toBe(413);

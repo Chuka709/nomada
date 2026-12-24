@@ -123,6 +123,13 @@ UPDATE unit_documents SET expires_on = pg_temp.today() + 7 WHERE id = 'da000000-
 SELECT app.queue_document_reminders() \g /dev/null
 SELECT pg_temp.expect_eq((SELECT stage FROM unit_document_reminders WHERE tenant_id = 'da000000-0000-7000-8000-0000000000a1' AND day = pg_temp.today()), 'days_7', 'хугацаа өөрчлөгдвөл дахин');
 
+-- Тухайн өдрийн и-мэйл гарсны дараа сануулсан баримтыг устгаж, шинийг нэмэв: маргааш сануулна, чимээгүй алдахгүй.
+DELETE FROM unit_documents WHERE id = 'da000000-0000-7000-8000-000000000051';
+INSERT INTO unit_documents (tenant_id, unit_id, kind, expires_on) VALUES
+  ('da000000-0000-7000-8000-0000000000a1', 'da000000-0000-7000-8000-000000000031', 'permit', pg_temp.today() + 5);
+SELECT app.queue_document_reminders() \g /dev/null
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM unit_document_reminders WHERE tenant_id = 'da000000-0000-7000-8000-0000000000a1' AND day = pg_temp.today()), '0', 'и-мэйл гарсан өдөр шинэ сануулга бүртгэхгүй');
+
 DELETE FROM units WHERE id = 'da000000-0000-7000-8000-000000000031';
 SELECT pg_temp.expect_eq((SELECT count(*)::text FROM unit_documents WHERE unit_id = 'da000000-0000-7000-8000-000000000031'), '0', 'машинтай хамт');
 ROLLBACK;
