@@ -6,6 +6,7 @@ export const SCOPES = [
   'units:read',
   'states:read',
   'tracks:read',
+  'trips:read',
   'events:read',
   'geofences:read',
   'orders:read',
@@ -16,6 +17,7 @@ export const SCOPE_LABEL: Record<Scope, string> = {
   'units:read': 'Машин, бүлгийн жагсаалт унших',
   'states:read': 'Сүүлийн байршил, төлөв унших',
   'tracks:read': 'Явсан зам унших',
+  'trips:read': 'Аялал, зогсолт унших',
   'events:read': 'Анхааруулга унших',
   'geofences:read': 'Геозон унших',
   'orders:read': 'Захиалга унших',
@@ -23,13 +25,14 @@ export const SCOPE_LABEL: Record<Scope, string> = {
 };
 /** Маягтын хэсэг: эхнийх нь зөвхөн унших, гадагш өгөх өгөгдөл. */
 export const SCOPE_GROUPS: readonly { title: string; scopes: readonly Scope[] }[] = [
-  { title: 'Машины өгөгдөл', scopes: ['units:read', 'states:read', 'tracks:read', 'events:read', 'geofences:read'] },
+  { title: 'Машины өгөгдөл', scopes: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read'] },
   { title: 'Захиалга', scopes: ['orders:read', 'orders:write'] },
 ];
 const SHORT: Record<Scope, string> = {
   'units:read': 'машин',
   'states:read': 'байршил',
   'tracks:read': 'зам',
+  'trips:read': 'аялал',
   'events:read': 'анхааруулга',
   'geofences:read': 'геозон',
   'orders:read': 'захиалга',

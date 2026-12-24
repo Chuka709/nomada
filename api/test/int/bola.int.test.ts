@@ -82,6 +82,8 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/units/:unit_id/raw-packets': 'tenant',
   'GET /v1/units/:unit_id/track': 'tenant',
   'GET /v1/units/:unit_id/track/matched': 'tenant',
+  'GET /v1/units/:unit_id/trips': 'tenant',
+  'GET /v1/trips': 'tenant',
   'GET /v1/units/:unit_id/messages': 'tenant',
   'GET /v1/units/:unit_id/messages/params': 'tenant',
   'GET /v1/units/:unit_id/messages/series': 'tenant',
@@ -377,6 +379,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       ['DELETE command', () => app.delete(`${u(vu.id)}/commands/${NIL}`, a)],
       ['GET raw-packets', () => app.get(`${u(vu.id)}/raw-packets?${window()}`, a)],
       ['GET track', () => app.get(`${u(vu.id)}/track?${window()}`, a)],
+      ['GET trips', () => app.get(`${u(vu.id)}/trips?${window()}`, a)],
       ['GET matched track', () => app.get(`${u(vu.id)}/track/matched?${window()}`, a)],
       ['GET messages', () => app.get(`${u(vu.id)}/messages?${window()}`, a)],
       ['GET message params', () => app.get(`${u(vu.id)}/messages/params?${window()}`, a)],
@@ -394,7 +397,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     const a = ownerOf(attacker);
     const g = victim.groups[0];
     if (!g) throw new Error('seed-д бүлэг алга');
-    for (const path of ['/v1/states', '/v1/states/inactive?inactive_days=1&']) {
+    for (const path of ['/v1/states', '/v1/states/inactive?inactive_days=1&', `/v1/trips?${window()}&`]) {
       const sep = path.includes('?') ? '' : '?';
       const res = await app.get(`${path}${sep}group_id=${g.id}`, a);
       expect(res.statusCode, path).toBe(200);

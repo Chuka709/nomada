@@ -761,6 +761,7 @@ components:
         - start_position
       properties:
         id:
+          description: Машин, төрөл, эхэлсэн мөчөөс тогтмол гарна. `open_start` үед цонхноос хамаарч өөр.
           $ref: './common.yaml#/components/schemas/Uuid'
         unit_id:
           $ref: './common.yaml#/components/schemas/Uuid'
@@ -772,10 +773,13 @@ components:
         start_at:
           $ref: './common.yaml#/components/schemas/Timestamp'
         end_at:
-          description: Үргэлжилж байгаа бол `null`.
+          description: Цонхны төгсгөлд дуусаагүй бол `null`.
           oneOf:
             - $ref: './common.yaml#/components/schemas/Timestamp'
             - type: 'null'
+        open_start:
+          type: boolean
+          description: Цонхны эхний цэгт аль хэдийн эхэлсэн байсан; `start_at` нь тэр цэг, бодит эхлэл өмнө нь байж болно.
         start_position:
           $ref: './common.yaml#/components/schemas/LatLon'
         end_position:
@@ -793,11 +797,22 @@ components:
         duration_s:
           type: integer
           minimum: 0
+          description: Дуусаагүй бол цонхны сүүлийн цэг хүртэл.
         distance_km:
           type:
             - number
             - 'null'
           description: Зөвхөн `trip`-д.
+        silent_km:
+          type:
+            - number
+            - 'null'
+          description: '`distance_km`-ийн доторх, мэдээлэл ≥ 5 минут тасарсан үед туулсан шулуун зай. Зөвхөн `trip`-д.'
+        short_stops:
+          type:
+            - integer
+            - 'null'
+          description: 30 секундээс босго хүртэлх зогсолтын тоо. Зөвхөн `trip`-д.
         max_speed_kmh:
           type:
             - number

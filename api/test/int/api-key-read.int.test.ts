@@ -34,8 +34,8 @@ interface Ids {
 }
 const range = () =>
   `from=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`;
-/** `hidden: false` — байгууллагын хэмжээний өгөгдөл: бүлгээр хязгаарлагддаггүй. */
-const CASES: Record<string, { url: (i: Ids) => string; list?: true; hidden?: false }> = {
+/** `hidden: false` — байгууллагын хэмжээний өгөгдөл: бүлгээр хязгаарлагддаггүй. `everywhere` — хаяг нь нөөцгүй, 404 байхгүй. */
+const CASES: Record<string, { url: (i: Ids) => string; list?: true; hidden?: false; everywhere?: true }> = {
   'GET /v1/units': { url: () => '/v1/units?limit=1000', list: true },
   'GET /v1/units/:unit_id': { url: (i) => `/v1/units/${i.unit}` },
   'GET /v1/groups': { url: () => '/v1/groups?limit=1000', list: true },
@@ -45,6 +45,9 @@ const CASES: Record<string, { url: (i: Ids) => string; list?: true; hidden?: fal
   'GET /v1/states/inactive': { url: () => '/v1/states/inactive?limit=1000&inactive_days=1', list: true },
   'GET /v1/units/:unit_id/state': { url: (i) => `/v1/units/${i.unit}/state` },
   'GET /v1/units/:unit_id/track': { url: (i) => `/v1/units/${i.unit}/track?${range()}` },
+  'GET /v1/units/:unit_id/trips': { url: (i) => `/v1/units/${i.unit}/trips?${range()}` },
+  // Мөр нь аялал: машинаар шүүгддэгийг trips.int.test.ts шалгана.
+  'GET /v1/trips': { url: () => `/v1/trips?${range()}`, hidden: false, everywhere: true },
   'GET /v1/alerts': { url: () => '/v1/alerts', list: true },
   'GET /v1/alerts/:alert_id': { url: (i) => `/v1/alerts/${i.alert}` },
   'GET /v1/geofences': { url: () => '/v1/geofences?limit=1000', list: true, hidden: false },
@@ -137,7 +140,7 @@ describe('бүлгээр хязгаарласан түлхүүр', () => {
         continue;
       }
       if (c.hidden !== false) expect((await get(c.url(hidden), key)).statusCode, route).toBe(404);
-      expect((await get(c.url(theirs), key)).statusCode, route).toBe(404);
+      if (!c.everywhere) expect((await get(c.url(theirs), key)).statusCode, route).toBe(404);
     }
     // Далд бүлгээр шүүхэд хоосон.
     expect(idsOf(await get(`/v1/states?group_id=${hidden.group}`, key))).toEqual(

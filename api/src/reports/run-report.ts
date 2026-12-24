@@ -5,19 +5,13 @@ import { mapUnit, type MapUnit } from './map-data';
 import { PDF_TABLE_ROWS, type PdfTable, renderPdf } from './pdf';
 import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
 import { type Bucket, type ReportSensor, SensorCharts, type SensorDays, sensorDays } from './sensor-table';
+import { ReportRejected } from './rejected';
 import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import { type ReportZone, visitFinder } from './signals';
 import { type AlertRow, DEFS, type ReportUnit, type Row, type TableKey, Totals, unitRows } from './tables';
 import { addDays, dayStarts, Zone } from './zone';
 
-/** Хэрэглэгчид ойлгомжтой, дахин оролдоод нэмэргүй алдаа (`report_runs.error`-ийн код). */
-export class ReportRejected extends Error {
-  constructor(readonly code: 'too_many_rows' | 'too_many_points' | 'timeout') {
-    super(code);
-    this.name = 'ReportRejected';
-  }
-}
 export class ReportCancelled extends Error {}
 
 export interface ReportIo {

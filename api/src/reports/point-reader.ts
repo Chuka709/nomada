@@ -1,5 +1,5 @@
 import type { ClickHouseClient } from '../clickhouse/clickhouse-client';
-import { ReportRejected } from './run-report';
+import { ReportRejected } from './rejected';
 import type { Points } from './segments';
 
 /** Секунд тутам илгээдэг машины ~3 долоо хоног; ердийн 30 секундийнх 93 хоногт ~270 мянга. */

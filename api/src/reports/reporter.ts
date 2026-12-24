@@ -4,9 +4,10 @@ import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clic
 import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/reports-db';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { readBadTimes, readPoints } from './point-reader';
+import { ReportRejected } from './rejected';
 import { readSensorBuckets } from './sensor-reader';
 import type { ReportsEnv } from './reports-env';
-import { ReportCancelled, type ReportIo, ReportRejected, runReport } from './run-report';
+import { ReportCancelled, type ReportIo, runReport } from './run-report';
 
 type Log = (level: 'info' | 'warn', text: string) => void;
 const HEARTBEAT_MS = 2_000;

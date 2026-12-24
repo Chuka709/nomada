@@ -15,7 +15,7 @@
 - [P2] Зам дээрх трафик/хүндрэлийн давхарга (OSM-ээс боломжтой хэмжээнд), цаг агаарын давхарга
 
 ## Өгөгдөл
-`units_state` (Valkey), `telemetry` (ClickHouse), `geofences`, `places` (PostGIS), `trips`/`stops` (ClickHouse, stream-ээс).
+`units_state` (Valkey), `telemetry` (ClickHouse), `geofences`, `places` (PostGIS); аялал, зогсолтыг хадгалахгүй, цэгүүдээс тооцно (`reports/segments.ts`).
 
 ## Хүлээн авах шалгуур
 - 20k unit-тэй tenant: эхний ачаалал < 3 сек, шинэчлэл p99 < 2 сек, браузерын санах ой < 1 GB

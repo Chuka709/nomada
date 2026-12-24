@@ -2977,6 +2977,15 @@ paths:
       tags: [History]
       operationId: listUnitTrips
       summary: Машины аялал, зогсоол
+      description: |
+        Тайлантай ижил дүрэм: машины зогсолтын босгоос (`stop_min_minutes`, `stop_speed_kmh`) удаан зогсвол `stop`,
+        хооронд нь `trip`. Түүнээс богино нь аяллын `short_stops`. Цэгүүдээс тухай бүрд нь тооцдог: босгыг өөрчилбөл
+        өнгөрсөн хугацаа ч өөрчлөгдөнө, хожуу ирсэн мэдээлэл нэмэгдэнэ.
+
+        Цонхны ирмэгт тасарсан мөр: эхлэл нь мэдэгдэхгүй бол `open_start`, төгсгөл нь ирээгүй бол `end_at: null`.
+        Тогтмол татахдаа цонхоо давхцуулж (жишээ нь сүүлийн 48 цагийг өдөр бүр), `open_start: false`, `end_at`-тай
+        мөрийг `id`-аар нь нэмж шинэчилнэ. Хожуу ирсэн мэдээлэл аяллыг хувааж, нийлүүлж болно: өмнө нь авсан, энэ удаа
+        ирээгүй `id`-г тухайн цонхоос хасна. Цонхноос урт зогсолт бүтнээрээ ирэхгүй: түүнд илүү урт цонх өгнө. Эрх — `positions.view`. Харах эрхгүй машин 404.
       security:
         - ApiKey: []
         - OAuth2: [trips:read]
@@ -3005,12 +3014,26 @@ paths:
           $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
 
   /trips:
     get:
       tags: [History]
       operationId: listTrips
       summary: Бүлгийн аялал, зогсоол
+      description: |
+        Харагдах бүх машин, эсвэл бүлгийнх. Машинаар нь, дотор нь эхэлсэн цагаар эрэмбэлнэ. Хуудас `limit`-ээс цөөн,
+        хоосон ч байж болно: `next_cursor` `null` болтол үргэлжлүүлнэ. Харах эрхгүй, байхгүй бүлэг — хоосон.
+
+        Тайлантай ижил дүрэм: машины зогсолтын босгоос (`stop_min_minutes`, `stop_speed_kmh`) удаан зогсвол `stop`,
+        хооронд нь `trip`. Түүнээс богино нь аяллын `short_stops`. Цэгүүдээс тухай бүрд нь тооцдог: босгыг өөрчилбөл
+        өнгөрсөн хугацаа ч өөрчлөгдөнө, хожуу ирсэн мэдээлэл нэмэгдэнэ.
+
+        Цонхны ирмэгт тасарсан мөр: эхлэл нь мэдэгдэхгүй бол `open_start`, төгсгөл нь ирээгүй бол `end_at: null`.
+        Тогтмол татахдаа цонхоо давхцуулж (жишээ нь сүүлийн 48 цагийг өдөр бүр), `open_start: false`, `end_at`-тай
+        мөрийг `id`-аар нь нэмж шинэчилнэ. Хожуу ирсэн мэдээлэл аяллыг хувааж, нийлүүлж болно: өмнө нь авсан, энэ удаа
+        ирээгүй `id`-г тухайн цонхоос хасна. Цонхноос урт зогсолт бүтнээрээ ирэхгүй: түүнд илүү урт цонх өгнө. Эрх — `positions.view`.
       security:
         - ApiKey: []
         - OAuth2: [trips:read]
@@ -3038,6 +3061,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
 
   /units/{unit_id}/events:
     parameters:
@@ -9979,12 +10004,13 @@ components:
         - `units:read` — `/units`, `/units/{unit_id}`, `/groups`, `/groups/{group_id}`, `/groups/{group_id}/units`
         - `states:read` — `/states`, `/states/inactive`, `/units/{unit_id}/state`
         - `tracks:read` — `/units/{unit_id}/track`
+        - `trips:read` — `/trips`, `/units/{unit_id}/trips`
         - `events:read` — `/alerts`, `/alerts/{alert_id}` (унших)
         - `geofences:read` — `/geofences`, `/geofences/{geofence_id}` (унших; бүлгээр хязгаарлагдахгүй)
         - `orders:read`, `orders:write` — `/orders…`
 
         Бусад endpoint 403 `api_key_not_supported`, scope дутвал 403 `api_key_scope`. 10 секундэд түлхүүрт ≤ 100,
-        байгууллагад ≤ 200 хүсэлт; `tracks:read` үүнээс гадна ≤ 20 ба ≤ 40 (429, `Retry-After`).
+        байгууллагад ≤ 200 хүсэлт; `tracks:read`, `trips:read` үүнээс гадна нийлээд ≤ 20 ба ≤ 40 (429, `Retry-After`).
     OAuth2:
       type: oauth2
       description: Keycloak (`gps` realm). Вэб/мобайл — authorization code + PKCE; түнш — client credentials.
@@ -11543,7 +11569,7 @@ components:
                   - type: 'null'
     ApiKeyScope:
       type: string
-      enum: ['units:read', 'states:read', 'tracks:read', 'events:read', 'geofences:read', 'orders:read', 'orders:write']
+      enum: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read', 'orders:read', 'orders:write']
     User:
       type: object
       required: [id, email, display_name, role, groups, status, invited_at, last_seen_at, created_at, self, editable, mfa_required]

@@ -283,10 +283,10 @@ const CUT: Record<Exclude<Cut, null>, string> = {
 };
 const HOUR = 3_600_000;
 const round = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
-const km = (v: number): number => round(v, 2);
-const speed = (v: number | null): number | null => (v === null ? null : round(v, 1));
+export const km = (v: number): number => round(v, 2);
+export const speed = (v: number | null): number | null => (v === null ? null : round(v, 1));
 /** Дундаж хурд зөвхөн холбоотой хэсгээр. Богино аялалд GPS-ийн цагийн алдаанаас дундаж нь дээд хурдаас их гарч болно: дээд хурдаар хязгаарлана. */
-function average(kilometres: number, ms: number, max: number | null): number | null {
+export function average(kilometres: number, ms: number, max: number | null): number | null {
   if (ms <= 0) return null;
   const v = kilometres / (ms / HOUR);
   return round(max === null ? v : Math.min(v, max), 1);
@@ -327,7 +327,7 @@ const IGNITION_NOTE: Record<IgnitionFault, string> = {
 const SEVERITY: Record<string, string> = { info: 'Мэдээлэл', warning: 'Анхааруулга', critical: 'Ноцтой' };
 
 /** Мэдрэгчгүй машины «унтраалттай» нь бодит биш: зогсолтод ч тооцохгүй. */
-export const usable = (u: ReportUnit, raw: Points): Points =>
+export const usable = (u: Pick<ReportUnit, 'ignition'>, raw: Points): Points =>
   u.ignition ? raw : { ...raw, ign: new Int8Array(raw.length).fill(-1) };
 
 /** Нэг машины бүх хүснэгтийн мөр. */
