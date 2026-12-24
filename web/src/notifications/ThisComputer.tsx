@@ -3,6 +3,7 @@
 // Тохиргоо → Миний мэдэгдэл: энэ хөтөчийн дуу, компьютерын мэдэгдэл.
 import { useState, useSyncExternalStore } from 'react';
 import { chime } from '@/alerts/chime';
+import { disablePush, enablePush, parsePush, pushSupported, rawPush, watchPush } from '@/alerts/push';
 import { parsePrefs, rawPrefs, type SignalPrefs, type SoundLevel, watchPrefs, writePrefs } from '@/alerts/signal';
 import { Switch } from './Switch';
 
@@ -23,7 +24,20 @@ const DESKTOP_HINT: Record<Permission, string> = {
   unsupported: 'Энэ хөтөч компьютерын мэдэгдлийг дэмждэггүй',
 };
 
-export function ThisComputer() {
+/** `push` — серверийн нийтийн түлхүүр; байхгүй бол зөвхөн нээлттэй табаас мэдэгдэнэ. */
+export function ThisComputer({
+  pushKey,
+  user,
+  testing,
+  onTest,
+}: {
+  pushKey: string | null;
+  user: string;
+  testing: boolean;
+  onTest: () => void;
+}) {
+  const push = parsePush(useSyncExternalStore(watchPush, rawPush, () => ''))?.user === user;
+  const [busy, setBusy] = useState(false);
   const raw = useSyncExternalStore(watchPrefs, rawPrefs, () => '');
   const prefs = parsePrefs(raw);
   const perm = useSyncExternalStore<Permission>(watchPermission, permission, () => 'default');
@@ -33,16 +47,41 @@ export function ThisComputer() {
   };
   const on = prefs.desktop && perm === 'granted';
 
+  const canPush = useSyncExternalStore(
+    () => () => undefined,
+    () => pushKey !== null && pushSupported(),
+    () => false,
+  );
+  const startPush = async () => {
+    if (pushKey === null || !canPush) return;
+    setBusy(true);
+    try {
+      await enablePush(pushKey, user);
+      setNote(null);
+    } catch (err) {
+      console.warn('Push асаасангүй:', err);
+      setNote('Nomada хаалттай үеийн мэдэгдлийг асааж чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу');
+    }
+    setBusy(false);
+  };
   const toggle = async () => {
     if (on) {
       save({ ...prefs, desktop: false });
+      await disablePush().catch((err: unknown) => {
+        console.warn('Push бүртгэл серверээс хасагдсангүй:', err);
+      });
       return;
     }
     const answer = perm === 'default' ? await Notification.requestPermission() : perm;
     if (answer === 'granted') save({ ...prefs, desktop: true });
     // Зөвшөөрлийн өөрчлөлт өөрөө мэдэгддэггүй.
     window.dispatchEvent(new Event(ASKED));
+    if (answer === 'granted') await startPush();
   };
+  const hint =
+    on && push
+      ? 'Nomada хаалттай байсан ч дэлгэцийн буланд гарна. Хөтөч ажиллаж байх ёстой. Түвшин, чимээгүй цаг дээрх тохиргоогоор'
+      : DESKTOP_HINT[perm];
 
   return (
     <div className="nt-card">
@@ -87,15 +126,33 @@ export function ThisComputer() {
       <div className="nt-row">
         <span>
           Компьютерын мэдэгдэл
-          <span className="nm-muted nt-sub">{DESKTOP_HINT[perm]}</span>
+          <span className="nm-muted nt-sub">{hint}</span>
         </span>
         <Switch
           on={on}
           label="Компьютерын мэдэгдэл"
-          disabled={perm === 'denied' || perm === 'unsupported'}
+          disabled={busy || perm === 'denied' || perm === 'unsupported'}
           onToggle={() => void toggle()}
         />
       </div>
+      {on && canPush && (
+        <div className="nt-actions">
+          {push ? (
+            <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" disabled={testing} onClick={onTest}>
+              {testing ? 'Илгээж байна…' : 'Туршиж үзэх'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="nm-btn nm-btn--secondary nm-btn--sm"
+              disabled={busy}
+              onClick={() => void startPush()}
+            >
+              {busy ? 'Асааж байна…' : 'Nomada хаалттай үед ч авах'}
+            </button>
+          )}
+        </div>
+      )}
       <p className="nm-field__error" role="status">
         {note}
       </p>

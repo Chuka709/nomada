@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpException,
   Inject,
+  Param,
   Post,
   Put,
   ServiceUnavailableException,
@@ -22,6 +23,7 @@ import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { pushDeviceBody } from '../notify/push-device';
 import { codeHash } from '../notify/telegram';
 
 // OpenAPI `getMyNotifications` … `testMyNotifications` (M02, ADR-0019 §7): хүн бүр зөвхөн өөрийн мэдэгдлийг тохируулна.
@@ -38,7 +40,7 @@ const SettingsBody = z.strictObject({
     .refine((q) => q.from !== q.to, { error: 'quiet_hours: эхлэх, дуусах цаг ижил байна' })
     .nullable(),
 });
-const TestBody = z.strictObject({ channel: z.enum(['email', 'telegram'], { error: 'channel: email | telegram' }) });
+const TestBody = z.strictObject({ channel: z.enum(['email', 'telegram', 'push'], { error: 'channel: email | telegram | push' }) });
 
 const GET_SQL = `SELECT u.email, t.timezone, coalesce(s.email_enabled, false) AS email_enabled,
       coalesce(s.telegram_enabled, false) AS telegram_enabled, s.telegram_chat_id IS NOT NULL AS linked, s.telegram_name,
@@ -60,6 +62,18 @@ const CODE_SQL = `INSERT INTO user_notification_settings (tenant_id, user_id, te
   RETURNING telegram_code_expires_at AS expires_at`;
 const UNLINK_SQL = `UPDATE user_notification_settings SET telegram_enabled = false, telegram_chat_id = NULL, telegram_name = NULL,
     telegram_code_hash = NULL, telegram_code_expires_at = NULL, updated_at = now() WHERE tenant_id = $1 AND user_id = $2`;
+/** Нэг хүний хөтчүүд: хамгийн удаан харагдаагүйг хасна. */
+const MAX_PUSH_DEVICES = 10;
+// Нэг хөтөч нэг хүнд: дараагийн хүн нэвтэрч асаавал өмнөхөөс нь шилжинэ.
+const PUSH_UPSERT_SQL = `INSERT INTO user_push_devices AS d (tenant_id, user_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, $5)
+  ON CONFLICT (tenant_id, endpoint) DO UPDATE
+    SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, seen_at = clock_timestamp()
+  RETURNING d.id::text AS id`;
+const PUSH_TRIM_SQL = `DELETE FROM user_push_devices WHERE tenant_id = $1 AND id IN (
+  SELECT id FROM user_push_devices WHERE tenant_id = $1 AND user_id = $2
+   ORDER BY seen_at DESC, id OFFSET ${String(MAX_PUSH_DEVICES)})`;
+const PUSH_DELETE_SQL = 'DELETE FROM user_push_devices WHERE tenant_id = $1 AND user_id = $2 AND id = $3::uuid';
+const PUSH_COUNT_SQL = 'SELECT count(*)::int AS n FROM user_push_devices WHERE tenant_id = $1 AND user_id = $2';
 const USER_LOCK_SQL = 'SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2 FOR NO KEY UPDATE';
 const RECENT_SQL = `SELECT 1 FROM alert_deliveries WHERE tenant_id = $1 AND user_id = $2 AND channel = $3 AND event = 'test'
      AND alert_started_at > now() - interval '15 seconds' LIMIT 1`;
@@ -86,6 +100,7 @@ interface TestState {
 export interface MyNotifications {
   email: { address: string; enabled: boolean; last_test: TestState | null };
   telegram: { available: boolean; linked: boolean; name: string | null; enabled: boolean; last_test: TestState | null };
+  push: { public_key: string | null; devices: number; last_test: TestState | null };
   min_severity: string;
   quiet_hours: { from: string; to: string } | null;
   timezone: string;
@@ -154,6 +169,29 @@ export class MeNotificationsController {
     await this.db.withTenant(p.tenantId, (tx) => tx.query(UNLINK_SQL, [p.tenantId, p.userId]));
   }
 
+  /** Энэ хөтчид push асаана; давтан дуудахад ижил id. */
+  @Post('push-devices')
+  @HttpCode(200)
+  async addPushDevice(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<{ id: string }> {
+    const b = parse(pushDeviceBody({ allowLocal: this.env.PUSH_ALLOW_LOCAL }), body);
+    if (!this.env.VAPID_PUBLIC_KEY) throw new ServiceUnavailableException('Push мэдэгдэл энэ системд тохируулагдаагүй байна');
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      // Түвшин, чимээгүй цагийн анхдагч утга энэ мөрөөс.
+      await tx.query(ENSURE_SQL, [p.tenantId, p.userId]);
+      const [row] = await tx.query<{ id: string }>(PUSH_UPSERT_SQL, [p.tenantId, p.userId, b.endpoint, b.p256dh, b.auth]);
+      if (!row) throw new Error('төхөөрөмж хадгалагдсангүй');
+      await tx.query(PUSH_TRIM_SQL, [p.tenantId, p.userId]);
+      return row;
+    });
+  }
+
+  @Delete('push-devices/:device_id')
+  @HttpCode(204)
+  async removePushDevice(@CurrentPrincipal() p: Principal, @Param('device_id') id: string): Promise<void> {
+    const device = parse(z.uuid({ error: 'device_id: UUID биш' }), id);
+    await this.db.withTenant(p.tenantId, (tx) => tx.query(PUSH_DELETE_SQL, [p.tenantId, p.userId, device]));
+  }
+
   /** Дараалалд орно; үр дүн нь `getMyNotifications`-ийн `last_test`-д. */
   @Post('test')
   @HttpCode(202)
@@ -165,6 +203,7 @@ export class MeNotificationsController {
         const [s] = await tx.query<{ linked: boolean }>(LINKED_SQL, [p.tenantId, p.userId]);
         if (!s?.linked) throw new ConflictException('Эхлээд Telegram-аа холбоно уу');
       }
+      if (channel === 'push' && (await this.pushDevices(tx, p)) === 0) throw new ConflictException('Эхлээд компьютерын мэдэгдлийг асаана уу');
       if ((await tx.query(RECENT_SQL, [p.tenantId, p.userId, channel])).length > 0) {
         throw new HttpException('Туршилтын мэдэгдлийг 15 секундэд нэг удаа илгээнэ', 429);
       }
@@ -174,11 +213,17 @@ export class MeNotificationsController {
     });
   }
 
+  private async pushDevices(tx: TenantTx, p: Principal): Promise<number> {
+    const [r] = await tx.query<{ n: number }>(PUSH_COUNT_SQL, [p.tenantId, p.userId]);
+    return r?.n ?? 0;
+  }
+
   private async read(tx: TenantTx, p: Principal): Promise<MyNotifications> {
     const [r] = await tx.query<Row>(GET_SQL, [p.tenantId, p.userId]);
     if (!r) throw new Error('хэрэглэгч олдсонгүй');
     const [email] = await tx.query<TestState>(LAST_TEST_SQL, [p.tenantId, p.userId, 'email']);
     const [telegram] = await tx.query<TestState>(LAST_TEST_SQL, [p.tenantId, p.userId, 'telegram']);
+    const [push] = await tx.query<TestState>(LAST_TEST_SQL, [p.tenantId, p.userId, 'push']);
     return {
       email: { address: r.email, enabled: r.email_enabled, last_test: email ?? null },
       telegram: {
@@ -188,6 +233,7 @@ export class MeNotificationsController {
         enabled: r.telegram_enabled,
         last_test: telegram ?? null,
       },
+      push: { public_key: this.env.VAPID_PUBLIC_KEY ?? null, devices: await this.pushDevices(tx, p), last_test: push ?? null },
       min_severity: r.min_severity,
       quiet_hours: r.quiet_from === null || r.quiet_to === null ? null : { from: r.quiet_from, to: r.quiet_to },
       timezone: r.timezone,

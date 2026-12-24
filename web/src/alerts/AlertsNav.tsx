@@ -25,6 +25,7 @@ import {
   restore,
   VISIBLE,
 } from './popups';
+import { onPushOpen, syncPush } from './push';
 import { SEVERITY_LABEL } from './rule-form';
 import { readPrefs } from './signal';
 
@@ -156,6 +157,15 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
       disconnect?.();
     };
   }, [router, update, user]);
+
+  useEffect(() => {
+    syncPush(user).catch((err: unknown) => {
+      console.warn('Push бүртгэл шинэчлэгдсэнгүй:', err);
+    });
+    return onPushOpen((path) => {
+      router.push(path);
+    });
+  }, [router, user]);
 
   // Хөтөч эхний даралтаас өмнө дуу гаргуулдаггүй.
   useEffect(() => {

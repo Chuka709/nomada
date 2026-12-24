@@ -90,6 +90,53 @@ export function compose(m: Message, webUrl: string): Text {
   };
 }
 
+/** Хөтчийн мэдэгдэл (web/public/alert-sw.js уншина). Push үйлчилгээ 4096 байтаас ихийг авахгүй; кирилл үсэг 2 байт. */
+export interface PushNote {
+  title: string;
+  body: string;
+  /** Ижил tag-тай нь давхардахгүй. */
+  tag: string;
+  path: string;
+  severity: 'info' | 'warning' | 'critical';
+  test: boolean;
+}
+const MAX_PUSH_TITLE = 120;
+const MAX_PUSH_BODY = 600;
+export function composePush(m: Message): PushNote {
+  const [first] = m.items;
+  if (m.event === 'test' || !first) {
+    return {
+      title: 'Туршилтын мэдэгдэл',
+      body: 'Nomada хаалттай байхад анхааруулга ингэж ирнэ',
+      tag: 'test',
+      path: '/settings/notifications',
+      severity: 'info',
+      test: true,
+    };
+  }
+  const time = (i: Item): string => when(i.fired_at, m.target.timezone).slice(-5);
+  const severity: PushNote['severity'] = (['critical', 'warning'] as const).find((s) => m.items.some((i) => i.severity === s)) ?? 'info';
+  const base = { tag: first.alert_id ?? m.message_id, severity, test: false };
+  if (m.total > 1) {
+    const shown = m.items.slice(0, 3).map((i) => clip(`${time(i)} · ${unit(i)} · ${i.rule_name ?? ''}`, 150));
+    const rest = m.total - shown.length;
+    return {
+      ...base,
+      title: `${String(m.total)} шинэ анхааруулга`,
+      body: [...shown, ...(rest > 0 ? [`ба өөр ${String(rest)}`] : [])].join('\n'),
+      path: '/alerts',
+    };
+  }
+  const tail = `${label(first)} · ${time(first)}`;
+  const detail = first.message ?? (first.sensors ?? []).map(reading).join(' · ');
+  return {
+    ...base,
+    title: clip(first.message ? (first.rule_name ?? '') : `${first.rule_name ?? ''} — ${unit(first)}`, MAX_PUSH_TITLE),
+    body: [...(detail ? [clip(detail, MAX_PUSH_BODY)] : []), first.message ? clip(`${unit(first)} · ${tail}`, 200) : tail].join('\n'),
+    path: `/alerts?id=${first.alert_id ?? ''}`,
+  };
+}
+
 export function composeReport(r: ReportMail, webUrl: string): Text {
   const days = r.from_date === r.to_date ? r.from_date : `${r.from_date} – ${r.to_date}`;
   const units = r.scope_label === 'Бүх машин' || r.units > 1 ? `${r.scope_label} (нийт ${String(r.units)})` : r.scope_label;

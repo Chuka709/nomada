@@ -32,7 +32,7 @@ SELECT pg_temp.expect_eq((
      AND c.relname <> ALL (ARRAY[
        'alerts', 'alert_actions', 'alert_deliveries', 'alert_rule_versions',            -- анхааруулгын өөрийн түүх
        'orders', 'order_events', 'order_counters', 'order_files', 'delivery_proofs', 'delivery_proof_files',  -- захиалгын түүх
-       'driver_actions', 'driver_app_invites', 'driver_push_devices', 'driver_pushes', 'driver_assignment_log',
+       'driver_actions', 'driver_app_invites', 'driver_push_devices', 'user_push_devices', 'driver_pushes', 'driver_assignment_log',
        'chat_messages', 'chat_threads',
        'installation_devices', 'installation_events', 'installation_invites', 'installation_job_units', 'installation_photos',
        'place_photos', 'report_runs', 'route_stops', 'unit_document_files', 'unit_drive_factors', 'outbox',    -- явц, тооцоо, файл

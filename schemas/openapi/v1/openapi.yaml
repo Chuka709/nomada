@@ -221,13 +221,82 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /me/notifications/push-devices:
+    post:
+      tags: [Me]
+      operationId: addMyPushDevice
+      summary: Энэ хөтөчид push мэдэгдэл асаах
+      description: |
+        Nomada хаалттай байхад ч анхааруулга хүрнэ. Түвшин, чимээгүй цаг бусад сувагтай ижил. Ижил `endpoint`-оор давтвал ижил
+        `id`; өөр хэрэглэгч бүртгүүлбэл түүнд шилжинэ. Нэг хүнд 10 хөтөч: илүүг нь хамгийн хуучнаас хасна.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscription'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Энэ боломж системд тохируулагдаагүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /me/notifications/push-devices/{device_id}:
+    delete:
+      tags: [Me]
+      operationId: removeMyPushDevice
+      summary: Хөтчийн push мэдэгдлийг унтраах
+      description: |
+        Зөвхөн өөрийнхийг. Байхгүй байсан ч 204.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: Унтарсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /me/notifications/test:
     post:
       tags: [Me]
       operationId: testMyNotifications
       summary: Туршилтын мэдэгдэл илгээх
       description: |
-        Үр дүн нь `getMyNotifications`-ийн `last_test`-д. Суваг бүрд 15 секундэд нэг; Telegram холбоогүй бол 409.
+        Үр дүн нь `getMyNotifications`-ийн `last_test`-д. Суваг бүрд 15 секундэд нэг; Telegram холбоогүй, push асаасан хөтөчгүй бол 409.
       security:
         - OAuth2: []
       requestBody:
@@ -10417,7 +10486,7 @@ components:
                 properties:
                   channel:
                     type: string
-                    enum: [email, telegram, webhook]
+                    enum: [email, telegram, webhook, push]
                   status:
                     $ref: '#/components/schemas/DeliveryStatus'
                   fallback:
@@ -10478,7 +10547,7 @@ components:
           type: [string, 'null']
     MyNotifications:
       type: object
-      required: [email, telegram, min_severity, quiet_hours, timezone]
+      required: [email, telegram, push, min_severity, quiet_hours, timezone]
       properties:
         email:
           type: object
@@ -10517,6 +10586,35 @@ components:
             - type: 'null'
         timezone:
           type: string
+        push:
+          type: object
+          required: [public_key, devices, last_test]
+          properties:
+            public_key:
+              description: VAPID-ийн нийтийн түлхүүр (`applicationServerKey`). `null` — системд тохируулагдаагүй.
+              type: [string, 'null']
+            devices:
+              description: Push асаасан хөтчийн тоо.
+              type: integer
+            last_test:
+              oneOf:
+                - $ref: '#/components/schemas/NotificationTestResult'
+                - type: 'null'
+    PushSubscription:
+      description: Хөтчийн `PushSubscription.toJSON()`-оос.
+      type: object
+      additionalProperties: false
+      required: [endpoint, p256dh, auth]
+      properties:
+        endpoint:
+          description: Зөвхөн FCM, Apple, Mozilla, Windows-ийн push үйлчилгээ.
+          type: string
+          format: uri
+          maxLength: 1000
+        p256dh:
+          type: string
+        auth:
+          type: string
     MyNotificationsUpdate:
       type: object
       additionalProperties: false
@@ -10539,7 +10637,7 @@ components:
       properties:
         channel:
           type: string
-          enum: [email, telegram]
+          enum: [email, telegram, push]
     ReportTableKey:
       type: string
       description: |
