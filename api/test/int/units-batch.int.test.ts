@@ -119,6 +119,13 @@ describe('POST /v1/units/batch', () => {
       { ...bare, name: `${PREFIX}3`, device_identifier: null, protocol: null, model: null, sim_iccid: null },
     ]);
 
+    // Gateway-ийн бүртгэл: төхөөрөмж бүр outbox-д орсон, шалгалтаас юу ч үлдээгүй.
+    const outbox = await owner.query<{ message_key: string }>(
+      'SELECT message_key FROM outbox WHERE message_key = ANY($1::text[]) ORDER BY message_key',
+      [[imei(1), imei(2)]],
+    );
+    expect(outbox.rows.map((r) => r.message_key)).toEqual([imei(1), imei(2)]);
+
     // Код, дугаар (бичиглэл нь зөрсөн), нэрээр таньж, мэдээллийг өөрчлөхгүй; дутуу төхөөрөмжийг л нэмнэ.
     const again = await good([
       { ...items[0], name: 'өөр нэр' },
@@ -243,7 +250,20 @@ describe('POST /v1/units/batch', () => {
       expect(await errorsOf([{ name: `${PREFIX}x`, group_ids: [hidden?.id] }], who)).toEqual([
         [0, 'group_ids: үл мэдэгдэх эсвэл эрхгүй бүлэг'],
       ]);
+      await owner.query('INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES ($1, $2, $3)', [
+        T,
+        who.id,
+        hidden?.id,
+      ]);
+      await owner.query(`INSERT INTO units (tenant_id, name, plate_number) VALUES ($1, 'it-hidden', '7706 УБА')`, [T]);
+      expect(await errorsOf([{ name: `${PREFIX}x`, plate_number: '7706УБА', group_ids: [hidden?.id] }], who)).toEqual([
+        [0, 'plate_number: танд харагдахгүй машинд бүртгэлтэй'],
+      ]);
+      const own = await send([{ name: `${PREFIX}x`, group_ids: [hidden?.id] }], false, who);
+      expect(own.statusCode).toBe(200);
     } finally {
+      await owner.query(`DELETE FROM units WHERE name = 'it-hidden'`);
+      await owner.query('DELETE FROM user_unit_groups WHERE user_id = $1 AND group_id = $2', [who.id, hidden?.id]);
       await owner.query('UPDATE users SET role_id = $3, unit_access = $4 WHERE tenant_id = $1 AND id = $2', [
         T,
         who.id,

@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { BatchRejected } from '@/geofences/geofence-api';
 import { chunks } from '@/geofences/import-file';
-import { checkRows } from '@/ui/check-rows';
+import { checkRows, sentence } from '@/ui/check-rows';
 import { type ImportRow, toOrders } from './import-rows';
 import { type RowResult, sendOrders } from './orders-api';
 import type { PlaceIndex } from './place-match';
@@ -87,7 +87,7 @@ export default function ImportOrders({
         setWork(`${String(sent)}/${String(bodies.length)}…`);
       }
     } catch (err) {
-      sum.stopped = err instanceof BatchRejected ? (err.rows[0]?.message ?? err.message) : onError(err);
+      sum.stopped = err instanceof BatchRejected ? sentence(err.rows[0]?.message ?? err.message) : onError(err);
       sum.left = bodies.length - sent;
     }
     setWork(null);

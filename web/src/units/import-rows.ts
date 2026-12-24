@@ -146,8 +146,7 @@ function readDevice(
   // Тоон нүд эхний тэгээ алддаг: 15 оронтой IMEI-ээс богиныг таамаглаж нөхөхгүй.
   else if (typeof get('imei') === 'number' && imei.length > 10 && imei.length < 15) {
     errors.push(`IMEI ${imei}: эхний 0 нь алдагдсан байж болзошгүй. Баганыг «Text» хэлбэртэй болгоно уу`);
-  }
-  else if (!/^[0-9A-Za-z_-]{4,32}$/.test(imei)) errors.push(`IMEI буруу: ${imei}`);
+  } else if (!/^[0-9A-Za-z_-]{4,32}$/.test(imei)) errors.push(`IMEI буруу: ${imei}`);
   const id = models.get(squash(model));
   const protocol = PROTOCOLS.find((p) => p === model.toLowerCase());
   if (!model) errors.push('Төхөөрөмжийн загвар алга');
