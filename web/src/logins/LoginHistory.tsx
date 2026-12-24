@@ -1,0 +1,204 @@
+'use client';
+
+// Тохиргоо → Нэвтрэлтийн түүх (M09): ажилтнууд хэзээ, хаанаас нэвтэрсэн, амжилтгүй оролдлого. Зөвхөн уншина.
+import { useEffect, useState } from 'react';
+import { dayTitle } from '@/audit/audit-text';
+import { GeofencesError } from '@/geofences/geofence-api';
+import { useSettingsErrors } from '@/notifications/use-settings-errors';
+import { userZone } from '@/ui/zone';
+import { ListState } from '@/users/ListState';
+import { listUsers, type User } from '@/users/users-api';
+import {
+  type Attempt,
+  byDay,
+  DAYS,
+  deviceText,
+  listLogins,
+  type LoginEntry,
+  type LoginFilter,
+  resultText,
+} from './logins-api';
+
+const IDLE = { busy: false, error: '' };
+interface List {
+  data: LoginEntry[];
+  next: string | null;
+  tz: string;
+  at: number;
+}
+
+export default function LoginHistory({ user }: { user: string }) {
+  const { block, handle } = useSettingsErrors();
+  const [filter, setFilter] = useState<LoginFilter>({ days: 30, user, result: '' });
+  const [version, setVersion] = useState(0);
+  const [list, setList] = useState<List | null>(null);
+  const [failed, setFailed] = useState<{ text: string; forbidden: boolean } | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [more, setMore] = useState<{ busy: boolean; error: string }>(IDLE);
+
+  useEffect(() => {
+    listUsers().then(setUsers, () => undefined); // Шүүлтийн жагсаалт: алдааг түүх өөрөө хэлнэ.
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    listLogins(filter).then(
+      (p) => {
+        if (cancelled) return;
+        setList({ data: p.data, next: p.next_cursor, tz: userZone(), at: Date.now() });
+        setFailed(null);
+        setMore(IDLE);
+      },
+      (err: unknown) => {
+        if (!cancelled)
+          setFailed({ text: handle(err), forbidden: err instanceof GeofencesError && err.status === 403 });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, version, handle]);
+
+  const patch = (p: Partial<LoginFilter>) => {
+    setFilter((f) => ({ ...f, ...p }));
+  };
+  const loadMore = async (from: List) => {
+    setMore({ busy: true, error: '' });
+    try {
+      const p = await listLogins(filter, from.next);
+      // Энэ хооронд шүүлт солигдсон бол хуучин хуудсыг залгахгүй.
+      setList((now) => (now === from ? { ...from, data: [...from.data, ...p.data], next: p.next_cursor } : now));
+      setMore(IDLE);
+    } catch (err) {
+      setMore({ busy: false, error: handle(err) });
+    }
+  };
+
+  return (
+    <section className="settings-main" aria-labelledby="lh-title">
+      <header className="settings-main__head">
+        <div>
+          <h1 id="lh-title">Нэвтрэлтийн түүх</h1>
+          <p className="nm-muted">
+            Ажилтнууд хэзээ, ямар төхөөрөмжөөс нэвтэрсэн, хэн нэвтрэх гэж оролдоод чадаагүй. 90 хоног хадгална.
+          </p>
+        </div>
+      </header>
+      {!block && !failed?.forbidden && (
+        <div className="au-filters lh-filters" role="search">
+          <select
+            className="nm-select"
+            aria-label="Хэн"
+            value={filter.user}
+            onChange={(e) => {
+              patch({ user: e.target.value });
+            }}
+          >
+            <option value="">Бүх хүн</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.display_name || u.email}
+              </option>
+            ))}
+          </select>
+          <select
+            className="nm-select"
+            aria-label="Үр дүн"
+            value={filter.result}
+            onChange={(e) => {
+              patch({ result: e.target.value as LoginFilter['result'] });
+            }}
+          >
+            <option value="">Бүх оролдлого</option>
+            <option value="success">Нэвтэрсэн</option>
+            <option value="failure">Нэвтэрч чадаагүй</option>
+          </select>
+          <select
+            className="nm-select"
+            aria-label="Хугацаа"
+            value={filter.days}
+            onChange={(e) => {
+              patch({ days: DAYS.find((d) => String(d) === e.target.value) ?? 30 });
+            }}
+          >
+            {DAYS.map((d) => (
+              <option key={d} value={d}>
+                Сүүлийн {d} хоног
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <ListState
+        block={block}
+        loading={list === null}
+        failed={failed}
+        forbidden="Нэвтрэлтийн түүхийг байгууллагын эзэн харна"
+        retry={() => {
+          setVersion((v) => v + 1);
+        }}
+      />
+      {!block && !failed && list !== null && (
+        <>
+          {list.data.length === 0 && (
+            <div className="nm-empty">
+              <p className="nm-strong">Бичлэг алга</p>
+              <p className="nm-muted">
+                {filter.user || filter.result ? 'Шүүлтээ өөрчилж үзнэ үү.' : 'Энэ хугацаанд хэн ч нэвтрээгүй байна.'}
+              </p>
+            </div>
+          )}
+          {byDay(list.data, list.tz).map((d) => (
+            <section key={d.day} className="au-day" aria-label={dayTitle(d.day, list.tz, list.at)}>
+              <h2>{dayTitle(d.day, list.tz, list.at)}</h2>
+              <ol>
+                {d.attempts.map((a) => (
+                  <Row key={a.e.id} a={a} />
+                ))}
+              </ol>
+            </section>
+          ))}
+          {list.next !== null && (
+            <div className="au-more">
+              <button
+                type="button"
+                className="nm-btn nm-btn--secondary nm-btn--sm"
+                disabled={more.busy}
+                onClick={() => void loadMore(list)}
+              >
+                {more.busy ? 'Ачаалж байна…' : 'Өмнөхийг харах'}
+              </button>
+              {more.error !== '' && <span role="alert">{more.error}</span>}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Row({ a }: { a: Attempt }) {
+  const { e } = a;
+  const device = deviceText(e);
+  return (
+    <li className="au-item">
+      <time className="nm-num" dateTime={e.at}>
+        {a.time}
+      </time>
+      <div className="au-item__body">
+        <p className="au-item__title">
+          <span className="nm-strong">{e.user.name || e.user.email}</span>
+          <span className={e.failure === null ? 'nm-muted' : 'lh-failed'}>{resultText(e)}</span>
+        </p>
+        {a.count > 1 && (
+          <p className="nm-muted">
+            {a.count} удаа{a.since !== a.time && `, ${a.since} цагаас хойш`}
+          </p>
+        )}
+      </div>
+      <div className="au-item__who">
+        {device && <p>{device}</p>}
+        {e.ip && <p className="nm-muted nm-num">IP {e.ip}</p>}
+      </div>
+    </li>
+  );
+}

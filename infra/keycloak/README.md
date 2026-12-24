@@ -36,6 +36,13 @@ python3 infra/keycloak/tools/globe_svg.py countries-50m.json infra/keycloak/them
   и-мэйлд нэвтэрсэн хүн хоёр дахь шатыг давж чадахгүй.
 - `delete_credential` үйлдэл унтраалттай: хэрэглэгч аппаа өөрөө салгахгүй, байгууллагын админ салгана.
 
+## Нэвтрэлтийн түүх (M09)
+
+- `gps` realm: `eventsEnabled=true`, `eventsExpiration=604800` (7 хоног), `enabledEventTypes=["LOGIN","LOGIN_ERROR"]`.
+- `nomada-login-events` service account: зөвхөн `view-events`. Нууц нь зөвхөн notify процесст (`LOGIN_EVENTS_CLIENT_SECRET`).
+- Notify долоо хоногоос удаан зогсвол тэр хоорондын түүх алдагдана: `notify_login_events_last_success_timestamp_seconds`.
+- IP зөв гарахын тулд Keycloak урд талын proxy-гоос жинхэнэ хаягийг авах ёстой (`KC_PROXY_HEADERS`, `KC_PROXY_TRUSTED_ADDRESSES`).
+
 ## Realm-ийн тохиргоо
 
 `loginTheme=nomada`, `internationalizationEnabled=true`, `supportedLocales=["mn"]`, `defaultLocale=mn`. `--import-realm` нь аль хэдийн үүссэн realm-ийг өөрчилдөггүй. Хуучин local санд Admin Console → Realm settings → Localization дээр гараар асаана.

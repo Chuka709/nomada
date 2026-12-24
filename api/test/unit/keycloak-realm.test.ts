@@ -39,6 +39,8 @@ const realm = JSON.parse(
 
 // Урилга илгээдэг service account (M09): хүн биш, gps-api-ийн token авахгүй.
 const PROVISIONER = 'nomada-provisioner';
+// Нэвтрэлтийн түүх уншдаг (M09).
+const EVENTS = 'nomada-login-events';
 const people = realm.users.filter((u) => u.serviceAccountClientId === undefined);
 
 describe('Keycloak local realm', () => {
@@ -54,7 +56,7 @@ describe('Keycloak local realm', () => {
   });
 
   it('client бүр token-д gps-api audience ба tenant_id claim нэмнэ', () => {
-    for (const c of realm.clients.filter((x) => x.clientId !== PROVISIONER)) {
+    for (const c of realm.clients.filter((x) => ![PROVISIONER, EVENTS].includes(x.clientId))) {
       const aud = c.protocolMappers.find((m) => m.protocolMapper === 'oidc-audience-mapper');
       expect(aud?.config['included.custom.audience'], c.clientId).toBe('gps-api');
       const tenant = c.protocolMappers.find((m) => m.config['user.attribute'] === 'tenant_id');
@@ -63,11 +65,20 @@ describe('Keycloak local realm', () => {
     }
   });
 
-  it('урилгын service account: зөвхөн хэрэглэгч удирдана, нэвтрэх урсгалгүй', () => {
-    const c = realm.clients.find((x) => x.clientId === PROVISIONER);
-    expect(c).toMatchObject({ publicClient: false, standardFlowEnabled: false, directAccessGrantsEnabled: false, fullScopeAllowed: false });
+  it('service account бүр ганц ажлынхаа эрхтэй, нэвтрэх урсгалгүй', () => {
+    for (const id of [PROVISIONER, EVENTS]) {
+      const c = realm.clients.find((x) => x.clientId === id);
+      expect(c).toMatchObject({ publicClient: false, standardFlowEnabled: false, directAccessGrantsEnabled: false, fullScopeAllowed: false });
+    }
     const accounts = realm.users.filter((u) => u.serviceAccountClientId !== undefined);
-    expect(accounts.map((u) => [u.serviceAccountClientId, u.clientRoles])).toEqual([[PROVISIONER, { 'realm-management': ['manage-users', 'view-users', 'query-users'] }]]);
+    expect(accounts.map((u) => [u.serviceAccountClientId, u.clientRoles])).toEqual([
+      [PROVISIONER, { 'realm-management': ['manage-users', 'view-users', 'query-users'] }],
+      [EVENTS, { 'realm-management': ['view-events'] }],
+    ]);
+  });
+
+  it('нэвтрэлтийн үйл явдлыг долоо хоног хадгална', () => {
+    expect(realm).toMatchObject({ eventsEnabled: true, eventsExpiration: 604_800, enabledEventTypes: ['LOGIN', 'LOGIN_ERROR'] });
   });
 
   it('хэрэглэгч баталгаажуулах аппаа өөрөө салгахгүй; нууц үгээ имэйлээр сэргээнэ', () => {

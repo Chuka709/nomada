@@ -1,6 +1,7 @@
 'use client';
 
 // Ажилтны нэвтэрсэн төхөөрөмж: гээгдсэн утас, компьютерыг гаргах. Бүртгэл нь хаагдахгүй.
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { SessionRow } from '@/sessions/SessionRow';
@@ -93,6 +94,9 @@ export function UserSessions({
             илгээнэ үү.
           </p>
         )}
+        <p className="ss-history">
+          <Link href={`/settings/logins?user=${encodeURIComponent(user.id)}`}>Нэвтрэлтийн түүх</Link>
+        </p>
       </div>
       <div className="nm-dialog__footer">
         {any && (

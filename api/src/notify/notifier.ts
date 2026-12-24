@@ -1,7 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { NotifyDb } from '../db/notify-db';
+import { LoginEventSource } from '../idp/login-events';
 import { emailSender } from './email-sender';
+import { LoginEventCollector } from './login-collector';
 import type { NotifyEnv } from './notify-env';
 import { alertPushSender, driverPushSender, pushPoster } from './push-sender';
 import { pollTelegram, telegramSender } from './telegram';
@@ -120,8 +122,18 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
   }
 
   const stop = new AbortController();
+  let logins: LoginEventCollector | null = null;
+  if (env.LOGIN_EVENTS_CLIENT_SECRET) {
+    const source = new LoginEventSource({
+      issuer: env.LOGIN_EVENTS_REALM_URL,
+      clientId: env.LOGIN_EVENTS_CLIENT_ID,
+      clientSecret: env.LOGIN_EVENTS_CLIENT_SECRET,
+      timeoutMs,
+    });
+    logins = new LoginEventCollector(db, { page: (from, first, max) => source.page(from, first, max), pollMs: env.LOGIN_EVENTS_POLL_MS, log });
+  } else log('warn', 'LOGIN_EVENTS_CLIENT_SECRET алга: нэвтрэлтийн түүх цуглуулахгүй');
   const server = createServer((req, res) => {
-    void respond(req.url ?? '', workers, db).then(({ status, body }) => {
+    void respond(req.url ?? '', workers, db, logins).then(({ status, body }) => {
       res.writeHead(status, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8' }).end(body);
     });
   });
@@ -135,6 +147,7 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
       }),
     );
   }
+  if (logins) running.push(logins.run(stop.signal));
   log('info', `ажиллаж байна: ${workers.map((w) => w.channel).join(', ') || 'суваг алга'}`);
 
   return {
@@ -160,7 +173,7 @@ const listen = (server: Server, port: number, host: string): Promise<void> =>
     });
   });
 
-async function respond(url: string, workers: Worker[], db: NotifyDb): Promise<{ status: number; body: string }> {
+async function respond(url: string, workers: Worker[], db: NotifyDb, logins: LoginEventCollector | null): Promise<{ status: number; body: string }> {
   if (url === '/healthz') {
     const stuck = workers.filter((w) => Date.now() - w.lastClaimAt > STUCK_MS).map((w) => w.channel);
     return stuck.length === 0 ? { status: 200, body: 'ok\n' } : { status: 503, body: `гацсан: ${stuck.join(', ')}\n` };
@@ -174,6 +187,10 @@ async function respond(url: string, workers: Worker[], db: NotifyDb): Promise<{ 
   }
   lines.push('# TYPE notify_paused gauge');
   for (const w of workers) lines.push(`notify_paused{channel="${w.channel}"} ${w.paused ? '1' : '0'}`);
+  if (logins) {
+    lines.push('# TYPE notify_login_events_total counter', `notify_login_events_total ${String(logins.recorded)}`);
+    lines.push('# TYPE notify_login_events_last_success_timestamp_seconds gauge', `notify_login_events_last_success_timestamp_seconds ${String(Math.floor((logins.lastSuccessAt ?? 0) / 1000))}`);
+  }
   let up = 1;
   try {
     const rows = await db.backlog();

@@ -4887,6 +4887,64 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /login-events:
+    get:
+      tags: [Audit]
+      operationId: listLoginEvents
+      summary: Нэвтрэлтийн түүх
+      description: |
+        Ажилтнууд хэзээ, хаанаас нэвтэрсэн, амжилтгүй оролдлого. Шинэ нь эхэндээ, 90 хоног хадгална, 15 секунд орчим хоцорно.
+        Эрх — `users.manage` ба бүх машиныг харах; дуудагчаас илүү эрхтэй хүнийх орохгүй. Бүртгэлгүй и-мэйлээр оролдсон нь
+        аль ч байгууллагад хамаарахгүй тул энд байхгүй. Нэг хүний цагт 100-аас олон амжилтгүй оролдлогыг хадгалахгүй.
+      security:
+        - OAuth2: []
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Энэ мөч орохгүй.
+          schema:
+            type: string
+            format: date-time
+        - name: user_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: result
+          in: query
+          schema:
+            type: string
+            enum: [success, failure]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LoginEvent'
+                  next_cursor:
+                    $ref: './components/common.yaml#/components/schemas/NextCursor'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /roles:
     get:
       tags: [Users]
@@ -11506,6 +11564,40 @@ components:
           type: string
         name:
           description: Тухайн үеийн нэр.
+          type: [string, 'null']
+    LoginEvent:
+      type: object
+      required: [id, at, user, failure, browser, os, ip]
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        user:
+          type: object
+          required: [id, name, email]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            email:
+              type: [string, 'null']
+        failure:
+          description: |
+            `null` — амжилттай. `credentials` — нууц үг эсвэл нэг удаагийн код буруу, `locked` — олон буруу оролдлогоос түр
+            түгжигдсэн, `disabled` — бүртгэл хаалттай, `other` — бусад.
+          type: [string, 'null']
+          enum: [credentials, locked, disabled, other, null]
+        browser:
+          description: Амжилтгүй оролдлогод үргэлж `null`.
+          type: [string, 'null']
+        os:
+          type: [string, 'null']
+        ip:
           type: [string, 'null']
     AuditEntry:
       type: object

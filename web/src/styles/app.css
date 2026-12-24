@@ -2599,6 +2599,9 @@ dialog.gu-dialog {
 .pf-where dd {
   margin: 0;
 }
+.ss-history a {
+  color: var(--brand);
+}
 .ss-list {
   margin: 0;
   padding: 0;
@@ -4865,6 +4868,12 @@ label.rt-free__row {
   gap: var(--space-2);
   margin: var(--space-4) 0;
 }
+.lh-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.lh-failed {
+  color: var(--danger);
+}
 .au-day h2 {
   margin: var(--space-4) 0 0;
   padding-bottom: var(--space-2);
@@ -4951,11 +4960,13 @@ label.rt-free__row {
   .au-filters {
     grid-template-columns: 1fr 1fr;
   }
-  .au-filters input {
+  .au-filters input,
+  .lh-filters > :first-child {
     grid-column: 1 / -1;
   }
   .au-item {
     grid-template-columns: 48px minmax(0, 1fr);
+    row-gap: var(--space-1);
   }
   .au-item__who {
     grid-column: 2;
