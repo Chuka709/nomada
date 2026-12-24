@@ -85,6 +85,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/units/:unit_id/messages': 'tenant',
   'GET /v1/units/:unit_id/messages/params': 'tenant',
   'GET /v1/units/:unit_id/messages/series': 'tenant',
+  'POST /v1/units/:unit_id/messages/exports': 'tenant',
   'GET /v1/units': 'tenant',
   'POST /v1/units': 'tenant',
   'POST /v1/units/batch': 'tenant',
@@ -378,6 +379,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       ['GET matched track', () => app.get(`${u(vu.id)}/track/matched?${window()}`, a)],
       ['GET messages', () => app.get(`${u(vu.id)}/messages?${window()}`, a)],
       ['GET message params', () => app.get(`${u(vu.id)}/messages/params?${window()}`, a)],
+      ['POST message export', () => app.post(`${u(vu.id)}/messages/exports`, a, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })],
       ['GET message series', () => app.get(`${u(vu.id)}/messages/series?${window()}&name=pwr_ext`, a)],
     ];
     const got: Record<string, number> = {};

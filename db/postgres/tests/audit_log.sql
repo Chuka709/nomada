@@ -115,5 +115,15 @@ DELETE FROM roles WHERE id = 'cb000000-0000-7000-8000-000000000001';
 SELECT pg_temp.expect_eq((SELECT action || '|' || object_name FROM audit_log WHERE object_type = 'role' AND at = now()
   AND tenant_id = 'cb000000-0000-7000-8000-0000000000a1'), 'delete|Шөнийн ээлж', 'устгал, дагаж устсан эрхүүдтэйгээ');
 
+-- Татсан файл: апп зөвхөн энэ функцээр, зөвхөн татах үйлдлийг бичнэ.
+SELECT set_config('app.tenant_id', 'cb000000-0000-7000-8000-0000000000a1', true) \g /dev/null
+SET LOCAL ROLE gps_app;
+SELECT app.audit_export('report', 'cb000000-0000-7000-8000-0000000000f1', 'Бүх машин', '{"format": "pdf"}') \g /dev/null
+SELECT pg_temp.expect_eq(pg_temp.log('report'), 'user|Болд|export|Бүх машин|{"format": {"new": "pdf"}}', 'татсан тайлан');
+SELECT pg_temp.expect_error($$SELECT app.audit_export('role', 'cb000000-0000-7000-8000-0000000000f1', 'x', '{}')$$, '22023', 'өөр төрлөөр хуурамч мөр бичихгүй');
+SELECT pg_temp.expect_error($$SELECT app.audit_export('report', 'cb000000-0000-7000-8000-0000000000f1', 'x', '[]')$$, '22023', 'зөвхөн талбарууд');
+SELECT pg_temp.expect_error($$SELECT app.audit_write('cb000000-0000-7000-8000-0000000000a1', 'report', 'x', 'x', 'export', '{}')$$, '42501', 'шууд бичихгүй');
+RESET ROLE;
+
 DO $$ BEGIN RAISE NOTICE 'audit_log: бүх шалгалт давлаа'; END $$;
 ROLLBACK;

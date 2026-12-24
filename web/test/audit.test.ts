@@ -91,6 +91,43 @@ describe('үйлдлийн бүртгэл', () => {
     ).toBe('1234 ба өөр 24');
   });
 
+  it('татсан файл: өмнөх утгагүй, уншигдах хэлбэрээр', () => {
+    const e = entry({
+      action: 'export',
+      object: { type: 'unit_messages', id: 'u', name: '1234' },
+      changes: [
+        { field: 'to_at', new: '2026-12-22T17:30:00Z' },
+        { field: 'format', new: 'csv' },
+        { field: 'from_at', new: '2026-12-22T16:30:00Z' },
+      ],
+    });
+    expect(actionText(e)).toBe('татсан');
+    expect(lines(e, TZ)).toEqual([
+      { label: 'Файл', value: { from: null, to: 'CSV' } },
+      { label: 'Хугацаа', value: { from: null, to: '2026-12-23 00:30 – 2026-12-23 01:30' } },
+    ]);
+    const report = entry({
+      action: 'export',
+      object: { type: 'report', id: 'r', name: 'Бүх машин' },
+      changes: Object.entries({
+        table: 'Аялал',
+        format: 'csv',
+        to_date: '2026-11-07',
+        from_date: '2026-11-01',
+        units_total: 5,
+      }).map(([field, v]) => ({ field, new: v })),
+    });
+    expect(lines(report, TZ).map((l) => `${l.label}: ${l.value?.to ?? ''}`)).toEqual([
+      'Файл: CSV',
+      'Хүснэгт: Аялал',
+      'Хугацаа: 2026-11-01 – 2026-11-07',
+      'Машины тоо: 5',
+    ]);
+    expect(new URLSearchParams(auditQuery({ ...NO_FILTER, type: 'action:export' }, null, 0)).get('action')).toBe(
+      'export',
+    );
+  });
+
   it('машины архив, сэргээлт, архиваас устгасан', () => {
     const unit = { type: 'unit', id: 'u', name: '1234' };
     const e = (action: string, ...changes: AuditEntry['changes']) => entry({ action, object: unit, changes });

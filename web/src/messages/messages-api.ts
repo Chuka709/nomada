@@ -58,7 +58,7 @@ interface Opts {
   signal?: AbortSignal;
 }
 
-async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts): Promise<T> {
+async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts, send?: object): Promise<T> {
   let res: Response;
   let body: unknown;
   try {
@@ -66,8 +66,10 @@ async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts): Promi
     res = await (opts.fetchFn ?? fetch)(path, {
       signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
       cache: 'no-store',
+      ...(send && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(send) }),
     });
-    body = JSON.parse(await res.clone().text()) as unknown;
+    const text = await res.clone().text();
+    body = text === '' ? null : (JSON.parse(text) as unknown);
   } catch (err) {
     if (opts.signal?.aborted) throw err;
     if (!(err instanceof SyntaxError)) {
@@ -209,6 +211,8 @@ export async function exportCsv(
   range: Range,
   opts: Opts & { onProgress?: (rows: number) => void; maxRows?: number } = {},
 ): Promise<ExportResult> {
+  // Хэн, юу татсан нь үйлдлийн бүртгэлд: бүртгэж чадахгүй бол татахгүй.
+  await getJson(`${base(unitId)}/exports`, z.null(), opts, windowOf(range));
   const names = await loadParams(unitId, range, opts);
   const params = names.data.map((p) => p.name);
   const parts = [`\uFEFF${csvHeader(params)}`];

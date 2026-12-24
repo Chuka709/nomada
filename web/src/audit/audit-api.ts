@@ -31,6 +31,7 @@ export interface AuditFilter {
   days: (typeof DAYS)[number];
   /** '' | хэрэглэгчийн id | `kind:support` гэх мэт. */
   actor: string;
+  /** '' | объектын төрөл | `action:export` — татсан бүх файл. */
   type: string;
   q: string;
 }
@@ -41,7 +42,8 @@ export function auditQuery(f: AuditFilter, after: string | null, now: number): s
   if (f.days > 0) p.set('from', new Date(now - f.days * 86_400_000).toISOString());
   if (f.actor.startsWith('kind:')) p.set('actor_kind', f.actor.slice(5));
   else if (f.actor) p.set('actor_id', f.actor);
-  if (f.type) p.set('object_type', f.type);
+  if (f.type.startsWith('action:')) p.set('action', f.type.slice(7));
+  else if (f.type) p.set('object_type', f.type);
   if (f.q.trim()) p.set('q', f.q.trim());
   if (after) p.set('after', after);
   return p.toString();

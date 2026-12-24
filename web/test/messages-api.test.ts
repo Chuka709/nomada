@@ -43,6 +43,7 @@ describe('exportCsv', () => {
     const fetchFn = vi.fn((u: string) => {
       const url = new URL(u, 'http://x');
       urls.push(url);
+      if (url.pathname.endsWith('/exports')) return Promise.resolve(new Response(null, { status: 204 }));
       if (url.pathname.endsWith('/params')) {
         return Promise.resolve(
           json({ data: ['pwr_ext', 'tag'].map((name) => ({ name, count: 1 })), truncated: false }),
@@ -67,17 +68,32 @@ describe('exportCsv', () => {
     expect(new Set(lines.slice(0, 2).map((l) => l.replace(/"[^"]*"/g, 'x').split(',').length)).size).toBe(1);
     expect([r.rows, r.rowsTruncated, seen]).toEqual([2, false, [1, 2]]);
     expect(urls.at(-1)?.searchParams.get('order')).toBe('asc');
+    expect(urls[0]?.pathname).toBe('/api/v1/units/u1/messages/exports');
+    expect(fetchFn.mock.calls[0]).toMatchObject([
+      expect.anything(),
+      { method: 'POST', body: JSON.stringify({ from: range.from.toISOString(), to: range.to.toISOString() }) },
+    ]);
   });
 
   it('дээд хязгаарт хүрвэл зогсож, тасарснаа хэлнэ', async () => {
     const fetchFn = vi.fn((u: string) =>
       Promise.resolve(
-        u.includes('/params') ? json({ data: [], truncated: true }) : json({ data: [msg(0, {})], next_cursor: 'c' }),
+        u.endsWith('/exports')
+          ? new Response(null, { status: 204 })
+          : u.includes('/params')
+            ? json({ data: [], truncated: true })
+            : json({ data: [msg(0, {})], next_cursor: 'c' }),
       ),
     );
     const r = await exportCsv('u1', range, { fetchFn: fetchFn as unknown as typeof fetch, maxRows: 1 });
     expect(r).toMatchObject({ rows: 1, rowsTruncated: true, paramsTruncated: true });
-    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+  });
+
+  it('бүртгэж чадаагүй бол өгөгдөл татахгүй', async () => {
+    const fetchFn = vi.fn(() => Promise.resolve(json({}, 500)));
+    await expect(exportCsv('u1', range, { fetchFn: fetchFn as unknown as typeof fetch })).rejects.toThrow('500');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 });
 

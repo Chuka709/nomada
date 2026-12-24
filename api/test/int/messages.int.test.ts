@@ -169,6 +169,23 @@ describe('GET /v1/units/{unit_id}/messages', () => {
     expect((await app.get(`${path}/series?${window}&name=a&points=5000`, v)).statusCode).toBe(400);
   });
 
+  it('CSV татсаныг үйлдлийн бүртгэлд: хэн, аль машин, ямар хугацаа', async () => {
+    const v = user(small, 'viewer');
+    const range = { from: iso(0), to: iso(30) };
+    expect((await app.post(`${path}/exports`, v, range)).statusCode).toBe(204);
+    expect((await app.post(`${path}/exports`, v, { from: iso(30), to: iso(0) })).statusCode).toBe(400);
+    expect((await app.post(`${path}/exports`, user(medium, 'owner'), range)).statusCode).toBe(404);
+    const log = (await app.get(`/v1/audit-log?action=export&object_type=unit_messages&object_id=${a.id}&limit=1`, user(small, 'owner'))).json() as { data: unknown[] };
+    expect(log.data).toMatchObject([
+      {
+        action: 'export',
+        actor: { kind: 'user', id: v.id },
+        object: { type: 'unit_messages', id: a.id, name: a.name },
+        changes: expect.arrayContaining([{ field: 'format', new: 'csv' }, { field: 'from_at', new: iso(0) }, { field: 'to_at', new: iso(30) }]) as unknown,
+      },
+    ]);
+  });
+
   it.each(['', '/params', '/series'])('%s: буруу хугацаа 400, өөр tenant 404, ClickHouse унтарсан 503', async (sub) => {
     const v = user(small, 'viewer');
     const name = sub === '/series' ? '&name=io_239' : '';
