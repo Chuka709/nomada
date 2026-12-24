@@ -105,6 +105,16 @@ describe('POST /v1/units/:id/copy-settings', () => {
     expect(log.rowCount).toBe(1);
   });
 
+  it('аялал, зогсолтын босго хуулагдана', async () => {
+    const from = await create('босго', { stop_min_minutes: 20, stop_speed_kmh: 6 });
+    const r = await copy(from, { unit_ids: [b], fields: ['stop_min_minutes', 'stop_speed_kmh'] });
+    expect((r.json() as CopyView).changed[0]?.changes).toEqual([
+      { field: 'stop_min_minutes', from: 5 },
+      { field: 'stop_speed_kmh', from: 3 },
+    ]);
+    expect(await get(b)).toMatchObject({ stop_min_minutes: 20, stop_speed_kmh: 6, make: 'Howo' });
+  });
+
   it('эх машинд хоосон талбар, буруу бие → 400, юу ч өөрчлөгдөхгүй', async () => {
     const before = await get(a);
     const bad: object[] = [
@@ -112,6 +122,7 @@ describe('POST /v1/units/:id/copy-settings', () => {
       { unit_ids: [a], custom_fields: ['itc_n'] },
       { unit_ids: [a], custom_fields: ['__proto__'] },
       { unit_ids: [a], fields: ['name'] },
+      { unit_ids: [a], fields: ['stop_min_minutes', 'vin'] },
       { unit_ids: [a], fields: [] },
       { unit_ids: [], fields: ['type'] },
       { unit_ids: [a, source], fields: ['type'] },

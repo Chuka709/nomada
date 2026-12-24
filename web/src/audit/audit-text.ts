@@ -108,6 +108,8 @@ const FIELD: Record<string, string> = {
   year: 'Он',
   fuel_type: 'Түлш',
   capacity_kg: 'Даац, кг',
+  stop_min_minutes: 'Зогсолтын доод хугацаа, мин',
+  stop_speed_kmh: 'Хөдөлгөөнгүй гэж үзэх хурд, км/ц',
   parent_id: 'Дээд бүлэг',
   group_id: 'Бүлэг',
   options: 'Сонголт',

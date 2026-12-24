@@ -25,7 +25,7 @@ const Job = z.object({
   to_date: z.string(),
   timezone: z.string(),
   created_at: z.date(),
-  units: z.array(z.object({ id: z.string(), name: z.string(), plate: z.string().nullable(), ignition: z.boolean() })),
+  units: z.array(z.object({ id: z.string(), name: z.string(), plate: z.string().nullable(), ignition: z.boolean(), stop_min: z.number(), stop_speed: z.number() })),
   units_hidden: z.number(),
 });
 /** `report_runs.options`. Хуучин мөрд хоосон. */

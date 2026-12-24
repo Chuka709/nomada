@@ -29,6 +29,8 @@ INSERT INTO users (id, tenant_id, email, display_name, role_id, unit_access) VAL
 INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES
   (:T, 'ea000000-0000-7000-8000-000000000302', 'ea000000-0000-7000-8000-0000000000a1');
 
+UPDATE units SET stop_min_minutes = 12, stop_speed_kmh = 6 WHERE id = 'ea000000-0000-7000-8000-000000000101';
+
 CREATE FUNCTION pg_temp.expect_eq(actual text, expected text, label text) RETURNS void
   LANGUAGE plpgsql AS $$
 BEGIN
@@ -64,7 +66,8 @@ $$;
 CREATE FUNCTION pg_temp.claim() RETURNS text
   LANGUAGE sql AS $$
   SELECT coalesce((SELECT concat_ws('/', tenant_name, right(id::text, 1), attempt, units_hidden,
-           (SELECT string_agg((x ->> 'name') || CASE WHEN (x ->> 'ignition')::boolean THEN '+' ELSE '-' END, ',') FROM jsonb_array_elements(units) x))
+           (SELECT string_agg((x ->> 'name') || CASE WHEN (x ->> 'ignition')::boolean THEN '+' ELSE '-' END
+             || CASE WHEN (x ->> 'stop_min', x ->> 'stop_speed') = ('5', '3') THEN '' ELSE format('(%s,%s)', x ->> 'stop_min', x ->> 'stop_speed') END, ',') FROM jsonb_array_elements(units) x))
            FROM app.claim_report_run()), '∅')
 $$;
 
@@ -73,7 +76,7 @@ SELECT pg_temp.run(1, 1, '3 minutes'), pg_temp.run(2, 1, '2 minutes');
 INSERT INTO report_runs (tenant_id, id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone) VALUES
   (:B, 'eb000000-0000-7000-8000-000000000909', 'eb000000-0000-7000-8000-000000000301', '{trips}',
    '{eb000000-0000-7000-8000-000000000101}', 'Бүх машин', '2026-12-01', '2026-12-01', 'Asia/Ulaanbaatar');
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/1/1/0/А машин-,Б машин+', 'эхний захиалга, машин нэрээр, асаалтын мэдрэгч');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/1/1/0/А машин-,Б машин+(12,6)', 'эхний захиалга, машин нэрээр, асаалтын мэдрэгч');
 SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан B/9/1/0/B машин+', 'A ажиллаж байхад A-гийн 2 дахь биш, B-гийнх');
 SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'байгууллага бүрд зэрэг нэг');
 
@@ -87,14 +90,14 @@ SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-0000
 UPDATE report_runs SET status = 'cancelled' WHERE tenant_id = :B;
 
 -- ---------- Түр саатал, дахин оролдлого ----------
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/1/0/А машин-,Б машин+', '2 дахь');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/1/0/А машин-,Б машин+(12,6)', '2 дахь');
 SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000902', 1, NULL, NULL, 'unavailable', true), 'queued', 'түр саатал');
 SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', 'шууд биш, завсарлаад');
 UPDATE report_runs SET lease_until = now() - interval '1 second' WHERE status = 'queued';
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/2/0/А машин-,Б машин+', 'дахин оролдлого');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/2/0/А машин-,Б машин+(12,6)', 'дахин оролдлого');
 -- Процесс унасан: түрээс дуусмагц дахин авна, 3 дахь удаад бүтэлгүйтнэ.
 UPDATE report_runs SET lease_until = now() - interval '1 second' WHERE status = 'running';
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/3/0/А машин-,Б машин+', 'унасан процессынх');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/2/3/0/А машин-,Б машин+(12,6)', 'унасан процессынх');
 SELECT pg_temp.expect_eq(app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000902', 2, '{}', '{}', NULL, false), 'stale', 'хуучин процессын дүн');
 UPDATE report_runs SET lease_until = now() - interval '1 second' WHERE status = 'running';
 SELECT pg_temp.expect_eq(pg_temp.claim(), '∅', '3 оролдлого дууссан');
@@ -102,12 +105,12 @@ SELECT pg_temp.expect_eq(pg_temp.state(2), 'failed/3/crashed', 'crashed');
 
 -- ---------- Эрх ----------
 SELECT pg_temp.run(3, 2);
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/3/1/1/Б машин+', 'бүлгийн эрх: дэд бүлгийн машин, харагдахгүйг хассан');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/3/1/1/Б машин+(12,6)', 'бүлгийн эрх: дэд бүлгийн машин, харагдахгүйг хассан');
 SELECT app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000903', 1, NULL, NULL, 'internal', false);
 SELECT pg_temp.expect_eq(pg_temp.state(3), 'failed/1/internal', 'байнгын алдаа дахин оролдохгүй');
 SELECT pg_temp.run(4, 2), pg_temp.run(5, 1);
 UPDATE users SET status = 'disabled' WHERE id = 'ea000000-0000-7000-8000-000000000302';
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/5/1/0/А машин-,Б машин+', 'идэвхгүй хэрэглэгчийнхийг алгасаад дараагийнх');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/5/1/0/А машин-,Б машин+(12,6)', 'идэвхгүй хэрэглэгчийнхийг алгасаад дараагийнх');
 SELECT pg_temp.expect_eq(pg_temp.state(4), 'failed/0/no_access', 'no_access');
 SELECT app.finish_report_run(:T, 'ea000000-0000-7000-8000-000000000905', 1, NULL, NULL, 'internal', false);
 DELETE FROM role_permissions WHERE tenant_id = :T;
@@ -129,7 +132,7 @@ SELECT pg_temp.expect_error($$UPDATE report_runs SET result = '{}'$$, '42501', '
 SELECT pg_temp.expect_error($$DELETE FROM report_runs$$, '42501', 'API устгахгүй');
 SELECT pg_temp.expect_error($$SELECT * FROM app.claim_report_run()$$, '42501', 'дарааллыг API авахгүй');
 RESET ROLE;
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/7/1/0/А машин-,Б машин+', '7 дахь');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/7/1/0/А машин-,Б машин+(12,6)', '7 дахь');
 SET LOCAL ROLE gps_app;
 UPDATE report_runs SET status = 'cancelled', finished_at = now() WHERE status = 'running';
 RESET ROLE;
@@ -170,7 +173,7 @@ CREATE FUNCTION pg_temp.events(n integer) RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(rule_name || '/' || coalesce(acknowledged_by, '-'), ',') FROM app.report_alerts('ea000000-0000-7000-8000-000000000001',
     'ea000000-0000-7000-8000-000000000908', 1, ('ea000000-0000-7000-8000-00000000010' || n)::uuid, '2026-12-01Z', '2026-12-02Z', 10) $$;
 SELECT pg_temp.expect_eq(pg_temp.zones(0), NULL, 'эхлээгүй тайлангаар геозон уншихгүй');
-SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/8/1/0/Б машин+', '8 дахь');
+SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/8/1/0/Б машин+(12,6)', '8 дахь');
 SET LOCAL ROLE gps_reports;
 SELECT pg_temp.expect_eq(app.report_options(:T, :R, 1) ->> 'speed_limit_kmh', '90', 'тохиргоо');
 SELECT pg_temp.expect_eq(pg_temp.zones(1), 'ГаражPoint', 'сонгосон геозон, өөр tenant-ийнх орохгүй');

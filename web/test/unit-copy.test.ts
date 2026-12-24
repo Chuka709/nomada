@@ -42,6 +42,13 @@ describe('тохиргоо хуулах', () => {
     expect(text['custom_fields.gps']).toBe('Үгүй');
   });
 
+  it('аяллын босго: анхдагч бол сонгохгүй, тохируулсан бол сонгоно', () => {
+    const of = (min: number) =>
+      copyOptions({ ...unit, stop_min_minutes: min }, defs).find((o) => o.key === 'stop_min_minutes');
+    expect(of(5)).toMatchObject({ value: '5 мин', preselect: false });
+    expect(of(15)).toMatchObject({ value: '15 мин', preselect: true });
+  });
+
   it('өөрчлөлтийн текст', () => {
     expect(valueText('make', null, defs)).toBe('хоосон');
     expect(valueText('custom_fields.gps', true, defs)).toBe('Тийм');

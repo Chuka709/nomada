@@ -16,6 +16,8 @@ export const COPY_FIELDS = [
   ['year', 'Он'],
   ['fuel_type', 'Түлш'],
   ['capacity_kg', 'Даац'],
+  ['stop_min_minutes', 'Зогсолтын доод хугацаа'],
+  ['stop_speed_kmh', 'Хөдөлгөөнгүй гэж үзэх хурд'],
   ['icon', 'Газрын зургийн дүрс'],
   ['color', 'Өнгө'],
   ['ignition_sensor', 'Асаалтын мэдрэгч'],
@@ -23,6 +25,8 @@ export const COPY_FIELDS = [
 export type CopyField = (typeof COPY_FIELDS)[number][0];
 /** Машин бүрд өөр байж болох тул автоматаар сонгохгүй. */
 const NOT_PRESELECTED: readonly CopyField[] = ['icon', 'color', 'ignition_sensor'];
+/** Анхдагч хэвээр бол бусдын тохируулсныг дарахгүйн тулд сонгохгүй. */
+const DEFAULTS: Partial<Record<CopyField, number>> = { stop_min_minutes: 5, stop_speed_kmh: 3 };
 const CUSTOM = 'custom_fields.';
 
 export interface CopyOption {
@@ -42,6 +46,8 @@ export function valueText(key: string, v: unknown, defs: readonly FieldDef[]): s
   }
   if (key === 'capacity_kg' && typeof v === 'number') return `${(v / 1000).toLocaleString('mn-MN')} тн`;
   const s = typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+  if (key === 'stop_min_minutes') return `${s} мин`;
+  if (key === 'stop_speed_kmh') return `${s} км/ц`;
   if (key === 'type') return UNIT_TYPES.find(([k]) => k === s)?.[1] ?? s;
   if (key === 'fuel_type') return FUEL_LABEL[s] ?? s;
   if (key === 'color') return UNIT_COLORS.find((c) => c.key === s)?.label ?? s;
@@ -58,7 +64,7 @@ export function copyOptions(u: ApiUnit, defs: readonly FieldDef[]): CopyOption[]
     return { key, label, value: empty ? null : valueText(key, v, defs), preselect: preselect && !empty };
   };
   return [
-    ...COPY_FIELDS.map(([k, label]) => option(k, label, u[k], !NOT_PRESELECTED.includes(k))),
+    ...COPY_FIELDS.map(([k, label]) => option(k, label, u[k], !NOT_PRESELECTED.includes(k) && u[k] !== DEFAULTS[k])),
     ...defs.map((d) => option(`${CUSTOM}${d.key}`, d.label, u.custom_fields[d.key], false)),
   ];
 }

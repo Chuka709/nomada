@@ -203,7 +203,7 @@ export default function UnitPanel({
                 </b>
               </div>
               <div>
-                <span title="Өнөөдөр замд явсан хугацаа, 5 мин-аас урт зогсолтыг хассан">Замд</span>
+                <span title="Өнөөдөр замд явсан хугацаа, зогсолтыг хассан">Замд</span>
                 <b>{dayValue((d) => formatHours(d.drivingMs))}</b>
               </div>
             </div>

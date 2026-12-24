@@ -28,7 +28,17 @@ const Point = z.object({
   }),
   ignition: z.boolean().nullable(),
 });
-const Page = z.object({ data: z.array(Point), next_cursor: z.string().nullable() });
+const Page = z.object({
+  data: z.array(Point),
+  next_cursor: z.string().nullable(),
+  stop_rule: z.object({ min_minutes: z.number(), speed_kmh: z.number() }).optional(),
+});
+/** Машины зогсолтын босго (тайлантай ижил). */
+export interface StopRule {
+  minMinutes: number;
+  speedKmh: number;
+}
+export const DEFAULT_STOP: StopRule = { minMinutes: 5, speedKmh: 3 };
 
 export interface Track {
   /** Unix мс, өсөхөөр. */
@@ -42,6 +52,7 @@ export interface Track {
   length: number;
   /** TRACK_MAX_PAGES-д хүрч тасарсан. */
   truncated: boolean;
+  stopRule?: StopRule;
 }
 
 const messageOf = (body: unknown): string | null => {
@@ -96,6 +107,7 @@ export async function loadTrack(
   const pts: z.infer<typeof Point>[] = [];
   let cursor: string | null = null;
   let pages = 0;
+  let stopRule = DEFAULT_STOP;
   for (;;) {
     const q = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), limit: String(TRACK_PAGE) });
     if (cursor) q.set('after', cursor);
@@ -107,6 +119,8 @@ export async function loadTrack(
     const page = Page.safeParse(body);
     if (!page.success) throw new TrackError('Хариуны хэлбэр буруу', 0);
     pts.push(...page.data.data);
+    const rule = page.data.stop_rule;
+    if (rule) stopRule = { minMinutes: rule.min_minutes, speedKmh: rule.speed_kmh };
     opts.onProgress?.(pts.length);
     cursor = page.data.next_cursor;
     pages += 1;
@@ -121,6 +135,7 @@ export async function loadTrack(
     ign: new Int8Array(n),
     length: n,
     truncated: cursor !== null,
+    stopRule,
   };
   pts.forEach((p, i) => {
     track.t[i] = Date.parse(p.device_time);
@@ -265,9 +280,8 @@ export interface Stop {
   lon: number;
 }
 
-/** Зогсолт гэж тооцох доод хугацаа ба хурд. */
-export const STOP_MIN_MS = 5 * 60_000;
-export const STOP_MAX_SPEED = 3;
+/** Мэдээлэлгүй завсрын дундаж хурдны дээд хязгаар: машины босго өндөр ч ихсэхгүй. */
+const STOP_MAX_SPEED = 3;
 /** Зогссон төхөөрөмж мэдээлэл ховор илгээдэг: энэ зайнаас бага шилжсэн цоорхой бол зогсолт. */
 const STOP_GAP_M = 150;
 
@@ -296,17 +310,19 @@ function ignitionUnwired(tr: Track): boolean {
  *   цэгийн хурд нь тоормослох мөчийнх байж болно; GPS хэдэн зуун метр «гүйж» болно), төв цэг завсрын дараах цэг
  *   болно. Хурдан хөдөлж байхдаа тасарсан холболт (дундаж ≥ 3 км/ц) зогсолт биш;
  * - 50 м дотор, 2 мин-аас богино завсартай зогсолтууд нэг болно.
- * Төгсгөл — зогсолтод орсон сүүлийн цэг. Нийт ≥ 5 мин. Хурд мэдэгдэхгүй цэгийг хөдөлгөөнгүй гэж үзэхгүй.
+ * 3 км/ц, 5 мин нь анхдагч: машины `stopRule`-ээр солигдоно (завсрын дундаж хурд 3-аас ихсэхгүй).
+ * Төгсгөл — зогсолтод орсон сүүлийн цэг. Хурд мэдэгдэхгүй цэгийг хөдөлгөөнгүй гэж үзэхгүй.
  */
-export function findStops(tr: Track, minMs = STOP_MIN_MS): Stop[] {
+export function findStops(tr: Track, { minMinutes, speedKmh }: StopRule = tr.stopRule ?? DEFAULT_STOP): Stop[] {
+  const quietKmh = Math.min(speedKmh, STOP_MAX_SPEED);
   const wired = !ignitionUnwired(tr);
-  const still = (i: number): boolean => (tr.speed[i] ?? Number.NaN) < STOP_MAX_SPEED || (wired && tr.ign[i] === 0);
+  const still = (i: number): boolean => (tr.speed[i] ?? Number.NaN) < speedKmh || (wired && tr.ign[i] === 0);
   const distM = (a: number, b: number): number =>
     haversineKm(tr.lat[a] ?? 0, tr.lon[a] ?? 0, tr.lat[b] ?? 0, tr.lon[b] ?? 0) * 1000;
   // j → j+1 нь 2 мин+ завсар, дундаж хурд < 3 км/ц.
   const quietGap = (j: number): boolean => {
     const gapMs = (tr.t[j + 1] ?? 0) - (tr.t[j] ?? 0);
-    return j + 1 < tr.length && gapMs >= STOP_GAP_MS && (distM(j, j + 1) / gapMs) * 3600 < STOP_MAX_SPEED;
+    return j + 1 < tr.length && gapMs >= STOP_GAP_MS && (distM(j, j + 1) / gapMs) * 3600 < quietKmh;
   };
   const runs: Stop[] = [];
   let i = 0;
@@ -336,7 +352,7 @@ export function findStops(tr: Track, minMs = STOP_MIN_MS): Stop[] {
     }
     i = j + 1;
   }
-  return runs.filter((s) => s.end - s.start >= minMs);
+  return runs.filter((s) => s.end - s.start >= minMinutes * 60_000);
 }
 
 /**

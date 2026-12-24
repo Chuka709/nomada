@@ -625,11 +625,11 @@ paths:
                     format: uuid
                 fields:
                   type: array
-                  maxItems: 9
+                  maxItems: 11
                   default: []
                   items:
                     type: string
-                    enum: [type, icon, color, ignition_sensor, make, model, year, fuel_type, capacity_kg]
+                    enum: [type, icon, color, ignition_sensor, make, model, year, fuel_type, capacity_kg, stop_min_minutes, stop_speed_kmh]
                 custom_fields:
                   type: array
                   description: Нэмэлт талбарын түлхүүрүүд. `fields`-тэй хамт дор хаяж нэг талбар байна.
@@ -8993,6 +8993,15 @@ components:
             $ref: './components/resources.yaml#/components/schemas/TrackPoint'
         next_cursor:
           $ref: './components/common.yaml#/components/schemas/NextCursor'
+        stop_rule:
+          type: object
+          required: [min_minutes, speed_kmh]
+          description: Машины зогсолтын босго. Замаас зогсолт, аяллыг тайлантай ижлээр тооцоход.
+          properties:
+            min_minutes:
+              $ref: './components/resources.yaml#/components/schemas/StopMinMinutes'
+            speed_kmh:
+              $ref: './components/resources.yaml#/components/schemas/StopSpeedKmh'
     UnitMessagePage:
       type: object
       required: [unit_id, data, next_cursor]
@@ -10963,6 +10972,10 @@ components:
           type: [integer, 'null']
           minimum: 0
           maximum: 200000
+        stop_min_minutes:
+          $ref: './components/resources.yaml#/components/schemas/StopMinMinutes'
+        stop_speed_kmh:
+          $ref: './components/resources.yaml#/components/schemas/StopSpeedKmh'
         custom_fields:
           type: object
           description: |
@@ -11086,6 +11099,10 @@ components:
           type: [integer, 'null']
           minimum: 0
           maximum: 200000
+        stop_min_minutes:
+          $ref: './components/resources.yaml#/components/schemas/StopMinMinutes'
+        stop_speed_kmh:
+          $ref: './components/resources.yaml#/components/schemas/StopSpeedKmh'
         custom_fields:
           type: object
           description: |
@@ -11139,6 +11156,10 @@ components:
           $ref: '#/components/schemas/UnitCreate/properties/fuel_type'
         capacity_kg:
           $ref: '#/components/schemas/UnitCreate/properties/capacity_kg'
+        stop_min_minutes:
+          $ref: '#/components/schemas/UnitCreate/properties/stop_min_minutes'
+        stop_speed_kmh:
+          $ref: '#/components/schemas/UnitCreate/properties/stop_speed_kmh'
         custom_fields:
           $ref: '#/components/schemas/UnitCreate/properties/custom_fields'
         external_id:

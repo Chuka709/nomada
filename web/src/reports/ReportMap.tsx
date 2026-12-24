@@ -147,7 +147,7 @@ export default function ReportMap({
         )}
         <span className="rep-map__legend nm-muted">
           <span>
-            <i className="rep-map__stop" aria-hidden="true" />5 минутаас удаан зогссон
+            <i className="rep-map__stop" aria-hidden="true" />Зогсолт
           </span>
           <span>
             <i className="rep-map__gap" aria-hidden="true" />

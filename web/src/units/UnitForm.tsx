@@ -286,6 +286,34 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
               </Section>
             ) : null}
 
+            <Section
+              title="Аялал, зогсолт"
+              text="Тайлан, замын түүх энэ босгоор аяллыг таслана. Өөрчилбөл өнгөрсөн өдрүүдийн шинэ тайланд ч үйлчилнэ; бэлэн болсон тайлан хэвээр."
+            >
+              <div className="nm-formgrid">
+                <NumberField
+                  label="Зогсолтын доод хугацаа"
+                  unit="минут"
+                  value={v.stop_min_minutes}
+                  error={errors.stop_min_minutes}
+                  hint="Үүнээс удаан зогсвол аялал дуусна. Ердийн утга 5; ачих, буулгах зогсоолыг аялалд үлдээх бол ихэсгэнэ"
+                  onChange={(x) => {
+                    set('stop_min_minutes', x);
+                  }}
+                />
+                <NumberField
+                  label="Хөдөлгөөнгүй гэж үзэх хурд"
+                  unit="км/ц-ээс бага"
+                  value={v.stop_speed_kmh}
+                  error={errors.stop_speed_kmh}
+                  hint="Ердийн утга 3. Удаан явдаг техникт 1, зогсож байхдаа хурд үзүүлдэг төхөөрөмжид 5–8"
+                  onChange={(x) => {
+                    set('stop_speed_kmh', x);
+                  }}
+                />
+              </div>
+            </Section>
+
             <Section title="Үзүүлэлт" text="Тайлан, засвар үйлчилгээ, түлшний тооцоонд.">
               <div className="nm-formgrid">
                 <TextField label="Марк" k="make" v={v} errors={errors} set={set} max={64} />
@@ -511,6 +539,43 @@ function TextField({
             set(k, e.target.value);
           }}
         />
+      )}
+    </Field>
+  );
+}
+
+function NumberField({
+  label,
+  unit,
+  value,
+  error,
+  hint,
+  onChange,
+}: {
+  label: string;
+  unit: string;
+  value: string;
+  error: string | undefined;
+  hint: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {(id, err) => (
+        <span className="unit-form__unit">
+          <input
+            id={id}
+            className="nm-input nm-num"
+            inputMode="numeric"
+            maxLength={3}
+            value={value}
+            aria-invalid={err}
+            onChange={(e) => {
+              onChange(e.target.value);
+            }}
+          />
+          <span>{unit}</span>
+        </span>
       )}
     </Field>
   );

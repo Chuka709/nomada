@@ -1,6 +1,6 @@
 // Тайлангийн хүснэгтүүд: багана нэг удаа тодорхойлогдож, вэб, XLSX, CSV бүгд үүнээс зурна.
 import type { Module } from '../access/modules';
-import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, STOP_MAX_SPEED, type Trip } from './segments';
+import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, type StopRule, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
 import { type RouteRow, routeRows, routeStopRows } from './route-tables';
 import type { Zone } from './zone';
@@ -248,7 +248,11 @@ export interface ReportUnit {
   plate: string | null;
   /** Асаалтын мэдрэгч найдвартай эсэх. */
   ignition: boolean;
+  /** Аялал, зогсолтын босго: минут, км/ц. */
+  stop_min: number;
+  stop_speed: number;
 }
+export const stopRule = (u: ReportUnit): StopRule => ({ minMinutes: u.stop_min, speedKmh: u.stop_speed });
 
 const CUT: Record<Exclude<Cut, null>, string> = {
   start: 'Эхлэл нь тайлангийн хугацаанаас өмнө',
@@ -313,7 +317,7 @@ export function unitRows(
   x: Extras,
 ): Partial<Record<TableKey, Row[]>> {
   const p = usable(u, raw);
-  const s = segment(p);
+  const s = segment(p, stopRule(u));
   const perDay = daily(p, s, days);
   const who: Row = [u.name, u.plate];
   const at = (i: number): number => p.t[i] ?? 0;
@@ -475,7 +479,7 @@ function lastRow(u: ReportUnit, p: Points, s: Segments, x: Extras): Row {
   const stopped = stop?.i1 === i;
   const ign = ignitionFault(p, u.ignition) === null ? p.ign[i] : -1;
   return [
-    ...who, t, Math.max(0, x.until - t), stopped ? 'Зогссон' : v >= STOP_MAX_SPEED ? 'Явж байсан' : 'Түр зогссон',
+    ...who, t, Math.max(0, x.until - t), stopped ? 'Зогссон' : v >= u.stop_speed ? 'Явж байсан' : 'Түр зогссон',
     stopped ? (p.t[stop.i0] ?? null) : null, Number.isNaN(v) ? null : round(v, 1),
     ign === 1 ? 'Асаалттай' : ign === 0 ? 'Унтраалттай' : null, point(p, i),
     lastBad !== null && lastBad > t ? 'Үүнээс хойш GPS байршил тогтоогоогүй' : null,

@@ -53,6 +53,8 @@ const FIELDS = [
   'year',
   'fuel_type',
   'capacity_kg',
+  'stop_min_minutes',
+  'stop_speed_kmh',
   'active',
   'group_ids',
   'custom_fields',
@@ -76,6 +78,8 @@ export interface UnitView {
   year: number | null;
   fuel_type: string | null;
   capacity_kg: number | null;
+  stop_min_minutes: number;
+  stop_speed_kmh: number;
   active: boolean;
   group_ids: string[];
   custom_fields: Record<string, unknown>;
@@ -98,6 +102,8 @@ interface Row {
   year: number | null;
   fuel_type: string | null;
   capacity_kg: number | null;
+  stop_min_minutes: number;
+  stop_speed_kmh: number;
   status: string;
   group_ids: string[];
   custom_fields: Record<string, unknown>;
@@ -139,7 +145,7 @@ const ListQuery = z.object({
 
 const GetQuery = z.object({ fields: fieldsParam.optional() });
 
-// OpenAPI `updateUnit`: өгсөн талбарыг л өөрчилнө; null — арилгана (name, type, ignition_sensor-оос бусад).
+// OpenAPI `updateUnit`: өгсөн талбарыг л өөрчилнө; null — арилгана (name, type, ignition_sensor, stop_*-оос бусад).
 const UNIT_SHAPE = {
     name: z.string().trim().min(1).max(200),
     plate_number: z.string().trim().min(1).max(20).nullable(),
@@ -153,6 +159,8 @@ const UNIT_SHAPE = {
     year: z.number().int().min(1950).max(2100).nullable(),
     fuel_type: z.enum(FUEL_TYPES).nullable(),
     capacity_kg: z.number().int().min(0).max(200000).nullable(),
+    stop_min_minutes: z.number().int().min(1).max(120),
+    stop_speed_kmh: z.number().int().min(1).max(10),
     // Нэмэлт талбар: өгсөн түлхүүрүүдийг л солино (бусад хэвээр), null — арилгана. Утгыг тодорхойлолттой тулгана.
     custom_fields: customFieldsInput,
 };
@@ -200,9 +208,11 @@ const UPDATABLE = [
   'year',
   'fuel_type',
   'capacity_kg',
+  'stop_min_minutes',
+  'stop_speed_kmh',
 ] as const;
 
-// Өгсөн баганыг л солино ($4 — өгсөн баганын нэрс, $5… — утга UPDATABLE-ийн дарааллаар; $17/$18 — нэмэлт
+// Өгсөн баганыг л солино ($4 — өгсөн баганын нэрс, $5… — утга UPDATABLE-ийн дарааллаар; $19/$20 — нэмэлт
 // талбарын бичих утга ба арилгах түлхүүрүүд). ACL: харагдах машин.
 const UPDATE_SQL = `UPDATE units u SET
          name            = CASE WHEN 'name'            = ANY($4::text[]) THEN $5  ELSE u.name END,
@@ -217,8 +227,10 @@ const UPDATE_SQL = `UPDATE units u SET
          year            = CASE WHEN 'year'            = ANY($4::text[]) THEN $14::smallint ELSE u.year END,
          fuel_type       = CASE WHEN 'fuel_type'       = ANY($4::text[]) THEN $15 ELSE u.fuel_type END,
          capacity_kg     = CASE WHEN 'capacity_kg'     = ANY($4::text[]) THEN $16::integer ELSE u.capacity_kg END,
+         stop_min_minutes = CASE WHEN 'stop_min_minutes' = ANY($4::text[]) THEN $17::smallint ELSE u.stop_min_minutes END,
+         stop_speed_kmh  = CASE WHEN 'stop_speed_kmh'  = ANY($4::text[]) THEN $18::smallint ELSE u.stop_speed_kmh END,
          custom_fields   = CASE WHEN 'custom_fields'   = ANY($4::text[])
-                                THEN (u.custom_fields || $17::jsonb) - $18::text[] ELSE u.custom_fields END
+                                THEN (u.custom_fields || $19::jsonb) - $20::text[] ELSE u.custom_fields END
     FROM app.visible_unit_ids($2) v
    WHERE u.tenant_id = $1 AND u.id = $3::uuid AND v.unit_id = u.id AND u.status <> 'deleted'
    RETURNING 1`;
@@ -226,9 +238,9 @@ const UPDATE_SQL = `UPDATE units u SET
 // Шинэ машин. type/ignition_sensor өгөөгүй бол баганын анхдагч. unit_limit-ийг сан мөрдүүлнэ (trigger,
 // units_tenant_unit_limit), external_id-ийн давхардлыг unique index (units_external_id_key).
 const INSERT_SQL = `INSERT INTO units (tenant_id, external_id, name, plate_number, vin, type, icon, color,
-                     ignition_sensor, make, model, year, fuel_type, capacity_kg, custom_fields)
+                     ignition_sensor, make, model, year, fuel_type, capacity_kg, custom_fields, stop_min_minutes, stop_speed_kmh)
    VALUES ($1, $2, $3, $4, $5, COALESCE($6, 'car'), $7, $8, COALESCE($9, 'connected'), $10, $11,
-           $12::smallint, $13, $14::integer, $15::jsonb)
+           $12::smallint, $13, $14::integer, $15::jsonb, COALESCE($16::smallint, 5), COALESCE($17::smallint, 3))
    RETURNING id::text AS id`;
 
 // Бүлэг: tenant-д байгаа, бүлгийн эрхтэй хэрэглэгчид өөрийн бүлэг (дэд бүлгийн хамт) — app.visible_unit_ids-тэй
@@ -273,7 +285,7 @@ function decodeCursor(cursor: string): { ts: string; id: string } {
 }
 
 const SELECT = `SELECT u.id::text AS id, u.external_id, u.name, u.plate_number, u.vin, u.type, u.icon, u.color,
-         u.ignition_sensor, u.make, u.model, u.year, u.fuel_type, u.capacity_kg, u.status,
+         u.ignition_sensor, u.make, u.model, u.year, u.fuel_type, u.capacity_kg, u.stop_min_minutes, u.stop_speed_kmh, u.status,
          u.custom_fields, u.created_at, u.updated_at, u.updated_at::text AS updated_ts,
          COALESCE((SELECT array_agg(m.group_id::text ORDER BY m.group_id) FROM unit_group_members m
                     WHERE m.tenant_id = u.tenant_id AND m.unit_id = u.id), '{}') AS group_ids
@@ -351,6 +363,8 @@ function view(r: Row, fields: readonly Field[] | undefined): Partial<UnitView> {
     year: r.year,
     fuel_type: r.fuel_type,
     capacity_kg: r.capacity_kg,
+    stop_min_minutes: r.stop_min_minutes,
+    stop_speed_kmh: r.stop_speed_kmh,
     active: r.status === 'active',
     group_ids: r.group_ids,
     custom_fields: r.custom_fields,
@@ -427,6 +441,8 @@ export class UnitsController {
           b.fuel_type ?? null,
           b.capacity_kg ?? null,
           JSON.stringify(custom),
+          b.stop_min_minutes ?? null,
+          b.stop_speed_kmh ?? null,
         ]);
         const id = inserted[0]?.id;
         if (!id) throw new Error('units INSERT мөр буцаасангүй');

@@ -67,7 +67,10 @@ export interface TripSample {
   km: number;
   seconds: number;
 }
-/** Бүрэн, тасралтгүй бүртгэгдсэн сүүлийн аяллууд, шинэ нь эхэндээ. */
+/**
+ * Бүрэн, тасралтгүй бүртгэгдсэн сүүлийн аяллууд, шинэ нь эхэндээ. Машины босгыг биш анхдагчийг: урт зогсолтыг аялалд
+ * оруулдаг машин удаан явдаг мэт тооцогдоно.
+ */
 export function tripSamples(p: Points): TripSample[] {
   const at = (i: number): LatLon => ({ lat: p.lat[i] ?? 0, lon: p.lon[i] ?? 0 });
   return segment(p)

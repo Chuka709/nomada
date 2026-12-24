@@ -22,11 +22,27 @@ const unit: ApiUnit = {
   year: 2019,
   fuel_type: 'diesel',
   capacity_kg: 25000,
+  stop_min_minutes: 5,
+  stop_speed_kmh: 3,
   custom_fields: { company: 'А ХХК', insured: true },
   group_ids: ['g2', 'g1'],
 };
 
 describe('машины маягт', () => {
+  it('аялал, зогсолтын босго: бүхэл тоо, хязгаар; өөрчилснийг л илгээнэ', () => {
+    const values = fromUnit(unit, defs);
+    const base = toPayload(values, defs);
+    const next = toPayload({ ...values, stop_min_minutes: ' 15 ' }, defs);
+    if (!base.ok || !next.ok) throw new Error('payload');
+    expect(diffPayload(next.body, base.body)).toEqual({ stop_min_minutes: 15 });
+    for (const bad of ['', '0', '2.5', '121', 'x']) {
+      const p = toPayload({ ...values, stop_min_minutes: bad }, defs);
+      expect(p.ok ? null : p.errors.stop_min_minutes, bad).toBe('1–120 хоорондох бүхэл тоо');
+    }
+    const speed = toPayload({ ...values, stop_speed_kmh: '11' }, defs);
+    expect(speed.ok ? null : speed.errors.stop_speed_kmh).toBe('1–10 хоорондох бүхэл тоо');
+  });
+
   it('шинэ: хоосон утгыг илгээхгүй, тоог хөрвүүлнэ (тонн → кг, он)', () => {
     const p = toPayload(
       { ...EMPTY, name: '  Экскаватор 3 ', year: '2016', capacity_t: '31,6', custom: { seats: '2', insured: 'false' } },
@@ -40,6 +56,8 @@ describe('машины маягт', () => {
       ignition_sensor: 'connected',
       year: 2016,
       capacity_kg: 31600,
+      stop_min_minutes: 5,
+      stop_speed_kmh: 3,
       custom_fields: { seats: 2, insured: false },
     });
   });
@@ -106,7 +124,13 @@ describe('машины маягт', () => {
 
     const fresh = toPayload({ ...EMPTY, name: 'x' }, []);
     if (!fresh.ok) throw new Error('fresh');
-    expect(diffPayload(fresh.body, null)).toEqual({ name: 'x', type: 'car', ignition_sensor: 'connected' });
+    expect(diffPayload(fresh.body, null)).toEqual({
+      name: 'x',
+      type: 'car',
+      ignition_sensor: 'connected',
+      stop_min_minutes: 5,
+      stop_speed_kmh: 3,
+    });
     const many = toPayload({ ...EMPTY, name: 'x', groups: Array.from({ length: 21 }, (_, i) => `g${String(i)}`) }, []);
     expect(many.ok ? null : many.errors.groups).toBe('Хамгийн ихдээ 20 бүлэг');
   });

@@ -493,6 +493,8 @@
   color: var(--brand);
 }
 .unit-form__wrap {
+  /* Далд (.nm-sr) бичиг эндээс гадагш хуудсыг сунгахгүй. */
+  position: relative;
   min-height: 0;
   overflow: auto;
   padding: 0 var(--space-6);
