@@ -2,6 +2,9 @@
 // Мэдээлэл ирэхээ больсон машинууд (M08): хэд хоног чимээгүй, сүүлд хаана, ямар байдалтай байсан.
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { ruleText } from '@/alerts/rule-form';
+import type { AlertRule } from '@/alerts/rules-api';
+import { canEditGeofences } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { toLogin } from '@/shell/to-login';
 import { UnitBadge } from '@/ui/UnitBadge';
@@ -17,6 +20,7 @@ import {
   SILENT_KINDS,
   type SilentDays,
   type SilentKind,
+  silenceRules,
   silentDays,
   type SilentList,
   type SilentUnit,
@@ -43,6 +47,7 @@ export default function SilentUnits() {
   const [q, setQ] = useState('');
   const [size, setSize] = useState(PAGE_SIZE);
   const [canEdit, setCanEdit] = useState(false);
+  const [rules, setRules] = useState<{ list: AlertRule[]; canAdd: boolean } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,6 +74,9 @@ export default function SilentUnits() {
     let cancelled = false;
     void canConfigureUnits().then((ok) => {
       if (!cancelled) setCanEdit(ok);
+    });
+    void Promise.all([silenceRules(), canEditGeofences()]).then(([found, canAdd]) => {
+      if (!cancelled && found) setRules({ list: found, canAdd });
     });
     return () => {
       cancelled = true;
@@ -145,6 +153,7 @@ export default function SilentUnits() {
         </div>
       </div>
       <div className="units-page__table">
+        {ready && rules && (rules.list.length > 0 || rules.canAdd) && <Notify list={rules.list} />}
         {ready && list.degraded && (
           <div className="nm-notice nm-notice--warning units-page__msg" role="status">
             <div>
@@ -208,6 +217,39 @@ export default function SilentUnits() {
             </button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Хуудсыг нээхгүйгээр мэдэх: «Холболт тасрах» дүрэм (M02). */
+function Notify({ list }: { list: AlertRule[] }) {
+  const [first] = list;
+  return (
+    <div className="nm-notice nm-notice--info units-page__msg">
+      <div>
+        <div className="nm-notice__title">
+          {first ? 'Холболт тасрахад автоматаар мэдэгдэнэ' : 'Холболт тасрахад автоматаар мэдэгдэх үү?'}
+        </div>
+        {first ? (
+          <>
+            «{first.name}»{list.length > 1 ? ` ба өөр ${String(list.length - 1)} дүрэм` : ''}. {ruleText(first)}.{' '}
+            <Link href="/settings/alert-rules" className="units-page__track">
+              Дүрэм харах
+            </Link>
+          </>
+        ) : (
+          <>
+            Дүрэм нэмснээс хойш мэдээлэл илгээгээд тасарсан машинд ажиллана.{' '}
+            <Link href="/settings/alert-rules?template=offline" className="units-page__track">
+              Дүрэм нэмэх
+            </Link>
+          </>
+        )}
+        {' · '}
+        <Link href="/settings/notifications" className="units-page__track">
+          И-мэйл, Telegram тохируулах
+        </Link>
       </div>
     </div>
   );

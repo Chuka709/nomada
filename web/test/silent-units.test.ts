@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { lastText, loadSilent, longerThan, ofKind, searchSilent, silentDays, toSilent } from '../src/units/silent-api';
+import {
+  lastText,
+  loadSilent,
+  longerThan,
+  ofKind,
+  searchSilent,
+  silenceRules,
+  silentDays,
+  toSilent,
+} from '../src/units/silent-api';
 
 const A = '019b0000-0000-7000-8000-00000000000a';
 const B = '019b0000-0000-7000-8000-00000000000b';
@@ -84,5 +93,26 @@ describe('чимээгүй машинууд', () => {
           : reply({ data: [], next_cursor: null }),
       )) as typeof fetch;
     await expect(loadSilent(fetchFn)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('асаалттай «Холболт тасрах» дүрмийг л олно; эрхгүй бол null', async () => {
+    const rule = (id: string, enabled: boolean, condition: object) => ({
+      id,
+      name: id,
+      severity: 'warning',
+      enabled,
+      version: 1,
+      can_edit: true,
+      match: 'all',
+      conditions: [condition],
+      scope: { all: true, unit_ids: [], group_ids: [] },
+      schedule: null,
+      min_duration_s: 0,
+      cooldown_s: 0,
+    });
+    const offline = { type: 'offline', moving_min: 10, stopped_min: 1440 };
+    const data = [rule('a', true, offline), rule('b', false, offline), rule('c', true, { type: 'sos' })];
+    expect((await silenceRules(() => Promise.resolve(reply({ data }))))?.map((r) => r.id)).toEqual(['a']);
+    expect(await silenceRules(() => Promise.resolve(new Response('{}', { status: 403 })))).toBeNull();
   });
 });

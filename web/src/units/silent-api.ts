@@ -1,5 +1,7 @@
 // Мэдээлэл ирэхээ больсон машинууд (M08, `GET /v1/states/inactive`): татах, шүүх, эрэмбэлэх.
 import { z } from 'zod';
+import { isOffline } from '@/alerts/rule-form';
+import { type AlertRule, listRules } from '@/alerts/rules-api';
 import { call, GeofencesError, parse } from '@/geofences/geofence-api';
 import { MAX_PAGES, PAGE_LIMIT } from './load-states';
 import { loadUnitRows } from './unit-info';
@@ -119,4 +121,16 @@ export function lastText(u: SilentUnit): string {
   if (!u.last) return 'Байршил ирээгүй';
   if (u.last.speed === null) return 'Хурд тодорхойгүй';
   return u.last.moving ? `${String(Math.round(u.last.speed))} км/ц явж байсан` : 'Зогсож байсан';
+}
+
+/**
+ * Асаалттай «Холболт тасрах» дүрмүүд. Эрхгүй, модуль унтраалттай эсвэл татаж чадаагүй бол `null`: мэдэгдлийн хэсгийг
+ * харуулахгүй, жагсаалт өөрөө ажилласаар.
+ */
+export async function silenceRules(fetchFn: typeof fetch = fetch): Promise<AlertRule[] | null> {
+  try {
+    return (await listRules(fetchFn)).filter((r) => r.enabled && isOffline(r.conditions));
+  } catch {
+    return null;
+  }
 }

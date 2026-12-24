@@ -29,10 +29,12 @@ function scopeText({ scope }: AlertRule): string {
   );
 }
 
-export default function RulesSettings() {
+export default function RulesSettings({ template = null }: { template?: string | null }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [canEdit, setCanEdit] = useState(false);
   const [editing, setEditing] = useState<AlertRule | 'new' | null>(null);
+  /** Өөр хуудаснаас загвартай ирсэн: эхний нээлтэд л хэрэглэнэ. */
+  const [start, setStart] = useState(template);
   const [archiving, setArchiving] = useState<AlertRule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -63,11 +65,19 @@ export default function RulesSettings() {
   );
   useEffect(() => {
     void refresh();
-    void canEditGeofences().then(setCanEdit);
-  }, [refresh]);
+    void canEditGeofences().then((ok) => {
+      setCanEdit(ok);
+      if (ok && template !== null) {
+        setEditing('new');
+        // Хуудсыг дахин ачаалахад маягт өөрөө дахин нээгдэхгүй.
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    });
+  }, [refresh, template]);
 
   const saved = (text: string) => {
     setEditing(null);
+    setStart(null);
     setArchiving(null);
     setNotice({ text });
     void refresh();
@@ -88,8 +98,10 @@ export default function RulesSettings() {
     return (
       <RuleEditor
         rule={editing === 'new' ? null : editing}
+        template={editing === 'new' ? start : null}
         onClose={() => {
           setEditing(null);
+          setStart(null);
           // «Өөр хүн өөрчилсөн» (409) гарсан бол дараагийн засвар шинэ хувилбараас эхэлнэ.
           void refresh();
         }}
