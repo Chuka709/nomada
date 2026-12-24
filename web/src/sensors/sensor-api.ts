@@ -38,6 +38,7 @@ const Sensor = z.object({
   sources: z.array(Source),
   only_ignition_on: z.boolean(),
   calibrations: z.array(Calibration),
+  show: z.boolean(),
 });
 export type Sensor = z.infer<typeof Sensor>;
 const SensorList = z.object({ data: z.array(Sensor), timezone: z.string() });
@@ -62,7 +63,19 @@ const Series = z.object({
 export type Series = z.infer<typeof Series>;
 
 export type Formula = Pick<Sensor, 'sources' | 'only_ignition_on' | 'calibrations'>;
-export type SensorInput = Formula & Pick<Sensor, 'name' | 'kind' | 'unit'>;
+export type SensorInput = Formula & Pick<Sensor, 'name' | 'kind' | 'unit' | 'show'>;
+
+const LastValue = z.object({
+  name: z.string(),
+  kind: Kind,
+  /** null: сүүлийн хэмжилт зөв хүрээнээс гадуур. */
+  value: z.number().nullable(),
+  unit: z.string().nullable(),
+  position: z.number(),
+  updated_at: z.string(),
+});
+export type LastValue = z.infer<typeof LastValue> & { id: string };
+const LastValues = z.object({ sensors: z.record(z.string(), LastValue).optional() });
 
 const base = (unitId: string): string => `units/${encodeURIComponent(unitId)}/sensors`;
 
@@ -92,3 +105,24 @@ export const previewSensor = async (
   body: Formula & { from: string; to: string; points: number },
   fetchFn: typeof fetch = fetch,
 ): Promise<Series> => parse(Series, await call(`${base(unitId)}/preview`, json('POST', body), fetchFn));
+/** Самбарт харуулах мэдрэгчдийн сүүлийн утга, дарааллаар; одоогоор мэдэгдэхгүй бол null. */
+export const lastValues = async (unitId: string, fetchFn: typeof fetch = fetch): Promise<LastValue[] | null> => {
+  const { sensors } = parse(LastValues, await call(`units/${encodeURIComponent(unitId)}/state`, {}, fetchFn));
+  if (!sensors) return null;
+  return Object.entries(sensors)
+    .map(([id, v]) => ({ id, ...v }))
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'mn'));
+};
+export const sensorSeries = async (
+  unitId: string,
+  id: string,
+  window: { from: number; to: number; points: number },
+  fetchFn: typeof fetch = fetch,
+): Promise<Series> => {
+  const qs = new URLSearchParams({
+    from: new Date(window.from).toISOString(),
+    to: new Date(window.to).toISOString(),
+    points: String(window.points),
+  });
+  return parse(Series, await call(`${base(unitId)}/${encodeURIComponent(id)}/series?${qs.toString()}`, {}, fetchFn));
+};

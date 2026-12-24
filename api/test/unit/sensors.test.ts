@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { suggest } from '../../src/sensors/presets';
-import { calibrate, Formula, tidy } from '../../src/sensors/sensor';
+import { calibrate, Formula, latestValue, type Readings, tidy } from '../../src/sensors/sensor';
+import { parseReading } from '../../src/state/latest-sensors';
 
 const file = JSON.parse(readFileSync(join(__dirname, '../../../schemas/sensors/cases.json'), 'utf8')) as {
   cases: { name: string; table: [number, number][]; values: [number, number][] }[];
@@ -51,4 +52,47 @@ it('санал: зөвхөн ирсэн параметртэй нь, ирсэн 
     { name: 'Тэжээлийн хүчдэл', kind: 'voltage', unit: 'В', sources: [{ param: 'pwr_ext', factor: 1 }, { param: 'io_66', factor: 0.001 }] },
   ]);
   expect(suggest(new Set(['gsm']))).toEqual([]);
+});
+
+describe('latestValue: самбарт гарах сүүлийн утга', () => {
+  const at = (ms: number, value: number) => ({ ms, value });
+  const last = (got: Record<string, Partial<Readings>>, over: Partial<Parameters<typeof latestValue>[0]> = {}, known = true) =>
+    latestValue(
+      {
+        sources: [{ param: 'a', factor: 0.001 }, { param: 'b', factor: 1 }],
+        only_ignition_on: false,
+        calibrations: [{ valid_from: null, valid_min: null, valid_max: null, table: [] }],
+        ...over,
+      },
+      (p) => (got[p] ? { on: null, off: null, ...got[p] } : undefined),
+      known,
+    );
+  it('сүүлд ирсэн эх параметр; зэрэг бол дээрх нь; ирээгүй бол null', () => {
+    expect(last({ a: { on: at(10, 27_960) } })).toEqual({ ms: 10, value: 27.96 });
+    expect(last({ a: { on: at(10, 1000) }, b: { on: at(20, 5) } })).toEqual({ ms: 20, value: 5 });
+    expect(last({ a: { on: at(20, 1000) }, b: { on: at(20, 5) } })).toEqual({ ms: 20, value: 1 });
+    expect(last({ c: { on: at(10, 1) } })).toBeNull();
+  });
+  it('унтраалттай үеийн 0: зөвхөн «асаалттай үед» мэдрэгчид хасна; асаалтын утасгүй машинд хасахгүй', () => {
+    const got = { b: { on: at(10, 42), off: at(20, 0) } };
+    expect(last(got)).toEqual({ ms: 20, value: 0 });
+    expect(last(got, { only_ignition_on: true })).toEqual({ ms: 10, value: 42 });
+    expect(last(got, { only_ignition_on: true }, false)).toEqual({ ms: 20, value: 0 });
+  });
+  it('хүрээнээс гадуур бол утгагүй ч цагтай; тохируулгыг хэмжсэн цагаар сонгоно', () => {
+    const T = Date.parse('2026-12-01T00:00:00Z');
+    const calibrations = [
+      { valid_from: null, valid_min: 0, valid_max: 10, table: [{ x: 0, y: 0 }, { x: 10, y: 100 }] },
+      { valid_from: '2026-12-01T00:00:00Z', valid_min: 1, valid_max: null, table: [{ x: 0, y: 0 }, { x: 10, y: 400 }] },
+    ];
+    expect(last({ b: { on: at(T - 1, 5) } }, { calibrations })?.value).toBe(50);
+    expect(last({ b: { on: at(T, 5) } }, { calibrations })?.value).toBe(200);
+    expect(last({ b: { on: at(T - 1, 11) } }, { calibrations })).toEqual({ ms: T - 1, value: null });
+    expect(last({ b: { on: at(T, 0.5) } }, { calibrations })).toEqual({ ms: T, value: null });
+  });
+  it('parseReading: stream-ийн формат', () => {
+    expect(parseReading('1766000000000:-3.5')).toEqual({ ms: 1_766_000_000_000, value: -3.5 });
+    expect(parseReading('5:1.0E7')).toEqual({ ms: 5, value: 10_000_000 });
+    expect([null, '', '5', '5:', 'x:1', '5:NaN'].map(parseReading)).toEqual([null, null, null, null, null, null]);
+  });
 });

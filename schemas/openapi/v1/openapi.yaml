@@ -9564,8 +9564,7 @@ components:
                 type: integer
                 minimum: 0
     UnitSensorKind:
-      type: string
-      enum: [voltage, battery, odometer, engine_hours, fuel_level, temperature, humidity, digital, custom]
+      $ref: './components/resources.yaml#/components/schemas/UnitSensorKind'
     UnitSensorSources:
       type: array
       description: Бичлэгт байгаа эхний параметрийг авна. `x` = параметр × `factor`.

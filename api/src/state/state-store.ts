@@ -22,6 +22,9 @@ export class StateUnavailableError extends Error {
 
 export const stateKey = (tenantId: string, unitId: string): string => `unit_state:{${tenantId}}:${unitId}`;
 
+/** Параметр бүрийн сүүлийн утга, цагтай нь: `1<нэр>` асаалттай эсвэл тодорхойгүй, `0<нэр>` унтраалттай → `<мс>:<тоо>`. */
+export const paramsKey = (tenantId: string, unitId: string): string => `unit_params:{${tenantId}}:${unitId}`;
+
 @Injectable()
 export class StateStore implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(@Inject(VALKEY) private readonly valkey: Redis) {}
@@ -52,19 +55,39 @@ export class StateStore implements OnApplicationBootstrap, OnModuleDestroy {
   async getMany(tenantId: string, unitIds: readonly string[]): Promise<RawState[]> {
     if (unitIds.length === 0) return [];
     if (unitIds.length > MAX_KEYS) throw new RangeError(`StateStore.getMany: ${String(unitIds.length)} > ${String(MAX_KEYS)}`);
+    const rows = await this.hmget(unitIds.map((id) => [stateKey(tenantId, id), ['pos', 'seen_ms']]));
+    return rows.map(([pos, seenMs]) => ({ pos: pos ?? null, seenMs: seenMs ?? null }));
+  }
+
+  /** Машин бүрийн хүссэн параметрүүдийн талбар (`paramsKey`), асуусан дарааллаар. ACL-ийг дуудагч шалгасан байна. */
+  async getParams(tenantId: string, wanted: readonly { unitId: string; fields: readonly string[] }[]): Promise<(string | null)[][]> {
+    if (wanted.length === 0) return [];
+    if (wanted.length > MAX_KEYS) throw new RangeError(`StateStore.getParams: ${String(wanted.length)} > ${String(MAX_KEYS)}`);
+    return this.hmget(wanted.map((w) => [paramsKey(tenantId, w.unitId), w.fields]));
+  }
+
+  /** Машины параметр ядаж нэг удаа бичигдсэн эсэх. */
+  async hasParams(tenantId: string, unitId: string): Promise<boolean> {
+    try {
+      return (await this.valkey.exists(paramsKey(tenantId, unitId))) === 1;
+    } catch (err) {
+      throw new StateUnavailableError({ cause: err });
+    }
+  }
+
+  private async hmget(reads: readonly (readonly [key: string, fields: readonly string[]])[]): Promise<(string | null)[][]> {
     const pipeline = this.valkey.pipeline();
-    for (const id of unitIds) pipeline.hmget(stateKey(tenantId, id), 'pos', 'seen_ms');
+    for (const [key, fields] of reads) pipeline.hmget(key, ...fields);
     let results;
     try {
       results = await pipeline.exec();
     } catch (err) {
       throw new StateUnavailableError({ cause: err });
     }
-    if (results?.length !== unitIds.length) throw new StateUnavailableError();
+    if (results?.length !== reads.length) throw new StateUnavailableError();
     return results.map(([err, value]) => {
       if (err) throw new StateUnavailableError({ cause: err });
-      const [pos, seenMs] = Array.isArray(value) ? (value as (string | null)[]) : [];
-      return { pos: pos ?? null, seenMs: seenMs ?? null };
+      return Array.isArray(value) ? (value as (string | null)[]) : [];
     });
   }
 

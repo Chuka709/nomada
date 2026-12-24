@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ClickHouseModule } from '../clickhouse/clickhouse.module';
 import { ValkeyModule } from '../valkey/valkey.module';
 import { ClickHouseStates } from './clickhouse-states';
+import { LatestSensors } from './latest-sensors';
 import { StateStore } from './state-store';
 import { StatesController } from './states.controller';
 
@@ -10,6 +11,7 @@ import { StatesController } from './states.controller';
   providers: [
     StateStore,
     ClickHouseStates,
+    LatestSensors,
   ],
   controllers: [StatesController],
 })

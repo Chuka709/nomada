@@ -90,7 +90,9 @@ H02, GPS103 checksum-гүй тул эвдэрсэн пакет «хүчинтэ�
   пакет, `received_at`-гүй мөр → DLQ (`invalid`). TTL 30 хоног (өдрийн partition) — 30 хоногоос хуучин
   `received_at`-тай мөрийг ClickHouse бичихгүй. Тоолуур: `stream_clickhouse_raw_*`, `stream_clickhouse_undecoded_*`.
 - **Valkey**: `unit_state:{tenant}:<unit>` hash — `pos` (JSON: lat, lon, speed_kmh, course_deg, …, device_time),
-  `device_ms`, `seen_ms` (хамгийн сүүлийн server_time, ямар ч бичлэг); `tenant_units:{tenant}` set. `{tenant}`
+  `device_ms`, `seen_ms` (хамгийн сүүлийн server_time, ямар ч бичлэг); `unit_params:{tenant}:<unit>` hash —
+  тоон параметр бүрийн сүүлийн утга (мэдрэгч, ADR-0025 §3): талбар `1<нэр>` (асаалттай, тодорхойгүй), `0<нэр>` (унтраалттай),
+  утга `<мс>:<тоо>`, ≤ 1000 талбар; `tenant_units:{tenant}` set. `{tenant}`
   hash tag — cluster-д tenant-ийн түлхүүрүүд нэг slot-д. Timeout: холболт 2 сек, socket 5 сек.
 - **Centrifugo** (`CentrifugoSink`): tenant бүрийн `units:<tenant_id>` суваг, мессеж `{"positions":[{unit_id, lat, lon, …}]}`
   (Valkey-ийн `pos`-той ижил талбар + `unit_id`). Зөвхөн чанар OK; багц (`--live-batch`/`--live-linger`) дотор unit

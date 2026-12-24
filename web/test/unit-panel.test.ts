@@ -43,6 +43,11 @@ it('sensorRows: зөвхөн танигдсан тоон утга, тогтсо�
     { name: 'pwr_ext', label: 'Гадаад тэжээл', value: '28.3 В' },
     { name: 'sat', label: 'Хиймэл дагуул', value: '12' },
   ]);
+  // Хүчдэлийн мэдрэгч тохируулсан: түүхий параметр давхардахгүй.
+  expect(sensorRows({ sat: 12, pwr_ext: 28.3, pwr_int: 4 }, ['voltage']).map((r) => r.name)).toEqual([
+    'pwr_int',
+    'sat',
+  ]);
 });
 it('formatHours', () => {
   expect([0, 59 * MIN, 65 * MIN].map(formatHours)).toEqual(['0 мин', '59 мин', '1 ц 05 мин']);

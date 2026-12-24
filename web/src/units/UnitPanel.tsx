@@ -7,7 +7,10 @@ import { useStore } from 'zustand';
 import { canSendCommands } from '@/commands/commands-api';
 import CommandPanel from '@/commands/CommandPanel';
 import { UnitDriver } from '@/drivers/UnitDriver';
-import { loadMessages, localTime, MAX_RANGE_MS } from '@/messages/messages-api';
+import { GeofencesError } from '@/geofences/geofence-api';
+import { loadMessages, localTime, MAX_RANGE_MS, type Message } from '@/messages/messages-api';
+import PanelSensors from '@/sensors/PanelSensors';
+import { type LastValue, lastValues } from '@/sensors/sensor-api';
 import { loadTrack, presetRange, TrackError } from '@/track/track-api';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
@@ -18,7 +21,8 @@ import { lastSeenMs, statusOf } from './unit-state';
 import { formatAge } from './units-list';
 import type { UnitsStore } from './units-store';
 
-const SENSORS_EVERY_MS = 60_000;
+const PARAMS_EVERY_MS = 60_000;
+const SENSORS_EVERY_MS = 30_000;
 const DAY_EVERY_MS = 5 * 60_000;
 const AGE_EVERY_MS = 10_000;
 
@@ -64,7 +68,8 @@ export default function UnitPanel({
   const [now, setNow] = useState(() => Date.now());
   // undefined — ачаалж байна, null — татаж чадсангүй.
   const [day, setDay] = useState<DaySummary | null | undefined>(undefined);
-  const [sensors, setSensors] = useState<ReturnType<typeof sensorRows>>([]);
+  const [params, setParams] = useState<Message['params']>({});
+  const [sensors, setSensors] = useState<LastValue[]>([]);
 
   useEffect(
     () =>
@@ -106,20 +111,37 @@ export default function UnitPanel({
   );
   useEffect(
     () =>
-      every(SENSORS_EVERY_MS, (signal) => {
+      every(PARAMS_EVERY_MS, (signal) => {
         const to = new Date();
         loadMessages(unitId, { from: new Date(to.getTime() - MAX_RANGE_MS), to }, 'desc', null, {
           signal,
           limit: 1,
         }).then(
           (page) => {
-            if (!signal.aborted) setSensors(sensorRows(page.data[0]?.params ?? {}));
+            if (!signal.aborted) setParams(page.data[0]?.params ?? {});
           },
           (err: unknown) => {
             if (signal.aborted) return;
             if (err instanceof AuthRequiredError) onAuthRequired();
             // Мэдрэгчийн хэсэг л харагдахгүй — бусад нь ажиллана.
             else console.warn('Сүүлийн мессеж ачаалагдсангүй:', err);
+          },
+        );
+      }),
+    [unitId, onAuthRequired],
+  );
+  useEffect(
+    () =>
+      every(SENSORS_EVERY_MS, (signal) => {
+        lastValues(unitId).then(
+          (list) => {
+            // null: түр мэдэгдэхгүй — өмнөх утга хэмжсэн хугацаатайгаа үлдэнэ.
+            if (!signal.aborted && list) setSensors(list);
+          },
+          (err: unknown) => {
+            if (signal.aborted) return;
+            if (err instanceof GeofencesError && err.status === 401) onAuthRequired();
+            else console.warn('Мэдрэгчийн утга ачаалагдсангүй:', err);
           },
         );
       }),
@@ -230,10 +252,14 @@ export default function UnitPanel({
                   </dd>
                 </>
               )}
-              {sensors.map((s) => (
+              {sensorRows(
+                params,
+                sensors.map((s) => s.kind),
+              ).map((s) => (
                 <SensorRow key={s.name} label={s.label} value={s.value} />
               ))}
             </dl>
+            {sensors.length > 0 && <PanelSensors unitId={unitId} list={sensors} now={now} />}
             <div className="unit-panel__actions">
               <button
                 type="button"

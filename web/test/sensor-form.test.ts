@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { nearest, paths, scale } from '@/sensors/chart-scale';
-import { previewSensor, type Sensor } from '@/sensors/sensor-api';
+import { lastValues, previewSensor, type Sensor } from '@/sensors/sensor-api';
 import {
   check,
   EMPTY,
@@ -61,6 +61,7 @@ describe('мэдрэгчийн маягт', () => {
       kind: 'custom',
       unit: 'л',
       only_ignition_on: false,
+      show: true,
       sources: [{ param: 'fuel', factor: 1 }],
       calibrations: [
         {
@@ -167,4 +168,24 @@ describe('график', () => {
     ).rejects.toThrow('2 цэг');
     expect(fetchFn.mock.calls[0]?.[0]).toBe('/api/v1/units/u/sensors/preview');
   });
+});
+
+it('самбарын утга: дарааллаар, танигдаагүй төрөл унагахгүй; талбар алга бол null', async () => {
+  const v = { value: 1, unit: 'В', updated_at: '2026-12-01T00:00:00Z' };
+  const reply = (body: unknown) => () => Promise.resolve(Response.json(body));
+  const list = await lastValues(
+    'u',
+    reply({
+      sensors: {
+        b: { ...v, name: 'Б', kind: 'voltage', position: 1 },
+        a: { ...v, name: 'А', kind: 'pressure', position: 0, value: null, unit: null },
+      },
+    }),
+  );
+  expect(list?.map((s) => [s.id, s.kind, s.value])).toEqual([
+    ['a', 'custom', null],
+    ['b', 'voltage', 1],
+  ]);
+  expect(await lastValues('u', reply({ sensors: {} }))).toEqual([]);
+  expect(await lastValues('u', reply({ unit_id: 'u' }))).toBeNull();
 });

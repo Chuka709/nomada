@@ -74,3 +74,6 @@ export class ClickHouseClient {
     }
   }
 }
+
+/** Асуулгын параметрийг ClickHouse TSV-ийн дүрмээр задалдаг: `\` нь тусгай тэмдэгт. */
+export const escapeParam = (v: string): string => v.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\n/g, '\\n');
