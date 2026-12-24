@@ -1,6 +1,7 @@
 // Токены `purpose`-ийн сувагт холбогдож мессежийг дамжуулна: анхааруулга, чат. Газрын зургийн холболтоос тусдаа, бүх
 // хуудсанд ажиллана. Баталгаагүй суваг тул дуудагч алдагдсаныг асуулгаар нөхнө.
 import { AuthRequiredError } from '@/units/load-states';
+import { reconnectIfAsked } from './kick';
 import { fetchRealtimeToken, RealtimeForbiddenError } from './realtime-token';
 
 export async function connectChannel(
@@ -31,8 +32,9 @@ export async function connectChannel(
   client.on('connecting', () => {
     onLive(false);
   });
-  client.on('disconnected', () => {
+  client.on('disconnected', (ctx) => {
     onLive(false);
+    reconnectIfAsked(client, ctx.code);
   });
   client.on('publication', (ctx) => {
     onData(ctx.data);

@@ -12,7 +12,7 @@ const RENEW_MS = 12 * 3_600_000;
 /** Гарахад үүнээс удаан хүлээлгэхгүй. */
 const LEAVE_MS = 2_000;
 
-const Saved = z.object({ id: z.string(), user: z.string(), at: z.number() });
+const Saved = z.object({ id: z.string(), user: z.string(), at: z.number(), session: z.string().optional() });
 type Saved = z.infer<typeof Saved>;
 
 export function parsePush(raw: string | null): Saved | null {
@@ -77,7 +77,7 @@ async function active(r: ServiceWorkerRegistration): Promise<void> {
 }
 
 /** Зөвшөөрөл авсны дараа дуудна. Давтан дуудахад аюулгүй. */
-export async function enablePush(publicKey: string, user: string): Promise<void> {
+export async function enablePush(publicKey: string, user: string, session?: string): Promise<void> {
   const r = await navigator.serviceWorker.register(SW, { scope: SCOPE, updateViaCache: 'none' });
   await active(r);
   const key = bytes(publicKey);
@@ -91,7 +91,7 @@ export async function enablePush(publicKey: string, user: string): Promise<void>
   const { endpoint, keys } = sub.toJSON();
   if (!endpoint || !keys?.['p256dh'] || !keys['auth']) throw new Error('push: бүртгэл дутуу');
   const id = await addPushDevice({ endpoint, p256dh: keys['p256dh'], auth: keys['auth'] });
-  write({ id, user, at: Date.now() });
+  write({ id, user, at: Date.now(), ...(session ? { session } : {}) });
 }
 
 /** Хөтөч дээрх бүртгэлийг эхэлж цуцална: серверт хүрээгүй ч мэдэгдэл дахин ирэхгүй. */
@@ -112,17 +112,22 @@ export const leavePush = (): Promise<void> =>
     new Promise<void>((r) => setTimeout(r, LEAVE_MS)),
   ]);
 
-/** Хуудас нээгдэхэд: өөр хүн нэвтэрсэн бол цуцална, хааяа бүртгэлээ сэргээнэ. */
-export async function syncPush(user: string): Promise<void> {
+/**
+ * Хуудас нээгдэхэд: өөр хүн нэвтэрсэн бол цуцална, хааяа бүртгэлээ сэргээнэ. Дахин нэвтэрсэн бол шинэ session-д нь холбоно:
+ * тэр төхөөрөмжийг гаргахад мэдэгдэл нь ч зогсдог байх ёстой.
+ */
+export async function syncPush(user: string, session: string | null): Promise<void> {
   const saved = parsePush(rawPush());
   if (!saved || !pushSupported()) return;
   if (saved.user !== user || Notification.permission !== 'granted') {
     await disablePush();
     return;
   }
-  if (Date.now() - saved.at < RENEW_MS && (await (await registration())?.pushManager.getSubscription())) return;
+  const known = session === null || saved.session === session;
+  if (known && Date.now() - saved.at < RENEW_MS && (await (await registration())?.pushManager.getSubscription()))
+    return;
   const key = (await getMine()).push?.public_key;
-  if (key) await enablePush(key, user);
+  if (key) await enablePush(key, user, session ?? saved.session);
 }
 
 /** Далд хуудас мэдэгдлээ push-ийнхтэй нэг газар гаргавал ижил tag-тай нь давхардахгүй. */

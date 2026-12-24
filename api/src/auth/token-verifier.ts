@@ -3,6 +3,8 @@
 import { createRemoteJWKSet, decodeJwt, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Санд хадгалах, Keycloak руу зам болгож явуулах хэлбэр. */
+export const SESSION_ID = /^[A-Za-z0-9._-]{8,64}$/;
 /** JWT-ийн дээд урт: Keycloak-ийн token ~1–2 KB. Том оролтыг parse хийхээс өмнө татгалзана. */
 export const MAX_TOKEN_LENGTH = 8_192;
 
@@ -18,6 +20,8 @@ export interface TokenVerifierOptions {
 export interface VerifiedToken {
   sub: string;
   tenantId: string;
+  /** Keycloak-ийн session (`sid`). */
+  sessionId?: string;
 }
 
 /** Token хүчингүй (гарын үсэг, хугацаа, iss/aud, claim). Шалтгааныг хэрэглэгчид буцаахгүй. */
@@ -68,7 +72,8 @@ export class TokenVerifier {
     const sub = subOf(payload);
     const tenantId = payload['tenant_id'];
     if (typeof tenantId !== 'string' || !UUID.test(tenantId)) throw new InvalidTokenError('tenant_id');
-    return { sub, tenantId };
+    const sid = payload['sid'];
+    return { sub, tenantId, ...(typeof sid === 'string' && SESSION_ID.test(sid) ? { sessionId: sid } : {}) };
   }
 
   /**

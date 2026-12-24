@@ -139,6 +139,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: Нэвтрэлтийн үйлчилгээ түр хариу өгөхгүй байна. Дахин оролдож болно.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 
   schemas:
     Uuid:

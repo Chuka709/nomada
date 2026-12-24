@@ -14,6 +14,7 @@ export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] 
     group: 'Миний',
     items: [
       { href: '/settings/preferences', label: 'Цагийн бүс' },
+      { href: '/settings/sessions', label: 'Нэвтэрсэн төхөөрөмж' },
       { href: '/settings/notifications', label: 'Миний мэдэгдэл', module: 'alerts' },
     ],
   },

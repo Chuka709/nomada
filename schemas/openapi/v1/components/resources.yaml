@@ -55,6 +55,38 @@ components:
           enum: [active, soft_blocked, suspended]
         preferences:
           $ref: '#/components/schemas/MyPreferences'
+        session_id:
+          description: Энэ нэвтрэлт (`GET /me/sessions`-ийн `id`). `null` — токенд session байхгүй.
+          type: [string, 'null']
+    MySession:
+      type: object
+      required: [id, current, browser, os, mobile, ip, started_at, last_seen_at]
+      properties:
+        id:
+          type: string
+          maxLength: 64
+        current:
+          description: Энэ хүсэлтийг илгээсэн төхөөрөмж.
+          type: boolean
+        browser:
+          description: Хөтөч өөрөө мэдэгдсэн нэр. `null` — танигдаагүй.
+          type: [string, 'null']
+          examples: [Chrome]
+        os:
+          type: [string, 'null']
+          examples: [Windows]
+        mobile:
+          type: boolean
+        ip:
+          description: Нэвтрэх үеийн хаяг.
+          type: [string, 'null']
+        started_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          description: 5 минут хүртэл хоцорно.
+          type: string
+          format: date-time
     MyPreferences:
       type: object
       required: [timezone, own_timezone, organization_timezone]

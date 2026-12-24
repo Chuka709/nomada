@@ -26,6 +26,7 @@ const BASE = [
   'install/work', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/raw-packets', 'realtime/realtime',
   'sensors/sensors',
   'state/states', 'units/groups', 'units/unit-archive', 'units/unit-copy', 'units/unit-documents', 'units/unit-fields', 'units/units',
+  'users/me-sessions',
   'users/roles', 'users/users',
 ];
 

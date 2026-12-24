@@ -44,6 +44,11 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /healthz': 'scoped',
   'GET /v1/me': 'scoped',
   'PUT /v1/me/preferences': 'tenant',
+  // Бусдын session: me-sessions.int.test.ts (Keycloak-ийн орлуулагчтай).
+  'GET /v1/me/sessions': 'tenant',
+  'PUT /v1/me/sessions/current': 'tenant',
+  'DELETE /v1/me/sessions': 'tenant',
+  'DELETE /v1/me/sessions/:session_id': 'tenant',
   'POST /v1/realtime/token': 'scoped',
   'GET /v1/device-models': 'scoped',
   'GET /v1/device-models/:model_id': 'scoped',

@@ -54,6 +54,7 @@ interface UserRow {
   modules: string[];
   tenant_status: string;
   touch: boolean;
+  revoked: boolean;
 }
 
 const MODULES_SQL = `ARRAY(SELECT m.module::text FROM tenant_modules m WHERE m.tenant_id = t.id
@@ -64,7 +65,9 @@ const USER_SQL = `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name,
        ARRAY(SELECT rp.permission::text FROM role_permissions rp
               WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions,
        t.status AS tenant_status, ${MODULES_SQL},
-       u.kind = 'staff' AND (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '5 minutes') AS touch
+       u.kind = 'staff' AND (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '5 minutes') AS touch,
+       EXISTS (SELECT 1 FROM user_sessions s WHERE s.tenant_id = u.tenant_id AND s.user_id = u.id AND s.session_id = $4
+                 AND s.revoked_at IS NOT NULL) AS revoked
   FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id
        JOIN tenants t ON t.id = u.tenant_id
        LEFT JOIN drivers d ON d.tenant_id = u.tenant_id AND d.user_id = u.id AND d.status = 'active'
@@ -136,12 +139,14 @@ export class AuthGuard implements CanActivate {
     }
 
     const rows = await this.db.withTenant(verified.tenantId, (tx) =>
-      tx.query<UserRow>(USER_SQL, [verified.tenantId, verified.sub, driver ? 'driver' : 'staff']),
+      tx.query<UserRow>(USER_SQL, [verified.tenantId, verified.sub, driver ? 'driver' : 'staff', verified.sessionId ?? null]),
     );
     const row = rows[0];
     if (!row || (driver && !row.driver_id)) throw new ForbiddenException();
+    // Хэрэглэгч энэ төхөөрөмжийг гаргасан: токены үлдсэн хугацааг хүлээхгүй.
+    if (row.revoked) throw unauthorized(ctx, 'invalid_token');
     if (row.touch) await this.db.withTenant(verified.tenantId, (tx) => tx.query(SEEN_SQL, [verified.tenantId, row.id]));
-    const principal = toPrincipal(verified.tenantId, verified.sub, row);
+    const principal = toPrincipal(verified.tenantId, verified.sub, row, verified.sessionId);
     req.principal = principal;
     setActor({ kind: 'user', id: principal.userId, name: principal.displayName || principal.email });
     if (
@@ -265,7 +270,7 @@ function unauthorized(ctx: ExecutionContext, error?: 'invalid_token'): Unauthori
   return new UnauthorizedException();
 }
 
-function toPrincipal(tenantId: string, sub: string, row: UserRow): Principal {
+function toPrincipal(tenantId: string, sub: string, row: UserRow, sessionId?: string): Principal {
   return {
     tenantId,
     userId: row.id,
@@ -278,6 +283,7 @@ function toPrincipal(tenantId: string, sub: string, row: UserRow): Principal {
     permissions: row.permissions.filter((p): p is Permission => KNOWN.has(p)),
     modules: row.modules.filter(isModule),
     tenantStatus: toStatus(row.tenant_status),
+    ...(sessionId ? { sessionId } : {}),
     ...(row.driver_id ? { driverId: row.driver_id } : {}),
   };
 }

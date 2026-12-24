@@ -65,9 +65,9 @@ const UNLINK_SQL = `UPDATE user_notification_settings SET telegram_enabled = fal
 /** Нэг хүний хөтчүүд: хамгийн удаан харагдаагүйг хасна. */
 const MAX_PUSH_DEVICES = 10;
 // Нэг хөтөч нэг хүнд: дараагийн хүн нэвтэрч асаавал өмнөхөөс нь шилжинэ.
-const PUSH_UPSERT_SQL = `INSERT INTO user_push_devices AS d (tenant_id, user_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, $5)
+const PUSH_UPSERT_SQL = `INSERT INTO user_push_devices AS d (tenant_id, user_id, endpoint, p256dh, auth, session_id) VALUES ($1, $2, $3, $4, $5, $6)
   ON CONFLICT (tenant_id, endpoint) DO UPDATE
-    SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, seen_at = clock_timestamp()
+    SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, session_id = excluded.session_id, seen_at = clock_timestamp()
   RETURNING d.id::text AS id`;
 const PUSH_TRIM_SQL = `DELETE FROM user_push_devices WHERE tenant_id = $1 AND id IN (
   SELECT id FROM user_push_devices WHERE tenant_id = $1 AND user_id = $2
@@ -178,7 +178,7 @@ export class MeNotificationsController {
     return this.db.withTenant(p.tenantId, async (tx) => {
       // Түвшин, чимээгүй цагийн анхдагч утга энэ мөрөөс.
       await tx.query(ENSURE_SQL, [p.tenantId, p.userId]);
-      const [row] = await tx.query<{ id: string }>(PUSH_UPSERT_SQL, [p.tenantId, p.userId, b.endpoint, b.p256dh, b.auth]);
+      const [row] = await tx.query<{ id: string }>(PUSH_UPSERT_SQL, [p.tenantId, p.userId, b.endpoint, b.p256dh, b.auth, p.sessionId ?? null]);
       if (!row) throw new Error('төхөөрөмж хадгалагдсангүй');
       await tx.query(PUSH_TRIM_SQL, [p.tenantId, p.userId]);
       return row;

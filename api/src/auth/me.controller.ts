@@ -26,6 +26,7 @@ export interface MeResponse {
   modules: Module[];
   tenant_status: TenantStatus;
   preferences: PreferencesView;
+  session_id: string | null;
 }
 
 /** IANA нэр л: PostgreSQL `XYZ+7` мэт POSIX бичлэгийг ч зөвшөөрдөг, хөтөч танихгүй. */
@@ -72,6 +73,7 @@ export class MeController {
       modules: p.modules,
       tenant_status: p.tenantStatus,
       preferences: await this.db.withTenant(p.tenantId, (tx) => preferences(tx, p)),
+      session_id: p.sessionId ?? null,
     };
   }
 
