@@ -13,7 +13,7 @@
 JVM тохиргоо харьцуулах: GATEWAY_OPTS, STREAM_OPTS орчны хувьсагч (gradle-ийн скрипт build.gradle.kts-ийнхийн араас нэмнэ).
 Kafka, ClickHouse, Valkey, Centrifugo асаалттай байх ёстой (make dev-up-telemetry && make dev-seed).
 """
-import argparse, base64, json, os, random, re, resource, socket, subprocess, sys, tempfile, threading, time, urllib.request, uuid
+import argparse, base64, json, os, random, re, resource, signal, socket, subprocess, sys, tempfile, threading, time, urllib.request, uuid
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 GW = f'{ROOT}/gateway/build/install/gateway/bin/gateway'
@@ -231,6 +231,7 @@ def main():
     p.add_argument('--stream-args', default='', help="stream-ийн сонголт, жишээ: '--threads=4'")
     p.add_argument('--out', default=None, help='тайлангийн хавтас (анхдагч: түр хавтас)')
     a = p.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # finally ажиллаж, асаасан процессоо зогсооно
     try:
         steps = [tuple(int(x) for x in s.split('@')) for s in a.steps.split()]
         assert steps and all(len(s) == 2 and 0 < s[0] <= 100_000 and s[1] > 0 for s in steps)

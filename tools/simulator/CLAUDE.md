@@ -46,6 +46,8 @@ Ruptela-гийн CRC-16/KERMIT-ийг Traccar-ийн бодит фрейм бү�
 ## Ачааллын хэмжилт
 `make dev-sim-load ARGS="--steps='1000 10000 30000' --duration=2m"` — протокол бүрд N-ийг өсгөж, sink-ийн эсрэг ажиллуулаад Markdown хүснэгт (үүссэн/баталгаажсан, ACK p50/p99/max, тасралт, симуляторын RSS) гаргана. Sink-ийн эсрэг тоо нь **симуляторын** чадварыг харуулна (gateway-ийн биш). Gateway гарсны дараа нэг протоколоор (`--no-sink --protocols=teltonika --port=5027`; порт сонсохгүй бол sink асаалгүй алдаа өгнө) түүний эсрэг ажиллуулж, тоог PR/ADR-д хавсаргана.
 
+Sink биш, бүтэн замыг (Kafka, stream, ClickHouse, Valkey, Centrifugo) хэмжих бол `make dev-load` (`docs/15-performance.md`). `--source-ips`-ийн IP бүрд ≤ 25,000 холболт; олон IP нэг гарах портыг хуваалцана (`Transport.sharePorts`).
+
 ## Канар (`canary`)
 `make dev-canary` (`scripts/dev/canary.sh`) эсвэл `simulator canary --unit-id=<uuid>`: `--interval` (30s) тутам нэг бичлэг илгээж ACK-ийг (`--ack-timeout`), дараа нь нийтийн API-д `GET /v1/states`-д харагдахыг (`--visible-timeout`, 0.5 сек тутам) шалгана (docs/11 «Синтетик шалгалт»).
 - Бичлэгийг төхөөрөмжийн цаг (секунд) ба шалгалт бүрт өөр байршлаар таньдаг. Тиймээс ижил машинд өөр төхөөрөмж бичсэн ч буруу «амжилт» гарахгүй.
