@@ -33,6 +33,11 @@ if w="$(PGCONNECT_TIMEOUT=5 timeout 20 psql -X -At -c "SELECT coalesce(round(ext
   ok wal; m wal_oldest_unarchived_seconds "$w"
 else bad wal; fi
 
+# Нэвтрэлтийн сан энэ серверт байх ёстой: Keycloak өөр сан руу заавал нөөцлөлт хэвийн мэт үргэлжилнэ.
+if r="$(PGCONNECT_TIMEOUT=5 timeout 20 psql -d keycloak -X -At -c "SELECT count(*) FROM realm WHERE name <> 'master'")" && [ "${r:-0}" -gt 0 ]; then
+  ok keycloak
+else bad keycloak; fi
+
 if c="$(./clickhouse.sh list)"; then
   ok clickhouse
   full="$(grep '/full$' <<<"$c" | tail -1 | cut -d/ -f1 || true)"

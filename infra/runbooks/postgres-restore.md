@@ -48,6 +48,24 @@ pgbackrest --stanza=nomada --archive-mode=off --repo=1 --repo-target-time="2026-
 ```
 Эхлээд нөөцлөгчийн S3 түлхүүрийг хүчингүй болгоно. Lock 35 хоног: үүнээс хожуу анзаарвал сэргээхгүй.
 
+**D. Нэвтрэлтийн сан (`keycloak`).** `gps`-тэй нэг серверт тул A–C-ийн аль ч сэргээлтэд хамт, нэг мөчид сэргэнэ. Зөвхөн Keycloak
+эвдэрсэн бол A-г тусдаа серверт хийгээд түүнийг л буцаана (Keycloak-ийг эхлээд зогсооно):
+```bash
+export KC_DB_PASSWORD=…                                 # Vault-аас
+pg_dump -h <сэргээсэн> -Fc keycloak > kc.dump          # нууц үгийн hash, хувийн түлхүүртэй: дуусмагц устгана
+psql -d postgres -c 'ALTER DATABASE keycloak RENAME TO keycloak_broken'
+psql -X -v ON_ERROR_STOP=1 -d postgres -f db/postgres/bootstrap/keycloak.sql
+pg_restore --exit-on-error -d keycloak kc.dump
+```
+Хуучин мөч рүү буцсан тул **заавал**:
+- Түүнээс хойш хаасан ажилтан, жолооч дахин идэвхтэй, сольсон нууц үг, PIN хуучнаараа болсон. Үйлдлийн бүртгэлээс (`audit_log`) харж дахин
+  хаана. Нууц үг алдагдсан осол байсан бол realm бүрд Sessions → «Sign out all active sessions».
+- Түүнээс хойш уригдсан хүн Keycloak-д алга. Олоод дахин урина:
+```bash
+comm -23 <(psql -d gps -Atc "SELECT idp_subject FROM users WHERE idp_subject IS NOT NULL" | sort) \
+         <(psql -d keycloak -Atc "SELECT id FROM user_entity" | sort)
+```
+
 `--archive-mode=off` заавал: сэргээсэн сан эх сангийн архивт бичиж, түүхийг бохирдуулна. Үндсэн болгож шилжүүлэхдээ
 шинэ full нөөц авч, дараа нь архивыг асаана.
 
@@ -57,6 +75,7 @@ psql -X -f infra/backup/pg-fingerprint.sql      # хүснэгт бүрийн м
 psql -X -At -f db/postgres/checks/rls.sql       # хоосон байх ёстой
 ```
 - Sequence 0–32-оор урагш байж болно (WAL-д урьдчилж бичигддэг) — хэвийн. Ухарсан бол зогсоо.
+- Keycloak асаж, ажилтан хуучин нууц үгээрээ, жолооч PIN-ээрээ нэвтрэх.
 - API асаж, `/v1/me` 200 өгөх; нэг харилцагчийн машины тоо таарах.
 
 ## Буцаах

@@ -71,7 +71,7 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 | PostgreSQL 17 + PostGIS | 5432 | Migration, админ хэрэгсэл шууд холбогдоно |
 | PgBouncer (transaction) | 6432 | **API зөвхөн үүгээр холбогдоно** — production-той адил `SET LOCAL` дүрмийг шалгана. Хэрэглэгч нь `gps_api` (NOINHERIT, superuser биш; `make db-migrate`/`dev-seed` үүсгэнэ) — эзэн `gps` PgBouncer-оор холбогдохгүй |
 | Valkey 8 | 6379 | Сүүлийн төлөв, кэш |
-| Keycloak 26 | 8180 | `gps` realm автоматаар импортлогдоно: seed-ийн 9 demo хэрэглэгч (нууц үг `demo`), token-д `tenant_id` ба `aud: gps-api`. Token: `./scripts/dev/token.sh owner@small.demo.local`. Realm-ийг өөрчилбөл `docker compose … up -d --force-recreate keycloak` (импорт зөвхөн шинэ realm-д) |
+| Keycloak 26 | 8180 | Бүртгэл нь PostgreSQL-ийн `keycloak` санд: контейнерийг дахин үүсгэхэд үлдэнэ (хуучин H2-той контейнерийг `make dev-up`-аас өмнө `infra/local/keycloak/h2-to-postgres.sh`-ээр шилжүүлнэ). `gps` realm автоматаар импортлогдоно: seed-ийн 9 demo хэрэглэгч (нууц үг `demo`), token-д `tenant_id` ба `aud: gps-api`. Token: `./scripts/dev/token.sh owner@small.demo.local`. Realm-ийг өөрчилбөл `docker compose … up -d --force-recreate keycloak` (импорт зөвхөн шинэ realm-д) |
 | Kafka 4 (KRaft, 1 node) | 9092 | Topic автоматаар үүсэхгүй — `seed.sh` prod-той ижил нэр, partition-оор үүсгэнэ |
 | ClickHouse 25.8 | 8123 (HTTP), 9009 (native) | 2 GB хязгаартай; асуулга 1 GB, 30 сек |
 | Centrifugo v6 | 8000 | WebSocket |

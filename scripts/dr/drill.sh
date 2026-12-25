@@ -20,6 +20,7 @@ DRILL="$ROOT/infra/drill/compose.yaml"
 WORK="$(mktemp -d)"; export DRILL_TLS="$WORK/tls"
 BUCKET=nomada-backup
 PART="${1:-all}"; [[ "$PART" =~ ^(all|postgres|clickhouse|files|schedule)$ ]] || die "Хэрэглээ: $0 [all|postgres|clickhouse|files|schedule]"
+KC_ADMIN_PASSWORD=admin_local   # infra/local/compose.yaml
 ARCHIVE_TIMEOUT=10   # production: 60 сек. Туршилтыг хурдан байлгах гэж багасгасан; №2-ын алдагдал үүнээс хамаарна.
 RESULTS=()
 
@@ -51,7 +52,39 @@ wait_primary(){ # сэргэлт дуусаж, бичих горимд орох 
   for _ in $(seq 240); do [ "$(sql "$1" -c 'SELECT pg_is_in_recovery()' 2>/dev/null)" = f ] && return 0; sleep 0.25; done
   die "$1: сэргэлт 60 секундэд дууссангүй"
 }
-fingerprint(){ sql "$1" -f - < "$ROOT/infra/backup/pg-fingerprint.sql" > "$2"; [ "$(grep -c '^table ' "$2")" -gt 0 ] || die "хоосон сан"; }
+fingerprint(){ # хоёр сан: бизнесийн gps, нэвтрэлтийн keycloak
+  local db; : > "$2"
+  for db in gps keycloak; do
+    sql "$1" -d "$db" -f - < "$ROOT/infra/backup/pg-fingerprint.sql" > "$2.$db"
+    [ "$(grep -c '^table ' "$2.$db")" -gt 0 ] || die "хоосон сан: $db"
+    cat "$2.$db" >> "$2"
+  done
+}
+# Сэргээсэн сан дээр Keycloak-ийг асааж нэвтэрнэ. Анхны админы тохиргоо ӨГӨХГҮЙ: нэвтэрвэл нууц үг нөөцөөс ирсэн гэсэн үг.
+# Гарын үсгийн түлхүүр эх сантай ижил бол өмнө олгосон token хүчинтэй хэвээр.
+kc_get(){ drill exec -T aws curl -sS --fail --max-time 20 "http://keycloak:8180$1"; }
+kc_login(){ drill exec -T aws curl -sS --max-time 20 -d grant_type=password -d client_id=admin-cli -d username=admin \
+  --data-urlencode "password=$1" http://keycloak:8180/realms/master/protocol/openid-connect/token; }
+keycloak_up(){ kc_get /realms/master >/dev/null 2>&1; }
+check_keycloak(){
+  local t realm n=0; t=$(now_ms)
+  pg pg-restore pg_ctl -s -w -m fast stop
+  pg pg-restore pg_ctl -s -w -t 120 -l /tmp/pg.log -o "-c listen_addresses='*' -c unix_socket_directories=/var/run/postgresql" start >/dev/null
+  drill --profile keycloak up -d --no-deps keycloak >/dev/null
+  until_true 150 "сэргээсэн Keycloak асах" keycloak_up
+  for realm in $(sql pg-restore -d keycloak -c "SELECT name FROM realm"); do   # `while read` биш: docker exec оролтыг нь иднэ
+    diff <(sql pg-restore -d keycloak -c "SELECT p.value FROM component_config p JOIN component c ON c.id = p.component_id JOIN realm r ON r.id = c.realm_id
+             WHERE r.name = '$realm' AND c.provider_id IN ('rsa-generated', 'rsa-enc-generated') AND p.name = 'certificate'" | sort) \
+         <(kc_get "/realms/$realm/protocol/openid-connect/certs" | grep -o '"x5c":\["[^"]*' | cut -d'"' -f4 | sort) >&2 || die "Keycloak $realm: гарын үсгийн түлхүүр зөрлөө"
+    n=$((n + 1))
+  done
+  [ "$n" -gt 1 ] || die "Keycloak: realm сэргээгүй"
+  kc_login "$KC_ADMIN_PASSWORD" | grep -q '"access_token"' || die "сэргээсэн Keycloak-д хуучин нууц үгээр нэвтэрч чадсангүй"
+  kc_login wrong | grep -q '"invalid_grant"' || die "сэргээсэн Keycloak буруу нууц үг хүлээж авлаа"
+  users="$(sql pg-restore -d keycloak -c 'SELECT count(*) FROM user_entity WHERE service_account_client_link IS NULL')"
+  drill --profile keycloak rm -sf keycloak >/dev/null
+  result "Сэргээсэн сангаар нэвтрэх (Keycloak)" "$users хэрэглэгч, $n realm; хуучин нууц үгээр нэвтэрч, гарын үсгийн түлхүүр ижил" "$(since "$t")" "0"
+}
 # Sequence нь WAL-д 32-оор урьдчилж бичигддэг тул сэргээсний дараа 0..32 урагшилж болно (ухарч болохгүй). Бусад нь яг ижил.
 same_pg(){ # <хүлээсэн> <сэргээсэн> <нэр>
   diff <(grep -v '^sequence ' "$1") <(grep -v '^sequence ' "$2") >&2 || die "$3: сэргээсэн сан зөрлөө"
@@ -82,7 +115,7 @@ ch_fp(){ # Local ClickHouse 2 GB-ын хязгаартаа түр тулж бо�
 # ---------- Бэлтгэл ----------
 require_docker
 need(){ local s; for s in "$@"; do service_running "$s" || die "$s асаагүй — 'make dev-up-telemetry dev-up-storage'"; done; }
-case "$PART" in all|schedule) need postgres clickhouse s3 ;; files) need postgres s3 ;; *) need "$PART" ;; esac
+case "$PART" in all|schedule) need postgres keycloak clickhouse s3 ;; files) need postgres s3 ;; postgres) need postgres keycloak ;; *) need "$PART" ;; esac
 info "Түр орчин (nomada-drill)"
 mkdir -p "$DRILL_TLS" "$WORK/rules"; export DRILL_RULES="$WORK/rules"
 # Production-ийн дүрэм, зөвхөн хүлээх хугацаагүй. Жинхэнэ босгыг promtool (backup.rules.test.yaml) шалгана.
@@ -140,12 +173,13 @@ db_size="$(sql pg -c 'SELECT pg_size_pretty(pg_database_size(current_database())
 ok "Нөөц: full $full_s с, diff $diff_s с"
 
 # ---------- 1. Алдаатай устгал ----------
-info "1. Бүх машиныг санамсаргүй устгав → устгахын өмнөх секунд рүү"
+info "1. Бүх машин, бүх нэвтрэх бүртгэлийг санамсаргүй устгав → устгахын өмнөх секунд рүү"
 fingerprint pg "$WORK/before"
 target="$(sql pg -c 'SELECT clock_timestamp()')"; sleep 1
 sql pg -c "TRUNCATE units CASCADE" 2>/dev/null
+sql pg -d keycloak -c "TRUNCATE user_entity CASCADE" 2>/dev/null
 fingerprint pg "$WORK/damaged"
-cmp -s "$WORK/before" "$WORK/damaged" && die "осол үүссэнгүй"
+for db in gps keycloak; do cmp -s "$WORK/before.$db" "$WORK/damaged.$db" && die "осол үүссэнгүй: $db"; done
 sql pg -c "SELECT pg_switch_wal()" >/dev/null; backrest pg check
 t=$(now_ms); restore_pg --type=time --target="$target" --target-action=promote; rto=$(since "$t")
 fingerprint pg-restore "$WORK/restored"; same_pg "$WORK/before" "$WORK/restored" "PITR"
@@ -154,7 +188,9 @@ sql pg-restore -f - < "$ROOT/db/postgres/checks/rls.sql" > "$WORK/rls-restored"
 diff "$WORK/rls-source" "$WORK/rls-restored" >&2 || die "RLS-ийн шалгалт эх сангаас зөрлөө"
 [ "$(sql pg-restore -c "SELECT has_database_privilege('gps_api', 'gps', 'TEMP') OR has_function_privilege('gps_app', 'set_config(text,text,boolean)', 'EXECUTE')")" = f ] \
   || die "session-ий хаалт (ADR-0008) сэргээгүй"
+[ "$(sql pg-restore -c "SELECT has_database_privilege('gps_api', 'keycloak', 'CONNECT')")" = f ] || die "API-ийн login Keycloak-ийн санд холбогдож чадаж байна"
 result "Алдаатай устгал (PITR)" "$(grep -c '^table ' "$WORK/before") хүснэгт яг ижил, эрх ба RLS мөн" "$rto" "0"
+check_keycloak
 
 # ---------- 2. Үндсэн сервер алдагдах ----------
 info "2. Бичилтийн дундуур үндсэн сервер дисктэйгээ алга болов (replica-гүй хамгийн муу тохиолдол)"
@@ -423,6 +459,8 @@ sql pg -c "SELECT pg_logical_emit_message(true, 'drill', 'x')" -c "SELECT pg_swi
 expect WalArchiveStuck: "WAL архив зогсов"
 rc copy app:nomada-files/t app:nomada-files/keep; rc delete app:nomada-files/t
 expect BackupFailed:files "Файлын сан хоосорсон: нөөцөд давтаагүй"
+sql pg -c "ALTER DATABASE keycloak RENAME TO keycloak_away" >/dev/null
+expect BackupUnreadable:keycloak "Нэвтрэлтийн сан серверээс алга болов"
 lock_mode GOVERNANCE
 expect BackupLockWeak: "Нөөцийн түгжээг суллав"
 expect BackupLate:clickhouse "ClickHouse-ийн нөөц хоцров"
@@ -431,6 +469,7 @@ info "   бүгдийг засав"
 drill start clickhouse >/dev/null
 sql pg -c "ALTER SYSTEM SET archive_command = 'pgbackrest --stanza=nomada archive-push %p'" -c "SELECT pg_reload_conf()" >/dev/null
 rc copy app:nomada-files/keep app:nomada-files/t
+sql pg -c "ALTER DATABASE keycloak_away RENAME TO keycloak" >/dev/null
 lock_mode COMPLIANCE
 at="$(date -u +%Y-%m-%dT%H:%M:%S)"; t=$(now_ms); until_true 90 "засварын дараа чимээгүй болох" quiet; until_true 20 "арилсан и-мэйл" mailed RESOLVED BackupLate "$at"
 result "Бүгдийг засав" "анхааруулга өөрөө арилж, и-мэйл ирэв" "$(since "$t")" "—"
