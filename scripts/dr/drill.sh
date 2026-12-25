@@ -425,7 +425,7 @@ mailed(){ # <FIRING|RESOLVED> <анхааруулга> <цаг>: зөвхөн т
 quiet(){ local f; f="$(firing)" && [ -z "$f" ]; }
 all_backed_up(){
   local b v
-  for b in postgres postgres-full clickhouse clickhouse-full files files-recent; do
+  for b in postgres postgres-full clickhouse clickhouse-full files files-recent archive; do
     v="$(metric "last_success_timestamp_seconds{backup=\"$b\"}")"; [ "${v:-0}" -gt 0 ] || return 1
   done
 }
@@ -439,6 +439,58 @@ newer(){ local l; l="$(sets | grep '/incr-' | sed 's#.*/incr-##' | sort | tail -
 lock_mode(){ aws admin s3api put-object-lock-configuration --bucket $BUCKET \
   --object-lock-configuration "ObjectLockEnabled=Enabled,Rule={DefaultRetention={Mode=$1,Days=1}}"; }
 
+arc(){ sch exec -T "${@:2}" backup /backup/archive.sh $1; }   # arc "<тушаал>" [-e НЭР=утга…]
+arc_fp(){ sql pg -d "$1" -f - < "$ROOT/infra/backup/pg-fingerprint.sql" | grep '^table ' | sort; }
+arc_has(){ local l; l="$(arc list)" && grep -qx "$1" <<<"$l"; }
+arc_hasnt(){ local l; l="$(arc list)" && ! grep -qx "$1" <<<"$l"; }
+drill_archive(){ # урт хугацааны архив (ADR-0026): хуваарь өөрөө хийсэн файлаас
+  local m t key ver days private finance
+  m="$(date -u +%Y-%m)"; key="archive/finance/$m.sql.gz.bin"
+  info "   урт хугацааны архив"
+  arc_has "finance $m" && arc_has "monthly $m" || die "энэ сарын архив алга"
+  sql pg -c "CREATE DATABASE arc_month" -c "CREATE DATABASE arc_finance"
+  arc_fp gps > "$WORK/a0"
+  private="$(bash -c 'sed -n "/^PRIVATE=(/,/^)/p; /^FINANCE=(/,/^)/p" "$0" > "$1"; . "$1"; printf "%s\n" "${PRIVATE[@]}" > "$1.p"; printf "%s\n" "${FINANCE[@]}" > "$1.f"' \
+    "$ROOT/infra/backup/archive.sh" "$WORK/lists"; sed 's/^public\.//' "$WORK/lists.p")"
+  finance="$(sed 's/^public\.//' "$WORK/lists.f")"
+
+  t=$(now_ms)
+  arc "get monthly $m" > "$WORK/m.dump"
+  pg pg pg_restore -d arc_month --exit-on-error < "$WORK/m.dump"
+  arc_fp arc_month > "$WORK/a1"
+  # Хасагдсан хүснэгт (хуваасан бол хэсгүүд нь ч) хоосон, бусад нь яг ижил.
+  awk 'NR==FNR{p[$1]; next} {k=$2; sub(/_[0-9]{6}$/, "", k); if (k in p) {if ($3 != 0) {print > "/dev/stderr"; bad=1}} else print} END{exit bad}' \
+    <(echo "$private") "$WORK/a1" > "$WORK/a1.rest" || die "нууц өгөгдөл сарын архивт орсон"
+  awk 'NR==FNR{p[$1]; next} {k=$2; sub(/_[0-9]{6}$/, "", k); if (!(k in p)) print}' <(echo "$private") "$WORK/a0" | diff - "$WORK/a1.rest" >&2 || die "сарын архив зөрлөө"
+  result "Сарын архиваас шинэ санд" "$(wc -l < "$WORK/a1.rest") хүснэгт яг ижил; $(wc -w <<<"$private") нууц хүснэгт хоосон" "$(since "$t")" "0"
+
+  t=$(now_ms)
+  arc "get finance $m" | gunzip | tee "$WORK/finance.sql" | sql pg -d arc_finance -f - >/dev/null
+  arc_fp arc_finance > "$WORK/a2"
+  awk 'NR==FNR{p[$1]; next} $2 in p' <(echo "$finance") "$WORK/a0" | diff - "$WORK/a2" >&2 || die "санхүүгийн архив зөрлөө"
+  [ "$(wc -l < "$WORK/a2")" = "$(wc -w <<<"$finance")" ] || die "санхүүгийн архивт хүснэгт дутуу"
+  result "Санхүүгийн архиваас хоосон санд" "$(wc -l < "$WORK/a2") хүснэгт яг ижил" "$(since "$t")" "0"
+  sql pg -c "DROP DATABASE arc_month" -c "DROP DATABASE arc_finance"
+
+  days="$(aws admin s3api head-object --bucket $BUCKET --key "$key" --query '[ObjectLockMode,ObjectLockRetainUntilDate]' --output text)"
+  [[ "$days" == COMPLIANCE* ]] && [ $(($(date -d "$(awk '{print $2}' <<<"$days")" +%s) - $(date +%s))) -gt $((3650 * 86400)) ] || die "санхүүгийн архив 10 жил түгжигдээгүй: $days"
+  ver="$(aws admin s3api head-object --bucket $BUCKET --key "$key" --query VersionId --output text)"
+  refused "AccessDenied|WORM|locked|denied" "10 жилийн баримтыг админаар устгах" aws admin s3api delete-object --bucket $BUCKET --key "$key" --version-id "$ver"
+  refused "AccessDenied|WORM|locked|denied" "10 жилийн түгжээг богиносгох" aws admin s3api put-object-retention --bucket $BUCKET --key "$key" --version-id "$ver" \
+    --retention "Mode=COMPLIANCE,RetainUntilDate=$(date -u -d '+2 days' +%Y-%m-%dT%H:%M:%SZ)"
+  aws admin s3 cp "s3://$BUCKET/$key" - --range bytes=0-5 2>/dev/null | grep -q RCLONE || aws admin s3 cp "s3://$BUCKET/$key" - | head -c 6 | grep -q RCLONE || die "архив шифрлэгдээгүй"
+  refused "bad password|decrypt" "буруу түлхүүрээр архив унших" arc "get finance $m" -e ARCHIVE_CIPHER_PASS=wrong
+  ok "Санхүүгийн архив 10 жил түгжээтэй, шифртэй: админ ч устгаж, богиносгож чадсангүй"
+
+  # Хугацаа: 13 сарын өмнөх сарынх хасагдаж, санхүүгийнх үлдэнэ; 10 жилээс хуучин санхүү хасагдана.
+  arc run -e "MONTH=$(date -u -d "$m-01 -13 months" +%Y-%m)" >/dev/null
+  arc run -e "MONTH=$(date -u -d "$m-01 -120 months" +%Y-%m)" >/dev/null
+  arc run >/dev/null
+  arc_hasnt "monthly $(date -u -d "$m-01 -13 months" +%Y-%m)" && arc_has "finance $(date -u -d "$m-01 -13 months" +%Y-%m)" \
+    && arc_hasnt "finance $(date -u -d "$m-01 -120 months" +%Y-%m)" && arc_has "finance $m" && arc_has "monthly $m" || die "архивын хугацаа буруу: $(arc list | paste -sd' ')"
+  [ -z "$(sch exec -T backup sh -c 'ls -d /state/archive-tmp.* 2>/dev/null' || true)" ] || die "шифргүй түр файл үлдсэн"
+  ok "Хугацаа дууссаныг л хасав"
+}
 drill_schedule(){
 local at t last
 info "6. Хуваарь ба анхааруулга"
@@ -451,6 +503,12 @@ sch up -d --build --no-deps --wait backup prometheus alertmanager drill-mailpit 
 until_true 90 "эхний нөөцүүд" all_backed_up
 until_true 40 "эхний анхааруулгууд арилах" quiet
 ok "Хуваарь өөрөө эхэлж, бүх нөөц бүтэв; анхааруулга алга"
+
+drill_archive
+
+sql pg -c "ALTER TABLE audit_log RENAME TO audit_log_away" >/dev/null
+expect BackupFailed:archive "Нууц хүснэгтийн нэр солигдов: архивт оруулалгүй зогсов"
+sql pg -c "ALTER TABLE audit_log_away RENAME TO audit_log" >/dev/null
 
 drill stop clickhouse >/dev/null
 expect BackupFailed:clickhouse "ClickHouse унав"

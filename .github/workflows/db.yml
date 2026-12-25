@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'db/**'
+      - 'infra/backup/archive.sh'
       - 'scripts/dev/db-*.sh'
       - 'scripts/dev/lib.sh'
       - 'infra/local/compose.yaml'

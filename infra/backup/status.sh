@@ -13,7 +13,7 @@ bad(){ m "readable{system=\"$1\"}" 0; echo "$1: төлөв уншигдсанг�
 success(){ m "last_success_timestamp_seconds{backup=\"$1\"}" "$2"; }   # 0 = нэг ч нөөц алга
 
 while read -r name age; do m "max_age_seconds{backup=\"$name\"}" "$age"; done < "$STATE/max-age"
-for job in postgres clickhouse files files-recent; do
+for job in postgres clickhouse files files-recent archive; do
   [ -s "$STATE/$job" ] || continue
   read -r start code took < "$STATE/$job"
   m "task_last_start_timestamp_seconds{task=\"$job\"}" "$start"
@@ -56,15 +56,23 @@ if top="$(store lsf "$STORE/")"; then
   if [ "$names" = "?" ]; then bad files; else ok files; success files "$daily"; success files-recent "$recent"; fi
 else bad files; fi
 
+# Урт архив: санхүү, бизнесийн өгөгдөл хоёрын хуучин нь. Сарын эхнээс тоолно.
+oldest=
+l="$(./archive.sh list)" || l=error
+for k in finance monthly; do
+  [ "$l" != error ] || break
+  last="$(sed -n "s/^$k //p" <<<"$l" | tail -1)"
+  at=0; [ -z "$last" ] || at="$(date -u -d "$last-01" +%s)"
+  if [ -z "$oldest" ] || [ "$at" -lt "$oldest" ]; then oldest="$at"; fi
+done
+if [ -n "$oldest" ]; then ok archive; success archive "$oldest"; else bad archive; fi
+
 # Object Lock: 15 минут тутам бичдэг сүүлийн файл БОДИТООР хэдэн хоног түгжигдсэн бэ. Түгжээг унтраавал нөөц хэвийн
 # үргэлжилдэг тул өөр юу ч анзаарахгүй. Тохиргоог биш файлыг уншина: нөөцлөгчид тохиргоо унших эрх хэрэггүй.
 if [ "${recent:-0}" -gt 0 ]; then
-  if h="$(curl -sS --fail --head --connect-timeout 5 --max-time 20 --aws-sigv4 "aws:amz:${BACKUP_REGION:-us-east-1}:s3" \
-      -K <(printf 'user = "%s:%s"\n' "$BACKUP_KEY" "$BACKUP_SECRET") "$BACKUP_ENDPOINT/${BACKUP_BUCKET:-nomada-backup}/files/recent" | tr -d '\r')"; then
-    days=0; till="$(sed -nE 's/^x-amz-object-lock-retain-until-date: (.*)/\1/Ip' <<<"$h")"
-    if grep -qix 'x-amz-object-lock-mode: COMPLIANCE' <<<"$h" && [ -n "$till" ]; then
-      days=$((($(date -u -d "$till" +%s) - $(date -u -d "$(sed -nE 's/^last-modified: (.*)/\1/Ip' <<<"$h")" +%s) + 3600) / 86400))
-    fi
+  if h="$(object_head files/recent)" && till="$(lock_until files/recent)"; then
+    days=0
+    if [ "$till" -gt 0 ]; then days=$(((till - $(date -u -d "$(sed -nE 's/^last-modified: (.*)/\1/Ip' <<<"$h")" +%s) + 3600) / 86400)); fi
     ok lock; m lock_days "$days"; m lock_required_days "${LOCK_DAYS:-35}"
   else bad lock; fi
 fi

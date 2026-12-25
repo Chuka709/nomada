@@ -142,6 +142,7 @@ services:
       FILES_KEY: drill-reader
       FILES_SECRET: drill_reader_local
       FILES_CIPHER_PASS: drill_files_cipher_local
+      ARCHIVE_CIPHER_PASS: drill_archive_cipher_local
       MAX_DELETE: "2"
       CH_URL: http://clickhouse:8123
       CH_USER: gps

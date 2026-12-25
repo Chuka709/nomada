@@ -31,7 +31,9 @@ df -h "$PGDATA"
 сан эвдэрнэ.
 
 **B. Нөөц унасан, хоцорсон:** логоос шалтгааныг олж засаад хүлээхгүй бол гараар:
-`docker exec <нөөцлөгч> /backup/job.sh <postgres|clickhouse|files>`.
+`docker exec <нөөцлөгч> /backup/job.sh <postgres|clickhouse|files|archive>`.
+- `archive`: «хүснэгт алга», «нууц байж болох багана» → `infra/backup/archive.sh`-ийн жагсаалтыг засаж шинэ image гаргана. «түгжигдээгүй» →
+  C-г хийж, `archive/finance/<сар>` файлыг устгаад дахин ажиллуулна. Сарын архив 2 хоног хоцорвол `BackupLate: archive`.
 - «хэт олон устгал», «шифрийн түлхүүр буруу» → `files-restore.md`.
 - «сангийн хуудас эвдэрсэн» → сервер, диск гэмтсэн: replica руу шилжиж, `postgres-restore.md`. Хуучин зөв нөөцийг бүү хас.
 - ClickHouse «дахин асав» → асмагц өөрөө давтана.
