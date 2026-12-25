@@ -51,9 +51,10 @@ pgbackrest --stanza=nomada --archive-mode=off --repo=1 --repo-target-time="2026-
 **D. Нэвтрэлтийн сан (`keycloak`).** `gps`-тэй нэг серверт тул A–C-ийн аль ч сэргээлтэд хамт, нэг мөчид сэргэнэ. Зөвхөн Keycloak
 эвдэрсэн бол A-г тусдаа серверт хийгээд түүнийг л буцаана (Keycloak-ийг эхлээд зогсооно):
 ```bash
+export KC_DB_PASSWORD=…                                 # Vault-аас
 pg_dump -h <сэргээсэн> -Fc keycloak > kc.dump          # нууц үгийн hash, хувийн түлхүүртэй: дуусмагц устгана
 psql -d postgres -c 'ALTER DATABASE keycloak RENAME TO keycloak_broken'
-psql -X -v ON_ERROR_STOP=1 -v password="$KC_DB_PASSWORD" -d postgres -f db/postgres/bootstrap/keycloak.sql
+psql -X -v ON_ERROR_STOP=1 -d postgres -f db/postgres/bootstrap/keycloak.sql
 pg_restore --exit-on-error -d keycloak kc.dump
 ```
 Хуучин мөч рүү буцсан тул **заавал**:

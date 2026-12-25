@@ -57,8 +57,8 @@ services:
   # Keycloak-ийн сан, login (хуучин volume-д ч үүсгэхийн тулд initdb биш). Ажлаа дуусгаад зогсоно.
   keycloak-db:
     image: postgis/postgis:17-3.6@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095
-    entrypoint: ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-v", "password=${KC_DB_PASSWORD:-keycloak_local}", "-f", "/keycloak.sql"]
-    environment: { PGHOST: postgres, PGUSER: "${PG_USER:-gps}", PGPASSWORD: "${PG_PASSWORD:-gps_local}", PGDATABASE: postgres }
+    entrypoint: ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", "/keycloak.sql"]
+    environment: { PGHOST: postgres, PGUSER: "${PG_USER:-gps}", PGPASSWORD: "${PG_PASSWORD:-gps_local}", PGDATABASE: postgres, KC_DB_PASSWORD: "${KC_DB_PASSWORD:-keycloak_local}" }
     volumes: ["../../db/postgres/bootstrap/keycloak.sql:/keycloak.sql:ro"]
     depends_on: { postgres: { condition: service_healthy } }
     mem_limit: 64m
