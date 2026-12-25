@@ -162,5 +162,15 @@ SET LOCAL ROLE gps_notify;
 SELECT pg_temp.expect_eq(concat_ws(',', app.purge_audit_log(5000), app.purge_audit_log(5000), app.purge_audit_log(5000)), '5000,5000,2001', 'олон мөр багцаар');
 RESET ROLE;
 
+-- Нэг transaction-д олон мөр: өмнө нь хайлт квадрат байсан (10,000 мөр нэмж, устгахад 19 секунд).
+SELECT set_config('app.actor', '{"kind":"user","id":"cb000000-0000-7000-8000-0000000000c1","name":"Болд"}', true) \g /dev/null
+SET LOCAL statement_timeout = '8s';
+INSERT INTO places (tenant_id, name, location)
+SELECT 'cb000000-0000-7000-8000-0000000000a1', 'олон ' || g, ST_SetSRID(ST_MakePoint(106.9, 47.9), 4326) FROM generate_series(1, 10000) g;
+UPDATE places SET name = name || '!' WHERE tenant_id = 'cb000000-0000-7000-8000-0000000000a1' AND name = 'олон 1';
+SELECT pg_temp.expect_eq((SELECT count(*) || '|' || count(*) FILTER (WHERE actor_name = 'Болд' AND action = 'create') || '|' || max(object_name) FILTER (WHERE object_name LIKE '%!')
+  FROM audit_log WHERE tenant_id = 'cb000000-0000-7000-8000-0000000000a1' AND object_type = 'place'), '10000|10000|олон 1!', 'олон мөр хурдан, засвар нь нийлсэн');
+RESET statement_timeout;
+
 DO $$ BEGIN RAISE NOTICE 'audit_log: бүх шалгалт давлаа'; END $$;
 ROLLBACK;
