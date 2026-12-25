@@ -9,6 +9,7 @@ on:
       - 'infra/drill/**'
       - 'infra/monitoring/**'
       - 'infra/postgres/**'
+      - 'db/postgres/bootstrap/**'
       - 'scripts/dr/**'
       - 'scripts/dev/lib.sh'
       - 'infra/local/compose.yaml'
@@ -34,8 +35,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: PostgreSQL, ClickHouse, S3 асаах (local compose-той ижил image)
-        run: docker compose -f infra/local/compose.yaml --profile telemetry --profile storage up -d --wait postgres clickhouse s3
+      - name: PostgreSQL, Keycloak, ClickHouse, S3 асаах (local compose-той ижил image)
+        run: docker compose -f infra/local/compose.yaml --profile telemetry --profile storage up -d --wait postgres keycloak clickhouse s3
 
       - name: Migration
         run: make db-migrate

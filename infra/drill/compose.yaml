@@ -70,6 +70,19 @@ services:
       - pg_sock:/var/run/postgresql
   pg-restore: *pg
 
+  # Сэргээсэн сангаар нэвтрэлт ажиллахыг шалгана (local-тай ижил image).
+  keycloak:
+    profiles: [keycloak]
+    image: quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: ["start-dev", "--http-port=8180"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://pg-restore:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:-keycloak_local}
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx512m"
+    mem_limit: 900m
+
   clickhouse: &ch
     image: clickhouse/clickhouse-server:25.8.33.6@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
     environment: &chenv
