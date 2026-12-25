@@ -15,6 +15,9 @@ if [ -n "$violations" ]; then
 fi
 ok "RLS бүтэц: зөрчилгүй"
 
+info "Урт хугацааны архив: нууц өгөгдөлтэй хүснэгт орхигдоогүй (infra/backup/archive.sh)"
+"$ROOT/infra/backup/archive.sh" check | psql_q -q || die "archive.sh-ийн PRIVATE, FINANCE жагсаалтыг засна"
+
 for f in "$ROOT"/db/postgres/tests/*.sql; do
   info "Тест: ${f#"$ROOT"/}"
   psql_q -q < "$f" 2>&1 | sed -n 's/^.*NOTICE:  /  /p; /FAIL\|ERROR/p; /давлаа/p'

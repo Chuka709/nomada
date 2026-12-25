@@ -118,14 +118,14 @@ INSERT INTO app.installers (id, login, idp_subject) VALUES ('1e000000-0000-7000-
 SELECT count(*) AS shown FROM login_events \gset
 SELECT pg_temp.expect_eq(app.record_login_events(jsonb_build_array(pg_temp.ev(60, '3 min', 'hist-i', NULL, 'i1'), pg_temp.ev(61, '2 min', 'hist-i', NULL, 'i1'),
   pg_temp.ev(62, '1 min', 'hist-i', 'user_temporarily_disabled', NULL), pg_temp.ev(63, '1 min', 'hist-a', NULL, 'i2')), 'installer')::text, '2', 'суурилуулагч');
-SELECT pg_temp.expect_eq((SELECT string_agg(coalesce(failure, 'ok'), ' ' ORDER BY id) FROM app.installer_login_events), 'ok locked', 'үр дүн');
+SELECT pg_temp.expect_eq((SELECT string_agg(coalesce(failure, 'ok'), ' ' ORDER BY id) FROM app.installer_login_events WHERE installer_id = '1e000000-0000-7000-8000-000000000051'), 'ok locked', 'үр дүн');
 SELECT pg_temp.expect_eq((SELECT count(*)::text FROM login_events), :'shown', 'байгууллагын түүхэнд орохгүй');
 SELECT pg_temp.expect_eq(app.record_login_events((SELECT jsonb_agg(pg_temp.ev(3000 + n, '30 sec', 'hist-i', 'invalid_user_credentials', NULL)) FROM generate_series(1, 150) n), 'installer')::text,
   '99', 'суурилуулагчид ч цагт 100');
 SELECT pg_temp.expect_error($$SELECT app.record_login_events('[{"at": 1}]', 'nope')$$, '23514', 'танихгүй realm');
-UPDATE app.installer_login_events SET at = now() - interval '91 days' WHERE failure = 'locked';
+UPDATE app.installer_login_events SET at = now() - interval '91 days' WHERE failure = 'locked' AND installer_id = '1e000000-0000-7000-8000-000000000051';
 SELECT app.record_login_events('[]') \g /dev/null
-SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.installer_login_events WHERE failure = 'locked'), '0', 'мөн 90 хоног');
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.installer_login_events WHERE failure = 'locked' AND installer_id = '1e000000-0000-7000-8000-000000000051'), '0', 'мөн 90 хоног');
 SET LOCAL ROLE gps_app;
 SELECT pg_temp.expect_error($$SELECT 1 FROM app.installer_login_events$$, '42501', 'апп суурилуулагчийн түүх уншихгүй');
 RESET ROLE;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Нэг нөөцлөлт: job.sh <postgres|clickhouse|files|files-recent>. Гараар ч ажиллуулж болно (runbook: backup-alerts.md).
+# Нэг нөөцлөлт: job.sh <postgres|clickhouse|files|files-recent|archive>. Гараар ч ажиллуулж болно (runbook: backup-alerts.md).
 # Full эсвэл нэмэлт эсэхийг сүүлийн full-ийн наснаас шийднэ: алдсан full дараагийн өдөр өөрөө нөхөгдөнө.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -22,5 +22,6 @@ case "${1:-}" in
   clickhouse) ./clickhouse.sh backup ;;
   files) ./files.sh daily ;;
   files-recent) ./files.sh recent ;;
-  *) echo "хэрэглээ: job.sh <postgres|clickhouse|files|files-recent>" >&2; exit 2 ;;
+  archive) ./archive.sh run ;;
+  *) echo "хэрэглээ: job.sh <postgres|clickhouse|files|files-recent|archive>" >&2; exit 2 ;;
 esac
