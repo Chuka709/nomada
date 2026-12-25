@@ -47,8 +47,8 @@
     - [x] `web/`: Centrifugo-гийн шинэчлэлийг багцлах (1 сек тутам нэг `upsert`, хуучин цэгийг үл тооно)
 
 ## Гарц шалгуур
-- [ ] 100k хиймэл төхөөрөмж, 10 сек давтамж, 24 цаг, 0 алдагдал, p99 < 2 сек — **хостинг хойшлогдсон (2026-12-16)**: бүх шатыг эхлээд local-д жижигрүүлж баталгаажуулна. Local хувилбар (цөөн unit) — Шат 1
-- [ ] Reconnect шуургианыг даасан
+- [ ] 100k хиймэл төхөөрөмж, 10 сек давтамж, 24 цаг, 0 алдагдал, p99 < 2 сек — **хостинг хойшлогдсон (2026-12-16)**: бүх шатыг эхлээд local-д жижигрүүлж баталгаажуулна. Local: 6,000 бичлэг/сек төсөвтөө, 10,000/сек алдагдалгүй боловч саатал нь компьютерт багтаагүй (docs/15, 2026-12-25)
+- [ ] Reconnect шуургианыг даасан — *local: 30,000 төхөөрөмж 3.1 сек-д, алдагдалгүй (`make dev-load`, docs/15, 2026-12-25); 100k серверт*
 - [ ] DC1 → DC2 шилжилт < 30 мин — **хостинг хойшлогдсон (2026-12-16)**: бүх шатыг эхлээд local-д жижигрүүлж баталгаажуулна.
 - [ ] Анхны сэргээх туршилт амжилттай — **хостинг хойшлогдсон (2026-12-16)**: бүх шатыг эхлээд local-д жижигрүүлж баталгаажуулна. Local сэргээх туршилт — Шат 1
 
@@ -69,7 +69,7 @@
 - [x] CI-д заавал: Error Prone + NullAway, ArchUnit, typescript-eslint strict, RLS шалгах скрипт (`docs/14`) — бүгд CI-д ажилладаг (gateway/stream, api/web, `make db-check`); ArchUnit: `gateway/src/test/.../ArchitectureTest.java`. GitHub-ийн «required check» тохиргоо private repo-гийн үнэгүй багцад боломжгүй — төлбөртэй багц эсвэл public болоход идэвхжүүлнэ.
 - [x] `withTenant()` + PgBouncer transaction mode-ийн прототип; tenant дамжихгүйг тестээр батлах (`docs/15`) — `api/src/db/with-tenant.ts`, `api/test/int/`
 - [x] Хурдны төсвийн метрикүүдийг прототипт суулгах; Kafka producer, ClickHouse codec/багцын хэмжилт — Prometheus `/metrics` (gateway :9400, stream :9401; `docs/15`), хэмжилт `docs/15` «Kafka», «ClickHouse»; координатын codec → ADR-0013 (санал). Клиентийн `device_time → render` — вэбийн RUM (Шат 1)
-- [ ] Gateway: epoll, ZGC, idle шалгалтын хоёр хувилбарыг 100k холболтод харьцуулах
+- [ ] Gateway: epoll, ZGC, idle шалгалтын хоёр хувилбарыг 100k холболтод харьцуулах — *Generational ZGC асаасан (30k-д харьцуулсан, docs/15)*
 - [x] Газрын зураг: MapLibre symbol layer vs deck.gl — 20k/100k хөдөлгөөнт цэгээр хэмжиж ADR бичих (ADR-0012: MapLibre хэвээр, `/dev/map-bench`)
 - [ ] Image гарын үсэг (Cosign, түлхүүр Vault-д) + Kyverno policy; дотоод proxy registry
 - [x] Эвдрэлийн үеийн зан төлөвийн хүснэгтийг (`docs/12`) chaos тестээр нэг нэгээр шалгах — Kafka, ClickHouse, Valkey, Centrifugo, PostgreSQL. Зөрүү 2: вэбийн 10 сек polling, Valkey-гүй үеийн ClickHouse нөөц — тус тусын PR-аар

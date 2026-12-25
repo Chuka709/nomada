@@ -49,7 +49,7 @@ public final class Simulation {
     this.remote = new InetSocketAddress(config.host(), config.port());
     this.group = new MultiThreadIoEventLoopGroup(0, Transport.ioHandlerFactory());
     this.bootstrap =
-        new Bootstrap()
+        Transport.sharePorts(new Bootstrap())
             .group(group)
             .channel(Transport.socketChannel())
             .option(ChannelOption.TCP_NODELAY, true)

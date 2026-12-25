@@ -38,7 +38,7 @@ dependencies {
 
 application {
     mainClass = "mn.nomada.sim.Main"
-    applicationDefaultJvmArgs = listOf("-XX:+UseZGC", "-Xms512m", "-Xmx2g")
+    applicationDefaultJvmArgs = listOf("-XX:+UseZGC", "-XX:+ZGenerational", "-Xms512m", "-Xmx2g")
 }
 
 tasks.withType<JavaCompile>().configureEach {

@@ -61,6 +61,7 @@ application {
     applicationDefaultJvmArgs =
         listOf(
             "-XX:+UseZGC",
+            "-XX:+ZGenerational",
             "-Xms512m",
             "-Xmx512m",
             // Kafka клиентийн INFO лог (rebalance, config dump) маш их — зөвхөн WARN+.

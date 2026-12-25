@@ -60,7 +60,7 @@ dependencies {
 
 application {
     mainClass = "mn.nomada.gateway.Main"
-    applicationDefaultJvmArgs = listOf("-XX:+UseZGC", "-Xms1g", "-Xmx1g")
+    applicationDefaultJvmArgs = listOf("-XX:+UseZGC", "-XX:+ZGenerational", "-Xms1g", "-Xmx1g")
 }
 
 tasks.withType<JavaCompile>().configureEach {
