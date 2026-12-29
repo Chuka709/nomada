@@ -1,7 +1,7 @@
 // Next-ийн хүсэлт ↔ `proxy()`: ажилтны (`/api/v1/*`) ба жолоочийн (`/m/api/*`) route хоёул үүнийг ашиглана.
 import 'server-only';
 import { NextResponse, type NextRequest } from 'next/server';
-import { isImage, isPdf, proxy, type ProxyRequest } from './api-proxy';
+import { isDocument, isImage, proxy, type ProxyRequest } from './api-proxy';
 import type { ServerEnv } from './env';
 
 export async function proxyRoute(
@@ -20,7 +20,7 @@ export async function proxyRoute(
     anonymous,
     body: () => {
       const type = req.headers.get('content-type');
-      return isImage(type) || isPdf(type) ? req.arrayBuffer() : req.text();
+      return isImage(type) || isDocument(type) ? req.arrayBuffer() : req.text();
     },
   });
   if (!r.cookie) return r.response;

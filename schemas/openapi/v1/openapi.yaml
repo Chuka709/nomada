@@ -1046,6 +1046,176 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /units/{unit_id}/photos:
+    parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Units]
+      operationId: listUnitPhotos
+      summary: Машины зургийн жагсаалт
+      description: Нэмсэн дарааллаар. Эрх `positions.view`; харагдахгүй, архивласан машин — 404.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 10
+                    items:
+                      $ref: '#/components/schemas/UnitPhoto'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Units]
+      operationId: addUnitPhoto
+      summary: Машинд зураг нэмэх
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Төрлийг агуулгаар нь шалгана. Нэг машинд ≤ 10 зураг, байгууллагад
+        нийт ≤ 5 GB (давбал 409). Файлыг өөрчлөхгүй хадгална: EXIF байршил зэрэг мэдээллийг илгээхээс өмнө арилгана уу.
+        Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Нэмсэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitPhoto'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /units/{unit_id}/photos/{photo_id}:
+    parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Units]
+      operationId: getUnitPhoto
+      summary: Зургийн файл
+      description: Эрх `positions.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Units]
+      operationId: deleteUnitPhoto
+      summary: Зураг устгах
+      description: Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /unit-documents:
     get:
       tags: [Units]
@@ -7007,6 +7177,76 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+  /drivers/{driver_id}/app-units:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Drivers]
+      operationId: getDriverAppUnits
+      summary: Жолооч аппаасаа сонгож болох машин
+      description: |
+        Эрх `drivers.view`. Хоосон бол жолоочид зөвхөн диспетчер машин онооно. Танд харагдахгүй машин `hidden` тоонд орно.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAppUnits'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    put:
+      tags: [Drivers]
+      operationId: setDriverAppUnits
+      summary: Сонгож болох машиныг солих
+      description: |
+        Эрх `drivers.manage`. Жагсаалтыг бүтнээр нь солино; танд харагдахгүй машин хэвээр үлдэнэ. Одоогийн оноолт өөрчлөгдөхгүй.
+        Машин сонгосон жолооч түүний маршрут, харилцагчийн утас, хаягийг харна.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit_ids]
+              properties:
+                unit_ids:
+                  type: array
+                  maxItems: 200
+                  items:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAppUnits'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /driver-activation/check:
     post:
       tags: [DriverApp]
@@ -7121,6 +7361,121 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/units:
+    get:
+      tags: [DriverApp]
+      operationId: listMyUnits
+      summary: Сонгож болох машин
+      description: |
+        Диспетчерийн зөвшөөрсөн машин, сүүлд явсан нь эхэнд. Зөвхөн жолоочийн аппын token.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MyUnit'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit:
+    post:
+      tags: [DriverApp]
+      operationId: takeMyUnit
+      summary: Машинд суух
+      description: |
+        Өмнөх машины оноолт дуусна. Өөр жолоочтой машинд `409 occupied`: `take_over: true` бол тэр жолооч чөлөөлөгдөнө.
+        Замд гарсан маршрут дуусаагүй бол `409 on_route`. Зөвшөөрөгдөөгүй машин `404`.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit_id]
+              properties:
+                unit_id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                take_over:
+                  type: boolean
+                  default: false
+      responses:
+        '204':
+          description: Оноогдсон
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit/auto:
+    post:
+      tags: [DriverApp]
+      operationId: autoTakeMyUnit
+      summary: Нэвтрэхэд автоматаар оноох
+      description: |
+        Машингүй, сонгох нь ганц, тэр нь сул бол онооно. Бусад үед өөрчлөлтгүй.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assigned]
+                properties:
+                  assigned:
+                    type: boolean
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit/leave:
+    post:
+      tags: [DriverApp]
+      operationId: leaveMyUnit
+      summary: Машинаас буух
+      description: |
+        Машингүй бол өөрчлөлтгүй. Замд гарсан маршрут дуусаагүй бол `409 on_route`; өөрөө сонгох эрхгүй бол `404`.
+      security:
+        - DriverApp: []
+      responses:
+        '204':
+          description: Буусан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/routes:
@@ -7398,9 +7753,9 @@ paths:
     put:
       tags: [DriverApp]
       operationId: sendMyPhoto
-      summary: Диспетчерт зураг илгээх
+      summary: Диспетчерт зураг, файл илгээх
       description: |
-        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). `message_id`-г апп үүсгэнэ, давтан илгээхэд давхардахгүй.
+        Хүсэлтийн бие нь файл өөрөө: зураг ≤ 5 MB; PDF, макрогүй .docx, .xlsx ≤ 10 MB. `message_id`-г апп үүсгэнэ, давтан илгээхэд давхардахгүй.
       security:
         - DriverApp: []
       parameters:
@@ -7420,6 +7775,12 @@ paths:
         schema:
           type: string
           format: date-time
+      - name: X-File-Name
+        in: header
+        description: Файлын нэр, percent-кодлосон UTF-8. PDF, .docx, .xlsx-д заавал; зурагт хэрэггүй
+        schema:
+          type: string
+          maxLength: 2000
       requestBody:
         required: true
         content:
@@ -7432,6 +7793,18 @@ paths:
               type: string
               format: binary
           image/webp:
+            schema:
+              type: string
+              format: binary
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
             schema:
               type: string
               format: binary
@@ -7453,13 +7826,13 @@ paths:
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
         '413':
-          description: 5 MB-аас том
+          description: Зураг 5 MB, файл 10 MB-аас том
           content:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
         '415':
-          description: JPEG, PNG, WebP биш
+          description: JPEG, PNG, WebP, PDF, .docx, .xlsx биш
           content:
             application/problem+json:
               schema:
@@ -7494,6 +7867,45 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/messages/{message_id}/file:
+    parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [DriverApp]
+      operationId: getMyMessageFile
+      summary: Чатын файл
+      description: |
+        Зөвхөн өөрийн ярианых. Зөвхөн татагдана (`attachment`); зурагтай мессежид 404.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
                 format: binary
@@ -7791,9 +8203,9 @@ paths:
     put:
       tags: [Chat]
       operationId: sendChatPhoto
-      summary: Жолоочид зураг илгээх
+      summary: Жолоочид зураг, файл илгээх
       description: |
-        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Дүрэм `sendChatMessage`-тэй ижил.
+        Хүсэлтийн бие нь файл өөрөө: зураг ≤ 5 MB; PDF, макрогүй .docx, .xlsx ≤ 10 MB. Дүрэм `sendChatMessage`-тэй ижил.
       security:
         - OAuth2: []
       parameters:
@@ -7801,6 +8213,12 @@ paths:
         in: query
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: X-File-Name
+        in: header
+        description: Файлын нэр, percent-кодлосон UTF-8. PDF, .docx, .xlsx-д заавал; зурагт хэрэггүй
+        schema:
+          type: string
+          maxLength: 2000
       requestBody:
         required: true
         content:
@@ -7813,6 +8231,18 @@ paths:
               type: string
               format: binary
           image/webp:
+            schema:
+              type: string
+              format: binary
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
             schema:
               type: string
               format: binary
@@ -7834,13 +8264,13 @@ paths:
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
         '413':
-          description: 5 MB-аас том
+          description: Зураг 5 MB, файл 10 MB-аас том
           content:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
         '415':
-          description: JPEG, PNG, WebP биш
+          description: JPEG, PNG, WebP, PDF, .docx, .xlsx биш
           content:
             application/problem+json:
               schema:
@@ -7880,6 +8310,50 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/{driver_id}/messages/{message_id}/file:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Chat]
+      operationId: getChatFile
+      summary: Чатын файл
+      description: |
+        Эрх `chat.use`. Нийтийн холбоосгүй. Зөвхөн татагдана (`attachment`); зурагтай мессежид 404.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
                 format: binary
@@ -13956,9 +14430,44 @@ components:
               state:
                 type: string
                 enum: [todo, installed, finished]
+    DriverAppUnits:
+      type: object
+      required: [data, hidden]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name, plate_number]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              plate_number:
+                type: [string, 'null']
+        hidden:
+          description: Зөвшөөрсөн ч танд харагдахгүй машины тоо.
+          type: integer
+          minimum: 0
+    MyUnit:
+      type: object
+      required: [id, name, plate_number, current, occupied]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
+        current:
+          type: boolean
+        occupied:
+          description: Өөр жолооч явж байна.
+          type: boolean
     MyProfile:
       type: object
-      required: [id, name, login, organization, timezone, unit, consent]
+      required: [id, name, login, organization, timezone, unit, can_choose_unit, consent]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -13982,6 +14491,9 @@ components:
               type: string
             plate_number:
               type: [string, 'null']
+        can_choose_unit:
+          description: Диспетчер сонгох машин зөвшөөрсөн (`listMyUnits`).
+          type: boolean
         consent:
           type: object
           required: [version, accepted_at]
@@ -14133,7 +14645,7 @@ components:
         оноогдоогүй; `too_old` — 30 хоногоос хуучин; `proof_exists` — диспетчер баталгаа хавсаргасан.
     ChatMessage:
       type: object
-      required: [seq, id, sender, author, body, photo, order, written_at, received_at]
+      required: [seq, id, sender, author, body, photo, file, order, written_at, received_at]
       properties:
         seq:
           type: integer
@@ -14148,9 +14660,19 @@ components:
           description: Бичсэн ажилтны нэр. Жолоочийн мессежид null
         body:
           type: [string, 'null']
-          description: Зурагтай мессежид null
+          description: Зураг, файлтай мессежид null
         photo:
           type: boolean
+        file:
+          type: [object, 'null']
+          description: Зургаас бусад файл. `…/file`-аар татна
+          required: [name, size]
+          properties:
+            name:
+              type: string
+            size:
+              type: integer
+              description: Байт
         order:
           type: [object, 'null']
           required: [id, number]
@@ -14224,7 +14746,7 @@ components:
           $ref: '#/components/schemas/ChatDriver'
         last:
           type: object
-          required: [sender, body, photo, at, seen]
+          required: [sender, body, photo, file, at, seen]
           properties:
             sender:
               type: string
@@ -14233,6 +14755,16 @@ components:
               type: [string, 'null']
             photo:
               type: boolean
+            file:
+              type: [object, 'null']
+              description: Зургаас бусад файл. `…/file`-аар татна
+              required: [name, size]
+              properties:
+                name:
+                  type: string
+                size:
+                  type: integer
+                  description: Байт
             at:
               type: string
               format: date-time
@@ -14640,6 +15172,23 @@ components:
                         type: string
 
     PlacePhoto:
+      type: object
+      required: [id, content_type, size_bytes, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+        created_at:
+          type: string
+          format: date-time
+    UnitPhoto:
       type: object
       required: [id, content_type, size_bytes, created_at]
       properties:

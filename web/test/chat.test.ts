@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listChats, listMessages, type Message, sendMessage } from '@/chat/chat-api';
 import { changeOutbox, dropFromOutbox, outboxOf, patchOutbox, type Sending } from '@/chat/outbox';
+import { sizeText, toDocument } from '@/chat/files';
 import { dayLabel, isLate, mergeMessages, mergeRead, shortWhen, toBlocks } from '@/chat/chat-list';
 
 const TZ = 'Asia/Hovd';
@@ -13,6 +14,7 @@ const msg = (seq: number, sender: 'driver' | 'staff', minutesAgo: number, rest: 
   author: sender === 'staff' ? 'Туяа' : null,
   body: 'x',
   photo: false,
+  file: null,
   order: null,
   written_at: at(minutesAgo),
   received_at: at(minutesAgo),
@@ -69,26 +71,42 @@ describe('API', () => {
 
   it('бичвэр POST, зураг PUT; id-г давтан ашиглана', async () => {
     const f = reply(msg(1, 'staff', 0));
-    await sendMessage('d', { id: 'i', body: 'За', photo: null, order: { id: 'o', number: 5 } }, f);
+    await sendMessage('d', { id: 'i', body: 'За', photo: null, file: null, order: { id: 'o', number: 5 } }, f);
     expect(f.mock.calls[0]?.[0]).toBe('/api/v1/chats/d/messages');
     expect(JSON.parse(f.mock.calls[0]?.[1]?.body as string)).toEqual({ id: 'i', body: 'За', order_id: 'o' });
     const photo = new Blob(['x'], { type: 'image/jpeg' });
-    await sendMessage('d', { id: 'i', body: null, photo, order: null }, f);
+    await sendMessage('d', { id: 'i', body: null, photo, file: null, order: null }, f);
     expect(f.mock.calls[1]?.[0]).toBe('/api/v1/chats/d/messages/i');
     expect(f.mock.calls[1]?.[1]).toMatchObject({
       method: 'PUT',
       headers: { 'content-type': 'image/jpeg' },
       body: photo,
     });
+    const file = toDocument(new File(['x'], 'Падаан №5.PDF'));
+    await sendMessage('d', { id: 'i', body: null, photo: null, file, order: null }, f);
+    expect(f.mock.calls[2]?.[1]).toMatchObject({
+      method: 'PUT',
+      headers: { 'content-type': 'application/pdf', 'x-file-name': encodeURIComponent('Падаан №5.PDF') },
+    });
   });
 });
 
 it('илгээж буй мессеж яриа бүрд тусдаа, бүтээгүй нь үлдэнэ', () => {
-  const m: Sending = { id: 'a', body: 'x', photo: null, order: null, uri: null, error: null };
+  const m: Sending = { id: 'a', body: 'x', photo: null, file: null, order: null, uri: null, error: null };
   changeOutbox('d', (s) => [...s, m, { ...m, id: 'b' }]);
   patchOutbox('d', 'a', 'Сүлжээ');
   expect(outboxOf('d').map((x) => x.error)).toEqual(['Сүлжээ', null]);
   expect(outboxOf('e')).toEqual([]);
   dropFromOutbox('d', m);
   expect(outboxOf('d').map((x) => x.id)).toEqual(['b']);
+});
+
+it('файл: төрөл, хэмжээг илгээхээс өмнө шалгана; хуучин API `file` өгөхгүй', async () => {
+  for (const name of ['a.exe', 'a.docm', 'pdf']) expect(() => toDocument(new File(['x'], name))).toThrow('PDF, Word');
+  expect(() => toDocument(new File([], 'a.pdf'))).toThrow('хоосон');
+  expect(() => toDocument(new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'a.xlsx'))).toThrow('10 MB');
+  expect([sizeText(10), sizeText(250_000), sizeText(3_500_000)]).toEqual(['1 KB', '244 KB', '3.3 MB']);
+  const old = { ...msg(1, 'staff', 0), file: undefined };
+  const f = vi.fn<typeof fetch>(() => Promise.resolve(Response.json(old)));
+  expect((await sendMessage('d', { id: 'i', body: 'x', photo: null, file: null, order: null }, f)).file).toBeNull();
 });

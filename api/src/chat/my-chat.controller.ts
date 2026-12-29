@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Put, Query, Res, type StreamableFile } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, Put, Query, Res, type StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, driverOf, ForDriver, type Principal } from '../auth/principal';
@@ -18,7 +18,7 @@ import { driverChatChannel } from './chat-signal';
 
 const when = { written_at: time('written_at'), sent_at: time('sent_at') };
 const PostBody = z.strictObject({ id: messageId, body: messageText, order_id: orderId, ...when });
-const PhotoQuery = z.strictObject({ order_id: orderId, ...when });
+const FileQuery = z.strictObject({ order_id: orderId, ...when });
 
 @NeedsModule('delivery')
 @Controller('v1/my')
@@ -58,25 +58,35 @@ export class MyChatController {
 
   @Put('messages/:message_id')
   @HttpCode(200)
-  async photo(
+  async upload(
     @CurrentPrincipal() p: Principal,
     @Param('message_id') raw: string,
     @Query() query: unknown,
+    @Headers('x-file-name') name: string | undefined,
     @Body() body: unknown,
   ): Promise<MessageView> {
     const driver = driverOf(p);
-    const q = parse(PhotoQuery, query);
+    const q = parse(FileQuery, query);
     const m = { id: pathId(raw), body: null, order: q.order_id ?? null, writtenAt: writtenAt(q) };
-    return this.chat.postPhoto(p, driver, 'driver', m, body, (tx) => mine(tx, p, driver, m.order));
+    return this.chat.postFile(p, driver, 'driver', m, body, name, (tx) => mine(tx, p, driver, m.order));
   }
 
   @Get('messages/:message_id/photo')
+  async photo(
+    @CurrentPrincipal() p: Principal,
+    @Param('message_id') raw: string,
+    @Res({ passthrough: true }) res: { header(name: string, value: string): unknown },
+  ): Promise<StreamableFile> {
+    return this.chat.download(p, driverOf(p), pathId(raw), 'photo', res);
+  }
+
+  @Get('messages/:message_id/file')
   async file(
     @CurrentPrincipal() p: Principal,
     @Param('message_id') raw: string,
     @Res({ passthrough: true }) res: { header(name: string, value: string): unknown },
   ): Promise<StreamableFile> {
-    return this.chat.photo(p, driverOf(p), pathId(raw), res);
+    return this.chat.download(p, driverOf(p), pathId(raw), 'file', res);
   }
 
   /** Зөвхөн өөрийн ярианы дохионы суваг; агуулга дамжихгүй. */
