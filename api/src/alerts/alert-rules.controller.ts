@@ -242,7 +242,7 @@ async function load(tx: TenantTx, p: Principal, id: string): Promise<{ row: Rule
   if (!v) throw new NotFoundException();
   return { row, view: v };
 }
-async function loadEditable(tx: TenantTx, p: Principal, id: string): Promise<RuleRow> {
+export async function loadEditable(tx: TenantTx, p: Principal, id: string): Promise<RuleRow> {
   const r = await load(tx, p, id);
   if (!r.view.can_edit) throw new ForbiddenException('Энэ дүрэм танд харагдахгүй машинд ч хамаарна');
   return r.row;

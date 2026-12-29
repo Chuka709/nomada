@@ -3935,6 +3935,114 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /alert-rules/{rule_id}/recompute:
+    parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Events]
+      operationId: startAlertRecompute
+      summary: Дүрмийг өнгөрсөн хугацаанд дахин тооцох
+      description: |
+        Ар талд ажиллана. Одоогийн дүрмээр сүүлийн `days` хоногийн түүхийг тооцож анхааруулгыг шинэчилнэ. Хариу өгсөн
+        (хүлээн авсан, хариуцуулсан, тайлбартай), үргэлжилж байгаа анхааруулга хэвээр; дүрэмд таарахаа больсон нь
+        жагсаалт, тайлангаас хасагдана. Хэнд ч, webhook-т ч мэдэгдэл явахгүй. Эрх `geofences.edit` ба `positions.view`.
+        Дүрэм өөрчлөгдсөн, унтарсан, эсвэл байгууллагад өөр дахин тооцоо явагдаж байвал 409; машин × хоног 15500-аас их
+        бол 422.
+      security:
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, days]
+              properties:
+                version:
+                  description: Хэрэглэгчийн харсан дүрмийн хувилбар.
+                  type: integer
+                  minimum: 1
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 31
+      responses:
+        '202':
+          description: Дараалалд орсон
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRecompute'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    get:
+      tags: [Events]
+      operationId: getAlertRecompute
+      summary: Дүрмийн сүүлийн дахин тооцоо, явц
+      description: Эрх `geofences.edit` ба `positions.view`.
+      security:
+        - OAuth2: [geofences:write]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: '#/components/schemas/AlertRecompute'
+                      - type: 'null'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Events]
+      operationId: cancelAlertRecompute
+      summary: Дахин тооцоог зогсоох
+      description: Зогсоохоос өмнө шинэчилсэн машинуудын анхааруулга хэвээр үлдэнэ. Явагдаж байгаа тооцоо байхгүй бол 404.
+      security:
+        - OAuth2: [geofences:write]
+      responses:
+        '204':
+          description: Зогсоосон
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /reports/runs:
     get:
       tags: [Reports]
@@ -11438,7 +11546,7 @@ components:
     Alert:
       type: object
       required:
-        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, sensors, message, late, acknowledged_at, acknowledged_by, assignee]
+        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, sensors, message, late, recomputed, acknowledged_at, acknowledged_by, assignee]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -11504,6 +11612,9 @@ components:
           examples: [Приус машин Гараж орчимд 96 км/ц явж байна]
         late:
           type: boolean
+        recomputed:
+          description: Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн; хэнд ч мэдэгдээгүй.
+          type: boolean
         acknowledged_at:
           type: [string, 'null']
           format: date-time
@@ -11552,11 +11663,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/Alert'
         - type: object
-          required: [rule_version, match, conditions, can_act, deliveries, actions]
+          required: [rule_version, superseded_at, match, conditions, can_act, deliveries, actions]
           properties:
             rule_version:
               description: Маршрутын мэдэгдэлд 0.
               type: integer
+            superseded_at:
+              description: Дахин тооцоход дүрэмд таарахаа больж жагсаалтаас хасагдсан цаг. Хариу өгөх боломжгүй.
+              type: [string, 'null']
+              format: date-time
             match:
               type: string
               enum: [all, any]
@@ -12979,6 +13094,57 @@ components:
           minimum: 0
           maximum: 86400
           description: Анхааруулга дууссаны дараа энэ хугацаанд ижил машинд дахин мэдэгдэхгүй.
+    AlertRecompute:
+      type: object
+      required: [id, rule_version, from, to, status, units_total, units_done, added, removed, changed, kept, error, created_at, finished_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        rule_version:
+          type: integer
+        from:
+          type: string
+          format: date-time
+        to:
+          description: Захиалахаас 10 минутын өмнөх мөч.
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [queued, running, done, failed, cancelled]
+        units_total:
+          description: Ажиллаж эхлэхээс өмнө 0.
+          type: integer
+          minimum: 0
+        units_done:
+          type: integer
+          minimum: 0
+        added:
+          description: Нэмэгдсэн анхааруулга.
+          type: integer
+          minimum: 0
+        removed:
+          description: Дүрэмд таарахаа больсон тул хасагдсан.
+          type: integer
+          minimum: 0
+        changed:
+          description: Мэдэгдэх эсвэл дууссан цаг нь өөрчлөгдсөн.
+          type: integer
+          minimum: 0
+        kept:
+          type: integer
+          minimum: 0
+        error:
+          description: |
+            `failed` үед: `rule_changed`, `too_many_alerts`, `too_many_points`, `too_many_zones`, `timeout`, `unavailable`,
+            `crashed`, `internal`.
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
     AlertRulePreview:
       type: object
       required: [from, to, units_total, units_checked, units_without_ignition, alerts_total, units, examples]
