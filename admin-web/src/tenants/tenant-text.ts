@@ -146,6 +146,13 @@ export function historyText(h: Pick<HistoryItem, 'action' | 'object_id' | 'befor
       if (a['status'] !== b['status']) lines.push(`Төлөв: ${statusText(b['status'])} → ${statusText(a['status'])}`);
       return { title: 'Мэдээлэл өөрчилсөн', lines };
     }
+    case 'tenant.rule_limit': {
+      const text = (v: unknown): string => (v === null || v === undefined ? 'машины тооноос' : str(v));
+      return {
+        title: 'Дүрмийн ачааллын хязгаар өөрчилсөн',
+        lines: [`${text(b['rule_cost_limit'])} → ${text(a['rule_cost_limit'])}`],
+      };
+    }
     case 'tenant.invite_owner':
       return { title: 'Эзнийг урьсан', lines: [`${str(a['name'])}, ${str(a['email'])}`] };
     case 'data_export.send':

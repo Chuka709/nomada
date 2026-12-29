@@ -129,7 +129,12 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
   }, [refresh]);
   useEffect(() => {
     void canEditGeofences().then(setCanAct);
-    listRules().then(setRules, () => undefined); // шүүлтүүр л дутуу болно
+    listRules().then(
+      ({ data }) => {
+        setRules(data);
+      },
+      () => undefined,
+    ); // шүүлтүүр л дутуу болно
   }, []);
 
   const more = async () => {

@@ -154,6 +154,14 @@ describe('бичвэр', () => {
       'Машины лимит: 5 → 8',
       'Төлөв: Идэвхтэй → Төлбөрийн хаалт',
     ]);
+    expect(
+      historyText({
+        action: 'tenant.rule_limit',
+        object_id: null,
+        before: { rule_cost_limit: null },
+        after: { rule_cost_limit: 500 },
+      }).lines,
+    ).toEqual(['машины тооноос → 500']);
     expect(historyText({ action: 'шинэ.үйлдэл', object_id: null, before: null, after: null }).title).toBe(
       'шинэ.үйлдэл',
     );

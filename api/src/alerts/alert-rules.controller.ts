@@ -46,6 +46,9 @@ const GET_SQL = `SELECT ${COLS} FROM alert_rules r
    WHERE r.tenant_id = $1 AND r.id = $2::uuid AND r.archived_at IS NULL FOR UPDATE OF r`;
 const COUNT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('alert_rules:' || $1, 0))`;
 const COUNT_SQL = 'SELECT count(*)::int AS n FROM alert_rules WHERE tenant_id = $1 AND archived_at IS NULL';
+const COSTS_SQL = 'SELECT c.rule_id::text AS id, c.cost::int AS cost FROM app.alert_rule_costs($1) c';
+const LOAD_SQL = `SELECT coalesce(sum(c.cost) FILTER (WHERE c.enabled), 0)::float8 AS cost, app.alert_rule_limit($1) AS "limit"
+    FROM app.alert_rule_costs($1) c`;
 const INSERT_SQL = `INSERT INTO alert_rules
     (tenant_id, name, severity, enabled, match, conditions, schedule, min_duration_s, cooldown_s, all_units,
      message)
@@ -133,8 +136,15 @@ export interface AlertRuleView extends RuleInput {
   id: string;
   version: number;
   can_edit: boolean;
+  /** Ачаалал: машин × жин (app.alert_rule_costs). Дүрмийн зарим машин нь харагдахгүй хэрэглэгчид null. */
+  cost: number | null;
   created_at: string;
   updated_at: string;
+}
+/** Асаалттай бүх дүрмийн ачаалал ба байгууллагын хязгаар. */
+export interface RuleLoad {
+  cost: number;
+  limit: number;
 }
 
 /** Хадгалсан мөр → дүрэм: геозоны id нь зөвхөн холбоосын хүснэгтэд (нэг үнэн). */
@@ -193,7 +203,7 @@ async function visibleTargets(tx: TenantTx, p: Principal, units: string[], group
 }
 
 /** Хэрэглэгчид харагдах хэлбэр; түүнд огт хамаагүй дүрэм бол null. Далд машин, бүлгийн id-г гаргахгүй. */
-function view(row: RuleRow, p: Principal, visible: Visible | null): AlertRuleView | null {
+function view(row: RuleRow, p: Principal, visible: Visible | null, costs: ReadonlyMap<string, number>): AlertRuleView | null {
   const rule = toRule(row);
   let whole = true;
   if (visible) {
@@ -208,6 +218,7 @@ function view(row: RuleRow, p: Principal, visible: Visible | null): AlertRuleVie
     ...rule,
     version: row.version,
     can_edit: whole && p.permissions.includes('geofences.edit'),
+    cost: whole ? (costs.get(row.id) ?? 0) : null,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -232,13 +243,29 @@ async function writeLinks(tx: TenantTx, tenantId: string, id: string, rule: Rule
     if (added.length !== ids.length) throw new UnprocessableEntityException(link.missing);
   }
 }
+const ruleCosts = async (tx: TenantTx, tenantId: string): Promise<Map<string, number>> =>
+  new Map((await tx.query<{ id: string; cost: number }>(COSTS_SQL, [tenantId])).map((r) => [r.id, r.cost]));
+async function ruleLoad(tx: TenantTx, tenantId: string): Promise<RuleLoad> {
+  const [r] = await tx.query<RuleLoad>(LOAD_SQL, [tenantId]);
+  if (!r) throw new Error('дүрмийн ачаалал хоосон');
+  return r;
+}
+/** Ачааллыг хязгаараас давуулж нэмэгдүүлэхгүй. Аль хэдийн давсан бол (машин нэмэгдсэн) багасгах, унтраах нь болно. */
+async function assertLoad(tx: TenantTx, p: Principal, before: number): Promise<void> {
+  const now = await ruleLoad(tx, p.tenantId);
+  if (now.cost <= before || now.cost <= now.limit) return;
+  const size = p.unitAccess === 'all' ? ` (${String(now.cost)}, хязгаар ${String(now.limit)})` : '';
+  throw new ConflictException(
+    `Дүрмийн ачаалал хязгаараас хэтэрнэ${size}. Дүрмийн машин, геозоныг цөөлөх эсвэл хэрэггүй дүрмээ унтраана уу`,
+  );
+}
 const record = (tx: TenantTx, p: Principal, id: string, rule: RuleInput, archived = false): Promise<unknown> =>
   tx.query(VERSION_SQL, [p.tenantId, id, p.userId, archived, JSON.stringify(rule)]);
 
 async function load(tx: TenantTx, p: Principal, id: string): Promise<{ row: RuleRow; view: AlertRuleView }> {
   const [row] = await tx.query<RuleRow>(GET_SQL, [p.tenantId, id]);
   if (!row) throw new NotFoundException();
-  const v = view(row, p, await visibleTargets(tx, p, row.unit_ids, row.group_ids));
+  const v = view(row, p, await visibleTargets(tx, p, row.unit_ids, row.group_ids), await ruleCosts(tx, p.tenantId));
   if (!v) throw new NotFoundException();
   return { row, view: v };
 }
@@ -269,7 +296,7 @@ export class AlertRulesController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentPrincipal() p: Principal): Promise<{ data: AlertRuleView[] }> {
+  async list(@CurrentPrincipal() p: Principal): Promise<{ data: AlertRuleView[]; load: RuleLoad | null }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     return this.db.withTenant(p.tenantId, async (tx) => {
       const rows = await tx.query<RuleRow>(LIST_SQL, [p.tenantId]);
@@ -279,7 +306,12 @@ export class AlertRulesController {
         rows.flatMap((r) => r.unit_ids),
         rows.flatMap((r) => r.group_ids),
       );
-      return { data: rows.flatMap((r) => view(r, p, visible) ?? []) };
+      const costs = await ruleCosts(tx, p.tenantId);
+      return {
+        data: rows.flatMap((r) => view(r, p, visible, costs) ?? []),
+        // Байгууллагын нийт хэмжээг бүх машиныг хардаг хүнд л.
+        load: visible ? null : await ruleLoad(tx, p.tenantId),
+      };
     });
   }
 
@@ -308,9 +340,11 @@ export class AlertRulesController {
         if ((c?.n ?? 0) >= MAX_ALERT_RULES) {
           throw new ConflictException(`Дүрэм ${String(MAX_ALERT_RULES)}-аас олон байж болохгүй`);
         }
+        const before = rule.enabled ? (await ruleLoad(tx, p.tenantId)).cost : null;
         const [row] = await tx.query<{ id: string }>(INSERT_SQL, [p.tenantId, ...values(rule)]);
         if (!row) throw new Error('дүрэм үүссэнгүй');
         await writeLinks(tx, p.tenantId, row.id, rule);
+        if (before !== null) await assertLoad(tx, p, before);
         await record(tx, p, row.id, rule);
         res.header('Location', `/v1/alert-rules/${row.id}`);
         return (await load(tx, p, row.id)).view;
@@ -352,6 +386,8 @@ export class AlertRulesController {
     const { version, ...patch } = parse(UpdateBody, body);
     return this.named(() =>
       this.db.withTenant(p.tenantId, async (tx) => {
+        const heavier = patch.scope !== undefined || patch.conditions !== undefined || patch.enabled === true;
+        if (heavier) await tx.query(COUNT_LOCK_SQL, [p.tenantId]);
         const row = await loadEditable(tx, p, id);
         if (row.version !== version) {
           throw new ConflictException('Дүрмийг өөр хүн өөрчилсөн байна. Хуудсыг шинэчлээд дахин оролдоно уу');
@@ -359,8 +395,10 @@ export class AlertRulesController {
         // JSON-д undefined байхгүй: ирсэн талбар бүр утгатай.
         const rule: RuleInput = sound({ ...toRule(row), ...(patch as Partial<RuleInput>) });
         if (patch.scope) await assertScope(tx, p, patch.scope);
+        const before = heavier && rule.enabled ? (await ruleLoad(tx, p.tenantId)).cost : null;
         await tx.query(UPDATE_SQL, [p.tenantId, id, ...values(rule)]);
         if (patch.scope ?? patch.conditions) await writeLinks(tx, p.tenantId, id, rule);
+        if (before !== null) await assertLoad(tx, p, before);
         await record(tx, p, id, rule);
         return (await load(tx, p, id)).view;
       }),

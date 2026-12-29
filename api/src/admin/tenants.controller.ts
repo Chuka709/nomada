@@ -12,6 +12,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -109,7 +110,15 @@ export interface AdminTenant {
   created_at: string;
 }
 
+const RuleLimitBody = z.strictObject({
+  /** null — машины тооноос тооцдог үндсэн хязгаар. */
+  limit: z.number().int().min(0).max(10_000_000).nullable(),
+  reason: z.string().trim().min(3).max(1000),
+});
+
 export interface AdminTenantDetail extends AdminTenant {
+  /** Анхааруулгын дүрмийн ачаалал. */
+  rule_load: { cost: number; limit: number; custom: boolean; rules: number };
   owners: { name: string; email: string | null; status: string; joined: boolean }[];
   /** Төлбөрийн бүртгэл: сар бүр тоологдсон машин, шинэ нь эхэндээ, 12 хүртэл. */
   months: { month: string; units: number }[];
@@ -239,7 +248,27 @@ export class TenantsController {
         [staff.staffId, id],
       );
       if (!row) throw new NotFoundException('харилцагч олдсонгүй');
-      return { ...row, created_at: row.created_at.toISOString() };
+      const [load] = await this.db.query<AdminTenantDetail['rule_load']>(
+        `SELECT cost::float8 AS cost, cost_limit AS "limit", custom, rules FROM platform.tenant_rule_load($1, $2)`,
+        [staff.staffId, id],
+      );
+      if (!load) throw new Error('tenant_rule_load хоосон');
+      return { ...row, created_at: row.created_at.toISOString(), rule_load: load };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Анхааруулгын дүрмийн ачааллын хязгаар: тусгай тоо эсвэл null бол үндсэн. */
+  @Put(':id/rule-limit')
+  @HttpCode(204)
+  @RequireStaff('tenants.update')
+  async ruleLimit(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string, @Body() body: unknown): Promise<void> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = RuleLimitBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    try {
+      await this.db.query('SELECT platform.set_tenant_rule_limit($1, $2, $3, $4)', [staff.staffId, id, parsed.data.limit, parsed.data.reason]);
     } catch (err) {
       throw dbError(err);
     }

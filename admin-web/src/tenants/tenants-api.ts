@@ -22,6 +22,7 @@ const Detail = Tenant.extend({
     z.object({ name: z.string(), email: z.string().nullable(), status: z.string(), joined: z.boolean() }),
   ),
   months: z.array(z.object({ month: z.string(), units: z.number() })),
+  rule_load: z.object({ cost: z.number(), limit: z.number(), custom: z.boolean(), rules: z.number() }),
 });
 export type TenantDetail = z.infer<typeof Detail>;
 const Json = z.record(z.string(), z.unknown()).nullable();
@@ -58,6 +59,10 @@ export const updateTenant = async (
   body: { name?: string; unit_limit?: number; status?: Status; reason: string },
 ): Promise<void> => {
   await call(z.null(), path(id), { method: 'PATCH', body });
+};
+/** `limit` null — машины тооноос тооцдог үндсэн хязгаар. */
+export const setRuleLimit = async (id: string, body: { limit: number | null; reason: string }): Promise<void> => {
+  await call(z.null(), path(id, '/rule-limit'), { method: 'PUT', body });
 };
 const DataExport = z.object({
   id: z.string(),
