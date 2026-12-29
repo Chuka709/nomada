@@ -31,6 +31,12 @@ SELECT pg_temp.expect_error($$INSERT INTO app.device_models (id, vendor, name, p
 SELECT pg_temp.expect_error($$INSERT INTO app.device_models (id, vendor, name, protocol, port, commands)
   VALUES ('x-y', 'X', 'Y', 'gt06', 5023, '[]')$$, '23514', 'commands объект биш');
 
+-- Тохируулах заавар (20270224000100): зөвхөн мэдэгдэх орлуулга, хаяг хатуу бичигдээгүй, SMS-д багтана.
+SELECT pg_temp.expect_eq((SELECT count(*) FROM app.device_models WHERE config_profile <> '{}'), 7, 'профайлтай загвар');
+SELECT pg_temp.expect_eq((SELECT count(*) FROM app.device_models, jsonb_array_elements(config_profile->'steps') s
+  WHERE regexp_replace(s->>'command', '\{(host|ip|backup_host|port|apn)\}', '', 'g') ~ '[{}]'
+     OR s->>'command' ~ '[0-9]+\.[0-9]+\.[0-9]+' OR length(s->>'command') > 100), 0, 'командын загвар зөв');
+
 -- gps_app: tenant-гүйгээр ч уншина (нийтийн лавлах), бичих эрхгүй.
 SET LOCAL ROLE gps_app;
 SELECT pg_temp.expect_eq((SELECT count(*) FROM app.device_models WHERE status = 'active'), 11, 'апп уншина');

@@ -5606,6 +5606,54 @@ label.rt-free__row {
   font-size: 13px;
 }
 
+.unit-setup summary {
+  width: fit-content;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.unit-setup[open] summary {
+  margin-bottom: var(--space-3);
+  color: var(--ink);
+}
+.unit-setup p,
+.unit-setup__notes {
+  max-width: 60ch;
+  margin: var(--space-3) 0;
+}
+.unit-setup__apn {
+  max-width: 280px;
+}
+.unit-setup__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding-left: var(--space-5);
+}
+.unit-setup__cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+/* Эхний зай командын хэсэг: нугалж, нуухгүй. */
+.unit-setup__cmd code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.unit-setup__notes {
+  padding-left: var(--space-5);
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.unit-setup__row {
+  display: contents;
+}
+
 /* ---------- Тохиргоо хуулах ---------- */
 .uc-done {
   margin: var(--space-4) 0;

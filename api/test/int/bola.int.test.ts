@@ -59,6 +59,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/data-export-links/file': 'tenant',
   'GET /v1/device-models': 'scoped',
   'GET /v1/device-models/:model_id': 'scoped',
+  'GET /v1/device-models/:model_id/setup': 'scoped',
   'GET /v1/states': 'tenant',
   'GET /v1/units/:unit_id/state': 'tenant',
   'GET /v1/groups': 'tenant',
@@ -316,6 +317,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/install/jobs/accept': 'scoped',
   // Өөр суурилуулагч, өөр ажлын машин: install-work.int.test.ts.
   'GET /v1/install/models': 'scoped',
+  'GET /v1/install/models/:model_id/setup': 'scoped',
   'POST /v1/install/jobs/:job_id/finish': 'scoped',
   'POST /v1/install/jobs/:job_id/units': 'scoped',
   'GET /v1/install/jobs/:job_id/units/:unit_id': 'scoped',

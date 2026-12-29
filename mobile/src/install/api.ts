@@ -85,6 +85,8 @@ const Unit = z.object({
       id: z.string(),
       identifier: z.string(),
       model: z.string().nullable(),
+      // API-ийн өмнөх хувилбарт байхгүй.
+      model_id: z.string().nullable().default(null),
       mine: z.boolean(),
       sim_phone: z.string().nullable(),
       sim_iccid: z.string().nullable(),
@@ -115,6 +117,17 @@ const photoPath = (job: string, unit: string, id: string): string =>
 
 export const listModels = async (): Promise<DeviceModel[]> =>
   (await ask(z.object({ data: z.array(Model) }), 'install/models')).data;
+const Setup = z.object({
+  model: z.string(),
+  server: z.object({ host: z.string().nullable(), ip: z.string().nullable(), port: z.number() }),
+  steps: z.array(z.object({ key: z.string(), command: z.string().nullable() })),
+  leading_spaces: z.number(),
+  factory_password: z.string().nullable(),
+  confirmed: z.boolean(),
+});
+export type DeviceSetup = z.infer<typeof Setup>;
+export const getSetup = (model: string): Promise<DeviceSetup> =>
+  ask(Setup, `install/models/${encodeURIComponent(model)}/setup`);
 export const getUnit = (job: string, unit: string): Promise<InstallerUnit> => ask(Unit, unitPath(job, unit));
 export const addUnit = async (job: string, plate_number: string, type: string): Promise<string> =>
   (await ask(z.object({ id: z.string() }), `${jobPath(job)}/units`, { plate_number, type })).id;
