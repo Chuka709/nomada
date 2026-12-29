@@ -51,6 +51,14 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/me/sessions': 'tenant',
   'DELETE /v1/me/sessions/:session_id': 'tenant',
   'POST /v1/realtime/token': 'scoped',
+  // Бусдын хүсэлт: support-tickets.int.test.ts.
+  'GET /v1/support/tickets': 'tenant',
+  'POST /v1/support/tickets': 'tenant',
+  'GET /v1/support/unread': 'tenant',
+  'GET /v1/support/tickets/:ticket_id': 'tenant',
+  'POST /v1/support/tickets/:ticket_id/messages': 'tenant',
+  'POST /v1/support/tickets/:ticket_id/read': 'tenant',
+  'POST /v1/support/tickets/:ticket_id/close': 'tenant',
   // Бусдын багц, холбоос: data-exports.int.test.ts.
   'GET /v1/data-exports': 'tenant',
   'POST /v1/data-exports': 'tenant',

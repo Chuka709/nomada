@@ -39,6 +39,9 @@ const Schema = z.object({
   SMTP_USER: blank(z.string()),
   SMTP_PASSWORD: blank(z.string()),
   SMTP_FROM: z.string().min(3).default('Nomada <no-reply@nomada.local>'),
+  // Харилцагчийн шинэ хүсэлт очих манай хайрцаг. Хоосон бол ажилтан зөвхөн админ вэбээс харна.
+  SUPPORT_EMAIL: blank(z.email()),
+  ADMIN_WEB_URL: blank(z.url({ protocol: /^https?$/ }).transform((v) => v.replace(/\/+$/, ''))),
   TELEGRAM_BOT_TOKEN: blank(z.string().regex(/^\d+:[\w-]+$/)),
   TELEGRAM_API_URL: z.url({ protocol: /^https?$/ }).default('https://api.telegram.org').transform((v) => v.replace(/\/+$/, '')),
   // Олон notify процесстэй бол зөвхөн нэгд нь true: Telegram зэрэг хоёр асуултыг татгалздаг.
@@ -53,6 +56,7 @@ const Schema = z.object({
   // Зөвхөн local, тест: http://localhost push үйлчилгээ рүү илгээнэ.
   PUSH_ALLOW_LOCAL: z.stringbool().default(false),
 }).refine((e) => !e.VAPID_PRIVATE_KEY || e.VAPID_SUBJECT, { path: ['VAPID_SUBJECT'], error: 'VAPID_PRIVATE_KEY-тэй хамт заавал' })
+  .refine((e) => !e.SUPPORT_EMAIL || e.ADMIN_WEB_URL, { path: ['ADMIN_WEB_URL'], error: 'SUPPORT_EMAIL-тэй хамт заавал' })
   .refine((e) => !e.LOGIN_EVENTS_CLIENT_SECRET || e.LOGIN_EVENTS_REALM_URL, { path: ['LOGIN_EVENTS_REALM_URL'], error: 'LOGIN_EVENTS_CLIENT_SECRET-тэй хамт заавал' })
   .refine((e) => !e.LOGIN_EVENTS_DRIVER_CLIENT_SECRET || e.LOGIN_EVENTS_DRIVER_REALM_URL, { path: ['LOGIN_EVENTS_DRIVER_REALM_URL'], error: 'LOGIN_EVENTS_DRIVER_CLIENT_SECRET-тэй хамт заавал' })
   .refine((e) => !e.LOGIN_EVENTS_INSTALLER_CLIENT_SECRET || e.LOGIN_EVENTS_INSTALLER_REALM_URL, { path: ['LOGIN_EVENTS_INSTALLER_REALM_URL'], error: 'LOGIN_EVENTS_INSTALLER_CLIENT_SECRET-тэй хамт заавал' });

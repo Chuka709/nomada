@@ -21,6 +21,8 @@ export const STAFF_PERMISSIONS = [
   'installations.manage',
   // Байгууллагын бүх өгөгдлийг эзэнд нь татуулах холбоос (M09). Файлыг ажилтан өөрөө татаж чадахгүй.
   'data_exports.send',
+  // Харилцагчийн дэмжлэгийн хүсэлт (M09): харах, хариулах, хаах.
+  'support_tickets.manage',
   // Модуль ба үнэ (M09, ADR-0024): харах; үнэ, гэрээний үнэ, модуль, хүсэлт шийдэх.
   'billing.view',
   'billing.manage',
@@ -29,11 +31,11 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   super_admin: STAFF_PERMISSIONS,
-  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'billing.view'],
+  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'billing.view'],
   // Суурилуулагч харна; оноолтыг дэмжлэг хийнэ (ADR-0016 §6, platform.assign_device ч шалгана).
   installer: ['unknown_devices.view'],
   // Төлбөр, нэхэмжлэл (M09): лимит, блоклох (зөөлөн блок — docs/07 төлбөрийн урсгал).
-  finance: ['tenants.view', 'tenants.update', 'billing.view', 'billing.manage'],
+  finance: ['tenants.view', 'tenants.update', 'support_tickets.manage', 'billing.view', 'billing.manage'],
 };
 
 export function isStaffRole(value: string): value is StaffRole {

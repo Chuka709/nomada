@@ -80,6 +80,8 @@ tags:
     description: Модуль, үнэ.
   - name: DataExports
     description: Байгууллагын бүх өгөгдлийг татах.
+  - name: Support
+    description: Nomada-гийн дэмжлэгт хандах хүсэлт.
   - name: ApiKeys
     description: Гадны системийн API түлхүүр (docs/16 «Нэвтрэлт ба эрх»).
   - name: Devices
@@ -5392,6 +5394,182 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+  /support/tickets:
+    get:
+      tags: [Support]
+      operationId: listSupportTickets
+      summary: Дэмжлэгийн хүсэлтүүд
+      description: |
+        Сүүлд хөдөлсөн нь эхэндээ. Хүн бүр өөрийнхөө, `users.manage` эрхтэй хүн байгууллагын бүх хүсэлтийг харна.
+        Төлбөр хоцорсон, гэрээ зогссон байгууллагад ч нээлттэй.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: after
+          in: query
+          description: Өмнөх хариуны `next_cursor`.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/SupportTicket'
+                  next_cursor:
+                    type: [string, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+    post:
+      tags: [Support]
+      operationId: openSupportTicket
+      summary: Хүсэлт нээх
+      description: Ижил `id`-аар дахин илгээвэл шинээр үүсэхгүй. Нэг хүн өдөрт 10 хүсэлт.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/SupportTicketNew'
+      responses:
+        '200':
+          $ref: './components/resources.yaml#/components/responses/SupportTicket'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /support/unread:
+    get:
+      tags: [Support]
+      operationId: countUnreadSupport
+      summary: Уншаагүй хариутай өөрийн хүсэлтийн тоо
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count:
+                    type: integer
+                    minimum: 0
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+  /support/tickets/{ticket_id}:
+    parameters:
+      - $ref: './components/resources.yaml#/components/parameters/TicketId'
+    get:
+      tags: [Support]
+      operationId: getSupportTicket
+      summary: Хүсэлт, бичилцсэн түүх
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          $ref: './components/resources.yaml#/components/responses/SupportTicket'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+  /support/tickets/{ticket_id}/messages:
+    parameters:
+      - $ref: './components/resources.yaml#/components/parameters/TicketId'
+    post:
+      tags: [Support]
+      operationId: postSupportMessage
+      summary: Хүсэлтэд нэмж бичих
+      description: Хаагдсан хүсэлт дахин нээгдэнэ. Ижил `id` нэг л удаа бичигдэнэ. Нэг хүн цагт 60 мессеж.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, body]
+              properties:
+                id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+      responses:
+        '200':
+          $ref: './components/resources.yaml#/components/responses/SupportTicket'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /support/tickets/{ticket_id}/read:
+    parameters:
+      - $ref: './components/resources.yaml#/components/parameters/TicketId'
+    post:
+      tags: [Support]
+      operationId: readSupportTicket
+      summary: Хариуг уншсан гэж тэмдэглэх
+      description: Зөвхөн хүсэлт бичсэн хүнийхэд үйлчилнэ.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+  /support/tickets/{ticket_id}/close:
+    parameters:
+      - $ref: './components/resources.yaml#/components/parameters/TicketId'
+    post:
+      tags: [Support]
+      operationId: closeSupportTicket
+      summary: Хүсэлтээ хаах
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          $ref: './components/resources.yaml#/components/responses/SupportTicket'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
   /data-exports:

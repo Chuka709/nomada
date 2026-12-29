@@ -485,3 +485,14 @@ dialog.uf-dialog::backdrop {
     gap: 0;
   }
 }
+/* ---------- Дэмжлэгийн хүсэлт ---------- */
+.ad-internal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: auto;
+}
+/* Дотоод тэмдэглэлийг харилцагчид явах хариутай андуурахгүй. */
+.nm-reply:has(.ad-internal :checked) .nm-reply__text {
+  background: var(--warning-tint);
+}

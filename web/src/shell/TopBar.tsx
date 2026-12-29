@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
 import { ChatNav } from '@/chat/ChatNav';
 import type { Module } from '@/billing/module-text';
+import { SupportNav } from '@/support/SupportNav';
 import { AccountMenu } from './AccountMenu';
 import { Logo } from './Logo';
 import { LogoutForm } from './LogoutForm';
@@ -55,6 +56,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
           <AlertsNav current={current === '/alerts'} user={email} />
         </IfModule>
       </nav>
+      <SupportNav current={current === '/support'} />
       <Link
         href="/settings/unit-fields"
         className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link"

@@ -1318,3 +1318,70 @@ svg.nm-ui {
     padding-inline: 0;
   }
 }
+
+/* ---------- Дэмжлэгийн хүсэлт (харилцагчийн ба админ вэб) ---------- */
+.nm-thread {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  list-style: none;
+}
+.nm-thread li {
+  padding: var(--space-4);
+}
+.nm-thread li + li {
+  border-top: 1px solid var(--border);
+}
+.nm-thread .is-staff {
+  background: var(--brand-tint);
+}
+.nm-thread .is-internal {
+  background: var(--warning-tint);
+}
+.nm-thread p {
+  margin: 0;
+}
+.nm-thread__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+.nm-thread__who time {
+  margin-left: auto;
+}
+.nm-thread__note {
+  color: var(--warning);
+  font-weight: 500;
+}
+.nm-thread .nm-thread__body {
+  max-width: 72ch;
+  margin-top: var(--space-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.nm-reply {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+.nm-reply p {
+  margin: 0;
+}
+.nm-reply__text {
+  height: auto;
+  min-height: 96px;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+.nm-reply__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}

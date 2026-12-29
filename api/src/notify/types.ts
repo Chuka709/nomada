@@ -197,6 +197,25 @@ export const ClosingMail = z
   .transform((r) => ({ ...r, message_id: `closing-${r.id}` }));
 export type ClosingMail = z.infer<typeof ClosingMail>;
 
+/** `app.claim_support_mails()`-ийн мөр: `inbox` — манай дэмжлэгийн хайрцаг (хаяггүй), `reply` — хүсэлт бичсэн хүн. */
+export const SupportMail = z
+  .object({
+    tenant_id: z.string(),
+    id: z.string(),
+    attempt: z.number().int(),
+    kind: z.enum(['inbox', 'reply']),
+    ticket_id: z.string(),
+    number: z.coerce.number().int(),
+    subject: z.string(),
+    category: z.string(),
+    urgent: z.boolean(),
+    organization: z.string(),
+    user_name: z.string(),
+    email: z.string().nullable(),
+  })
+  .transform((r) => ({ ...r, message_id: `support-${r.id}` }));
+export type SupportMail = z.infer<typeof SupportMail>;
+
 /** `app.claim_driver_pushes()`-ийн мөр: жолоочийн нэг төхөөрөмж рүү явах мэдэгдэл (ADR-0022 §7). */
 export const DriverPush = z
   .object({
