@@ -48,6 +48,16 @@ SELECT app.post_chat_message('ac000000-0000-7000-8000-0000000000d1', 'ac000000-0
 RESET ROLE;
 DELETE FROM orders WHERE id = 'ac000000-0000-7000-8000-0000000000a1';
 SELECT pg_temp.expect_true((SELECT order_id IS NULL AND photo_id IS NOT NULL FROM chat_messages WHERE id = 'ac000000-0000-7000-8000-0000000000e5'), 'захиалга устахад мессеж үлдэнэ');
+CREATE FUNCTION pg_temp.post_file(p_type text, p_name text, p_size integer) RETURNS text LANGUAGE sql AS $$
+  SELECT r.result FROM app.post_chat_message('ac000000-0000-7000-8000-0000000000d1', gen_random_uuid(), 'staff', NULL, NULL, gen_random_uuid(), p_type, NULL, now(), p_name, p_size) r $$;
+SET LOCAL ROLE gps_app;
+SELECT pg_temp.expect_true(pg_temp.post_file('application/pdf', 'Падаан 5.pdf', 100) = 'ok', 'PDF хадгална');
+SELECT pg_temp.expect_error($$SELECT pg_temp.post_file('application/pdf', NULL, NULL)$$, '23514', 'нэргүй файл');
+SELECT pg_temp.expect_error($$SELECT pg_temp.post_file('image/png', 'a.png', 1)$$, '23514', 'зураг нэргүй');
+SELECT pg_temp.expect_error($$SELECT pg_temp.post_file('application/pdf', 'a/b.pdf', 1)$$, '23514', 'замтай нэр');
+SELECT pg_temp.expect_error($$SELECT pg_temp.post_file('application/pdf', 'a.pdf', 10485761)$$, '23514', 'хэт том');
+SELECT pg_temp.expect_error($$SELECT pg_temp.post_file('text/html', 'a.html', 1)$$, '23514', 'өөр төрөл');
+RESET ROLE;
 DELETE FROM drivers WHERE id = 'ac000000-0000-7000-8000-0000000000d1';
 SELECT pg_temp.expect_true((SELECT count(*) = 1 FROM chat_messages WHERE tenant_id = 'ac000000-0000-7000-8000-000000000001'), 'жолоочийг устгахад яриа арилна');
 SELECT set_config('app.tenant_id', 'ac000000-0000-7000-8000-000000000002', true);

@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
+/** Өмнөх хувилбарын API энэ талбаргүй. */
+const ChatFile = z.object({ name: z.string(), size: z.number() }).nullable().default(null);
 const Message = z.object({
   /** Яриа дотроо 1-ээс алгасалгүй өснө. */
   seq: z.number(),
@@ -10,6 +12,7 @@ const Message = z.object({
   author: z.string().nullable(),
   body: z.string().nullable(),
   photo: z.boolean(),
+  file: ChatFile,
   order: z.object({ id: z.string(), number: z.number() }).nullable(),
   written_at: z.string(),
   received_at: z.string(),
@@ -32,6 +35,7 @@ const Chat = z.object({
     sender: z.enum(['driver', 'staff']),
     body: z.string().nullable(),
     photo: z.boolean(),
+    file: ChatFile,
     at: z.string(),
     seen: z.boolean(),
   }),
@@ -83,12 +87,19 @@ export interface Outgoing {
   id: string;
   body: string | null;
   photo: Blob | null;
+  /** Зургаас бусад файл. */
+  file: File | null;
   order: { id: string; number: number } | null;
 }
 export async function sendMessage(driver: string, m: Outgoing, fetchFn: typeof fetch = fetch): Promise<Message> {
-  if (m.photo) {
+  const upload = m.file ?? m.photo;
+  if (upload) {
     const q = m.order ? `?order_id=${encodeURIComponent(m.order.id)}` : '';
-    const init = { method: 'PUT', headers: { 'content-type': m.photo.type }, body: m.photo };
+    const headers = {
+      'content-type': upload.type,
+      ...(m.file ? { 'x-file-name': encodeURIComponent(m.file.name) } : {}),
+    };
+    const init = { method: 'PUT', headers, body: upload };
     return parse(
       Message,
       await call(`${one(driver)}/messages/${encodeURIComponent(m.id)}${q}`, init, fetchFn, UPLOAD_TIMEOUT_MS),
@@ -102,3 +113,5 @@ export async function markRead(driver: string, seq: number, fetchFn: typeof fetc
 }
 export const chatPhotoUrl = (driver: string, message: string): string =>
   `/api/v1/${one(driver)}/messages/${encodeURIComponent(message)}/photo`;
+export const chatFileUrl = (driver: string, message: string): string =>
+  `/api/v1/${one(driver)}/messages/${encodeURIComponent(message)}/file`;
