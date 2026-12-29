@@ -182,6 +182,21 @@ export const DataExportMail = z
   .transform((r) => ({ ...r, message_id: `export-${r.export_id}-${r.user_id}-${String(r.queued_at.getTime())}` }));
 export type DataExportMail = z.infer<typeof DataExportMail>;
 
+/** `app.claim_closing_mails()`-ийн мөр: гэрээ дууссан байгууллагын эзэнд (M09). */
+export const ClosingMail = z
+  .object({
+    id: z.string(),
+    kind: z.enum(['closed', 'reminder', 'deleted']),
+    attempt: z.number().int(),
+    email: z.string(),
+    organization: z.string(),
+    timezone: z.string(),
+    purge_after: z.date(),
+    finished_at: z.date().nullable(),
+  })
+  .transform((r) => ({ ...r, message_id: `closing-${r.id}` }));
+export type ClosingMail = z.infer<typeof ClosingMail>;
+
 /** `app.claim_driver_pushes()`-ийн мөр: жолоочийн нэг төхөөрөмж рүү явах мэдэгдэл (ADR-0022 §7). */
 export const DriverPush = z
   .object({

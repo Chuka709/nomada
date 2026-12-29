@@ -332,3 +332,31 @@ it('өгөгдөл татах холбоос: зөвхөн дэмжлэг, ер�
   expect((await call('POST', '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff/data-exports', STAFF.support.sub, { reason: 'утсаар хүссэн' })).statusCode).toBe(404);
   await owner((c) => c.query('DELETE FROM data_exports WHERE tenant_id = $1', [t]));
 });
+
+it('гэрээ дууссаны устгал: super_admin л батална, хугацаа болоогүй бол 409, баталсны дараа нээхгүй', async () => {
+  const t = 'da000000-0000-7000-8000-0000000000e2';
+  await owner((c) => c.query(`INSERT INTO tenants (id, name, unit_limit) VALUES ($1, 'Хаагдах ХХК', 5)`, [t]));
+  const url = `/admin/v1/tenants/${t}/purge`;
+  const body = { name: 'Хаагдах ХХК', reason: 'гэрээ дууссан' };
+  const mine = async (sub: string) =>
+    (await call('GET', '/admin/v1/tenants/closings', sub)).json<{ items: { tenant_id: string }[] }>().items.find((x) => x.tenant_id === t);
+  expect((await call('GET', '/admin/v1/tenants/closings', STAFF.installer.sub)).statusCode).toBe(403);
+  expect((await call('POST', url, STAFF.super.sub, body)).statusCode).toBe(404);
+
+  await call('PATCH', `/admin/v1/tenants/${t}`, STAFF.super.sub, { status: 'suspended', reason: 'гэрээ дууссан' });
+  expect(await mine(STAFF.support.sub)).toMatchObject({ state: 'waiting', ready: false, draft_invoices: 0, counts: { rows: {} }, mails: {} });
+  const early = await call('POST', url, STAFF.super.sub, body);
+  expect([early.statusCode, early.body.includes('устгах өдөр болоогүй'), early.body.includes('closing:')]).toEqual([409, true, false]);
+
+  await owner((c) => c.query(`UPDATE platform.tenant_closings SET closed_at = now() - interval '31 days', purge_after = now() WHERE tenant_id = $1`, [t]));
+  expect(await mine(STAFF.finance.sub)).toMatchObject({ ready: true });
+  for (const s of [STAFF.support, STAFF.finance, STAFF.installer]) expect((await call('POST', url, s.sub, body)).statusCode).toBe(403);
+  expect((await call('POST', url, STAFF.super.sub, { ...body, name: 'Өөр' })).statusCode).toBe(400);
+  expect((await call('POST', url, STAFF.super.sub, { name: body.name })).statusCode).toBe(400);
+  expect((await call('POST', url, STAFF.super.sub, body)).statusCode).toBe(202);
+  expect((await call('POST', url, STAFF.super.sub, body)).statusCode).toBe(409);
+  expect(await mine(STAFF.super.sub)).toMatchObject({ state: 'confirmed', ready: false });
+  expect((await call('PATCH', `/admin/v1/tenants/${t}`, STAFF.super.sub, { status: 'active', reason: 'буцаах' })).statusCode).toBe(409);
+  // Аль нэг тестийн `purge` процесс үүнийг авахгүйн тулд.
+  await owner((c) => c.query('DELETE FROM tenants WHERE id = $1', [t]));
+});

@@ -22,6 +22,7 @@ PRIVATE=(
   public.user_notification_settings public.user_push_devices public.driver_push_devices public.driver_pushes
   public.device_commands                                                  # командад төхөөрөмжийн нууц үг байж болно
   public.alert_deliveries public.outbox
+  platform.tenant_closing_mails                                           # илгээх хүртлээ л хаягтай
 )
 FINANCE=(
   app.billing_seller app.price_list app.invoice_counters platform.staff public.tenants public.tenant_billing_details

@@ -4893,6 +4893,10 @@ paths:
                     maxItems: 5
                     items:
                       $ref: './components/resources.yaml#/components/schemas/DataExport'
+                  delete_after:
+                    type: [string, 'null']
+                    format: date-time
+                    description: Гэрээ зогссон бол энэ өдрөөс хойш бүх өгөгдөл бүрмөсөн устна. Гэрээ хүчинтэй бол `null`.
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':

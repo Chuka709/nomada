@@ -9,7 +9,7 @@ import type { NotifyEnv } from './notify-env';
 import { alertPushSender, driverPushSender, pushPoster } from './push-sender';
 import { pollTelegram, telegramSender } from './telegram';
 import { newInvite } from '../driver-app/invite';
-import type { Channel, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send } from './types';
+import type { Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send } from './types';
 import { webhookSender } from './webhook-sender';
 import { ChannelWorker } from './worker';
 
@@ -96,6 +96,10 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
           pollMs: env.NOTIFY_POLL_MS,
           log,
         },
+      ),
+      new ChannelWorker<ClosingMail>(
+        { claim: (n) => db.claimClosings(n), finish: (m, r) => db.finishClosing(m, r) },
+        { channel: 'closing_email', send: mail.sendClosing, concurrency: 1, pollMs: env.NOTIFY_POLL_MS, log },
       ),
       new ChannelWorker<InvoiceMail>(
         { claim: (n) => db.claimInvoices(n), finish: (m, r) => db.finishInvoice(m, r) },

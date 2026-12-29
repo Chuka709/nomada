@@ -1,0 +1,21 @@
+<!--
+  Зөвхөн local: `purge` процессын ClickHouse хэрэглэгч (M09 «Гэрээ дуусах»). Байршлыг уншиж чадахгүй: зөвхөн tenant_id-аар тоолж,
+  устгана. Production-д DBA тохируулна, нууц үг Vault-аас.
+-->
+<clickhouse>
+    <users>
+        <gps_purge>
+            <password>gps_purge_ch_local</password>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.positions</query>
+                <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.raw_packets</query>
+                <query>GRANT SELECT(database, table, command, is_done, latest_fail_reason) ON system.mutations</query>
+            </grants>
+        </gps_purge>
+    </users>
+</clickhouse>

@@ -142,6 +142,24 @@ SQL
   ok "Local reports login: gps_reporter (gps_reports-ийн гишүүн)"
 }
 
+# Гэрээ дууссан байгууллагыг устгагч (api purge, M09): зөвхөн app.claim_tenant_purge() зэрэг функцуудыг дуудна.
+ensure_local_purge_login() {
+  local pw="${PURGE_PG_PASSWORD:-gps_purge_local}"
+  [[ "$pw" =~ ^[A-Za-z0-9_]+$ ]] || die "PURGE_PG_PASSWORD: зөвхөн үсэг, тоо, _"
+  compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${PG_DB:-gps}" -X -q -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gps_purger') THEN
+    CREATE ROLE gps_purger LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+\$\$;
+ALTER ROLE gps_purger LOGIN NOSUPERUSER NOBYPASSRLS INHERIT PASSWORD '$pw';
+GRANT gps_purge TO gps_purger WITH INHERIT TRUE, SET FALSE;
+SQL
+  ok "Local purge login: gps_purger (gps_purge-ийн гишүүн)"
+}
+
 # Маршрутын явцын sink (stream routes, ADR-0021): зөвхөн app.apply_route_event()-ийг дуудна.
 ensure_local_route_sink_login() {
   local pw="${ROUTE_SINK_PG_PASSWORD:-gps_route_sink_local}"
@@ -227,6 +245,7 @@ run() { # $1 = pg|ch
               ensure_local_alert_sink_login
               ensure_local_notify_login
               ensure_local_reports_login
+              ensure_local_purge_login
               ensure_local_route_sink_login
               ensure_local_dispatch_login
               ensure_local_admin_login

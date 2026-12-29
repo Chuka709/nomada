@@ -1,5 +1,5 @@
 import { amount, invoiceTitle } from '../billing/invoice-files';
-import type { AlertSensor, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail } from './types';
+import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -249,6 +249,34 @@ export function composeDataExport(m: DataExportMail, token: string, webUrl: stri
       'Машин, жолооч, захиалга, байршлын түүх зэрэг байгууллагын бүх өгөгдөл багтсан. Холбоосыг бусдад бүү дамжуулаарай: нууц үггүй нээгдэнэ.',
     ],
     link: { label: 'Өгөгдлөө татах', url: `${webUrl}/export#${token}` },
+  };
+}
+
+/** Гэрээ дуусах: хаасан, 7 хоногийн өмнөх сануулга, устгасны баталгаа. Архивын 12 сарыг ил хэлнэ (ADR-0026). */
+export function composeClosing(m: ClosingMail, webUrl: string): Text {
+  const day = (at: Date): string => when(at, m.timezone).slice(0, 10);
+  if (m.kind === 'deleted') {
+    return {
+      subject: `${m.organization}: өгөгдлийг устгасан тухай баталгаа`,
+      title: `${m.organization}-ийн өгөгдлийг устгалаа`,
+      lines: [
+        `${day(m.finished_at ?? new Date())}-нд машин, төхөөрөмж, жолооч, хэрэглэгч, захиалга, зураг, тайлан, байршлын бүх түүхийг ажиллаж байгаа системээс бүрмөсөн устгасан.`,
+        'Шифрлэсэн нөөц хуулбарт үлдсэн нь 12 сарын дотор арилна. Нөөцийг зөвхөн аваарын үед систем сэргээхэд ашиглана.',
+        'Нэхэмжлэл, төлбөрийн баримтыг хуулийн дагуу 10 жил хадгална.',
+      ],
+      link: { label: 'Nomada', url: webUrl },
+    };
+  }
+  const date = day(m.purge_after);
+  return {
+    subject: m.kind === 'closed' ? `${m.organization}: гэрээ зогслоо, өгөгдлөө ${date}-наас өмнө татна уу` : `${m.organization}: өгөгдөл ${date}-наас хойш устна`,
+    title: m.kind === 'closed' ? `${m.organization}-ийн гэрээ зогслоо` : 'Өгөгдөл устахад 7 хүрэхгүй хоног үлдлээ',
+    lines: [
+      `Машин, жолооч, захиалга, зураг, байршлын түүх зэрэг бүх өгөгдлийг ${date}-наас хойш бүрмөсөн устгана. Устгасны дараа сэргээх боломжгүй.`,
+      'Түүнээс өмнө өгөгдлөө татаж аваарай. Нэвтэрч чадахгүй бол бидэнтэй холбогдоход татах холбоос илгээнэ.',
+      'Үргэлжлүүлэн ашиглах бол энэ өдрөөс өмнө холбогдоорой: бүх түүх тань хэвээр сэргэнэ.',
+    ],
+    link: { label: 'Өгөгдлөө татах', url: `${webUrl}/settings/export` },
   };
 }
 

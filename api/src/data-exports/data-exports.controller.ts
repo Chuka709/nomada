@@ -13,6 +13,7 @@ import { downloadExport } from './download';
 const LIST_SQL = `SELECT id::text, CASE WHEN status = 'ready' AND expires_at <= now() THEN 'expired' ELSE status END AS status,
     requested_by IS NULL AS by_support, units_done, units_total, bytes::float8 AS bytes, created_at, finished_at, expires_at
   FROM data_exports WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 5`;
+const DELETE_AFTER_SQL = 'SELECT app.closing_date() AS at';
 const REQUEST_SQL = 'SELECT app.request_data_export($1)::text AS id';
 
 export interface DataExportView {
@@ -41,9 +42,13 @@ export class DataExportsController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentPrincipal() p: Principal): Promise<{ data: DataExportView[] }> {
+  async list(@CurrentPrincipal() p: Principal): Promise<{ data: DataExportView[]; delete_after: Date | null }> {
     ownerOnly(p);
-    return { data: await this.db.withTenant(p.tenantId, (tx) => tx.query<DataExportView>(LIST_SQL, [p.tenantId])) };
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const data = await tx.query<DataExportView>(LIST_SQL, [p.tenantId]);
+      const [closing] = await tx.query<{ at: Date | null }>(DELETE_AFTER_SQL);
+      return { data, delete_after: closing?.at ?? null };
+    });
   }
 
   @Post()
