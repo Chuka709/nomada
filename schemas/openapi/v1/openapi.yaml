@@ -920,38 +920,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [changed, unchanged]
-                properties:
-                  changed:
-                    type: array
-                    description: Өөрчлөгдсөн (`validate_only` бол өөрчлөгдөх) машинууд.
-                    items:
-                      type: object
-                      required: [unit_id, name, changes]
-                      properties:
-                        unit_id:
-                          type: string
-                          format: uuid
-                        name:
-                          type: string
-                        changes:
-                          type: array
-                          items:
-                            type: object
-                            required: [field, from]
-                            properties:
-                              field:
-                                type: string
-                                description: Талбарын нэр; нэмэлт талбар бол `custom_fields.<түлхүүр>`, мэдрэгч бол `sensors.<эх мэдрэгчийн id>`.
-                              from:
-                                description: |
-                                  Өмнөх утга (текст, тоо, логик); хоосон байсан бол `null`. Мэдрэгчид: шинээр нэмэгдэх бол
-                                  `null`, үгүй бол солигдох хэсгүүдийн нэр (`kind`, `unit`, `sources`, `only_ignition_on`,
-                                  `calibrations`, `show`).
-                  unchanged:
-                    type: integer
-                    description: Аль хэдийн ижил утгатай тул өөрчлөгдөөгүй машины тоо.
+                $ref: '#/components/schemas/UnitSettingsChanges'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
@@ -960,6 +929,185 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-templates:
+    get:
+      tags: [Units]
+      operationId: listUnitTemplates
+      summary: Машины загварууд
+      description: Нэрээр эрэмбэлсэн, бүгд (100 хүртэл). Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UnitTemplate'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Units]
+      operationId: createUnitTemplate
+      summary: Машины тохиргооноос загвар хадгалах
+      description: |
+        Машины сонгосон тохиргооны тухайн үеийн хуулбарыг нэрлэж хадгална. Машин дараа өөрчлөгдөхөд загвар өөрчлөгдөхгүй.
+        Нэр давхцах, эсвэл 100-аас олон болох бол 409. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitTemplateCreate'
+      responses:
+        '201':
+          description: Үүссэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitTemplateDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-templates/{template_id}:
+    parameters:
+      - $ref: '#/components/parameters/UnitTemplateIdPath'
+    get:
+      tags: [Units]
+      operationId: getUnitTemplate
+      summary: Загвар ба түүнийг хэрэглэсэн машинууд
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitTemplateDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    patch:
+      tags: [Units]
+      operationId: updateUnitTemplate
+      summary: Загварын нэр, агуулгыг солих
+      description: |
+        `from` өгвөл агуулга тэр чигээрээ солигдоно; ялгаатай бол `version` нэгээр нэмэгдэнэ. Машинуудад өөрөө тарахгүй:
+        `applyUnitTemplate`-ээр хэрэглэнэ. `version` хуучирсан бол 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitTemplateUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitTemplateDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Units]
+      operationId: deleteUnitTemplate
+      summary: Загвар устгах
+      description: Машинуудын тохиргоо хэвээр үлдэнэ.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устсан
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /unit-templates/{template_id}/apply:
+    parameters:
+      - $ref: '#/components/parameters/UnitTemplateIdPath'
+    post:
+      tags: [Units]
+      operationId: applyUnitTemplate
+      summary: Загварыг машинуудад хэрэглэх
+      description: |
+        `copyUnitSettings`-тэй ижил дүрэмтэй, эх нь загварын агуулга. Хэрэглэсэн машин бүрд загвар, хувилбарыг тэмдэглэнэ
+        (нэг машин нэг загвартай). Хадгалснаас хойш устсан нэмэлт талбарыг алгасна. `version` хуучирсан бол 409.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitTemplateApply'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitSettingsChanges'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
@@ -3015,6 +3163,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeviceModel'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /device-models/{model_id}/setup:
+    parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 64
+    get:
+      tags: [Devices]
+      operationId: getDeviceSetup
+      summary: Төхөөрөмжийг тохируулах заавар
+      description: |
+        Төхөөрөмжийг манай сервер рүү чиглүүлэх SMS командууд. Хаяг нь орчны тохиргооноос орно; тохируулаагүй бол тухайн
+        алхмын `command` = `null`. `{apn}`-ийг хэрэглэгч өөрийн операторын APN-ээр солино. Зөвхөн заавар: юу ч илгээхгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSetup'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
@@ -5391,7 +5573,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, route, module, module_request]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, unit_template, unit_document, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, route, module, module_request]
         - name: object_id
           in: query
           schema:
@@ -10315,6 +10497,41 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/models/{model_id}/setup:
+    parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 64
+    get:
+      tags: [InstallerApp]
+      operationId: getInstallerModelSetup
+      summary: Төхөөрөмжийг тохируулах заавар
+      description: |
+        Төхөөрөмжийг манай сервер рүү чиглүүлэх SMS командууд. Хаяг нь орчны тохиргооноос орно; тохируулаагүй бол тухайн
+        алхмын `command` = `null`. `{apn}`-ийг хэрэглэгч өөрийн операторын APN-ээр солино. Зөвхөн заавар: юу ч илгээхгүй.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSetup'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/jobs/{job_id}/units:
     parameters:
       - name: job_id
@@ -10848,6 +11065,13 @@ components:
           scopes: *scopes
 
   parameters:
+    UnitTemplateIdPath:
+      name: template_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     GroupIdPath:
       name: group_id
       in: path
@@ -12224,6 +12448,187 @@ components:
       type: string
       enum: [yesterday, today, week, month, last_month]
       description: "`week` — өнөөдрийг оруулаад сүүлийн 7 хоног; `month` — энэ сарын эхнээс."
+    UnitSettingsChanges:
+      type: object
+      required: [changed, unchanged]
+      properties:
+        changed:
+          type: array
+          description: Өөрчлөгдсөн (`validate_only` бол өөрчлөгдөх) машинууд.
+          items:
+            type: object
+            required: [unit_id, name, changes]
+            properties:
+              unit_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              changes:
+                type: array
+                items:
+                  type: object
+                  required: [field, from]
+                  properties:
+                    field:
+                      type: string
+                      description: Талбарын нэр; нэмэлт талбар бол `custom_fields.<түлхүүр>`, мэдрэгч бол `sensors.<эх мэдрэгчийн id>`.
+                    from:
+                      description: |
+                        Өмнөх утга (текст, тоо, логик); хоосон байсан бол `null`. Мэдрэгчид: шинээр нэмэгдэх бол
+                        `null`, үгүй бол солигдох хэсгүүдийн нэр (`kind`, `unit`, `sources`, `only_ignition_on`,
+                        `calibrations`, `show`).
+        unchanged:
+          type: integer
+          description: Аль хэдийн ижил утгатай тул өөрчлөгдөөгүй машины тоо.
+    UnitSettingsSource:
+      type: object
+      description: Аль машинаас, юуг авах. Дор хаяж нэг талбар эсвэл мэдрэгч сонгоно; машинд хоосон талбар байвал 400.
+      additionalProperties: false
+      required: [unit_id]
+      properties:
+        unit_id:
+          type: string
+          format: uuid
+        fields:
+          type: array
+          maxItems: 11
+          default: []
+          items:
+            type: string
+            enum: [type, icon, color, ignition_sensor, make, model, year, fuel_type, capacity_kg, stop_min_minutes, stop_speed_kmh]
+        custom_fields:
+          type: array
+          description: Нэмэлт талбарын түлхүүрүүд. `fields`-тэй хамт дор хаяж нэг талбар байна.
+          maxItems: 50
+          default: []
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+        sensor_ids:
+          type: array
+          description: Эх машины мэдрэгчүүд.
+          maxItems: 30
+          default: []
+          items:
+            type: string
+            format: uuid
+        sensor_calibration:
+          type: boolean
+          default: false
+          description: |
+            Тохируулгын хүснэгттэй мэдрэгчийн төрөл, параметр, нэгж, хүснэгтийг хамтад нь хуулах эсэх (одоо хүчинтэй үеийг,
+            огноогүй). Савны хүснэгт машин бүрд өөр тул анхдагчаар үгүй: ижил нэртэй мэдрэгчийнх хэвээр үлдэж,
+            шинэ нь нэгжгүй, `show: false` нэмэгдэнэ. Хүснэгтгүй мэдрэгч үргэлж бүтнээрээ хуулагдана.
+    UnitTemplate:
+      type: object
+      required: [id, name, version, content, units_total, units_outdated, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: integer
+          description: Агуулга өөрчлөгдөх бүрд нэмэгдэнэ.
+        content:
+          type: object
+          required: [fields, custom_fields, sensors, sensor_calibration]
+          properties:
+            fields:
+              type: object
+              description: Талбар → утга (`copyUnitSettings`-ийн `fields`).
+              additionalProperties: true
+            custom_fields:
+              type: object
+              additionalProperties: true
+            sensors:
+              type: array
+              items:
+                type: object
+                description: Мэдрэгчийн тохиргоо; `id` нь эх мэдрэгчийнх.
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                additionalProperties: true
+            sensor_calibration:
+              type: boolean
+        units_total:
+          type: integer
+          description: Сүүлд энэ загварыг хэрэглэсэн, танд харагдах машин.
+        units_outdated:
+          type: integer
+          description: Үүнээс хуучин хувилбартай нь.
+        updated_at:
+          type: string
+          format: date-time
+    UnitTemplateDetail:
+      allOf:
+        - $ref: '#/components/schemas/UnitTemplate'
+        - type: object
+          required: [units]
+          properties:
+            units:
+              type: array
+              items:
+                type: object
+                required: [unit_id, version]
+                properties:
+                  unit_id:
+                    type: string
+                    format: uuid
+                  version:
+                    type: integer
+    UnitTemplateCreate:
+      type: object
+      additionalProperties: false
+      required: [name, from]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        from:
+          $ref: '#/components/schemas/UnitSettingsSource'
+    UnitTemplateUpdate:
+      type: object
+      additionalProperties: false
+      required: [version]
+      description: '`name`, `from`-ийн дор хаяж нэг.'
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        from:
+          $ref: '#/components/schemas/UnitSettingsSource'
+    UnitTemplateApply:
+      type: object
+      additionalProperties: false
+      required: [version, unit_ids]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        unit_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+        validate_only:
+          type: boolean
+          default: false
     ReportTemplate:
       allOf:
         - $ref: '#/components/schemas/ReportSelection'
@@ -13458,10 +13863,64 @@ components:
             type: object
         config_profile:
           type: object
-          description: Стандарт тохиргоо (домэйн, нөөц сервер, keepalive г.м.).
+          description: Стандарт тохиргооны загвар. Нөхсөн командыг `getDeviceSetup`-аас авна.
         status:
           type: string
           enum: [active, deprecated]
+    DeviceSetup:
+      type: object
+      required: [model, server, steps, leading_spaces, factory_password, settings, confirmed]
+      properties:
+        model:
+          type: string
+          examples: [Teltonika FMB920]
+        server:
+          type: object
+          description: Төхөөрөмжид бичих хаяг. `null` — тохируулаагүй.
+          required: [host, ip, backup_host, port]
+          properties:
+            host:
+              type: [string, 'null']
+            ip:
+              type: [string, 'null']
+            backup_host:
+              type: [string, 'null']
+            port:
+              type: integer
+        steps:
+          type: array
+          description: SMS-ээр дарааллаар нь илгээнэ. Хоосон бол командыг үйлдвэрлэгчийн заавраас авна.
+          items:
+            type: object
+            required: [key, command]
+            properties:
+              key:
+                type: string
+                description: apn, server, backup, gprs, timezone, interval, interval_on, interval_off, check. Шинэ утга нэмэгдэж болно.
+              command:
+                type: [string, 'null']
+                description: '`{apn}`-ийг хэрэглэгч солино. `null` — серверийн хаяг тохируулаагүй'
+        leading_spaces:
+          type: integer
+          minimum: 0
+          description: Командын өмнөх заавал байх зайн тоо
+        factory_password:
+          type: [string, 'null']
+          description: Командад орсон үйлдвэрийн нууц үг; сольсон төхөөрөмжид өөрийнх нь нууц үгийг бичнэ
+        settings:
+          type: array
+          description: Компьютерын тохируулагч программд өгөх утга
+          items:
+            type: object
+            required: [name, value]
+            properties:
+              name:
+                type: string
+              value:
+                type: string
+        confirmed:
+          type: boolean
+          description: '`false` — нийтийн баримтаас авсан, бодит төхөөрөмж дээр шалгаагүй'
     SimIccid:
       type: string
       description: |
@@ -14444,7 +14903,7 @@ components:
           description: '`false` — менежер түр зогсоосон'
         device:
           type: [object, 'null']
-          required: [id, identifier, model, installed_at, mine, sim_phone, sim_iccid, replaced]
+          required: [id, identifier, model, model_id, installed_at, mine, sim_phone, sim_iccid, replaced]
           properties:
             id:
               $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -14452,6 +14911,9 @@ components:
               type: string
             model:
               type: [string, 'null']
+            model_id:
+              type: [string, 'null']
+              description: Загварын сангийн id; `null` бол тохируулах зааваргүй
             installed_at:
               type: string
               format: date-time

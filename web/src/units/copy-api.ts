@@ -109,15 +109,9 @@ export function sensorChange(
   return { name, text: `${parts.join(', ')} солигдоно` };
 }
 
-/** Сонгосон бүлэг ба дэд бүлгүүдийн машин; эх машиныг хасна. */
-export function inGroup(
-  units: readonly BriefUnit[],
-  groups: readonly Group[],
-  groupId: string,
-  sourceId: string,
-): BriefUnit[] {
-  const others = units.filter((u) => u.id !== sourceId);
-  if (groupId === '') return others;
+/** Сонгосон бүлэг ба дэд бүлгүүдийн машин. */
+export function inGroup(units: readonly BriefUnit[], groups: readonly Group[], groupId: string): readonly BriefUnit[] {
+  if (groupId === '') return units;
   const ids = new Set([groupId]);
   for (let grew = true; grew;) {
     grew = false;
@@ -128,10 +122,10 @@ export function inGroup(
       }
     }
   }
-  return others.filter((u) => u.group_ids.some((g) => ids.has(g)));
+  return units.filter((u) => u.group_ids.some((g) => ids.has(g)));
 }
 
-const Result = z.object({
+export const Result = z.object({
   changed: z.array(
     z.object({
       unit_id: z.string(),
@@ -146,6 +140,14 @@ export type CopyResult = z.infer<typeof Result>;
 export const getUnit = async (id: string, fetchFn: typeof fetch = fetch): Promise<ApiUnit> =>
   parse(ApiUnit, await call(`units/${encodeURIComponent(id)}`, {}, fetchFn));
 
+/** Сонгосон түлхүүрүүд → API-ийн бие (хуулах, загвар хадгалах хоёр ижил). */
+export const selectionBody = (keys: readonly string[], calibration: boolean) => ({
+  fields: keys.filter((k) => !k.startsWith(CUSTOM) && !k.startsWith(SENSOR)),
+  custom_fields: keys.filter((k) => k.startsWith(CUSTOM)).map((k) => k.slice(CUSTOM.length)),
+  sensor_ids: keys.filter((k) => k.startsWith(SENSOR)).map((k) => k.slice(SENSOR.length)),
+  sensor_calibration: calibration,
+});
+
 export async function copySettings(
   id: string,
   unitIds: readonly string[],
@@ -154,13 +156,6 @@ export async function copySettings(
   validateOnly: boolean,
   fetchFn: typeof fetch = fetch,
 ): Promise<CopyResult> {
-  const body = {
-    unit_ids: unitIds,
-    fields: keys.filter((k) => !k.startsWith(CUSTOM) && !k.startsWith(SENSOR)),
-    custom_fields: keys.filter((k) => k.startsWith(CUSTOM)).map((k) => k.slice(CUSTOM.length)),
-    sensor_ids: keys.filter((k) => k.startsWith(SENSOR)).map((k) => k.slice(SENSOR.length)),
-    sensor_calibration: calibration,
-    validate_only: validateOnly,
-  };
+  const body = { unit_ids: unitIds, ...selectionBody(keys, calibration), validate_only: validateOnly };
   return parse(Result, await call(`units/${encodeURIComponent(id)}/copy-settings`, json('POST', body), fetchFn));
 }

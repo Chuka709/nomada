@@ -3,7 +3,10 @@
 import { BadRequestException, Controller, Get, Inject, NotFoundException, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { ENV } from '../config/config.module';
+import type { Env } from '../config/env';
 import { DatabaseService } from '../db/database.service';
+import { type DeviceSetupView, readDeviceSetup } from './device-setup';
 
 export interface DeviceModelView {
   id: string;
@@ -38,7 +41,10 @@ const GET_SQL = `SELECT id, vendor, name, protocol, port, param_names, commands,
 
 @Controller('v1/device-models')
 export class DeviceModelsController {
-  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
 
   /** OpenAPI `listDeviceModels`. */
   @Get()
@@ -59,5 +65,14 @@ export class DeviceModelsController {
     const [row] = await this.db.withTenant(p.tenantId, (tx) => tx.query<DeviceModelView>(GET_SQL, [id]));
     if (!row) throw new NotFoundException();
     return row;
+  }
+
+  /** OpenAPI `getDeviceSetup`: төхөөрөмжийг манай сервер рүү чиглүүлэх командууд. */
+  @Get(':model_id/setup')
+  async setup(@CurrentPrincipal() p: Principal, @Param('model_id') id: string): Promise<DeviceSetupView> {
+    if (id.length > 64 || !ID.test(id)) throw new BadRequestException('model_id: буруу хэлбэр');
+    const view = await this.db.withTenant(p.tenantId, (tx) => readDeviceSetup(tx, id, this.env));
+    if (!view) throw new NotFoundException();
+    return view;
   }
 }

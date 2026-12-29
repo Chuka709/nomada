@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createPool } from '../../src/db/pool';
 import { buildSeed, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
-import type { CopyView } from '../../src/units/unit-copy.controller';
+import type { CopyView } from '../../src/units/unit-settings';
 import { startApp, type TestApp } from './helpers/app';
 
 const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };

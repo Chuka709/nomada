@@ -57,6 +57,8 @@ export interface Capabilities {
   /** Зөвхөн цэгийн координат дамжина (ADR-0022 §4). */
   openMap(app: MapApp, to: { lat: number; lon: number }): void;
   call(phone: string): void;
+  /** Санах ойд хуулна. Хөтөч зөвшөөрөөгүй бол алдаа. */
+  copy(text: string): Promise<void>;
   /** Жолоочийн API-ийн үндсэн хаяг. */
   apiBase: string;
   installApiBase: string;

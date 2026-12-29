@@ -1,8 +1,7 @@
 'use client';
 // Тохиргоо хуулах (M08): 1) юуг, 2) аль машинд, 3) юу өөрчлөгдөхийг хараад хуулна.
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { PickList } from '@/alerts/PickList';
+import { useEffect, useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { listSensors, type Sensor } from '@/sensors/sensor-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -14,16 +13,15 @@ import {
   copySettings,
   getUnit,
   hasTable,
-  inGroup,
-  labelOf,
   MAX_COPY,
   MAX_SENSOR_ROWS,
   pickedSensors,
-  sensorChange,
   sensorOptions,
-  valueText,
 } from './copy-api';
-import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from './groups-api';
+import { Changes, Options, UnitPicker } from './copy-parts';
+import { type BriefUnit, type Group, listBriefUnits, listGroups } from './groups-api';
+import SaveTemplate from './SaveTemplate';
+import type { UnitTemplate } from './templates-api';
 import { type FieldDef, loadFieldDefs } from './units-list';
 
 interface Loaded {
@@ -43,8 +41,6 @@ const sensorsOf = (unitId: string): Promise<Sensor[]> =>
       throw err;
     },
   );
-/** Урьдчилан харахад зурах мөр: үлдсэнийг тоогоор. */
-const SHOWN = 100;
 
 export default function CopySettings({ unitId }: { unitId: string }) {
   const { block, handle } = useSettingsErrors();
@@ -53,18 +49,18 @@ export default function CopySettings({ unitId }: { unitId: string }) {
   const [version, setVersion] = useState(0);
   const [keys, setKeys] = useState<string[]>([]);
   const [calibration, setCalibration] = useState(false);
-  const [group, setGroup] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState<'check' | 'copy' | null>(null);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<CopyResult | null>(null);
   const [done, setDone] = useState<number | null>(null);
-  const groupId = useId();
+  const [saving, setSaving] = useState(false);
+  const [savedAs, setSavedAs] = useState<UnitTemplate | null>(null);
   // Үр дүн нь урт маягтын доор (урьдчилан харах) эсвэл дээр (хуулсан) гардаг тул өөрөө харуулна.
   const outcome = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (preview || done !== null) outcome.current?.scrollIntoView({ block: 'nearest' });
-  }, [preview, done]);
+    if (preview || done !== null || savedAs) outcome.current?.scrollIntoView({ block: 'nearest' });
+  }, [preview, done, savedAs]);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,16 +87,12 @@ export default function CopySettings({ unitId }: { unitId: string }) {
     };
   }, [unitId, version, handle]);
 
-  const candidates = useMemo(
-    () => (loaded ? inGroup(loaded.units, loaded.groups, group, unitId) : []),
-    [loaded, group, unitId],
-  );
-  const missing = candidates.filter((u) => !picked.includes(u.id));
   // Сонголт өөрчлөгдвөл өмнөх шалгалт хүчингүй: хуучин жагсаалтаар хуулахгүй.
   const change = (apply: () => void) => {
     apply();
     setPreview(null);
     setDone(null);
+    setSavedAs(null);
     setError('');
   };
   const sensors = pickedSensors(keys, loaded?.sensors ?? []);
@@ -173,6 +165,16 @@ export default function CopySettings({ unitId }: { unitId: string }) {
                 </div>
               </div>
             )}
+            {savedAs && (
+              <div className="nm-notice nm-notice--info uc-done" role="status" ref={outcome}>
+                <div>
+                  <div className="nm-notice__title">«{savedAs.name}» загварт хадгаллаа</div>
+                  <Link href={`/settings/unit-templates/${savedAs.id}`} className="units-page__track">
+                    Машинуудад хэрэглэх
+                  </Link>
+                </div>
+              </div>
+            )}
             <section className="nm-formsec">
               <div>
                 <h2>Юуг хуулах</h2>
@@ -223,82 +225,18 @@ export default function CopySettings({ unitId }: { unitId: string }) {
                 <h2>Аль машинд</h2>
                 <p>Нэг удаад {MAX_COPY} хүртэл машин.</p>
               </div>
-              <div className="uc-units">
-                {loaded.groups.length > 0 && (
-                  <div className="nm-field">
-                    <label className="nm-field__label" htmlFor={groupId}>
-                      Бүлгээр шүүх
-                    </label>
-                    <select
-                      id={groupId}
-                      className="nm-select"
-                      value={group}
-                      onChange={(e) => {
-                        setGroup(e.target.value);
-                      }}
-                    >
-                      <option value="">Бүх машин</option>
-                      {buildTree(loaded.groups).map(({ group: g, depth }) => (
-                        <option key={g.id} value={g.id}>
-                          {'\u00a0'.repeat(depth * 3)}
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <fieldset className="uc-pick" disabled={busy !== null}>
-                  <PickList
-                    label="Машин"
-                    options={candidates.map((u) => ({
-                      id: u.id,
-                      name: u.name,
-                      note: u.plate_number === u.name ? '' : (u.plate_number ?? ''),
-                    }))}
-                    value={picked}
-                    max={MAX_COPY}
-                    empty="Энд өөр машин алга"
-                    onChange={(ids) => {
-                      change(() => {
-                        setPicked(ids);
-                      });
-                    }}
-                  />
-                  {tooMany && (
-                    <p className="nm-field__error" role="alert">
-                      {sensors.length} мэдрэгчийг нэг удаад {Math.floor(MAX_SENSOR_ROWS / sensors.length)} хүртэл машинд
-                      хуулна. Машинаа хэсэгчлэн сонгоно уу.
-                    </p>
-                  )}
-                  <div className="uc-pick__acts">
-                    <button
-                      type="button"
-                      className="nm-btn nm-btn--ghost nm-btn--sm"
-                      disabled={missing.length === 0 || picked.length >= MAX_COPY}
-                      onClick={() => {
-                        change(() => {
-                          setPicked([...picked, ...missing.map((u) => u.id)].slice(0, MAX_COPY));
-                        });
-                      }}
-                    >
-                      Бүгдийг сонгох ({candidates.length})
-                    </button>
-                    {picked.length > 0 && (
-                      <button
-                        type="button"
-                        className="nm-btn nm-btn--ghost nm-btn--sm"
-                        onClick={() => {
-                          change(() => {
-                            setPicked([]);
-                          });
-                        }}
-                      >
-                        Сонголтыг арилгах
-                      </button>
-                    )}
-                  </div>
-                </fieldset>
-              </div>
+              <UnitPicker
+                units={loaded.units.filter((u) => u.id !== unitId)}
+                groups={loaded.groups}
+                sensors={sensors.length}
+                picked={picked}
+                busy={busy !== null}
+                onChange={(ids) => {
+                  change(() => {
+                    setPicked(ids);
+                  });
+                }}
+              />
             </section>
             {preview && (
               <section className="nm-formsec" aria-live="polite" ref={outcome}>
@@ -325,6 +263,16 @@ export default function CopySettings({ unitId }: { unitId: string }) {
         <Link href={`/units/${unitId}`} className="nm-btn nm-btn--secondary">
           Болих
         </Link>
+        <button
+          type="button"
+          className="nm-btn nm-btn--secondary"
+          disabled={!ready || keys.length === 0 || busy !== null}
+          onClick={() => {
+            setSaving(true);
+          }}
+        >
+          Загвар болгож хадгалах
+        </button>
         {preview && preview.changed.length > 0 ? (
           <button
             type="button"
@@ -345,69 +293,25 @@ export default function CopySettings({ unitId }: { unitId: string }) {
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-function Options({
-  list,
-  keys,
-  busy,
-  onPick,
-}: {
-  list: readonly CopyOption[];
-  keys: readonly string[];
-  busy: boolean;
-  onPick: (key: string, on: boolean) => void;
-}) {
-  return (
-    <ul className="uc-fields">
-      {list.map((o) => (
-        <li key={o.key}>
-          <label className={o.value === null ? 'is-off' : undefined}>
-            <input
-              type="checkbox"
-              className="nm-check"
-              checked={keys.includes(o.key)}
-              disabled={o.value === null || busy}
-              onChange={(e) => {
-                onPick(o.key, e.target.checked);
-              }}
-            />
-            <span>{o.label}</span>
-            <span className="nm-muted">{o.value ?? 'хоосон'}</span>
-          </label>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Changes({ result, loaded, calibration }: { result: CopyResult; loaded: Loaded; calibration: boolean }) {
-  if (result.changed.length === 0) return <p className="nm-muted">Сонгосон машинууд аль хэдийн ижил утгатай.</p>;
-  const to = new Map(loaded.options.map((o) => [o.key, o.value]));
-  const rest = result.changed.length - SHOWN;
-  return (
-    <div>
-      <ul className="uc-changes">
-        {result.changed.slice(0, SHOWN).map((u) => (
-          <li key={u.unit_id}>
-            <b>{u.name}</b>
-            <span>
-              {u.changes.map((c) => {
-                const sensor = sensorChange(c, loaded.sensors, calibration);
-                return (
-                  <span key={c.field}>
-                    <span className="nm-muted">{sensor?.name ?? labelOf(c.field, loaded.defs)}:</span>{' '}
-                    {sensor?.text ?? `${valueText(c.field, c.from, loaded.defs)} → ${to.get(c.field) ?? ''}`}
-                  </span>
-                );
-              })}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {rest > 0 && <p className="nm-muted">Дахиад {rest} машин.</p>}
+      {saving && loaded && (
+        <SaveTemplate
+          unitId={unitId}
+          keys={keys}
+          calibration={tables && calibration}
+          defs={loaded.defs}
+          sensors={loaded.sensors}
+          onClose={() => {
+            setSaving(false);
+          }}
+          onError={handle}
+          onDone={(t) => {
+            setSaving(false);
+            setPreview(null);
+            setDone(null);
+            setSavedAs(t);
+          }}
+        />
+      )}
     </div>
   );
 }
