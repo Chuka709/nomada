@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-chaos dev-canary dev-doctor test-int dr-drill \
+.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-tee dev-chaos dev-canary dev-doctor test-int dr-drill \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -85,6 +85,9 @@ dev-sim-load:      ## Симуляторын ачааллын шат → Markdow
 
 dev-load:          ## Бүтэн замын ачааллын тест (ARGS="--steps='5000@10 20000@10' --mode=storm")
 	./scripts/dev/load.py $(ARGS)
+
+dev-tee:           ## Бодит GPS-ийн туршилт: Traccar-ийн логоос түүхий байтыг local gateway (15027) руу (docs/17)
+	./scripts/dev/traccar-tee.py $(ARGS)
 
 dev-chaos:         ## Chaos: симуляцийн дундуур сервис унагааж алдагдалгүйг шалгана (ARGS="kafka|clickhouse|valkey|centrifugo|postgres|all")
 	./scripts/dev/chaos.sh $(ARGS)

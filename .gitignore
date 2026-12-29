@@ -32,3 +32,6 @@ Thumbs.db
 
 # Codegen гарц (schemas/buf.gen.yaml)
 schemas/gen/
+
+# Python
+__pycache__/
