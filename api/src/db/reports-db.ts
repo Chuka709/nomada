@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { toShape } from '../alerts/zones';
+import type { AssignmentRow, ChatRow } from '../reports/driver-tables';
 import type { ReportResult } from '../reports/result';
 import { RouteRow } from '../reports/route-tables';
 import { type ReportSensor, SensorRow } from '../reports/sensor-table';
@@ -115,6 +116,26 @@ export class ReportsDb {
   async sensors(j: ReportJob, unitId: string): Promise<ReportSensor[]> {
     const rows = await this.#read('SELECT * FROM app.report_sensors($1, $2, $3, $4)', [j.tenant_id, j.id, j.attempt, unitId]);
     return rows.map((r) => SensorRow.parse(r));
+  }
+
+  async assignments(j: ReportJob, unitId: string, from: number, to: number): Promise<AssignmentRow[]> {
+    const rows = (await this.#read('SELECT * FROM app.report_assignments($1, $2, $3, $4, $5, $6)', [
+      j.tenant_id, j.id, j.attempt, unitId, new Date(from), new Date(to),
+    ])) as { driver: string; started_at: Date; ended_at: Date | null; source: string }[];
+    return rows.map((r) => ({ driver: r.driver, start: r.started_at.getTime(), end: r.ended_at?.getTime() ?? null, source: r.source }));
+  }
+
+  async chat(j: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<ChatRow[]> {
+    const rows = (await this.#read('SELECT * FROM app.report_chat($1, $2, $3, $4, $5, $6, $7)', [
+      j.tenant_id, j.id, j.attempt, unitId, new Date(from), new Date(to), limit,
+    ])) as {
+      driver: string; written_at: Date; received_at: Date; sender: 'driver' | 'staff'; author: string | null; body: string | null;
+      file_name: string | null; order_number: string | null; seen: boolean;
+    }[];
+    return rows.map((r) => ({
+      driver: r.driver, written: r.written_at.getTime(), received: r.received_at.getTime(), sender: r.sender, author: r.author,
+      body: r.body, file: r.file_name, order: r.order_number === null ? null : Number(r.order_number), seen: r.seen,
+    }));
   }
 
   async #read(sql: string, params: unknown[]): Promise<unknown[]> {
