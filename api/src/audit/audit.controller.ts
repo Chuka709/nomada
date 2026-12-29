@@ -36,6 +36,7 @@ const OBJECTS = {
   // Татсан файл (`action: export`).
   report: 'reports.view',
   unit_messages: 'positions.view',
+  data_export: null,
   route: 'orders.manage',
   module: null,
   // Тэмдэглэл, татгалзсан шалтгаан.

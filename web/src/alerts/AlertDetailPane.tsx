@@ -4,6 +4,7 @@
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { PointAddress } from '@/addresses/PointAddress';
 import MongoliaMap from '@/map/MongoliaMap';
 import { CHANNEL_LABEL, deliveryText } from '@/notifications/delivery-text';
 import { UnitBadge } from '@/ui/UnitBadge';
@@ -232,14 +233,27 @@ export function AlertDetailPane({
             <>
               <dt>Байршил</dt>
               <dd>
-                {alert.location.lat.toFixed(5)}, {alert.location.lon.toFixed(5)}
+                <PointAddress key={alert.id} at={alert.location} />
               </dd>
             </>
           )}
-          {alert.late && (
+          {alert.superseded_at && (
+            <>
+              <dt>Хасагдсан</dt>
+              <dd>
+                Дүрмийг дахин тооцоход таарахаа больсон тул жагсаалтад байхгүй
+                <span className="nm-muted">{whenText(alert.superseded_at, now)}</span>
+              </dd>
+            </>
+          )}
+          {(alert.recomputed || alert.late) && (
             <>
               <dt>Тэмдэглэл</dt>
-              <dd>Хожуу мэдсэн: машин мэдээллээ хоцорч илгээсэн эсвэл систем түр зогссон байсан</dd>
+              <dd>
+                {alert.recomputed
+                  ? 'Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн, хэнд ч мэдэгдээгүй'
+                  : 'Хожуу мэдсэн: машин мэдээллээ хоцорч илгээсэн эсвэл систем түр зогссон байсан'}
+              </dd>
             </>
           )}
           {alert.acknowledged_by && alert.acknowledged_at && (

@@ -9,7 +9,16 @@ import { safeReturnTo, sessionCookie, type Session } from '@/server/session';
 import { addMonths, priceLine, startMonths, thisMonth } from '@/billing/price-text';
 import { stateOf, today } from '@/billing/invoices-api';
 import { lastDay, money, monthly } from '@/billing/module-text';
-import { filterTenants, historyText, monthText, nearLimit } from '@/tenants/tenant-text';
+import {
+  exportText,
+  filterTenants,
+  historyText,
+  mailLines,
+  monthText,
+  nearLimit,
+  purgedLines,
+  stepText,
+} from '@/tenants/tenant-text';
 import type { Tenant } from '@/tenants/tenants-api';
 
 const base = {
@@ -145,9 +154,37 @@ describe('бичвэр', () => {
       'Машины лимит: 5 → 8',
       'Төлөв: Идэвхтэй → Төлбөрийн хаалт',
     ]);
+    expect(
+      historyText({
+        action: 'tenant.rule_limit',
+        object_id: null,
+        before: { rule_cost_limit: null },
+        after: { rule_cost_limit: 500 },
+      }).lines,
+    ).toEqual(['машины тооноос → 500']);
     expect(historyText({ action: 'шинэ.үйлдэл', object_id: null, before: null, after: null }).title).toBe(
       'шинэ.үйлдэл',
     );
+  });
+});
+
+describe('гэрээ дууссаны устгал', () => {
+  it('акт: тэгийг орхино, бусад хүснэгт нийлнэ', () => {
+    const counts = { rows: { units: 5, zones_x: 2, zones_y: 3 }, files: 0, accounts: 1, positions: 9, raw_packets: 0 };
+    expect(purgedLines(counts)).toEqual([
+      ['Машин', 5],
+      ['Байршлын бичлэг', 9],
+      ['Нэвтрэх бүртгэл', 1],
+      ['Бусад бичлэг', 5],
+    ]);
+  });
+  it('и-мэйл хүрээгүй бол ажилтанд хэлнэ', () => {
+    const n = { sent: 0, failed: 0, pending: 0 };
+    expect(mailLines({ state: 'waiting', mails: { closed: { ...n, failed: 1, sent: 1 } } })).toEqual([
+      ['Мэдэгдэл', 'хүрсэнгүй, утсаар холбогдоно уу'],
+    ]);
+    expect(mailLines({ state: 'done', mails: {} })[0]?.[1]).toContain('илгээгээгүй');
+    expect(stepText('шинэ')).toBe('шинэ');
   });
 });
 
@@ -216,4 +253,26 @@ describe('үнэ', () => {
       lines: ['2,000 ₮, машин тутам → жагсаалтын үнэ, 2027 оны 2-р сараас'],
     });
   });
+});
+
+it('өгөгдөл татах багц: төлөв, холбоосын байдал', () => {
+  const e = {
+    id: 'e',
+    by_staff: true,
+    status: 'ready' as const,
+    units_done: 3,
+    units_total: 3,
+    bytes: 1.5 * 1024 ** 3,
+    created_at: '',
+    expires_at: null,
+    links: [
+      { email: 'a@x.mn', state: 'sent' as const },
+      { email: 'b@x.mn', state: 'failed' as const },
+    ],
+  };
+  expect(exportText(e)).toEqual({ status: 'Бэлэн, 1.5 ГБ', links: 'a@x.mn: илгээсэн, b@x.mn: и-мэйл хүрсэнгүй' });
+  expect(exportText({ ...e, status: 'running', bytes: null, links: [] }).status).toBe('Бэлдэж байна: 3 / 3 машин');
+  expect(historyText({ action: 'data_export.send', object_id: null, before: null, after: null }).title).toContain(
+    'холбоос',
+  );
 });

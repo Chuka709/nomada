@@ -13,6 +13,9 @@ export function duration(ms: number): string {
 const safe = (v: string): string => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 const quote = (v: string): string => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
 
+/** Чөлөөт текст: томьёо, таслал, хашилтаас хамгаалсан. */
+export const csvText = (v: string): string => quote(safe(v));
+
 function csvCell(v: Cell, col: Column, zone: Zone): string {
   if (v === null) return '';
   if (typeof v === 'string') return quote(col.type === 'text' ? safe(v) : v);
@@ -157,7 +160,7 @@ export class Sheet {
   ) {
     this.#file = new Member(`xl/worksheets/sheet${String(index)}.xml`);
     const widths = cols
-      .map((x, i) => `<col min="${String(i + 1)}" max="${String(i + 1)}" width="${String(WIDTH[x.type])}" customWidth="1"/>`)
+      .map((x, i) => `<col min="${String(i + 1)}" max="${String(i + 1)}" width="${String(x.key.endsWith('_place') ? 42 : WIDTH[x.type])}" customWidth="1"/>`)
       .join('');
     this.#file.write(
       `${XML}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData><row ht="32" customHeight="1">${cols.map((x) => str(x.label, STYLE.head)).join('')}</row>`,

@@ -37,6 +37,7 @@ const alert = (id: string, minutesAgo: number): Alert => ({
   sensors: [],
   message: null,
   late: false,
+  recomputed: false,
   acknowledged_at: null,
   acknowledged_by: null,
   assignee: null,

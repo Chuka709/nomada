@@ -129,7 +129,12 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
   }, [refresh]);
   useEffect(() => {
     void canEditGeofences().then(setCanAct);
-    listRules().then(setRules, () => undefined); // шүүлтүүр л дутуу болно
+    listRules().then(
+      ({ data }) => {
+        setRules(data);
+      },
+      () => undefined,
+    ); // шүүлтүүр л дутуу болно
   }, []);
 
   const more = async () => {
@@ -343,7 +348,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                         !a.message && sensorsText(a),
                         !a.route_id && lengthText(a),
                         speedText(a),
-                        a.late ? 'хожуу мэдсэн' : '',
+                        a.recomputed ? 'дахин тооцсон' : a.late ? 'хожуу мэдсэн' : '',
                       ]
                         .filter(Boolean)
                         .join(' · ')}

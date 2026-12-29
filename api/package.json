@@ -20,6 +20,8 @@
     "start:reports": "node dist/reports-main.js",
     "dev:dispatch": "tsx watch src/dispatch-main.ts",
     "start:dispatch": "node dist/dispatch-main.js",
+    "dev:purge": "tsx watch src/purge-main.ts",
+    "start:purge": "node dist/purge-main.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --project unit",

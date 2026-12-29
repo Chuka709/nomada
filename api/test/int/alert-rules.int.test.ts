@@ -243,6 +243,45 @@ describe('/v1/alert-rules', () => {
     }
   });
 
+  it('ачаалал: хязгаараас хэтрүүлж нэмэх, асаах, өргөтгөхгүй; багасгах, унтраах нь болно', async () => {
+    const one = { all: false, unit_ids: [seen.id] };
+    const load = async (who = boss) => ((await api.get(PATH, who)).json() as { load: { cost: number; limit: number } | null }).load;
+    const setLimit = (n: number | null) => owner.query('UPDATE tenants SET rule_cost_limit = $2 WHERE id = $1', [t.tenant.id, n]);
+    const all = await make({ name: 'бүгд' });
+    const units = (all as Rule & { cost: number }).cost;
+    expect(units).toBeGreaterThan(2);
+    try {
+      expect(await load()).toMatchObject({ cost: units });
+      expect(await load(limited)).toBeNull();
+      expect((await list(limited)).map((r) => (r as Rule & { cost: unknown }).cost)).toEqual([null]);
+
+      await setLimit(units + 1);
+      const small = await make({ name: 'нэг', scope: one });
+      expect(await load()).toEqual({ cost: units + 1, limit: units + 1 });
+      const refused = await api.post(PATH, boss, rule({ name: 'илүү', scope: one }));
+      expect(refused.statusCode).toBe(409);
+      expect((refused.json() as { detail: string }).detail).toContain(`хязгаар ${String(units + 1)}`);
+      const theirs = await api.post(PATH, limited, rule({ name: 'илүү', scope: one }));
+      expect(theirs.statusCode).toBe(409);
+      expect((theirs.json() as { detail: string }).detail).not.toMatch(/\d/);
+      expect(await list()).toHaveLength(2);
+
+      const off = await make({ name: 'унтраалттай', scope: one, enabled: false });
+      expect((await api.patch(`${PATH}/${off.id}`, boss, { version: 1, enabled: true })).statusCode).toBe(409);
+      expect((await api.patch(`${PATH}/${small.id}`, boss, { version: 1, scope: { all: true } })).statusCode).toBe(409);
+      expect((await list()).find((r) => r.id === small.id)).toMatchObject({ version: 1, scope: { all: false } });
+
+      // Аль хэдийн давсан: нэр солих, багасгах, унтраах болно.
+      await setLimit(1);
+      expect((await api.patch(`${PATH}/${small.id}`, boss, { version: 1, name: 'шинэ нэр' })).statusCode).toBe(200);
+      expect((await api.patch(`${PATH}/${all.id}`, boss, { version: 1, scope: { all: false, unit_ids: [seen.id, hidden.id] } })).statusCode).toBe(200);
+      expect((await api.patch(`${PATH}/${all.id}`, boss, { version: 2, enabled: false })).statusCode).toBe(200);
+      expect(await load()).toEqual({ cost: 1, limit: 1 });
+    } finally {
+      await setLimit(null);
+    }
+  });
+
   it('дүрэмд ашиглагдаж буй геозон, бүлгийг устгахгүй; архивласны дараа болно', async () => {
     const z = (await api.post('/v1/geofences', boss, {
       name: 'int дүрэм',

@@ -85,6 +85,7 @@ const until = async (who: SeedUser, id: string, status: string): Promise<RunView
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
+  await owner.query(`INSERT INTO app.geo_areas VALUES (1, 'Тайлангийн хороо', ST_MakeEnvelope(106.8, 47.8, 107, 48, 4326))`);
   await owner.query(`UPDATE tenants SET timezone = 'Asia/Ulaanbaatar' WHERE id = $1`, [t.tenant.id]);
   api = await startApp();
   const mine = ((await api.get('/v1/units?limit=1000&fields=id', limited)).json() as { data: { id: string }[] }).data;
@@ -104,6 +105,7 @@ beforeEach(async () => {
   await owner.query('DELETE FROM report_runs');
 });
 afterAll(async () => {
+  await owner.query(`DELETE FROM app.geo_areas WHERE label = 'Тайлангийн хороо'`);
   await stop();
   await api.close();
   await owner.query('DELETE FROM report_runs');
@@ -222,10 +224,10 @@ describe('тайлан гаргах', () => {
         ['speeding', 1], ['geofence_visits', 1], ['engine_hours', 1], ['connection', 2], ['events', 1], ['last_data', 1],
       ]);
       const row = async (table: string) => ((await api.get(`${RUNS}/${run.id}/tables/${table}`, boss)).json() as { data: unknown[][] }).data[0]?.slice(2);
-      expect(await row('speeding')).toEqual([BASE + 630_000, BASE + 690_000, 60_000, 39, 44, 36, 0.6, expect.stringContaining('106.90000')]);
+      expect(await row('speeding')).toEqual([BASE + 630_000, BASE + 690_000, 60_000, 39, 44, 36, 0.6, 'Тайлангийн хороо', expect.stringContaining('106.90000')]);
       expect(await row('geofence_visits')).toEqual(['Тайлангийн геозон', BASE, BASE + 630_000, 630_000, 0.3, 'Хугацааны эхэнд дотор байсан']);
       expect((await row('engine_hours'))?.at(-1)).toContain('асаалтын мэдээлэл илгээгээгүй');
-      expect(await row('events')).toEqual(['Тайлангийн дүрэм', 'Ноцтой', BASE + 660_000, BASE + 720_000, 60_000, 44, '47.90000, 106.90000', null, null]);
+      expect(await row('events')).toEqual(['Тайлангийн дүрэм', 'Ноцтой', BASE + 660_000, BASE + 720_000, 60_000, 44, 'Тайлангийн хороо', '47.90000, 106.90000', null, null]);
       expect((await row('last_data'))?.slice(0, 4)).toEqual([BASE + 1_320_000, expect.any(Number), 'Зогссон', BASE + 720_000]);
     } finally {
       await owner.query('DELETE FROM alerts WHERE rule_id = $1', [rule]);
@@ -316,6 +318,33 @@ describe('тайлан гаргах', () => {
       expect((await api.get(`${RUNS}/${run.id}/file?format=pdf`, limited)).statusCode).toBe(403);
     } finally {
       for (const x of ['order_events', 'route_stop_orders', 'orders', 'routes']) await owner.query(`DELETE FROM ${x} WHERE tenant_id = $1`, [t.tenant.id]);
+    }
+  });
+
+  it('жолоочийн оноолт, чат: ээлж бүрийн гүйлт, мессеж, эрх', async () => {
+    const id = (n: string) => `019c0000-0000-7000-8000-00000000${n}`;
+    const at = (s: number) => new Date(BASE + s * 1000);
+    await owner.query(`INSERT INTO drivers (id, tenant_id, name) VALUES ($2, $1, 'Ээлж А'), ($3, $1, 'Ээлж Б')`, [t.tenant.id, id('0d01'), id('0d02')]);
+    await owner.query(`INSERT INTO driver_assignments (tenant_id, driver_id, unit_id, started_at, ended_at, source)
+      VALUES ($1, $2, $4, $5, $6, 'manual'), ($1, $3, $4, $6, NULL, 'app')`, [t.tenant.id, id('0d01'), id('0d02'), seen.id, at(0), at(660)]);
+    await owner.query('INSERT INTO chat_threads (tenant_id, driver_id, last_seq, last_driver_seq) VALUES ($1, $2, 1, 1)', [t.tenant.id, id('0d02')]);
+    await owner.query(`INSERT INTO chat_messages (tenant_id, driver_id, seq, id, sender, body, written_at) VALUES ($1, $2, 1, $3, 'driver', '=1+1 замд', $4)`,
+      [t.tenant.id, id('0d02'), id('0e01'), at(700)]);
+    try {
+      const run = await create(boss, { tables: ['summary', 'driver_assignments', 'chat'], scope: { unit_ids: [seen.id] } });
+      await start();
+      await until(boss, run.id, 'done');
+      const rows = async (table: string) => ((await api.get(`${RUNS}/${run.id}/tables/${table}`, boss)).json() as { data: unknown[][] }).data.map((r) => r.slice(2));
+      const shifts = await rows('driver_assignments');
+      expect(shifts.map((r) => [r[0], r[1], r[2], r[8]])).toEqual([['Ээлж А', BASE, BASE + 660_000, 'Гараар'], ['Ээлж Б', BASE + 660_000, null, 'Аппаас']]);
+      expect(shifts.reduce((a, r) => a + Number(r[4]), 0)).toBeCloseTo(Number((await rows('summary'))[0]?.[0]), 1);
+      expect((await rows('chat')).map((r) => r.slice(0, 6))).toEqual([['Ээлж Б', BASE + 700_000, 'Жолооч', '=1+1 замд', null, 'Үгүй']]);
+      for (const f of ['pdf', 'xlsx']) expect((await api.get(`${RUNS}/${run.id}/file?format=${f}`, boss)).statusCode).toBe(200);
+      for (const k of ['driver_assignments', 'chat']) expect((await api.post(RUNS, limited, order({ tables: ['summary', k] }))).statusCode).toBe(403);
+      await owner.query('UPDATE report_runs SET created_by = $2 WHERE id = $1', [run.id, limited.id]);
+      expect((await api.get(`${RUNS}/${run.id}/tables/chat`, limited)).statusCode).toBe(403);
+    } finally {
+      await owner.query('DELETE FROM drivers WHERE id = ANY($1)', [[id('0d01'), id('0d02')]]);
     }
   });
 

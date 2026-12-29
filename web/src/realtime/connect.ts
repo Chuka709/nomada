@@ -57,6 +57,11 @@ export async function connectRealtime(
   client.on('connecting', () => {
     onStatus(everConnected ? 'reconnecting' : 'connecting');
   });
+  // Анхны холболт амжилтгүй (Centrifugo унтарсан үед хуудас нээсэн): клиент `connecting` төлөвтөө үлдэж дахин оролдоно,
+  // шинэ `connecting` үйл явдал ирэхгүй. Энд мэдэгдэхгүй бол polling хэзээ ч эхлэхгүй.
+  client.on('error', () => {
+    if (!everConnected) onStatus('reconnecting');
+  });
   client.on('disconnected', (ctx) => {
     if (reconnectIfAsked(client, ctx.code)) return;
     console.warn('Centrifugo салсан:', ctx.code, ctx.reason);

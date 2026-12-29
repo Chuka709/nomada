@@ -6,9 +6,11 @@ import { useEffect, useId, useState } from 'react';
 import { useStore } from 'zustand';
 import { canSendCommands } from '@/commands/commands-api';
 import CommandPanel from '@/commands/CommandPanel';
+import { PointAddress } from '@/addresses/PointAddress';
 import { UnitDriver } from '@/drivers/UnitDriver';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { loadMessages, localTime, MAX_RANGE_MS, type Message } from '@/messages/messages-api';
+import { Photos } from '@/places/Photos';
 import PanelSensors from '@/sensors/PanelSensors';
 import { type LastValue, lastValues } from '@/sensors/sensor-api';
 import { loadTrack, presetRange, TrackError } from '@/track/track-api';
@@ -248,7 +250,7 @@ export default function UnitPanel({
                 <>
                   <dt>Байршил</dt>
                   <dd>
-                    {pos.lat.toFixed(5)}, {pos.lon.toFixed(5)}
+                    <PointAddress key={unitId} at={pos} />
                   </dd>
                 </>
               )}
@@ -259,6 +261,7 @@ export default function UnitPanel({
                 <SensorRow key={s.name} label={s.label} value={s.value} />
               ))}
             </dl>
+            <Photos key={unitId} kind="units" id={unitId} name={name} canEdit={false} limit={3} />
             {sensors.length > 0 && <PanelSensors unitId={unitId} list={sensors} now={now} />}
             <div className="unit-panel__actions">
               <button

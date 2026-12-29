@@ -17,6 +17,9 @@ import { z } from 'zod';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { ObjectStorage } from '../storage/object-storage';
+import { documentFileKey } from './unit-documents.controller';
+import { unitPhotoKey } from './unit-photos.controller';
 import { pgError, UNIT_LIMIT_MESSAGE } from './units.controller';
 
 // Машины архив (M06, ADR-0024 §1): `archiveUnit`, `restoreUnit`, `deleteUnit`, `listArchivedUnits`. Төлбөрөөс гарах
@@ -81,6 +84,13 @@ const REBIND_SQL = `INSERT INTO devices (tenant_id, unit_id, device_identifier, 
 const DELETE_SQL = `UPDATE units SET status = 'deleted', deleted_at = coalesce(deleted_at, now()), archived_at = NULL, external_id = NULL
    WHERE tenant_id = $1 AND id = $2::uuid AND created_at > now() - interval '24 hours' RETURNING 1`;
 
+// Машины мөр үлддэг тул хамаарах бүртгэл өөрөө устахгүй.
+const PHOTOS_SQL = 'DELETE FROM unit_photos WHERE tenant_id = $1 AND unit_id = $2::uuid RETURNING id::text AS id';
+const FILES_SQL = `SELECT f.id::text AS id, f.document_id::text AS document_id FROM unit_document_files f
+    JOIN unit_documents d ON d.tenant_id = f.tenant_id AND d.id = f.document_id
+   WHERE d.tenant_id = $1 AND d.unit_id = $2::uuid`;
+const DOCUMENTS_SQL = 'DELETE FROM unit_documents WHERE tenant_id = $1 AND unit_id = $2::uuid';
+
 const ListQuery = z.object({
   q: z.string().trim().max(100, 'q: 100 тэмдэгтээс урт').optional(),
   after: z.string().max(200, 'after: буруу cursor').optional(),
@@ -133,7 +143,10 @@ function unitId(raw: string): string {
 
 @Controller('v1')
 export class UnitArchiveController {
-  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(ObjectStorage) private readonly storage: ObjectStorage,
+  ) {}
 
   @Get('archived-units')
   @Header('Cache-Control', 'no-store')
@@ -212,13 +225,13 @@ export class UnitArchiveController {
     }
   }
 
-  /** Буруу нэмснийг: бүртгэснээс хойш 24 цагт, төлбөргүй, сэргээхгүй. Хугацаа өнгөрсөн → 409 (архивлана). */
+  /** Буруу нэмснийг: бүртгэснээс хойш 24 цагт, төлбөргүй, сэргээхгүй, зураг, баримт нь хамт. Хугацаа өнгөрсөн → 409 (архивлана). */
   @Delete('units/:unit_id')
   @HttpCode(204)
   async remove(@CurrentPrincipal() p: Principal, @Param('unit_id') raw: string): Promise<void> {
     need(p);
     const id = unitId(raw);
-    await this.db.withTenant(p.tenantId, async (tx) => {
+    const files = await this.db.withTenant(p.tenantId, async (tx) => {
       const live = await tx.query('SELECT 1 FROM app.visible_unit_ids($1) v WHERE v.unit_id = $2::uuid', [p.userId, id]);
       if (live.length === 0) {
         const args = [p.tenantId, p.userId, p.unitAccess === 'all', id];
@@ -228,6 +241,14 @@ export class UnitArchiveController {
         throw new ConflictException('Бүртгэснээс хойш 24 цаг өнгөрсөн машиныг устгахгүй. Архивлана уу');
       }
       await release(tx, p, id);
+      const photos = await tx.query<{ id: string }>(PHOTOS_SQL, [p.tenantId, id]);
+      const documents = await tx.query<{ id: string; document_id: string }>(FILES_SQL, [p.tenantId, id]);
+      await tx.query(DOCUMENTS_SQL, [p.tenantId, id]);
+      return [
+        ...photos.map((x) => unitPhotoKey(p.tenantId, id, x.id)),
+        ...documents.map((x) => documentFileKey(p.tenantId, x.document_id, x.id)),
+      ];
     });
+    if (files.length > 0) await this.storage.removeQuietly(files);
   }
 }

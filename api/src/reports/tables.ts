@@ -2,6 +2,7 @@
 import type { Module } from '../access/modules';
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, type StopRule, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
+import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from './driver-tables';
 import { type RouteRow, routeRows, routeStopRows } from './route-tables';
 import { type SensorDays, sensorRows } from './sensor-table';
 import type { Zone } from './zone';
@@ -9,15 +10,18 @@ import type { Zone } from './zone';
 export const TABLES = [
   'summary', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
   'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data', 'routes', 'route_stops', 'sensors',
+  'driver_assignments', 'chat',
 ] as const;
 /** Тусдаа API нь эдгээр эрхийг шаарддаг тул тайлангаар ч мөн адил. Хуваарьт: `app.enqueue_scheduled_report`. */
-export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' | 'orders.manage'>>> = {
+export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' | 'orders.manage' | 'drivers.view' | 'chat.use'>>> = {
   geofence_visits: 'positions.view',
   events: 'positions.view',
   last_data: 'positions.view',
   sensors: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
+  driver_assignments: 'drivers.view',
+  chat: 'chat.use',
 };
 /** Өөр модулийн өгөгдөл. */
 export const TABLE_MODULE: Readonly<Partial<Record<string, Module>>> = {
@@ -25,6 +29,7 @@ export const TABLE_MODULE: Readonly<Partial<Record<string, Module>>> = {
   events: 'alerts',
   routes: 'delivery',
   route_stops: 'delivery',
+  chat: 'delivery',
 };
 export type TableKey = (typeof TABLES)[number];
 
@@ -45,6 +50,8 @@ export interface TableDef {
 }
 
 const c = (key: string, label: string, type: ColumnType): Column => ({ key, label, type });
+/** Газар ба координат: газрыг `Addresses` бөглөнө, `point` баганын яг өмнө байна. */
+const spot = (key: string, place: string, point: string): Column[] => [c(`${key}_place`, place, 'text'), c(key, point, 'point')];
 const UNIT = [c('unit', 'Машин', 'text'), c('plate', 'Улсын дугаар', 'text')];
 const DISTANCE = [c('km', 'Гүйлт, км', 'km'), c('silent_km', 'Үүнээс холбоогүй, км', 'km')];
 const SILENT = c('silent', 'Холбоогүй явсан хугацаа', 'duration');
@@ -65,15 +72,15 @@ const TRIP = [
   c('avg', 'Дундаж хурд, км/ц', 'speed'),
   c('max', 'Дээд хурд, км/ц', 'speed'),
   c('short_stops', 'Түр зогсолт', 'int'),
-  c('start_point', 'Эхэлсэн цэг', 'point'),
-  c('end_point', 'Дууссан цэг', 'point'),
+  ...spot('start_point', 'Эхэлсэн газар', 'Эхэлсэн цэг'),
+  ...spot('end_point', 'Дууссан газар', 'Дууссан цэг'),
 ];
 const STOP = [
   ...UNIT,
   c('start', 'Эхэлсэн', 'time'),
   c('end', 'Дууссан', 'time'),
   c('duration', 'Хугацаа', 'duration'),
-  c('point', 'Байршил', 'point'),
+  ...spot('point', 'Газар', 'Координат'),
 ];
 
 export const DEFS: Record<TableKey, TableDef> = {
@@ -118,7 +125,7 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('max', 'Дээд хурд, км/ц', 'speed'),
       c('avg', 'Дундаж хурд, км/ц', 'speed'),
       c('km', 'Туулсан, км', 'km'),
-      c('point', 'Байршил', 'point'),
+      ...spot('point', 'Газар', 'Координат'),
     ],
     sum: ['duration', 'km'],
   },
@@ -160,8 +167,8 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('state', 'Энэ үед', 'text'),
       c('note', 'Тайлбар', 'text'),
       c('moved_km', 'Шилжсэн, км', 'km'),
-      c('start_point', 'Тасарсан цэг', 'point'),
-      c('end_point', 'Сэргэсэн цэг', 'point'),
+      ...spot('start_point', 'Тасарсан газар', 'Тасарсан цэг'),
+      ...spot('end_point', 'Сэргэсэн газар', 'Сэргэсэн цэг'),
     ],
     sum: ['duration', 'moved_km'],
   },
@@ -175,7 +182,7 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('end', 'Дууссан', 'time'),
       c('duration', 'Хугацаа', 'duration'),
       c('max', 'Дээд хурд, км/ц', 'speed'),
-      c('point', 'Байршил', 'point'),
+      ...spot('point', 'Газар', 'Координат'),
       c('acknowledged', 'Хүлээн авсан', 'time'),
       c('acknowledged_by', 'Хэн', 'text'),
     ],
@@ -191,7 +198,7 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('since', 'Зогссон цаг', 'time'),
       c('speed', 'Хурд, км/ц', 'speed'),
       c('ignition', 'Асаалт', 'text'),
-      c('point', 'Байршил', 'point'),
+      ...spot('point', 'Газар', 'Координат'),
       c('note', 'Тайлбар', 'text'),
     ],
     sum: [],
@@ -239,6 +246,37 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('source', 'Бүртгэсэн', 'text'),
       c('result', 'Үр дүн', 'text'),
       c('note', 'Тайлбар', 'text'),
+    ],
+    sum: [],
+  },
+  driver_assignments: {
+    title: 'Жолоочийн оноолт',
+    columns: [
+      ...UNIT,
+      c('driver', 'Жолооч', 'text'),
+      c('start', 'Суусан', 'time'),
+      c('end', 'Буусан', 'time'),
+      c('duration', 'Хариуцсан хугацаа', 'duration'),
+      c('km', 'Гүйлт, км', 'km'),
+      c('drive', 'Явсан хугацаа', 'duration'),
+      SILENT,
+      c('max', 'Дээд хурд, км/ц', 'speed'),
+      c('source', 'Оноосон', 'text'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: ['km', 'drive', 'silent', 'max'],
+  },
+  chat: {
+    title: 'Чат',
+    columns: [
+      ...UNIT,
+      c('driver', 'Жолооч', 'text'),
+      c('time', 'Бичсэн цаг', 'time'),
+      c('author', 'Хэн', 'text'),
+      c('body', 'Мессеж', 'text'),
+      c('order', 'Захиалга №', 'int'),
+      c('seen', 'Уншсан', 'text'),
+      c('late', 'Хожуу ирсэн', 'time'),
     ],
     sum: [],
   },
@@ -291,7 +329,9 @@ export function average(kilometres: number, ms: number, max: number | null): num
   const v = kilometres / (ms / HOUR);
   return round(max === null ? v : Math.min(v, max), 1);
 }
-const point = (p: Points, i: number): string => `${(p.lat[i] ?? 0).toFixed(5)}, ${(p.lon[i] ?? 0).toFixed(5)}`;
+/** `spot()`-ийн хоёр нүд: газар (хожим бөглөнө), координат. */
+const spotAt = (lat: number, lon: number): Cell[] => [null, `${lat.toFixed(5)}, ${lon.toFixed(5)}`];
+const point = (p: Points, i: number): Cell[] => spotAt(p.lat[i] ?? 0, p.lon[i] ?? 0);
 /** Зогсолтын доторх GPS-ийн хэлбэлзэл биш, бодит шилжилт (ачуулсан, төхөөрөмж унтраалттай явсан). */
 const MOVED_MIN_M = 500;
 
@@ -315,6 +355,8 @@ export interface Extras {
   alerts: readonly AlertRow[];
   routes: readonly RouteRow[];
   sensors: readonly SensorDays[];
+  assignments: readonly AssignmentRow[];
+  chat: readonly ChatRow[];
   /** Тайлангийн төгсгөл, гэхдээ одоогоос хойш биш: ирээгүй цагийг «тасарсан» гэж тооцохгүй. */
   until: number;
 }
@@ -386,7 +428,7 @@ export function unitRows(
     return [
       ...who, at(t.i0), at(t.i1), ms, t.silentMs, km(t.km), km(t.silentKm),
       average(t.km - t.silentKm, ms - t.silentMs, t.maxSpeed), speed(t.maxSpeed),
-      t.shortStops, point(p, t.i0), point(p, t.i1),
+      t.shortStops, ...point(p, t.i0), ...point(p, t.i1),
     ];
   };
   if (wanted.has('trips')) out.trips = s.trips.map(tripRow);
@@ -396,11 +438,11 @@ export function unitRows(
   if (wanted.has('stops')) {
     out.stops = s.stops.map((r) => {
       const moved = distanceM(p, r.i0, r.i1);
-      return [...who, at(r.i0), at(r.i1), spanMs(p, r), point(p, r.i0), moved >= MOVED_MIN_M ? km(moved / 1000) : null];
+      return [...who, at(r.i0), at(r.i1), spanMs(p, r), ...point(p, r.i0), moved >= MOVED_MIN_M ? km(moved / 1000) : null];
     });
   }
   if (wanted.has('short_stops')) {
-    out.short_stops = s.shortStops.map((r) => [...who, at(r.i0), at(r.i1), spanMs(p, r), point(p, r.i0)]);
+    out.short_stops = s.shortStops.map((r) => [...who, at(r.i0), at(r.i1), spanMs(p, r), ...point(p, r.i0)]);
   }
   const needKm = wanted.has('speeding') || wanted.has('geofence_visits') || wanted.has('routes');
   const cum = needKm ? cumulativeKm(p, s) : new Float64Array();
@@ -408,7 +450,7 @@ export function unitRows(
   if (wanted.has('speeding')) {
     out.speeding = speeding(p, x.speedLimit).map((r) => {
       const ms = spanMs(p, r);
-      return [...who, at(r.i0), at(r.i1), ms, x.speedLimit, r.max, average(kmOf(r), ms, r.max), km(kmOf(r)), point(p, r.i0)];
+      return [...who, at(r.i0), at(r.i1), ms, x.speedLimit, r.max, average(kmOf(r), ms, r.max), km(kmOf(r)), ...point(p, r.i0)];
     });
   }
   if (wanted.has('geofence_visits')) {
@@ -423,19 +465,23 @@ export function unitRows(
         g.moving ? 'Явж байсан' : g.i0 === null || g.i1 === null ? null : 'Зогсож байсан',
         gapNote(g),
         moved >= MOVED_MIN_M ? km(moved / 1000) : null,
-        g.i0 === null ? null : point(p, g.i0), g.i1 === null ? null : point(p, g.i1),
+        ...(g.i0 === null ? [null, null] : point(p, g.i0)), ...(g.i1 === null ? [null, null] : point(p, g.i1)),
       ];
     });
   }
   if (wanted.has('events')) {
     out.events = x.alerts.map((a) => [
       ...who, a.rule, SEVERITY[a.severity] ?? a.severity, a.start, a.end, a.end === null ? null : a.end - a.start,
-      speed(a.maxSpeed), `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}`, a.acknowledgedAt, a.acknowledgedBy,
+      speed(a.maxSpeed), ...spotAt(a.lat, a.lon), a.acknowledgedAt, a.acknowledgedBy,
     ]);
   }
   if (wanted.has('routes')) out.routes = routeRows(who, x.routes, p, cum, days[0] ?? 0, days.at(-1) ?? 0);
   if (wanted.has('route_stops')) out.route_stops = routeStopRows(who, x.routes);
   if (wanted.has('sensors')) out.sensors = sensorRows(who, x.sensors, (d) => zone.date(days[d] ?? 0));
+  if (wanted.has('driver_assignments')) {
+    out.driver_assignments = assignmentRows(who, x.assignments, p, s, days[0] ?? 0, days.at(-1) ?? 0, x.until);
+  }
+  if (wanted.has('chat')) out.chat = chatRows(who, x.chat);
   if (wanted.has('last_data')) out.last_data = [lastRow(u, p, s, x)];
   return out;
 }
@@ -495,7 +541,7 @@ function lastRow(u: ReportUnit, p: Points, s: Segments, x: Extras): Row {
   const lastBad = x.bad.at(-1) ?? null;
   const i = p.length - 1;
   if (i < 0) {
-    return [...who, null, null, null, null, null, null, null, lastBad === null ? 'Энэ хугацаанд мэдээлэл ирээгүй' : 'GPS байршил тогтоогоогүй'];
+    return [...who, null, null, null, null, null, null, null, null, lastBad === null ? 'Энэ хугацаанд мэдээлэл ирээгүй' : 'GPS байршил тогтоогоогүй'];
   }
   const t = p.t[i] ?? 0;
   const v = p.speed[i] ?? Number.NaN;
@@ -505,7 +551,7 @@ function lastRow(u: ReportUnit, p: Points, s: Segments, x: Extras): Row {
   return [
     ...who, t, Math.max(0, x.until - t), stopped ? 'Зогссон' : v >= u.stop_speed ? 'Явж байсан' : 'Түр зогссон',
     stopped ? (p.t[stop.i0] ?? null) : null, Number.isNaN(v) ? null : round(v, 1),
-    ign === 1 ? 'Асаалттай' : ign === 0 ? 'Унтраалттай' : null, point(p, i),
+    ign === 1 ? 'Асаалттай' : ign === 0 ? 'Унтраалттай' : null, ...point(p, i),
     lastBad !== null && lastBad > t ? 'Үүнээс хойш GPS байршил тогтоогоогүй' : null,
   ];
 }

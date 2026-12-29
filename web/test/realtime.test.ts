@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { PositionBuffer } from '@/realtime/position-buffer';
 import { parsePublication } from '@/realtime/positions';
 import { fetchRealtimeToken, RealtimeForbiddenError } from '@/realtime/realtime-token';
@@ -178,4 +179,32 @@ describe('fetchRealtimeToken', () => {
     await expect(fetchRealtimeToken(respond(403))).rejects.toBeInstanceOf(RealtimeForbiddenError);
     await expect(fetchRealtimeToken(respond(200, { token: 't', url: 'http://x', channels: [] }))).rejects.toThrow(/хэлбэр/);
   });
+});
+
+it('Centrifugo унтарсан үед анх холбогдоход «дахин холбогдож байна» болж, polling эхлэх боломжтой', async () => {
+  const token = { token: 'x', url: 'ws://127.0.0.1:9/connection/websocket', channels: [] };
+  vi.stubGlobal('fetch', () => Promise.resolve(Response.json(token)));
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      onclose: ((e: { code: number; reason: string }) => void) | null = null;
+      constructor() {
+        setTimeout(() => this.onclose?.({ code: 1006, reason: '' }), 0);
+      }
+      close(): void {
+        // хаагдсан
+      }
+    },
+  );
+  try {
+    const seen: RealtimeStatus[] = [];
+    const stop = await connectRealtime(createUnitsStore(), (s) => seen.push(s), vi.fn());
+    await vi.waitFor(() => {
+      expect(seen).toContain('reconnecting');
+    });
+    stop();
+    expect(seen[0]).toBe('connecting');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

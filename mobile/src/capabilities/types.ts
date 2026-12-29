@@ -48,6 +48,10 @@ export interface Capabilities {
   visible(): boolean;
   /** `any` — камер, эсвэл зургийн сан. Багасгасан JPEG; болиулбал `null`. Уншигдахгүй бол алдаа. */
   takePhoto(from?: 'camera' | 'any'): Promise<Blob | null>;
+  /** Зургаас бусад файл сонгоно; болиулбал `null`. */
+  pickFile(accept: string): Promise<File | null>;
+  /** Серверийн файлыг утсанд татна. */
+  saveFile(url: string, name: string): void;
   imageUri(image: Blob): string;
   releaseUri(uri: string): void;
   /** Зөвхөн цэгийн координат дамжина (ADR-0022 §4). */
