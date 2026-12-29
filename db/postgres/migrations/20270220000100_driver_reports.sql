@@ -10,7 +10,7 @@ CREATE POLICY reports_writer_read ON chat_messages FOR SELECT TO gps_reports_wri
 GRANT SELECT (tenant_id, id, name, group_id) ON drivers TO gps_reports_writer;
 GRANT SELECT (tenant_id, id, driver_id, unit_id, started_at, ended_at, source) ON driver_assignments TO gps_reports_writer;
 GRANT SELECT (tenant_id, driver_id, driver_read_seq, staff_read_seq) ON chat_threads TO gps_reports_writer;
-GRANT SELECT (tenant_id, driver_id, seq, sender, author_id, body, photo_id, file_name, order_id, written_at, received_at)
+GRANT SELECT (tenant_id, driver_id, seq, sender, author_id, body, file_name, order_id, written_at, received_at)
   ON chat_messages TO gps_reports_writer;
 GRANT SELECT (number) ON orders TO gps_reports_writer;
 
@@ -239,7 +239,7 @@ DELETE FROM report_templates WHERE tables && ARRAY['driver_assignments', 'chat']
 DROP FUNCTION app.report_chat(uuid, uuid, integer, uuid, timestamptz, timestamptz, integer);
 DROP FUNCTION app.report_assignments(uuid, uuid, integer, uuid, timestamptz, timestamptz);
 REVOKE SELECT (number) ON orders FROM gps_reports_writer;
-REVOKE SELECT (tenant_id, driver_id, seq, sender, author_id, body, photo_id, file_name, order_id, written_at, received_at)
+REVOKE SELECT (tenant_id, driver_id, seq, sender, author_id, body, file_name, order_id, written_at, received_at)
   ON chat_messages FROM gps_reports_writer;
 REVOKE SELECT (tenant_id, driver_id, driver_read_seq, staff_read_seq) ON chat_threads FROM gps_reports_writer;
 REVOKE SELECT (tenant_id, id, driver_id, unit_id, started_at, ended_at, source) ON driver_assignments FROM gps_reports_writer;
