@@ -496,3 +496,62 @@ dialog.uf-dialog::backdrop {
 .nm-reply:has(.ad-internal :checked) .nm-reply__text {
   background: var(--warning-tint);
 }
+
+/* Зарлал */
+.ann-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  list-style: none;
+}
+.ann-list > li {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.ann-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.ann-list h2 {
+  margin: 0;
+  font: 600 16px/24px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.ann-list__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+}
+.ann-list__meta > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.ann-list .is-ended h2,
+.ann-list .is-ended .nm-prose,
+.ann-list .is-ended .ad-warn {
+  color: var(--ink-muted);
+}
+.ad-choice--row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+.ad-choice--row legend {
+  padding: 0;
+}
+.ad-pair > * {
+  min-width: 0;
+}
+.ad-pair input[type='datetime-local'] {
+  width: 100%;
+  min-width: 0;
+  padding-inline: var(--space-2);
+}

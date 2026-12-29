@@ -23,6 +23,8 @@ export const STAFF_PERMISSIONS = [
   'data_exports.send',
   // Харилцагчийн дэмжлэгийн хүсэлт (M09): харах, хариулах, хаах.
   'support_tickets.manage',
+  // Системийн зарлал, шинэчлэлийн мэдээ (M09): бичих, нийтлэх, буцаах.
+  'announcements.manage',
   // Модуль ба үнэ (M09, ADR-0024): харах; үнэ, гэрээний үнэ, модуль, хүсэлт шийдэх.
   'billing.view',
   'billing.manage',
@@ -31,7 +33,7 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   super_admin: STAFF_PERMISSIONS,
-  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'billing.view'],
+  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'announcements.manage', 'billing.view'],
   // Суурилуулагч харна; оноолтыг дэмжлэг хийнэ (ADR-0016 §6, platform.assign_device ч шалгана).
   installer: ['unknown_devices.view'],
   // Төлбөр, нэхэмжлэл (M09): лимит, блоклох (зөөлөн блок — docs/07 төлбөрийн урсгал).

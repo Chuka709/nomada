@@ -1385,3 +1385,22 @@ svg.nm-ui {
   justify-content: flex-end;
   gap: var(--space-3);
 }
+
+/* Зарлал, мэдээний бичвэр (админ вэбийн урьдчилан харалтад ч) */
+.nm-prose {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+.nm-prose p {
+  margin: 0;
+  white-space: pre-line;
+}
+.nm-prose ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: 20px;
+  list-style: disc;
+}

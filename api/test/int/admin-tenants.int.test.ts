@@ -28,7 +28,7 @@ let app: NestFastifyApplication;
 let idp: FakeIdp;
 const created: string[] = [];
 
-async function call(method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, sub: string, payload?: Record<string, unknown>) {
+async function call(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, sub: string, payload?: Record<string, unknown>) {
   const token = await new SignJWT({ typ: 'Bearer' })
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
     .setSubject(sub)
@@ -408,6 +408,42 @@ describe('/admin/v1/support-tickets', () => {
       await owner(async (c) => {
         for (const table of ['support_tickets', 'audit_log', 'users', 'roles']) await c.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [t]).catch(() => undefined);
       });
+    }
+  });
+});
+
+describe('/admin/v1/announcements', () => {
+  it('ноорог → нийтлэх → буцаах → устгах; буруу төлөв 409, буруу хугацаа 400, эрхгүйд 403', async () => {
+    const id = 'da000000-0000-4000-8000-0000000000e1';
+    const url = `/admin/v1/announcements/${id}`;
+    const at = (h: number): string => new Date(Date.now() + h * 3_600_000).toISOString();
+    const draft = { kind: 'maintenance', title: ' Сервер\nшинэчилнэ ', body: 'Түр тасална', work_from: at(2), until: at(4) };
+    const as = STAFF.support.sub;
+    try {
+      for (const sub of [STAFF.installer.sub, STAFF.finance.sub]) {
+        expect((await call('GET', '/admin/v1/announcements', sub)).statusCode).toBe(403);
+        expect((await call('PUT', url, sub, draft)).statusCode).toBe(403);
+      }
+      for (const bad of [{ title: 'ab' }, { body: ' ' }, { until: null }, { work_from: null }, { kind: 'release' }, { until: at(1) }, { until: 'x' }, { extra: 1 }])
+        expect((await call('PUT', url, as, { ...draft, ...bad })).statusCode).toBe(400);
+      expect((await call('POST', `${url}/publish`, as, { at: null })).statusCode).toBe(404);
+      expect((await call('PUT', url, as, draft)).json()).toMatchObject({ id, title: 'Сервер шинэчилнэ', state: 'draft', publish_at: null, readers: 0 });
+      expect((await call('POST', `${url}/publish`, as, { at: at(5) })).statusCode).toBe(400);
+      expect((await call('POST', `${url}/publish`, as, { at: at(1) })).json()).toMatchObject({ state: 'scheduled' });
+      expect((await call('DELETE', url, as)).statusCode).toBe(409);
+      expect((await call('POST', `${url}/publish`, as, { at: null })).json()).toMatchObject({ state: 'live' });
+      expect((await call('POST', `${url}/publish`, as, { at: null })).statusCode).toBe(409);
+      expect((await call('PUT', url, as, { ...draft, title: 'Зассан гарчиг' })).json()).toMatchObject({ state: 'live', title: 'Зассан гарчиг' });
+      // Засвар эрт дууссан.
+      await owner((c) => c.query(`UPDATE app.announcements SET publish_at = now() - interval '2 hours' WHERE id = $1`, [id]));
+      expect((await call('PUT', url, as, { ...draft, work_from: at(-1), until: at(0) })).json()).toMatchObject({ state: 'ended' });
+      expect((await call('POST', `${url}/withdraw`, as)).json()).toMatchObject({ state: 'draft' });
+      expect((await call('DELETE', url, as)).statusCode).toBe(204);
+      expect((await call('GET', '/admin/v1/announcements', as)).json()).not.toMatchObject({ items: [{ id }] });
+      const actions = await owner(async (c) => c.query<{ action: string }>('SELECT action FROM platform.audit_log WHERE object_id = $1 ORDER BY id', [id]));
+      expect(actions.rows.map((a) => a.action.replace('announcement.', ''))).toEqual(['create', 'publish', 'publish', 'update', 'update', 'withdraw', 'delete']);
+    } finally {
+      await owner((c) => c.query('DELETE FROM app.announcements WHERE id = $1', [id]));
     }
   });
 });

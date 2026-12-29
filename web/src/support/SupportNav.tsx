@@ -1,20 +1,28 @@
 'use client';
-// Дээд цэсний «Дэмжлэг»: уншаагүй хариутай хүсэлтийн тоо. Хариу минутаар яарахгүй тул 2 минут тутам асууна.
+// Дээд цэсний «Дэмжлэг»: уншаагүй хариутай хүсэлт, шинэ мэдээний тоо. Хариу минутаар яарахгүй тул 2 минут тутам асууна.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useNews } from '@/announcements/news-store';
 import { countUnreadTickets, READ_EVENT } from './support-api';
 
 const POLL_MS = 120_000;
 
 export function SupportNav({ current }: { current: boolean }) {
-  const [count, setCount] = useState(0);
+  const [replies, setReplies] = useState(0);
+  const { unread: news } = useNews();
+  const count = replies + news;
+  const label = [
+    'Дэмжлэг',
+    ...(replies > 0 ? [`${String(replies)} шинэ хариу`] : []),
+    ...(news > 0 ? [`${String(news)} шинэ мэдээ`] : []),
+  ].join(', ');
   useEffect(() => {
     let stopped = false;
     const refresh = () => {
       if (document.visibilityState === 'hidden') return;
       countUnreadTickets().then(
         (n) => {
-          if (!stopped) setCount(n);
+          if (!stopped) setReplies(n);
         },
         // Тоо туслах мэдээлэл: алдааг хуудас өөрөө харуулна.
         () => undefined,
@@ -31,9 +39,9 @@ export function SupportNav({ current }: { current: boolean }) {
   }, []);
   return (
     <Link
-      href="/support"
+      href={replies === 0 && news > 0 ? '/support/news' : '/support'}
       className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link sup-nav"
-      aria-label={count > 0 ? `Дэмжлэг, ${String(count)} шинэ хариу` : 'Дэмжлэг'}
+      aria-label={label}
       title="Дэмжлэг"
       aria-current={current ? 'page' : undefined}
     >

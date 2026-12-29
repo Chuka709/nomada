@@ -7,6 +7,7 @@ import { whenText } from '@/ui/when';
 import { ListState } from '@/users/ListState';
 import { NewTicketDialog } from './NewTicketDialog';
 import { listTickets, STATUS_LABEL, type TicketPage } from './support-api';
+import { SupportTabs } from './SupportTabs';
 import { CATEGORY_LABEL } from './ticket-text';
 
 export function TicketList() {
@@ -38,6 +39,7 @@ export function TicketList() {
 
   return (
     <div className="sup">
+      <SupportTabs current="tickets" />
       <header className="sup__head">
         <div>
           <h1>Дэмжлэг</h1>
