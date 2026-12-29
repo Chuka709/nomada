@@ -343,7 +343,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                         !a.message && sensorsText(a),
                         !a.route_id && lengthText(a),
                         speedText(a),
-                        a.late ? 'хожуу мэдсэн' : '',
+                        a.recomputed ? 'дахин тооцсон' : a.late ? 'хожуу мэдсэн' : '',
                       ]
                         .filter(Boolean)
                         .join(' · ')}

@@ -75,6 +75,8 @@ export interface Episode {
   lat: number | null;
   lon: number | null;
   maxSpeed: number | null;
+  /** Мэдрэгчийн нөхцөл бүрд хязгаараас хамгийн их хазайсан утга, дарааллаараа. null — хязгаар даваагүй. */
+  worst: readonly (number | null)[];
 }
 
 const SPEED_HYSTERESIS_KMH = 5;
@@ -185,6 +187,7 @@ export function* evaluateSteps(
   let open: Episode | null = null;
   let since: { t: number; lat: number | null; lon: number | null } | null = null;
   let max: number | null = null;
+  let worst: (number | null)[] = limits.map(() => null);
   let cooldownUntil = -Infinity;
 
   let speed: number | null = null;
@@ -211,9 +214,15 @@ export function* evaluateSteps(
     }
     since = null;
     max = null;
+    worst = limits.map(() => null);
   };
 
   const apply = (p: Point, at: { lat: number; lon: number } | null): void => {
+    const beyond = (c: SensorCondition): number | null => {
+      const m = measured[limits.indexOf(c)];
+      if (!m || m.value === null || p.t - m.t > SENSOR_HOLD_MS) return null;
+      return (c.op === 'above' ? m.value > c.value : m.value < c.value) ? m.value : null;
+    };
     const test = (c: Condition): boolean => {
       switch (c.type) {
         case 'speed':
@@ -232,11 +241,8 @@ export function* evaluateSteps(
           return (powerWorks && powerLow) || p.t - cutAt < CUT_HOLD_MS;
         case 'sos':
           return p.t - sosAt < SOS_HOLD_MS;
-        case 'sensor': {
-          const m = measured[limits.indexOf(c)];
-          if (!m || m.value === null || p.t - m.t > SENSOR_HOLD_MS) return false;
-          return c.op === 'above' ? m.value > c.value : m.value < c.value;
-        }
+        case 'sensor':
+          return beyond(c) !== null;
         case 'offline':
           return false;
       }
@@ -250,9 +256,14 @@ export function* evaluateSteps(
     if (!armed) return;
     since ??= { t: p.t, lat: at?.lat ?? null, lon: at?.lon ?? null };
     if (p.fix !== false && p.spd !== null) max = Math.max(max ?? 0, p.spd);
+    limits.forEach((c, i) => {
+      const v = beyond(c);
+      const old = worst[i] ?? null;
+      if (v !== null && (old === null || (c.op === 'above' ? v > old : v < old))) worst[i] = v;
+    });
     const due: number = Math.max(since.t + rule.min_duration_s * 1000, cooldownUntil);
     if (!open && p.t >= due) {
-      open = { start: since.t, fired: due, end: null, lat: since.lat, lon: since.lon, maxSpeed: max };
+      open = { start: since.t, fired: due, end: null, lat: since.lat, lon: since.lon, maxSpeed: max, worst };
       out.push(open);
     }
     if (open) open.maxSpeed = max;
@@ -361,7 +372,7 @@ function silences(points: readonly Point[], rule: RuleSpec, c: OfflineCondition,
     const limit = (speed !== null && speed >= MOVE_FROM_KMH ? c.moving_min : c.stopped_min) * 60_000;
     const fired = Math.max(p.t + limit, cooldownUntil);
     if (end < fired) return;
-    out.push({ start: p.t, fired, end: next, lat: at?.lat ?? null, lon: at?.lon ?? null, maxSpeed: null });
+    out.push({ start: p.t, fired, end: next, lat: at?.lat ?? null, lon: at?.lon ?? null, maxSpeed: null, worst: [] });
     if (next !== null) cooldownUntil = next + rule.cooldown_s * 1000;
   });
   return out;

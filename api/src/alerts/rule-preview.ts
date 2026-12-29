@@ -12,12 +12,14 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { Principal } from '../auth/principal';
-import { ClickHouseClient, ClickHouseUnavailableError, escapeParam } from '../clickhouse/clickhouse-client';
+import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { type Episode, evaluateSteps, type Point, usesSignals } from './evaluate';
+import { type Episode, evaluateSteps, usesSignals } from './evaluate';
+import { readRulePoints, SPAN } from './rule-points';
 import type { RuleLogic } from './rule-schema';
-import { readSensor, type SensorFormula } from '../sensors/sensor';
+import type { SensorFormula } from '../sensors/sensor';
+import { unblocked } from './unblocked';
 import { type GeofenceShape, toShape } from './zones';
 
 const DAYS = 7;
@@ -29,21 +31,6 @@ const EXAMPLES = 50;
 const PARALLEL = 4;
 /** Вэбийн proxy 10 секундэд таслана: түүнээс өмнө ойлгомжтой хариу өгнө. */
 const MAX_WORK_MS = 8_000;
-const SLICE_MS = 20;
-
-/** Тооцоог богино хэсгээр ажиллуулна: event loop түгжигдвэл API-ийн бүх хүсэлт хүлээнэ. */
-export async function unblocked<T>(steps: Generator<undefined, T>, deadline: number): Promise<T> {
-  for (;;) {
-    const until = performance.now() + SLICE_MS;
-    let r = steps.next();
-    while (!r.done && performance.now() < until) r = steps.next();
-    if (r.done) return r.value;
-    if (Date.now() > deadline) {
-      throw new UnprocessableEntityException('Туршихад хэт их тооцоо шаардлаа. Цөөн машин эсвэл цөөн геозон сонгоно уу');
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-}
 
 // Харагдах машинаас дүрмийн хүрээнд орох нь; олон бол id-ийн hash-аар тогтмол түүвэр.
 // $7: дүрмийн мэдрэгчийн нэрс, $8: дүрэм биелж болохын тулд машинд хэд нь байх ёстой. Биелж болох машин түрүүлж түүвэрт орно.
@@ -72,50 +59,15 @@ const SENSORS_SQL = `SELECT unit_id::text AS unit_id, lower(name) AS name, sourc
     FROM unit_sensors WHERE tenant_id = $1 AND unit_id = ANY($2::uuid[]) AND lower(name) = ANY($3::text[])`;
 const TZ_SQL = 'SELECT timezone FROM tenants WHERE id = $1';
 
-const FIX = `(has_position AND valid AND quality IN ('', 'OK'))`;
-const SPAN = `tenant_id = {tenant:UUID} AND (${FIX} OR {signals:Bool})
-   AND device_time >= fromUnixTimestamp64Milli({from:Int64}) AND device_time < fromUnixTimestamp64Milli({to:Int64})`;
 const COUNT_SQL = `SELECT unit_id AS id, count() AS n FROM positions
  WHERE ${SPAN} AND unit_id IN {units:Array(UUID)}
  GROUP BY unit_id FORMAT JSONEachRow`;
-const POINTS_SQL = `SELECT toUnixTimestamp64Milli(device_time) AS t, latitude AS lat, longitude AS lon,
-    speed_kmh AS spd, ignition AS ign, ${FIX} AS fix,
-    multiIf(NOT {signals:Bool}, NULL, mapContains(params_float, 'power'), params_float['power'],
-      mapContains(params_float, 'pwr_ext'), params_float['pwr_ext'],
-      mapContains(params_int, 'power'), toFloat64(params_int['power']),
-      mapContains(params_int, 'pwr_ext'), toFloat64(params_int['pwr_ext']), NULL) AS pwr,
-    if({signals:Bool}, concat(params_str['alarm'], ',', params_str['command']), '') AS alarm,
-    arrayMap(p -> multiIf(mapContains(params_float, p), params_float[p],
-      mapContains(params_int, p), toFloat64(params_int[p]), NULL), {params:Array(String)}) AS vals
-  FROM positions
- WHERE ${SPAN} AND unit_id = {unit:UUID}
- ORDER BY device_time ASC, fix DESC, inserted_at DESC
- LIMIT 1 BY device_time, alarm
- LIMIT {limit:UInt32}
- FORMAT JSONEachRow`;
-
-const num = z.coerce.number();
-const CountRow = z.object({ id: z.string(), n: num });
-const Bool = z.union([z.boolean(), z.number().transform((v) => v !== 0)]);
-const PointRow = z.object({
-  t: num,
-  lat: num,
-  lon: num,
-  spd: z.union([z.null(), num]),
-  ign: z.union([z.null(), Bool]),
-  fix: Bool,
-  pwr: z.union([z.null(), num]),
-  alarm: z.string(),
-  vals: z.array(z.union([z.null(), num])),
-});
+const CountRow = z.object({ id: z.string(), n: z.coerce.number() });
 
 interface SensorRow extends SensorFormula {
   unit_id: string;
   name: string;
 }
-/** ClickHouse-ийн Array(String) параметр. */
-const list = (a: readonly string[]): string => `[${a.map((s) => `'${escapeParam(s).replaceAll("'", "\\'")}'`).join(',')}]`;
-
 interface UnitRow {
   id: string;
   name: string;
@@ -219,25 +171,19 @@ export class RulePreview {
     const usesTowing = rule.conditions.some((c) => c.type === 'towing');
     const usesIgnition = usesTowing || rule.conditions.some((c) => c.type === 'ignition');
     const deadline = Date.now() + MAX_WORK_MS;
+    const inTime = (): void => {
+      if (Date.now() > deadline) {
+        throw new UnprocessableEntityException('Туршихад хэт их тооцоо шаардлаа. Цөөн машин эсвэл цөөн геозон сонгоно уу');
+      }
+    };
     const found: { unit: UnitRow; hasIgnition: boolean; episodes: Episode[] }[] = [];
     const queue = [...picked];
     const worker = async (): Promise<void> => {
       for (let u = queue.shift(); u; u = queue.shift()) {
         const own = limits.map((name) => sensors.get(`${u.id} ${name}`));
-        const sources = [...new Set(own.flatMap((s) => s?.sources.map((x) => x.param) ?? []))];
-        const rows = await this.ch.query(
-          POINTS_SQL,
-          { ...params, unit: u.id, limit: String(MAX_POINTS), params: list(sources) },
-          PointRow,
-        );
-        const at = new Map(sources.map((x, i) => [x, i] as const));
-        const points: Point[] = rows.map(({ vals, ...r }) => {
-          const ign = u.ignition ? r.ign : null;
-          const read = (param: string): number | null => vals[at.get(param) ?? -1] ?? null;
-          return { ...r, ign, sensors: own.map((s) => (s ? readSensor(s, read, r.t, ign) : null)) };
-        });
+        const points = await readRulePoints(this.ch, { ...params, unit: u.id }, own, u.ignition, MAX_POINTS);
         const hasIgnition = points.some((r) => (usesTowing ? r.ign === true : r.ign !== null));
-        found.push({ unit: u, hasIgnition, episodes: await unblocked(evaluateSteps(points, rule, zones, timezone, to), deadline) });
+        found.push({ unit: u, hasIgnition, episodes: await unblocked(evaluateSteps(points, rule, zones, timezone, to), inTime) });
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));

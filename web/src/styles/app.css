@@ -1774,6 +1774,9 @@ dialog.gu-dialog {
   height: auto;
   padding-block: var(--space-2);
 }
+.ar-table .uf-table__actions {
+  white-space: normal;
+}
 .ar-table__text {
   display: block;
   font-size: 13px;
@@ -1982,6 +1985,36 @@ dialog.gu-dialog {
   display: grid;
   justify-items: start;
   gap: var(--space-3);
+}
+.ar-recompute {
+  display: grid;
+  gap: var(--space-3);
+}
+.ar-recompute p {
+  margin: 0;
+}
+.ar-recompute .nm-segmented {
+  justify-self: start;
+}
+.ar-recompute progress {
+  accent-color: var(--brand);
+  width: 100%;
+  margin: 8px 0;
+}
+.ar-recompute__notes {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.ar-recompute__result {
+  display: grid;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 3px solid var(--brand);
+}
+.ar-recompute__result.is-bad {
+  border-left-color: var(--danger);
 }
 .ar-table__warn {
   display: block;

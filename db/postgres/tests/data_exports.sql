@@ -82,6 +82,16 @@ RESET ROLE;
 SELECT pg_temp.expect_eq(pg_temp.devices(), 'active active active', 'сэргэхэд дахин нээгдэнэ');
 UPDATE tenants SET status = 'suspended' WHERE id = 'ee000000-0000-7000-8000-0000000000a1';
 
+-- Дахин тооцоход хасагдсан анхааруулга багцад орохгүй.
+INSERT INTO alert_rules (id, tenant_id, name, severity, match, conditions, min_duration_s, cooldown_s, all_units) VALUES
+  ('ee000000-0000-7000-8000-000000000501', 'ee000000-0000-7000-8000-0000000000a1', 'Х', 'info', 'all', '[{"type":"speed","over_kmh":80}]', 0, 0, true);
+INSERT INTO alert_rule_versions (tenant_id, rule_id, version, changed_by, rule) VALUES
+  ('ee000000-0000-7000-8000-0000000000a1', 'ee000000-0000-7000-8000-000000000501', 1, 'ee000000-0000-7000-8000-000000000021', '{}');
+INSERT INTO alerts (tenant_id, id, started_at, fired_at, rule_id, rule_version, rule_name, severity, unit_id, latitude, longitude, late, superseded_at)
+  SELECT 'ee000000-0000-7000-8000-0000000000a1', gen_random_uuid(), now(), now(), 'ee000000-0000-7000-8000-000000000501', 1, n, 'info',
+         'ee000000-0000-7000-8000-000000000101', 47.9, 106.9, false, x
+    FROM (VALUES ('Үлдсэн', NULL::timestamptz), ('Хасагдсан', now())) v (n, x);
+
 -- ---------- Захиалга ----------
 SELECT set_config('app.tenant_id', 'ee000000-0000-7000-8000-0000000000a1', true) \g /dev/null
 SET LOCAL ROLE gps_app;
@@ -109,6 +119,7 @@ SELECT pg_temp.expect_eq((SELECT string_agg(data ->> 'name', ',' ORDER BY r.id) 
 SELECT pg_temp.expect_eq((SELECT string_agg(data ->> 'name', ',') FROM job, app.data_export_rows(tenant_id, job.id, 1, 'units', 'ee000000-0000-7000-8000-000000000101', 10)), 'Хоёр', 'дараагийн хуудас');
 SELECT pg_temp.expect_ok(format('SELECT * FROM job, app.data_export_rows(tenant_id, job.id, 1, %L, NULL, 10)', s), 'хүснэгт ' || s)
   FROM unnest(ARRAY['devices', 'unit_documents', 'drivers', 'driver_assignments', 'places', 'geofences', 'orders', 'route_stops', 'alerts']) s;
+SELECT pg_temp.expect_eq((SELECT string_agg(data ->> 'rule_name', ',') FROM job, app.data_export_rows(tenant_id, job.id, 1, 'alerts', NULL, 10)), 'Үлдсэн', 'хасагдсан анхааруулга орохгүй');
 SELECT pg_temp.expect_error($$SELECT * FROM job, app.data_export_rows(tenant_id, job.id, 1, 'users', NULL, 10)$$, '22023', 'үл мэдэгдэх хүснэгт');
 SELECT pg_temp.expect_error($$SELECT * FROM job, app.data_export_rows('ee000000-0000-7000-8000-0000000000b1', job.id, 1, 'units', NULL, 10)$$, '55000', 'өөр байгууллагаар уншихгүй');
 SELECT pg_temp.expect_error($$SELECT * FROM job, app.data_export_rows(tenant_id, job.id, 0, 'units', NULL, 10)$$, '55000', 'хуучин түрээсээр уншихгүй');

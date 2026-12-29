@@ -7,8 +7,9 @@ import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { useModal } from '@/ui/use-modal';
 import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
+import { RecomputeDialog } from './RecomputeDialog';
 import { RuleEditor } from './RuleEditor';
-import { missingSensors, ruleText, SEVERITY_LABEL } from './rule-form';
+import { missingSensors, ruleText, SEVERITY_LABEL, toInput, toLogic } from './rule-form';
 import { type AlertRule, archiveRule, listRules, listRuleSensors, type RuleSensor, updateRule } from './rules-api';
 
 type Load =
@@ -39,7 +40,8 @@ export default function RulesSettings({ template = null }: { template?: string |
   const [start, setStart] = useState(template);
   const [archiving, setArchiving] = useState<AlertRule | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean; recompute?: AlertRule } | null>(null);
+  const [recomputing, setRecomputing] = useState<AlertRule | null>(null);
 
   const handle = useCallback((err: unknown): string => {
     if (err instanceof TenantBlockedError) {
@@ -82,11 +84,11 @@ export default function RulesSettings({ template = null }: { template?: string |
     });
   }, [refresh, template]);
 
-  const saved = (text: string) => {
+  const saved = (text: string, recompute?: AlertRule) => {
     setEditing(null);
     setStart(null);
     setArchiving(null);
-    setNotice({ text });
+    setNotice(recompute ? { text, recompute } : { text });
     void refresh();
   };
   const toggle = async (r: AlertRule) => {
@@ -113,7 +115,13 @@ export default function RulesSettings({ template = null }: { template?: string |
           void refresh();
         }}
         onSaved={(r) => {
-          saved(editing === 'new' ? `«${r.name}» дүрэм нэмэгдлээ` : `«${r.name}» дүрмийг хадгаллаа`);
+          // Нэр, түвшин солиход өнгөрсөн анхааруулга өөрчлөгдөхгүй: нөхцөл нь өөрчлөгдсөн үед л санал болгоно.
+          const logic = (x: AlertRule): string => JSON.stringify(toLogic(toInput(x)));
+          const offer = r.enabled && (editing === 'new' || logic(editing) !== logic(r));
+          saved(
+            editing === 'new' ? `«${r.name}» дүрэм нэмэгдлээ` : `«${r.name}» дүрмийг хадгаллаа`,
+            offer ? r : undefined,
+          );
         }}
         onError={handle}
       />
@@ -147,6 +155,18 @@ export default function RulesSettings({ template = null }: { template?: string |
 
       <p className={`settings-main__notice${notice?.bad ? ' is-bad' : ''}`} role="status" aria-live="polite">
         {notice?.text}
+        {notice?.recompute && (
+          <button
+            type="button"
+            className="nm-btn nm-btn--ghost nm-btn--sm"
+            onClick={() => {
+              setRecomputing(notice.recompute ?? null);
+              setNotice(null);
+            }}
+          >
+            Өнгөрсөн хугацаанд дахин тооцох
+          </button>
+        )}
       </p>
 
       {load.state === 'blocked' && <TenantBlockedNotice block={load.block} />}
@@ -236,6 +256,19 @@ export default function RulesSettings({ template = null }: { template?: string |
                           >
                             Засах
                           </button>
+                          {r.enabled && (
+                            <button
+                              type="button"
+                              className="nm-btn nm-btn--ghost nm-btn--sm"
+                              title="Өнгөрсөн хугацаанд дахин тооцох"
+                              onClick={() => {
+                                setNotice(null);
+                                setRecomputing(r);
+                              }}
+                            >
+                              Дахин тооцох
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="nm-btn nm-btn--ghost nm-btn--sm uf-table__del"
@@ -257,6 +290,15 @@ export default function RulesSettings({ template = null }: { template?: string |
             </tbody>
           </table>
         </div>
+      )}
+      {recomputing && (
+        <RecomputeDialog
+          rule={recomputing}
+          onClose={() => {
+            setRecomputing(null);
+          }}
+          onError={handle}
+        />
       )}
       {archiving && (
         <ArchiveDialog

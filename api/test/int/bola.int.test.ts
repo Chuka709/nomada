@@ -209,6 +209,9 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/alert-rules/preview': 'tenant',
   'PATCH /v1/alert-rules/:rule_id': 'tenant',
   'DELETE /v1/alert-rules/:rule_id': 'tenant',
+  'POST /v1/alert-rules/:rule_id/recompute': 'tenant',
+  'GET /v1/alert-rules/:rule_id/recompute': 'tenant',
+  'DELETE /v1/alert-rules/:rule_id/recompute': 'tenant',
   'GET /v1/alerts': 'tenant',
   'GET /v1/alerts/count': 'tenant',
   'POST /v1/alerts/acknowledge': 'tenant',
@@ -569,6 +572,11 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       list: ((await app.get('/v1/alert-rules', a)).json() as { data: unknown[] }).data,
       patch: (await app.patch(path, a, { version: 1, name: 'hacked' })).statusCode,
       del: (await app.delete(path, a)).statusCode,
+      recompute: [
+        (await app.post(`${path}/recompute`, a, { version: 1, days: 1 })).statusCode,
+        (await app.get(`${path}/recompute`, a)).statusCode,
+        (await app.delete(`${path}/recompute`, a)).statusCode,
+      ],
       create: [] as number[],
       preview: [] as unknown[],
     };
@@ -578,7 +586,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       const r = await app.post('/v1/alert-rules/preview', a, { ...logic, ...x });
       got.preview.push(r.statusCode === 200 ? (r.json() as { units_total: number }).units_total : r.statusCode);
     }
-    expect(got).toEqual({ list: [], patch: 404, del: 404, create: [422, 422, 422], preview: [0, 0, 422] });
+    expect(got).toEqual({ list: [], patch: 404, del: 404, recompute: [404, 404, 404], create: [422, 422, 422], preview: [0, 0, 422] });
     const kept = await owner.query<{ name: string }>('SELECT name FROM alert_rules WHERE tenant_id = $1', [victim.tenant.id]);
     expect(kept.rows).toEqual([{ name: 'bola-дүрэм' }]);
     await owner.query('DELETE FROM alert_rule_versions');
