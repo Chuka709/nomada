@@ -434,11 +434,14 @@ describe('/admin/v1/announcements', () => {
       expect((await call('POST', `${url}/publish`, as, { at: null })).json()).toMatchObject({ state: 'live' });
       expect((await call('POST', `${url}/publish`, as, { at: null })).statusCode).toBe(409);
       expect((await call('PUT', url, as, { ...draft, title: 'Зассан гарчиг' })).json()).toMatchObject({ state: 'live', title: 'Зассан гарчиг' });
+      // Засвар эрт дууссан.
+      await owner((c) => c.query(`UPDATE app.announcements SET publish_at = now() - interval '2 hours' WHERE id = $1`, [id]));
+      expect((await call('PUT', url, as, { ...draft, work_from: at(-1), until: at(0) })).json()).toMatchObject({ state: 'ended' });
       expect((await call('POST', `${url}/withdraw`, as)).json()).toMatchObject({ state: 'draft' });
       expect((await call('DELETE', url, as)).statusCode).toBe(204);
       expect((await call('GET', '/admin/v1/announcements', as)).json()).not.toMatchObject({ items: [{ id }] });
       const actions = await owner(async (c) => c.query<{ action: string }>('SELECT action FROM platform.audit_log WHERE object_id = $1 ORDER BY id', [id]));
-      expect(actions.rows.map((a) => a.action.replace('announcement.', ''))).toEqual(['create', 'publish', 'publish', 'update', 'withdraw', 'delete']);
+      expect(actions.rows.map((a) => a.action.replace('announcement.', ''))).toEqual(['create', 'publish', 'publish', 'update', 'update', 'withdraw', 'delete']);
     } finally {
       await owner((c) => c.query('DELETE FROM app.announcements WHERE id = $1', [id]));
     }

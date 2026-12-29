@@ -38,6 +38,18 @@ export const deleteAnnouncement = async (id: string): Promise<void> => {
   await call(z.null(), `announcements/${id}`, { method: 'DELETE' });
 };
 
+/** Дээд талд гарч байгаа зарлал, эхэлсэн засварыг эрт дуусгаж болно; мэдээний хуудсанд үлдэнэ. */
+export const canEnd = (a: Announcement, now: number): boolean =>
+  a.state === 'live' && a.until !== null && (a.work_from === null || Date.parse(a.work_from) < now);
+export const endAnnouncement = (a: Announcement): Promise<Announcement> =>
+  saveAnnouncement(a.id, {
+    kind: a.kind,
+    title: a.title,
+    body: a.body,
+    work_from: a.work_from,
+    until: new Date().toISOString(),
+  });
+
 export interface Form {
   kind: Kind;
   title: string;

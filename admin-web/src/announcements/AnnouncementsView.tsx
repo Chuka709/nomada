@@ -8,12 +8,19 @@ import { Problem } from '@/ui/Problem';
 import { whenText } from '@/ui/when';
 import { AnnouncementBody } from './AnnouncementBody';
 import { KIND_LABEL, workText } from './announcement-text';
-import { type Announcement, deleteAnnouncement, listAnnouncements, withdrawAnnouncement } from './announcements-api';
+import {
+  type Announcement,
+  canEnd,
+  deleteAnnouncement,
+  endAnnouncement,
+  listAnnouncements,
+  withdrawAnnouncement,
+} from './announcements-api';
 import { EditDialog } from './EditDialog';
 import { PublishDialog } from './PublishDialog';
 
 type Open =
-  { what: 'edit'; item: Announcement | null } | { what: 'publish' | 'withdraw' | 'delete'; item: Announcement };
+  { what: 'edit'; item: Announcement | null } | { what: 'publish' | 'end' | 'withdraw' | 'delete'; item: Announcement };
 
 function stateText(a: Announcement, now: Date): string {
   if (a.publish_at === null) return `Ноорог · ${a.updated_by}, ${whenText(a.updated_at, now)}`;
@@ -92,6 +99,7 @@ export function AnnouncementsView() {
                       )}
                     </>
                   )}
+                  {canEnd(a, data.now.getTime()) && button('Одоо дуусгах', { what: 'end', item: a })}
                   {a.state === 'live' && button('Засах', { what: 'edit', item: a })}
                   {a.state !== 'draft' && button('Буцааж авах', { what: 'withdraw', item: a })}
                 </div>
@@ -109,6 +117,18 @@ export function AnnouncementsView() {
       )}
       {open?.what === 'edit' && <EditDialog item={open.item} onClose={close} onDone={done} />}
       {open?.what === 'publish' && <PublishDialog item={open.item} onClose={close} onDone={done} />}
+      {open?.what === 'end' && (
+        <Confirm
+          title={open.item.work_from ? 'Засвар дууссан' : 'Зарлал дуусгах'}
+          text={`«${open.item.title}» дээд талын зурваснаас алга болно. Мэдээний хуудсанд үлдэнэ.`}
+          action="Одоо дуусгах"
+          tone="primary"
+          run={() => endAnnouncement(open.item)}
+          onDone={done}
+          onClose={close}
+          onError={errorText}
+        />
+      )}
       {open?.what === 'withdraw' && (
         <Confirm
           title="Зарлал буцааж авах"
