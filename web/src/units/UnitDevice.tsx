@@ -7,6 +7,7 @@ import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { dateTime } from '@/reports/report-format';
 import { Confirm } from '@/ui/dialogs';
 import { ListState } from '@/users/ListState';
+import DeviceSetup from './DeviceSetup';
 import DeviceDialog, { type DeviceEditing } from './DeviceDialog';
 import {
   ago,
@@ -136,6 +137,14 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
               </>
             )}
           </dl>
+          {device.model_id && (
+            <DeviceSetup
+              key={`${device.id}-${waiting ? 'waiting' : 'seen'}`}
+              modelId={device.model_id}
+              open={waiting}
+              onError={handle}
+            />
+          )}
           <div className="unit-form__retire">
             <button
               type="button"

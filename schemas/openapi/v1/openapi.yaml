@@ -3172,6 +3172,40 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /device-models/{model_id}/setup:
+    parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 64
+    get:
+      tags: [Devices]
+      operationId: getDeviceSetup
+      summary: Төхөөрөмжийг тохируулах заавар
+      description: |
+        Төхөөрөмжийг манай сервер рүү чиглүүлэх SMS командууд. Хаяг нь орчны тохиргооноос орно; тохируулаагүй бол тухайн
+        алхмын `command` = `null`. `{apn}`-ийг хэрэглэгч өөрийн операторын APN-ээр солино. Зөвхөн заавар: юу ч илгээхгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSetup'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /devices/import:
     post:
       tags: [Devices]
@@ -10404,6 +10438,41 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /install/models/{model_id}/setup:
+    parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 64
+    get:
+      tags: [InstallerApp]
+      operationId: getInstallerModelSetup
+      summary: Төхөөрөмжийг тохируулах заавар
+      description: |
+        Төхөөрөмжийг манай сервер рүү чиглүүлэх SMS командууд. Хаяг нь орчны тохиргооноос орно; тохируулаагүй бол тухайн
+        алхмын `command` = `null`. `{apn}`-ийг хэрэглэгч өөрийн операторын APN-ээр солино. Зөвхөн заавар: юу ч илгээхгүй.
+      security:
+        - InstallerApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSetup'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/jobs/{job_id}/units:
     parameters:
       - name: job_id
@@ -13723,10 +13792,64 @@ components:
             type: object
         config_profile:
           type: object
-          description: Стандарт тохиргоо (домэйн, нөөц сервер, keepalive г.м.).
+          description: Стандарт тохиргооны загвар. Нөхсөн командыг `getDeviceSetup`-аас авна.
         status:
           type: string
           enum: [active, deprecated]
+    DeviceSetup:
+      type: object
+      required: [model, server, steps, leading_spaces, factory_password, settings, confirmed]
+      properties:
+        model:
+          type: string
+          examples: [Teltonika FMB920]
+        server:
+          type: object
+          description: Төхөөрөмжид бичих хаяг. `null` — тохируулаагүй.
+          required: [host, ip, backup_host, port]
+          properties:
+            host:
+              type: [string, 'null']
+            ip:
+              type: [string, 'null']
+            backup_host:
+              type: [string, 'null']
+            port:
+              type: integer
+        steps:
+          type: array
+          description: SMS-ээр дарааллаар нь илгээнэ. Хоосон бол командыг үйлдвэрлэгчийн заавраас авна.
+          items:
+            type: object
+            required: [key, command]
+            properties:
+              key:
+                type: string
+                description: apn, server, backup, gprs, timezone, interval, interval_on, interval_off, check. Шинэ утга нэмэгдэж болно.
+              command:
+                type: [string, 'null']
+                description: '`{apn}`-ийг хэрэглэгч солино. `null` — серверийн хаяг тохируулаагүй'
+        leading_spaces:
+          type: integer
+          minimum: 0
+          description: Командын өмнөх заавал байх зайн тоо
+        factory_password:
+          type: [string, 'null']
+          description: Командад орсон үйлдвэрийн нууц үг; сольсон төхөөрөмжид өөрийнх нь нууц үгийг бичнэ
+        settings:
+          type: array
+          description: Компьютерын тохируулагч программд өгөх утга
+          items:
+            type: object
+            required: [name, value]
+            properties:
+              name:
+                type: string
+              value:
+                type: string
+        confirmed:
+          type: boolean
+          description: '`false` — нийтийн баримтаас авсан, бодит төхөөрөмж дээр шалгаагүй'
     SimIccid:
       type: string
       description: |
@@ -14709,7 +14832,7 @@ components:
           description: '`false` — менежер түр зогсоосон'
         device:
           type: [object, 'null']
-          required: [id, identifier, model, installed_at, mine, sim_phone, sim_iccid, replaced]
+          required: [id, identifier, model, model_id, installed_at, mine, sim_phone, sim_iccid, replaced]
           properties:
             id:
               $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -14717,6 +14840,9 @@ components:
               type: string
             model:
               type: [string, 'null']
+            model_id:
+              type: [string, 'null']
+              description: Загварын сангийн id; `null` бол тохируулах зааваргүй
             installed_at:
               type: string
               format: date-time

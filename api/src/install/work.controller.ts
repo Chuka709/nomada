@@ -22,9 +22,12 @@ import { NO_TENANT } from '../auth/auth.guard';
 import { CurrentInstaller, ForInstaller, type Installer } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { type ImageType, sniffImage } from '../common/image';
+import { ENV } from '../config/config.module';
+import type { Env } from '../config/env';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { conflictMessage, DEVICE_RE, installDevice, isUniqueViolation } from '../devices/install-device';
+import { type DeviceSetupView, readDeviceSetup } from '../devices/device-setup';
 import { MODEL_ID } from '../devices/models';
 import { parse, pathId } from '../drivers/shared';
 import { unavailable } from '../storage/http';
@@ -46,7 +49,7 @@ const JOB_LOCK_SQL = `${JOB_SQL} FOR UPDATE`;
 // Идэвхтэй төхөөрөмж ба түүнийг энэ ажлаар холбосон эсэх. SIM-ийг зөвхөн өөрийн холбосноос харуулна.
 const UNIT_SQL = `SELECT u.id::text AS id, u.name, u.plate_number, u.type, u.status = 'active' AS active,
          u.ignition_sensor = 'connected' AS wired, ju.note, ju.finished_at,
-         d.id::text AS device_id, d.device_identifier, d.model, d.protocol, d.installed_at,
+         d.id::text AS device_id, d.device_identifier, d.model, d.model_id, d.protocol, d.installed_at,
          w.device_id IS NOT NULL AS mine,
          CASE WHEN w.device_id IS NOT NULL THEN d.sim_phone END AS sim_phone,
          CASE WHEN w.device_id IS NOT NULL THEN d.sim_iccid END AS sim_iccid,
@@ -133,6 +136,7 @@ interface UnitRow {
   device_id: string | null;
   device_identifier: string;
   model: string | null;
+  model_id: string | null;
   protocol: string;
   installed_at: Date;
   mine: boolean;
@@ -152,6 +156,8 @@ export interface InstallerUnitView {
     id: string;
     identifier: string;
     model: string | null;
+    /** Загварын санд байгаа бол тохируулах заавартай. */
+    model_id: string | null;
     installed_at: string;
     /** Энэ ажлаар холбосон. */
     mine: boolean;
@@ -186,6 +192,7 @@ export class InstallWorkController {
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(ClickHouseClient) private readonly clickhouse: ClickHouseClient,
     @Inject(ObjectStorage) private readonly storage: ObjectStorage,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   @Get('models')
@@ -193,6 +200,15 @@ export class InstallWorkController {
     return {
       data: await this.db.withTenant(NO_TENANT, (tx) => tx.query<{ id: string; vendor: string; name: string }>(MODELS_SQL)),
     };
+  }
+
+  /** OpenAPI `getInstallerModelSetup`: ажилтны `getDeviceSetup`-тай ижил. */
+  @Get('models/:model_id/setup')
+  async setup(@Param('model_id') id: string): Promise<DeviceSetupView> {
+    if (id.length > 64 || !MODEL_ID.test(id)) throw new BadRequestException('model_id: буруу хэлбэр');
+    const view = await this.db.withTenant(NO_TENANT, (tx) => readDeviceSetup(tx, id, this.env));
+    if (!view) throw new NotFoundException();
+    return view;
   }
 
   /** Менежерийн зөвшөөрсөн тоонд багтаан шинэ машин бүртгэнэ. */
@@ -522,6 +538,7 @@ export class InstallWorkController {
             id: u.device_id,
             identifier: u.device_identifier,
             model: u.model ?? u.protocol,
+            model_id: u.model_id,
             installed_at: u.installed_at.toISOString(),
             mine: u.mine,
             sim_phone: u.sim_phone,
