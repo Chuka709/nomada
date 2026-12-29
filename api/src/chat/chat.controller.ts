@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Get,
   Header,
+  Headers,
   HttpCode,
   Inject,
   NotFoundException,
@@ -22,7 +23,7 @@ import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { parse, pathId, requireDriver } from '../drivers/shared';
-import { ChatData, messageId, type MessagePage, messageText, type MessageView, orderId, PageQuery, ReadBody } from './chat-data';
+import { ChatData, type ChatFile, chatFile, messageId, type MessagePage, messageText, type MessageView, orderId, PageQuery, ReadBody } from './chat-data';
 
 // OpenAPI `listChats` … (M07, ADR-0022 §6): диспетчерийн тал. Эрх `chat.use`, харагдах жолооч — app.visible_driver_ids.
 // Диспетчерүүд нэг тал: хэн нэг нь уншвал бүгдэд уншсан.
@@ -35,7 +36,8 @@ const DRIVER = `d.id::text AS id, d.name, d.phone, d.photo_id::text AS photo_id,
             FROM driver_assignments a JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id AND u.status <> 'deleted'
            WHERE a.tenant_id = d.tenant_id AND a.driver_id = d.id AND a.ended_at IS NULL
              AND u.id IN (SELECT unit_id FROM app.visible_unit_ids($2))) AS unit`;
-const LIST_SQL = `SELECT ${DRIVER}, t.last_at, t.last_at::text AS last_ts, m.sender, m.body, m.photo_id IS NOT NULL AS photo,
+const LIST_SQL = `SELECT ${DRIVER}, t.last_at, t.last_at::text AS last_ts, m.sender, m.body,
+         m.photo_id IS NOT NULL AND m.file_name IS NULL AS photo, ${chatFile('m')} AS file,
          t.driver_read_seq >= t.last_staff_seq AS seen,
          (SELECT count(*)::int FROM chat_messages x WHERE x.tenant_id = t.tenant_id AND x.driver_id = t.driver_id
              AND x.sender = 'driver' AND x.seq > t.staff_read_seq) AS unread
@@ -62,7 +64,7 @@ const ListQuery = z.object({
 });
 const Cursor = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?\+\d\d$/), z.guid()]);
 const PostBody = z.strictObject({ id: messageId, body: messageText, order_id: orderId });
-const PhotoQuery = z.strictObject({ order_id: orderId });
+const FileQuery = z.strictObject({ order_id: orderId });
 
 interface DriverRow {
   id: string;
@@ -80,12 +82,13 @@ interface ListRow extends DriverRow {
   sender: 'driver' | 'staff';
   body: string | null;
   photo: boolean;
+  file: ChatFile | null;
   seen: boolean;
   unread: number;
 }
 export interface ChatView {
   driver: DriverRow;
-  last: { sender: 'driver' | 'staff'; body: string | null; photo: boolean; at: string; seen: boolean };
+  last: { sender: 'driver' | 'staff'; body: string | null; photo: boolean; file: ChatFile | null; at: string; seen: boolean };
   unread: number;
 }
 const like = (q: string): string => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
@@ -131,7 +134,7 @@ export class ChatController {
     return {
       data: data.map((r) => ({
         driver: { id: r.id, name: r.name, phone: r.phone, photo_id: r.photo_id, status: r.status, reachable: r.reachable, unit: r.unit },
-        last: { sender: r.sender, body: r.body, photo: r.photo, at: r.last_at.toISOString(), seen: r.seen },
+        last: { sender: r.sender, body: r.body, photo: r.photo, file: r.file, at: r.last_at.toISOString(), seen: r.seen },
         unread: r.unread,
       })),
       next_cursor: rows.length > q.limit && last
@@ -178,22 +181,35 @@ export class ChatController {
 
   @Put(':driver_id/messages/:message_id')
   @HttpCode(200)
-  async photo(
+  async upload(
     @CurrentPrincipal() p: Principal,
     @Param('driver_id') raw: string,
     @Param('message_id') rawMessage: string,
     @Query() query: unknown,
+    @Headers('x-file-name') name: string | undefined,
     @Body() body: unknown,
   ): Promise<MessageView> {
     ChatController.allow(p);
     const id = pathId(raw);
     const m = {
-      id: pathId(rawMessage), body: null, order: parse(PhotoQuery, query).order_id ?? null, writtenAt: new Date().toISOString(),
+      id: pathId(rawMessage), body: null, order: parse(FileQuery, query).order_id ?? null, writtenAt: new Date().toISOString(),
     };
-    return this.chat.postPhoto(p, id, 'staff', m, body, (tx) => this.writable(tx, p, id, m.order));
+    return this.chat.postFile(p, id, 'staff', m, body, name, (tx) => this.writable(tx, p, id, m.order));
   }
 
   @Get(':driver_id/messages/:message_id/photo')
+  async photo(
+    @CurrentPrincipal() p: Principal,
+    @Param('driver_id') raw: string,
+    @Param('message_id') rawMessage: string,
+    @Res({ passthrough: true }) res: { header(name: string, value: string): unknown },
+  ): Promise<StreamableFile> {
+    ChatController.allow(p);
+    const id = pathId(raw);
+    return this.chat.download(p, id, pathId(rawMessage), 'photo', res, (tx) => requireDriver(tx, p, id));
+  }
+
+  @Get(':driver_id/messages/:message_id/file')
   async file(
     @CurrentPrincipal() p: Principal,
     @Param('driver_id') raw: string,
@@ -202,7 +218,7 @@ export class ChatController {
   ): Promise<StreamableFile> {
     ChatController.allow(p);
     const id = pathId(raw);
-    return this.chat.photo(p, id, pathId(rawMessage), res, (tx) => requireDriver(tx, p, id));
+    return this.chat.download(p, id, pathId(rawMessage), 'file', res, (tx) => requireDriver(tx, p, id));
   }
 
   @Post(':driver_id/read')

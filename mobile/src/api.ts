@@ -44,12 +44,15 @@ export function failureOf(status: number, body: unknown): ApiError {
 }
 
 const UPLOAD_TIMEOUT_MS = 60_000;
-const init = (body: unknown): RequestInit => {
+const init = (body: unknown, name?: string): RequestInit => {
   if (body === undefined) return { method: 'GET', signal: AbortSignal.timeout(TIMEOUT_MS) };
   if (body instanceof Blob)
     return {
       method: 'PUT',
-      headers: { 'content-type': body.type },
+      headers: {
+        'content-type': body.type,
+        ...(name === undefined ? {} : { 'x-file-name': encodeURIComponent(name) }),
+      },
       body,
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
     };
@@ -61,17 +64,18 @@ const init = (body: unknown): RequestInit => {
   };
 };
 
-/** `body`: байхгүй — GET, зураг — PUT, бусад — POST. */
+/** `body`: байхгүй — GET, файл — PUT (`name` — баримтын нэр), бусад — POST. */
 export async function call<T extends z.ZodType>(
   schema: T,
   path: string,
   body?: unknown,
   base = capabilities.apiBase,
+  name?: string,
 ): Promise<z.infer<T>> {
   let res: Response;
   let data: unknown;
   try {
-    res = await fetch(`${base}/${path}`, init(body));
+    res = await fetch(`${base}/${path}`, init(body, name));
     const text = await res.text();
     data = text === '' ? null : safeJson(text);
   } catch {
@@ -159,6 +163,9 @@ export const sendAction = (body: object): Promise<ActionResult> => call(ActionRe
 export const putFile = (order: string, file: string, image: Blob): Promise<null> =>
   call(z.null(), `my/orders/${encodeURIComponent(order)}/files/${encodeURIComponent(file)}`, image);
 
+/** Утсанд хадгалсан хуучин мессеж, өмнөх хувилбарын сервер энэ талбаргүй. */
+export const ChatFile = z.object({ name: z.string(), size: z.number() }).nullable().default(null);
+export type ChatFile = z.infer<typeof ChatFile>;
 const ChatMessage = z.object({
   /** Яриа дотроо 1-ээс алгасалгүй өснө. */
   seq: z.number(),
@@ -167,6 +174,7 @@ const ChatMessage = z.object({
   author: z.string().nullable(),
   body: z.string().nullable(),
   photo: z.boolean(),
+  file: ChatFile,
   order: z.object({ id: z.string(), number: z.number() }).nullable(),
   written_at: z.string(),
   received_at: z.string(),
@@ -189,13 +197,15 @@ export interface NewMessage {
 }
 export const sendText = ({ order_id, ...m }: NewMessage & { body: string }): Promise<ChatMessage> =>
   call(ChatMessage, 'my/messages', { ...m, ...(order_id ? { order_id } : {}) });
-export const sendPhoto = ({ id, order_id, ...m }: NewMessage, image: Blob): Promise<ChatMessage> => {
+/** `name` — зургаас бусад файлын нэр. */
+export const sendFile = ({ id, order_id, ...m }: NewMessage, file: Blob, name?: string): Promise<ChatMessage> => {
   const q = new URLSearchParams({ ...m, ...(order_id ? { order_id } : {}) });
-  return call(ChatMessage, `my/messages/${encodeURIComponent(id)}?${q.toString()}`, image);
+  return call(ChatMessage, `my/messages/${encodeURIComponent(id)}?${q.toString()}`, file, undefined, name);
 };
 export const readMessages = (seq: number): Promise<null> => call(z.null(), 'my/messages/read', { seq });
 export const chatPhotoUrl = (id: string): string =>
   `${capabilities.apiBase}/my/messages/${encodeURIComponent(id)}/photo`;
+export const chatFileUrl = (id: string): string => `${capabilities.apiBase}/my/messages/${encodeURIComponent(id)}/file`;
 export const getRealtimeToken = (): Promise<{ url: string; token: string }> =>
   call(z.object({ url: z.string(), token: z.string() }), 'my/realtime/token', {});
 /** `null` — сервер дээр мэдэгдэл тохируулаагүй. */

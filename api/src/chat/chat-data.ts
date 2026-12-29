@@ -6,12 +6,13 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  PayloadTooLargeException,
   StreamableFile,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { Principal } from '../auth/principal';
-import { type ImageType, sniffImage } from '../common/image';
+import { FILE_EXTENSION, type FileType, type ImageType, MAX_IMAGE_BYTES, sniffFile, sniffImage } from '../common/image';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { unavailable } from '../storage/http';
@@ -21,10 +22,19 @@ import { ChatSignal } from './chat-signal';
 export const chatPhotoKey = (tenant: string, driver: string, photo: string): string =>
   `t/${tenant}/drivers/${driver}/chat/${photo}`;
 
+/** Зургаас бусад файл. `alias` — chat_messages. */
+export const chatFile = (alias: string): string =>
+  `CASE WHEN ${alias}.file_name IS NOT NULL THEN json_build_object('name', ${alias}.file_name, 'size', ${alias}.file_size) END`;
+export interface ChatFile {
+  name: string;
+  size: number;
+}
+
 export type Side = 'driver' | 'staff';
 
 const SELECT = `SELECT m.seq::int AS seq, m.id::text AS id, m.sender,
-         CASE WHEN m.sender = 'staff' THEN u.display_name END AS author, m.body, m.photo_id IS NOT NULL AS photo,
+         CASE WHEN m.sender = 'staff' THEN u.display_name END AS author, m.body,
+         m.photo_id IS NOT NULL AND m.file_name IS NULL AS photo, ${chatFile('m')} AS file,
          CASE WHEN o.id IS NOT NULL THEN json_build_object('id', o.id, 'number', o.number) END AS "order",
          m.written_at, m.received_at
     FROM chat_messages m
@@ -39,14 +49,14 @@ const THREAD_SQL = `SELECT t.driver_read_seq::int AS driver_read, t.staff_read_s
 const DRIVER_UNREAD_SQL = `SELECT count(*)::int AS n FROM chat_threads t
     JOIN chat_messages m ON m.tenant_id = t.tenant_id AND m.driver_id = t.driver_id AND m.seq > t.driver_read_seq AND m.sender = 'staff'
    WHERE t.tenant_id = $1 AND t.driver_id = $2::uuid`;
-const POST_SQL = `SELECT result FROM app.post_chat_message($1::uuid, $2::uuid, $3, $4::uuid, $5, $6::uuid, $7, $8::uuid, $9::timestamptz)`;
+const POST_SQL = `SELECT result FROM app.post_chat_message($1::uuid, $2::uuid, $3, $4::uuid, $5, $6::uuid, $7, $8::uuid, $9::timestamptz, $10, $11::int)`;
 const READ_SQL: Record<Side, string> = {
   driver: `UPDATE chat_threads SET driver_read_seq = least($3::bigint, last_seq)
     WHERE tenant_id = $1 AND driver_id = $2::uuid AND driver_read_seq < least($3::bigint, last_seq) RETURNING driver_id`,
   staff: `UPDATE chat_threads SET staff_read_seq = least($3::bigint, last_seq)
     WHERE tenant_id = $1 AND driver_id = $2::uuid AND staff_read_seq < least($3::bigint, last_seq) RETURNING driver_id`,
 };
-const PHOTO_SQL = `SELECT photo_id::text AS photo_id, photo_type FROM chat_messages
+const PHOTO_SQL = `SELECT photo_id::text AS photo_id, photo_type, file_name FROM chat_messages
    WHERE tenant_id = $1 AND driver_id = $2::uuid AND id = $3::uuid AND photo_id IS NOT NULL`;
 
 const guid = (name: string) => z.guid({ error: `${name}: UUID биш` }).transform((v) => v.toLowerCase());
@@ -75,6 +85,7 @@ interface Row {
   author: string | null;
   body: string | null;
   photo: boolean;
+  file: ChatFile | null;
   order: { id: string; number: number } | null;
   written_at: Date;
   received_at: Date;
@@ -91,12 +102,29 @@ export interface MessagePage {
   /** Тал бүрийн уншсан сүүлийн `seq`. */
   read: { driver: number; staff: number };
 }
+/** Хөтчөөс percent-кодлосон нэр. Зам, удирдах тэмдэг, бичих чиглэл солих тэмдэг (`fdp.exe` ↔ `exe.pdf`) орохгүй. */
+export function fileName(raw: string | undefined, type: FileType): string {
+  let name: string;
+  try {
+    name = decodeURIComponent(raw ?? '');
+  } catch {
+    throw new BadRequestException('X-File-Name: буруу кодлол');
+  }
+  name = name.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, '').split(/[/\\]/).at(-1)?.trim() ?? '';
+  const ext = FILE_EXTENSION[type];
+  const base = name.toLowerCase().endsWith(ext) ? name.slice(0, -ext.length) : name;
+  if (base.trim() === '') throw new BadRequestException('X-File-Name: файлын нэр алга');
+  return Array.from(base).slice(0, 180).join('') + ext;
+}
+
 export interface NewMessage {
   id: string;
   body: string | null;
   order: string | null;
   writtenAt: string;
 }
+const rfc5987 = (s: string): string =>
+  encodeURIComponent(s).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 const view = (r: Row): MessageView => ({
   ...r,
   written_at: r.written_at.toISOString(),
@@ -132,12 +160,16 @@ export class ChatData {
     return this.#write(p, driver, side, m, null, check);
   }
 
-  async postPhoto(
-    p: Principal, driver: string, side: Side, m: NewMessage, body: unknown, check: (tx: TenantTx) => Promise<void>,
+  async postFile(
+    p: Principal, driver: string, side: Side, m: NewMessage, body: unknown, rawName: string | undefined, check: (tx: TenantTx) => Promise<void>,
   ): Promise<MessageView> {
-    if (!Buffer.isBuffer(body)) throw new UnsupportedMediaTypeException('image/jpeg, image/png эсвэл image/webp илгээнэ');
-    const type = sniffImage(body);
-    if (!type) throw new BadRequestException('Файл JPEG, PNG, WebP зураг биш');
+    if (!Buffer.isBuffer(body)) throw new UnsupportedMediaTypeException('Зураг, PDF, .docx эсвэл .xlsx илгээнэ');
+    const image = sniffImage(body);
+    if (image && body.length > MAX_IMAGE_BYTES) throw new PayloadTooLargeException('Зураг 5 MB-аас ихгүй');
+    const document = image ? null : sniffFile(body);
+    const type = image ?? document;
+    if (!type) throw new BadRequestException('Файл нь зураг (JPEG, PNG, WebP), PDF, макрогүй .docx, .xlsx биш');
+    const file = document ? { name: fileName(rawName, document), size: body.length } : null;
     // Эрхгүй хүсэлт, дахин илгээсэн зураг сан руу бичихгүй.
     const old = await this.db.withTenant(p.tenantId, async (tx) => {
       await check(tx);
@@ -150,7 +182,7 @@ export class ChatData {
     const drop = () => this.storage.removeQuietly([key]);
     try {
       // Зэрэг ирсэн ижил хүсэлт түрүүлсэн бол энэ хуулбар илүүдэнэ.
-      return await this.#write(p, driver, side, m, { id: photo, type }, check, drop);
+      return await this.#write(p, driver, side, m, { id: photo, type, file }, check, drop);
     } catch (err) {
       await drop();
       throw err;
@@ -158,13 +190,14 @@ export class ChatData {
   }
 
   async #write(
-    p: Principal, driver: string, side: Side, m: NewMessage, photo: { id: string; type: ImageType } | null,
+    p: Principal, driver: string, side: Side, m: NewMessage, photo: { id: string; type: ImageType | FileType; file: ChatFile | null } | null,
     check: (tx: TenantTx) => Promise<void>, onDuplicate?: () => Promise<void>,
   ): Promise<MessageView> {
     const { result, row } = await this.db.withTenant(p.tenantId, async (tx) => {
       await check(tx);
       const [r] = await tx.query<{ result: string }>(POST_SQL, [
         driver, m.id, side, p.userId, m.body, photo?.id ?? null, photo?.type ?? null, m.order, m.writtenAt,
+        photo?.file?.name ?? null, photo?.file?.size ?? null,
       ]);
       if (r?.result === 'conflict') throw new ConflictException('id: өөр мессежид ашигласан');
       return { result: r?.result, row: (await tx.query<Row>(ONE_SQL, [p.tenantId, driver, m.id]))[0] };
@@ -183,19 +216,20 @@ export class ChatData {
     if (moved.length > 0) this.signal.changed(p.tenantId, driver);
   }
 
-  async photo(
-    p: Principal, driver: string, id: string, res: { header(name: string, value: string): unknown },
+  /** `photo` — зураг хуудсанд харагдана; `file` — баримт зөвхөн татагдана. */
+  async download(
+    p: Principal, driver: string, id: string, kind: 'photo' | 'file', res: { header(name: string, value: string): unknown },
     check?: (tx: TenantTx) => Promise<void>,
   ): Promise<StreamableFile> {
     const [row] = await this.db.withTenant(p.tenantId, async (tx) => {
       await check?.(tx);
-      return tx.query<{ photo_id: string; photo_type: ImageType }>(PHOTO_SQL, [p.tenantId, driver, id]);
+      return tx.query<{ photo_id: string; photo_type: ImageType | FileType; file_name: string | null }>(PHOTO_SQL, [p.tenantId, driver, id]);
     });
-    if (!row) throw new NotFoundException();
+    if (!row || (row.file_name === null) !== (kind === 'photo')) throw new NotFoundException();
     const bytes = await this.storage.get(chatPhotoKey(p.tenantId, driver, row.photo_id)).catch(unavailable);
     if (!bytes) throw new NotFoundException();
-    res.header('Content-Disposition', 'inline');
-    // Зураг өөрчлөгддөггүй; хувийн кэш л.
+    res.header('Content-Disposition', row.file_name === null ? 'inline' : `attachment; filename*=UTF-8''${rfc5987(row.file_name)}`);
+    // Файл өөрчлөгддөггүй; хувийн кэш л.
     res.header('Cache-Control', 'private, max-age=3600');
     res.header('X-Content-Type-Options', 'nosniff');
     res.header('Content-Security-Policy', "default-src 'none'; sandbox");
