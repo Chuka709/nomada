@@ -6,6 +6,7 @@ import { UnitArchiveController } from './unit-archive.controller';
 import { UnitCopyController } from './unit-copy.controller';
 import { UnitDocumentsController } from './unit-documents.controller';
 import { UnitPhotosController } from './unit-photos.controller';
+import { UnitTemplatesController } from './unit-templates.controller';
 import { UnitsController } from './units.controller';
 
 @Module({
@@ -14,6 +15,7 @@ import { UnitsController } from './units.controller';
     UnitArchiveController,
     UnitCopyController,
     UnitDocumentsController,
+    UnitTemplatesController,
     UnitPhotosController,
     UnitsController,
     UnitFieldsController,

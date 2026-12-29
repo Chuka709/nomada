@@ -5683,6 +5683,75 @@ label.rt-free__row {
   gap: 2px var(--space-4);
 }
 
+/* ---------- Тохиргооны загвар ---------- */
+.ut-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ut-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+.ut-list__main {
+  display: grid;
+  flex: 1 1 320px;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ut-list__main h2,
+.ut-list__main p,
+.ut-note {
+  margin: 0;
+}
+.ut-list__main h2 {
+  font: 600 16px/24px var(--font-sans);
+}
+.ut-list__main h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+.ut-list__main h2 a:hover {
+  text-decoration: underline;
+}
+.ut-list__content {
+  max-width: 72ch;
+}
+.ut-list__old {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ut-note {
+  font-size: 14px;
+  line-height: 20px;
+}
+.ut-note--warn {
+  margin-top: var(--space-2);
+  font-weight: 600;
+}
+.ut-content {
+  margin: 0;
+}
+.ut-content > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ut-content dd {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
 /* ---------- Мэдрэгч ---------- */
 .sn-sec {
   display: grid;
