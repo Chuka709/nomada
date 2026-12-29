@@ -6,13 +6,22 @@ import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { userZone } from '@/ui/zone';
 import { ListState } from '@/users/ListState';
-import { type DataExport, fileUrl, listExports, requestExport, sizeText, whenIso, working } from './data-exports-api';
+import {
+  type DataExport,
+  type Exports,
+  fileUrl,
+  listExports,
+  requestExport,
+  sizeText,
+  whenIso,
+  working,
+} from './data-exports-api';
 
 const POLL_MS = 5_000;
 
 export default function DataExportSettings() {
   const { block, handle } = useSettingsErrors();
-  const [list, setList] = useState<DataExport[] | null>(null);
+  const [list, setList] = useState<Exports | null>(null);
   const [failed, setFailed] = useState<{ text: string; forbidden: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +42,7 @@ export default function DataExportSettings() {
   useEffect(() => {
     void load();
   }, [load]);
-  const pending = list?.some(working) ?? false;
+  const pending = list?.data.some(working) ?? false;
   useEffect(() => {
     if (!pending) return;
     const t = setInterval(() => void load(), POLL_MS);
@@ -54,7 +63,7 @@ export default function DataExportSettings() {
     setBusy(false);
   };
 
-  const latest = list?.[0];
+  const latest = list?.data[0];
   return (
     <section className="settings-main nt" aria-labelledby="de-title">
       <header className="settings-main__head">
@@ -77,6 +86,12 @@ export default function DataExportSettings() {
           {failed && (
             <p className="settings-main__notice is-bad" role="alert">
               {failed.text}
+            </p>
+          )}
+          {list.delete_after && (
+            <p className="settings-main__notice is-bad">
+              Гэрээ зогссон. {whenIso(list.delete_after, userZone()).slice(0, 10)}-наас хойш бүх өгөгдөл бүрмөсөн устна.
+              Түүнээс өмнө татаж аваарай. Үргэлжлүүлэн ашиглах бол бидэнтэй холбогдоорой.
             </p>
           )}
           <div className="nt-card" aria-live="polite">

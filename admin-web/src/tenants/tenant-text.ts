@@ -1,6 +1,7 @@
 // Харилцагчийн төлөв, лимит, түүхийн бичвэр (UI-гүй, тестлэгдэнэ).
 import { type Item, ITEM_LABEL, money, monthName, priceText } from '@/billing/module-text';
-import type { DataExport, HistoryItem, Status, Tenant } from './tenants-api';
+import { dateTime, userZone } from '@/ui/zone';
+import type { Closing, DataExport, HistoryItem, Status, Tenant } from './tenants-api';
 
 export const STATUS_LABEL: Record<Status, string> = {
   active: 'Идэвхтэй',
@@ -13,7 +14,7 @@ export const STATUS_EFFECT: Record<Status, string> = {
   soft_blocked:
     'Вэб, апп, API хаагдаж, төлбөрийн мэдэгдэл гарна. Төхөөрөмжийн өгөгдөл хүлээн авсаар, сарын төлбөр үргэлжилнэ.',
   suspended:
-    'Вэб, апп, API хаагдаж, төхөөрөмжийн өгөгдөл хүлээн авахгүй. Эзэн зөвхөн өгөгдлөө татна. Энэ сарын төлбөр хэвээр, дараа сараас тооцохгүй.',
+    'Вэб, апп, API хаагдаж, төхөөрөмжийн өгөгдөл хүлээн авахгүй. Эзэн зөвхөн өгөгдлөө татна. 30 хоногийн дараа өгөгдлийг бүрмөсөн устгаж болно. Энэ сарын төлбөр хэвээр, дараа сараас тооцохгүй.',
 };
 export const TIMEZONES = [
   { id: 'Asia/Ulaanbaatar', label: 'Улаанбаатар (UTC+8)' },
@@ -65,6 +66,58 @@ export function exportText(e: DataExport): { status: string; links: string } {
   return { status, links: e.links.map((l) => `${l.email}: ${LINK_STATE[l.state]}`).join(', ') };
 }
 
+export const dayText = (iso: string, tz = userZone()): string => dateTime(Date.parse(iso), tz).slice(0, 10);
+const STEP: Record<string, string> = {
+  accounts: 'нэвтрэх бүртгэл (Keycloak)',
+  rows: 'сангийн мөр',
+  files: 'зураг, файл',
+  clickhouse: 'байршлын түүх (ClickHouse)',
+  valkey: 'сүүлийн төлөв (Valkey)',
+  outbox: 'Kafka-д мэдэгдэх (relay)',
+  finish: 'төгсгөлийн шалгалт',
+};
+export const stepText = (step: string): string => STEP[step] ?? step;
+const mailText = (m: Closing['mails']['closed']): string =>
+  !m || m.sent + m.failed + m.pending === 0
+    ? 'идэвхтэй эзэнгүй тул илгээгээгүй'
+    : m.failed > 0
+      ? 'хүрсэнгүй, утсаар холбогдоно уу'
+      : m.pending > 0
+        ? 'илгээж байна'
+        : 'илгээсэн';
+export const mailLines = (c: Pick<Closing, 'mails' | 'state'>): [string, string][] =>
+  c.state === 'done'
+    ? [['Баталгааны и-мэйл', mailText(c.mails.deleted)]]
+    : [
+        ['Мэдэгдэл', mailText(c.mails.closed)],
+        ...(c.mails.reminder ? [['Сануулга', mailText(c.mails.reminder)] as [string, string]] : []),
+      ];
+
+const ROWS: [string, string][] = [
+  ['units', 'Машин'],
+  ['devices', 'Төхөөрөмж'],
+  ['drivers', 'Жолооч'],
+  ['users', 'Хэрэглэгч'],
+  ['orders', 'Захиалга'],
+  ['routes', 'Маршрут'],
+  ['geofences', 'Геозон'],
+  ['alerts', 'Анхааруулга'],
+];
+/** Устгасны акт: тэг мөрийг орхино, үлдсэн хүснэгтүүд «Бусад бичлэг»-д нийлнэ. */
+export function purgedLines(c: Closing['counts']): [string, number][] {
+  const named = new Set(ROWS.map(([t]) => t));
+  const other = Object.entries(c.rows).reduce((n, [t, x]) => (named.has(t) ? n : n + x), 0);
+  const all: [string, number][] = [
+    ...ROWS.map(([t, label]): [string, number] => [label, c.rows[t] ?? 0]),
+    ['Байршлын бичлэг', c.positions],
+    ['Төхөөрөмжийн түүхий өгөгдөл', c.raw_packets],
+    ['Зураг, файл', c.files],
+    ['Нэвтрэх бүртгэл', c.accounts],
+    ['Бусад бичлэг', other],
+  ];
+  return all.filter(([, n]) => n > 0);
+}
+
 const moneyOf = (v: unknown): string => money(Number(v ?? 0));
 
 /** Түүхийн нэг мөр: юу хийсэн, юунаас юу болсон. */
@@ -97,6 +150,10 @@ export function historyText(h: Pick<HistoryItem, 'action' | 'object_id' | 'befor
       return { title: 'Эзнийг урьсан', lines: [`${str(a['name'])}, ${str(a['email'])}`] };
     case 'data_export.send':
       return { title: 'Өгөгдөл татах холбоос илгээсэн', lines: [] };
+    case 'tenant.purge':
+      return { title: 'Бүх өгөгдлийг устгахыг баталсан', lines: [] };
+    case 'tenant.purged':
+      return { title: 'Бүх өгөгдлийг устгаж дууссан', lines: [] };
     case 'unknown_device.assign':
       return { title: 'Төхөөрөмж оноосон', lines: [str(h.object_id)] };
     case 'installer.logins':

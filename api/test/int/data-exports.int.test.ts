@@ -170,8 +170,10 @@ describe('өгөгдөл татах', () => {
     try {
       const token = async (n: number): Promise<string> =>
         vi.waitFor(() => {
-          expect(mails).toHaveLength(n);
-          const found = /\/export#(exp_[\w-]{64})/.exec(textOf(mails.at(-1) ?? ''))?.[1];
+          // Гэрээ зогссон тухай и-мэйл мөн энд ирнэ.
+          const tokens = mails.flatMap((m) => /\/export#(exp_[\w-]{64})/.exec(textOf(m))?.[1] ?? []);
+          expect(tokens).toHaveLength(n);
+          const found = tokens.at(-1);
           expect(found).toBeDefined();
           return found as string;
         }, { timeout: 15_000 });

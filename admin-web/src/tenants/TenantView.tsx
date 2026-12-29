@@ -11,18 +11,31 @@ import { Field } from '@/ui/fields';
 import { FormDialog, ReasonField } from '@/ui/FormDialog';
 import { Problem } from '@/ui/Problem';
 import { Section } from '@/ui/Section';
+import { ClosingSection } from './ClosingSection';
 import { DataExportSection } from './DataExportSection';
 import { HistorySection } from './HistorySection';
 import { LimitField } from './LimitField';
 import { StatusTag } from './StatusTag';
 import { monthText, nearLimit, STATUS_EFFECT, STATUS_LABEL, timezoneLabel } from './tenant-text';
-import { getTenant, inviteOwner, type Status, STATUSES, type TenantDetail, updateTenant } from './tenants-api';
+import {
+  getTenant,
+  inviteOwner,
+  listClosings,
+  type Status,
+  STATUSES,
+  type TenantDetail,
+  updateTenant,
+} from './tenants-api';
 
 type Open = 'edit' | 'status' | 'owner' | null;
 
 export function TenantView({ id, customerWeb }: { id: string; customerWeb: string }) {
   const load = useCallback(() => getTenant(id), [id]);
   const { data: t, error, reload } = useLoad(load);
+  const loadClosing = useCallback(async () => (await listClosings()).find((c) => c.tenant_id === id) ?? null, [id]);
+  const { data: closing, error: closingError, reload: reloadClosing } = useLoad(loadClosing);
+  // Устгахыг баталснаас хойш энэ байгууллагад юу ч нэмж, сэргээж болохгүй.
+  const locked = closing !== null && closing.state !== 'waiting';
   const canUpdate = useCan('tenants.update');
   const canInvite = useCan('tenants.invite_owner');
   const canBilling = useCan('billing.view');
@@ -41,8 +54,9 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
       setNotice(text);
       setVersion((n) => n + 1);
       reload();
+      reloadClosing();
     },
-    [reload],
+    [reload, reloadClosing],
   );
   const button = (what: Exclude<Open, null>, label: string) => (
     <button
@@ -77,7 +91,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
         <h1>
           {t.name} <StatusTag status={t.status} />
         </h1>
-        {canUpdate && (
+        {canUpdate && !locked && (
           <div className="ad-head__actions">
             {button('status', 'Төлөв солих')}
             {button('edit', 'Засах')}
@@ -88,7 +102,9 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
         {notice}
       </p>
       {error && <Problem text={error} onRetry={reload} />}
-      {t.status !== 'active' && <p className="ad-effect">{STATUS_EFFECT[t.status]}</p>}
+      {t.status !== 'active' && !locked && <p className="ad-effect">{STATUS_EFFECT[t.status]}</p>}
+      {closingError && <Problem text={closingError} onRetry={reloadClosing} />}
+      {closing && <ClosingSection closing={closing} reload={reloadClosing} onConfirmed={changed} />}
       <div className="ad-cols">
         <Section title="Бүртгэл">
           <dl className="nm-dl">
@@ -107,7 +123,9 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
         </Section>
         <Section
           title="Эзэн"
-          action={canInvite && !joined && button('owner', t.owners.length > 0 ? 'Дахин урих' : 'Эзнийг урих')}
+          action={
+            canInvite && !joined && !locked && button('owner', t.owners.length > 0 ? 'Дахин урих' : 'Эзнийг урих')
+          }
         >
           {t.owners.length === 0 ? (
             <p className="nm-muted">Эзэн урьж амжаагүй. Урих хүртэл хэн ч нэвтэрч чадахгүй.</p>
@@ -149,10 +167,10 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
           <p className="nm-muted ad-note">Сард нэг өдөр ч бүртгэлтэй байсан машин бүтэн тоологдоно.</p>
         </Section>
       </div>
-      {canBilling && <ModulesSection tenant={id} onChanged={changed} />}
+      {canBilling && !locked && <ModulesSection tenant={id} onChanged={changed} />}
       {canBilling && <InvoicesSection tenant={id} name={t.name} onChanged={changed} />}
-      {canInstall && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}
-      {canExport && <DataExportSection tenant={id} onChanged={changed} />}
+      {canInstall && !locked && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}
+      {canExport && !locked && <DataExportSection tenant={id} onChanged={changed} />}
       <HistorySection key={version} tenant={id} />
 
       {open === 'edit' && <EditDialog tenant={t} onClose={close} onDone={changed} />}

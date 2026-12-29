@@ -4,7 +4,7 @@ import type { AuditPurgeDb } from '../notify/audit-purge';
 import type { LoginEventDb, LoginRealm } from '../notify/login-collector';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
-import { type Channel, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, type Outcome, ReportMail } from '../notify/types';
+import { type Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, type Outcome, ReportMail } from '../notify/types';
 import { assertSafeFunctionLogin } from './platform-login';
 
 export interface NotifyDbOptions {
@@ -127,6 +127,18 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
     return rows[0]?.r ?? 'stale';
   }
 
+  async claimClosings(limit: number): Promise<ClosingMail[]> {
+    const { rows } = await this.#pool.query('SELECT * FROM app.claim_closing_mails($1)', [limit]);
+    return rows.map((r) => ClosingMail.parse(r));
+  }
+
+  async finishClosing(m: ClosingMail, r: Outcome): Promise<string> {
+    const { rows } = await this.#pool.query<{ r: string }>('SELECT app.finish_closing_mail($1, $2, $3, $4, $5) AS r', [
+      m.id, m.attempt, r.ok, r.ok ? false : (r.permanent ?? false), r.ok ? null : r.error,
+    ]);
+    return rows[0]?.r ?? 'stale';
+  }
+
   async claimLogins(limit: number): Promise<LoginMail[]> {
     const { rows } = await this.#pool.query('SELECT * FROM app.claim_login_mails($1)', [limit]);
     return rows.map((r) => LoginMail.parse(r));
@@ -190,6 +202,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
        UNION ALL SELECT 'document_email', pending::int, oldest_s FROM app.document_mail_backlog()
        UNION ALL SELECT 'login_email', pending::int, oldest_s FROM app.login_mail_backlog()
        UNION ALL SELECT 'data_export_email', pending::int, oldest_s FROM app.data_export_mail_backlog()
+       UNION ALL SELECT 'closing_email', pending::int, oldest_s FROM app.closing_mail_backlog()
        UNION ALL SELECT 'driver_push', pending::int, oldest_s FROM app.driver_push_backlog() ORDER BY channel`,
     );
     return rows;

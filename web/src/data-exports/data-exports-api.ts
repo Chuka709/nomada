@@ -16,8 +16,10 @@ const DataExport = z.object({
 });
 export type DataExport = z.infer<typeof DataExport>;
 
-export const listExports = async (fetchFn: typeof fetch = fetch): Promise<DataExport[]> =>
-  parse(z.object({ data: z.array(DataExport) }), await call('data-exports', {}, fetchFn)).data;
+const Exports = z.object({ data: z.array(DataExport), delete_after: z.string().nullable().default(null) });
+export type Exports = z.infer<typeof Exports>;
+export const listExports = async (fetchFn: typeof fetch = fetch): Promise<Exports> =>
+  parse(Exports, await call('data-exports', {}, fetchFn));
 export async function requestExport(fetchFn: typeof fetch = fetch): Promise<void> {
   await call('data-exports', json('POST', {}), fetchFn);
 }

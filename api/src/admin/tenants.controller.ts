@@ -62,6 +62,28 @@ const OwnerBody = z.strictObject({
 });
 
 const ReasonBody = z.strictObject({ reason });
+/** Байгууллагын нэрийг ажилтан өөрөө бичнэ: сан яг таарахыг шалгана. */
+const PurgeBody = z.strictObject({ name, reason });
+
+export interface AdminClosing {
+  tenant_id: string;
+  tenant_name: string;
+  state: 'waiting' | 'confirmed' | 'running' | 'done';
+  /** Хугацаа нь болсон, батлахад бэлэн. */
+  ready: boolean;
+  closed_at: Date;
+  purge_after: Date;
+  /** Эзэнд бэлдсэн сүүлийн татах багц. Устгасны дараа `null`. */
+  exported_at: Date | null;
+  draft_invoices: number;
+  confirmed_by: string | null;
+  confirmed_at: Date | null;
+  /** Сүүлийн оролдлого зогссон алхам; автоматаар дахин оролдоно. */
+  error: string | null;
+  counts: { rows: Record<string, number>; files?: number; accounts?: number; positions?: number; raw_packets?: number };
+  finished_at: Date | null;
+  mails: Partial<Record<'closed' | 'reminder' | 'deleted', { sent: number; failed: number; pending: number }>>;
+}
 
 export interface AdminDataExport {
   id: string;
@@ -137,6 +159,7 @@ function dbError(err: unknown): unknown {
     case '23514':
       return new BadRequestException('утга хязгаараас гадуур');
     case '55000':
+      if (typeof e.message === 'string' && e.message.startsWith('closing: ')) return new ConflictException(e.message.slice(9));
       return new ConflictException('байгууллага аль хэдийн эзэнтэй');
     case '54000':
       return new ConflictException('сүүлийн 7 хоногт 3 багц бэлдсэн');
@@ -165,6 +188,40 @@ export class TenantsController {
         [staff.staffId],
       );
       return { items: rows.map((r) => ({ ...r, created_at: r.created_at.toISOString() })) };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Гэрээ зогссон байгууллагууд, устгах өдрөөр. */
+  @Get('closings')
+  @RequireStaff('tenants.view')
+  @Header('Cache-Control', 'no-store')
+  async closings(@CurrentStaff() staff: StaffPrincipal): Promise<{ items: AdminClosing[] }> {
+    try {
+      return {
+        items: await this.db.query<AdminClosing>(
+          `SELECT tenant_id::text, tenant_name, state, state = 'waiting' AND purge_after <= now() AS ready, closed_at, purge_after, exported_at,
+                  draft_invoices, confirmed_by, confirmed_at, error, counts, finished_at, mails
+             FROM platform.tenant_closings($1)`,
+          [staff.staffId],
+        ),
+      };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Бүх өгөгдлийг бүрмөсөн устгахыг батална. Буцаах боломжгүй; `purge` процесс гүйцэтгэнэ. */
+  @Post(':id/purge')
+  @HttpCode(202)
+  @RequireStaff('tenants.purge')
+  async purge(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string, @Body() body: unknown): Promise<void> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = PurgeBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    try {
+      await this.db.query('SELECT platform.confirm_tenant_purge($1, $2, $3, $4)', [staff.staffId, id, parsed.data.name, parsed.data.reason]);
     } catch (err) {
       throw dbError(err);
     }

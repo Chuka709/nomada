@@ -9,7 +9,16 @@ import { safeReturnTo, sessionCookie, type Session } from '@/server/session';
 import { addMonths, priceLine, startMonths, thisMonth } from '@/billing/price-text';
 import { stateOf, today } from '@/billing/invoices-api';
 import { lastDay, money, monthly } from '@/billing/module-text';
-import { exportText, filterTenants, historyText, monthText, nearLimit } from '@/tenants/tenant-text';
+import {
+  exportText,
+  filterTenants,
+  historyText,
+  mailLines,
+  monthText,
+  nearLimit,
+  purgedLines,
+  stepText,
+} from '@/tenants/tenant-text';
 import type { Tenant } from '@/tenants/tenants-api';
 
 const base = {
@@ -148,6 +157,26 @@ describe('бичвэр', () => {
     expect(historyText({ action: 'шинэ.үйлдэл', object_id: null, before: null, after: null }).title).toBe(
       'шинэ.үйлдэл',
     );
+  });
+});
+
+describe('гэрээ дууссаны устгал', () => {
+  it('акт: тэгийг орхино, бусад хүснэгт нийлнэ', () => {
+    const counts = { rows: { units: 5, zones_x: 2, zones_y: 3 }, files: 0, accounts: 1, positions: 9, raw_packets: 0 };
+    expect(purgedLines(counts)).toEqual([
+      ['Машин', 5],
+      ['Байршлын бичлэг', 9],
+      ['Нэвтрэх бүртгэл', 1],
+      ['Бусад бичлэг', 5],
+    ]);
+  });
+  it('и-мэйл хүрээгүй бол ажилтанд хэлнэ', () => {
+    const n = { sent: 0, failed: 0, pending: 0 };
+    expect(mailLines({ state: 'waiting', mails: { closed: { ...n, failed: 1, sent: 1 } } })).toEqual([
+      ['Мэдэгдэл', 'хүрсэнгүй, утсаар холбогдоно уу'],
+    ]);
+    expect(mailLines({ state: 'done', mails: {} })[0]?.[1]).toContain('илгээгээгүй');
+    expect(stepText('шинэ')).toBe('шинэ');
   });
 });
 

@@ -80,6 +80,35 @@ export const sendDataExport = async (id: string, reason: string): Promise<'sent'
       body: { reason },
     })
   ).result;
+const Mails = z.object({ sent: z.number(), failed: z.number(), pending: z.number() }).optional();
+const Closing = z.object({
+  tenant_id: z.string(),
+  tenant_name: z.string(),
+  state: z.enum(['waiting', 'confirmed', 'running', 'done']),
+  ready: z.boolean(),
+  closed_at: z.string(),
+  purge_after: z.string(),
+  exported_at: z.string().nullable(),
+  draft_invoices: z.number(),
+  confirmed_by: z.string().nullable(),
+  confirmed_at: z.string().nullable(),
+  error: z.string().nullable(),
+  counts: z.object({
+    rows: z.record(z.string(), z.number()),
+    files: z.number().default(0),
+    accounts: z.number().default(0),
+    positions: z.number().default(0),
+    raw_packets: z.number().default(0),
+  }),
+  finished_at: z.string().nullable(),
+  mails: z.object({ closed: Mails, reminder: Mails, deleted: Mails }),
+});
+export type Closing = z.infer<typeof Closing>;
+export const listClosings = async (): Promise<Closing[]> =>
+  (await call(z.object({ items: z.array(Closing) }), 'tenants/closings')).items;
+export const purgeTenant = async (id: string, body: { name: string; reason: string }): Promise<void> => {
+  await call(z.unknown(), path(id, '/purge'), { method: 'POST', body });
+};
 export const inviteOwner = async (
   id: string,
   body: { name: string; email: string; reason: string },

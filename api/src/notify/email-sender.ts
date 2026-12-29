@@ -1,7 +1,7 @@
 import { createTransport } from 'nodemailer';
 import { FILE_TYPE, fileName, invoicePdf, type InvoiceUnitRow, invoiceXlsx } from '../billing/invoice-files';
-import { compose, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, html, plain, type Text } from './messages';
-import type { DataExportMail, DocumentMail, InvoiceMail, LoginMail, Outcome, ReportMail, Send } from './types';
+import { compose, composeClosing, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, html, plain, type Text } from './messages';
+import type { ClosingMail, DataExportMail, DocumentMail, InvoiceMail, LoginMail, Outcome, ReportMail, Send } from './types';
 
 export interface SmtpOptions {
   host: string;
@@ -30,6 +30,7 @@ export function emailSender(o: SmtpOptions): {
   sendDocuments: (m: DocumentMail) => Promise<Outcome>;
   sendLogin: (m: LoginMail) => Promise<Outcome>;
   sendDataExport: (m: DataExportMail, token: string) => Promise<Outcome>;
+  sendClosing: (m: ClosingMail) => Promise<Outcome>;
   close: () => void;
 } {
   const transport = createTransport({
@@ -108,6 +109,7 @@ export function emailSender(o: SmtpOptions): {
         label: 'Nomada',
         url: o.webUrl,
       }),
+    sendClosing: (m) => deliver({ address: m.email, name: m.organization }, m.message_id, composeClosing(m, o.webUrl), { label: 'Nomada', url: o.webUrl }),
     sendInvoice: async (m, units) => {
       const files: Attachment[] = [{ filename: fileName(m.doc, 'pdf'), content: await invoicePdf(m.doc), contentType: FILE_TYPE.pdf }];
       if (m.kind === 'issued' && units.length > 0) {

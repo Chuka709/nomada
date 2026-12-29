@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { listExports } from '@/data-exports/data-exports-api';
+import { listExports, whenIso } from '@/data-exports/data-exports-api';
 import type { TenantBlock } from '@/units/load-states';
+import { userZone } from '@/ui/zone';
 import { myPermissions } from '@/users/users-api';
 
 const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
@@ -25,12 +26,14 @@ export function TenantBlockedNotice({ block }: { block: TenantBlock }) {
   const t = BLOCK_TEXT[block];
   const [invoices, setInvoices] = useState(false);
   const [owner, setOwner] = useState(false);
+  const [deleteAfter, setDeleteAfter] = useState<string | null>(null);
   useEffect(() => {
     if (block === 'suspended') {
       // Энэ жагсаалт зөвхөн эзэнд нээлттэй.
       listExports().then(
-        () => {
+        (x) => {
           setOwner(true);
+          setDeleteAfter(x.delete_after);
         },
         () => undefined,
       );
@@ -48,6 +51,11 @@ export function TenantBlockedNotice({ block }: { block: TenantBlock }) {
       <div className="blocked__card">
         <h1>{t.title}</h1>
         <p>{t.body}</p>
+        {deleteAfter && (
+          <p>
+            <b>{whenIso(deleteAfter, userZone()).slice(0, 10)}-наас хойш бүх өгөгдөл бүрмөсөн устна.</b>
+          </p>
+        )}
         {invoices && (
           <Link href="/settings/invoices" className="nm-btn nm-btn--primary blocked__link">
             Нэхэмжлэл харах

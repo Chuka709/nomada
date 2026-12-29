@@ -108,7 +108,12 @@ it('жагсаалт, хэмжээ, цаг, бүртгэлийн нэр', async 
     finished_at: null,
     expires_at: null,
   };
-  expect(await listExports(() => Promise.resolve(Response.json({ data: [row] })))).toEqual([row]);
+  expect(
+    await listExports(() => Promise.resolve(Response.json({ data: [row], delete_after: '2027-01-28T00:00:00Z' }))),
+  ).toEqual({
+    data: [row],
+    delete_after: '2027-01-28T00:00:00Z',
+  });
   expect([sizeText(10), sizeText(5 * 1024 ** 2), sizeText(1.5 * 1024 ** 3)]).toEqual([
     '1 МБ-аас бага',
     '5 МБ',
