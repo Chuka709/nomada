@@ -4,6 +4,7 @@
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { PointAddress } from '@/addresses/PointAddress';
 import MongoliaMap from '@/map/MongoliaMap';
 import { CHANNEL_LABEL, deliveryText } from '@/notifications/delivery-text';
 import { UnitBadge } from '@/ui/UnitBadge';
@@ -232,7 +233,7 @@ export function AlertDetailPane({
             <>
               <dt>Байршил</dt>
               <dd>
-                {alert.location.lat.toFixed(5)}, {alert.location.lon.toFixed(5)}
+                <PointAddress key={alert.id} at={alert.location} />
               </dd>
             </>
           )}

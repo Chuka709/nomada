@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { ProblemFilter } from './common/problem.filter';
+import { AddressesModule } from './addresses/addresses.module';
 import { AuditModule } from './audit/audit.module';
 import { AlertsModule } from './alerts/alerts.module';
 import { ApiKeysModule } from './api-keys/api-keys.module';
@@ -28,7 +29,7 @@ import { UnitsModule } from './units/units.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AuditModule, BillingModule],
+  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AddressesModule, AuditModule, BillingModule],
   controllers: [HealthController],
   // Бүх алдаа RFC 9457 Problem (OpenAPI гэрээ).
   providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],

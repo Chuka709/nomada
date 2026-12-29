@@ -1,5 +1,6 @@
 import type { ReportJob } from '../db/reports-db';
 import { csvHead, csvRow, Sheet, workbook } from './files';
+import { Addresses } from './addresses';
 import { Charts } from './charts';
 import { mapUnit, type MapUnit } from './map-data';
 import { PDF_TABLE_ROWS, type PdfTable, renderPdf } from './pdf';
@@ -27,6 +28,8 @@ export interface ReportIo {
   sensorBuckets(
     tenantId: string, unitId: string, sensors: readonly ReportSensor[], ignition: boolean, days: readonly number[], signal: AbortSignal,
   ): Promise<Bucket[]>;
+  /** Хаяг, оролтын дарааллаар. Мэдэгдэхгүй газар null. */
+  addresses(lat: number[], lon: number[]): Promise<(string | null)[]>;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
 }
 export const MAX_ROWS = 300_000;
@@ -133,6 +136,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
     if (sensors.length === 0) return [];
     return sensorDays(sensors, await io.sensorBuckets(job.tenant_id, u.id, sensors, u.ignition, days, o.signal));
   };
+  const addresses = new Addresses((lat, lon) => io.addresses(lat, lon));
   const routes: MapUnit[] = [];
   let empty = 0;
   let total = 0;
@@ -160,10 +164,11 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
       const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, until });
+      total += Object.values(rows).reduce((n, list) => n + list.length, 0);
+      if (total > MAX_ROWS) throw new ReportRejected('too_many_rows');
+      await addresses.fill(rows);
       for (const w of writers) {
         const list = rows[w.key] ?? [];
-        total += list.length;
-        if (total > MAX_ROWS) throw new ReportRejected('too_many_rows');
         await w.add(list);
         charts.add(w.key, unit.id, list);
       }
@@ -184,7 +189,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const totalRow = w.totals.row();
       sheets.push({ name: DEFS[w.key].title, entry: w.sheet.end(totalRow) });
       tables.push({ key: w.key, title: DEFS[w.key].title, columns: DEFS[w.key].columns, rows: w.rows, total: totalRow });
-      printed.push({ title: DEFS[w.key].title, columns: DEFS[w.key].columns, rows: w.head, total: totalRow, count: w.rows });
+      printed.push(forPrint({ title: DEFS[w.key].title, columns: DEFS[w.key].columns, rows: w.head, total: totalRow, count: w.rows }));
     }
     const result: ReportResult = {
       units: job.units.length,
@@ -213,6 +218,23 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
     // Дуудагч keys-ийг устгахаас өмнө явж буй бичилт дуусна.
     await Promise.all(puts);
   }
+}
+
+/** Цаасан дээр хаягтай бол координатын, хаяггүй бол «Газар» багана илүүц. Ганц нэг мөр нь хаяггүй бол тэр нүдэнд координат. */
+export function forPrint(t: PdfTable): PdfTable {
+  const keep = t.columns.map((c, i) => {
+    const place = c.type === 'point' ? i - 1 : t.columns[i + 1]?.type === 'point' ? i : null;
+    if (place === null) return true;
+    const named = t.rows.some((r) => r[place] !== null);
+    return c.type === 'point' ? !named : named;
+  });
+  const cut = <T>(list: readonly T[]): T[] => list.filter((_, i) => keep[i]);
+  return {
+    ...t,
+    columns: cut(t.columns),
+    rows: t.rows.map((r) => cut(r.map((v, i) => (v === null && t.columns[i + 1]?.type === 'point' ? (r[i + 1] ?? null) : v)))),
+    total: t.total && cut(t.total),
+  };
 }
 
 const ABOUT: [TableKey, (job: ReportJob) => string][] = [
@@ -265,6 +287,9 @@ function about(job: ReportJob, r: ReportResult, zone: Zone): [string, string][] 
       'Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, дундаж хурдад ороогүй. Бодит зам үүнээс урт байж болно.',
     ],
     ['Дээд хурд', '200 км/ц-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.'],
+    ...(job.tables.some((k) => DEFS[k].columns.some((c) => c.type === 'point'))
+      ? ([['Газар', 'Засаг захиргааны хил ба 60 метрийн доторх нэртэй гудамж, замаар. Эх сурвалж: ГЗБГЗЗГ, © OpenStreetMap contributors.']] as [string, string][])
+      : []),
     ...ABOUT.filter(([key]) => job.tables.includes(key)).map(([key, text]): [string, string] => [DEFS[key].title, text(job)]),
   ];
 }

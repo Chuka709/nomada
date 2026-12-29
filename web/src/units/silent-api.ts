@@ -22,8 +22,8 @@ export interface SilentUnit {
   sinceMs: number;
   /** Сервер нэг ч мессеж аваагүй: `sinceMs` нь төхөөрөмж суурилуулсан цаг. */
   never: boolean;
-  /** Сүүлийн байршил дээрх хурд; байршилгүй бол `null` тэмдэглэнэ. */
-  last: { moving: boolean; speed: number | null } | null;
+  /** Сүүлийн байршил, тэр үеийн хурд. */
+  last: { moving: boolean; speed: number | null; lat: number; lon: number } | null;
 }
 export interface SilentList {
   units: SilentUnit[];
@@ -83,7 +83,9 @@ export function toSilent(records: readonly UnitRecord[], states: readonly Silent
           row: { rec, status: never ? 'never' : 'offline', course: 0, lastSeen: never ? null : sinceMs, haystack },
           sinceMs,
           never,
-          last: s.position ? { moving: speed !== null && speed >= MOVING_SPEED_KMH, speed } : null,
+          last: s.position
+            ? { moving: speed !== null && speed >= MOVING_SPEED_KMH, speed, lat: s.position.lat, lon: s.position.lon }
+            : null,
         },
       ];
     })

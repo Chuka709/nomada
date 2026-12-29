@@ -117,6 +117,11 @@ export class ReportsDb {
     return rows.map((r) => SensorRow.parse(r));
   }
 
+  async addresses(lat: number[], lon: number[]): Promise<(string | null)[]> {
+    const rows = (await this.#read('SELECT a FROM app.report_addresses($1, $2) a', [lat, lon])) as { a: string | null }[];
+    return rows.map((r) => r.a);
+  }
+
   async #read(sql: string, params: unknown[]): Promise<unknown[]> {
     try {
       return (await this.#pool.query<Record<string, unknown>>(sql, params)).rows;

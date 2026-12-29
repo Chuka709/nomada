@@ -4,6 +4,8 @@
 // (ачаалж байгаа) зурахгүй. Тоглуулагчийн байрлал React state-д биш — requestAnimationFrame + ref.
 import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { addressKey, addressText } from '@/addresses/addresses-api';
+import { useAddresses } from '@/addresses/use-addresses';
 import { TenantBlockedError } from '@/units/load-states';
 import { fmtDur, fmtTime } from './format';
 import { loadMatched, type MatchedTrack } from './matched-api';
@@ -73,6 +75,7 @@ export default function TrackPanel({
   const stops = useMemo(() => (track ? findStops(track) : []), [track]);
   const chart = useMemo(() => (track ? speedPath(track, CHART_W, CHART_H) : null), [track]);
   const [showStops, setShowStops] = useState(false);
+  const places = useAddresses(showStops ? stops : []);
   const start = track && track.length > 0 ? (track.t[0] ?? 0) : 0;
   const end = track && track.length > 0 ? (track.t[track.length - 1] ?? 0) : 0;
   const pb = usePlayback(start, end);
@@ -367,6 +370,7 @@ export default function TrackPanel({
                     ? fmtTime(s.end).slice(6)
                     : fmtTime(s.end)}
                 </span>
+                <span className="track__place">{addressText(places.get(addressKey(s)))}</span>
                 <span>{fmtDur(s.end - s.start)}</span>
               </button>
             </li>

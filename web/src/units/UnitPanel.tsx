@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from 'react';
 import { useStore } from 'zustand';
 import { canSendCommands } from '@/commands/commands-api';
 import CommandPanel from '@/commands/CommandPanel';
+import { PointAddress } from '@/addresses/PointAddress';
 import { UnitDriver } from '@/drivers/UnitDriver';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { loadMessages, localTime, MAX_RANGE_MS, type Message } from '@/messages/messages-api';
@@ -248,7 +249,7 @@ export default function UnitPanel({
                 <>
                   <dt>Байршил</dt>
                   <dd>
-                    {pos.lat.toFixed(5)}, {pos.lon.toFixed(5)}
+                    <PointAddress key={unitId} at={pos} />
                   </dd>
                 </>
               )}

@@ -59,6 +59,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     routes: (job, unit) => db.routes(job, unit),
     sensors: (job, unit) => db.sensors(job, unit),
     sensorBuckets: readSensorBuckets(ch),
+    addresses: (lat, lon) => db.addresses(lat, lon),
     put: (key, body, type) => storage.put(key, body, type),
   };
 

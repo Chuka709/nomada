@@ -85,6 +85,7 @@ const until = async (who: SeedUser, id: string, status: string): Promise<RunView
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
+  await owner.query(`INSERT INTO app.geo_areas VALUES (1, 'Тайлангийн хороо', ST_MakeEnvelope(106.8, 47.8, 107, 48, 4326))`);
   await owner.query(`UPDATE tenants SET timezone = 'Asia/Ulaanbaatar' WHERE id = $1`, [t.tenant.id]);
   api = await startApp();
   const mine = ((await api.get('/v1/units?limit=1000&fields=id', limited)).json() as { data: { id: string }[] }).data;
@@ -104,6 +105,7 @@ beforeEach(async () => {
   await owner.query('DELETE FROM report_runs');
 });
 afterAll(async () => {
+  await owner.query(`DELETE FROM app.geo_areas WHERE label = 'Тайлангийн хороо'`);
   await stop();
   await api.close();
   await owner.query('DELETE FROM report_runs');
@@ -222,10 +224,10 @@ describe('тайлан гаргах', () => {
         ['speeding', 1], ['geofence_visits', 1], ['engine_hours', 1], ['connection', 2], ['events', 1], ['last_data', 1],
       ]);
       const row = async (table: string) => ((await api.get(`${RUNS}/${run.id}/tables/${table}`, boss)).json() as { data: unknown[][] }).data[0]?.slice(2);
-      expect(await row('speeding')).toEqual([BASE + 630_000, BASE + 690_000, 60_000, 39, 44, 36, 0.6, expect.stringContaining('106.90000')]);
+      expect(await row('speeding')).toEqual([BASE + 630_000, BASE + 690_000, 60_000, 39, 44, 36, 0.6, 'Тайлангийн хороо', expect.stringContaining('106.90000')]);
       expect(await row('geofence_visits')).toEqual(['Тайлангийн геозон', BASE, BASE + 630_000, 630_000, 0.3, 'Хугацааны эхэнд дотор байсан']);
       expect((await row('engine_hours'))?.at(-1)).toContain('асаалтын мэдээлэл илгээгээгүй');
-      expect(await row('events')).toEqual(['Тайлангийн дүрэм', 'Ноцтой', BASE + 660_000, BASE + 720_000, 60_000, 44, '47.90000, 106.90000', null, null]);
+      expect(await row('events')).toEqual(['Тайлангийн дүрэм', 'Ноцтой', BASE + 660_000, BASE + 720_000, 60_000, 44, 'Тайлангийн хороо', '47.90000, 106.90000', null, null]);
       expect((await row('last_data'))?.slice(0, 4)).toEqual([BASE + 1_320_000, expect.any(Number), 'Зогссон', BASE + 720_000]);
     } finally {
       await owner.query('DELETE FROM alerts WHERE rule_id = $1', [rule]);
