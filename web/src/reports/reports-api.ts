@@ -33,6 +33,17 @@ export const TABLE_GROUPS = [
     ],
   },
   {
+    title: 'Жолооч',
+    tables: [
+      {
+        key: 'driver_assignments',
+        label: 'Жолоочийн оноолт',
+        hint: 'Аль машинд хэн, хэзээ явсан, хэдэн км. Жолоочгүй явсан нь ч',
+      },
+      { key: 'chat', label: 'Чат', hint: 'Машинд явж байхдаа бичилцсэн мессеж, уншсан эсэх' },
+    ],
+  },
+  {
     title: 'Төхөөрөмж',
     tables: [
       { key: 'connection', label: 'Холболтын асуудал', hint: 'Мэдээлэл тасарсан, GPS ажиллаагүй үе' },
@@ -49,16 +60,21 @@ const TABLE_PERMISSION: Partial<Record<TableKey, string>> = {
   sensors: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
+  driver_assignments: 'drivers.view',
+  chat: 'chat.use',
 };
 const NEEDS: Record<string, string> = {
   'positions.view': 'Байршил харах эрх хэрэгтэй',
   'orders.manage': 'Захиалга харах эрх хэрэгтэй',
+  'drivers.view': 'Жолооч харах эрх хэрэгтэй',
+  'chat.use': 'Чатын эрх хэрэгтэй',
 };
 const TABLE_MODULE: Partial<Record<TableKey, Module>> = {
   geofence_visits: 'alerts',
   events: 'alerts',
   routes: 'delivery',
   route_stops: 'delivery',
+  chat: 'delivery',
 };
 /** Энэ хүснэгтийг яагаад сонгож болохгүй; болох бол null. `permissions` null бол мэдэгдэхгүй: эцсийн шалгалт серверт. */
 export function tableBlocked(
