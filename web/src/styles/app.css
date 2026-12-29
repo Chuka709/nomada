@@ -1365,6 +1365,20 @@ dialog.gu-dialog {
   border-radius: var(--radius-md);
   cursor: pointer;
 }
+.photos__grid li {
+  position: relative;
+}
+.photos__more {
+  position: absolute;
+  inset: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font: 600 16px/24px var(--font-sans);
+  pointer-events: none;
+}
 .photos__grid img {
   display: block;
   width: 100%;
@@ -4410,6 +4424,9 @@ label.rt-free__row {
 .drv-app b[data-state='expired'] {
   color: var(--warning);
 }
+.drv-choice {
+  margin-top: var(--space-2);
+}
 .drv-qr {
   display: block;
   width: min(240px, 100%);
@@ -4899,6 +4916,37 @@ label.rt-free__row {
   height: 180px;
   border-radius: var(--radius-md);
   object-fit: cover;
+}
+.chat-file {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-3);
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  white-space: normal;
+}
+.chat-file[href]:hover .chat-file__name {
+  text-decoration: underline;
+}
+.chat-file__kind {
+  grid-row: span 2;
+  min-width: 44px;
+  padding: 10px var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  text-transform: uppercase;
+}
+.chat-file__name {
+  font-weight: 500;
+}
+.chat-file__size {
+  color: var(--ink-muted);
+  font-size: 13px;
 }
 .chat-order {
   display: block;

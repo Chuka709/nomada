@@ -7,6 +7,7 @@ import { phoneNumbers } from '@/places/places-api';
 import { PhotoViewer } from '@/ui/PhotoViewer';
 import {
   type ChatDriver,
+  chatFileUrl,
   chatPhotoUrl,
   listMessages,
   markRead,
@@ -18,6 +19,7 @@ import {
 import { announce, CHANGED, TOUCHED } from './chat-events';
 import { clock, isLate, mergeMessages, mergeRead, toBlocks } from './chat-list';
 import Composer from './Composer';
+import { extension, sizeText } from './files';
 import { changeOutbox, dropFromOutbox, patchOutbox, type Sending, useOutbox } from './outbox';
 
 interface Thread {
@@ -282,6 +284,7 @@ export default function Conversation({
                     key={m.id}
                     message={m}
                     photo={m.photo ? chatPhotoUrl(id, m.id) : null}
+                    href={chatFileUrl(id, m.id)}
                     onPhoto={() => {
                       setViewing(m.id);
                     }}
@@ -378,10 +381,13 @@ function lateText(messages: readonly Message[], tz: string): string {
 function Bubble({
   message: m,
   photo,
+  href,
   onPhoto,
 }: {
-  message: Pick<Message, 'body' | 'order'>;
+  message: Pick<Message, 'body' | 'file' | 'order'>;
   photo: string | null;
+  /** Файл татах хаяг; илгээж байхад байхгүй. */
+  href?: string;
   onPhoto?: () => void;
 }) {
   return (
@@ -390,6 +396,13 @@ function Bubble({
         <button type="button" aria-label="Зураг томруулах" onClick={onPhoto} disabled={!onPhoto}>
           <img src={photo} alt="" loading="lazy" decoding="async" />
         </button>
+      )}
+      {m.file && (
+        <a className="chat-file" href={href} download={m.file.name}>
+          <span className="chat-file__kind">{extension(m.file.name)}</span>
+          <span className="chat-file__name">{m.file.name}</span>
+          <span className="chat-file__size nm-num">{sizeText(m.file.size)}</span>
+        </a>
       )}
       {m.body}
       {m.order && (

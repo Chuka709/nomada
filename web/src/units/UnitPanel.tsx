@@ -9,6 +9,7 @@ import CommandPanel from '@/commands/CommandPanel';
 import { UnitDriver } from '@/drivers/UnitDriver';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { loadMessages, localTime, MAX_RANGE_MS, type Message } from '@/messages/messages-api';
+import { Photos } from '@/places/Photos';
 import PanelSensors from '@/sensors/PanelSensors';
 import { type LastValue, lastValues } from '@/sensors/sensor-api';
 import { loadTrack, presetRange, TrackError } from '@/track/track-api';
@@ -259,6 +260,7 @@ export default function UnitPanel({
                 <SensorRow key={s.name} label={s.label} value={s.value} />
               ))}
             </dl>
+            <Photos key={unitId} kind="units" id={unitId} name={name} canEdit={false} limit={3} />
             {sensors.length > 0 && <PanelSensors unitId={unitId} list={sensors} now={now} />}
             <div className="unit-panel__actions">
               <button

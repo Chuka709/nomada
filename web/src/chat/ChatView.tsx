@@ -158,7 +158,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
                         onOpen={show}
                         when={shortWhen(c.last.at, list.now, list.tz)}
                         unread={c.unread}
-                        text={`${c.last.sender === 'staff' ? 'Диспетчер: ' : ''}${c.last.photo ? 'Зураг' : (c.last.body ?? '')}`}
+                        text={`${c.last.sender === 'staff' ? 'Диспетчер: ' : ''}${c.last.photo ? 'Зураг' : (c.last.file?.name ?? c.last.body ?? '')}`}
                       />
                     </li>
                   ))}

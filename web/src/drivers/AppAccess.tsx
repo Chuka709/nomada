@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { localTime } from '@/messages/messages-api';
 import { Confirm, Dialog } from '@/ui/dialogs';
 import { Qr } from '@/ui/Qr';
+import AppUnits from './AppUnits';
 import {
   accessText,
   type AppAccess as Access,
@@ -144,6 +145,7 @@ export default function AppAccess({
               </button>
             </div>
           )}
+          {access.status !== 'none' && <AppUnits driver={driver} canManage={canManage} onError={onError} />}
           {canSeeLogins && access.login !== null && (
             <p className="ss-history">
               <Link href={`/settings/logins?driver=${encodeURIComponent(id)}`}>Нэвтрэлтийн түүх</Link>

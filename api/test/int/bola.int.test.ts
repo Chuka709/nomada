@@ -107,6 +107,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/unit-documents': 'tenant',
   'GET /v1/unit-documents/summary': 'tenant',
   'POST /v1/units/:unit_id/documents': 'tenant',
+  'GET /v1/units/:unit_id/photos': 'tenant',
+  'POST /v1/units/:unit_id/photos': 'tenant',
+  'GET /v1/units/:unit_id/photos/:photo_id': 'tenant',
+  'DELETE /v1/units/:unit_id/photos/:photo_id': 'tenant',
   'PATCH /v1/unit-documents/:document_id': 'tenant',
   'DELETE /v1/unit-documents/:document_id': 'tenant',
   'POST /v1/unit-documents/:document_id/files': 'tenant',
@@ -252,12 +256,19 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/drivers/:driver_id/app-access': 'tenant',
   'POST /v1/drivers/:driver_id/app-access/logout': 'tenant',
   'POST /v1/drivers/:driver_id/app-access/unlock': 'tenant',
+  'GET /v1/drivers/:driver_id/app-units': 'tenant',
+  'PUT /v1/drivers/:driver_id/app-units': 'tenant',
   // Нэвтрэлтгүй: эрх нь 256 битийн холбоос (driver-app.int.test.ts).
   'POST /v1/driver-activation/check': 'scoped',
   'POST /v1/driver-activation': 'scoped',
   // Жолоочийн realm: зөвхөн token-ийн эзэн (driver-app.int.test.ts).
   'GET /v1/my/profile': 'scoped',
   'POST /v1/my/consent': 'scoped',
+  // Зөвшөөрөөгүй, өөр байгууллагын машин: driver-unit.int.test.ts.
+  'GET /v1/my/units': 'scoped',
+  'POST /v1/my/unit': 'scoped',
+  'POST /v1/my/unit/auto': 'scoped',
+  'POST /v1/my/unit/leave': 'scoped',
   // Өөр жолооч, өөр байгууллагын захиалга, маршрут: driver-work.int.test.ts.
   'GET /v1/my/routes': 'scoped',
   'POST /v1/my/actions': 'scoped',
@@ -268,6 +279,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/my/messages/read': 'scoped',
   'PUT /v1/my/messages/:message_id': 'scoped',
   'GET /v1/my/messages/:message_id/photo': 'scoped',
+  'GET /v1/my/messages/:message_id/file': 'scoped',
   'POST /v1/my/realtime/token': 'scoped',
   'GET /v1/my/push': 'scoped',
   'POST /v1/my/push/devices': 'scoped',
@@ -277,6 +289,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/chats/:driver_id/messages': 'tenant',
   'PUT /v1/chats/:driver_id/messages/:message_id': 'tenant',
   'GET /v1/chats/:driver_id/messages/:message_id/photo': 'tenant',
+  'GET /v1/chats/:driver_id/messages/:message_id/file': 'tenant',
   'POST /v1/chats/:driver_id/read': 'tenant',
   'GET /v1/driver-actions': 'tenant',
   'POST /v1/driver-actions/:action_id/resolve': 'tenant',
@@ -1026,6 +1039,27 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     await owner.query(`DELETE FROM places WHERE name = 'bola-photo'`);
   });
 
+  it('машины зураг: өөр tenant-ийн машин, зураг → 404, хохирогчийн зураг хэвээр', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const type = { 'content-type': 'image/jpeg' };
+    const unitOf = async (u: typeof v): Promise<string> =>
+      ((await app.get('/v1/units?limit=1', u)).json() as { data: { id: string }[] }).data[0]?.id ?? '';
+    const [vUnit, aUnit] = [await unitOf(v), await unitOf(a)];
+    const base = `/v1/units/${vUnit}/photos`;
+    const photo = (await app.post(base, v, jpeg, type)).json() as { id: string };
+
+    expect((await app.get(base, a)).statusCode).toBe(404);
+    expect((await app.post(base, a, jpeg, type)).statusCode).toBe(404);
+    for (const path of [`${base}/${photo.id}`, `/v1/units/${aUnit}/photos/${photo.id}`]) {
+      expect((await app.get(path, a)).statusCode).toBe(404);
+      expect((await app.delete(path, a)).statusCode).toBe(404);
+    }
+    expect((await app.get(`${base}/${photo.id}`, v)).rawPayload.equals(jpeg)).toBe(true);
+    expect((await app.delete(`${base}/${photo.id}`, v)).statusCode).toBe(204);
+  });
+
   it('машины баримт: өөр tenant-ийн машин, баримт, файл → 404; жагсаалт, тоонд орохгүй', async () => {
     const v = ownerOf(victim);
     const a = ownerOf(attacker);
@@ -1109,6 +1143,9 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect((await app.post(`${path}/app-access/logout`, a, {})).statusCode).toBe(404);
     expect((await app.post(`${path}/app-access/unlock`, a, {})).statusCode).toBe(404);
     expect((await app.delete(`${path}/app-access`, a)).statusCode).toBe(404);
+    expect((await app.get(`${path}/app-units`, a)).statusCode).toBe(404);
+    expect((await app.put(`${path}/app-units`, a, { unit_ids: [au] })).statusCode).toBe(404);
+    expect((await app.put(`/v1/drivers/${own.id}/app-units`, a, { unit_ids: [vu] })).statusCode).toBe(400);
     expect((await app.post('/v1/driver-assignments', a, { driver_id: d.id, unit_id: au })).statusCode).toBe(404);
     expect((await app.post('/v1/driver-assignments', a, { driver_id: own.id, unit_id: vu })).statusCode).toBe(404);
     expect((await app.post(`/v1/driver-assignments/${as.id}/end`, a, {})).statusCode).toBe(404);
