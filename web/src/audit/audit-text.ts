@@ -102,6 +102,7 @@ const FIELD: Record<string, string> = {
   groups: 'Машины бүлэг',
   signed_out: 'Нэвтэрсэн төхөөрөмж',
   units: 'Машин',
+  choice_units: 'Аппаас сонгох машин',
   geofences: 'Геозон',
   geofence_groups: 'Геозоны бүлэг',
   recipients: 'Хүлээн авагч',

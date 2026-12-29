@@ -253,12 +253,19 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/drivers/:driver_id/app-access': 'tenant',
   'POST /v1/drivers/:driver_id/app-access/logout': 'tenant',
   'POST /v1/drivers/:driver_id/app-access/unlock': 'tenant',
+  'GET /v1/drivers/:driver_id/app-units': 'tenant',
+  'PUT /v1/drivers/:driver_id/app-units': 'tenant',
   // Нэвтрэлтгүй: эрх нь 256 битийн холбоос (driver-app.int.test.ts).
   'POST /v1/driver-activation/check': 'scoped',
   'POST /v1/driver-activation': 'scoped',
   // Жолоочийн realm: зөвхөн token-ийн эзэн (driver-app.int.test.ts).
   'GET /v1/my/profile': 'scoped',
   'POST /v1/my/consent': 'scoped',
+  // Зөвшөөрөөгүй, өөр байгууллагын машин: driver-unit.int.test.ts.
+  'GET /v1/my/units': 'scoped',
+  'POST /v1/my/unit': 'scoped',
+  'POST /v1/my/unit/auto': 'scoped',
+  'POST /v1/my/unit/leave': 'scoped',
   // Өөр жолооч, өөр байгууллагын захиалга, маршрут: driver-work.int.test.ts.
   'GET /v1/my/routes': 'scoped',
   'POST /v1/my/actions': 'scoped',
@@ -1128,6 +1135,9 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect((await app.post(`${path}/app-access/logout`, a, {})).statusCode).toBe(404);
     expect((await app.post(`${path}/app-access/unlock`, a, {})).statusCode).toBe(404);
     expect((await app.delete(`${path}/app-access`, a)).statusCode).toBe(404);
+    expect((await app.get(`${path}/app-units`, a)).statusCode).toBe(404);
+    expect((await app.put(`${path}/app-units`, a, { unit_ids: [au] })).statusCode).toBe(404);
+    expect((await app.put(`/v1/drivers/${own.id}/app-units`, a, { unit_ids: [vu] })).statusCode).toBe(400);
     expect((await app.post('/v1/driver-assignments', a, { driver_id: d.id, unit_id: au })).statusCode).toBe(404);
     expect((await app.post('/v1/driver-assignments', a, { driver_id: own.id, unit_id: vu })).statusCode).toBe(404);
     expect((await app.post(`/v1/driver-assignments/${as.id}/end`, a, {})).statusCode).toBe(404);

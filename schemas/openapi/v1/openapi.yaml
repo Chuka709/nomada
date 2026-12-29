@@ -7069,6 +7069,76 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+  /drivers/{driver_id}/app-units:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Drivers]
+      operationId: getDriverAppUnits
+      summary: Жолооч аппаасаа сонгож болох машин
+      description: |
+        Эрх `drivers.view`. Хоосон бол жолоочид зөвхөн диспетчер машин онооно. Танд харагдахгүй машин `hidden` тоонд орно.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAppUnits'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    put:
+      tags: [Drivers]
+      operationId: setDriverAppUnits
+      summary: Сонгож болох машиныг солих
+      description: |
+        Эрх `drivers.manage`. Жагсаалтыг бүтнээр нь солино; танд харагдахгүй машин хэвээр үлдэнэ. Одоогийн оноолт өөрчлөгдөхгүй.
+        Машин сонгосон жолооч түүний маршрут, харилцагчийн утас, хаягийг харна.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit_ids]
+              properties:
+                unit_ids:
+                  type: array
+                  maxItems: 200
+                  items:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAppUnits'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /driver-activation/check:
     post:
       tags: [DriverApp]
@@ -7183,6 +7253,121 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/units:
+    get:
+      tags: [DriverApp]
+      operationId: listMyUnits
+      summary: Сонгож болох машин
+      description: |
+        Диспетчерийн зөвшөөрсөн машин, сүүлд явсан нь эхэнд. Зөвхөн жолоочийн аппын token.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MyUnit'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit:
+    post:
+      tags: [DriverApp]
+      operationId: takeMyUnit
+      summary: Машинд суух
+      description: |
+        Өмнөх машины оноолт дуусна. Өөр жолоочтой машинд `409 occupied`: `take_over: true` бол тэр жолооч чөлөөлөгдөнө.
+        Замд гарсан маршрут дуусаагүй бол `409 on_route`. Зөвшөөрөгдөөгүй машин `404`.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit_id]
+              properties:
+                unit_id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                take_over:
+                  type: boolean
+                  default: false
+      responses:
+        '204':
+          description: Оноогдсон
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit/auto:
+    post:
+      tags: [DriverApp]
+      operationId: autoTakeMyUnit
+      summary: Нэвтрэхэд автоматаар оноох
+      description: |
+        Машингүй, сонгох нь ганц, тэр нь сул бол онооно. Бусад үед өөрчлөлтгүй.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assigned]
+                properties:
+                  assigned:
+                    type: boolean
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit/leave:
+    post:
+      tags: [DriverApp]
+      operationId: leaveMyUnit
+      summary: Машинаас буух
+      description: |
+        Машингүй бол өөрчлөлтгүй. Замд гарсан маршрут дуусаагүй бол `409 on_route`; өөрөө сонгох эрхгүй бол `404`.
+      security:
+        - DriverApp: []
+      responses:
+        '204':
+          description: Буусан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/routes:
@@ -14079,9 +14264,44 @@ components:
               state:
                 type: string
                 enum: [todo, installed, finished]
+    DriverAppUnits:
+      type: object
+      required: [data, hidden]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name, plate_number]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              plate_number:
+                type: [string, 'null']
+        hidden:
+          description: Зөвшөөрсөн ч танд харагдахгүй машины тоо.
+          type: integer
+          minimum: 0
+    MyUnit:
+      type: object
+      required: [id, name, plate_number, current, occupied]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
+        current:
+          type: boolean
+        occupied:
+          description: Өөр жолооч явж байна.
+          type: boolean
     MyProfile:
       type: object
-      required: [id, name, login, organization, timezone, unit, consent]
+      required: [id, name, login, organization, timezone, unit, can_choose_unit, consent]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -14105,6 +14325,9 @@ components:
               type: string
             plate_number:
               type: [string, 'null']
+        can_choose_unit:
+          description: Диспетчер сонгох машин зөвшөөрсөн (`listMyUnits`).
+          type: boolean
         consent:
           type: object
           required: [version, accepted_at]

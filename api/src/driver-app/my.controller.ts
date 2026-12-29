@@ -14,7 +14,9 @@ const PROFILE_SQL = `SELECT d.id::text AS id, d.name, d.app_login AS login, t.na
          d.consent_version = $3 AS consented, d.consent_at,
          (SELECT json_build_object('id', u.id, 'name', u.name, 'plate_number', u.plate_number)
             FROM driver_assignments a JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id AND u.status <> 'deleted'
-           WHERE a.tenant_id = d.tenant_id AND a.driver_id = d.id AND a.ended_at IS NULL) AS unit
+           WHERE a.tenant_id = d.tenant_id AND a.driver_id = d.id AND a.ended_at IS NULL) AS unit,
+         EXISTS (SELECT 1 FROM driver_units x JOIN units u ON u.tenant_id = x.tenant_id AND u.id = x.unit_id AND u.status <> 'deleted'
+                  WHERE x.tenant_id = d.tenant_id AND x.driver_id = d.id) AS can_choose_unit
     FROM drivers d JOIN tenants t ON t.id = d.tenant_id
    WHERE d.tenant_id = $1 AND d.id = $2::uuid`;
 // Давтан дарахад анхны цаг үлдэнэ.
@@ -33,6 +35,8 @@ interface Row {
   consented: boolean | null;
   consent_at: Date | null;
   unit: { id: string; name: string; plate_number: string | null } | null;
+  /** Диспетчер сонгох машин зөвшөөрсөн (`listMyUnits`). */
+  can_choose_unit: boolean;
 }
 export interface MyProfile extends Omit<Row, 'consented' | 'consent_at'> {
   consent: { version: string; accepted_at: string | null };

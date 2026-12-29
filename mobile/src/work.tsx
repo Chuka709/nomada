@@ -15,6 +15,7 @@ import {
 import { capabilities } from './capabilities';
 import { CHAT_KEYS } from './chat-list';
 import { dayOffset } from './dates';
+import { takeOnLogin } from './my-unit';
 import {
   discard,
   enqueue,
@@ -91,6 +92,8 @@ export function WorkProvider({ children }: { children: ReactNode }) {
   }, []);
   const running = useRef<Promise<void> | null>(null);
   const again = useRef(false);
+  /** Хадгалсан профайлгүй эхэлсэн: дөнгөж нэвтэрсэн. */
+  const entered = useRef(false);
 
   const round = useCallback(async () => {
     merge({ now: Date.now() });
@@ -100,9 +103,17 @@ export function WorkProvider({ children }: { children: ReactNode }) {
       const cached = MyRoutes.safeParse(await capabilities.store.get(routesKey(profile.id)));
       merge({ profile, routes: cached.success ? cached.data : null, items: await pending(profile.id) });
     }
-    const fresh = await getProfile();
+    if (!profile) entered.current = true;
+    let fresh = await getProfile();
     // Өөр жолооч нэвтэрсэн: өмнөхийнх нь ажлын жагсаалт үлдэхгүй, илгээгээгүй үйлдэл нь эзнээ хүлээнэ.
-    if (profile && profile.id !== fresh.id) await forget();
+    if (profile && profile.id !== fresh.id) {
+      await forget();
+      entered.current = true;
+    }
+    if (entered.current && fresh.consent.accepted_at) {
+      if (await takeOnLogin(fresh)) fresh = await getProfile();
+      entered.current = false;
+    }
     profile = fresh;
     const { id } = fresh;
     await capabilities.store.set(PROFILE, fresh);
@@ -158,6 +169,8 @@ export function WorkProvider({ children }: { children: ReactNode }) {
           const error = asError(err);
           // Эрх дууссан, хаагдсан утсанд харилцагчийн мэдээлэл үлдэхгүй. Илгээгдээгүй үйлдэл үлдэнэ.
           if (error.kind === 'signed_out' || error.kind === 'blocked') await forget().catch(() => undefined);
+          // Дахин нэвтрэхэд «дөнгөж нэвтэрсэн» гэж танина.
+          if (error.kind === 'signed_out') await capabilities.store.remove([PROFILE]).catch(() => undefined);
           // Зөвхөн нэвтрэлт дууссан үед гарна; сүлжээгүй бол хадгалснаараа ажиллана.
           if (error.kind === 'signed_out') router.replace('/login');
           else merge({ error });

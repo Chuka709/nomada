@@ -101,6 +101,8 @@ export const Profile = z.object({
   organization: z.string(),
   timezone: z.string(),
   unit: z.object({ id: z.string(), name: z.string(), plate_number: z.string().nullable() }).nullable(),
+  /** Хадгалсан хуучин хуулбар, хуучин серверт байхгүй. */
+  can_choose_unit: z.boolean().default(false),
   consent: z.object({ version: z.string(), accepted_at: z.string().nullable() }),
 });
 export type Profile = z.infer<typeof Profile>;
@@ -109,6 +111,21 @@ export type Invite = z.infer<typeof Invite>;
 
 export const getProfile = (): Promise<Profile> => call(Profile, 'my/profile');
 export const giveConsent = (version: string): Promise<null> => call(z.null(), 'my/consent', { version });
+const MyUnit = z.object({
+  id: z.string(),
+  name: z.string(),
+  plate_number: z.string().nullable(),
+  current: z.boolean(),
+  occupied: z.boolean(),
+});
+export type MyUnit = z.infer<typeof MyUnit>;
+export const listUnits = async (): Promise<MyUnit[]> =>
+  (await call(z.object({ data: z.array(MyUnit) }), 'my/units')).data;
+export const takeUnit = (unit_id: string, take_over: boolean): Promise<null> =>
+  call(z.null(), 'my/unit', { unit_id, take_over });
+export const leaveUnit = (): Promise<null> => call(z.null(), 'my/unit/leave', {});
+export const autoTakeUnit = (): Promise<{ assigned: boolean }> =>
+  call(z.object({ assigned: z.boolean() }), 'my/unit/auto', {});
 export const checkInvite = (token: string): Promise<Invite> => call(Invite, 'driver-activation/check', { token });
 export const activate = (token: string, pin: string): Promise<{ login: string }> =>
   call(z.object({ login: z.string() }), 'driver-activation', { token, pin });
