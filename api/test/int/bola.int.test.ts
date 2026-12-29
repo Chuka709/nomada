@@ -59,6 +59,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/data-export-links/file': 'tenant',
   'GET /v1/device-models': 'scoped',
   'GET /v1/device-models/:model_id': 'scoped',
+  'GET /v1/device-models/:model_id/setup': 'scoped',
   'GET /v1/states': 'tenant',
   'GET /v1/units/:unit_id/state': 'tenant',
   'GET /v1/groups': 'tenant',
@@ -103,6 +104,12 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/units/:unit_id/archive': 'tenant',
   'POST /v1/units/:unit_id/restore': 'tenant',
   'POST /v1/units/:unit_id/copy-settings': 'tenant',
+  'GET /v1/unit-templates': 'tenant',
+  'POST /v1/unit-templates': 'tenant',
+  'GET /v1/unit-templates/:template_id': 'tenant',
+  'PATCH /v1/unit-templates/:template_id': 'tenant',
+  'DELETE /v1/unit-templates/:template_id': 'tenant',
+  'POST /v1/unit-templates/:template_id/apply': 'tenant',
   'GET /v1/archived-units': 'tenant',
   'GET /v1/unit-documents': 'tenant',
   'GET /v1/unit-documents/summary': 'tenant',
@@ -311,6 +318,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/install/jobs/accept': 'scoped',
   // Өөр суурилуулагч, өөр ажлын машин: install-work.int.test.ts.
   'GET /v1/install/models': 'scoped',
+  'GET /v1/install/models/:model_id/setup': 'scoped',
   'POST /v1/install/jobs/:job_id/finish': 'scoped',
   'POST /v1/install/jobs/:job_id/units': 'scoped',
   'GET /v1/install/jobs/:job_id/units/:unit_id': 'scoped',
@@ -425,6 +433,29 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       const res = await app.get(`${path}${sep}group_id=${g.id}`, a);
       expect(res.statusCode, path).toBe(200);
       expect((res.json() as { data: unknown[] }).data, path).toEqual([]);
+    }
+  });
+
+  it('машины загвар: өөр tenant-ийнх → 404, жагсаалтад гарахгүй, хохирогчийн машинд хүрэхгүй', async () => {
+    const [a, v] = [ownerOf(attacker), ownerOf(victim)];
+    const { unit: vu } = firstUnitWithDevice(victim);
+    const { unit: au } = firstUnitWithDevice(attacker);
+    const make = async (u: typeof a, unit_id: string) => (await app.post('/v1/unit-templates', u, { name: 'BOLA', from: { unit_id, fields: ['type'] } }));
+    const vt = (await make(v, vu.id)).json() as { id: string };
+    const at = (await make(a, au.id)).json() as { id: string };
+    try {
+      const p = `/v1/unit-templates/${vt.id}`;
+      expect((await app.get(p, a)).statusCode).toBe(404);
+      expect((await app.patch(p, a, { version: 1, name: 'hacked' })).statusCode).toBe(404);
+      expect((await app.post(`${p}/apply`, a, { version: 1, unit_ids: [au.id] })).statusCode).toBe(404);
+      expect((await app.delete(p, a)).statusCode).toBe(404);
+      expect((await make(a, vu.id)).statusCode).toBe(400);
+      expect((await app.post(`/v1/unit-templates/${at.id}/apply`, a, { version: 1, unit_ids: [vu.id] })).statusCode).toBe(400);
+      const list = (await app.get('/v1/unit-templates', a)).json() as { data: { id: string }[] };
+      expect(list.data.map((t) => t.id)).not.toContain(vt.id);
+      expect((await app.get(p, v)).json()).toMatchObject({ name: 'BOLA', version: 1, units_total: 1 });
+    } finally {
+      await owner.query('DELETE FROM unit_templates WHERE id = ANY($1)', [[vt.id, at.id]]);
     }
   });
 

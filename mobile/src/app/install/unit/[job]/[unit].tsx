@@ -199,6 +199,23 @@ function Work({
         ) : (
           <T tone="muted">Одоогоор төхөөрөмжгүй.</T>
         )}
+        {mine && device.model_id ? (
+          <Button
+            kind="secondary"
+            label="Тохируулах заавар"
+            onPress={() => {
+              router.push({
+                pathname: '/install/setup/[model]',
+                params: {
+                  model: device.model_id ?? '',
+                  job,
+                  unit: unit.id,
+                  ...(device.sim_phone ? { phone: device.sim_phone } : {}),
+                },
+              });
+            }}
+          />
+        ) : null}
         {mine ? (
           detaching ? (
             <View style={{ gap: 12 }}>

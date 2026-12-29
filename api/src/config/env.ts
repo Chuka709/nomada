@@ -12,6 +12,12 @@ export const oidcUrl = z
   .transform((v) => v.replace(/\/+$/, ''));
 
 // Хилийн оролт: env-ийг эхлэхэд нэг удаа шалгана (docs/14). Үл мэдэгдэх хувьсагчийг тоохгүй.
+// Командад шууд орно: зөвхөн домэйны тэмдэгт. Teltonika 55 тэмдэгтээс уртыг хүлээж авахгүй.
+const DeviceHost = z.preprocess(
+  (v) => (v === '' ? undefined : v),
+  z.string().max(55).regex(/^(?=.*[a-z])[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/).optional(),
+);
+
 const EnvSchema = z.object({
   // Local: PgBouncer (6432, transaction mode). Шууд 5432 биш — docs/17, CLAUDE.md «Local орчин».
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -48,6 +54,11 @@ const EnvSchema = z.object({
   USER_IDP_REALM_URL: z.preprocess((v) => (v === '' ? undefined : v), oidcUrl.optional()),
   USER_IDP_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000).default(2_000),
   // Имэйлээр ирсэн холбоосоор тохиргоогоо дуусгаад буцах вэб; realm-ийн WEB_CLIENT_ID-ийн redirect жагсаалтад байх ёстой.
+  // Төхөөрөмжид бичих хаяг (M08 тохируулах заавар): gateway-ийн домэйн, домэйн дэмжихгүй загварт IP, нөөц сервер.
+  // Хоосон бол зааварт «хаяг тохируулаагүй» гэж гарна.
+  DEVICE_SERVER_HOST: DeviceHost,
+  DEVICE_SERVER_IP: z.preprocess((v) => (v === '' ? undefined : v), z.ipv4().optional()),
+  DEVICE_BACKUP_HOST: DeviceHost,
   WEB_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000').transform((v) => v.replace(/\/+$/, '')),
   WEB_CLIENT_ID: z.string().min(1).max(255).default('gps-web'),
   // Жолоочийн апп (ADR-0022): тусдаа realm. Хоосон бол жолоочийн token, эрх нээх боломж хаалттай (503).

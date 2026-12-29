@@ -128,11 +128,17 @@ describe('холбох', () => {
     expect(await view(me, id, unit)).toMatchObject({ device: null, checks: null, photos: [], finished_at: null });
     expect((await finish(me, id, unit)).json()).toMatchObject({ code: 'no_device' });
 
+    const guide = await api.get(`/v1/install/models/${MODEL}/setup`, me);
+    expect(guide.statusCode, guide.rawPayload.toString()).toBe(200);
+    expect(guide.json()).toMatchObject({ server: { port: 5027 }, leading_spaces: 2 });
+    expect((await api.get('/v1/install/models/no-such/setup', me)).statusCode).toBe(404);
+    expect((await api.get(`/v1/install/models/${MODEL}/setup`, boss)).statusCode).toBe(403);
+
     const serial = imei();
     const bound = await bind(me, id, unit, { device_identifier: serial, sim_phone: '9911-2233' });
     expect(bound.statusCode, bound.rawPayload.toString()).toBe(200);
     const v = bound.json() as InstallerUnitView;
-    expect(v.device).toMatchObject({ identifier: serial, model: 'FMB920', mine: true, sim_phone: '99112233', replaced: null });
+    expect(v.device).toMatchObject({ identifier: serial, model: 'FMB920', model_id: 'teltonika-fmb920', mine: true, sim_phone: '99112233', replaced: null });
     expect(v.checks).toMatchObject({ connection: { status: 'waiting' }, complete: false });
 
     // Хариу нь алдагдсан хүсэлтийн давталт.

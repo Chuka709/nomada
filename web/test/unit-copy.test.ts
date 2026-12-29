@@ -78,8 +78,8 @@ describe('тохиргоо хуулах', () => {
       { id: 'c', group_ids: ['g3'] },
       { id: 'd', group_ids: [] },
     ] as unknown as BriefUnit[];
-    expect(inGroup(units, groups, 'g1', 'a').map((u) => u.id)).toEqual(['b']);
-    expect(inGroup(units, groups, '', 'a').map((u) => u.id)).toEqual(['b', 'c', 'd']);
+    expect(inGroup(units, groups, 'g1').map((u) => u.id)).toEqual(['a', 'b']);
+    expect(inGroup(units, groups, '').map((u) => u.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('үндсэн ба нэмэлт талбарыг салгаж илгээнэ', async () => {

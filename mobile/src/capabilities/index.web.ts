@@ -75,6 +75,7 @@ export const capabilities: Capabilities = {
     a.click();
     a.remove();
   },
+  copy: (text) => navigator.clipboard.writeText(text),
   imageUri: (image) => URL.createObjectURL(image),
   releaseUri: (uri) => {
     URL.revokeObjectURL(uri);

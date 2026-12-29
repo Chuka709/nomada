@@ -36,6 +36,7 @@ export const capabilities: Capabilities = {
   releaseUri: () => undefined,
   openMap: later,
   call: later,
+  copy: later,
   apiBase: '',
   installApiBase: '',
   signIn: later,
