@@ -83,4 +83,15 @@ SELECT set_config('app.tenant_id', :T2, true);
 SET LOCAL ROLE gps_app;
 SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM drivers) AND (SELECT count(*) = 0 FROM driver_assignments) AND (SELECT count(*) = 0 FROM driver_assignment_log), 'өөр байгууллага харахгүй');
 SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM app.visible_driver_ids('b4000000-0000-7000-8000-0000000000a1')), 'өөр байгууллагын хэрэглэгчээр хоосон');
+-- Аппаас сонгож болох машин: тусгаарлалт, бүртгэл, жолооч устгахад.
+RESET ROLE;
+SELECT set_config('app.tenant_id', :T, true);
+SET LOCAL ROLE gps_app;
+INSERT INTO driver_units (tenant_id, driver_id, unit_id) VALUES (:T, 'b4000000-0000-7000-8000-0000000000b3', 'b4000000-0000-7000-8000-0000000000d1');
+SELECT pg_temp.expect_error($$INSERT INTO driver_units (tenant_id, driver_id, unit_id) VALUES ('b4000000-0000-7000-8000-000000000001', 'b4000000-0000-7000-8000-0000000000b3', 'b4000000-0000-7000-8000-0000000000d3')$$, '23503', 'өөр байгууллагын машин зөвшөөрөгдөхгүй');
+SELECT pg_temp.expect_error($$INSERT INTO driver_units (tenant_id, driver_id, unit_id) VALUES ('b4000000-0000-7000-8000-000000000002', 'b4000000-0000-7000-8000-0000000000b3', 'b4000000-0000-7000-8000-0000000000d3')$$, '42501', 'өөр байгууллагад бичихгүй');
+SELECT pg_temp.expect_true((SELECT count(*) = 1 FROM audit_log WHERE object_type = 'driver' AND object_id = 'b4000000-0000-7000-8000-0000000000b3' AND changes ? 'choice_units'), 'зөвшөөрөл бүртгэлд');
+DELETE FROM drivers WHERE id = 'b4000000-0000-7000-8000-0000000000b3';
+SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM driver_units), 'жолооч устахад хамт');
+
 ROLLBACK;

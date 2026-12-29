@@ -310,6 +310,7 @@ export default function DriverDetail({
                     <div>{a.unit.name}</div>
                     <small className="nm-muted nm-num">
                       {at(a.started_at)} – {a.ended_at ? at(a.ended_at) : 'одоо'}
+                      {a.source === 'app' && ' · аппаас'}
                     </small>
                   </li>
                 ))}

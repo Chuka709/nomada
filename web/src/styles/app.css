@@ -4359,6 +4359,9 @@ label.rt-free__row {
 .drv-app b[data-state='expired'] {
   color: var(--warning);
 }
+.drv-choice {
+  margin-top: var(--space-2);
+}
 .drv-qr {
   display: block;
   width: min(240px, 100%);
