@@ -1,4 +1,4 @@
-// Цэгийн зураг (M01, `/v1/places/{id}/photos`). Илгээхийн өмнө багасгаж JPEG болгоно: гар утасны сүлжээнд хурдан,
+// Цэг, машины зураг (`/v1/places/{id}/photos`, `/v1/units/{id}/photos`). Илгээхийн өмнө багасгаж JPEG болгоно: гар утасны сүлжээнд хурдан,
 // EXIF (авсан байршил, төхөөрөмж) арилна.
 import { z } from 'zod';
 import { call, GeofencesError, parse } from '@/geofences/geofence-api';
@@ -12,19 +12,23 @@ const QUALITY = 0.82;
 /** Удаан сүлжээнд зураг илгээх хугацаа. */
 const UPLOAD_TIMEOUT_MS = 60_000;
 
-const base = (placeId: string): string => `places/${encodeURIComponent(placeId)}/photos`;
-export const photoUrl = (placeId: string, photoId: string): string =>
-  `/api/v1/${base(placeId)}/${encodeURIComponent(photoId)}`;
+export interface PhotoOwner {
+  kind: 'places' | 'units';
+  id: string;
+}
+const base = (of: PhotoOwner): string => `${of.kind}/${encodeURIComponent(of.id)}/photos`;
+export const photoUrl = (of: PhotoOwner, photoId: string): string =>
+  `/api/v1/${base(of)}/${encodeURIComponent(photoId)}`;
 
-export async function listPhotos(placeId: string, fetchFn: typeof fetch = fetch): Promise<Photo[]> {
-  return parse(z.object({ data: z.array(Photo) }), await call(base(placeId), {}, fetchFn)).data;
+export async function listPhotos(of: PhotoOwner, fetchFn: typeof fetch = fetch): Promise<Photo[]> {
+  return parse(z.object({ data: z.array(Photo) }), await call(base(of), {}, fetchFn)).data;
 }
-export async function addPhoto(placeId: string, jpeg: Blob, fetchFn: typeof fetch = fetch): Promise<Photo> {
+export async function addPhoto(of: PhotoOwner, jpeg: Blob, fetchFn: typeof fetch = fetch): Promise<Photo> {
   const init = { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: jpeg };
-  return parse(Photo, await call(base(placeId), init, fetchFn, UPLOAD_TIMEOUT_MS));
+  return parse(Photo, await call(base(of), init, fetchFn, UPLOAD_TIMEOUT_MS));
 }
-export async function deletePhoto(placeId: string, photoId: string, fetchFn: typeof fetch = fetch): Promise<void> {
-  await call(`${base(placeId)}/${encodeURIComponent(photoId)}`, { method: 'DELETE' }, fetchFn);
+export async function deletePhoto(of: PhotoOwner, photoId: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await call(`${base(of)}/${encodeURIComponent(photoId)}`, { method: 'DELETE' }, fetchFn);
 }
 
 /** Урт талыг `max`-д багтаана; жижиг зургийг томруулахгүй. */

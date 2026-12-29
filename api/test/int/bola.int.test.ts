@@ -107,6 +107,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/unit-documents': 'tenant',
   'GET /v1/unit-documents/summary': 'tenant',
   'POST /v1/units/:unit_id/documents': 'tenant',
+  'GET /v1/units/:unit_id/photos': 'tenant',
+  'POST /v1/units/:unit_id/photos': 'tenant',
+  'GET /v1/units/:unit_id/photos/:photo_id': 'tenant',
+  'DELETE /v1/units/:unit_id/photos/:photo_id': 'tenant',
   'PATCH /v1/unit-documents/:document_id': 'tenant',
   'DELETE /v1/unit-documents/:document_id': 'tenant',
   'POST /v1/unit-documents/:document_id/files': 'tenant',
@@ -1016,6 +1020,27 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     }
     expect((await app.get(`${base}/${photo.id}`, v)).rawPayload.equals(jpeg)).toBe(true);
     await owner.query(`DELETE FROM places WHERE name = 'bola-photo'`);
+  });
+
+  it('машины зураг: өөр tenant-ийн машин, зураг → 404, хохирогчийн зураг хэвээр', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const type = { 'content-type': 'image/jpeg' };
+    const unitOf = async (u: typeof v): Promise<string> =>
+      ((await app.get('/v1/units?limit=1', u)).json() as { data: { id: string }[] }).data[0]?.id ?? '';
+    const [vUnit, aUnit] = [await unitOf(v), await unitOf(a)];
+    const base = `/v1/units/${vUnit}/photos`;
+    const photo = (await app.post(base, v, jpeg, type)).json() as { id: string };
+
+    expect((await app.get(base, a)).statusCode).toBe(404);
+    expect((await app.post(base, a, jpeg, type)).statusCode).toBe(404);
+    for (const path of [`${base}/${photo.id}`, `/v1/units/${aUnit}/photos/${photo.id}`]) {
+      expect((await app.get(path, a)).statusCode).toBe(404);
+      expect((await app.delete(path, a)).statusCode).toBe(404);
+    }
+    expect((await app.get(`${base}/${photo.id}`, v)).rawPayload.equals(jpeg)).toBe(true);
+    expect((await app.delete(`${base}/${photo.id}`, v)).statusCode).toBe(204);
   });
 
   it('машины баримт: өөр tenant-ийн машин, баримт, файл → 404; жагсаалт, тоонд орохгүй', async () => {

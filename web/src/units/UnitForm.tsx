@@ -25,6 +25,7 @@ import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS } from '@/
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { Confirm } from '@/ui/dialogs';
 import { ARCHIVE_TEXT, archiveUnit, canDelete, DELETE_TEXT, deleteUnit } from './archive-api';
+import { Photos } from '@/places/Photos';
 import UnitDevice from './UnitDevice';
 import { buildTree, type Group, listGroups } from './groups-api';
 import { defaultIcon } from './unit-info';
@@ -414,6 +415,15 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
             {unitId ? (
               <Section title="Баримт бичиг" text="Дуусахаас 30, 7 хоногийн өмнө болон хэтрэхэд и-мэйлээр сануулна.">
                 <UnitDocuments unit={{ id: unitId, name: loaded.values.name }} />
+              </Section>
+            ) : null}
+
+            {unitId ? (
+              <Section
+                title="Зураг"
+                text="Гаднаас нь танихад: урд тал, ачааны тэвш, гэмтэл. Газрын зураг дээрх машины самбарт харагдана."
+              >
+                <Photos kind="units" id={unitId} name={loaded.values.name} canEdit />
               </Section>
             ) : null}
 
