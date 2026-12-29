@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function NewsPage() {
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
-  const session = await readSession(serverEnv(), raw);
+  const env = serverEnv();
+  const session = await readSession(env, raw);
   if (!session) redirect('/auth/login?to=/support/news');
 
   return (
@@ -20,7 +21,7 @@ export default async function NewsPage() {
       <TopBar current="/support" email={session.email || session.sub} />
       <main className="app__body sup-page">
         <div className="sup">
-          <SupportTabs current="news" />
+          <SupportTabs current="news" statusUrl={env.STATUS_URL ?? null} />
           <header className="sup__head">
             <div>
               <h1>Шинэ мэдээ</h1>

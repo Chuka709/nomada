@@ -44,6 +44,7 @@ stream/     Java — Kafka Streams: шүүлтүүр, мэдрэгч, аялал
 api/        TS/NestJS — tenant, эрх, тариф, логистик, тайлан
 web/        Next.js — харилцагчийн вэб: мониторинг, тохиргоо
 admin-web/  Next.js — манай ажилтны админ вэб (зөвхөн дотоод сүлжээ, ADR-0024)
+status/     Node/TS — нийтийн төлөвийн хуудас, үндсэн системээс тусад нь байрлана (ADR-0028)
 mobile/     Expo — жолооч, суурилуулагч, менежер
 schemas/    Protobuf (телеметр) + OpenAPI — бүх модулийн гэрээ
 db/         PostgreSQL + ClickHouse migration (dbmate, цэвэр SQL), RLS шалгалт

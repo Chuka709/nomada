@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-tee dev-chaos dev-canary dev-doctor test-int dr-drill \
+.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-status dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-tee dev-chaos dev-canary dev-doctor test-int dr-drill \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -39,6 +39,10 @@ dev-web:           ## Вэб (Next.js) :3000 — dev-map шаардлагата�
 
 dev-admin-web:     ## Платформын админ вэб (Next.js) :3002 — `pnpm dev:admin` шаардлагатай
 	cd admin-web && pnpm install --frozen-lockfile && pnpm dev
+
+dev-status:        ## Нийтийн төлөвийн хуудас :3400 (status/.env, ADR-0028)
+	@test -f status/.env || cp status/.env.example status/.env
+	cd status && node --env-file=.env src/main.ts
 
 dev-down:          ## Зогсоох (өгөгдөл хадгалагдана)
 	$(COMPOSE) --profile all --profile map down

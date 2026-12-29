@@ -1,0 +1,25 @@
+{
+  "name": "@nomada/status",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Нийтийн төлөвийн хуудас (ADR-0028): үндсэн системээс тусдаа ажиллана",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "note": "node --env-file-if-exists=.env src/note.ts",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

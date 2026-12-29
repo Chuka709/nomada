@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useNews } from '@/announcements/news-store';
 
-export function SupportTabs({ current }: { current: 'tickets' | 'news' }) {
+export function SupportTabs({ current, statusUrl }: { current: 'tickets' | 'news'; statusUrl: string | null }) {
   const { unread } = useNews();
   return (
     <nav className="sup-tabs" aria-label="Дэмжлэг">
@@ -17,6 +17,13 @@ export function SupportTabs({ current }: { current: 'tickets' | 'news' }) {
           </span>
         )}
       </Link>
+      {statusUrl && (
+        <a href={statusUrl} target="_blank" rel="noreferrer">
+          <span>
+            Системийн төлөв <span aria-hidden="true">↗</span>
+          </span>
+        </a>
+      )}
     </nav>
   );
 }

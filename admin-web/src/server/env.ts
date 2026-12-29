@@ -33,6 +33,8 @@ const Schema = z
     OIDC_CLIENT_ID: z.string().min(1).default('gps-admin'),
     CUSTOMER_WEB_URL: httpUrl.default('http://localhost:3000'),
     SESSION_SECRET: z.string().min(32),
+    // Нийтийн төлөвийн хуудас (ADR-0028): Keycloak унасан үеийн алдаанд хаяг нь гарна. Хоосон байж болно.
+    STATUS_URL: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
     API_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
     OIDC_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
   })

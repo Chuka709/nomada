@@ -23,7 +23,8 @@ export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Resp
     config = await oidcConfig(env);
   } catch (err) {
     console.error('Keycloak discovery амжилтгүй:', err);
-    return new Response('Нэвтрэлтийн сервер (Keycloak) хариу өгсөнгүй. Түр хүлээгээд дахин оролдоно уу.', {
+    const status = env.STATUS_URL ? ` Системийн төлөв: ${env.STATUS_URL}` : '';
+    return new Response(`Нэвтрэлтийн сервер хариу өгсөнгүй. Түр хүлээгээд дахин оролдоно уу.${status}`, {
       status: 503,
       headers: { 'content-type': 'text/plain; charset=utf-8' },
     });

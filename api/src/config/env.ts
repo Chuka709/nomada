@@ -18,6 +18,11 @@ const DeviceHost = z.preprocess(
   z.string().max(55).regex(/^(?=.*[a-z])[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/).optional(),
 );
 
+const StatusUrl = z.preprocess(
+  (v) => (v === '' ? undefined : v),
+  z.url({ protocol: /^https?$/ }).transform((v) => v.replace(/\/+$/, '')).optional(),
+);
+
 const EnvSchema = z.object({
   // Local: PgBouncer (6432, transaction mode). Шууд 5432 биш — docs/17, CLAUDE.md «Local орчин».
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -123,6 +128,14 @@ const EnvSchema = z.object({
   // Чатын дохио нийтлэх сервер талын API (ADR-0022 §6). Зөвхөн дотоод сүлжээнд; түлхүүр нууц — хэвлэхгүй.
   CENTRIFUGO_API_URL: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8000'),
   CENTRIFUGO_API_KEY: z.string().min(1).default('local_api_key'),
+  // Нийтийн төлөвийн хуудас (ADR-0028): процессуудын дотоод хаяг. Хоосон бол тэр хэсэг «тодорхойгүй» гарна.
+  STATUS_GATEWAY_URL: StatusUrl,
+  STATUS_STREAM_URL: StatusUrl,
+  STATUS_ALERTS_URL: StatusUrl,
+  STATUS_NOTIFY_URL: StatusUrl,
+  STATUS_REPORTS_URL: StatusUrl,
+  // host:port, таслалаар.
+  STATUS_KAFKA_BROKERS: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^[\w.-]+:\d{1,5}(\s*,\s*[\w.-]+:\d{1,5})*$/).optional()),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -10,7 +10,7 @@ import { listTickets, STATUS_LABEL, type TicketPage } from './support-api';
 import { SupportTabs } from './SupportTabs';
 import { CATEGORY_LABEL } from './ticket-text';
 
-export function TicketList() {
+export function TicketList({ statusUrl }: { statusUrl: string | null }) {
   const router = useRouter();
   const { block, handle } = useSettingsErrors();
   const [page, setPage] = useState<(TicketPage & { now: Date }) | null>(null);
@@ -39,7 +39,7 @@ export function TicketList() {
 
   return (
     <div className="sup">
-      <SupportTabs current="tickets" />
+      <SupportTabs current="tickets" statusUrl={statusUrl} />
       <header className="sup__head">
         <div>
           <h1>Дэмжлэг</h1>
