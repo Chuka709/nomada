@@ -19,6 +19,8 @@ interface Props {
   zoom?: number;
   /** false бол 3D товч гарахгүй */
   show3DButton?: boolean;
+  /** Жижиг цонх: томруулах товч, масштабгүй; мэдрэгч дэлгэцэд нэг хуруу хуудсыг, хоёр хуруу зургийг гүйлгэнэ. */
+  compact?: boolean;
   className?: string;
   /** Хэв маяг бүрэн ачаалагдсаны дараа нэг удаа (давхарга нэмэхэд). */
   onReady?: (map: MlMap) => void;
@@ -45,19 +47,20 @@ export default function MongoliaMap({
   center = [104.5, 46.8],
   zoom = 4.6,
   show3DButton = true,
+  compact = false,
   className,
   onReady,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   // Эхний утгууд: газрын зургийг нэг л удаа үүсгэнэ (дараагийн өөрчлөлт map.easeTo-оор).
-  const init = useRef({ center, zoom, show3DButton, onReady });
+  const init = useRef({ center, zoom, show3DButton, compact, onReady });
 
   useEffect(() => {
     // Объект: async функц дотор TS «үргэлж false» гэж нарийсгахгүй (cleanup өөрчилнө).
     const life = { cancelled: false };
     let map: MlMap | undefined;
-    const { center: c, zoom: z, show3DButton: with3D, onReady: ready } = init.current;
+    const { center: c, zoom: z, show3DButton: with3D, compact: small, onReady: ready } = init.current;
 
     void (async () => {
       const [ml, { Protocol }, style] = await Promise.all([
@@ -72,11 +75,21 @@ export default function MongoliaMap({
         ml.addProtocol('pmtiles', new Protocol().tile);
         protocolAdded = true;
       }
-      map = new ml.Map({ container: ref.current, style, center: c, zoom: z, attributionControl: { compact: true } });
+      map = new ml.Map({
+        container: ref.current,
+        style,
+        center: c,
+        zoom: z,
+        attributionControl: { compact: true },
+        cooperativeGestures: small && window.matchMedia('(pointer: coarse)').matches,
+        locale: { 'CooperativeGesturesHandler.MobileHelpText': 'Зургийг хоёр хуруугаар гүйлгэнэ үү' },
+      });
       collapseCredit(map);
-      map.addControl(new ml.NavigationControl(), 'top-right');
-      map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
-      if (with3D) map.addControl(new Map3DControl(), 'top-right');
+      if (!small) {
+        map.addControl(new ml.NavigationControl(), 'top-right');
+        map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
+      }
+      if (with3D && !small) map.addControl(new Map3DControl(), 'top-right');
       const m = map;
       m.once('load', () => {
         if (!life.cancelled) ready?.(m);
