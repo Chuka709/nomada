@@ -23,6 +23,7 @@ export const OBJECT_LABEL: Record<string, string> = {
   unit_group: 'Машины бүлэг',
   unit_field: 'Машины нэмэлт талбар',
   unit_sensor: 'Мэдрэгч',
+  unit_template: 'Тохиргооны загвар',
   unit_document: 'Машины баримт',
   device: 'Төхөөрөмж',
   device_command: 'Төхөөрөмжийн команд',
@@ -193,6 +194,7 @@ const FIELD_OF: Record<string, Record<string, string>> = {
     show: 'Самбарт харуулах',
   },
   report_template: { options: 'Тохиргоо' },
+  unit_template: { content: 'Агуулга' },
   device: { model: 'Төхөөрөмжийн загвар' },
   unit_document: { title: 'Баримтын нэр', number: 'Дугаар' },
 };
