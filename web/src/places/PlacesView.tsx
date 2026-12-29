@@ -5,7 +5,7 @@ import { MapItemsView, type MapItemType } from '@/geofences/MapItemsView';
 import { placeFields } from '@/units/unit-fields-api';
 import { type FieldDef, formatCustom } from '@/units/units-list';
 import PlaceEditor from './PlaceEditor';
-import { PlacePhotos } from './PlacePhotos';
+import { Photos } from './Photos';
 import {
   createPlaces,
   DEFAULT_PLACE_COLOR,
@@ -72,7 +72,7 @@ const TYPE: MapItemType<Place> = {
         </p>
       ))}
       <CustomValues place={p} />
-      <PlacePhotos placeId={p.id} name={p.name} canEdit={canEdit} />
+      <Photos kind="places" id={p.id} name={p.name} canEdit={canEdit} />
     </>
   ),
   Editor: PlaceEditor,

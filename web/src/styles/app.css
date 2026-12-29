@@ -1365,6 +1365,20 @@ dialog.gu-dialog {
   border-radius: var(--radius-md);
   cursor: pointer;
 }
+.photos__grid li {
+  position: relative;
+}
+.photos__more {
+  position: absolute;
+  inset: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font: 600 16px/24px var(--font-sans);
+  pointer-events: none;
+}
 .photos__grid img {
   display: block;
   width: 100%;
