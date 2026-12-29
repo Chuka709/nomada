@@ -2,6 +2,7 @@
 import type { Module } from '../access/modules';
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, type StopRule, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
+import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from './driver-tables';
 import { type RouteRow, routeRows, routeStopRows } from './route-tables';
 import { type SensorDays, sensorRows } from './sensor-table';
 import type { Zone } from './zone';
@@ -9,15 +10,18 @@ import type { Zone } from './zone';
 export const TABLES = [
   'summary', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
   'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data', 'routes', 'route_stops', 'sensors',
+  'driver_assignments', 'chat',
 ] as const;
 /** Тусдаа API нь эдгээр эрхийг шаарддаг тул тайлангаар ч мөн адил. Хуваарьт: `app.enqueue_scheduled_report`. */
-export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' | 'orders.manage'>>> = {
+export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' | 'orders.manage' | 'drivers.view' | 'chat.use'>>> = {
   geofence_visits: 'positions.view',
   events: 'positions.view',
   last_data: 'positions.view',
   sensors: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
+  driver_assignments: 'drivers.view',
+  chat: 'chat.use',
 };
 /** Өөр модулийн өгөгдөл. */
 export const TABLE_MODULE: Readonly<Partial<Record<string, Module>>> = {
@@ -25,6 +29,7 @@ export const TABLE_MODULE: Readonly<Partial<Record<string, Module>>> = {
   events: 'alerts',
   routes: 'delivery',
   route_stops: 'delivery',
+  chat: 'delivery',
 };
 export type TableKey = (typeof TABLES)[number];
 
@@ -242,6 +247,37 @@ export const DEFS: Record<TableKey, TableDef> = {
     ],
     sum: [],
   },
+  driver_assignments: {
+    title: 'Жолоочийн оноолт',
+    columns: [
+      ...UNIT,
+      c('driver', 'Жолооч', 'text'),
+      c('start', 'Суусан', 'time'),
+      c('end', 'Буусан', 'time'),
+      c('duration', 'Хариуцсан хугацаа', 'duration'),
+      c('km', 'Гүйлт, км', 'km'),
+      c('drive', 'Явсан хугацаа', 'duration'),
+      SILENT,
+      c('max', 'Дээд хурд, км/ц', 'speed'),
+      c('source', 'Оноосон', 'text'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: ['km', 'drive', 'silent', 'max'],
+  },
+  chat: {
+    title: 'Чат',
+    columns: [
+      ...UNIT,
+      c('driver', 'Жолооч', 'text'),
+      c('time', 'Бичсэн цаг', 'time'),
+      c('author', 'Хэн', 'text'),
+      c('body', 'Мессеж', 'text'),
+      c('order', 'Захиалга №', 'int'),
+      c('seen', 'Уншсан', 'text'),
+      c('late', 'Хожуу ирсэн', 'time'),
+    ],
+    sum: [],
+  },
   sensors: {
     title: 'Мэдрэгч',
     columns: [
@@ -315,6 +351,8 @@ export interface Extras {
   alerts: readonly AlertRow[];
   routes: readonly RouteRow[];
   sensors: readonly SensorDays[];
+  assignments: readonly AssignmentRow[];
+  chat: readonly ChatRow[];
   /** Тайлангийн төгсгөл, гэхдээ одоогоос хойш биш: ирээгүй цагийг «тасарсан» гэж тооцохгүй. */
   until: number;
 }
@@ -436,6 +474,10 @@ export function unitRows(
   if (wanted.has('routes')) out.routes = routeRows(who, x.routes, p, cum, days[0] ?? 0, days.at(-1) ?? 0);
   if (wanted.has('route_stops')) out.route_stops = routeStopRows(who, x.routes);
   if (wanted.has('sensors')) out.sensors = sensorRows(who, x.sensors, (d) => zone.date(days[d] ?? 0));
+  if (wanted.has('driver_assignments')) {
+    out.driver_assignments = assignmentRows(who, x.assignments, p, s, days[0] ?? 0, days.at(-1) ?? 0, x.until);
+  }
+  if (wanted.has('chat')) out.chat = chatRows(who, x.chat);
   if (wanted.has('last_data')) out.last_data = [lastRow(u, p, s, x)];
   return out;
 }

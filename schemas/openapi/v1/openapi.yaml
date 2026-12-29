@@ -3972,7 +3972,7 @@ paths:
         Нэг тайлан ≤ 500 машин, ≤ 93 хоног; байгууллагад нэг зэрэг нэг тайлан тооцогдож, дараалалд ≤ 20 (429).
         Өдрийн зааг байгууллагын цагийн бүсээр.
         `geofence_visits`, `events`, `last_data` хүснэгтэд нэмээд `positions.view`, `routes`, `route_stops`-д
-        `orders.manage` эрх хэрэгтэй (403).
+        `orders.manage`, `driver_assignments`-д `drivers.view`, `chat`-д `chat.use` эрх хэрэгтэй (403).
       security:
         - OAuth2: []
       requestBody:
@@ -11734,7 +11734,8 @@ components:
       description: |
         Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал, хурд хэтрэлт,
         геозонд очсон, мото цаг (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл,
-        маршрутын биелэлт (төлөвлөсөн ба бодит), маршрутын цэг, мэдрэгч (өдрөөр, `positions.view`).
+        маршрутын биелэлт (төлөвлөсөн ба бодит), маршрутын цэг, мэдрэгч (өдрөөр, `positions.view`),
+        жолоочийн оноолт (жолооч бүрийн гүйлт), чат (машинд явж байхдаа бичилцсэн).
       enum:
         - summary
         - daily
@@ -11751,6 +11752,8 @@ components:
         - routes
         - route_stops
         - sensors
+        - driver_assignments
+        - chat
     ReportRow:
       type: array
       description: |

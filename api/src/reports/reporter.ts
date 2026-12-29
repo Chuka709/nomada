@@ -61,6 +61,8 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     alerts: (job, unit, from, to, limit) => db.alerts(job, unit, from, to, limit),
     routes: (job, unit) => db.routes(job, unit),
     sensors: (job, unit) => db.sensors(job, unit),
+    assignments: (job, unit, from, to) => db.assignments(job, unit, from, to),
+    chat: (job, unit, from, to, limit) => db.chat(job, unit, from, to, limit),
     sensorBuckets: readSensorBuckets(ch),
     put: (key, body, type) => storage.put(key, body, type),
   };
