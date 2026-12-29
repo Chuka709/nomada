@@ -160,7 +160,7 @@ export class Sheet {
   ) {
     this.#file = new Member(`xl/worksheets/sheet${String(index)}.xml`);
     const widths = cols
-      .map((x, i) => `<col min="${String(i + 1)}" max="${String(i + 1)}" width="${String(WIDTH[x.type])}" customWidth="1"/>`)
+      .map((x, i) => `<col min="${String(i + 1)}" max="${String(i + 1)}" width="${String(x.key.endsWith('_place') ? 42 : WIDTH[x.type])}" customWidth="1"/>`)
       .join('');
     this.#file.write(
       `${XML}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData><row ht="32" customHeight="1">${cols.map((x) => str(x.label, STYLE.head)).join('')}</row>`,

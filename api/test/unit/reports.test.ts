@@ -10,7 +10,8 @@ import { fit, PDF_TABLE_ROWS, pdfCell, printable, rangeScale, renderPdf, scale }
 import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from '../../src/reports/driver-tables';
 import { decodePoints } from '../../src/reports/point-reader';
 import { ReportRejected } from '../../src/reports/rejected';
-import { runReport, stopText } from '../../src/reports/run-report';
+import { Addresses } from '../../src/reports/addresses';
+import { forPrint, runReport, stopText } from '../../src/reports/run-report';
 import { daily, type Points, segment, spanMs } from '../../src/reports/segments';
 import { engineSpans, gaps, ignitionFault, type ReportZone, speeding, visitFinder } from '../../src/reports/signals';
 import { toShape } from '../../src/alerts/zones';
@@ -311,8 +312,8 @@ describe('файл', () => {
     const cols = DEFS.stops.columns;
     expect(csvHead(cols).startsWith('\uFEFFМашин,Улсын дугаар,')).toBe(true);
     const t = Date.parse('2026-12-14T00:00:00Z');
-    expect(csvRow(['=1+1', 'а"б,в', t, t + 90_000, 90_000, '47.90000, 106.90000', null], cols, zone)).toBe(
-      `'=1+1,"а""б,в",2026-12-14 08:00:00,2026-12-14 08:01:30,0:01:30,"47.90000, 106.90000",\r\n`,
+    expect(csvRow(['=1+1', 'а"б,в', t, t + 90_000, 90_000, null, '47.90000, 106.90000', null], cols, zone)).toBe(
+      `'=1+1,"а""б,в",2026-12-14 08:00:00,2026-12-14 08:01:30,0:01:30,,"47.90000, 106.90000",\r\n`,
     );
     expect(duration(100 * 3_600_000 + 61_000)).toBe('100:01:01');
   });
@@ -510,6 +511,34 @@ describe('мэдрэгч', () => {
   });
 });
 
+describe('хаяг', () => {
+  const stop = (at: string | null): Row => ['А', null, 0, 1, 1, null, at, null];
+  it('ойр цэгийг нэг л асуугаад санана; координатгүй мөр хоосон', async () => {
+    const asked: number[][] = [];
+    const a = new Addresses((lat) => {
+      asked.push(lat);
+      return Promise.resolve(lat.map((x) => (x > 50 ? null : `х${String(x)}`)));
+    });
+    const rows = [stop('47.90001, 106.90001'), stop('47.90003, 106.89998'), stop(null), stop('55.00000, 90.00000')];
+    await a.fill({ stops: rows });
+    await a.fill({ stops: [stop('47.90002, 106.90000')] });
+    expect(asked).toEqual([[47.9, 55]]);
+    expect(rows.map((r) => cell('stops', r, 'point_place'))).toEqual(['х47.9', 'х47.9', null, null]);
+  });
+  it('PDF: хаягтай бол координатын, огт хаяггүй бол газрын багана хасагдана', () => {
+    const t = (rows: Row[]) => forPrint({ title: '', columns: DEFS.stops.columns, rows, total: DEFS.stops.columns.map((_, i) => i), count: rows.length });
+    const named = stop('47.9, 106.9');
+    named[5] = 'СБД';
+    const both = t([named, stop('55, 90')]);
+    expect(both.columns.map((c) => c.key)).toEqual(['unit', 'plate', 'start', 'end', 'duration', 'point_place', 'moved_km']);
+    expect(both.rows.map((r) => r[5])).toEqual(['СБД', '55, 90']);
+    expect(both.total).toEqual([0, 1, 2, 3, 4, 5, 7]);
+    const bare = t([stop('55, 90')]);
+    expect(bare.columns.map((c) => c.key)).toEqual(['unit', 'plate', 'start', 'end', 'duration', 'point', 'moved_km']);
+    expect(bare.rows).toEqual([['А', null, 0, 1, 1, '55, 90', null]]);
+  });
+});
+
 describe('жолоочийн оноолт, чат', () => {
   const hour = 3_600_000;
   const from = Date.parse('2026-12-14T00:00:00Z');
@@ -569,6 +598,7 @@ describe('runReport', () => {
     routes: () => Promise.reject(new Error('routes')),
     sensors: () => Promise.reject(new Error('sensors')),
     sensorBuckets: () => Promise.reject(new Error('sensorBuckets')),
+    addresses: (lat: number[]) => Promise.resolve(lat.map(() => 'СБД, 8-р хороо')),
     assignments: () => Promise.reject(new Error('assignments')),
     chat: () => Promise.reject(new Error('chat')),
   };
@@ -596,6 +626,9 @@ describe('runReport', () => {
     const page = JSON.parse(put.get('reports/t/r/1/summary/1.json')?.toString() ?? '[]') as Row[];
     expect(page.map((x) => x[0])).toEqual(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6']);
     unzip(put.get('reports/t/r/1/report.xlsx') ?? Buffer.alloc(22));
+    const stops = JSON.parse(put.get('reports/t/r/1/stops/1.json')?.toString() ?? '[]') as Row[];
+    expect(cell('stops', stops[0], 'point_place')).toBe('СБД, 8-р хороо');
+    expect(cell('stops', stops[0], 'point')).toMatch(/^\d+\.\d{5}, \d+\.\d{5}$/);
   });
   it('сонгосон хүснэгтийн эх өгөгдөл машин бүрээр', async () => {
     const seen: string[] = [];
@@ -605,6 +638,7 @@ describe('runReport', () => {
         // 0-р машин мэдрэгчгүй: түүхийг нь уншихгүй.
         sensors: (_, id) => Promise.resolve(id === '0' ? [] : [volts]),
         sensorBuckets: (_, id) => Promise.resolve(void seen.push(`sn${id}`)).then(() => []),
+        addresses: unused.addresses,
         points: () => Promise.resolve(still),
         badTimes: (_, id) => Promise.resolve(void seen.push(`bad${id}`)).then(() => new Float64Array()),
         zones: () => Promise.resolve([]),

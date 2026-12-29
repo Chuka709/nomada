@@ -123,6 +123,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/unit-documents/:document_id/files': 'tenant',
   'GET /v1/unit-documents/:document_id/files/:file_id': 'tenant',
   'DELETE /v1/unit-documents/:document_id/files/:file_id': 'tenant',
+  'POST /v1/addresses': 'tenant',
   'GET /v1/geofences': 'tenant',
   'GET /v1/geofences/:geofence_id': 'tenant',
   'POST /v1/geofences': 'tenant',

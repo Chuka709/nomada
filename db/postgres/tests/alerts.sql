@@ -184,6 +184,8 @@ SELECT pg_temp.expect_eq((SELECT sensors->0->>'value' FROM alerts WHERE id = 'aa
   'хожуу давталт утгыг солихгүй');
 
 -- ===== Дүрмийн өөрийн текст =====
+-- Local-д ачаалсан хаягийн өгөгдлөөс хамаарахгүй (хаягтай тохиолдол: addresses.sql).
+DELETE FROM app.geo_areas;
 UPDATE units SET plate_number = '1234УБА' WHERE id = 'aa000000-0000-7000-8000-000000000101';
 UPDATE tenants SET timezone = 'Asia/Hovd' WHERE id = 'aa000000-0000-7000-8000-000000000001';
 INSERT INTO geofences (tenant_id, name, kind, geometry, radius_m, width_m) VALUES

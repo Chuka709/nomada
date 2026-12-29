@@ -51,7 +51,7 @@ describe('байгууллага устгах дараалал', () => {
   it('хугацаанд амжаагүй бол алхмын нэртэй алдаа, тэмдэг бичихгүй', async () => {
     const { fake, order } = io();
     fake.db.deleteOutbox = () => Promise.resolve({ deleted: 0, pending: 1 });
-    await expect(run(fake, undefined, 5)).rejects.toMatchObject({ step: 'outbox' });
+    await expect(run(fake, undefined, 200)).rejects.toMatchObject({ step: 'outbox' });
     expect(order).not.toContain('finish');
     expect(order).not.toContain('purged/T.json');
   });

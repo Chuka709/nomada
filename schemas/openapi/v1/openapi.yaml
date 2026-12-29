@@ -3483,6 +3483,65 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /addresses:
+    post:
+      tags: [Geofences]
+      operationId: lookupAddresses
+      summary: Координатаас хаяг олох
+      description: |
+        Цэг бүрийн баг/хороо, сум/дүүрэг, 60 метрийн доторх нэртэй гудамж, зам, мөн цэгийг агуулах байгууллагын хамгийн
+        жижиг геозон. Хариу нь оролтын дарааллаар. Юу ч өөрчлөхгүй; байршил URL-д үлдэхгүйн тулд POST. Эрх —
+        `positions.view`. Эх сурвалж: ГЗБГЗЗГ, © OpenStreetMap contributors.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [points]
+              properties:
+                points:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [lat, lon]
+                    properties:
+                      lat:
+                        type: number
+                        minimum: -90
+                        maximum: 90
+                      lon:
+                        type: number
+                        minimum: -180
+                        maximum: 180
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Address'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /geofences:
     get:
       tags: [Geofences]
@@ -11040,6 +11099,18 @@ components:
           type: string
 
   schemas:
+    Address:
+      type: object
+      required: [address, geofence]
+      properties:
+        address:
+          type: [string, 'null']
+          description: null — Монголоос гадуур эсвэл хаягийн өгөгдөл ачаалаагүй.
+          examples: ['СБД, 8-р хороо, Их тойруу', 'Төв аймаг, Заамар сум, 3-р баг']
+        geofence:
+          type: [string, 'null']
+          description: Цэгийг агуулах хамгийн жижиг геозоны нэр. `alerts` модуль унтарсан бол null.
+
     UnitPage:
       type: object
       required: [data, next_cursor]

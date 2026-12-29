@@ -118,6 +118,11 @@ export class ReportsDb {
     return rows.map((r) => SensorRow.parse(r));
   }
 
+  async addresses(lat: number[], lon: number[]): Promise<(string | null)[]> {
+    const rows = (await this.#read('SELECT a FROM app.report_addresses($1, $2) a', [lat, lon])) as { a: string | null }[];
+    return rows.map((r) => r.a);
+  }
+
   async assignments(j: ReportJob, unitId: string, from: number, to: number): Promise<AssignmentRow[]> {
     const rows = (await this.#read('SELECT * FROM app.report_assignments($1, $2, $3, $4, $5, $6)', [
       j.tenant_id, j.id, j.attempt, unitId, new Date(from), new Date(to),

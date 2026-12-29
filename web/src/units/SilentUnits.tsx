@@ -2,6 +2,8 @@
 // Мэдээлэл ирэхээ больсон машинууд (M08): хэд хоног чимээгүй, сүүлд хаана, ямар байдалтай байсан.
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { type Address, addressKey, addressText } from '@/addresses/addresses-api';
+import { useAddresses } from '@/addresses/use-addresses';
 import { ruleText } from '@/alerts/rule-form';
 import type { AlertRule } from '@/alerts/rules-api';
 import { canEditGeofences } from '@/geofences/geofence-api';
@@ -92,6 +94,7 @@ export default function SilentUnits() {
   const old = list ? longerThan(found, days, list.at) : [];
   const shown = ofKind(old, kind);
   const ready = !block && !failed && list !== null;
+  const places = useAddresses(ready ? shown.slice(0, size).flatMap((u) => u.last ?? []) : []);
 
   return (
     <div className="units-page">
@@ -200,7 +203,13 @@ export default function SilentUnits() {
             </thead>
             <tbody>
               {shown.slice(0, size).map((u) => (
-                <Row key={u.row.rec.id} u={u} now={list.at} canEdit={canEdit} />
+                <Row
+                  key={u.row.rec.id}
+                  u={u}
+                  now={list.at}
+                  canEdit={canEdit}
+                  address={u.last ? places.get(addressKey(u.last)) : undefined}
+                />
               ))}
             </tbody>
           </table>
@@ -256,8 +265,19 @@ function Notify({ list }: { list: AlertRule[] }) {
   );
 }
 
-function Row({ u, now, canEdit }: { u: SilentUnit; now: number; canEdit: boolean }) {
+function Row({
+  u,
+  now,
+  canEdit,
+  address,
+}: {
+  u: SilentUnit;
+  now: number;
+  canEdit: boolean;
+  address?: Address | undefined;
+}) {
   const { rec } = u.row;
+  const place = addressText(address);
   return (
     <tr>
       <td>
@@ -286,7 +306,10 @@ function Row({ u, now, canEdit }: { u: SilentUnit; now: number; canEdit: boolean
           <span className="nm-num">{localTime(u.sinceMs)}</span>
         )}
       </td>
-      <td>{lastText(u)}</td>
+      <td>
+        {lastText(u)}
+        {place && <small className="point-address__at">{place}</small>}
+      </td>
       <td>
         <span className="ar-units__acts">
           {u.last && (

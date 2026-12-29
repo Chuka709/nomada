@@ -1223,6 +1223,13 @@ dialog.gu-dialog {
   border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px var(--border);
 }
+.point-address__at {
+  display: block;
+  max-width: 34ch;
+  color: var(--ink-muted);
+  font-size: 12px;
+  white-space: normal;
+}
 .track__stops {
   list-style: none;
   margin: 0;
@@ -1243,6 +1250,14 @@ dialog.gu-dialog {
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+.track__place {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .track__stops button:hover {
   background: var(--surface-hover);
