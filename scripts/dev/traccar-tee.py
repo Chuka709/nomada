@@ -13,7 +13,7 @@ Traccar-ийг зөвхөн уншина: контейнер, тохиргоо, 
 Төхөөрөмж Nomada-д бүртгэлтэй байх ёстой: бүртгэлгүйг gateway татгалзаж, админ вэбийн «Танигдаагүй төхөөрөмж»-д гарна.
 Гарах код (--once): 0 бүгд баталгаажсан, 1 татгалзсан эсвэл алгассан фреймтэй.
 """
-import argparse, collections, json, os, re, signal, socket, subprocess, sys, time
+import argparse, collections, fcntl, json, os, re, signal, socket, subprocess, sys, time
 
 LOG = 'tracker-server.log'
 LINE = re.compile(rb'^\S+ \S+\s+INFO: \[(T[0-9a-f]+)(?:: teltonika < [^\]]*\] (.+)|\] disconnected)$')
@@ -87,8 +87,11 @@ class DirSource:
                 out.append((st.st_ino, st.st_size, name))
         return in_order(out)
 
-    def read(self, name, offset):
+    def read(self, name, inode, offset):
+        """None: жагсаалт авснаас хойш нэр нь өөр файлд шилжсэн."""
         with open(os.path.join(self.path, name), 'rb') as f:
+            if os.fstat(f.fileno()).st_ino != inode:
+                return None
             f.seek(offset)
             return f.read(CHUNK)
 
@@ -107,8 +110,12 @@ class DockerSource:
         out = self._sh(f'cd "$1" && stat -c "%i %s %n" {LOG}*', self.path).decode()
         return in_order([(int(i), int(s), n) for i, s, n in (x.split(' ', 2) for x in out.splitlines())])
 
-    def read(self, name, offset):
-        return self._sh('tail -c "+$2" "$1" | head -c "$3"', f'{self.path}/{name}', str(offset + 1), str(CHUNK))
+    def read(self, name, inode, offset):
+        # Нээсэн файлынхаа inode-ыг шалгана: эхний мөр нь inode, үлдсэн нь агуулга.
+        out = self._sh('exec 3<"$1" && stat -Lc %i /proc/self/fd/3 && tail -c "+$2" <&3 | head -c "$3"',
+                       f'{self.path}/{name}', str(offset + 1), str(CHUNK))
+        found, _, data = out.partition(b'\n')
+        return data if int(found) == inode else None
 
 
 def in_order(files):
@@ -187,6 +194,9 @@ class Tee:
         if not files:
             return False
         at = next((i for i, f in enumerate(files) if f[0] == self.inode), None)
+        if at is None and self.inode is not None:  # Жагсааж байх агшинд нэр солигдсон байж болно.
+            files = self.source.files()
+            at = next((i for i, f in enumerate(files) if f[0] == self.inode), None)
         if at is None or files[at][1] < self.offset:
             if self.inode is not None:
                 self.log('Өмнөх лог алга болсон: байгаа хамгийн хуучин файлаас үргэлжлүүлнэ')
@@ -195,7 +205,9 @@ class Tee:
             self.inode, self.offset = files[0][0], 0
         _, size, name = files[at]
         if self.offset < size:
-            data = self.source.read(name, self.offset)
+            data = self.source.read(name, self.inode, self.offset)
+            if data is None:
+                return True
             end = data.rfind(b'\n') + 1
             if end == 0 and len(data) == CHUNK:
                 raise ValueError(f'{name}: {CHUNK} байтаас урт мөр')
@@ -309,6 +321,12 @@ def main():
     if a.port == 5027:
         ap.error('5027 дээр Traccar сонсож байж болно: gateway-г өөр порт дээр асаана уу')
     os.makedirs(os.path.dirname(os.path.abspath(a.state)), mode=0o700, exist_ok=True)
+
+    lock = open(f'{a.state}.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit('Өөр traccar-tee энэ төлөвөөр ажиллаж байна')
 
     def log(text):
         print(f'{time.strftime("%H:%M:%S")} {text}', flush=True)

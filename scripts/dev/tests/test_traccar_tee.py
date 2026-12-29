@@ -136,6 +136,22 @@ class TeeTest(unittest.TestCase):
         self.drain(t)
         self.assertEqual((g.got, t.clean), ([avl(1), avl(2), avl(3)], True))
 
+    def test_rotation_between_listing_and_reading(self):
+        g = self.gateway()
+        self.write(rx('Taa', LOGIN), rx('Taa', avl(1)))
+        t = self.tee(g.addr)
+        self.drain(t)
+        self.write(rx('Taa', avl(2)))
+        stale, live = t.source.files(), t.source.files
+        log = os.path.join(self.logs, tee.LOG)
+        os.rename(log, log + '.20261229')
+        self.write('x' * 5000 + '\n', rx('Taa', avl(3)))
+        t.source.files = lambda: stale
+        self.assertTrue(t.step())
+        t.source.files = live
+        self.drain(t)
+        self.assertEqual((g.got, t.clean), ([avl(1), avl(2), avl(3)], True))
+
     def test_bad_frames_do_not_block(self):
         g = self.gateway()
         bad = avl(1)[:-1] + b'\x00'
