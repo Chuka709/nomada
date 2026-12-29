@@ -57,6 +57,8 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/announcements': 'tenant',
   'GET /v1/announcements/active': 'tenant',
   'POST /v1/announcements/read': 'tenant',
+  // Өөр байгууллагын өгөгдөл тоологдохгүй: onboarding.int.test.ts.
+  'GET /v1/onboarding': 'tenant',
   // Бусдын хүсэлт: support-tickets.int.test.ts.
   'GET /v1/support/tickets': 'tenant',
   'POST /v1/support/tickets': 'tenant',

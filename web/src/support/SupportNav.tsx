@@ -7,7 +7,7 @@ import { countUnreadTickets, READ_EVENT } from './support-api';
 
 const POLL_MS = 120_000;
 
-export function SupportNav({ current }: { current: boolean }) {
+export function SupportNav({ page }: { page: string }) {
   const [replies, setReplies] = useState(0);
   const { unread: news } = useNews();
   const count = replies + news;
@@ -16,6 +16,8 @@ export function SupportNav({ current }: { current: boolean }) {
     ...(replies > 0 ? [`${String(replies)} шинэ хариу`] : []),
     ...(news > 0 ? [`${String(news)} шинэ мэдээ`] : []),
   ].join(', ');
+  // Шинэ зүйл байвал шууд түүн рүү; үгүй бол энэ хуудсанд тохирох тусламж руу.
+  const href = replies > 0 ? '/support' : news > 0 ? '/support/news' : `/support/help?from=${encodeURIComponent(page)}`;
   useEffect(() => {
     let stopped = false;
     const refresh = () => {
@@ -39,11 +41,11 @@ export function SupportNav({ current }: { current: boolean }) {
   }, []);
   return (
     <Link
-      href={replies === 0 && news > 0 ? '/support/news' : '/support'}
+      href={href}
       className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link sup-nav"
       aria-label={label}
       title="Дэмжлэг"
-      aria-current={current ? 'page' : undefined}
+      aria-current={page === '/support' ? 'page' : undefined}
     >
       <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
         <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.5" />

@@ -4,6 +4,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { GeofenceToggle } from '@/geofences/GeofenceToggle';
+import { StartCard } from '@/help/StartCard';
 import MongoliaMap from '@/map/MongoliaMap';
 import { IfModule } from '@/shell/ModuleGate';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
@@ -54,7 +55,7 @@ const writePref = (key: string, value: string): void => {
   for (const cb of prefListeners) cb();
 };
 
-export default function UnitsMap({ initialUnit = null }: { initialUnit?: string | null }) {
+export default function UnitsMap({ user, initialUnit = null }: { user: string; initialUnit?: string | null }) {
   const [store] = useState(createUnitsStore);
   const { summary, live, error, blocked, infoFailed } = useLiveUnits(store);
   const layer = useRef<UnitsLayer | undefined>(undefined);
@@ -193,6 +194,7 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
           infoFailed={infoFailed}
           selected={selected}
           picks={picks}
+          top={<StartCard user={user} />}
           onCompare={compare}
           onSelect={selectFromList}
           onFilter={onFilter}
@@ -256,6 +258,11 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
             <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/multi">
               Зэрэг харах
             </Link>
+          </div>
+        )}
+        {!listOpen && !selected && !error && (
+          <div className="nm-panel start-float">
+            <StartCard user={user} />
           </div>
         )}
         {picks && !error && (

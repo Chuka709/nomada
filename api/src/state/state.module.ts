@@ -14,5 +14,6 @@ import { StatesController } from './states.controller';
     LatestSensors,
   ],
   controllers: [StatesController],
+  exports: [StateStore, ClickHouseStates],
 })
 export class StateModule {}

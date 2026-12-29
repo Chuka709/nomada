@@ -27,7 +27,7 @@ export default async function MapPage({
     <div className="app">
       <TopBar current="/map" email={session.email || session.sub} />
       <main className="app__body">
-        <UnitsMap initialUnit={initialUnit} />
+        <UnitsMap user={session.email || session.sub} initialUnit={initialUnit} />
       </main>
     </div>
   );

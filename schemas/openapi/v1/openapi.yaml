@@ -84,6 +84,8 @@ tags:
     description: Nomada-гийн дэмжлэгт хандах хүсэлт.
   - name: Announcements
     description: Nomada-гийн зарлал, шинэчлэлийн мэдээ.
+  - name: Onboarding
+    description: Шинэ байгууллагын эхлэх алхмууд.
   - name: ServiceStatus
     description: Үйлчилгээний ерөнхий төлөв (нийтийн төлөвийн хуудас).
   - name: ApiKeys
@@ -5400,6 +5402,41 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+  /onboarding:
+    get:
+      tags: [Onboarding]
+      operationId: getOnboarding
+      summary: Эхлэх алхмууд, аль нь хийгдсэн
+      description: |
+        Бодит өгөгдлөөс тооцно, тусад нь тэмдэглэхгүй. Дуудагчийн эрх, байгууллагын модульд хамаарах алхам л орно;
+        тохируулах эрхгүй хүнд хоосон.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 7
+                    items:
+                      type: object
+                      required: [key, done]
+                      properties:
+                        key:
+                          type: string
+                          enum: [units, devices, data, users, geofences, alert_rules, drivers]
+                          description: '`data` — аль нэг төхөөрөмжөөс мэдээлэл ирсэн.'
+                        done:
+                          type: [boolean, 'null']
+                          description: '`null` — одоогоор шалгаж чадсангүй.'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
   /service-status:
     get:
       tags: [ServiceStatus]
