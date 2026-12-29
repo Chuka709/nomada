@@ -1,5 +1,5 @@
 import { amount, invoiceTitle } from '../billing/invoice-files';
-import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail } from './types';
+import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail, SupportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -253,6 +253,23 @@ export function composeDataExport(m: DataExportMail, token: string, webUrl: stri
 }
 
 /** Гэрээ дуусах: хаасан, 7 хоногийн өмнөх сануулга, устгасны баталгаа. Архивын 12 сарыг ил хэлнэ (ADR-0026). */
+export function composeSupport(m: SupportMail, base: string): Text {
+  const about = `№${String(m.number)} «${m.subject}»`;
+  if (m.kind === 'reply') {
+    return {
+      subject: `Таны хүсэлтэд хариу ирлээ: №${String(m.number)}`,
+      title: 'Nomada-гийн дэмжлэг хариу бичлээ',
+      lines: [`Хүсэлт: ${about}`, 'Хариуг уншиж, үргэлжлүүлэн бичихдээ доорх холбоосоор орно уу. Энэ и-мэйлд хариулбал бидэнд хүрэхгүй.'],
+      link: { label: 'Хариуг унших', url: `${base}/support/${m.ticket_id}` },
+    };
+  }
+  return {
+    subject: `${m.urgent ? 'ЯАРАЛТАЙ. ' : ''}${m.organization}: ${m.subject} (№${String(m.number)})`,
+    title: m.urgent ? 'Яаралтай хүсэлт хариу хүлээж байна' : 'Хүсэлт хариу хүлээж байна',
+    lines: [`Байгууллага: ${m.organization}`, `Бичсэн: ${m.user_name}`, `Хүсэлт: ${about}`],
+    link: { label: 'Хүсэлтийг нээх', url: `${base}/support/${m.ticket_id}` },
+  };
+}
 export function composeClosing(m: ClosingMail, webUrl: string): Text {
   const day = (at: Date): string => when(at, m.timezone).slice(0, 10);
   if (m.kind === 'deleted') {

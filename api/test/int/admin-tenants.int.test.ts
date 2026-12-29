@@ -374,3 +374,40 @@ it('гэрээ дууссаны устгал: super_admin л батална, х�
   // Аль нэг тестийн `purge` процесс үүнийг авахгүйн тулд.
   await owner((c) => c.query('DELETE FROM tenants WHERE id = $1', [t]));
 });
+
+describe('/admin/v1/support-tickets', () => {
+  it('жагсаалт, хариу, тэмдэглэл, хаалт; installer-т хаалттай', async () => {
+    const t = 'da000000-0000-7000-8000-0000000000f1';
+    const ticket = 'da000000-0000-4000-8000-0000000000f2';
+    const url = '/admin/v1/support-tickets';
+    await owner(async (c) => {
+      await c.query(`INSERT INTO tenants (id, name, unit_limit) VALUES ($1, 'Хүсэлттэй ХХК', 1)`, [t]);
+      await c.query(`INSERT INTO roles (tenant_id, builtin, name) VALUES ($1, 'owner', 'Эзэн')`, [t]);
+      await c.query(`INSERT INTO users (id, tenant_id, email, display_name, role_id) SELECT $2, $1, 'st@tn.test', 'Дорж', id FROM roles WHERE tenant_id = $1`, [t, ticket]);
+      await c.query(`INSERT INTO support_tickets (tenant_id, id, created_by, subject, category) VALUES ($1, $2, $2, 'Асуулт байна', 'question')`, [t, ticket]);
+      await c.query(`INSERT INTO support_messages (tenant_id, ticket_id, id, user_id, body) VALUES ($1, $2, $2, $2, 'Яаж?')`, [t, ticket]);
+    });
+    try {
+      const post = (sub: string, n: number, x: object = {}) =>
+        call('POST', `${url}/${ticket}/messages`, sub, { id: `da000000-0000-4000-8000-00000000f${String(n)}`, body: 'Ингэнэ', internal: false, ...x });
+      for (const r of [await call('GET', url, STAFF.installer.sub), await call('GET', `${url}/${ticket}`, STAFF.installer.sub), await post(STAFF.installer.sub, 100)])
+        expect(r.statusCode).toBe(403);
+      const list = await call('GET', `${url}?status=open&tenant_id=${t}`, STAFF.support.sub);
+      expect(list.json()).toMatchObject({ items: [{ id: ticket, tenant_name: 'Хүсэлттэй ХХК', user_name: 'Дорж', user_email: 'st@tn.test', status: 'open' }] });
+      expect((await call('GET', `${url}?status=x`, STAFF.support.sub)).statusCode).toBe(400);
+      expect((await call('GET', `${url}/da000000-0000-4000-8000-0000000000ff`, STAFF.support.sub)).statusCode).toBe(404);
+      expect((await call('GET', `${url}/x`, STAFF.support.sub)).statusCode).toBe(404);
+      expect((await post(STAFF.support.sub, 101, { body: ' ' })).statusCode).toBe(400);
+      expect((await post(STAFF.support.sub, 101, { internal: true })).json()).toMatchObject({ status: 'open', messages: [{ staff: false }, { staff: true, internal: true }] });
+      expect((await post(STAFF.finance.sub, 102)).json()).toMatchObject({ status: 'answered', waiting_since: null });
+      expect((await post(STAFF.support.sub, 102)).statusCode).toBe(409);
+      expect((await call('POST', `${url}/${ticket}/close`, STAFF.support.sub)).json()).toMatchObject({ status: 'closed' });
+      const actions = await owner(async (c) => c.query<{ action: string }>('SELECT action FROM platform.audit_log WHERE tenant_id = $1 ORDER BY id', [t]));
+      expect(actions.rows.map((a) => a.action)).toEqual(['support_ticket.note', 'support_ticket.reply', 'support_ticket.close']);
+    } finally {
+      await owner(async (c) => {
+        for (const table of ['support_tickets', 'audit_log', 'users', 'roles']) await c.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [t]).catch(() => undefined);
+      });
+    }
+  });
+});

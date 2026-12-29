@@ -19,6 +19,7 @@ import { UserIdp } from '../idp/user-idp';
 import { AdminBillingController } from './billing.controller';
 import { InstallationsController } from './installations.controller';
 import { AdminInvoicesController } from './invoices.controller';
+import { SupportTicketsController } from './support-tickets.controller';
 import { TenantsController } from './tenants.controller';
 import { UndecodedController, UndecodedService } from './undecoded.controller';
 import { UnknownDevicesController, UnknownDevicesService } from './unknown-devices.controller';
@@ -120,7 +121,7 @@ export class AdminHealthController {
     { provide: APP_GUARD, useClass: AdminAuthGuard },
     { provide: APP_FILTER, useClass: ProblemFilter },
   ],
-  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController],
   exports: [PlatformDbService],
 })
 export class AdminModule {}

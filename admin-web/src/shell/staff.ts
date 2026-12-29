@@ -21,7 +21,8 @@ export const ROLE_LABEL: Record<string, string> = {
 export const NAV = [
   { href: '/tenants', label: 'Харилцагч', need: 'tenants.view' },
   { href: '/invoices', label: 'Нэхэмжлэл', need: 'billing.view' },
-  { href: '/requests', label: 'Хүсэлт', need: 'billing.view' },
+  { href: '/support', label: 'Дэмжлэг', need: 'support_tickets.manage' },
+  { href: '/requests', label: 'Модулийн хүсэлт', need: 'billing.view' },
   { href: '/prices', label: 'Үнэ', need: 'billing.view' },
   { href: '/devices', label: 'Танигдаагүй төхөөрөмж', need: 'unknown_devices.view' },
 ] as const;

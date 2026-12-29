@@ -9,7 +9,7 @@ import type { NotifyEnv } from './notify-env';
 import { alertPushSender, driverPushSender, pushPoster } from './push-sender';
 import { pollTelegram, telegramSender } from './telegram';
 import { newInvite } from '../driver-app/invite';
-import type { Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send } from './types';
+import type { Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send, SupportMail } from './types';
 import { webhookSender } from './webhook-sender';
 import { ChannelWorker } from './worker';
 
@@ -64,9 +64,11 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
         from: env.SMTP_FROM,
         webUrl: env.WEB_URL,
         timeoutMs,
+        support: env.SUPPORT_EMAIL && env.ADMIN_WEB_URL ? { email: env.SUPPORT_EMAIL, adminUrl: env.ADMIN_WEB_URL } : undefined,
       })
     : null;
   if (mail) {
+    if (!env.SUPPORT_EMAIL) log('warn', 'SUPPORT_EMAIL алга: шинэ хүсэлтийг манайд и-мэйлээр мэдэгдэхгүй');
     add('email', mail.send, 5);
     // Тайлангийн мэдэгдэл анхааруулгын дарааллыг хүлээлгэхгүй: тусдаа давталт.
     workers.push(
@@ -100,6 +102,10 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
       new ChannelWorker<ClosingMail>(
         { claim: (n) => db.claimClosings(n), finish: (m, r) => db.finishClosing(m, r) },
         { channel: 'closing_email', send: mail.sendClosing, concurrency: 1, pollMs: env.NOTIFY_POLL_MS, log },
+      ),
+      new ChannelWorker<SupportMail>(
+        { claim: (n) => db.claimSupport(n, env.SUPPORT_EMAIL !== undefined), finish: (m, r) => db.finishSupport(m, r) },
+        { channel: 'support_email', send: mail.sendSupport, concurrency: 2, pollMs: env.NOTIFY_POLL_MS, log },
       ),
       new ChannelWorker<InvoiceMail>(
         { claim: (n) => db.claimInvoices(n), finish: (m, r) => db.finishInvoice(m, r) },

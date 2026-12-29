@@ -66,6 +66,9 @@ export function TenantBlockedNotice({ block }: { block: TenantBlock }) {
             Өгөгдлөө татах
           </Link>
         )}
+        <Link href="/support" className="nm-btn nm-btn--secondary blocked__link">
+          Дэмжлэгт бичих
+        </Link>
       </div>
     </div>
   );

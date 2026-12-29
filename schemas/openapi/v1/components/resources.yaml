@@ -1,5 +1,19 @@
 # P1 нөөцүүд (docs/16 «Нөөцийн каталог»). Нэгжийг талбарын нэрэнд бичнэ.
 components:
+  parameters:
+    TicketId:
+      name: ticket_id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Uuid'
+  responses:
+    SupportTicket:
+      description: OK
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SupportTicketDetail'
   schemas:
     Me:
       type: object
@@ -58,6 +72,89 @@ components:
         session_id:
           description: Энэ нэвтрэлт (`GET /me/sessions`-ийн `id`). `null` — токенд session байхгүй.
           type: [string, 'null']
+    SupportTicket:
+      type: object
+      required: [id, number, subject, category, urgent, status, mine, unread, author, created_at, last_at]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        number:
+          description: Утсаар ярихад хэлэх дугаар.
+          type: integer
+        subject:
+          type: string
+          maxLength: 150
+        category:
+          $ref: '#/components/schemas/SupportCategory'
+        urgent:
+          type: boolean
+        status:
+          description: '`open` — Nomada-гийн хариу хүлээж байна; `answered` — хариу ирсэн; `closed` — дууссан.'
+          type: string
+          enum: [open, answered, closed]
+        mine:
+          description: Энэ хэрэглэгч өөрөө бичсэн.
+          type: boolean
+        unread:
+          description: Өөрийн хүсэлтэд ирсэн, уншаагүй хариутай.
+          type: boolean
+        author:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_at:
+          type: string
+          format: date-time
+    SupportCategory:
+      type: string
+      enum: [problem, question, device, billing, idea]
+    SupportTicketNew:
+      type: object
+      additionalProperties: false
+      required: [id, subject, category, body]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        subject:
+          type: string
+          minLength: 3
+          maxLength: 150
+        category:
+          $ref: '#/components/schemas/SupportCategory'
+        urgent:
+          type: boolean
+          default: false
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+    SupportTicketDetail:
+      allOf:
+        - $ref: '#/components/schemas/SupportTicket'
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              description: Хуучнаасаа, сүүлийн 500.
+              type: array
+              maxItems: 500
+              items:
+                type: object
+                required: [id, staff, author, body, created_at]
+                properties:
+                  id:
+                    $ref: './common.yaml#/components/schemas/Uuid'
+                  staff:
+                    description: Nomada-гийн ажилтан бичсэн.
+                    type: boolean
+                  author:
+                    type: string
+                  body:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
     DataExport:
       description: Байгууллагын бүх өгөгдлийн багц.
       type: object

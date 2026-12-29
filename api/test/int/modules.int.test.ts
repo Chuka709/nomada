@@ -25,7 +25,7 @@ const BASE = [
   'health/health', 'history/messages', 'history/track', 'history/trips', 'install/activation', 'install/install', 'install/jobs', 'install/result',
   'install/work', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/raw-packets', 'realtime/realtime',
   'sensors/sensors',
-  'state/states', 'units/groups', 'units/unit-archive', 'units/unit-copy', 'units/unit-documents', 'units/unit-fields', 'units/unit-photos', 'units/unit-templates', 'units/units',
+  'state/states', 'support/support', 'units/groups', 'units/unit-archive', 'units/unit-copy', 'units/unit-documents', 'units/unit-fields', 'units/unit-photos', 'units/unit-templates', 'units/units',
   'users/login-events', 'users/me-sessions',
   'users/roles', 'users/user-sessions', 'users/users',
 ];

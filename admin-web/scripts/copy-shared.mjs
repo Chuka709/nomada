@@ -30,6 +30,8 @@ const FILES = [
   'src/shell/to-login.ts',
   'src/styles/components.css',
   'src/styles/tokens.css',
+  'src/support/Thread.tsx',
+  'src/support/ticket-text.ts',
   'src/ui/Qr.tsx',
   'src/ui/dialogs.tsx',
   'src/ui/fields.tsx',

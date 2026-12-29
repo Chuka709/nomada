@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import nextConfig from '../next.config';
+import { waited } from '@/support/tickets-api';
 import { ApiError, call } from '@/lib/api';
 import { proxy } from '@/server/api-proxy';
 import { parseServerEnv } from '@/server/env';
@@ -275,4 +276,14 @@ it('өгөгдөл татах багц: төлөв, холбоосын байд�
   expect(historyText({ action: 'data_export.send', object_id: null, before: null, after: null }).title).toContain(
     'холбоос',
   );
+});
+
+describe('дэмжлэгийн хүсэлт', () => {
+  it('хүлээсэн хугацаа', () => {
+    const now = new Date('2026-12-30T10:00:00Z');
+    expect(waited('2026-12-30T09:55:30Z', now)).toBe('4 мин');
+    expect(waited('2026-12-30T07:00:00Z', now)).toBe('3 цаг');
+    expect(waited('2026-12-28T06:00:00Z', now)).toBe('2 хоног 4 цаг');
+    expect(waited('2026-12-30T10:00:05Z', now)).toBe('0 мин');
+  });
 });

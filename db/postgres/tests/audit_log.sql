@@ -31,6 +31,7 @@ SELECT pg_temp.expect_eq((
        SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid WHERE t.tgrelid = c.oid AND p.proname ~ '^tg_audit_(row|link|assignment|unit_sensor)$')
      AND c.relname <> ALL (ARRAY[
        'alerts', 'alert_actions', 'alert_deliveries', 'alert_rule_versions', 'alert_recomputes',  -- анхааруулгын өөрийн түүх
+       'support_tickets', 'support_messages', 'support_mails',  -- дэмжлэгийн хүсэлт: өөрөө түүх
        'orders', 'order_events', 'order_counters', 'order_files', 'delivery_proofs', 'delivery_proof_files',  -- захиалгын түүх
        'driver_actions', 'driver_app_invites', 'driver_push_devices', 'user_push_devices', 'driver_pushes', 'driver_assignment_log',
        'chat_messages', 'chat_threads',
