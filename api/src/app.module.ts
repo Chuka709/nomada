@@ -13,7 +13,9 @@ import { DataExportsModule } from './data-exports/data-exports.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { SupportModule } from './support/support.module';
 import { DbModule } from './db/db.module';
+import { ClickHouseModule } from './clickhouse/clickhouse.module';
 import { HealthController } from './health/health.controller';
+import { ServiceStatusController } from './health/service-status.controller';
 import { RealtimeModule } from './realtime/realtime.module';
 import { DevicesModule } from './devices/devices.module';
 import { DriversModule } from './drivers/drivers.module';
@@ -29,11 +31,12 @@ import { ReportsModule } from './reports/reports.module';
 import { SensorsModule } from './sensors/sensors.module';
 import { StateModule } from './state/state.module';
 import { UnitsModule } from './units/units.module';
+import { ValkeyModule } from './valkey/valkey.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AddressesModule, AuditModule, BillingModule, DataExportsModule, SupportModule, AnnouncementsModule],
-  controllers: [HealthController],
+  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AddressesModule, AuditModule, BillingModule, DataExportsModule, SupportModule, AnnouncementsModule, ClickHouseModule, ValkeyModule],
+  controllers: [HealthController, ServiceStatusController],
   // Бүх алдаа RFC 9457 Problem (OpenAPI гэрээ).
   providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
 })

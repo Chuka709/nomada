@@ -42,6 +42,8 @@ const firstUnitWithDevice = (t: TenantSeed): { unit: SeedUnit; device: SeedDevic
  */
 const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /healthz': 'scoped',
+  // Нэвтрэлтгүй, байгууллагын өгөгдөлгүй (ADR-0028).
+  'GET /v1/service-status': 'scoped',
   'GET /v1/me': 'scoped',
   'PUT /v1/me/preferences': 'tenant',
   // Бусдын session: me-sessions.int.test.ts (Keycloak-ийн орлуулагчтай).

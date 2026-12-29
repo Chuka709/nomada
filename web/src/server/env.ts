@@ -60,6 +60,8 @@ const Schema = z
     INSTALLER_OIDC_CLIENT_ID: z.string().min(1).default('nomada-installer-app'),
     // Session cookie-г шифрлэх түлхүүр (≥ 32 тэмдэгт). Production-д нууцын сангаас.
     SESSION_SECRET: z.string().min(32),
+    // Нийтийн төлөвийн хуудас (ADR-0028). Хоосон бол холбоос гарахгүй.
+    STATUS_URL: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
     API_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
     OIDC_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
   })

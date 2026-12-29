@@ -22,7 +22,7 @@ const NIL = '00000000-0000-4000-8000-000000000000';
 const BASE = [
   'addresses/addresses', 'announcements/announcements', 'audit/audit', 'auth/me', 'billing/billing', 'billing/invoices', 'data-exports/data-export-links', 'data-exports/data-exports', 'devices/device-models', 'devices/devices', 'devices/devices-import',
   'driver-app/activation', 'drivers/driver-assignments', 'drivers/driver-fields', 'drivers/driver-photo', 'drivers/drivers',
-  'health/health', 'history/messages', 'history/track', 'history/trips', 'install/activation', 'install/install', 'install/jobs', 'install/result',
+  'health/health', 'health/service-status', 'history/messages', 'history/track', 'history/trips', 'install/activation', 'install/install', 'install/jobs', 'install/result',
   'install/work', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/raw-packets', 'realtime/realtime',
   'sensors/sensors',
   'state/states', 'support/support', 'units/groups', 'units/unit-archive', 'units/unit-copy', 'units/unit-documents', 'units/unit-fields', 'units/unit-photos', 'units/unit-templates', 'units/units',

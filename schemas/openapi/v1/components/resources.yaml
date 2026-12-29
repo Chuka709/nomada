@@ -72,6 +72,10 @@ components:
         session_id:
           description: Энэ нэвтрэлт (`GET /me/sessions`-ийн `id`). `null` — токенд session байхгүй.
           type: [string, 'null']
+    ServiceState:
+      description: '`ok` — хэвийн; `slow` — удааширсан; `down` — ажиллахгүй; `unknown` — шалгах боломжгүй.'
+      type: string
+      enum: [ok, slow, down, unknown]
     AnnouncementKind:
       description: '`release` — шинэчлэл; `notice` — зарлал; `maintenance` — засварын ажил.'
       type: string
