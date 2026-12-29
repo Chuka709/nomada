@@ -6,6 +6,7 @@ import type { MyRoute, MyStop } from '@/api';
 import { clock, dayTitle, windowText } from '@/dates';
 import { DriverTabs } from '@/DriverTabs';
 import { InstallCard } from '@/InstallCard';
+import { unitLabel } from '@/my-unit';
 import { PushOffer } from '@/push';
 import { currentStop, onlyPickup, routeStep, stopDone, stopTitle, summary } from '@/progress';
 import { isOpen } from '@/queue';
@@ -24,7 +25,11 @@ const DAY_MS = 86_400_000;
 export default function Home() {
   const { profile, routes, now } = useWork();
   const [day, setDay] = useState(0);
-  const { unit, timezone } = profile;
+  const router = useRouter();
+  const { unit, timezone, can_choose_unit: canChoose } = profile;
+  const choose = () => {
+    router.push('/unit');
+  };
   const list = (routes ?? []).filter((r) => r.day === day);
   // Нэг өдөр хэд хэдэн маршрут байвал дуусаагүй эхнийх нь доод товчинд гарна.
   const next = day === 1 ? undefined : list.find((r) => routeStep(r) !== null);
@@ -43,17 +48,27 @@ export default function Home() {
       <Segmented label="Өдөр" value={day} options={DAYS} onChange={setDay} />
       {unit ? (
         <Card>
-          <T size="small" tone="muted">
-            Таны машин
-          </T>
-          <T size="lead">{[unit.name, unit.plate_number].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <T size="small" tone="muted">
+                Таны машин
+              </T>
+              <T size="lead">{unitLabel(unit)}</T>
+            </View>
+            {canChoose ? <Button label="Солих" kind="secondary" onPress={choose} /> : null}
+          </View>
         </Card>
       ) : (
         <Card>
-          <T size="lead">Машин оноогоогүй байна</T>
+          <T size="lead">{canChoose ? 'Аль машинд явах вэ?' : 'Машин оноогоогүй байна'}</T>
           <T size="small" tone="muted">
-            Диспетчер машин оноомогц ажил энд харагдана.
+            {canChoose ? 'Машинаа сонговол маршрут энд харагдана.' : 'Диспетчер машин оноомогц ажил энд харагдана.'}
           </T>
+          {canChoose ? (
+            <View style={{ marginTop: 12 }}>
+              <Button label="Машинаа сонгох" onPress={choose} />
+            </View>
+          ) : null}
         </Card>
       )}
       {unit && routes !== null && list.length === 0 ? (

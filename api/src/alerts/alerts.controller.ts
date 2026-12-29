@@ -61,12 +61,12 @@ const FROM = `FROM alerts a
     LEFT JOIN users ack ON ack.tenant_id = a.tenant_id AND ack.id = a.acknowledged_by
     LEFT JOIN users asg ON asg.tenant_id = a.tenant_id AND asg.id = a.assignee_id`;
 const COLS = `a.id::text AS id, a.rule_id::text AS rule_id, a.route_id::text AS route_id, a.rule_name, a.severity, a.started_at, a.fired_at, a.ended_at,
-    a.latitude, a.longitude, a.max_speed_kmh, a.sensors, a.message, a.late, a.acknowledged_at,
+    a.latitude, a.longitude, a.max_speed_kmh, a.sensors, a.message, a.late, a.recompute_id IS NOT NULL AS recomputed, a.acknowledged_at,
     a.acknowledged_by::text AS ack_id, ack.display_name AS ack_name,
     a.assignee_id::text AS asg_id, asg.display_name AS asg_name,
     u.id::text AS unit_id, u.name AS unit_name, u.plate_number, u.type AS unit_type, u.icon, u.color`;
 const LIST_SQL = `SELECT ${COLS} ${FROM}
-   WHERE a.tenant_id = $1
+   WHERE a.tenant_id = $1 AND a.superseded_at IS NULL
      AND ($3 = 'all' OR (a.acknowledged_at IS NULL) = ($3 = 'new'))
      AND ($4::text IS NULL OR a.severity = $4)
      AND ($5::uuid IS NULL OR a.unit_id = $5)
@@ -75,7 +75,7 @@ const LIST_SQL = `SELECT ${COLS} ${FROM}
      AND ($8::timestamptz IS NULL OR a.fired_at < $8)
      AND ($9::timestamptz IS NULL OR (a.fired_at, a.id) < ($9, $10::uuid))
    ORDER BY a.fired_at DESC, a.id DESC LIMIT $11`;
-const GET_SQL = `SELECT ${COLS}, a.rule_version, rv.rule ${FROM}
+const GET_SQL = `SELECT ${COLS}, a.rule_version, a.superseded_at, rv.rule ${FROM}
     LEFT JOIN alert_rule_versions rv ON rv.tenant_id = a.tenant_id AND rv.rule_id = a.rule_id AND rv.version = a.rule_version
    WHERE a.tenant_id = $1 AND a.id = $3::uuid`;
 const ACTIONS_SQL = `SELECT x.id::text AS id, x.type, x.created_at, x.comment, x.user_id::text AS user_id,
@@ -84,15 +84,16 @@ const ACTIONS_SQL = `SELECT x.id::text AS id, x.type, x.created_at, x.comment, x
     JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id
     LEFT JOIN users g ON g.tenant_id = x.tenant_id AND g.id = x.assignee_id
    WHERE x.tenant_id = $1 AND x.alert_id = $2::uuid ORDER BY x.created_at, x.id`;
-// Дэлгэцийн тэмдэг: сүүлийн 24 цагийн, хараагүй, анхаарах шаардлагатай (мэдээлэл түвшний биш).
+// Дэлгэцийн тэмдэг: сүүлийн 24 цагийн, хараагүй, анхаарах шаардлагатай (мэдээлэл түвшний биш). Дахин тооцсон нь мэдэгддэггүй.
 const COUNT_SQL = `SELECT count(*)::int AS n FROM (
     SELECT 1 FROM alerts a JOIN app.visible_unit_ids($2) v ON v.unit_id = a.unit_id
      WHERE a.tenant_id = $1 AND a.acknowledged_at IS NULL AND a.severity <> 'info'
+       AND a.recompute_id IS NULL AND a.superseded_at IS NULL
        AND a.fired_at > now() - interval '24 hours'
      LIMIT ${String(COUNT_CAP)}) x`;
 const ACKNOWLEDGE_SQL = `WITH hit AS (
     UPDATE alerts a SET acknowledged_at = now(), acknowledged_by = $2
-     WHERE a.tenant_id = $1 AND a.id = ANY($3::uuid[]) AND a.acknowledged_at IS NULL
+     WHERE a.tenant_id = $1 AND a.id = ANY($3::uuid[]) AND a.acknowledged_at IS NULL AND a.superseded_at IS NULL
        AND a.unit_id IN (SELECT v.unit_id FROM app.visible_unit_ids($2) v)
     RETURNING a.id, a.started_at
   ), log AS (
@@ -102,7 +103,7 @@ const ACKNOWLEDGE_SQL = `WITH hit AS (
 const LOCK_SQL = `SELECT a.started_at, a.unit_id::text AS unit_id, a.assignee_id::text AS assignee_id,
       (SELECT count(*)::int FROM alert_actions x WHERE x.tenant_id = a.tenant_id AND x.alert_id = a.id) AS actions
     FROM alerts a
-   WHERE a.tenant_id = $1 AND a.id = $3::uuid AND a.unit_id IN (SELECT v.unit_id FROM app.visible_unit_ids($2) v)
+   WHERE a.tenant_id = $1 AND a.id = $3::uuid AND a.superseded_at IS NULL AND a.unit_id IN (SELECT v.unit_id FROM app.visible_unit_ids($2) v)
      FOR UPDATE OF a`;
 const ACTION_SQL = `INSERT INTO alert_actions (tenant_id, alert_id, alert_started_at, type, user_id, assignee_id, comment)
   VALUES ($1, $2::uuid, $3, $4, $5::uuid, $6::uuid, $7)`;
@@ -154,6 +155,8 @@ interface AlertRow {
   sensors: AlertSensor[] | null;
   message: string | null;
   late: boolean;
+  /** Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн: хэнд ч мэдэгдээгүй. */
+  recomputed: boolean;
   acknowledged_at: Date | null;
   ack_id: string | null;
   ack_name: string | null;
@@ -168,6 +171,7 @@ interface AlertRow {
 }
 interface DetailRow extends AlertRow {
   rule_version: number | null;
+  superseded_at: Date | null;
   rule: { match?: unknown; conditions?: unknown } | null;
 }
 interface ActionRow {
@@ -207,12 +211,15 @@ interface AlertView {
   sensors: AlertSensor[];
   message: string | null;
   late: boolean;
+  /** Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн: хэнд ч мэдэгдээгүй. */
+  recomputed: boolean;
   acknowledged_at: string | null;
   acknowledged_by: Person | null;
   assignee: Person | null;
 }
 interface AlertDetail extends AlertView {
   rule_version: number;
+  superseded_at: string | null;
   match: unknown;
   conditions: unknown;
   can_act: boolean;
@@ -243,6 +250,7 @@ const view = (r: AlertRow): AlertView => ({
   sensors: r.sensors ?? [],
   message: r.message,
   late: r.late,
+  recomputed: r.recomputed,
   acknowledged_at: r.acknowledged_at?.toISOString() ?? null,
   acknowledged_by: person(r.ack_id, r.ack_name),
   assignee: person(r.asg_id, r.asg_name),
@@ -288,9 +296,10 @@ async function detail(tx: TenantTx, p: Principal, id: string): Promise<AlertDeta
   return {
     ...view(row),
     rule_version: row.rule_version ?? 0,
+    superseded_at: row.superseded_at?.toISOString() ?? null,
     match: row.rule?.match ?? 'all',
     conditions: row.rule?.conditions ?? [],
-    can_act: canAct(p),
+    can_act: canAct(p) && row.superseded_at === null,
     deliveries: deliveries.map((d) => ({ ...d, at: d.at.toISOString() })),
     actions: actions.map((x) => ({
       id: x.id,

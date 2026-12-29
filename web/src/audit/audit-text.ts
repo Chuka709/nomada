@@ -38,6 +38,7 @@ export const OBJECT_LABEL: Record<string, string> = {
   report_schedule: 'Тайлангийн хуваарь',
   report: 'Тайлан',
   unit_messages: 'Мессежийн түүх',
+  data_export: 'Өгөгдлийн багц',
   route: 'Маршрут',
   api_key: 'API түлхүүр',
   webhook: 'Webhook',
@@ -58,6 +59,7 @@ const ACTION_OF: Record<string, Record<string, string>> = {
   module: { create: 'асаасан', delete: 'унтраасан' },
   module_request: { create: 'илгээсэн', update: 'шийдсэн' },
   api_key: { delete: 'хүчингүй болгосон' },
+  data_export: { create: 'бэлдүүлсэн' },
 };
 /** Архив = устгасан төлөв + `archived_at`; архиваас бүр мөсөн устгахад зөвхөн `archived_at` арилна. */
 const ARCHIVED = 'archived_at';
@@ -100,6 +102,7 @@ const FIELD: Record<string, string> = {
   groups: 'Машины бүлэг',
   signed_out: 'Нэвтэрсэн төхөөрөмж',
   units: 'Машин',
+  choice_units: 'Аппаас сонгох машин',
   geofences: 'Геозон',
   geofence_groups: 'Геозоны бүлэг',
   recipients: 'Хүлээн авагч',

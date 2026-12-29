@@ -21,7 +21,7 @@ vi.mock('@/capabilities', () => {
     },
   };
 });
-import type { MyOrder, MyRoute, MyStop } from '@/api';
+import type { ChatFile, MyOrder, MyRoute, MyStop } from '@/api';
 import { currentStop, routeStep, stopDone, stopTitle } from '@/progress';
 import { discard, enqueue, flush, type NewItem, markReview, overlay, pending, queuedFiles, retry } from '@/queue';
 
@@ -184,10 +184,11 @@ describe('дараалал', () => {
 });
 
 describe('чатын мессеж', () => {
-  const message = (body: string | null, photo: string | null = null): NewItem => ({
+  const message = (body: string | null, photo: string | null = null, file: ChatFile = null): NewItem => ({
     kind: 'message',
     body,
     photo,
+    file,
     order: { id: 'o', number: 5 },
     label: 'Мессеж',
   });
@@ -212,6 +213,22 @@ describe('чатын мессеж', () => {
     expect([...url.searchParams.keys()].sort()).toEqual(['order_id', 'sent_at', 'written_at']);
     expect(fetched.mock.calls[1]?.[1]?.method).toBe('PUT');
     expect(kv.has('file:p')).toBe(false);
+  });
+
+  it('файл нэртэйгээ очно; `file` талбаргүй хуучин дараалал уншигдана', async () => {
+    kv.set('file:p', new Blob(['x'], { type: 'application/pdf' }));
+    await enqueue('d', message(null, 'p', { name: 'Падаан.pdf', size: 1 }));
+    reply(200, done);
+    expect(await flush('d', () => undefined)).toBeNull();
+    const sent = new Headers(fetched.mock.calls[0]?.[1]?.headers);
+    expect(sent.get('content-type')).toBe('application/pdf');
+    expect(sent.get('x-file-name')).toBe(encodeURIComponent('Падаан.pdf'));
+    await enqueue('d', message('За'));
+    kv.set(
+      'queue:d',
+      (kv.get('queue:d') as object[]).map((i) => ({ ...i, file: undefined })),
+    );
+    expect((await pending('d'))[0]).toMatchObject({ body: 'За', file: null });
   });
 
   it('хүргэлтийн үйлдэл чатыг хүлээхгүй', async () => {

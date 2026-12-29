@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluate, type RuleSpec, scheduleCheck } from '../../src/alerts/evaluate';
-import { unblocked } from '../../src/alerts/rule-preview';
+import { alertId } from '../../src/alerts/recomputer';
 import { CreateBody, MESSAGE_VARIABLES } from '../../src/alerts/rule-schema';
+import { unblocked } from '../../src/alerts/unblocked';
 import { toShape, zoneDistanceM, zoneIndex } from '../../src/alerts/zones';
 
 type Zone = Parameters<typeof toShape>[0];
@@ -58,6 +59,30 @@ describe('evaluate: schemas/alert-rules/cases.json', () => {
     const at = (s: number, spd: number, lat: number) => ({ t: s * 1000, lat, lon: 106.9, spd, ign: null });
     const [e] = evaluate([at(0, 99, 47), at(40, 85, 48), at(60, 97, 49), at(80, 20, 50)], rule, [], 'UTC');
     expect(e).toMatchObject({ lat: 47, maxSpeed: 99 });
+  });
+});
+
+describe('дахин тооцоо', () => {
+  it('id нь stream-ийн үүсгэсэнтэй ижил', () => {
+    // Stream-ийн бодитоор гаргасан анхааруулга.
+    expect(alertId('095829a3-c706-45ee-a75f-8396f356d142', 'ffc16cab-96ea-4f8c-ad43-b87317f9fdd6', 1798120772719)).toBe(
+      '503b5b3d-99f9-3f5e-9a3f-e65edec94385',
+    );
+  });
+  it('мэдрэгч бүрийн хамгийн их хазайсан утга, үйл явдал бүрд шинээр', () => {
+    const rule: RuleSpec = {
+      match: 'any',
+      conditions: [
+        { type: 'sensor', name: 'Т', op: 'above', value: 5 },
+        { type: 'sensor', name: 'В', op: 'below', value: 22 },
+      ],
+      schedule: null,
+      min_duration_s: 0,
+      cooldown_s: 0,
+    };
+    const at = (s: number, a: number, b: number) => ({ t: s * 1000, lat: 47.9, lon: 106.9, spd: 0, ign: null, sensors: [a, b] });
+    const got = evaluate([at(0, 6, 24), at(10, 9, 21), at(20, 7, 20), at(30, 1, 24), at(40, 5.5, 24)], rule, [], 'UTC');
+    expect(got.map((e) => e.worst)).toEqual([[9, 20], [5.5, null]]);
   });
 });
 
@@ -134,12 +159,16 @@ describe('unblocked', () => {
   it('урт тооцооны завсарт бусад ажил ажиллана', async () => {
     let ticks = 0;
     const timer = setInterval(() => ticks++, 1);
-    expect(await unblocked(work(40), Date.now() + 10_000)).toBe('ok');
+    expect(await unblocked(work(40), () => undefined)).toBe('ok');
     clearInterval(timer);
     expect(ticks).toBeGreaterThan(2);
   });
-  it('хугацаа хэтэрвэл 422', async () => {
-    await expect(unblocked(work(1000), Date.now() + 50)).rejects.toMatchObject({ status: 422 });
+  it('шалгалт алдаа шидвэл зогсоно', async () => {
+    const end = Date.now() + 50;
+    const check = (): void => {
+      if (Date.now() > end) throw new Error('хугацаа');
+    };
+    await expect(unblocked(work(1000), check)).rejects.toThrow('хугацаа');
   });
 });
 

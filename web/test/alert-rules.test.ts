@@ -1,3 +1,4 @@
+import { loadLevel, loadText } from '@/alerts/rule-load';
 import { describe, expect, it } from 'vitest';
 import {
   addable,
@@ -152,6 +153,21 @@ describe('мэдрэгч', () => {
   });
 });
 
+describe('дүрмийн ачаалал', () => {
+  it('түвшин, текст', () => {
+    const at = (cost: number, limit = 1000) => loadLevel({ cost, limit });
+    expect([at(0), at(799), at(800), at(999), at(1000), at(0, 0)]).toEqual([
+      'ok',
+      'ok',
+      'near',
+      'near',
+      'over',
+      'over',
+    ]);
+    expect(loadText({ cost: 12345, limit: 20000 })).toBe('12 345 / 20 000');
+  });
+});
+
 describe('API', () => {
   const saved = { id: 'r1', version: 2, can_edit: true, ...speed };
   const server = (body: unknown, status = 200) => {
@@ -168,7 +184,7 @@ describe('API', () => {
   };
   it('жагсаалт, үүсгэх, хувилбартай засах, турших', async () => {
     const list = server({ data: [saved] });
-    expect(await listRules(list.fetchFn)).toHaveLength(1);
+    expect(await listRules(list.fetchFn)).toMatchObject({ data: [{ cost: null }], load: null }); // хуучин API
     const one = server(saved);
     await createRule(speed, one.fetchFn);
     await updateRule({ id: 'r1', version: 2 }, { enabled: false }, one.fetchFn);

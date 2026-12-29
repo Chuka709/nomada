@@ -166,6 +166,20 @@ SELECT :T, ('ea000000-0000-7000-8000-00000000e00' || n)::uuid, s, s, 'ea000000-0
 INSERT INTO unit_sensors (tenant_id, unit_id, name, kind, sources, calibrations, position)
 SELECT :T, ('ea000000-0000-7000-8000-00000000010' || u)::uuid, n, 'custom', '[{"param": "a", "factor": 1}]', '[{"table": []}]', p
   FROM (VALUES (1, 'Хоёр', 2), (1, 'Нэг', 1), (2, 'Б-гийнх', 0)) v (u, n, p);
+INSERT INTO drivers (id, tenant_id, name) VALUES
+  ('ea000000-0000-7000-8000-000000000b01', :T, 'Бат'), ('ea000000-0000-7000-8000-000000000b02', :T, 'Дорж');
+-- Бат 1-р машинд 05:00–06:00, одоо 2-р машинд (захиалагч 2-т харагдахгүй); Дорж 06:00-аас 1-р машинд.
+INSERT INTO driver_assignments (tenant_id, driver_id, unit_id, started_at, ended_at, source) VALUES
+  (:T, 'ea000000-0000-7000-8000-000000000b01', 'ea000000-0000-7000-8000-000000000101', '2026-12-01 05:00Z', '2026-12-01 06:00Z', 'manual'),
+  (:T, 'ea000000-0000-7000-8000-000000000b01', 'ea000000-0000-7000-8000-000000000102', '2026-12-01 06:00Z', NULL, 'manual'),
+  (:T, 'ea000000-0000-7000-8000-000000000b02', 'ea000000-0000-7000-8000-000000000101', '2026-12-01 06:00Z', NULL, 'app');
+INSERT INTO chat_threads (tenant_id, driver_id, last_seq, last_driver_seq, last_staff_seq, staff_read_seq) VALUES
+  (:T, 'ea000000-0000-7000-8000-000000000b01', 3, 2, 3, 1), (:T, 'ea000000-0000-7000-8000-000000000b02', 1, 1, 0, 1);
+INSERT INTO chat_messages (tenant_id, driver_id, seq, id, sender, author_id, body, written_at, received_at)
+SELECT :T, ('ea000000-0000-7000-8000-000000000b0' || d)::uuid, q, gen_random_uuid(), w, a::uuid, b, t, t
+  FROM (VALUES (1, 1, 'driver', NULL, 'б1', timestamptz '2026-12-01 05:10Z'), (1, 2, 'driver', NULL, 'б2', '2026-12-01 05:20Z'),
+               (1, 3, 'staff', 'ea000000-0000-7000-8000-000000000301', 'өөр машинд', '2026-12-01 07:00Z'),
+               (2, 1, 'driver', NULL, 'д1', '2026-12-01 08:00Z')) v (d, q, w, a, b, t);
 SELECT pg_temp.run(8, 1);
 UPDATE report_runs SET options = '{"speed_limit_kmh": 90, "geofence_ids": ["ea000000-0000-7000-8000-0000000000f2", "eb000000-0000-7000-8000-0000000000f1"]}',
   unit_ids = '{ea000000-0000-7000-8000-000000000101}' WHERE id = 'ea000000-0000-7000-8000-000000000908';
@@ -177,6 +191,12 @@ CREATE FUNCTION pg_temp.events(n integer) RETURNS text LANGUAGE sql AS $$
     'ea000000-0000-7000-8000-000000000908', 1, ('ea000000-0000-7000-8000-00000000010' || n)::uuid, '2026-12-01Z', '2026-12-02Z', 10) $$;
 CREATE FUNCTION pg_temp.sensors(n integer, attempt integer, t uuid DEFAULT 'ea000000-0000-7000-8000-000000000001') RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(name, ',') FROM app.report_sensors(t, 'ea000000-0000-7000-8000-000000000908', attempt, ('ea000000-0000-7000-8000-00000000010' || n)::uuid) $$;
+CREATE FUNCTION pg_temp.assignments(n integer, attempt integer, till timestamptz DEFAULT '2026-12-02Z') RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(driver || '/' || source, ',') FROM app.report_assignments('ea000000-0000-7000-8000-000000000001',
+    'ea000000-0000-7000-8000-000000000908', attempt, ('ea000000-0000-7000-8000-00000000010' || n)::uuid, '2026-12-01Z', till) $$;
+CREATE FUNCTION pg_temp.chat(n integer, attempt integer) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(driver || '/' || body || '/' || seen, ',') FROM app.report_chat('ea000000-0000-7000-8000-000000000001',
+    'ea000000-0000-7000-8000-000000000908', attempt, ('ea000000-0000-7000-8000-00000000010' || n)::uuid, '2026-12-01Z', '2026-12-02Z', 10) $$;
 SELECT pg_temp.expect_eq(pg_temp.zones(0), NULL, 'эхлээгүй тайлангаар геозон уншихгүй');
 SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/8/1/0/Б машин+(12,6)', '8 дахь');
 SET LOCAL ROLE gps_reports;
@@ -188,6 +208,19 @@ SELECT pg_temp.expect_eq(pg_temp.events(2), NULL, 'тайланд ороогүй
 SELECT pg_temp.expect_eq(pg_temp.sensors(1, 1), 'Нэг,Хоёр', 'машины мэдрэгч дарааллаараа');
 SELECT pg_temp.expect_eq(concat(pg_temp.sensors(2, 1), pg_temp.sensors(1, 2), pg_temp.sensors(1, 1, 'eb000000-0000-7000-8000-000000000001')), '',
   'тайланд ороогүй машин, өөр оролдлого, өөр байгууллагынх биш');
+SELECT pg_temp.expect_eq(pg_temp.assignments(1, 1), 'Бат/manual,Дорж/app', 'машины оноолт цагаараа');
+SELECT pg_temp.expect_eq(pg_temp.assignments(1, 1, '2026-12-01 06:00Z'), 'Бат/manual', 'хугацаанаас хойш эхэлсэн оноолт орохгүй');
+SELECT pg_temp.expect_eq(pg_temp.chat(1, 1), 'Бат/б1/true,Бат/б2/false,Дорж/д1/true', 'энэ машинд явж байхдаа бичсэн мессеж');
+SELECT pg_temp.expect_eq(concat(pg_temp.assignments(2, 1), pg_temp.assignments(1, 2), pg_temp.chat(2, 1), pg_temp.chat(1, 2)), '',
+  'оноолт, чат: тайланд ороогүй машин, өөр оролдлогынх биш');
+SELECT pg_temp.expect_error($$SELECT 1 FROM chat_messages$$, '42501', 'мессежийг шууд үзэхгүй');
+RESET ROLE;
+UPDATE report_runs SET created_by = 'ea000000-0000-7000-8000-000000000302' WHERE id = :R;
+SELECT pg_temp.expect_eq(pg_temp.chat(1, 1), NULL, 'идэвхгүй хэрэглэгчид чат гарахгүй');
+UPDATE users SET status = 'active' WHERE id = 'ea000000-0000-7000-8000-000000000302';
+SELECT pg_temp.expect_eq(pg_temp.chat(1, 1), 'Дорж/д1/true', 'бүлгээр хязгаарлагдсан хүнд одоо харагдахгүй жолоочийн чат орохгүй');
+UPDATE report_runs SET created_by = 'ea000000-0000-7000-8000-000000000301' WHERE id = :R;
+SET LOCAL ROLE gps_reports;
 SELECT pg_temp.expect_error($$SELECT 1 FROM unit_sensors$$, '42501', 'мэдрэгчийг шууд үзэхгүй');
 SELECT pg_temp.expect_error($$SELECT 1 FROM alerts$$, '42501', 'анхааруулгыг шууд үзэхгүй');
 RESET ROLE;

@@ -12,10 +12,13 @@ import { Problem } from '@/ui/Problem';
 import { LimitField } from './LimitField';
 import { StatusTag } from './StatusTag';
 import { filterTenants, nearLimit, STATUS_LABEL, TIMEZONES } from './tenant-text';
-import { createTenant, listTenants, type Status, STATUSES } from './tenants-api';
+import { createTenant, listClosings, listTenants, type Status, STATUSES } from './tenants-api';
 
 export function TenantsView() {
   const { data, error, reload } = useLoad(listTenants);
+  const { data: closings, error: closingsError, reload: reloadClosings } = useLoad(listClosings);
+  const purged = new Set(closings?.filter((c) => c.state === 'done').map((c) => c.tenant_id));
+  const ready = closings?.filter((c) => c.ready) ?? [];
   const canCreate = useCan('tenants.create');
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<Status | ''>('');
@@ -75,6 +78,20 @@ export function TenantsView() {
           </div>
         </div>
       )}
+      {closingsError && <Problem text={closingsError} onRetry={reloadClosings} />}
+      {ready.length > 0 && (
+        <p className="ad-effect">
+          Өгөгдлийг нь устгах хугацаа болсон:{' '}
+          {ready.map((c, i) => (
+            <span key={c.tenant_id}>
+              {i > 0 && ', '}
+              <Link href={`/tenants/${c.tenant_id}`} className="ad-link">
+                {c.tenant_name}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
       {error && <Problem text={error} onRetry={reload} />}
       {!data && !error && (
         <p className="nm-muted" role="status">
@@ -108,7 +125,11 @@ export function TenantsView() {
                     </Link>
                   </td>
                   <td>
-                    <StatusTag status={t.status} />
+                    {purged.has(t.id) ? (
+                      <span className="nm-tag">Өгөгдлийг устгасан</span>
+                    ) : (
+                      <StatusTag status={t.status} />
+                    )}
                   </td>
                   <td className="is-num">{t.units}</td>
                   <td className={nearLimit(t) ? 'is-num ad-warn' : 'is-num'}>{t.unit_limit}</td>

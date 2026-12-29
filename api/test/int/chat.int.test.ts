@@ -194,6 +194,47 @@ describe('зураг', () => {
   });
 });
 
+describe('файл', () => {
+  const PDF = Buffer.from('%PDF-1.7 туршилт');
+  const zip = (...names: string[]) => Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), Buffer.from(names.join(' '))]);
+  const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const as = (type: string, name?: string) => ({ 'content-type': type, ...(name === undefined ? {} : { 'x-file-name': encodeURIComponent(name) }) });
+  const put = (body: Buffer, headers: Record<string, string>) => api.put(`/v1/chats/${one.id}/messages/${randomUUID()}`, boss, body, headers);
+
+  it('хоёр талаас илгээж, нэртэй нь татна; зургийн замаар гарахгүй', async () => {
+    const id = randomUUID();
+    const sent = await api.put(`/v1/chats/${one.id}/messages/${id}`, boss, PDF, as('application/pdf', 'Падаан (5).pdf'));
+    expect(sent.json()).toMatchObject({ body: null, photo: false, file: { name: 'Падаан (5).pdf', size: PDF.length } });
+    expect((await chats()).find((c) => c.driver.id === one.id)?.last).toMatchObject({ photo: false, file: { name: 'Падаан (5).pdf' } });
+    const got = await api.get(`/v1/my/messages/${id}/file`, one.as);
+    expect(got.rawPayload.equals(PDF)).toBe(true);
+    expect(got.headers).toMatchObject({
+      'content-type': 'application/pdf', 'x-content-type-options': 'nosniff',
+      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent('Падаан ')}%285%29.pdf`,
+    });
+    expect((await api.get(`/v1/my/messages/${id}/photo`, one.as)).statusCode).toBe(404);
+    expect((await api.get(`/v1/my/messages/${id}/file`, two.as)).statusCode).toBe(404);
+    expect((await api.get(`/v1/chats/${foreign.id}/messages/${id}/file`, boss)).statusCode).toBe(404);
+    const mineId = randomUUID();
+    const q = `written_at=${encodeURIComponent(ago(0))}&sent_at=${encodeURIComponent(ago(0))}`;
+    expect((await api.put(`/v1/my/messages/${mineId}?${q}`, one.as, zip('xl/workbook.xml'), as(xlsx, 'тооцоо.xlsx'))).statusCode).toBe(200);
+    expect((await api.get(`/v1/chats/${one.id}/messages/${mineId}/file`, boss)).headers['content-type']).toBe(xlsx);
+  });
+
+  it('нэрийг цэвэрлэж, өргөтгөлийг агуулгаар; буруу файл — 400', async () => {
+    const nameOf = async (name: string) => ((await put(PDF, as('application/pdf', name))).json() as MessageView).file?.name;
+    expect(await nameOf('C:\\x\\..\\a\u202efdp.exe\n')).toBe('afdp.exe.pdf');
+    expect(await nameOf('я'.repeat(400))).toHaveLength(184);
+    expect((await put(PDF, as('application/pdf'))).statusCode).toBe(400);
+    expect((await put(PDF, { 'content-type': 'application/pdf', 'x-file-name': '%E0' })).statusCode).toBe(400);
+    for (const bad of [zip('a.exe'), zip('xl/workbook.xml', 'xl/vbaProject.bin'), Buffer.from('<html>')]) {
+      expect((await put(bad, as(xlsx, 'a.xlsx'))).statusCode).toBe(400);
+    }
+    const big = Buffer.concat([JPEG, Buffer.alloc(5 * 1024 * 1024)]);
+    expect((await put(big, as('application/pdf', 'a.pdf'))).statusCode).toBe(413);
+  });
+});
+
 describe('захиалга хавсаргах', () => {
   it('диспетчер харагддагийг, жолооч зөвхөн өөрт оноосныг', async () => {
     const id = await order();
@@ -276,7 +317,7 @@ describe('бодит цагийн дохио', () => {
 
 it('жолоочийг устгахад яриа, зураг арилна', async () => {
   const photos = (await owner.query('SELECT 1 FROM chat_messages WHERE driver_id = $1 AND photo_id IS NOT NULL', [one.id])).rowCount;
-  expect(photos).toBe(2);
+  expect(photos).toBe(6);
   expect((await api.delete(`/v1/drivers/${one.id}`, boss)).statusCode).toBe(204);
   expect((await owner.query('SELECT 1 FROM chat_messages WHERE driver_id = $1', [one.id])).rowCount).toBe(0);
 });

@@ -30,6 +30,8 @@ export const capabilities: Capabilities = {
   onWake: () => () => undefined,
   visible: () => true,
   takePhoto: later,
+  pickFile: later,
+  saveFile: later,
   imageUri: later,
   releaseUri: () => undefined,
   openMap: later,

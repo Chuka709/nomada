@@ -12,6 +12,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -61,6 +62,43 @@ const OwnerBody = z.strictObject({
   reason,
 });
 
+const ReasonBody = z.strictObject({ reason });
+/** Байгууллагын нэрийг ажилтан өөрөө бичнэ: сан яг таарахыг шалгана. */
+const PurgeBody = z.strictObject({ name, reason });
+
+export interface AdminClosing {
+  tenant_id: string;
+  tenant_name: string;
+  state: 'waiting' | 'confirmed' | 'running' | 'done';
+  /** Хугацаа нь болсон, батлахад бэлэн. */
+  ready: boolean;
+  closed_at: Date;
+  purge_after: Date;
+  /** Эзэнд бэлдсэн сүүлийн татах багц. Устгасны дараа `null`. */
+  exported_at: Date | null;
+  draft_invoices: number;
+  confirmed_by: string | null;
+  confirmed_at: Date | null;
+  /** Сүүлийн оролдлого зогссон алхам; автоматаар дахин оролдоно. */
+  error: string | null;
+  counts: { rows: Record<string, number>; files?: number; accounts?: number; positions?: number; raw_packets?: number };
+  finished_at: Date | null;
+  mails: Partial<Record<'closed' | 'reminder' | 'deleted', { sent: number; failed: number; pending: number }>>;
+}
+
+export interface AdminDataExport {
+  id: string;
+  by_staff: boolean;
+  status: 'queued' | 'running' | 'ready' | 'failed' | 'expired';
+  units_done: number;
+  units_total: number;
+  bytes: number | null;
+  created_at: Date;
+  finished_at: Date | null;
+  expires_at: Date | null;
+  links: { email: string; state: 'pending' | 'sent' | 'failed' | 'skipped' }[];
+}
+
 export interface AdminTenant {
   id: string;
   name: string;
@@ -72,7 +110,15 @@ export interface AdminTenant {
   created_at: string;
 }
 
+const RuleLimitBody = z.strictObject({
+  /** null — машины тооноос тооцдог үндсэн хязгаар. */
+  limit: z.number().int().min(0).max(10_000_000).nullable(),
+  reason: z.string().trim().min(3).max(1000),
+});
+
 export interface AdminTenantDetail extends AdminTenant {
+  /** Анхааруулгын дүрмийн ачаалал. */
+  rule_load: { cost: number; limit: number; custom: boolean; rules: number };
   owners: { name: string; email: string | null; status: string; joined: boolean }[];
   /** Төлбөрийн бүртгэл: сар бүр тоологдсон машин, шинэ нь эхэндээ, 12 хүртэл. */
   months: { month: string; units: number }[];
@@ -122,7 +168,10 @@ function dbError(err: unknown): unknown {
     case '23514':
       return new BadRequestException('утга хязгаараас гадуур');
     case '55000':
+      if (typeof e.message === 'string' && e.message.startsWith('closing: ')) return new ConflictException(e.message.slice(9));
       return new ConflictException('байгууллага аль хэдийн эзэнтэй');
+    case '54000':
+      return new ConflictException('сүүлийн 7 хоногт 3 багц бэлдсэн');
     case '23505':
       return new ConflictException();
     default:
@@ -153,6 +202,40 @@ export class TenantsController {
     }
   }
 
+  /** Гэрээ зогссон байгууллагууд, устгах өдрөөр. */
+  @Get('closings')
+  @RequireStaff('tenants.view')
+  @Header('Cache-Control', 'no-store')
+  async closings(@CurrentStaff() staff: StaffPrincipal): Promise<{ items: AdminClosing[] }> {
+    try {
+      return {
+        items: await this.db.query<AdminClosing>(
+          `SELECT tenant_id::text, tenant_name, state, state = 'waiting' AND purge_after <= now() AS ready, closed_at, purge_after, exported_at,
+                  draft_invoices, confirmed_by, confirmed_at, error, counts, finished_at, mails
+             FROM platform.tenant_closings($1)`,
+          [staff.staffId],
+        ),
+      };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Бүх өгөгдлийг бүрмөсөн устгахыг батална. Буцаах боломжгүй; `purge` процесс гүйцэтгэнэ. */
+  @Post(':id/purge')
+  @HttpCode(202)
+  @RequireStaff('tenants.purge')
+  async purge(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string, @Body() body: unknown): Promise<void> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = PurgeBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    try {
+      await this.db.query('SELECT platform.confirm_tenant_purge($1, $2, $3, $4)', [staff.staffId, id, parsed.data.name, parsed.data.reason]);
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
   @Get(':id')
   @RequireStaff('tenants.view')
   @Header('Cache-Control', 'no-store')
@@ -165,7 +248,27 @@ export class TenantsController {
         [staff.staffId, id],
       );
       if (!row) throw new NotFoundException('харилцагч олдсонгүй');
-      return { ...row, created_at: row.created_at.toISOString() };
+      const [load] = await this.db.query<AdminTenantDetail['rule_load']>(
+        `SELECT cost::float8 AS cost, cost_limit AS "limit", custom, rules FROM platform.tenant_rule_load($1, $2)`,
+        [staff.staffId, id],
+      );
+      if (!load) throw new Error('tenant_rule_load хоосон');
+      return { ...row, created_at: row.created_at.toISOString(), rule_load: load };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Анхааруулгын дүрмийн ачааллын хязгаар: тусгай тоо эсвэл null бол үндсэн. */
+  @Put(':id/rule-limit')
+  @HttpCode(204)
+  @RequireStaff('tenants.update')
+  async ruleLimit(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string, @Body() body: unknown): Promise<void> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = RuleLimitBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    try {
+      await this.db.query('SELECT platform.set_tenant_rule_limit($1, $2, $3, $4)', [staff.staffId, id, parsed.data.limit, parsed.data.reason]);
     } catch (err) {
       throw dbError(err);
     }
@@ -245,6 +348,44 @@ export class TenantsController {
       return { user_id: row.user_id, email_sent: sent };
     } catch (err) {
       if (err instanceof EmailTakenError) throw new ConflictException('и-мэйл өөр байгууллагад бүртгэлтэй');
+      throw dbError(err);
+    }
+  }
+
+  /** Байгууллагын татах багцууд ба холбоосын и-мэйл, шинэ нь эхэндээ. */
+  @Get(':id/data-exports')
+  @RequireStaff('data_exports.send')
+  @Header('Cache-Control', 'no-store')
+  async dataExports(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string): Promise<{ items: AdminDataExport[] }> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    try {
+      return {
+        items: await this.db.query<AdminDataExport>(
+          `SELECT id::text, by_staff, status, units_done, units_total, bytes::float8 AS bytes, created_at, finished_at, expires_at, links
+             FROM platform.data_exports($1, $2)`,
+          [staff.staffId, id],
+        ),
+      };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Эзэнд татах холбоос и-мэйлээр: бэлэн багц байвал шууд (`sent`), үгүй бол бэлдээд (`preparing`). */
+  @Post(':id/data-exports')
+  @HttpCode(202)
+  @RequireStaff('data_exports.send')
+  async sendDataExport(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string, @Body() body: unknown): Promise<{ result: 'sent' | 'preparing' }> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = ReasonBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    try {
+      const [row] = await this.db.query<{ result: 'sent' | 'preparing' }>('SELECT platform.send_data_export($1, $2, $3) AS result', [
+        staff.staffId, id, parsed.data.reason,
+      ]);
+      if (!row) throw new Error('send_data_export хоосон');
+      return row;
+    } catch (err) {
       throw dbError(err);
     }
   }

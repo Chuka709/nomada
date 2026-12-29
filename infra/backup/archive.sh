@@ -16,11 +16,13 @@ cd "$(dirname "$0")"
 PRIVATE=(
   public.login_events app.installer_login_events app.login_event_cursor   # нэвтрэлтийн түүх, IP: 90 хоног гэж амласан
   public.user_sessions public.user_devices public.user_login_mails
+  public.data_exports public.data_export_files public.data_export_links   # 7 хоногийн багц, татах холбоосын hash
   public.audit_log platform.audit_log public.chat_messages public.chat_threads
   public.driver_app_invites public.installation_invites public.api_keys public.api_key_groups public.api_key_usage public.webhooks
   public.user_notification_settings public.user_push_devices public.driver_push_devices public.driver_pushes
   public.device_commands                                                  # командад төхөөрөмжийн нууц үг байж болно
   public.alert_deliveries public.outbox
+  platform.tenant_closing_mails                                           # илгээх хүртлээ л хаягтай
 )
 FINANCE=(
   app.billing_seller app.price_list app.invoice_counters platform.staff public.tenants public.tenant_billing_details

@@ -1,12 +1,21 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг, илгээхдээ багасгасан: next/image-ийн optimizer хэрэггүй */
-// Цэгийн зураг: жижиг зургууд, нэмэх (олон файл, утсанд камер), дарж томруулах, устгах.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Цэг, машины зураг: жижиг зургууд, нэмэх (олон файл, утсанд камер), дарж томруулах, устгах.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
 import { PhotoViewer } from '@/ui/PhotoViewer';
 import { TenantBlockedError } from '@/units/load-states';
-import { addPhoto, deletePhoto, listPhotos, MAX_PHOTOS, type Photo, photoUrl, shrink } from './photos-api';
+import {
+  addPhoto,
+  deletePhoto,
+  listPhotos,
+  MAX_PHOTOS,
+  type Photo,
+  type PhotoOwner,
+  photoUrl,
+  shrink,
+} from './photos-api';
 
 const messageOf = (err: unknown): string => {
   if (err instanceof GeofencesError) {
@@ -17,7 +26,19 @@ const messageOf = (err: unknown): string => {
   return err instanceof TenantBlockedError ? 'Байгууллагын эрх хаагдсан байна' : 'Алдаа гарлаа. Дахин оролдоно уу';
 };
 
-export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name: string; canEdit: boolean }) {
+export function Photos({
+  kind,
+  id,
+  name,
+  canEdit,
+  limit = MAX_PHOTOS,
+}: PhotoOwner & {
+  name: string;
+  canEdit: boolean;
+  /** Жагсаалтад харуулах тоо; бусдыг нь томруулах цонхонд гүйлгэж үзнэ. */
+  limit?: number;
+}) {
+  const of = useMemo(() => ({ kind, id }), [kind, id]);
   const [photos, setPhotos] = useState<Photo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
@@ -26,7 +47,7 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
 
   useEffect(() => {
     let cancelled = false;
-    listPhotos(placeId).then(
+    listPhotos(of).then(
       (l) => {
         if (!cancelled) setPhotos(l);
       },
@@ -37,19 +58,19 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
     return () => {
       cancelled = true;
     };
-  }, [placeId]);
+  }, [of]);
 
   const add = async (files: File[]) => {
     const room = MAX_PHOTOS - (photos?.length ?? 0);
     const problems: string[] = [];
     if (files.length > room)
-      problems.push(`Нэг цэгт ${String(MAX_PHOTOS)} хүртэл зураг: эхний ${String(room)}-г нэмлээ`);
+      problems.push(`${String(MAX_PHOTOS)} хүртэл зураг оруулна: эхний ${String(room)}-г нэмлээ`);
     const list = files.slice(0, room);
     setError(null);
     for (const [i, f] of list.entries()) {
       setProgress(list.length > 1 ? `Илгээж байна ${String(i + 1)}/${String(list.length)}…` : 'Илгээж байна…');
       try {
-        const made = await addPhoto(placeId, await shrink(f));
+        const made = await addPhoto(of, await shrink(f));
         setPhotos((p) => [...(p ?? []), made]);
       } catch (err) {
         problems.push(messageOf(err));
@@ -66,7 +87,7 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
     setViewing(null);
   }, []);
   const remove = async (id: string): Promise<void> => {
-    await deletePhoto(placeId, id);
+    await deletePhoto(of, id);
     const rest = (photos ?? []).filter((p) => p.id !== id);
     setPhotos(rest);
     setViewing(rest[Math.min(index, rest.length - 1)]?.id ?? null);
@@ -76,7 +97,7 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
     <div className="photos">
       {photos && photos.length > 0 && (
         <ul className="photos__grid">
-          {photos.map((p, i) => (
+          {photos.slice(0, limit).map((p, i) => (
             <li key={p.id}>
               <button
                 type="button"
@@ -85,7 +106,10 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
                   setViewing(p.id);
                 }}
               >
-                <img src={photoUrl(placeId, p.id)} alt="" loading="lazy" decoding="async" />
+                <img src={photoUrl(of, p.id)} alt="" loading="lazy" decoding="async" />
+                {i === limit - 1 && photos.length > limit && (
+                  <span className="photos__more nm-num">+{photos.length - limit}</span>
+                )}
               </button>
             </li>
           ))}
@@ -123,7 +147,7 @@ export function PlacePhotos({ placeId, name, canEdit }: { placeId: string; name:
       )}
       {photos && index >= 0 && (
         <PhotoViewer
-          photos={photos.map((p) => ({ id: p.id, src: photoUrl(placeId, p.id) }))}
+          photos={photos.map((p) => ({ id: p.id, src: photoUrl(of, p.id) }))}
           index={index}
           name={name}
           onClose={close}
