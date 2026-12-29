@@ -1,14 +1,10 @@
 'use client';
-// Суурь газрын зураг + машины давхарга. Эхний төлөвийг `/api/v1/states`-оос татаж store-д хийнэ; газрын
-// зураг store-ийг шууд сонсоно. Дараа нь Centrifugo-гоор шинэчлэлийг багцалж store руу; бодит цаг байхгүй үед
-// 10 сек тутмын polling (docs/12). React state-д зөвхөн тоо, холболтын төлөв ба алдааны мессеж.
+// Суурь газрын зураг + машины давхарга. Төлөвийг `useLiveUnits` store-д хийнэ; газрын зураг store-ийг шууд сонсоно.
 import type { Map as MlMap } from 'maplibre-gl';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { GeofenceToggle } from '@/geofences/GeofenceToggle';
 import MongoliaMap from '@/map/MongoliaMap';
-import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
-import { createPollFallback } from '@/realtime/poll-fallback';
-import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
 import { IfModule } from '@/shell/ModuleGate';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
@@ -16,11 +12,11 @@ import { type Pick, togglePick } from '@/track/compare';
 import ComparePanel from '@/track/ComparePanel';
 import TrackPanel from '@/track/TrackPanel';
 import { followUnit, mapOffset } from './follow';
-import { loadAllUnits } from './unit-info';
 import UnitPanel from './UnitPanel';
 import UnitSidebar from './UnitSidebar';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
-import { countUnits, createUnitsStore } from './units-store';
+import { createUnitsStore } from './units-store';
+import { useLiveUnits } from './use-live-units';
 
 // Газрын зургийн сонголтууд хөтөчид (localStorage). Сервер дээр үргэлж анхдагч утга — hydration-ийн дараа
 // хадгалсныг уншина.
@@ -58,34 +54,15 @@ const writePref = (key: string, value: string): void => {
   for (const cb of prefListeners) cb();
 };
 
-const LIVE_LABEL: Record<RealtimeStatus, string> = {
-  connecting: 'бодит цаг: холбогдож байна…',
-  live: 'бодит цаг ●',
-  reconnecting: 'бодит цаг: дахин холбогдож байна…',
-  forbidden: 'бодит цагийн шинэчлэлгүй (эрх хүрэхгүй)',
-  error: 'бодит цаг тасарсан',
-};
-/** Бодит цаг байхгүй (polling ажиллаж буй) үед төлөвийн мөрөнд нэмнэ. */
-const POLLING_LABEL = ' — 10 сек тутам шинэчилнэ';
-/** Эхний холболтоос бусад бүх «live биш» төлөвт polling (эрхгүй ч гэсэн — эхний төлөв хуучрахгүй). */
-const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
-
-const EXPIRE_EVERY_MS = 30_000;
-
 export default function UnitsMap({ initialUnit = null }: { initialUnit?: string | null }) {
   const [store] = useState(createUnitsStore);
+  const { summary, live, error, blocked, infoFailed } = useLiveUnits(store);
   const layer = useRef<UnitsLayer | undefined>(undefined);
   // «Төрөл» (өнгөт icon) эсвэл «Төлөв» — хэрэглэгчийн сонголт хөтөчид хадгалагдана.
   const view = useSyncExternalStore(subscribePrefs, readView, () => 'type' as const);
   const clustered = useSyncExternalStore(subscribePrefs, readClustered, () => true);
   const listOpen = useSyncExternalStore(subscribePrefs, readListOpen, () => false);
-  const [infoFailed, setInfoFailed] = useState(false);
   const visible = useRef<ReadonlySet<string> | null>(null);
-  const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
-  const [error, setError] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState<TenantBlock | null>(null);
-  const [live, setLive] = useState<RealtimeStatus | null>(null);
-  const [polling, setPolling] = useState(false);
   // Сонгосон машин (зөвхөн ID — байршлыг самбар өөрөө store-оос уншина).
   const [selected, setSelected] = useState<string | null>(initialUnit);
   // «Явсан зам» холбоосоор ирсэн бол тоглуулагч шууд нээлттэй.
@@ -109,86 +86,13 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
   const alive = useRef(false);
 
   useEffect(() => {
-    let cancelled = false;
-    let disconnect: (() => void) | undefined;
     alive.current = true;
-    // Мессеж ирэхээ больсон машиныг хугацаагаар `offline` болгоно (API-тай ижил 15 мин).
-    const sweep = setInterval(() => {
-      store.getState().expire(Date.now());
-    }, EXPIRE_EVERY_MS);
-    const poll = createPollFallback(store, toLogin);
-    // Бүртгэл (нэр, icon, өнгө) — амжилтгүй бол анхдагч icon/өнгөөр үргэлжилнэ, газрын зургийг зогсоохгүй.
-    let statesLoaded = false;
-    // Бүртгэл ба төлөвийн аль нь ч түрүүлж ирж болно — хоёуланд нь дахин тоолно.
-    const recount = (): void => {
-      if (!statesLoaded) return;
-      const { units, info } = store.getState();
-      const { total, placed } = countUnits(units, info);
-      setSummary(`${String(total)} машин, ${String(placed)} нь газрын зураг дээр`);
-    };
-    loadAllUnits()
-      .then((list) => {
-        if (cancelled) return;
-        store.getState().setInfo(list);
-        recount();
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setInfoFailed(true);
-        if (!cancelled && !(err instanceof AuthRequiredError) && !(err instanceof TenantBlockedError)) {
-          console.warn('Машинуудын бүртгэл ачаалагдсангүй — анхдагч icon-оор харуулна:', err);
-        }
-      });
-    const onStatus = (s: RealtimeStatus): void => {
-      if (cancelled) return;
-      setLive(s);
-      if (needsPolling(s)) poll.start();
-      else poll.stop();
-      setPolling(poll.active);
-    };
-    loadAllStates()
-      .then(({ states, rejected }) => {
-        if (cancelled) return;
-        store.getState().replaceAll(states);
-        statesLoaded = true;
-        recount();
-        if (rejected > 0) console.warn(`${String(rejected)} машины төлөв хэлбэр буруу тул алгассан`);
-        // Эхний төлөвийн дараа: эрт ирсэн шинэчлэлийг replaceAll дарахгүй.
-        // Бодит цагийн алдаа машинуудын жагсаалтыг «ачаалж чадсангүй» болгохгүй — зөвхөн төлөвийн мөрөнд.
-        return connectRealtime(store, onStatus, toLogin)
-          .then((stop) => {
-            if (cancelled) stop();
-            else disconnect = stop;
-          })
-          .catch((err: unknown) => {
-            console.error('Бодит цагийн холболт амжилтгүй:', err);
-            onStatus('error');
-          });
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        if (err instanceof AuthRequiredError) {
-          toLogin();
-          return;
-        }
-        if (err instanceof TenantBlockedError) {
-          setSummary('');
-          setBlocked(err.block);
-          return;
-        }
-        console.error(err);
-        setSummary('');
-        setError(err instanceof Error ? err.message : 'Машинуудыг ачаалж чадсангүй');
-      });
     return () => {
-      cancelled = true;
       alive.current = false;
-      clearInterval(sweep);
-      poll.stop();
-      disconnect?.();
       layer.current?.detach();
       layer.current = undefined;
     };
-  }, [store]);
+  }, []);
 
   const onReady = useCallback(
     (map: MlMap) => {
@@ -349,6 +253,9 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
               <GeofenceToggle map={map} kind="geofences" />
             </IfModule>
             <GeofenceToggle map={map} kind="places" />
+            <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/multi">
+              Зэрэг харах
+            </Link>
           </div>
         )}
         {picks && !error && (
@@ -399,13 +306,7 @@ export default function UnitsMap({ initialUnit = null }: { initialUnit?: string 
           summary && (
             <p className="nm-panel map-status" role="status">
               {summary}
-              {live && (
-                <span className="map-status__live">
-                  {' · '}
-                  {LIVE_LABEL[live]}
-                  {polling && POLLING_LABEL}
-                </span>
-              )}
+              {live && <span className="map-status__live"> · {live}</span>}
             </p>
           )
         )}

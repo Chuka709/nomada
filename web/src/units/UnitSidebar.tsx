@@ -4,6 +4,7 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { COMPARE_COLORS, MAX_COMPARE, type Pick } from '@/track/compare';
+import { MAX_MULTI } from '@/multi/multi';
 import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { buildTree, type Group, listGroups, subtreeOf } from './groups-api';
@@ -56,6 +57,7 @@ export default function UnitSidebar({
   infoFailed,
   selected,
   picks,
+  multi = false,
   onSelect,
   onCompare,
   onFilter,
@@ -65,11 +67,13 @@ export default function UnitSidebar({
   view: UnitsView;
   infoFailed: boolean;
   selected: string | null;
-  /** Зам харьцуулах горимд сонгосон машинууд; `null` — ердийн горим. */
+  /** Зам харьцуулах эсвэл зэрэг харахад сонгосон машинууд; `null` — ердийн горим. */
   picks: readonly Pick[] | null;
+  /** «Зэрэг харах» хуудас: үргэлж сонгох горимтой, машин бүр өнгөгүй. */
+  multi?: boolean;
   /** Машин сонгох; харьцуулах горимд — нэмэх/хасах. */
   onSelect: (unitId: string) => void;
-  onCompare: (on: boolean) => void;
+  onCompare?: (on: boolean) => void;
   /** Газрын зурагт үлдэх машинууд; `null` — шүүлтгүй. Тогтвортой функц байна. */
   onFilter: (ids: ReadonlySet<string> | null) => void;
   onClose: () => void;
@@ -124,6 +128,7 @@ export default function UnitSidebar({
     [onFilter],
   );
 
+  const max = multi ? MAX_MULTI : MAX_COMPARE;
   const list = useRef<HTMLDivElement>(null);
   const [port, setPort] = useState({ top: 0, height: 800 });
   useEffect(() => {
@@ -229,20 +234,22 @@ export default function UnitSidebar({
           </div>
         )}
         <div className="side__compare">
-          <button
-            type="button"
-            className="nm-btn nm-btn--secondary nm-btn--sm"
-            aria-pressed={picks !== null}
-            onClick={() => {
-              onCompare(picks === null);
-            }}
-          >
-            {picks ? 'Харьцуулалтыг дуусгах' : 'Зам харьцуулах'}
-          </button>
+          {onCompare && (
+            <button
+              type="button"
+              className="nm-btn nm-btn--secondary nm-btn--sm"
+              aria-pressed={picks !== null}
+              onClick={() => {
+                onCompare(picks === null);
+              }}
+            >
+              {picks ? 'Харьцуулалтыг дуусгах' : 'Зам харьцуулах'}
+            </button>
+          )}
           {picks && (
             <>
               <span className="nm-muted" role="status">
-                {picks.length}/{MAX_COMPARE} машин
+                {picks.length}/{max} машин
               </span>
               <button
                 type="button"
@@ -286,9 +293,7 @@ export default function UnitSidebar({
                   now={now}
                   selected={r.info.id === selected}
                   pick={
-                    picks
-                      ? (picks.find((p) => p.id === r.info.id) ?? (picks.length < MAX_COMPARE ? 'free' : 'full'))
-                      : null
+                    picks ? (picks.find((p) => p.id === r.info.id) ?? (picks.length < max ? 'free' : 'full')) : null
                   }
                   onSelect={onSelect}
                 />
@@ -335,7 +340,10 @@ function Row({
       }}
     >
       {pick ? (
-        <span className="side__pick" style={picked ? { background: COMPARE_COLORS[picked.slot] } : undefined}>
+        <span
+          className="side__pick"
+          style={picked ? { background: COMPARE_COLORS[picked.slot] ?? 'var(--brand)' } : undefined}
+        >
           {picked && (
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="m4 8.5 2.5 2.5L12 5.5" strokeLinecap="round" strokeLinejoin="round" />

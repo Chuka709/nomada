@@ -20,6 +20,8 @@ export function followUnit(
   store: UnitsStore,
   unitId: string,
   onStop: () => void,
+  /** Самбарт халхлагдаагүй хэсгийн төв рүү. */
+  offset: (map: Pick<MlMap, 'getContainer'>) => [number, number] = mapOffset,
 ): () => void {
   let last = '';
   const go = (): void => {
@@ -30,7 +32,7 @@ export function followUnit(
     // Эхний удаа машин танигдах хүртэл ойртуулна, дараа нь хэрэглэгчийн zoom хэвээр.
     const zoom = last === '' ? { zoom: Math.max(map.getZoom(), MIN_ZOOM) } : {};
     last = key;
-    map.easeTo({ center: [p.lon, p.lat], duration: 600, offset: mapOffset(map), ...zoom });
+    map.easeTo({ center: [p.lon, p.lat], duration: 600, offset: offset(map), ...zoom });
   };
   const unsubscribe = store.subscribe(go);
   map.on('dragstart', onStop);
