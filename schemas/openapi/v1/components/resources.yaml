@@ -72,6 +72,60 @@ components:
         session_id:
           description: Энэ нэвтрэлт (`GET /me/sessions`-ийн `id`). `null` — токенд session байхгүй.
           type: [string, 'null']
+    AnnouncementKind:
+      description: '`release` — шинэчлэл; `notice` — зарлал; `maintenance` — засварын ажил.'
+      type: string
+      enum: [release, notice, maintenance]
+    Announcement:
+      type: object
+      required: [id, kind, title, body, published_at, work_from, until, unread]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/AnnouncementKind'
+        title:
+          type: string
+          maxLength: 120
+        body:
+          description: Энгийн бичвэр. `- `-ээр эхэлсэн мөр жагсаалт.
+          type: string
+          maxLength: 5000
+        published_at:
+          type: string
+          format: date-time
+        work_from:
+          description: Засвар эхлэх хугацаа; бусад төрөлд `null`.
+          type: [string, 'null']
+          format: date-time
+        until:
+          description: Засвар дуусах, зарлал хүчинтэй байх хугацаа; шинэчлэлд `null`.
+          type: [string, 'null']
+          format: date-time
+        unread:
+          type: boolean
+    AnnouncementBanner:
+      type: object
+      required: [id, kind, title, work_from, until, ongoing]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/AnnouncementKind'
+        title:
+          type: string
+          maxLength: 120
+        work_from:
+          description: Засвар эхлэх хугацаа; бусад төрөлд `null`.
+          type: [string, 'null']
+          format: date-time
+        until:
+          description: Засвар дуусах, зарлал хүчинтэй байх хугацаа; шинэчлэлд `null`.
+          type: [string, 'null']
+          format: date-time
+        ongoing:
+          description: Засвар явагдаж байна.
+          type: boolean
     SupportTicket:
       type: object
       required: [id, number, subject, category, urgent, status, mine, unread, author, created_at, last_at]

@@ -51,6 +51,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/me/sessions': 'tenant',
   'DELETE /v1/me/sessions/:session_id': 'tenant',
   'POST /v1/realtime/token': 'scoped',
+  // Бүх байгууллагад адил зарлал; уншсан тэмдэглэгээ: announcements.int.test.ts.
+  'GET /v1/announcements': 'tenant',
+  'GET /v1/announcements/active': 'tenant',
+  'POST /v1/announcements/read': 'tenant',
   // Бусдын хүсэлт: support-tickets.int.test.ts.
   'GET /v1/support/tickets': 'tenant',
   'POST /v1/support/tickets': 'tenant',

@@ -2,6 +2,7 @@
 // хийгдээгүй хэсэг (Түүх, Тайлан, …) 404 руу хөтлөхгүйн тулд нуугдана, хуудас нэмэгдэх бүрт NAV-д нэмнэ.
 import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
+import { AnnouncementBar } from '@/announcements/AnnouncementBar';
 import { ChatNav } from '@/chat/ChatNav';
 import type { Module } from '@/billing/module-text';
 import { SupportNav } from '@/support/SupportNav';
@@ -32,60 +33,63 @@ export function initials(email: string): string {
 /** `current` — одоогийн хуудасны зам; цэсэнд байхгүй хуудсанд (жишээ нь тохиргоо) аль нь ч тодрохгүй. */
 export function TopBar({ current, email }: { current: string; email: string }) {
   return (
-    <header className="nm-topbar">
-      <Logo />
-      <nav aria-label="Үндсэн">
-        {NAV.map((n) => {
-          const link = (
-            <Link key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined}>
-              {n.label}
-            </Link>
-          );
-          return n.module ? (
-            <IfModule key={n.href} module={n.module}>
-              {link}
-            </IfModule>
-          ) : (
-            link
-          );
-        })}
-        <IfModule module="delivery">
-          <ChatNav current={current === '/chat'} />
-        </IfModule>
-        <IfModule module="alerts">
-          <AlertsNav current={current === '/alerts'} user={email} />
-        </IfModule>
-      </nav>
-      <SupportNav current={current === '/support'} />
-      <Link
-        href="/settings/unit-fields"
-        className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link"
-        aria-label="Тохиргоо"
-        title="Тохиргоо"
-        aria-current={current.startsWith('/settings') ? 'page' : undefined}
-      >
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-          <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path
-            d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-        </svg>
-      </Link>
-      <AccountMenu initials={initials(email)}>
-        <div className="app-account__who">{email}</div>
-        <Link href="/settings/preferences" className="nm-btn nm-btn--ghost nm-btn--sm">
-          Миний тохиргоо
+    <>
+      <header className="nm-topbar">
+        <Logo />
+        <nav aria-label="Үндсэн">
+          {NAV.map((n) => {
+            const link = (
+              <Link key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined}>
+                {n.label}
+              </Link>
+            );
+            return n.module ? (
+              <IfModule key={n.href} module={n.module}>
+                {link}
+              </IfModule>
+            ) : (
+              link
+            );
+          })}
+          <IfModule module="delivery">
+            <ChatNav current={current === '/chat'} />
+          </IfModule>
+          <IfModule module="alerts">
+            <AlertsNav current={current === '/alerts'} user={email} />
+          </IfModule>
+        </nav>
+        <SupportNav current={current === '/support'} />
+        <Link
+          href="/settings/unit-fields"
+          className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link"
+          aria-label="Тохиргоо"
+          title="Тохиргоо"
+          aria-current={current.startsWith('/settings') ? 'page' : undefined}
+        >
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <path
+              d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
         </Link>
-        <LogoutForm>
-          <button type="submit" className="nm-btn nm-btn--ghost nm-btn--sm">
-            Гарах
-          </button>
-        </LogoutForm>
-      </AccountMenu>
-    </header>
+        <AccountMenu initials={initials(email)}>
+          <div className="app-account__who">{email}</div>
+          <Link href="/settings/preferences" className="nm-btn nm-btn--ghost nm-btn--sm">
+            Миний тохиргоо
+          </Link>
+          <LogoutForm>
+            <button type="submit" className="nm-btn nm-btn--ghost nm-btn--sm">
+              Гарах
+            </button>
+          </LogoutForm>
+        </AccountMenu>
+      </header>
+      <AnnouncementBar />
+    </>
   );
 }

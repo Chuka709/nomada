@@ -16,6 +16,7 @@ import { AdminAuthGuard, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal
 import { ADMIN_DB_OPTIONS, PlatformDbService, type AdminDbOptions } from '../db/platform-db.service';
 import { ADMIN_CLICKHOUSE, AdminClickHouseClient } from './admin-clickhouse';
 import { UserIdp } from '../idp/user-idp';
+import { AdminAnnouncementsController } from './announcements.controller';
 import { AdminBillingController } from './billing.controller';
 import { InstallationsController } from './installations.controller';
 import { AdminInvoicesController } from './invoices.controller';
@@ -121,7 +122,7 @@ export class AdminHealthController {
     { provide: APP_GUARD, useClass: AdminAuthGuard },
     { provide: APP_FILTER, useClass: ProblemFilter },
   ],
-  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController, AdminAnnouncementsController],
   exports: [PlatformDbService],
 })
 export class AdminModule {}

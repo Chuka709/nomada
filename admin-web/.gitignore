@@ -20,6 +20,8 @@ AGENTS.md
 /src/server/same-origin.ts
 /src/server/seal.ts
 /src/server/session.ts
+/src/announcements/AnnouncementBody.tsx
+/src/announcements/announcement-text.ts
 /src/billing/InvoiceSheet.tsx
 /src/billing/invoice-text.ts
 /src/billing/module-text.ts
