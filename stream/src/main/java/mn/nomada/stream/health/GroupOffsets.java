@@ -15,7 +15,7 @@ import org.apache.kafka.common.IsolationLevel;
 import org.apache.kafka.common.TopicPartition;
 
 /**
- * Consumer group-ийн committed offset ба partition-ийн end (read_committed LSO). {@link
+ * Consumer group-ийн committed offset, partition-ийн эхлэл ба end (read_committed LSO). {@link
  * StallWatchdog} ба {@link ConsumerLag} хоёулаа ашиглана.
  */
 final class GroupOffsets {
@@ -31,25 +31,30 @@ final class GroupOffsets {
             .listConsumerGroupOffsets(group)
             .partitionsToOffsetAndMetadata()
             .get(ms, TimeUnit.MILLISECONDS);
-    Map<TopicPartition, OffsetSpec> request = new HashMap<>();
+    Map<TopicPartition, OffsetSpec> latest = new HashMap<>();
+    Map<TopicPartition, OffsetSpec> earliest = new HashMap<>();
     committed.forEach((tp, om) -> {
       if (om != null) {
-        request.put(tp, OffsetSpec.latest());
+        latest.put(tp, OffsetSpec.latest());
+        earliest.put(tp, OffsetSpec.earliest());
       }
     });
-    if (request.isEmpty()) {
+    if (latest.isEmpty()) {
       return Map.of();
     }
+    Map<TopicPartition, ListOffsetsResultInfo> starts =
+        admin.listOffsets(earliest).all().get(ms, TimeUnit.MILLISECONDS);
     Map<TopicPartition, ListOffsetsResultInfo> ends =
         admin
-            .listOffsets(request, new ListOffsetsOptions(IsolationLevel.READ_COMMITTED))
+            .listOffsets(latest, new ListOffsetsOptions(IsolationLevel.READ_COMMITTED))
             .all()
             .get(ms, TimeUnit.MILLISECONDS);
     Map<TopicPartition, StallDetector.Offsets> out = new HashMap<>();
     ends.forEach((tp, info) -> {
       OffsetAndMetadata om = committed.get(tp);
-      if (om != null) {
-        out.put(tp, new StallDetector.Offsets(om.offset(), info.offset()));
+      ListOffsetsResultInfo first = starts.get(tp);
+      if (om != null && first != null) {
+        out.put(tp, new StallDetector.Offsets(om.offset(), first.offset(), info.offset()));
       }
     });
     return out;

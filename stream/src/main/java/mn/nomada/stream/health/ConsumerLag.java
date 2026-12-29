@@ -78,7 +78,7 @@ public final class ConsumerLag implements AutoCloseable {
       try {
         long sum = 0;
         for (StallDetector.Offsets o : GroupOffsets.read(admin, group, callTimeout).values()) {
-          sum += Math.max(0, o.end() - o.committed());
+          sum += o.lag();
         }
         lag.set(sum);
       } catch (ExecutionException | TimeoutException | RuntimeException e) {

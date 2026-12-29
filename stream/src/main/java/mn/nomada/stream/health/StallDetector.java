@@ -18,15 +18,27 @@ import org.apache.kafka.common.TopicPartition;
  * <p>Зөвхөн амжилттай ажиглалтын хоорондох хугацааг тоолно: Kafka хүрэхгүй үед ({@link #unknown()})
  * цаг зогсоно — Kafka буцаж ирмэгц stream сэргэх боломжтой байх ёстой, эс бөгөөс дахин эхлүүлэх нь
  * тус болохгүй. Committed offset-гүй partition-ийг алгасна (group хараахан уншаагүй).
+ *
+ * <p>Committed offset-оос хойших бичлэг retention-оор устсан бол ({@code committed < start}) унших
+ * зүйлгүй: consumer байрлалаа шилжүүлсэн ч шинэ бичлэг иртэл commit хийдэггүй. Ийм partition-д анх
+ * харсан end-ээс хойш ирсэн бичлэгийг л lag гэж тооцно — эс бөгөөс процессыг дуусашгүй дахин
+ * эхлүүлнэ.
  */
 public final class StallDetector {
 
   /** Нэг partition-ийн ажиглалт. */
-  public record Offsets(long committed, long end) {}
+  public record Offsets(long committed, long start, long end) {
+
+    /** Хадгалагдаж буй, боловсруулаагүй бичлэг. */
+    long lag() {
+      return Math.max(0, end - Math.max(committed, start));
+    }
+  }
 
   private final Duration timeout;
   private final Map<TopicPartition, Long> lastCommitted = new HashMap<>();
   private final Map<TopicPartition, Long> stalledMillis = new HashMap<>();
+  private final Map<TopicPartition, Long> expiredEnd = new HashMap<>();
   private long lastObservedAt = Long.MIN_VALUE;
 
   public StallDetector(Duration timeout) {
@@ -39,7 +51,7 @@ public final class StallDetector {
   /**
    * Шинэ ажиглалт. Аль нэг partition {@code timeout}-оос удаан гацсан бол шалтгааныг буцаана.
    *
-   * @param offsets group-ийн committed offset-тай partition бүрийн committed ба end (LSO)
+   * @param offsets group-ийн committed offset-тай partition бүрийн committed, эхлэл, end (LSO)
    * @param nowMillis одоогийн цаг (monotonic байх албагүй — сөрөг зөрүүг 0 гэж үзнэ)
    */
   public Optional<String> observe(Map<TopicPartition, Offsets> offsets, long nowMillis) {
@@ -49,6 +61,7 @@ public final class StallDetector {
     // Assignment өөрчлөгдсөн, topic устсан partition-ыг мартана.
     lastCommitted.keySet().retainAll(offsets.keySet());
     stalledMillis.keySet().retainAll(offsets.keySet());
+    expiredEnd.keySet().retainAll(offsets.keySet());
 
     TopicPartition worst = null;
     long worstMillis = 0;
@@ -58,7 +71,13 @@ public final class StallDetector {
       Long previous = lastCommitted.put(tp, o.committed());
       // > 1: transaction-оор бичигдсэн topic-ийн сүүлийн commit marker нэг offset эзэлдэг — гүйцсэн
       // read_committed consumer ч end − committed = 1 үлдэж болно (sink-ийн group-д ажиглагдсан).
-      boolean lagging = o.end() - o.committed() > 1;
+      long from = o.committed();
+      if (o.committed() < o.start()) {
+        from = expiredEnd.computeIfAbsent(tp, k -> o.end());
+      } else {
+        expiredEnd.remove(tp);
+      }
+      boolean lagging = o.end() - from > 1;
       boolean progressed = previous == null || o.committed() != previous;
       if (!lagging || progressed) {
         stalledMillis.remove(tp);
