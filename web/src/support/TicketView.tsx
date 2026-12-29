@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { ListState } from '@/users/ListState';
 import { closeTicket, getTicket, markRead, postMessage, STATUS_LABEL, type TicketDetail } from './support-api';
@@ -17,19 +17,29 @@ export function TicketView({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
 
+  // Бичих, хаахаас өмнө эхэлсэн асуулгын хоцорсон хариу шинэ төлөвийг дарахгүй.
+  const changes = useRef(0);
+
   const show = useCallback((t: TicketDetail) => {
-    // Хоцорсон хуучин хариу шинийг дарахгүй.
-    setTicket((old) => (old && old.t.messages.length > t.messages.length ? old : { t, now: new Date() }));
+    setTicket({ t, now: new Date() });
     setFailed(null);
     if (t.unread) markRead(t.id).catch(() => undefined);
   }, []);
-  const load = useCallback(
-    () =>
-      getTicket(id).then(show, (err: unknown) => {
+  const load = useCallback(() => {
+    const started = changes.current;
+    return getTicket(id).then(
+      (t) => {
+        if (started === changes.current) show(t);
+      },
+      (err: unknown) => {
         setFailed(handle(err));
-      }),
-    [id, show, handle],
-  );
+      },
+    );
+  }, [id, show, handle]);
+  const changed = (t: TicketDetail) => {
+    changes.current += 1;
+    show(t);
+  };
   useEffect(() => {
     void load();
     const timer = setInterval(() => {
@@ -80,7 +90,7 @@ export function TicketView({ id }: { id: string }) {
               setClosing(true);
               setError(null);
               closeTicket(t.id)
-                .then(show, (err: unknown) => {
+                .then(changed, (err: unknown) => {
                   setError(handle(err));
                 })
                 .finally(() => {
@@ -102,7 +112,7 @@ export function TicketView({ id }: { id: string }) {
         label={t.status === 'closed' ? 'Дахин бичвэл хүсэлт нээгдэнэ' : 'Нэмж бичих'}
         action="Илгээх"
         send={async (d) => {
-          show(await postMessage(t.id, d));
+          changed(await postMessage(t.id, d));
         }}
         onError={handle}
       />

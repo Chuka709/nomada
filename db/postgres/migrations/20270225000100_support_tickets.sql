@@ -6,7 +6,8 @@
 CREATE SEQUENCE support_ticket_number AS bigint START 1001;
 CREATE TABLE support_tickets (
   tenant_id     uuid        NOT NULL REFERENCES tenants (id),
-  id            uuid        NOT NULL,
+  -- Ажилтны тал зөвхөн id-аар хайна: байгууллага дамнан ч давхцахгүй.
+  id            uuid        NOT NULL UNIQUE,
   -- Утсаар ярихад хэлэх дугаар, бүх байгууллагад давхардахгүй.
   number        bigint      NOT NULL DEFAULT nextval('support_ticket_number') UNIQUE,
   created_by    uuid        NOT NULL,

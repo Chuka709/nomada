@@ -252,7 +252,7 @@ export function composeDataExport(m: DataExportMail, token: string, webUrl: stri
   };
 }
 
-/** Гэрээ дуусах: хаасан, 7 хоногийн өмнөх сануулга, устгасны баталгаа. Архивын 12 сарыг ил хэлнэ (ADR-0026). */
+/** Дэмжлэгийн хүсэлт: мессежийн агуулга орохгүй, холбоосоор нэвтэрч уншина. */
 export function composeSupport(m: SupportMail, base: string): Text {
   const about = `№${String(m.number)} «${m.subject}»`;
   if (m.kind === 'reply') {
@@ -270,6 +270,7 @@ export function composeSupport(m: SupportMail, base: string): Text {
     link: { label: 'Хүсэлтийг нээх', url: `${base}/support/${m.ticket_id}` },
   };
 }
+/** Гэрээ дуусах: хаасан, 7 хоногийн өмнөх сануулга, устгасны баталгаа. Архивын 12 сарыг ил хэлнэ (ADR-0026). */
 export function composeClosing(m: ClosingMail, webUrl: string): Text {
   const day = (at: Date): string => when(at, m.timezone).slice(0, 10);
   if (m.kind === 'deleted') {

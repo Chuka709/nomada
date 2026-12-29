@@ -60,6 +60,7 @@ describe('дэмжлэгийн хүсэлт', () => {
     expect((await api.post(URL, viewer, fresh(1))).statusCode).toBe(200);
     expect(await list(viewer)).toHaveLength(1);
     expect((await api.post(URL, boss, fresh(1))).statusCode).toBe(409);
+    expect((await api.post(URL, stranger, fresh(1))).statusCode).toBe(409);
     for (const bad of [{ subject: ' a ' }, { category: 'x' }, { body: '  ' }, { body: 'x'.repeat(5001) }, { extra: 1 }])
       expect((await api.post(URL, viewer, fresh(9, bad))).statusCode).toBe(400);
     expect((await api.get(`${URL}?after=xx`, viewer)).statusCode).toBe(400);

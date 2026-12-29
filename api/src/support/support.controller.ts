@@ -88,7 +88,7 @@ function accepted(result: string | undefined, limit: string): void {
   if (result === 'limit') throw new HttpException(limit, 429);
   if (result === 'missing') throw new NotFoundException();
 }
-/** Харилцагчид харагдахгүй тэмдэглэлийн id-тай давхцсан. */
+/** Харилцагчид харагдахгүй тэмдэглэлийн, эсвэл өөр байгууллагын id-тай давхцсан. */
 function taken(err: unknown): never {
   if ((err as { code?: unknown }).code === '23505') throw new ConflictException('id: өөр зүйлд ашигласан');
   throw err;
@@ -128,11 +128,13 @@ export class SupportController {
   @HttpCode(200)
   async open(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<TicketDetail> {
     const b = parse(OpenBody, body);
-    return this.db.withTenant(p.tenantId, async (tx) => {
-      const [r] = await tx.query<{ result: string }>(OPEN_SQL, [b.id, p.userId, b.subject, b.category, b.urgent, b.body]);
-      accepted(r?.result, 'Өдөрт 10 хүсэлт нээнэ. Өмнөх хүсэлтдээ нэмж бичнэ үү');
-      return this.#one(tx, p, b.id);
-    });
+    return this.db
+      .withTenant(p.tenantId, async (tx) => {
+        const [r] = await tx.query<{ result: string }>(OPEN_SQL, [b.id, p.userId, b.subject, b.category, b.urgent, b.body]);
+        accepted(r?.result, 'Өдөрт 10 хүсэлт нээнэ. Өмнөх хүсэлтдээ нэмж бичнэ үү');
+        return this.#one(tx, p, b.id);
+      })
+      .catch(taken);
   }
 
   @Get('tickets/:ticket_id')
