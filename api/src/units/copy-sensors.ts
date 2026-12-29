@@ -68,20 +68,30 @@ export function merged(from: Settings, to: Settings | null, calibration: boolean
   return { ...next, unit: '', show: false, calibrations: [{ valid_from: null, valid_min: null, valid_max: null, table: [] }] };
 }
 
-export async function copySensors(
+/** Загварт хадгалах, хуулах мэдрэгч: машинаас үл хамаарна. `id` нь эх мэдрэгчийнх. */
+export type PickedSensor = Settings & { id: string; name: string };
+
+export async function pickSensors(tx: TenantTx, tenantId: string, sourceId: string, ids: readonly string[]): Promise<PickedSensor[]> {
+  if (ids.length === 0) return [];
+  const picked = (await tx.query<Sensor>(LIST_SQL, [tenantId, [sourceId]])).filter((s) => ids.includes(s.id));
+  if (picked.length !== ids.length) throw new BadRequestException('sensor_ids: эх машинд байхгүй мэдрэгч байна');
+  const now = Date.now();
+  return picked.map((s) => ({ ...merged(s, null, true, now), id: s.id, name: s.name }));
+}
+
+export async function applySensors(
   tx: TenantTx,
   tenantId: string,
-  sourceId: string,
+  picked: readonly PickedSensor[],
   targets: readonly { id: string; name: string }[],
-  o: { ids: readonly string[]; calibration: boolean; write: boolean },
+  o: { calibration: boolean; write: boolean },
 ): Promise<Map<string, SensorChange[]>> {
   const out = new Map<string, SensorChange[]>();
-  if (o.ids.length === 0) return out;
-  const all = await tx.query<Sensor>(LIST_SQL, [tenantId, [sourceId, ...targets.map((t) => t.id)]]);
-  const picked = all.filter((s) => s.unit_id === sourceId && o.ids.includes(s.id));
-  if (picked.length !== o.ids.length) throw new BadRequestException('sensor_ids: эх машинд байхгүй мэдрэгч байна');
+  if (picked.length === 0) return out;
   const have = new Map<string, Sensor[]>();
-  for (const s of all) have.set(s.unit_id, [...(have.get(s.unit_id) ?? []), s]);
+  for (const s of await tx.query<Sensor>(LIST_SQL, [tenantId, targets.map((t) => t.id)])) {
+    have.set(s.unit_id, [...(have.get(s.unit_id) ?? []), s]);
+  }
   const now = Date.now();
   const inserts: (Settings & { unit_id: string; name: string; position: number })[] = [];
   const updates: (Settings & { id: string })[] = [];

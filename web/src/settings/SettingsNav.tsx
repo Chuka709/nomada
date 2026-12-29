@@ -30,6 +30,7 @@ export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] 
       { href: '/settings/export', label: 'Өгөгдлөө татах' },
       { href: '/settings/groups', label: 'Машины бүлэг' },
       { href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' },
+      { href: '/settings/unit-templates', label: 'Тохиргооны загвар' },
       { href: '/settings/driver-fields', label: 'Жолоочийн нэмэлт талбар' },
       { href: '/settings/place-fields', label: 'Цэгийн нэмэлт талбар' },
     ],

@@ -30,7 +30,7 @@ const Calibration = z.object({
 export type Calibration = z.infer<typeof Calibration>;
 // Шинэ хувилбарын API-д нэмэгдсэн төрөл жагсаалтыг унагахгүй.
 export const Kind = z.enum(SENSOR_KINDS as [SensorKind, ...SensorKind[]]).catch('custom');
-const Sensor = z.object({
+export const Sensor = z.object({
   id: z.string(),
   name: z.string(),
   kind: Kind,
