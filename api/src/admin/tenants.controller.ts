@@ -61,6 +61,21 @@ const OwnerBody = z.strictObject({
   reason,
 });
 
+const ReasonBody = z.strictObject({ reason });
+
+export interface AdminDataExport {
+  id: string;
+  by_staff: boolean;
+  status: 'queued' | 'running' | 'ready' | 'failed' | 'expired';
+  units_done: number;
+  units_total: number;
+  bytes: number | null;
+  created_at: Date;
+  finished_at: Date | null;
+  expires_at: Date | null;
+  links: { email: string; state: 'pending' | 'sent' | 'failed' | 'skipped' }[];
+}
+
 export interface AdminTenant {
   id: string;
   name: string;
@@ -123,6 +138,8 @@ function dbError(err: unknown): unknown {
       return new BadRequestException('утга хязгаараас гадуур');
     case '55000':
       return new ConflictException('байгууллага аль хэдийн эзэнтэй');
+    case '54000':
+      return new ConflictException('сүүлийн 7 хоногт 3 багц бэлдсэн');
     case '23505':
       return new ConflictException();
     default:
@@ -245,6 +262,44 @@ export class TenantsController {
       return { user_id: row.user_id, email_sent: sent };
     } catch (err) {
       if (err instanceof EmailTakenError) throw new ConflictException('и-мэйл өөр байгууллагад бүртгэлтэй');
+      throw dbError(err);
+    }
+  }
+
+  /** Байгууллагын татах багцууд ба холбоосын и-мэйл, шинэ нь эхэндээ. */
+  @Get(':id/data-exports')
+  @RequireStaff('data_exports.send')
+  @Header('Cache-Control', 'no-store')
+  async dataExports(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string): Promise<{ items: AdminDataExport[] }> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    try {
+      return {
+        items: await this.db.query<AdminDataExport>(
+          `SELECT id::text, by_staff, status, units_done, units_total, bytes::float8 AS bytes, created_at, finished_at, expires_at, links
+             FROM platform.data_exports($1, $2)`,
+          [staff.staffId, id],
+        ),
+      };
+    } catch (err) {
+      throw dbError(err);
+    }
+  }
+
+  /** Эзэнд татах холбоос и-мэйлээр: бэлэн багц байвал шууд (`sent`), үгүй бол бэлдээд (`preparing`). */
+  @Post(':id/data-exports')
+  @HttpCode(202)
+  @RequireStaff('data_exports.send')
+  async sendDataExport(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string, @Body() body: unknown): Promise<{ result: 'sent' | 'preparing' }> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = ReasonBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    try {
+      const [row] = await this.db.query<{ result: 'sent' | 'preparing' }>('SELECT platform.send_data_export($1, $2, $3) AS result', [
+        staff.staffId, id, parsed.data.reason,
+      ]);
+      if (!row) throw new Error('send_data_export хоосон');
+      return row;
+    } catch (err) {
       throw dbError(err);
     }
   }

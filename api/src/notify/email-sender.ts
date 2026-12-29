@@ -1,7 +1,7 @@
 import { createTransport } from 'nodemailer';
 import { FILE_TYPE, fileName, invoicePdf, type InvoiceUnitRow, invoiceXlsx } from '../billing/invoice-files';
-import { compose, composeDocuments, composeInvoice, composeLogin, composeReport, html, plain, type Text } from './messages';
-import type { DocumentMail, InvoiceMail, LoginMail, Outcome, ReportMail, Send } from './types';
+import { compose, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, html, plain, type Text } from './messages';
+import type { DataExportMail, DocumentMail, InvoiceMail, LoginMail, Outcome, ReportMail, Send } from './types';
 
 export interface SmtpOptions {
   host: string;
@@ -29,6 +29,7 @@ export function emailSender(o: SmtpOptions): {
   sendInvoice: (m: InvoiceMail, units: readonly InvoiceUnitRow[]) => Promise<Outcome>;
   sendDocuments: (m: DocumentMail) => Promise<Outcome>;
   sendLogin: (m: LoginMail) => Promise<Outcome>;
+  sendDataExport: (m: DataExportMail, token: string) => Promise<Outcome>;
   close: () => void;
 } {
   const transport = createTransport({
@@ -101,6 +102,11 @@ export function emailSender(o: SmtpOptions): {
       deliver({ address: m.email, name: m.name }, m.message_id, composeLogin(m, o.webUrl), {
         label: 'Энэ и-мэйлийг тохируулах',
         url: `${o.webUrl}/settings/sessions`,
+      }),
+    sendDataExport: (m, token) =>
+      deliver({ address: m.email, name: m.name }, `${m.message_id}-${String(m.attempt)}`, composeDataExport(m, token, o.webUrl), {
+        label: 'Nomada',
+        url: o.webUrl,
       }),
     sendInvoice: async (m, units) => {
       const files: Attachment[] = [{ filename: fileName(m.doc, 'pdf'), content: await invoicePdf(m.doc), contentType: FILE_TYPE.pdf }];

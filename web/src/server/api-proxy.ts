@@ -24,6 +24,10 @@ const PASS_HEADERS = [
 ];
 /** Тайлан, нэхэмжлэлийн файл (≤ хэдэн арван МБ): хугацаа нь биеийг дамжуулж дуустал тооцогдоно, удаан холболтод 10 секунд хүрэхгүй. */
 const FILE_TIMEOUT_MS = 120_000;
+/** Байгууллагын бүх өгөгдөл: хэдэн ГБ. Толгой ирсний дараа удаан холболтод цагаар үргэлжилж болно. */
+const EXPORT_TIMEOUT_MS = 12 * 3_600_000;
+const isExport = (s: readonly string[]): boolean =>
+  (s[0] === 'data-exports' && s[2] === 'file') || (s[0] === 'data-export-links' && s[1] === 'file');
 const isFile = (s: readonly string[]): boolean =>
   (s.length === 4 && s[0] === 'reports' && (s[3] === 'file' || s[3] === 'map')) ||
   (s.at(-1) === 'file' && s.at(-3) === 'invoices') ||
@@ -105,13 +109,22 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   if (session) headers.set('authorization', `Bearer ${session.at}`);
   if (body !== undefined && ct) headers.set('content-type', ct);
 
+  const whole = isExport(req.segments);
+  const opening = new AbortController();
+  const timer = whole
+    ? setTimeout(() => {
+        opening.abort(new DOMException('timeout', 'TimeoutError'));
+      }, FILE_TIMEOUT_MS)
+    : undefined;
   let upstream: Response;
   try {
     upstream = await fetchFn(url, {
       method: req.method,
       headers,
       ...(body === undefined ? {} : { body }),
-      signal: AbortSignal.timeout(isFile(req.segments) ? FILE_TIMEOUT_MS : env.API_TIMEOUT_MS),
+      signal: whole
+        ? AbortSignal.any([opening.signal, AbortSignal.timeout(EXPORT_TIMEOUT_MS)])
+        : AbortSignal.timeout(isFile(req.segments) ? FILE_TIMEOUT_MS : env.API_TIMEOUT_MS),
       redirect: 'manual',
       cache: 'no-store',
     });
@@ -124,6 +137,8 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
     return timeout
       ? json(504, 'upstream_timeout', 'API хариу өгсөнгүй', cookie)
       : json(502, 'upstream_unavailable', 'API-д холбогдож чадсангүй', cookie);
+  } finally {
+    clearTimeout(timer);
   }
 
   const out = new Headers({ 'cache-control': 'no-store' });

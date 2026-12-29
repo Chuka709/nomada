@@ -1,5 +1,5 @@
 import { amount, invoiceTitle } from '../billing/invoice-files';
-import type { AlertSensor, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail } from './types';
+import type { AlertSensor, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail } from './types';
 
 // Мэдэгдлийн агуулга. Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -234,6 +234,21 @@ export function composeLogin(m: LoginMail, webUrl: string): Text {
       'Та биш бол тэр төхөөрөмжийг гаргаад, нууц үгээ солино уу.',
     ],
     link: { label: 'Нэвтэрсэн төхөөрөмжөө шалгах', url: `${webUrl}/settings/sessions` },
+  };
+}
+
+const fileSize = (n: number): string => (n < 1024 * 1024 ? '1 МБ-аас бага' : n < 1024 ** 3 ? `${String(Math.round(n / 1024 ** 2))} МБ` : `${(n / 1024 ** 3).toFixed(1)} ГБ`);
+/** Token нь `#`-ийн ард: серверийн лог, Referer-т үлдэхгүй. */
+export function composeDataExport(m: DataExportMail, token: string, webUrl: string): Text {
+  return {
+    subject: `${m.organization}: өгөгдлөө татах холбоос`,
+    title: `${m.organization}-ийн өгөгдөл бэлэн боллоо`,
+    lines: [
+      `Хэмжээ: ${fileSize(m.bytes)}`,
+      `Холбоос хүчинтэй: ${when(m.expires_at, m.timezone)} хүртэл`,
+      'Машин, жолооч, захиалга, байршлын түүх зэрэг байгууллагын бүх өгөгдөл багтсан. Холбоосыг бусдад бүү дамжуулаарай: нууц үггүй нээгдэнэ.',
+    ],
+    link: { label: 'Өгөгдлөө татах', url: `${webUrl}/export#${token}` },
   };
 }
 

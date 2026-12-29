@@ -51,6 +51,12 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/me/sessions': 'tenant',
   'DELETE /v1/me/sessions/:session_id': 'tenant',
   'POST /v1/realtime/token': 'scoped',
+  // Бусдын багц, холбоос: data-exports.int.test.ts.
+  'GET /v1/data-exports': 'tenant',
+  'POST /v1/data-exports': 'tenant',
+  'GET /v1/data-exports/:export_id/file': 'tenant',
+  'POST /v1/data-export-links/check': 'tenant',
+  'POST /v1/data-export-links/file': 'tenant',
   'GET /v1/device-models': 'scoped',
   'GET /v1/device-models/:model_id': 'scoped',
   'GET /v1/states': 'tenant',

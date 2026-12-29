@@ -78,6 +78,8 @@ tags:
     description: Үйлдлийн бүртгэл (M09).
   - name: Billing
     description: Модуль, үнэ.
+  - name: DataExports
+    description: Байгууллагын бүх өгөгдлийг татах.
   - name: ApiKeys
     description: Гадны системийн API түлхүүр (docs/16 «Нэвтрэлт ба эрх»).
   - name: Devices
@@ -4869,6 +4871,150 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+  /data-exports:
+    get:
+      tags: [DataExports]
+      operationId: listDataExports
+      summary: Байгууллагын өгөгдлийн багцууд
+      description: Сүүлийн 5, шинэ нь эхэндээ. Зөвхөн байгууллагын эзэн. Гэрээ зогссон (`suspended`) ч нээлттэй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 5
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/DataExport'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [DataExports]
+      operationId: requestDataExport
+      summary: Бүх өгөгдлийг бэлдүүлэх
+      description: |
+        Машин, төхөөрөмж, жолооч, захиалга, маршрут, цэг, геозон (KML), анхааруулга, байршлын бүх түүхийг (CSV) нэг ZIP
+        болгож ард нь бэлдэнэ. Бэлэн болсноос хойш 7 хоног татагдана. Нэг дор нэг, 7 хоногт 3 багц.
+      security:
+        - OAuth2: []
+      responses:
+        '202':
+          description: Дараалалд орлоо
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+  /data-exports/{export_id}/file:
+    parameters:
+      - name: export_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [DataExports]
+      operationId: downloadDataExport
+      summary: Багцыг татах
+      description: Татсан бүр үйлдлийн бүртгэлд (`data_export`) үлдэнэ.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+  /data-export-links/check:
+    post:
+      tags: [DataExports]
+      operationId: checkDataExportLink
+      summary: Өгөгдөл татах холбоосыг шалгах
+      description: Нэвтрэлтгүй. Дэмжлэгийн эзэнд и-мэйлээр илгээсэн холбоосын token хаягт биш, биед ирнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/DataExportToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [organization, bytes, expires_at]
+                properties:
+                  organization:
+                    type: string
+                  bytes:
+                    type: integer
+                    format: int64
+                    minimum: 0
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '410':
+          $ref: '#/components/responses/DataExportLinkGone'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /data-export-links/file:
+    post:
+      tags: [DataExports]
+      operationId: downloadDataExportByLink
+      summary: Холбоосоор татах
+      description: Нэвтрэлтгүй. Татсан бүр эзний нэрээр үйлдлийн бүртгэлд үлдэнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/DataExportToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '410':
+          $ref: '#/components/responses/DataExportLinkGone'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /audit-log:
     get:
       tags: [Audit]
@@ -4876,7 +5022,7 @@ paths:
       summary: Үйлдлийн бүртгэл
       description: |
         Байгууллагын тохиргоонд хэн, хэзээ, юуг, ямар утгаас ямар болгож өөрчилсөн; ямар тайлан (`report`), мессежийн
-        түүх (`unit_messages`) татсан (`action: export`). Шинэ нь эхэндээ. Эрх — `users.manage` ба
+        түүх (`unit_messages`), өгөгдлийн багц (`data_export`) татсан (`action: export`). Шинэ нь эхэндээ. Эрх — `users.manage` ба
         бүх машиныг харах; дуудагчид хаалттай төрлийн бичлэг (жишээ нь `drivers.view`-гүй бол жолооч) орохгүй. Захиалга,
         анхааруулга, чат өөрийн түүхтэй тул энд байхгүй. Бичлэгийг засах, устгах боломжгүй,
         1 жилийн дараа автоматаар устна.
@@ -4900,7 +5046,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, route, module, module_request]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, route, module, module_request]
         - name: object_id
           in: query
           schema:
@@ -9991,6 +10137,13 @@ paths:
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
 components:
+  responses:
+    DataExportLinkGone:
+      description: Холбоос хүчингүй (хугацаа дууссан, шинээр солигдсон, буруу). Шалтгааныг ялгахгүй
+      content:
+        application/problem+json:
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Problem'
   securitySchemes:
     InstallerApp:
       type: http

@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
+import { startExporter } from '../data-exports/exporter';
+import { DataExportsDb } from '../db/data-exports-db';
 import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/reports-db';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { readBadTimes, readPoints } from './point-reader';
@@ -26,17 +28,16 @@ export interface Reporter {
 
 /** Тайлан гаргагч (ADR-0020 §3): дарааллаас авч, ClickHouse-оос тооцож, S3-д бичнэ. /healthz, /metrics. */
 export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter> {
-  const db = new ReportsDb(
-    {
-      connectionString: env.REPORTS_DATABASE_URL,
-      role: env.REPORTS_DB_ROLE,
-      connectTimeoutMs: env.REPORTS_DB_CONNECT_TIMEOUT_MS,
-      statementTimeoutMs: env.REPORTS_DB_STATEMENT_TIMEOUT_MS,
-    },
-    (code) => {
-      log('warn', `сул холболтын алдаа ${code}`);
-    },
-  );
+  const dbOptions = {
+    connectionString: env.REPORTS_DATABASE_URL,
+    role: env.REPORTS_DB_ROLE,
+    connectTimeoutMs: env.REPORTS_DB_CONNECT_TIMEOUT_MS,
+    statementTimeoutMs: env.REPORTS_DB_STATEMENT_TIMEOUT_MS,
+  };
+  const onIdleError = (code: string): void => {
+    log('warn', `сул холболтын алдаа ${code}`);
+  };
+  const db = new ReportsDb(dbOptions, onIdleError);
   try {
     await db.assertSafe();
   } catch (err) {
@@ -51,6 +52,8 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     password: env.REPORTS_CLICKHOUSE_PASSWORD,
     timeoutMs: env.REPORTS_CLICKHOUSE_TIMEOUT_MS,
   });
+  // Гэрээ дуусахад татах багц (M09): тусдаа дараалал, тайланг хүлээлгэхгүй.
+  const exportsDb = new DataExportsDb(dbOptions, onIdleError);
   const io: ReportIo = {
     points: readPoints(ch),
     badTimes: readBadTimes(ch),
@@ -186,11 +189,14 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
   };
   scheduleNext();
 
+  const exporter = startExporter({ db: exportsDb, ch, storage }, { pollMs: Math.max(env.REPORTS_POLL_MS, 50), log, describe });
+
   const cleanup = async (): Promise<void> => {
     for (const r of await db.expired(100)) {
       if (r.object_keys.length > 0) await storage.removeQuietly(r.object_keys);
       await db.remove(r.tenant_id, r.id);
     }
+    await exporter.cleanup();
   };
   const cleaner = setInterval(() => {
     cleanup().catch((err: unknown) => {
@@ -245,10 +251,16 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       '# TYPE reports_run_seconds_total counter',
       `reports_run_seconds_total ${seconds.toFixed(3)}`,
     ];
-    db.backlog()
+    lines.push(
+      '# TYPE reports_data_exports_total counter',
+      ...Object.entries(exporter.counts).map(([k, v]) => `reports_data_exports_total{result="${k === 'queued' ? 'retry' : k}"} ${String(v)}`),
+    );
+    Promise.all([db.backlog(), exportsDb.backlog()])
       .then(
-        (b) =>
+        ([b, x]) =>
           lines.push(
+            '# TYPE reports_data_exports_pending gauge', `reports_data_exports_pending ${String(x.queued + x.running)}`,
+            '# TYPE reports_data_exports_oldest_seconds gauge', `reports_data_exports_oldest_seconds ${String(x.oldest_s)}`,
             '# TYPE reports_queued gauge', `reports_queued ${String(b.queued)}`,
             '# TYPE reports_running gauge', `reports_running ${String(b.running)}`,
             '# TYPE reports_oldest_queued_seconds gauge', `reports_oldest_queued_seconds ${String(b.oldest_s)}`,
@@ -277,10 +289,11 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       clearInterval(biller);
       clearTimeout(scheduleTimer);
       wake?.();
-      await Promise.all([main, scheduling, billing]);
+      await Promise.all([main, scheduling, billing, exporter.stop()]);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       storage.onModuleDestroy();
+      await exportsDb.close();
       await db.close();
     },
   };

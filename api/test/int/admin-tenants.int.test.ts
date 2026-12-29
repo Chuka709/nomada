@@ -304,3 +304,31 @@ describe('/admin/v1/tenants', () => {
     expect((await state('reports'))?.ends_on).toMatch(/-01$/);
   });
 });
+
+it('өгөгдөл татах холбоос: зөвхөн дэмжлэг, ерөнхий админ; эзэнгүй бол 400', async () => {
+  const t = 'da000000-0000-7000-8000-0000000000e1';
+  created.push(t);
+  await owner(async (c) => {
+    await c.query(`INSERT INTO tenants (id, name, unit_limit, status) VALUES ($1, 'Экспорт', 5, 'suspended')`, [t]);
+    await c.query(`INSERT INTO roles (tenant_id, builtin, name) VALUES ($1, 'owner', 'Эзэн')`, [t]);
+  });
+  const url = `/admin/v1/tenants/${t}/data-exports`;
+  for (const s of [STAFF.finance, STAFF.installer]) {
+    expect((await call('GET', url, s.sub)).statusCode).toBe(403);
+    expect((await call('POST', url, s.sub, { reason: 'туршилт' })).statusCode).toBe(403);
+  }
+  expect((await call('POST', url, STAFF.support.sub, {})).statusCode).toBe(400);
+  const none = await call('POST', url, STAFF.support.sub, { reason: 'утсаар хүссэн' });
+  expect(none.statusCode).toBe(400);
+  await owner((c) =>
+    c.query(`INSERT INTO users (tenant_id, idp_subject, email, display_name, role_id, unit_access)
+             SELECT $1, 'int-tn-exp', 'exp-owner@tn.test', 'Эзэн', id, 'all' FROM roles WHERE tenant_id = $1`, [t]));
+  const sent = await call('POST', url, STAFF.support.sub, { reason: 'утсаар хүссэн' });
+  expect([sent.statusCode, sent.json()]).toEqual([202, { result: 'preparing' }]);
+  const list = await call('GET', url, STAFF.super.sub);
+  expect(list.json()).toMatchObject({ items: [{ by_staff: true, status: 'queued' }] });
+  const history = await call('GET', `/admin/v1/tenants/${t}/history`, STAFF.support.sub);
+  expect(history.json()).toMatchObject({ items: [{ action: 'data_export.send', reason: 'утсаар хүссэн' }] });
+  expect((await call('POST', '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff/data-exports', STAFF.support.sub, { reason: 'утсаар хүссэн' })).statusCode).toBe(404);
+  await owner((c) => c.query('DELETE FROM data_exports WHERE tenant_id = $1', [t]));
+});

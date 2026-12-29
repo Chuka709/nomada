@@ -5,6 +5,7 @@ import {
   CreateBucketCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   NoSuchKey,
   PutObjectCommand,
   S3Client,
@@ -98,6 +99,23 @@ export class ObjectStorage implements OnModuleDestroy {
       } catch (err) {
         this.#logger.error(`Объект устгагдсангүй (өнчин үлдэнэ): ${chunk.join(', ')} — ${String(err)}`);
       }
+    }
+  }
+
+  /** Угтварын бүх объектыг устгана. Амжилтгүй бол алдаа шиднэ: дуудагч дараа дахин оролдоно. */
+  async removePrefix(prefix: string): Promise<void> {
+    try {
+      for (;;) {
+        const page = await this.#s3.send(new ListObjectsV2Command({ Bucket: this.env.S3_BUCKET, Prefix: prefix }), { abortSignal: this.#deadline() });
+        const keys = (page.Contents ?? []).flatMap((o) => (o.Key === undefined ? [] : [{ Key: o.Key }]));
+        if (keys.length === 0) return;
+        const res = await this.#s3.send(new DeleteObjectsCommand({ Bucket: this.env.S3_BUCKET, Delete: { Objects: keys, Quiet: true } }), {
+          abortSignal: this.#deadline(),
+        });
+        if (res.Errors?.length) throw new Error(res.Errors.map((e) => `${String(e.Key)}: ${String(e.Code)}`).join('; '));
+      }
+    } catch (err) {
+      throw new StorageUnavailableError({ cause: err });
     }
   }
 

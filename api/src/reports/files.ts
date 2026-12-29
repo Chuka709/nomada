@@ -13,6 +13,9 @@ export function duration(ms: number): string {
 const safe = (v: string): string => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 const quote = (v: string): string => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
 
+/** Чөлөөт текст: томьёо, таслал, хашилтаас хамгаалсан. */
+export const csvText = (v: string): string => quote(safe(v));
+
 function csvCell(v: Cell, col: Column, zone: Zone): string {
   if (v === null) return '';
   if (typeof v === 'string') return quote(col.type === 'text' ? safe(v) : v);
