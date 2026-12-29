@@ -22,6 +22,7 @@ const msg = (seq: number, sender: 'driver' | 'staff', at: string, written = at):
   author: sender === 'staff' ? 'Туяа' : null,
   body: 'x',
   photo: false,
+  file: null,
   order: null,
   written_at: written,
   received_at: at,

@@ -78,6 +78,8 @@ tags:
     description: Үйлдлийн бүртгэл (M09).
   - name: Billing
     description: Модуль, үнэ.
+  - name: DataExports
+    description: Байгууллагын бүх өгөгдлийг татах.
   - name: ApiKeys
     description: Гадны системийн API түлхүүр (docs/16 «Нэвтрэлт ба эрх»).
   - name: Devices
@@ -1041,6 +1043,176 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /units/{unit_id}/photos:
+    parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Units]
+      operationId: listUnitPhotos
+      summary: Машины зургийн жагсаалт
+      description: Нэмсэн дарааллаар. Эрх `positions.view`; харагдахгүй, архивласан машин — 404.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 10
+                    items:
+                      $ref: '#/components/schemas/UnitPhoto'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Units]
+      operationId: addUnitPhoto
+      summary: Машинд зураг нэмэх
+      description: |
+        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Төрлийг агуулгаар нь шалгана. Нэг машинд ≤ 10 зураг, байгууллагад
+        нийт ≤ 5 GB (давбал 409). Файлыг өөрчлөхгүй хадгална: EXIF байршил зэрэг мэдээллийг илгээхээс өмнө арилгана уу.
+        Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Нэмсэн
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitPhoto'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '413':
+          description: 5 MB-аас том
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '415':
+          description: JPEG, PNG, WebP биш
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+
+  /units/{unit_id}/photos/{photo_id}:
+    parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Units]
+      operationId: getUnitPhoto
+      summary: Зургийн файл
+      description: Эрх `positions.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Файл хадгалах сан түр ажиллахгүй
+          content:
+            application/problem+json:
+              schema:
+                $ref: './components/common.yaml#/components/schemas/Problem'
+    delete:
+      tags: [Units]
+      operationId: deleteUnitPhoto
+      summary: Зураг устгах
+      description: Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
@@ -3623,6 +3795,7 @@ paths:
       description: |
         Нэрээр эрэмбэлсэн, архивлагдаагүй бүгд (байгууллагад ≤ 200). Эрх — `positions.view`. Бүлгээр хязгаарлагдсан
         хэрэглэгчид өөрт нь харагдах машин, бүлэгт хамаатай дүрэм л орж, `scope`-д харагдах хэсэг нь л гарна.
+        `load` — асаалттай бүх дүрмийн ачаалал ба байгууллагын хязгаар; бүлгээр хязгаарлагдсан хэрэглэгчид null.
       security:
         - ApiKey: []
         - OAuth2: [geofences:read]
@@ -3633,12 +3806,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, load]
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/AlertRule'
+                  load:
+                    $ref: '#/components/schemas/AlertRuleLoad'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
@@ -3650,7 +3825,8 @@ paths:
       operationId: createAlertRule
       summary: Дүрэм үүсгэх
       description: |
-        Эрх `geofences.edit`. Нэр давхардвал (том/жижиг үсэг ялгахгүй) эсвэл 200 дүрэмд хүрсэн бол 409; машин, бүлэг,
+        Эрх `geofences.edit`. Нэр давхардвал (том/жижиг үсэг ялгахгүй) эсвэл 200 дүрэмд хүрсэн, эсвэл асаалттай дүрмүүдийн
+        ачаалал (`AlertRuleLoad`) хязгаараас хэтэрвэл 409; машин, бүлэг,
         геозон олдохгүй бол 422.
       security:
         - ApiKey: []
@@ -3822,6 +3998,114 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /alert-rules/{rule_id}/recompute:
+    parameters:
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Events]
+      operationId: startAlertRecompute
+      summary: Дүрмийг өнгөрсөн хугацаанд дахин тооцох
+      description: |
+        Ар талд ажиллана. Одоогийн дүрмээр сүүлийн `days` хоногийн түүхийг тооцож анхааруулгыг шинэчилнэ. Хариу өгсөн
+        (хүлээн авсан, хариуцуулсан, тайлбартай), үргэлжилж байгаа анхааруулга хэвээр; дүрэмд таарахаа больсон нь
+        жагсаалт, тайлангаас хасагдана. Хэнд ч, webhook-т ч мэдэгдэл явахгүй. Эрх `geofences.edit` ба `positions.view`.
+        Дүрэм өөрчлөгдсөн, унтарсан, эсвэл байгууллагад өөр дахин тооцоо явагдаж байвал 409; машин × хоног 15500-аас их
+        бол 422.
+      security:
+        - OAuth2: [geofences:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, days]
+              properties:
+                version:
+                  description: Хэрэглэгчийн харсан дүрмийн хувилбар.
+                  type: integer
+                  minimum: 1
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 31
+      responses:
+        '202':
+          description: Дараалалд орсон
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRecompute'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    get:
+      tags: [Events]
+      operationId: getAlertRecompute
+      summary: Дүрмийн сүүлийн дахин тооцоо, явц
+      description: Эрх `geofences.edit` ба `positions.view`.
+      security:
+        - OAuth2: [geofences:write]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: '#/components/schemas/AlertRecompute'
+                      - type: 'null'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Events]
+      operationId: cancelAlertRecompute
+      summary: Дахин тооцоог зогсоох
+      description: Зогсоохоос өмнө шинэчилсэн машинуудын анхааруулга хэвээр үлдэнэ. Явагдаж байгаа тооцоо байхгүй бол 404.
+      security:
+        - OAuth2: [geofences:write]
+      responses:
+        '204':
+          description: Зогсоосон
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /reports/runs:
     get:
       tags: [Reports]
@@ -3859,7 +4143,7 @@ paths:
         Нэг тайлан ≤ 500 машин, ≤ 93 хоног; байгууллагад нэг зэрэг нэг тайлан тооцогдож, дараалалд ≤ 20 (429).
         Өдрийн зааг байгууллагын цагийн бүсээр.
         `geofence_visits`, `events`, `last_data` хүснэгтэд нэмээд `positions.view`, `routes`, `route_stops`-д
-        `orders.manage` эрх хэрэгтэй (403).
+        `orders.manage`, `driver_assignments`-д `drivers.view`, `chat`-д `chat.use` эрх хэрэгтэй (403).
       security:
         - OAuth2: []
       requestBody:
@@ -4928,6 +5212,154 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+  /data-exports:
+    get:
+      tags: [DataExports]
+      operationId: listDataExports
+      summary: Байгууллагын өгөгдлийн багцууд
+      description: Сүүлийн 5, шинэ нь эхэндээ. Зөвхөн байгууллагын эзэн. Гэрээ зогссон (`suspended`) ч нээлттэй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 5
+                    items:
+                      $ref: './components/resources.yaml#/components/schemas/DataExport'
+                  delete_after:
+                    type: [string, 'null']
+                    format: date-time
+                    description: Гэрээ зогссон бол энэ өдрөөс хойш бүх өгөгдөл бүрмөсөн устна. Гэрээ хүчинтэй бол `null`.
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [DataExports]
+      operationId: requestDataExport
+      summary: Бүх өгөгдлийг бэлдүүлэх
+      description: |
+        Машин, төхөөрөмж, жолооч, захиалга, маршрут, цэг, геозон (KML), анхааруулга, байршлын бүх түүхийг (CSV) нэг ZIP
+        болгож ард нь бэлдэнэ. Бэлэн болсноос хойш 7 хоног татагдана. Нэг дор нэг, 7 хоногт 3 багц.
+      security:
+        - OAuth2: []
+      responses:
+        '202':
+          description: Дараалалд орлоо
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+  /data-exports/{export_id}/file:
+    parameters:
+      - name: export_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [DataExports]
+      operationId: downloadDataExport
+      summary: Багцыг татах
+      description: Татсан бүр үйлдлийн бүртгэлд (`data_export`) үлдэнэ.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+  /data-export-links/check:
+    post:
+      tags: [DataExports]
+      operationId: checkDataExportLink
+      summary: Өгөгдөл татах холбоосыг шалгах
+      description: Нэвтрэлтгүй. Дэмжлэгийн эзэнд и-мэйлээр илгээсэн холбоосын token хаягт биш, биед ирнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/DataExportToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [organization, bytes, expires_at]
+                properties:
+                  organization:
+                    type: string
+                  bytes:
+                    type: integer
+                    format: int64
+                    minimum: 0
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '410':
+          $ref: '#/components/responses/DataExportLinkGone'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /data-export-links/file:
+    post:
+      tags: [DataExports]
+      operationId: downloadDataExportByLink
+      summary: Холбоосоор татах
+      description: Нэвтрэлтгүй. Татсан бүр эзний нэрээр үйлдлийн бүртгэлд үлдэнэ.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/DataExportToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '410':
+          $ref: '#/components/responses/DataExportLinkGone'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /audit-log:
     get:
       tags: [Audit]
@@ -4935,7 +5367,7 @@ paths:
       summary: Үйлдлийн бүртгэл
       description: |
         Байгууллагын тохиргоонд хэн, хэзээ, юуг, ямар утгаас ямар болгож өөрчилсөн; ямар тайлан (`report`), мессежийн
-        түүх (`unit_messages`) татсан (`action: export`). Шинэ нь эхэндээ. Эрх — `users.manage` ба
+        түүх (`unit_messages`), өгөгдлийн багц (`data_export`) татсан (`action: export`). Шинэ нь эхэндээ. Эрх — `users.manage` ба
         бүх машиныг харах; дуудагчид хаалттай төрлийн бичлэг (жишээ нь `drivers.view`-гүй бол жолооч) орохгүй. Захиалга,
         анхааруулга, чат өөрийн түүхтэй тул энд байхгүй. Бичлэгийг засах, устгах боломжгүй,
         1 жилийн дараа автоматаар устна.
@@ -4959,7 +5391,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, route, module, module_request]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, route, module, module_request]
         - name: object_id
           in: query
           schema:
@@ -6808,6 +7240,76 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+  /drivers/{driver_id}/app-units:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Drivers]
+      operationId: getDriverAppUnits
+      summary: Жолооч аппаасаа сонгож болох машин
+      description: |
+        Эрх `drivers.view`. Хоосон бол жолоочид зөвхөн диспетчер машин онооно. Танд харагдахгүй машин `hidden` тоонд орно.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAppUnits'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    put:
+      tags: [Drivers]
+      operationId: setDriverAppUnits
+      summary: Сонгож болох машиныг солих
+      description: |
+        Эрх `drivers.manage`. Жагсаалтыг бүтнээр нь солино; танд харагдахгүй машин хэвээр үлдэнэ. Одоогийн оноолт өөрчлөгдөхгүй.
+        Машин сонгосон жолооч түүний маршрут, харилцагчийн утас, хаягийг харна.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit_ids]
+              properties:
+                unit_ids:
+                  type: array
+                  maxItems: 200
+                  items:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverAppUnits'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /driver-activation/check:
     post:
       tags: [DriverApp]
@@ -6922,6 +7424,121 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/units:
+    get:
+      tags: [DriverApp]
+      operationId: listMyUnits
+      summary: Сонгож болох машин
+      description: |
+        Диспетчерийн зөвшөөрсөн машин, сүүлд явсан нь эхэнд. Зөвхөн жолоочийн аппын token.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MyUnit'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit:
+    post:
+      tags: [DriverApp]
+      operationId: takeMyUnit
+      summary: Машинд суух
+      description: |
+        Өмнөх машины оноолт дуусна. Өөр жолоочтой машинд `409 occupied`: `take_over: true` бол тэр жолооч чөлөөлөгдөнө.
+        Замд гарсан маршрут дуусаагүй бол `409 on_route`. Зөвшөөрөгдөөгүй машин `404`.
+      security:
+        - DriverApp: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit_id]
+              properties:
+                unit_id:
+                  $ref: './components/common.yaml#/components/schemas/Uuid'
+                take_over:
+                  type: boolean
+                  default: false
+      responses:
+        '204':
+          description: Оноогдсон
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit/auto:
+    post:
+      tags: [DriverApp]
+      operationId: autoTakeMyUnit
+      summary: Нэвтрэхэд автоматаар оноох
+      description: |
+        Машингүй, сонгох нь ганц, тэр нь сул бол онооно. Бусад үед өөрчлөлтгүй.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assigned]
+                properties:
+                  assigned:
+                    type: boolean
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/unit/leave:
+    post:
+      tags: [DriverApp]
+      operationId: leaveMyUnit
+      summary: Машинаас буух
+      description: |
+        Машингүй бол өөрчлөлтгүй. Замд гарсан маршрут дуусаагүй бол `409 on_route`; өөрөө сонгох эрхгүй бол `404`.
+      security:
+        - DriverApp: []
+      responses:
+        '204':
+          description: Буусан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/routes:
@@ -7199,9 +7816,9 @@ paths:
     put:
       tags: [DriverApp]
       operationId: sendMyPhoto
-      summary: Диспетчерт зураг илгээх
+      summary: Диспетчерт зураг, файл илгээх
       description: |
-        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). `message_id`-г апп үүсгэнэ, давтан илгээхэд давхардахгүй.
+        Хүсэлтийн бие нь файл өөрөө: зураг ≤ 5 MB; PDF, макрогүй .docx, .xlsx ≤ 10 MB. `message_id`-г апп үүсгэнэ, давтан илгээхэд давхардахгүй.
       security:
         - DriverApp: []
       parameters:
@@ -7221,6 +7838,12 @@ paths:
         schema:
           type: string
           format: date-time
+      - name: X-File-Name
+        in: header
+        description: Файлын нэр, percent-кодлосон UTF-8. PDF, .docx, .xlsx-д заавал; зурагт хэрэггүй
+        schema:
+          type: string
+          maxLength: 2000
       requestBody:
         required: true
         content:
@@ -7233,6 +7856,18 @@ paths:
               type: string
               format: binary
           image/webp:
+            schema:
+              type: string
+              format: binary
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
             schema:
               type: string
               format: binary
@@ -7254,13 +7889,13 @@ paths:
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
         '413':
-          description: 5 MB-аас том
+          description: Зураг 5 MB, файл 10 MB-аас том
           content:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
         '415':
-          description: JPEG, PNG, WebP биш
+          description: JPEG, PNG, WebP, PDF, .docx, .xlsx биш
           content:
             application/problem+json:
               schema:
@@ -7295,6 +7930,45 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/messages/{message_id}/file:
+    parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [DriverApp]
+      operationId: getMyMessageFile
+      summary: Чатын файл
+      description: |
+        Зөвхөн өөрийн ярианых. Зөвхөн татагдана (`attachment`); зурагтай мессежид 404.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
                 format: binary
@@ -7592,9 +8266,9 @@ paths:
     put:
       tags: [Chat]
       operationId: sendChatPhoto
-      summary: Жолоочид зураг илгээх
+      summary: Жолоочид зураг, файл илгээх
       description: |
-        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Дүрэм `sendChatMessage`-тэй ижил.
+        Хүсэлтийн бие нь файл өөрөө: зураг ≤ 5 MB; PDF, макрогүй .docx, .xlsx ≤ 10 MB. Дүрэм `sendChatMessage`-тэй ижил.
       security:
         - OAuth2: []
       parameters:
@@ -7602,6 +8276,12 @@ paths:
         in: query
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: X-File-Name
+        in: header
+        description: Файлын нэр, percent-кодлосон UTF-8. PDF, .docx, .xlsx-д заавал; зурагт хэрэггүй
+        schema:
+          type: string
+          maxLength: 2000
       requestBody:
         required: true
         content:
@@ -7614,6 +8294,18 @@ paths:
               type: string
               format: binary
           image/webp:
+            schema:
+              type: string
+              format: binary
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
             schema:
               type: string
               format: binary
@@ -7635,13 +8327,13 @@ paths:
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
         '413':
-          description: 5 MB-аас том
+          description: Зураг 5 MB, файл 10 MB-аас том
           content:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
         '415':
-          description: JPEG, PNG, WebP биш
+          description: JPEG, PNG, WebP, PDF, .docx, .xlsx биш
           content:
             application/problem+json:
               schema:
@@ -7681,6 +8373,50 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/{driver_id}/messages/{message_id}/file:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Chat]
+      operationId: getChatFile
+      summary: Чатын файл
+      description: |
+        Эрх `chat.use`. Нийтийн холбоосгүй. Зөвхөн татагдана (`attachment`); зурагтай мессежид 404.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
                 format: binary
@@ -10050,6 +10786,13 @@ paths:
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
 components:
+  responses:
+    DataExportLinkGone:
+      description: Холбоос хүчингүй (хугацаа дууссан, шинээр солигдсон, буруу). Шалтгааныг ялгахгүй
+      content:
+        application/problem+json:
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Problem'
   securitySchemes:
     InstallerApp:
       type: http
@@ -10878,7 +11621,7 @@ components:
     Alert:
       type: object
       required:
-        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, sensors, message, late, acknowledged_at, acknowledged_by, assignee]
+        [id, rule_id, rule_name, severity, unit, started_at, fired_at, ended_at, location, max_speed_kmh, sensors, message, late, recomputed, acknowledged_at, acknowledged_by, assignee]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -10944,6 +11687,9 @@ components:
           examples: [Приус машин Гараж орчимд 96 км/ц явж байна]
         late:
           type: boolean
+        recomputed:
+          description: Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн; хэнд ч мэдэгдээгүй.
+          type: boolean
         acknowledged_at:
           type: [string, 'null']
           format: date-time
@@ -10992,11 +11738,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/Alert'
         - type: object
-          required: [rule_version, match, conditions, can_act, deliveries, actions]
+          required: [rule_version, superseded_at, match, conditions, can_act, deliveries, actions]
           properties:
             rule_version:
               description: Маршрутын мэдэгдэлд 0.
               type: integer
+            superseded_at:
+              description: Дахин тооцоход дүрэмд таарахаа больж жагсаалтаас хасагдсан цаг. Хариу өгөх боломжгүй.
+              type: [string, 'null']
+              format: date-time
             match:
               type: string
               enum: [all, any]
@@ -11174,7 +11924,8 @@ components:
       description: |
         Хураангуй, өдрөөр, аялал, зогсолт (≥ 5 мин), түр зогсолт (30 сек – 5 мин), дуусаагүй аялал, хурд хэтрэлт,
         геозонд очсон, мото цаг (өдрөөр), холболтын асуудал, үйл явдал (анхааруулга), сүүлийн мэдээлэл,
-        маршрутын биелэлт (төлөвлөсөн ба бодит), маршрутын цэг, мэдрэгч (өдрөөр, `positions.view`).
+        маршрутын биелэлт (төлөвлөсөн ба бодит), маршрутын цэг, мэдрэгч (өдрөөр, `positions.view`),
+        жолоочийн оноолт (жолооч бүрийн гүйлт), чат (машинд явж байхдаа бичилцсэн).
       enum:
         - summary
         - daily
@@ -11191,6 +11942,8 @@ components:
         - routes
         - route_stops
         - sensors
+        - driver_assignments
+        - chat
     ReportRow:
       type: array
       description: |
@@ -12209,9 +12962,22 @@ components:
         user_id:
           type: [string, 'null']
           format: uuid
+    AlertRuleLoad:
+      description: >-
+        Дүрмийн ачаалал: дүрэм бүрийн машины тоо × жин. Жин нь 1, геозонтой дүрэмд 100 геозон тутамд 1 нэмэгдэнэ. Бүх машиныг хардаггүй хэрэглэгчид null.
+      type: [object, 'null']
+      required: [cost, limit]
+      properties:
+        cost:
+          description: Асаалттай дүрмүүдийн нийлбэр.
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 0
     AlertRule:
       type: object
-      required: [id, name, severity, enabled, message, version, can_edit, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
+      required: [id, name, severity, enabled, message, version, can_edit, cost, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -12237,6 +13003,10 @@ components:
         can_edit:
           type: boolean
           description: Нэвтэрсэн хэрэглэгч засаж болох эсэх.
+        cost:
+          description: Энэ дүрмийн ачаалал (`AlertRuleLoad`); унтраалттай бол асаавал болох хэмжээ. Зарим машин нь харагдахгүй бол null.
+          type: [integer, 'null']
+          minimum: 0
         match:
           type: string
           enum: [all, any]
@@ -12416,6 +13186,57 @@ components:
           minimum: 0
           maximum: 86400
           description: Анхааруулга дууссаны дараа энэ хугацаанд ижил машинд дахин мэдэгдэхгүй.
+    AlertRecompute:
+      type: object
+      required: [id, rule_version, from, to, status, units_total, units_done, added, removed, changed, kept, error, created_at, finished_at]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        rule_version:
+          type: integer
+        from:
+          type: string
+          format: date-time
+        to:
+          description: Захиалахаас 10 минутын өмнөх мөч.
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [queued, running, done, failed, cancelled]
+        units_total:
+          description: Ажиллаж эхлэхээс өмнө 0.
+          type: integer
+          minimum: 0
+        units_done:
+          type: integer
+          minimum: 0
+        added:
+          description: Нэмэгдсэн анхааруулга.
+          type: integer
+          minimum: 0
+        removed:
+          description: Дүрэмд таарахаа больсон тул хасагдсан.
+          type: integer
+          minimum: 0
+        changed:
+          description: Мэдэгдэх эсвэл дууссан цаг нь өөрчлөгдсөн.
+          type: integer
+          minimum: 0
+        kept:
+          type: integer
+          minimum: 0
+        error:
+          description: |
+            `failed` үед: `rule_changed`, `too_many_alerts`, `too_many_points`, `too_many_zones`, `timeout`, `unavailable`,
+            `crashed`, `internal`.
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
     AlertRulePreview:
       type: object
       required: [from, to, units_total, units_checked, units_without_ignition, alerts_total, units, examples]
@@ -13704,9 +14525,44 @@ components:
               state:
                 type: string
                 enum: [todo, installed, finished]
+    DriverAppUnits:
+      type: object
+      required: [data, hidden]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name, plate_number]
+            properties:
+              id:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
+              name:
+                type: string
+              plate_number:
+                type: [string, 'null']
+        hidden:
+          description: Зөвшөөрсөн ч танд харагдахгүй машины тоо.
+          type: integer
+          minimum: 0
+    MyUnit:
+      type: object
+      required: [id, name, plate_number, current, occupied]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
+        current:
+          type: boolean
+        occupied:
+          description: Өөр жолооч явж байна.
+          type: boolean
     MyProfile:
       type: object
-      required: [id, name, login, organization, timezone, unit, consent]
+      required: [id, name, login, organization, timezone, unit, can_choose_unit, consent]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -13730,6 +14586,9 @@ components:
               type: string
             plate_number:
               type: [string, 'null']
+        can_choose_unit:
+          description: Диспетчер сонгох машин зөвшөөрсөн (`listMyUnits`).
+          type: boolean
         consent:
           type: object
           required: [version, accepted_at]
@@ -13881,7 +14740,7 @@ components:
         оноогдоогүй; `too_old` — 30 хоногоос хуучин; `proof_exists` — диспетчер баталгаа хавсаргасан.
     ChatMessage:
       type: object
-      required: [seq, id, sender, author, body, photo, order, written_at, received_at]
+      required: [seq, id, sender, author, body, photo, file, order, written_at, received_at]
       properties:
         seq:
           type: integer
@@ -13896,9 +14755,19 @@ components:
           description: Бичсэн ажилтны нэр. Жолоочийн мессежид null
         body:
           type: [string, 'null']
-          description: Зурагтай мессежид null
+          description: Зураг, файлтай мессежид null
         photo:
           type: boolean
+        file:
+          type: [object, 'null']
+          description: Зургаас бусад файл. `…/file`-аар татна
+          required: [name, size]
+          properties:
+            name:
+              type: string
+            size:
+              type: integer
+              description: Байт
         order:
           type: [object, 'null']
           required: [id, number]
@@ -13972,7 +14841,7 @@ components:
           $ref: '#/components/schemas/ChatDriver'
         last:
           type: object
-          required: [sender, body, photo, at, seen]
+          required: [sender, body, photo, file, at, seen]
           properties:
             sender:
               type: string
@@ -13981,6 +14850,16 @@ components:
               type: [string, 'null']
             photo:
               type: boolean
+            file:
+              type: [object, 'null']
+              description: Зургаас бусад файл. `…/file`-аар татна
+              required: [name, size]
+              properties:
+                name:
+                  type: string
+                size:
+                  type: integer
+                  description: Байт
             at:
               type: string
               format: date-time
@@ -14388,6 +15267,23 @@ components:
                         type: string
 
     PlacePhoto:
+      type: object
+      required: [id, content_type, size_bytes, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+        created_at:
+          type: string
+          format: date-time
+    UnitPhoto:
       type: object
       required: [id, content_type, size_bytes, created_at]
       properties:

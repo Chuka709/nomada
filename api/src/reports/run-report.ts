@@ -9,6 +9,7 @@ import { type Bucket, type ReportSensor, SensorCharts, type SensorDays, sensorDa
 import { ReportRejected } from './rejected';
 import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
+import type { AssignmentRow, ChatRow } from './driver-tables';
 import { type ReportZone, visitFinder } from './signals';
 import { type AlertRow, DEFS, type ReportUnit, type Row, type TableKey, Totals, unitRows } from './tables';
 import { addDays, dayStarts, Zone } from './zone';
@@ -23,6 +24,9 @@ export interface ReportIo {
   alerts(job: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<AlertRow[]>;
   /** Тайлангийн хугацаанд хамаарах маршрутууд, цэгүүдтэй нь. */
   routes(job: ReportJob, unitId: string): Promise<RouteRow[]>;
+  /** Хугацаатай огтлолцсон оноолт, цагаар өсөхөөр. */
+  assignments(job: ReportJob, unitId: string, from: number, to: number): Promise<AssignmentRow[]>;
+  chat(job: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<ChatRow[]>;
   /** Машинд тохируулсан мэдрэгчүүд, дарааллаараа. */
   sensors(job: ReportJob, unitId: string): Promise<ReportSensor[]>;
   sensorBuckets(
@@ -127,7 +131,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const needBad = wanted.has('connection') || wanted.has('last_data');
   const needRoutes = wanted.has('routes') || wanted.has('route_stops');
   const until = Math.min(to, Date.now());
-  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[]]>[] = [];
+  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[], AssignmentRow[], ChatRow[]]>[] = [];
   const dates = days.slice(1).map((_, i) => addDays(job.from_date, i));
   const charts = new Charts(wanted, dates);
   const sensorCharts = new SensorCharts(dates);
@@ -152,6 +156,8 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
           wanted.has('events') ? io.alerts(job, u.id, from, to, MAX_ROWS + 1) : [],
           needRoutes ? io.routes(job, u.id) : [],
           wanted.has('sensors') ? readSensors(u) : [],
+          wanted.has('driver_assignments') ? io.assignments(job, u.id, from, to) : [],
+          wanted.has('chat') ? io.chat(job, u.id, from, to, MAX_ROWS + 1) : [],
         ]);
         // Энэ амлалтыг хараахан хүлээж аваагүй байхад өөр машины алдаанаас болж зогсож болно.
         read.catch(() => undefined);
@@ -160,10 +166,10 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const data = await ahead.shift();
       const unit = job.units[i];
       if (!data || !unit) break;
-      const [points, bad, alerts, plans, sensors] = data;
+      const [points, bad, alerts, plans, sensors, assignments, chat] = data;
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
-      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, until });
+      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, assignments, chat, until });
       total += Object.values(rows).reduce((n, list) => n + list.length, 0);
       if (total > MAX_ROWS) throw new ReportRejected('too_many_rows');
       await addresses.fill(rows);
@@ -249,6 +255,10 @@ const ABOUT: [TableKey, (job: ReportJob) => string][] = [
       'Эхлэх өдөр нь тайлангийн хугацаанд орсон маршрут. Зөрүү: сүүлийн цэгт төлөвлөснөөс хэдэн минут хожуу (хасах бол эрт) ирсэн. Хоцорсон: захиалгын амласан цагаас хойш ирсэн. Зайг бүх цэгтээ очсон маршрутад, буцах замгүйгээр харьцуулна; гарсан нь бүртгэгдээгүй бол эхний цэгээс.'],
   ['sensors', () =>
       'Өдөр бүрээр, машинд тохируулсан мэдрэгчээр. Дундаж: бичлэгүүдийн дундаж, хугацаагаар жигнээгүй. Өөрчлөлт: өдрийн эхний ба сүүлийн бичлэгийн зөрүү; түлшинд зарцуулалт биш, цэнэглэлт орсон байж болно. Хасагдсан: зөв хүрээнээс гадуур эсвэл унтраалттай үеийн утга. Тохируулга нь тайлан гаргах үеийнх.'],
+  ['driver_assignments', () =>
+      'Гүйлт, хурд нь тухайн жолоочийн хариуцсан хугацаанд, тайлангийн хугацааны дотор. Жолоочгүй явсныг тусдаа мөрөөр харуулна. Устгасан жолоочийн түүх орохгүй.'],
+  ['chat', () =>
+      'Тухайн мөчид энэ машинд оноогдсон жолоочтой бичилцсэн мессеж. Машингүй байх үеийн мессеж орохгүй. Одоо танд харагдахгүй жолоочийн чат орохгүй.'],
   ['route_stops', () => 'Ирсэн, явсан цагийг GPS-ээр эсвэл гараар бүртгэсэн. Цуцалсан захиалгыг оруулаагүй.'],
 ];
 

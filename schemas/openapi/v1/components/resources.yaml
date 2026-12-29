@@ -58,6 +58,46 @@ components:
         session_id:
           description: Энэ нэвтрэлт (`GET /me/sessions`-ийн `id`). `null` — токенд session байхгүй.
           type: [string, 'null']
+    DataExport:
+      description: Байгууллагын бүх өгөгдлийн багц.
+      type: object
+      required: [id, status, by_support, units_done, units_total, bytes, created_at, finished_at, expires_at]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [queued, running, ready, failed, expired]
+        by_support:
+          description: Nomada-гийн дэмжлэг хүсэлтээр бэлдүүлсэн.
+          type: boolean
+        units_done:
+          type: integer
+          minimum: 0
+        units_total:
+          type: integer
+          minimum: 0
+        bytes:
+          type: [integer, 'null']
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          description: Энэ хүртэл татагдана.
+          type: [string, 'null']
+          format: date-time
+    DataExportToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 200
     MySession:
       type: object
       required: [id, current, browser, os, mobile, ip, started_at, last_seen_at]

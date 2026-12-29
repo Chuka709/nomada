@@ -30,12 +30,12 @@ SELECT pg_temp.expect_eq((
      AND has_any_column_privilege('gps_app', c.oid, 'INSERT, UPDATE') AND NOT EXISTS (
        SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid WHERE t.tgrelid = c.oid AND p.proname ~ '^tg_audit_(row|link|assignment|unit_sensor)$')
      AND c.relname <> ALL (ARRAY[
-       'alerts', 'alert_actions', 'alert_deliveries', 'alert_rule_versions',            -- анхааруулгын өөрийн түүх
+       'alerts', 'alert_actions', 'alert_deliveries', 'alert_rule_versions', 'alert_recomputes',  -- анхааруулгын өөрийн түүх
        'orders', 'order_events', 'order_counters', 'order_files', 'delivery_proofs', 'delivery_proof_files',  -- захиалгын түүх
        'driver_actions', 'driver_app_invites', 'driver_push_devices', 'user_push_devices', 'driver_pushes', 'driver_assignment_log',
        'chat_messages', 'chat_threads',
        'installation_devices', 'installation_events', 'installation_invites', 'installation_job_units', 'installation_photos',
-       'place_photos', 'report_runs', 'route_stops', 'unit_document_files', 'unit_drive_factors', 'outbox',    -- явц, тооцоо, файл
+       'place_photos', 'report_runs', 'route_stops', 'unit_document_files', 'unit_photos', 'unit_drive_factors', 'outbox',    -- явц, тооцоо, файл
        'api_key_usage',                                                                 -- тоолуур
        'user_sessions', 'user_devices', 'user_login_mails',                              -- нэвтэрсэн төхөөрөмж
        'user_notification_settings'])                                                   -- хүний өөрийнх нь мэдэгдэл

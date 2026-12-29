@@ -8,7 +8,8 @@ import { LoginEventCollector } from './login-collector';
 import type { NotifyEnv } from './notify-env';
 import { alertPushSender, driverPushSender, pushPoster } from './push-sender';
 import { pollTelegram, telegramSender } from './telegram';
-import type { Channel, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send } from './types';
+import { newInvite } from '../driver-app/invite';
+import type { Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send } from './types';
 import { webhookSender } from './webhook-sender';
 import { ChannelWorker } from './worker';
 
@@ -80,6 +81,25 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
       new ChannelWorker<LoginMail>(
         { claim: (n) => db.claimLogins(n), finish: (m, r) => db.finishLogin(m, r) },
         { channel: 'login_email', send: mail.sendLogin, concurrency: 2, pollMs: env.NOTIFY_POLL_MS, log },
+      ),
+      new ChannelWorker<DataExportMail>(
+        { claim: (n) => db.claimDataExports(n), finish: (m, r) => db.finishDataExport(m, r) },
+        {
+          channel: 'data_export_email',
+          send: async (m) => {
+            // Санд зөвхөн hash: token нь энэ захидлаас өөр хаана ч байхгүй.
+            const { token, hash } = newInvite(m.tenant_id, 'exp');
+            if (!(await db.armDataExport(m, hash))) return { ok: false, error: 'stale', code: null };
+            return mail.sendDataExport(m, token);
+          },
+          concurrency: 1,
+          pollMs: env.NOTIFY_POLL_MS,
+          log,
+        },
+      ),
+      new ChannelWorker<ClosingMail>(
+        { claim: (n) => db.claimClosings(n), finish: (m, r) => db.finishClosing(m, r) },
+        { channel: 'closing_email', send: mail.sendClosing, concurrency: 1, pollMs: env.NOTIFY_POLL_MS, log },
       ),
       new ChannelWorker<InvoiceMail>(
         { claim: (n) => db.claimInvoices(n), finish: (m, r) => db.finishInvoice(m, r) },

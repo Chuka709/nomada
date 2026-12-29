@@ -7,6 +7,7 @@ import { Charts } from '../../src/reports/charts';
 import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/files';
 import { mapUnit, simplify } from '../../src/reports/map-data';
 import { fit, PDF_TABLE_ROWS, pdfCell, printable, rangeScale, renderPdf, scale } from '../../src/reports/pdf';
+import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from '../../src/reports/driver-tables';
 import { decodePoints } from '../../src/reports/point-reader';
 import { ReportRejected } from '../../src/reports/rejected';
 import { Addresses } from '../../src/reports/addresses';
@@ -83,7 +84,7 @@ describe('Zone', () => {
 
 const zone = new Zone('Asia/Ulaanbaatar');
 const extras = (x: Partial<Extras> = {}): Extras => ({
-  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], sensors: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
+  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], sensors: [], assignments: [], chat: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
 });
 const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true, stop_min: 5, stop_speed: 3 };
 const cell = (table: keyof typeof DEFS, row: Row | undefined, key: string) => row?.[DEFS[table].columns.findIndex((c) => c.key === key)];
@@ -538,6 +539,48 @@ describe('хаяг', () => {
   });
 });
 
+describe('жолоочийн оноолт, чат', () => {
+  const hour = 3_600_000;
+  const from = Date.parse('2026-12-14T00:00:00Z');
+  // 2 цаг тасралтгүй 60 км/ц.
+  const p = points(Array.from({ length: 121 }, (_, i) => [i * 60, i * 1000, 60, null]), from + hour);
+  const s = segment(p);
+  const rows = (list: AssignmentRow[]) => assignmentRows(['М', null], list, p, s, from, from + 24 * hour, from + 12 * hour);
+
+  it('ээлж солигдоход зайг цагаар хуваана, жолоочгүй нь тусдаа', () => {
+    const out = rows([
+      { driver: 'А', start: from - hour, end: from + 1.5 * hour, source: 'manual' },
+      { driver: 'Б', start: from + 1.5 * hour, end: from + 2 * hour, source: 'app' },
+    ]);
+    expect(out.map((r) => [r[2], r[5], Math.round(Number(r[6])), r[10], r[11]])).toEqual([
+      ['А', 1.5 * hour, 30, 'Гараар', 'Тайлангийн хугацаанаас өмнө суусан'],
+      ['Б', 0.5 * hour, 30, 'Аппаас', null],
+      [null, null, 60, null, 'Жолооч оноогоогүй үед явсан'],
+    ]);
+    const total = daily(p, s, [from, from + 24 * hour])[0]?.km ?? 0;
+    expect(out.reduce((a, r) => a + Number(r[6]), 0)).toBeCloseTo(total, 1);
+  });
+  it('одоо явж байгаа: ирээгүй цаг тооцохгүй; мэдээлэлгүй машинд ч оноолт гарна', () => {
+    expect(rows([{ driver: 'А', start: from, end: null, source: 'app' }])).toEqual([
+      ['М', null, 'А', from, null, 12 * hour, expect.any(Number), expect.any(Number), 0, 60, 'Аппаас', 'Одоо хариуцаж байгаа'],
+    ]);
+    const none = points([]);
+    const one = [{ driver: 'А', start: from, end: from + hour, source: 'manual' }];
+    expect(assignmentRows([], one, none, segment(none), from, from + 24 * hour, from + hour)[0]?.slice(3, 8)).toEqual([hour, 0, 0, 0, null]);
+    expect(assignmentRows([], [], none, segment(none), from, from + 24 * hour, from + hour)).toEqual([]);
+  });
+  it('мессеж: зураг, файл, хожуу ирсэн, нэргүй диспетчер', () => {
+    const m: ChatRow = { driver: 'А', written: from, received: from + 1000, sender: 'driver', author: null, body: 'Очлоо', file: null, order: 7, seen: true };
+    expect(chatRows(['М'], [
+      m, { ...m, body: null, received: from + hour, seen: false, order: null },
+      { ...m, sender: 'staff', body: null, file: 'акт.pdf' }, { ...m, sender: 'staff', author: 'Болд' },
+    ]).map((r) => r.slice(3))).toEqual([
+      ['Жолооч', 'Очлоо', 7, 'Тийм', null], ['Жолооч', 'Зураг', null, 'Үгүй', from + hour],
+      ['Диспетчер', 'Файл: акт.pdf', 7, 'Тийм', null], ['Болд', 'Очлоо', 7, 'Тийм', null],
+    ]);
+  });
+});
+
 describe('runReport', () => {
   const job: ReportJob = {
     tenant_id: 't', id: 'r', attempt: 1, tenant_name: 'A', tables: ['summary', 'stops'], scope_label: 'Бүх машин',
@@ -556,6 +599,8 @@ describe('runReport', () => {
     sensors: () => Promise.reject(new Error('sensors')),
     sensorBuckets: () => Promise.reject(new Error('sensorBuckets')),
     addresses: (lat: number[]) => Promise.resolve(lat.map(() => 'СБД, 8-р хороо')),
+    assignments: () => Promise.reject(new Error('assignments')),
+    chat: () => Promise.reject(new Error('chat')),
   };
 
   it('машины дарааллыг хадгалж, хуудас ба файл бичнэ', async () => {
@@ -588,7 +633,7 @@ describe('runReport', () => {
   it('сонгосон хүснэгтийн эх өгөгдөл машин бүрээр', async () => {
     const seen: string[] = [];
     const r = await runReport(
-      { ...job, tables: ['geofence_visits', 'events', 'last_data', 'routes', 'sensors'], units: job.units.slice(0, 2) },
+      { ...job, tables: ['geofence_visits', 'events', 'last_data', 'routes', 'sensors', 'driver_assignments', 'chat'], units: job.units.slice(0, 2) },
       {
         // 0-р машин мэдрэгчгүй: түүхийг нь уншихгүй.
         sensors: (_, id) => Promise.resolve(id === '0' ? [] : [volts]),
@@ -599,13 +644,15 @@ describe('runReport', () => {
         zones: () => Promise.resolve([]),
         alerts: (_, id) => Promise.resolve(void seen.push(`ev${id}`)).then(() => []),
         routes: (_, id) => Promise.resolve(void seen.push(`rt${id}`)).then(() => []),
+        assignments: (_, id) => Promise.resolve(void seen.push(`as${id}`)).then(() => []),
+        chat: (_, id) => Promise.resolve(void seen.push(`ch${id}`)).then(() => []),
         put: () => Promise.resolve(),
       },
       [],
       o,
     );
-    expect(seen.sort()).toEqual(['bad0', 'bad1', 'ev0', 'ev1', 'rt0', 'rt1', 'sn1']);
-    expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2, 0, 2]);
+    expect(seen.sort()).toEqual(['as0', 'as1', 'bad0', 'bad1', 'ch0', 'ch1', 'ev0', 'ev1', 'rt0', 'rt1', 'sn1']);
+    expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2, 0, 2, 0, 0]);
   });
   it('бичилт унавал тайлан унана', async () => {
     const io = { ...unused, points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };

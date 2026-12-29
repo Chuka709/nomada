@@ -1,9 +1,9 @@
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { actorScope } from './actor';
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_PDF_BYTES, PDF_TYPE } from './image';
+import { IMAGE_TYPES, MAX_FILE_BYTES, MAX_IMAGE_BYTES, OFFICE_TYPES, PDF_TYPE } from './image';
 
 /** Fastify ба `application/merge-patch+json` (RFC 7396, OpenAPI гэрээ) — энгийн JSON-той ижил уншина.
- * Зураг, PDF бие Buffer болно. `X-Forwarded-For`-д зөвхөн `trustedProxies`-оос ирсэн үед итгэнэ: бусад тохиолдолд
+ * Зураг, PDF, Office файлын бие Buffer болно. `X-Forwarded-For`-д зөвхөн `trustedProxies`-оос ирсэн үед итгэнэ: бусад тохиолдолд
  * API түлхүүрийн IP хязгаарыг толгой бичээд тойрох болно. */
 export function createHttpAdapter(trustedProxies: readonly string[] = []): FastifyAdapter {
   const adapter = new FastifyAdapter({ trustProxy: trustedProxies.length > 0 ? [...trustedProxies] : false });
@@ -16,7 +16,7 @@ export function createHttpAdapter(trustedProxies: readonly string[] = []): Fasti
   fastify.addContentTypeParser([...IMAGE_TYPES], { parseAs: 'buffer', bodyLimit: MAX_IMAGE_BYTES }, (_req, body, done) => {
     done(null, body);
   });
-  fastify.addContentTypeParser(PDF_TYPE, { parseAs: 'buffer', bodyLimit: MAX_PDF_BYTES }, (_req, body, done) => {
+  fastify.addContentTypeParser([PDF_TYPE, ...OFFICE_TYPES], { parseAs: 'buffer', bodyLimit: MAX_FILE_BYTES }, (_req, body, done) => {
     done(null, body);
   });
   // Биеийг уншсаны дараа: stream-ийн callback нь AsyncLocalStorage-ийн орчныг алдаж болно.

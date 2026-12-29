@@ -131,7 +131,7 @@ export function lastText(u: SilentUnit): string {
  */
 export async function silenceRules(fetchFn: typeof fetch = fetch): Promise<AlertRule[] | null> {
   try {
-    return (await listRules(fetchFn)).filter((r) => r.enabled && isOffline(r.conditions));
+    return (await listRules(fetchFn)).data.filter((r) => r.enabled && isOffline(r.conditions));
   } catch {
     return null;
   }

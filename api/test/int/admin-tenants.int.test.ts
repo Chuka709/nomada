@@ -192,6 +192,20 @@ describe('/admin/v1/tenants', () => {
     for (const u of [url, `${url}/history`]) expect((await call('GET', u, STAFF.installer.sub)).statusCode).toBe(403);
     expect((await call('GET', '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff', STAFF.support.sub)).statusCode).toBe(404);
 
+    // Дүрмийн ачааллын хязгаар: үндсэн → тусгай → буцаах; шалтгаантай түүх.
+    const limit = `${url}/rule-limit`;
+    expect(detail.json()).toMatchObject({ rule_load: { cost: 0, limit: 1000, custom: false, rules: 0 } });
+    expect((await call('PUT', limit, STAFF.support.sub, { limit: 5, reason: 'шалтгаан' })).statusCode).toBe(403);
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: -1, reason: 'шалтгаан' })).statusCode).toBe(400);
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: 5 })).statusCode).toBe(400);
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: 5, reason: 'шалтгаан' })).statusCode).toBe(204);
+    expect((await call('GET', url, STAFF.support.sub)).json()).toMatchObject({ rule_load: { limit: 5, custom: true } });
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: null, reason: 'буцаав' })).statusCode).toBe(204);
+    expect((await call('GET', url, STAFF.support.sub)).json()).toMatchObject({ rule_load: { limit: 1000, custom: false } });
+    expect((await call('GET', `${url}/history?limit=1`, STAFF.support.sub)).json()).toMatchObject({
+      items: [{ action: 'tenant.rule_limit', reason: 'буцаав', before: { rule_cost_limit: 5 }, after: { rule_cost_limit: null } }],
+    });
+
     // Харилцагчийн үйлдлийн бүртгэлд: «дэмжлэг», ажилтны нэр, шалтгаангүй.
     const theirs = await owner(async (c) =>
       (
@@ -303,4 +317,60 @@ describe('/admin/v1/tenants', () => {
     expect((await call('PUT', `${base}/modules/reports`, STAFF.finance.sub, off)).statusCode).toBe(204);
     expect((await state('reports'))?.ends_on).toMatch(/-01$/);
   });
+});
+
+it('өгөгдөл татах холбоос: зөвхөн дэмжлэг, ерөнхий админ; эзэнгүй бол 400', async () => {
+  const t = 'da000000-0000-7000-8000-0000000000e1';
+  created.push(t);
+  await owner(async (c) => {
+    await c.query(`INSERT INTO tenants (id, name, unit_limit, status) VALUES ($1, 'Экспорт', 5, 'suspended')`, [t]);
+    await c.query(`INSERT INTO roles (tenant_id, builtin, name) VALUES ($1, 'owner', 'Эзэн')`, [t]);
+  });
+  const url = `/admin/v1/tenants/${t}/data-exports`;
+  for (const s of [STAFF.finance, STAFF.installer]) {
+    expect((await call('GET', url, s.sub)).statusCode).toBe(403);
+    expect((await call('POST', url, s.sub, { reason: 'туршилт' })).statusCode).toBe(403);
+  }
+  expect((await call('POST', url, STAFF.support.sub, {})).statusCode).toBe(400);
+  const none = await call('POST', url, STAFF.support.sub, { reason: 'утсаар хүссэн' });
+  expect(none.statusCode).toBe(400);
+  await owner((c) =>
+    c.query(`INSERT INTO users (tenant_id, idp_subject, email, display_name, role_id, unit_access)
+             SELECT $1, 'int-tn-exp', 'exp-owner@tn.test', 'Эзэн', id, 'all' FROM roles WHERE tenant_id = $1`, [t]));
+  const sent = await call('POST', url, STAFF.support.sub, { reason: 'утсаар хүссэн' });
+  expect([sent.statusCode, sent.json()]).toEqual([202, { result: 'preparing' }]);
+  const list = await call('GET', url, STAFF.super.sub);
+  expect(list.json()).toMatchObject({ items: [{ by_staff: true, status: 'queued' }] });
+  const history = await call('GET', `/admin/v1/tenants/${t}/history`, STAFF.support.sub);
+  expect(history.json()).toMatchObject({ items: [{ action: 'data_export.send', reason: 'утсаар хүссэн' }] });
+  expect((await call('POST', '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff/data-exports', STAFF.support.sub, { reason: 'утсаар хүссэн' })).statusCode).toBe(404);
+  await owner((c) => c.query('DELETE FROM data_exports WHERE tenant_id = $1', [t]));
+});
+
+it('гэрээ дууссаны устгал: super_admin л батална, хугацаа болоогүй бол 409, баталсны дараа нээхгүй', async () => {
+  const t = 'da000000-0000-7000-8000-0000000000e2';
+  await owner((c) => c.query(`INSERT INTO tenants (id, name, unit_limit) VALUES ($1, 'Хаагдах ХХК', 5)`, [t]));
+  const url = `/admin/v1/tenants/${t}/purge`;
+  const body = { name: 'Хаагдах ХХК', reason: 'гэрээ дууссан' };
+  const mine = async (sub: string) =>
+    (await call('GET', '/admin/v1/tenants/closings', sub)).json<{ items: { tenant_id: string }[] }>().items.find((x) => x.tenant_id === t);
+  expect((await call('GET', '/admin/v1/tenants/closings', STAFF.installer.sub)).statusCode).toBe(403);
+  expect((await call('POST', url, STAFF.super.sub, body)).statusCode).toBe(404);
+
+  await call('PATCH', `/admin/v1/tenants/${t}`, STAFF.super.sub, { status: 'suspended', reason: 'гэрээ дууссан' });
+  expect(await mine(STAFF.support.sub)).toMatchObject({ state: 'waiting', ready: false, draft_invoices: 0, counts: { rows: {} }, mails: {} });
+  const early = await call('POST', url, STAFF.super.sub, body);
+  expect([early.statusCode, early.body.includes('устгах өдөр болоогүй'), early.body.includes('closing:')]).toEqual([409, true, false]);
+
+  await owner((c) => c.query(`UPDATE platform.tenant_closings SET closed_at = now() - interval '31 days', purge_after = now() WHERE tenant_id = $1`, [t]));
+  expect(await mine(STAFF.finance.sub)).toMatchObject({ ready: true });
+  for (const s of [STAFF.support, STAFF.finance, STAFF.installer]) expect((await call('POST', url, s.sub, body)).statusCode).toBe(403);
+  expect((await call('POST', url, STAFF.super.sub, { ...body, name: 'Өөр' })).statusCode).toBe(400);
+  expect((await call('POST', url, STAFF.super.sub, { name: body.name })).statusCode).toBe(400);
+  expect((await call('POST', url, STAFF.super.sub, body)).statusCode).toBe(202);
+  expect((await call('POST', url, STAFF.super.sub, body)).statusCode).toBe(409);
+  expect(await mine(STAFF.super.sub)).toMatchObject({ state: 'confirmed', ready: false });
+  expect((await call('PATCH', `/admin/v1/tenants/${t}`, STAFF.super.sub, { status: 'active', reason: 'буцаах' })).statusCode).toBe(409);
+  // Аль нэг тестийн `purge` процесс үүнийг авахгүйн тулд.
+  await owner((c) => c.query('DELETE FROM tenants WHERE id = $1', [t]));
 });

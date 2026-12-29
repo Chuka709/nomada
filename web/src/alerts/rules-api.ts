@@ -43,12 +43,14 @@ export const AlertRule = z.object({
   message: z.string().nullable().default(null),
   version: z.number(),
   can_edit: z.boolean(),
+  /** Ачаалал: машин × жин. null — зарим машин нь харагдахгүй, эсвэл хуучин API. */
+  cost: z.number().nullable().default(null),
   ...LOGIC,
 });
 export type AlertRule = z.infer<typeof AlertRule>;
 export type Severity = AlertRule['severity'];
 export type RuleLogic = Pick<AlertRule, keyof typeof LOGIC>;
-export type RuleInput = Omit<AlertRule, 'id' | 'version' | 'can_edit'>;
+export type RuleInput = Omit<AlertRule, 'id' | 'version' | 'can_edit' | 'cost'>;
 
 const Preview = z.object({
   from: z.string(),
@@ -81,10 +83,17 @@ const RuleSensor = z.object({
 });
 export type RuleSensor = z.infer<typeof RuleSensor>;
 
+/** Асаалттай бүх дүрмийн ачаалал ба байгууллагын хязгаар. */
+const RuleLoad = z.object({ cost: z.number(), limit: z.number() });
+export type RuleLoad = z.infer<typeof RuleLoad>;
+
 const path = (id: string): string => `alert-rules/${encodeURIComponent(id)}`;
 
-export async function listRules(fetchFn: typeof fetch = fetch): Promise<AlertRule[]> {
-  return parse(z.object({ data: z.array(AlertRule) }), await call('alert-rules', {}, fetchFn)).data;
+export async function listRules(fetchFn: typeof fetch = fetch): Promise<{ data: AlertRule[]; load: RuleLoad | null }> {
+  return parse(
+    z.object({ data: z.array(AlertRule), load: RuleLoad.nullable().default(null) }),
+    await call('alert-rules', {}, fetchFn),
+  );
 }
 export async function listRuleSensors(fetchFn: typeof fetch = fetch): Promise<RuleSensor[]> {
   return parse(z.object({ data: z.array(RuleSensor) }), await call('alert-rules/sensors', {}, fetchFn)).data;

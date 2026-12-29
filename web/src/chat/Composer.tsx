@@ -4,11 +4,11 @@ import { listOrders, OPEN, type Order } from '@/orders/orders-api';
 import { shrink } from '@/places/photos-api';
 import { Dialog } from '@/ui/dialogs';
 import type { Outgoing } from './chat-api';
+import { ACCEPT, IMAGES, toDocument } from './files';
 
 const MAX = 2000;
 /** Хязгаар ойртоход л тоог харуулна. */
 const WARN = 1800;
-const IMAGES = 'image/jpeg,image/png,image/webp';
 /** Өөр яриа руу шилжээд буцахад бичиж байсан нь алга болохгүй. Хуудас хаахад арилна. */
 const drafts = new Map<string, string>();
 
@@ -42,16 +42,17 @@ export default function Composer({
   const send = () => {
     const body = text.trim();
     if (body === '' || body.length > MAX) return;
-    onSend({ body, photo: null, order });
+    onSend({ body, photo: null, file: null, order });
     setText('');
     setOrder(null);
     area.current?.focus();
   };
-  const photos = async (files: readonly File[]) => {
+  const attach = async (files: readonly File[]) => {
     setError(null);
     try {
       for (const f of files) {
-        onSend({ body: null, photo: await shrink(f), order });
+        const image = f.type !== '' && IMAGES.includes(f.type);
+        onSend({ body: null, photo: image ? await shrink(f) : null, file: image ? null : toDocument(f), order });
       }
       setOrder(null);
     } catch (err) {
@@ -105,26 +106,26 @@ export default function Composer({
             }
           }}
           onPaste={(e) => {
-            const files = [...e.clipboardData.files].filter((f) => IMAGES.includes(f.type) && f.type !== '');
+            const files = [...e.clipboardData.files];
             if (files.length === 0) return;
             e.preventDefault();
-            void photos(files);
+            void attach(files);
           }}
         />
         <input
           ref={file}
           type="file"
-          accept={IMAGES}
+          accept={ACCEPT}
           multiple
           hidden
           onChange={(e) => {
             const files = [...(e.target.files ?? [])];
             e.target.value = '';
-            void photos(files);
+            void attach(files);
           }}
         />
         <button type="button" className="nm-btn nm-btn--secondary" onClick={() => file.current?.click()}>
-          Зураг
+          Файл
         </button>
         <button
           type="button"

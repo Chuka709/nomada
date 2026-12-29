@@ -45,6 +45,8 @@ export const Alert = z.object({
   /** Дүрмийн өөрийн текст, үүсэх мөчид бөглөсөн. */
   message: z.string().nullable().default(null),
   late: z.boolean(),
+  /** Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн; хэнд ч мэдэгдээгүй. */
+  recomputed: z.boolean().default(false),
   acknowledged_at: z.iso.datetime().nullable(),
   acknowledged_by: Person.nullable(),
   assignee: Person.nullable(),
@@ -62,6 +64,8 @@ const Action = z.object({
 export type Action = z.infer<typeof Action>;
 
 export const AlertDetail = Alert.extend({
+  /** Дахин тооцоход дүрэмд таарахаа больж жагсаалтаас хасагдсан. */
+  superseded_at: z.string().nullable().default(null),
   match: z.enum(['all', 'any']),
   // Хуучин хувилбарын танихгүй нөхцөл дэлгэрэнгүйг нээхэд саад болохгүй.
   conditions: z.array(Condition).catch([]),

@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { listExports, whenIso } from '@/data-exports/data-exports-api';
 import type { TenantBlock } from '@/units/load-states';
+import { userZone } from '@/ui/zone';
 import { myPermissions } from '@/users/users-api';
 
 const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
@@ -12,8 +14,10 @@ const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
       'дараа бүх түүх харагдана. Асуух зүйл байвал Nomada-гийн санхүүд хандана уу.',
   },
   suspended: {
-    title: 'Байгууллагын эрх түдгэлзсэн',
-    body: 'Танай байгууллагын Nomada-д нэвтрэх эрх түр түдгэлзсэн байна. Nomada-гийн дэмжлэгт хандана уу.',
+    title: 'Байгууллагын гэрээ зогссон',
+    body:
+      'Төхөөрөмжийн шинэ өгөгдөл хүлээн авахгүй байна. Байгууллагын эзэн өмнөх бүх өгөгдлөө татаж авах боломжтой. ' +
+      'Үргэлжлүүлэх бол Nomada-гийн дэмжлэгт хандана уу.',
   },
 };
 
@@ -21,8 +25,20 @@ const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
 export function TenantBlockedNotice({ block }: { block: TenantBlock }) {
   const t = BLOCK_TEXT[block];
   const [invoices, setInvoices] = useState(false);
+  const [owner, setOwner] = useState(false);
+  const [deleteAfter, setDeleteAfter] = useState<string | null>(null);
   useEffect(() => {
-    if (block !== 'soft_blocked') return;
+    if (block === 'suspended') {
+      // Энэ жагсаалт зөвхөн эзэнд нээлттэй.
+      listExports().then(
+        (x) => {
+          setOwner(true);
+          setDeleteAfter(x.delete_after);
+        },
+        () => undefined,
+      );
+      return;
+    }
     myPermissions().then(
       (p) => {
         setInvoices(p.includes('billing.manage'));
@@ -35,9 +51,19 @@ export function TenantBlockedNotice({ block }: { block: TenantBlock }) {
       <div className="blocked__card">
         <h1>{t.title}</h1>
         <p>{t.body}</p>
+        {deleteAfter && (
+          <p>
+            <b>{whenIso(deleteAfter, userZone()).slice(0, 10)}-наас хойш бүх өгөгдөл бүрмөсөн устна.</b>
+          </p>
+        )}
         {invoices && (
           <Link href="/settings/invoices" className="nm-btn nm-btn--primary blocked__link">
             Нэхэмжлэл харах
+          </Link>
+        )}
+        {owner && (
+          <Link href="/settings/export" className="nm-btn nm-btn--primary blocked__link">
+            Өгөгдлөө татах
           </Link>
         )}
       </div>
