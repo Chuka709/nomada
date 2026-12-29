@@ -7140,9 +7140,9 @@ paths:
     put:
       tags: [DriverApp]
       operationId: sendMyPhoto
-      summary: Диспетчерт зураг илгээх
+      summary: Диспетчерт зураг, файл илгээх
       description: |
-        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). `message_id`-г апп үүсгэнэ, давтан илгээхэд давхардахгүй.
+        Хүсэлтийн бие нь файл өөрөө: зураг ≤ 5 MB; PDF, макрогүй .docx, .xlsx ≤ 10 MB. `message_id`-г апп үүсгэнэ, давтан илгээхэд давхардахгүй.
       security:
         - DriverApp: []
       parameters:
@@ -7162,6 +7162,12 @@ paths:
         schema:
           type: string
           format: date-time
+      - name: X-File-Name
+        in: header
+        description: Файлын нэр, percent-кодлосон UTF-8. PDF, .docx, .xlsx-д заавал; зурагт хэрэггүй
+        schema:
+          type: string
+          maxLength: 2000
       requestBody:
         required: true
         content:
@@ -7174,6 +7180,18 @@ paths:
               type: string
               format: binary
           image/webp:
+            schema:
+              type: string
+              format: binary
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
             schema:
               type: string
               format: binary
@@ -7195,13 +7213,13 @@ paths:
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
         '413':
-          description: 5 MB-аас том
+          description: Зураг 5 MB, файл 10 MB-аас том
           content:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
         '415':
-          description: JPEG, PNG, WebP биш
+          description: JPEG, PNG, WebP, PDF, .docx, .xlsx биш
           content:
             application/problem+json:
               schema:
@@ -7236,6 +7254,45 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /my/messages/{message_id}/file:
+    parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [DriverApp]
+      operationId: getMyMessageFile
+      summary: Чатын файл
+      description: |
+        Зөвхөн өөрийн ярианых. Зөвхөн татагдана (`attachment`); зурагтай мессежид 404.
+      security:
+        - DriverApp: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
                 format: binary
@@ -7533,9 +7590,9 @@ paths:
     put:
       tags: [Chat]
       operationId: sendChatPhoto
-      summary: Жолоочид зураг илгээх
+      summary: Жолоочид зураг, файл илгээх
       description: |
-        Хүсэлтийн бие нь зургийн файл өөрөө (≤ 5 MB). Дүрэм `sendChatMessage`-тэй ижил.
+        Хүсэлтийн бие нь файл өөрөө: зураг ≤ 5 MB; PDF, макрогүй .docx, .xlsx ≤ 10 MB. Дүрэм `sendChatMessage`-тэй ижил.
       security:
         - OAuth2: []
       parameters:
@@ -7543,6 +7600,12 @@ paths:
         in: query
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: X-File-Name
+        in: header
+        description: Файлын нэр, percent-кодлосон UTF-8. PDF, .docx, .xlsx-д заавал; зурагт хэрэггүй
+        schema:
+          type: string
+          maxLength: 2000
       requestBody:
         required: true
         content:
@@ -7555,6 +7618,18 @@ paths:
               type: string
               format: binary
           image/webp:
+            schema:
+              type: string
+              format: binary
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
             schema:
               type: string
               format: binary
@@ -7576,13 +7651,13 @@ paths:
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
         '413':
-          description: 5 MB-аас том
+          description: Зураг 5 MB, файл 10 MB-аас том
           content:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
         '415':
-          description: JPEG, PNG, WebP биш
+          description: JPEG, PNG, WebP, PDF, .docx, .xlsx биш
           content:
             application/problem+json:
               schema:
@@ -7622,6 +7697,50 @@ paths:
                 type: string
                 format: binary
             image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /chats/{driver_id}/messages/{message_id}/file:
+    parameters:
+      - name: driver_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    get:
+      tags: [Chat]
+      operationId: getChatFile
+      summary: Чатын файл
+      description: |
+        Эрх `chat.use`. Нийтийн холбоосгүй. Зөвхөн татагдана (`attachment`); зурагтай мессежид 404.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
                 format: binary
@@ -13810,7 +13929,7 @@ components:
         оноогдоогүй; `too_old` — 30 хоногоос хуучин; `proof_exists` — диспетчер баталгаа хавсаргасан.
     ChatMessage:
       type: object
-      required: [seq, id, sender, author, body, photo, order, written_at, received_at]
+      required: [seq, id, sender, author, body, photo, file, order, written_at, received_at]
       properties:
         seq:
           type: integer
@@ -13825,9 +13944,19 @@ components:
           description: Бичсэн ажилтны нэр. Жолоочийн мессежид null
         body:
           type: [string, 'null']
-          description: Зурагтай мессежид null
+          description: Зураг, файлтай мессежид null
         photo:
           type: boolean
+        file:
+          type: [object, 'null']
+          description: Зургаас бусад файл. `…/file`-аар татна
+          required: [name, size]
+          properties:
+            name:
+              type: string
+            size:
+              type: integer
+              description: Байт
         order:
           type: [object, 'null']
           required: [id, number]
@@ -13901,7 +14030,7 @@ components:
           $ref: '#/components/schemas/ChatDriver'
         last:
           type: object
-          required: [sender, body, photo, at, seen]
+          required: [sender, body, photo, file, at, seen]
           properties:
             sender:
               type: string
@@ -13910,6 +14039,16 @@ components:
               type: [string, 'null']
             photo:
               type: boolean
+            file:
+              type: [object, 'null']
+              description: Зургаас бусад файл. `…/file`-аар татна
+              required: [name, size]
+              properties:
+                name:
+                  type: string
+                size:
+                  type: integer
+                  description: Байт
             at:
               type: string
               format: date-time

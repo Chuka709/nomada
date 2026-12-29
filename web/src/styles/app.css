@@ -4835,6 +4835,37 @@ label.rt-free__row {
   border-radius: var(--radius-md);
   object-fit: cover;
 }
+.chat-file {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-3);
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  white-space: normal;
+}
+.chat-file[href]:hover .chat-file__name {
+  text-decoration: underline;
+}
+.chat-file__kind {
+  grid-row: span 2;
+  min-width: 44px;
+  padding: 10px var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  text-transform: uppercase;
+}
+.chat-file__name {
+  font-weight: 500;
+}
+.chat-file__size {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
 .chat-order {
   display: block;
   margin-top: var(--space-1);

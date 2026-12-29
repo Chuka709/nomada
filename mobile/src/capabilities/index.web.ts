@@ -1,4 +1,4 @@
-import { takePhoto } from './photo.web';
+import { pickFile, takePhoto } from './photo.web';
 import { push } from './push.web';
 import { store } from './store.web';
 import type { Capabilities, InstallHint, MapApp, Mode } from './types';
@@ -66,6 +66,15 @@ export const capabilities: Capabilities = {
   },
   visible: () => document.visibilityState === 'visible',
   takePhoto,
+  pickFile,
+  saveFile(url, name) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  },
   imageUri: (image) => URL.createObjectURL(image),
   releaseUri: (uri) => {
     URL.revokeObjectURL(uri);

@@ -10,8 +10,8 @@ const SEGMENT = /^[A-Za-z0-9._~-]{1,128}$/;
 const MAX_BODY_BYTES = 256 * 1024;
 /** Зураг (`image/*` бие): API-ийн хязгаартай (MAX_IMAGE_BYTES) ижил. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-/** PDF (машины баримт): API-ийн MAX_PDF_BYTES. */
-const MAX_PDF_BYTES = 10 * 1024 * 1024;
+/** PDF, Office файл: API-ийн MAX_FILE_BYTES. */
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const PASS_HEADERS = [
   'content-type',
   'retry-after',
@@ -26,10 +26,13 @@ const PASS_HEADERS = [
 const FILE_TIMEOUT_MS = 120_000;
 const isFile = (s: readonly string[]): boolean =>
   (s.length === 4 && s[0] === 'reports' && (s[3] === 'file' || s[3] === 'map')) ||
-  (s.at(-1) === 'file' && s.at(-3) === 'invoices') ||
+  (s.at(-1) === 'file' && (s.at(-3) === 'invoices' || s.at(-3) === 'messages')) ||
   (s[0] === 'unit-documents' && s[2] === 'files');
 export const isImage = (contentType: string | null): boolean => /^image\//i.test(contentType ?? '');
-export const isPdf = (contentType: string | null): boolean => /^application\/pdf\b/i.test(contentType ?? '');
+export const isDocument = (contentType: string | null): boolean =>
+  /^application\/(pdf|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet))(;|$)/i.test(
+    contentType ?? '',
+  );
 
 /** `['states']` + `?limit=10` → `http://api/v1/states?limit=10`. `..`, хоосон, тусгай тэмдэгт → null. */
 export function upstreamUrl(apiUrl: string, segments: readonly string[], search: string): string | null {
@@ -63,7 +66,7 @@ export interface ProxyRequest {
   sessionCookie: string | undefined;
   /** Нэвтрэлтгүй endpoint (жолоочийн холбоос): token нэмэхгүй. */
   anonymous?: boolean;
-  /** Зураг, PDF бол байт, бусад нь текст. */
+  /** Зураг, баримт бол байт, бусад нь текст. */
   body: () => Promise<string | ArrayBuffer>;
 }
 
@@ -93,7 +96,7 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   const ct = req.headers.get('content-type');
   let body: string | ArrayBuffer | undefined;
   if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT') {
-    const max = isImage(ct) ? MAX_IMAGE_BYTES : isPdf(ct) ? MAX_PDF_BYTES : MAX_BODY_BYTES;
+    const max = isImage(ct) ? MAX_IMAGE_BYTES : isDocument(ct) ? MAX_FILE_BYTES : MAX_BODY_BYTES;
     // Мэдэгдсэн хэмжээ нь их бол биеийг уншихгүй.
     if (Number(req.headers.get('content-length') ?? 0) > max) return json(413, 'too_large', 'Хүсэлт хэт том');
     body = await req.body();
@@ -104,6 +107,8 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   const headers = new Headers({ accept: 'application/json' });
   if (session) headers.set('authorization', `Bearer ${session.at}`);
   if (body !== undefined && ct) headers.set('content-type', ct);
+  const name = req.headers.get('x-file-name');
+  if (name) headers.set('x-file-name', name);
 
   let upstream: Response;
   try {

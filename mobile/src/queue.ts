@@ -4,11 +4,12 @@ import { z } from 'zod';
 import {
   type ActionResult,
   ApiError,
+  ChatFile,
   type ChatMessage,
   type MyRoute,
   putFile,
   sendAction,
-  sendPhoto,
+  sendFile,
   sendText,
 } from './api';
 import { capabilities } from './capabilities';
@@ -32,12 +33,13 @@ const Item = z.discriminatedUnion('kind', [
     reason: z.string(),
     note: z.string().nullable(),
   }),
-  // Чат: бичвэр эсвэл зураг. `id` нь мессежийн дугаар.
+  // Чат: бичвэр, зураг эсвэл файл (`photo` — утсан дээрх хуулбар; зураг биш бол `file` — нэр, хэмжээ). `id` нь мессежийн дугаар.
   z.object({
     ...Base,
     kind: z.literal('message'),
     body: z.string().nullable(),
     photo: z.string().nullable(),
+    file: ChatFile,
     order: z.object({ id: z.string(), number: z.number() }).nullable(),
   }),
 ]);
@@ -96,9 +98,9 @@ export async function discard(driver: string, id: string): Promise<void> {
   await capabilities.store.remove(filesOf(item).map(fileKey));
 }
 
-async function fileOf(id: string): Promise<Blob> {
+async function fileOf(id: string, what = 'Зураг'): Promise<Blob> {
   const image = await capabilities.store.get(fileKey(id));
-  if (!(image instanceof Blob)) throw new ApiError('rejected', 'Зураг утаснаас устсан байна');
+  if (!(image instanceof Blob)) throw new ApiError('rejected', `${what} утаснаас устсан байна`);
   return image;
 }
 function sendMessage(i: MessageItem): Promise<ChatMessage> {
@@ -108,7 +110,9 @@ function sendMessage(i: MessageItem): Promise<ChatMessage> {
     written_at: i.occurred_at,
     sent_at: new Date().toISOString(),
   };
-  return i.photo ? fileOf(i.photo).then((image) => sendPhoto(m, image)) : sendText({ ...m, body: i.body ?? '' });
+  return i.photo
+    ? fileOf(i.photo, i.file ? 'Файл' : 'Зураг').then((image) => sendFile(m, image, i.file?.name))
+    : sendText({ ...m, body: i.body ?? '' });
 }
 async function send(driver: string, i: Item): Promise<ActionResult | ChatMessage> {
   if (i.kind === 'message') return sendMessage(i);
