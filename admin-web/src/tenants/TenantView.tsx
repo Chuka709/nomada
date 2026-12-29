@@ -11,6 +11,7 @@ import { Field } from '@/ui/fields';
 import { FormDialog, ReasonField } from '@/ui/FormDialog';
 import { Problem } from '@/ui/Problem';
 import { Section } from '@/ui/Section';
+import { DataExportSection } from './DataExportSection';
 import { HistorySection } from './HistorySection';
 import { LimitField } from './LimitField';
 import { StatusTag } from './StatusTag';
@@ -26,6 +27,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
   const canInvite = useCan('tenants.invite_owner');
   const canBilling = useCan('billing.view');
   const canInstall = useCan('installations.manage');
+  const canExport = useCan('data_exports.send');
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
@@ -150,6 +152,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
       {canBilling && <ModulesSection tenant={id} onChanged={changed} />}
       {canBilling && <InvoicesSection tenant={id} name={t.name} onChanged={changed} />}
       {canInstall && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}
+      {canExport && <DataExportSection tenant={id} onChanged={changed} />}
       <HistorySection key={version} tenant={id} />
 
       {open === 'edit' && <EditDialog tenant={t} onClose={close} onDone={changed} />}

@@ -59,6 +59,27 @@ export const updateTenant = async (
 ): Promise<void> => {
   await call(z.null(), path(id), { method: 'PATCH', body });
 };
+const DataExport = z.object({
+  id: z.string(),
+  by_staff: z.boolean(),
+  status: z.enum(['queued', 'running', 'ready', 'failed', 'expired']),
+  units_done: z.number(),
+  units_total: z.number(),
+  bytes: z.number().nullable(),
+  created_at: z.string(),
+  expires_at: z.string().nullable(),
+  links: z.array(z.object({ email: z.string(), state: z.enum(['pending', 'sent', 'failed', 'skipped']) })),
+});
+export type DataExport = z.infer<typeof DataExport>;
+export const listDataExports = async (id: string): Promise<DataExport[]> =>
+  (await call(z.object({ items: z.array(DataExport) }), path(id, '/data-exports'))).items;
+export const sendDataExport = async (id: string, reason: string): Promise<'sent' | 'preparing'> =>
+  (
+    await call(z.object({ result: z.enum(['sent', 'preparing']) }), path(id, '/data-exports'), {
+      method: 'POST',
+      body: { reason },
+    })
+  ).result;
 export const inviteOwner = async (
   id: string,
   body: { name: string; email: string; reason: string },

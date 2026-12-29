@@ -164,6 +164,24 @@ export const LoginMail = z
   .transform((r) => ({ ...r, message_id: `login-${r.user_id}-${String(r.signed_in_at.getTime())}` }));
 export type LoginMail = z.infer<typeof LoginMail>;
 
+/** `app.claim_data_export_mails()`-ийн мөр: байгууллагын өгөгдлийг татах холбоос эзэнд (M09). */
+export const DataExportMail = z
+  .object({
+    tenant_id: z.string(),
+    export_id: z.string(),
+    user_id: z.string(),
+    attempt: z.number().int(),
+    queued_at: z.date(),
+    email: z.string(),
+    name: z.string(),
+    organization: z.string(),
+    timezone: z.string(),
+    bytes: z.coerce.number(),
+    expires_at: z.date(),
+  })
+  .transform((r) => ({ ...r, message_id: `export-${r.export_id}-${r.user_id}-${String(r.queued_at.getTime())}` }));
+export type DataExportMail = z.infer<typeof DataExportMail>;
+
 /** `app.claim_driver_pushes()`-ийн мөр: жолоочийн нэг төхөөрөмж рүү явах мэдэгдэл (ADR-0022 §7). */
 export const DriverPush = z
   .object({

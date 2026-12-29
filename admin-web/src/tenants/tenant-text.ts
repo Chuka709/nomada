@@ -1,6 +1,6 @@
 // Харилцагчийн төлөв, лимит, түүхийн бичвэр (UI-гүй, тестлэгдэнэ).
 import { type Item, ITEM_LABEL, money, monthName, priceText } from '@/billing/module-text';
-import type { HistoryItem, Status, Tenant } from './tenants-api';
+import type { DataExport, HistoryItem, Status, Tenant } from './tenants-api';
 
 export const STATUS_LABEL: Record<Status, string> = {
   active: 'Идэвхтэй',
@@ -12,7 +12,8 @@ export const STATUS_EFFECT: Record<Status, string> = {
   active: 'Вэб, апп, API хэвийн ажиллана.',
   soft_blocked:
     'Вэб, апп, API хаагдаж, төлбөрийн мэдэгдэл гарна. Төхөөрөмжийн өгөгдөл хүлээн авсаар, сарын төлбөр үргэлжилнэ.',
-  suspended: 'Вэб, апп, API хаагдана. Энэ сарын төлбөр хэвээр, дараа сараас тооцохгүй.',
+  suspended:
+    'Вэб, апп, API хаагдаж, төхөөрөмжийн өгөгдөл хүлээн авахгүй. Эзэн зөвхөн өгөгдлөө татна. Энэ сарын төлбөр хэвээр, дараа сараас тооцохгүй.',
 };
 export const TIMEZONES = [
   { id: 'Asia/Ulaanbaatar', label: 'Улаанбаатар (UTC+8)' },
@@ -40,6 +41,29 @@ const priceOf = (x: Record<string, unknown> | null): string => {
     ? priceText({ basis, amount: Number(x['amount']) })
     : 'жагсаалтын үнэ';
 };
+
+const LINK_STATE: Record<DataExport['links'][number]['state'], string> = {
+  pending: 'илгээж байна',
+  sent: 'илгээсэн',
+  failed: 'и-мэйл хүрсэнгүй',
+  skipped: 'илгээгээгүй',
+};
+export function exportText(e: DataExport): { status: string; links: string } {
+  const size =
+    e.bytes === null
+      ? ''
+      : e.bytes < 1024 ** 3
+        ? `${String(Math.ceil(e.bytes / 1024 ** 2))} МБ`
+        : `${(e.bytes / 1024 ** 3).toFixed(1)} ГБ`;
+  const status = {
+    queued: 'Дараалалд',
+    running: `Бэлдэж байна: ${String(e.units_done)} / ${String(e.units_total)} машин`,
+    ready: `Бэлэн, ${size}`,
+    failed: 'Бэлдэж чадсангүй',
+    expired: 'Хугацаа дууссан',
+  }[e.status];
+  return { status, links: e.links.map((l) => `${l.email}: ${LINK_STATE[l.state]}`).join(', ') };
+}
 
 const moneyOf = (v: unknown): string => money(Number(v ?? 0));
 
@@ -71,8 +95,12 @@ export function historyText(h: Pick<HistoryItem, 'action' | 'object_id' | 'befor
     }
     case 'tenant.invite_owner':
       return { title: 'Эзнийг урьсан', lines: [`${str(a['name'])}, ${str(a['email'])}`] };
+    case 'data_export.send':
+      return { title: 'Өгөгдөл татах холбоос илгээсэн', lines: [] };
     case 'unknown_device.assign':
       return { title: 'Төхөөрөмж оноосон', lines: [str(h.object_id)] };
+    case 'installer.logins':
+      return { title: 'Суурилуулагчийн нэвтрэлтийн түүхийг үзсэн', lines: [] };
     case 'installation_job.create':
       return { title: 'Суурилуулалтын ажил үүсгэсэн', lines: [] };
     case 'installation_job.extend':

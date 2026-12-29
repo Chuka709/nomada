@@ -9,7 +9,7 @@ import { safeReturnTo, sessionCookie, type Session } from '@/server/session';
 import { addMonths, priceLine, startMonths, thisMonth } from '@/billing/price-text';
 import { stateOf, today } from '@/billing/invoices-api';
 import { lastDay, money, monthly } from '@/billing/module-text';
-import { filterTenants, historyText, monthText, nearLimit } from '@/tenants/tenant-text';
+import { exportText, filterTenants, historyText, monthText, nearLimit } from '@/tenants/tenant-text';
 import type { Tenant } from '@/tenants/tenants-api';
 
 const base = {
@@ -216,4 +216,26 @@ describe('үнэ', () => {
       lines: ['2,000 ₮, машин тутам → жагсаалтын үнэ, 2027 оны 2-р сараас'],
     });
   });
+});
+
+it('өгөгдөл татах багц: төлөв, холбоосын байдал', () => {
+  const e = {
+    id: 'e',
+    by_staff: true,
+    status: 'ready' as const,
+    units_done: 3,
+    units_total: 3,
+    bytes: 1.5 * 1024 ** 3,
+    created_at: '',
+    expires_at: null,
+    links: [
+      { email: 'a@x.mn', state: 'sent' as const },
+      { email: 'b@x.mn', state: 'failed' as const },
+    ],
+  };
+  expect(exportText(e)).toEqual({ status: 'Бэлэн, 1.5 ГБ', links: 'a@x.mn: илгээсэн, b@x.mn: и-мэйл хүрсэнгүй' });
+  expect(exportText({ ...e, status: 'running', bytes: null, links: [] }).status).toBe('Бэлдэж байна: 3 / 3 машин');
+  expect(historyText({ action: 'data_export.send', object_id: null, before: null, after: null }).title).toContain(
+    'холбоос',
+  );
 });

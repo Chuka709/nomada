@@ -5883,3 +5883,27 @@ label.rt-free__row {
     display: none;
   }
 }
+
+/* Өгөгдлөө татах (M09): тохиргооны хуудас, и-мэйлийн холбоосын хуудас. */
+.de-progress {
+  width: min(100%, 420px);
+  height: 8px;
+  accent-color: var(--brand);
+}
+.de-contents {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.nt-row > :first-child h2 {
+  margin: 0;
+}
+.de-link {
+  align-content: center;
+  gap: var(--space-5);
+  min-height: 100dvh;
+}
+.de-link .blocked__card {
+  width: min(100%, 480px);
+}

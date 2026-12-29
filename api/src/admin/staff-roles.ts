@@ -17,6 +17,8 @@ export const STAFF_PERMISSIONS = [
   'tenants.invite_owner',
   // Харилцагчийн өмнөөс суурилуулалтын ажил (M10, ADR-0023): машин хайх, ажил үүсгэх, холбоос, сунгах, цуцлах.
   'installations.manage',
+  // Байгууллагын бүх өгөгдлийг эзэнд нь татуулах холбоос (M09). Файлыг ажилтан өөрөө татаж чадахгүй.
+  'data_exports.send',
   // Модуль ба үнэ (M09, ADR-0024): харах; үнэ, гэрээний үнэ, модуль, хүсэлт шийдэх.
   'billing.view',
   'billing.manage',
@@ -25,7 +27,7 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   super_admin: STAFF_PERMISSIONS,
-  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'billing.view'],
+  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'billing.view'],
   // Суурилуулагч харна; оноолтыг дэмжлэг хийнэ (ADR-0016 §6, platform.assign_device ч шалгана).
   installer: ['unknown_devices.view'],
   // Төлбөр, нэхэмжлэл (M09): лимит, блоклох (зөөлөн блок — docs/07 төлбөрийн урсгал).
