@@ -3566,6 +3566,7 @@ paths:
       description: |
         Нэрээр эрэмбэлсэн, архивлагдаагүй бүгд (байгууллагад ≤ 200). Эрх — `positions.view`. Бүлгээр хязгаарлагдсан
         хэрэглэгчид өөрт нь харагдах машин, бүлэгт хамаатай дүрэм л орж, `scope`-д харагдах хэсэг нь л гарна.
+        `load` — асаалттай бүх дүрмийн ачаалал ба байгууллагын хязгаар; бүлгээр хязгаарлагдсан хэрэглэгчид null.
       security:
         - ApiKey: []
         - OAuth2: [geofences:read]
@@ -3576,12 +3577,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, load]
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/AlertRule'
+                  load:
+                    $ref: '#/components/schemas/AlertRuleLoad'
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
@@ -3593,7 +3596,8 @@ paths:
       operationId: createAlertRule
       summary: Дүрэм үүсгэх
       description: |
-        Эрх `geofences.edit`. Нэр давхардвал (том/жижиг үсэг ялгахгүй) эсвэл 200 дүрэмд хүрсэн бол 409; машин, бүлэг,
+        Эрх `geofences.edit`. Нэр давхардвал (том/жижиг үсэг ялгахгүй) эсвэл 200 дүрэмд хүрсэн, эсвэл асаалттай дүрмүүдийн
+        ачаалал (`AlertRuleLoad`) хязгаараас хэтэрвэл 409; машин, бүлэг,
         геозон олдохгүй бол 422.
       security:
         - ApiKey: []
@@ -12410,9 +12414,22 @@ components:
         user_id:
           type: [string, 'null']
           format: uuid
+    AlertRuleLoad:
+      description: >-
+        Дүрмийн ачаалал: дүрэм бүрийн машины тоо × жин. Жин нь 1, геозонтой дүрэмд 100 геозон тутамд 1 нэмэгдэнэ. Бүх машиныг хардаггүй хэрэглэгчид null.
+      type: [object, 'null']
+      required: [cost, limit]
+      properties:
+        cost:
+          description: Асаалттай дүрмүүдийн нийлбэр.
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 0
     AlertRule:
       type: object
-      required: [id, name, severity, enabled, message, version, can_edit, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
+      required: [id, name, severity, enabled, message, version, can_edit, cost, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -12438,6 +12455,10 @@ components:
         can_edit:
           type: boolean
           description: Нэвтэрсэн хэрэглэгч засаж болох эсэх.
+        cost:
+          description: Энэ дүрмийн ачаалал (`AlertRuleLoad`); унтраалттай бол асаавал болох хэмжээ. Зарим машин нь харагдахгүй бол null.
+          type: [integer, 'null']
+          minimum: 0
         match:
           type: string
           enum: [all, any]

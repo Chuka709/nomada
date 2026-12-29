@@ -1770,6 +1770,38 @@ dialog.gu-dialog {
 .ar-scroll {
   overflow-x: auto;
 }
+.ar-load {
+  max-width: 440px;
+  margin-bottom: var(--space-4);
+  font-size: 13px;
+  line-height: 18px;
+}
+.ar-load p {
+  margin: 0;
+}
+.ar-load__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.ar-load__bar {
+  height: 6px;
+  margin-block: var(--space-1);
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+}
+.ar-load__bar span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
+.ar-load:not(.is-ok) .ar-load__bar span {
+  background: var(--warning);
+}
+.ar-load__warn {
+  color: var(--warning);
+}
 .ar-table td {
   height: auto;
   padding-block: var(--space-2);

@@ -9,14 +9,24 @@ import { useModal } from '@/ui/use-modal';
 import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
 import { RecomputeDialog } from './RecomputeDialog';
 import { RuleEditor } from './RuleEditor';
+import { costText } from './rule-load';
 import { missingSensors, ruleText, SEVERITY_LABEL, toInput, toLogic } from './rule-form';
-import { type AlertRule, archiveRule, listRules, listRuleSensors, type RuleSensor, updateRule } from './rules-api';
+import {
+  type AlertRule,
+  archiveRule,
+  listRules,
+  listRuleSensors,
+  type RuleLoad,
+  type RuleSensor,
+  updateRule,
+} from './rules-api';
+import { RuleLoadMeter } from './RuleLoadMeter';
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; message: string }
   | { state: 'blocked'; block: TenantBlock }
-  | { state: 'ready'; rules: AlertRule[] };
+  | { state: 'ready'; rules: AlertRule[]; total: RuleLoad | null };
 
 function scopeText({ scope }: AlertRule): string {
   if (scope.all) return 'Бүх машин';
@@ -57,8 +67,8 @@ export default function RulesSettings({ template = null }: { template?: string |
   const refresh = useCallback(
     () =>
       listRules().then(
-        (rules) => {
-          setLoad({ state: 'ready', rules });
+        ({ data: rules, load: total }) => {
+          setLoad({ state: 'ready', rules, total });
           if (!rules.some((r) => r.conditions.some((c) => c.type === 'sensor'))) return;
           // Нэгж, дутуу мэдрэгчийг харуулах нэмэлт: ирэхгүй бол жагсаалт хэвээр ажиллана.
           listRuleSensors().then(setSensors, () => {
@@ -189,6 +199,7 @@ export default function RulesSettings({ template = null }: { template?: string |
           </p>
         </div>
       )}
+      {load.state === 'ready' && load.total && rules.length > 0 && <RuleLoadMeter load={load.total} />}
       {rules.length > 0 && (
         <div className="ar-scroll">
           <table className="nm-table uf-table ar-table">
@@ -218,7 +229,10 @@ export default function RulesSettings({ template = null }: { template?: string |
                       </span>
                     )}
                   </td>
-                  <td>{scopeText(r)}</td>
+                  <td>
+                    {scopeText(r)}
+                    {r.cost !== null && <span className="nm-muted ar-table__text">Ачаалал {costText(r.cost)}</span>}
+                  </td>
                   <td>
                     <span className={`ar-sev is-${r.severity}`}>{SEVERITY_LABEL[r.severity]}</span>
                   </td>

@@ -24,10 +24,11 @@ import {
   type Status,
   STATUSES,
   type TenantDetail,
+  setRuleLimit,
   updateTenant,
 } from './tenants-api';
 
-type Open = 'edit' | 'status' | 'owner' | null;
+type Open = 'edit' | 'rules' | 'status' | 'owner' | null;
 
 export function TenantView({ id, customerWeb }: { id: string; customerWeb: string }) {
   const load = useCallback(() => getTenant(id), [id]);
@@ -106,7 +107,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
       {closingError && <Problem text={closingError} onRetry={reloadClosing} />}
       {closing && <ClosingSection closing={closing} reload={reloadClosing} onConfirmed={changed} />}
       <div className="ad-cols">
-        <Section title="Бүртгэл">
+        <Section title="Бүртгэл" action={canUpdate && !locked && button('rules', 'Дүрмийн хязгаар')}>
           <dl className="nm-dl">
             <dt>Машин</dt>
             <dd>
@@ -115,6 +116,11 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
             </dd>
             <dt>Төхөөрөмж</dt>
             <dd>{t.active_devices}</dd>
+            <dt>Дүрмийн ачаалал</dt>
+            <dd>
+              {t.rule_load.cost} / {t.rule_load.limit}
+              {t.rule_load.cost >= t.rule_load.limit * 0.8 && <span className="ad-warn"> дөхсөн</span>}
+            </dd>
             <dt>Цагийн бүс</dt>
             <dd>{timezoneLabel(t.timezone)}</dd>
             <dt>Бүртгэсэн</dt>
@@ -174,6 +180,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
       <HistorySection key={version} tenant={id} />
 
       {open === 'edit' && <EditDialog tenant={t} onClose={close} onDone={changed} />}
+      {open === 'rules' && <RuleLimitDialog tenant={t} onClose={close} onDone={changed} />}
       {open === 'status' && <StatusDialog tenant={t} onClose={close} onDone={changed} />}
       {open === 'owner' && <OwnerDialog tenant={t} onClose={close} onDone={changed} />}
     </div>
@@ -225,6 +232,46 @@ function EditDialog({ tenant: t, onClose, onDone }: DialogProps) {
             : `Одоо ${String(t.units)} машинтай`
         }
       />
+      <ReasonField value={reason} onChange={setReason} />
+    </FormDialog>
+  );
+}
+
+function RuleLimitDialog({ tenant: t, onClose, onDone }: DialogProps) {
+  const now = t.rule_load.custom ? t.rule_load.limit : null;
+  const [limit, setLimit] = useState(now === null ? '' : String(now));
+  const [reason, setReason] = useState('');
+  const next = limit.trim() === '' ? null : Number(limit);
+  return (
+    <FormDialog
+      title="Дүрмийн ачааллын хязгаар"
+      action="Хадгалах"
+      onClose={onClose}
+      check={() => (next === now ? 'Өөрчлөлт алга' : null)}
+      submit={async () => {
+        await setRuleLimit(t.id, { limit: next, reason });
+        onDone('Хязгаарыг хадгаллаа');
+      }}
+    >
+      <Field
+        label="Хязгаар"
+        hint={`Хоосон бол машины тооноос: машин бүрд 20, хамгийн багадаа 1000. Одоо ${String(t.rule_load.rules)} дүрэм ${String(t.rule_load.cost)} эзэлж байна; хязгаарыг бууруулахад байгаа дүрэм ажилласаар байна`}
+      >
+        {(id) => (
+          <input
+            id={id}
+            className="nm-input nm-num"
+            type="number"
+            min={0}
+            max={10_000_000}
+            step={1}
+            value={limit}
+            onChange={(e) => {
+              setLimit(e.target.value);
+            }}
+          />
+        )}
+      </Field>
       <ReasonField value={reason} onChange={setReason} />
     </FormDialog>
   );

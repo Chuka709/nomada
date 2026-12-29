@@ -192,6 +192,20 @@ describe('/admin/v1/tenants', () => {
     for (const u of [url, `${url}/history`]) expect((await call('GET', u, STAFF.installer.sub)).statusCode).toBe(403);
     expect((await call('GET', '/admin/v1/tenants/da000000-0000-7000-8000-0000000000ff', STAFF.support.sub)).statusCode).toBe(404);
 
+    // Дүрмийн ачааллын хязгаар: үндсэн → тусгай → буцаах; шалтгаантай түүх.
+    const limit = `${url}/rule-limit`;
+    expect(detail.json()).toMatchObject({ rule_load: { cost: 0, limit: 1000, custom: false, rules: 0 } });
+    expect((await call('PUT', limit, STAFF.support.sub, { limit: 5, reason: 'шалтгаан' })).statusCode).toBe(403);
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: -1, reason: 'шалтгаан' })).statusCode).toBe(400);
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: 5 })).statusCode).toBe(400);
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: 5, reason: 'шалтгаан' })).statusCode).toBe(204);
+    expect((await call('GET', url, STAFF.support.sub)).json()).toMatchObject({ rule_load: { limit: 5, custom: true } });
+    expect((await call('PUT', limit, STAFF.finance.sub, { limit: null, reason: 'буцаав' })).statusCode).toBe(204);
+    expect((await call('GET', url, STAFF.support.sub)).json()).toMatchObject({ rule_load: { limit: 1000, custom: false } });
+    expect((await call('GET', `${url}/history?limit=1`, STAFF.support.sub)).json()).toMatchObject({
+      items: [{ action: 'tenant.rule_limit', reason: 'буцаав', before: { rule_cost_limit: 5 }, after: { rule_cost_limit: null } }],
+    });
+
     // Харилцагчийн үйлдлийн бүртгэлд: «дэмжлэг», ажилтны нэр, шалтгаангүй.
     const theirs = await owner(async (c) =>
       (
