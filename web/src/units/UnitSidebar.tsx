@@ -1,7 +1,7 @@
 'use client';
 // Газрын зургийн хажуугийн машины жагсаалт (M01, дизайн: ScreenMonitoring .side). Шүүлт газрын зурагт ч үйлчилнэ
 // (`onFilter`). Зөвхөн харагдах мөр DOM-д байна — 20k машинд ч хөнгөн.
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { COMPARE_COLORS, MAX_COMPARE, type Pick } from '@/track/compare';
 import { MAX_MULTI } from '@/multi/multi';
@@ -58,6 +58,7 @@ export default function UnitSidebar({
   selected,
   picks,
   multi = false,
+  top,
   onSelect,
   onCompare,
   onFilter,
@@ -71,6 +72,8 @@ export default function UnitSidebar({
   picks: readonly Pick[] | null;
   /** «Зэрэг харах» хуудас: үргэлж сонгох горимтой, машин бүр өнгөгүй. */
   multi?: boolean;
+  /** Жагсаалтын дээр (эхлэх алхам). */
+  top?: ReactNode;
   /** Машин сонгох; харьцуулах горимд — нэмэх/хасах. */
   onSelect: (unitId: string) => void;
   onCompare?: (on: boolean) => void;
@@ -80,6 +83,7 @@ export default function UnitSidebar({
 }) {
   const id = useId();
   const info = useStore(store, (s) => s.info);
+  const ready = useStore(store, (s) => s.infoReady);
   const states = useThrottledUnits(store);
   const [text, setText] = useState('');
   // Олон машинтай үед бичих нь жагсаалтын тооцоог хүлээхгүй.
@@ -151,6 +155,7 @@ export default function UnitSidebar({
 
   return (
     <aside className="side" aria-label="Машинууд">
+      {top}
       <div className="side__head">
         <div className="side__search">
           <div className="nm-search">
@@ -275,9 +280,11 @@ export default function UnitSidebar({
           <p className="nm-muted side__empty" role="status">
             {infoFailed
               ? 'Машины бүртгэл ачаалагдсангүй. Хуудсаа дахин ачаална уу.'
-              : info.size === 0
+              : !ready
                 ? 'Ачаалж байна…'
-                : 'Хайлтад тохирох машин алга.'}
+                : info.size === 0
+                  ? 'Танд харах эрхтэй машин алга байна.'
+                  : 'Хайлтад тохирох машин алга.'}
           </p>
         ) : (
           <ul

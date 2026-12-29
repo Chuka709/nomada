@@ -58,7 +58,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
             <AlertsNav current={current === '/alerts'} user={email} />
           </IfModule>
         </nav>
-        <SupportNav current={current === '/support'} />
+        <SupportNav page={current} />
         <Link
           href="/settings/unit-fields"
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link"

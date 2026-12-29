@@ -25,6 +25,8 @@ interface UnitsState {
   units: ReadonlyMap<string, UnitState>;
   /** Бүртгэлийн мэдээлэл (нэр, icon, өнгө) — төлөвөөс тусдаа, ховор өөрчлөгдөнө. */
   info: ReadonlyMap<string, UnitInfo>;
+  /** Бүртгэл ачаалагдсан: `info` хоосон бол машин үнэхээр алга. */
+  infoReady: boolean;
   setInfo: (list: readonly UnitInfo[]) => void;
   /** Бүхэлд нь солино (эхний ачаалал). */
   replaceAll: (list: readonly UnitState[]) => void;
@@ -46,8 +48,9 @@ export const createUnitsStore = () =>
   createStore<UnitsState>()((set, get) => ({
     units: new Map(),
     info: new Map(),
+    infoReady: false,
     setInfo: (list) => {
-      set({ info: new Map(list.map((u) => [u.id, u])) });
+      set({ info: new Map(list.map((u) => [u.id, u])), infoReady: true });
     },
     replaceAll: (list) => {
       set({ units: new Map(list.map((u) => [u.unit_id, u])) });

@@ -2,10 +2,19 @@
 import Link from 'next/link';
 import { useNews } from '@/announcements/news-store';
 
-export function SupportTabs({ current, statusUrl }: { current: 'tickets' | 'news'; statusUrl: string | null }) {
+export function SupportTabs({
+  current,
+  statusUrl,
+}: {
+  current: 'help' | 'tickets' | 'news';
+  statusUrl: string | null;
+}) {
   const { unread } = useNews();
   return (
     <nav className="sup-tabs" aria-label="Дэмжлэг">
+      <Link href="/support/help" aria-current={current === 'help' ? 'page' : undefined}>
+        Тусламж
+      </Link>
       <Link href="/support" aria-current={current === 'tickets' ? 'page' : undefined}>
         Миний хүсэлт
       </Link>

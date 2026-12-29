@@ -6473,16 +6473,21 @@ label.rt-free__row {
 .sup-tabs {
   display: flex;
   gap: var(--space-6);
+  overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--border);
 }
 .sup-tabs a {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  margin-bottom: -1px;
   padding: var(--space-2) 0;
   border-bottom: 2px solid transparent;
   color: var(--ink-muted);
   text-decoration: none;
+}
+.sup-tabs a:focus-visible {
+  outline-offset: -2px;
 }
 .sup-tabs a:hover {
   color: var(--ink);
@@ -6548,5 +6553,243 @@ label.rt-free__row {
   .news__when {
     display: flex;
     gap: var(--space-2);
+  }
+}
+
+/* ---------- Тусламж, эхлэх алхам ---------- */
+.help-search .nm-input {
+  height: 44px;
+}
+.sup h2 {
+  margin: 0;
+  font: 600 15px/22px var(--font-sans);
+}
+.help-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--space-6) var(--space-8);
+}
+.help-list {
+  display: grid;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.help-list li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) 0;
+}
+.help-list a,
+.help-body a,
+.start li a:not(.nm-btn) {
+  color: var(--brand);
+  text-underline-offset: 3px;
+}
+.help-list a,
+.start li a:not(.nm-btn) {
+  font-weight: 500;
+  text-decoration: none;
+}
+.help-list a:hover,
+.start li a:not(.nm-btn):hover {
+  text-decoration: underline;
+}
+.help-here,
+.help-more {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.help-more {
+  padding: var(--space-4) 0 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+.help-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.help-article h1 {
+  margin: 0 0 var(--space-4);
+  font: 600 24px/32px var(--font-sans);
+}
+.help-body {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 66ch;
+  font-size: 15px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.help-body ol,
+.help-body ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.help-body li {
+  position: relative;
+  padding-inline-start: 36px;
+}
+.help-body b {
+  font-weight: 600;
+}
+.help-body ul > li::before {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  content: '';
+}
+/* Алхмууд маршрутын цэг мэт нэг шугамаар холбогдоно. */
+.help-body ol {
+  counter-reset: step;
+}
+.help-body ol > li {
+  counter-increment: step;
+}
+.help-body ol > li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--brand);
+  border-radius: 50%;
+  color: var(--brand);
+  font: 600 12px/1 var(--font-sans);
+  content: counter(step);
+}
+.help-body ol > li:not(:last-child)::after {
+  position: absolute;
+  top: 26px;
+  bottom: calc(-1 * var(--space-3) + 2px);
+  left: 11px;
+  width: 1.5px;
+  background: var(--border);
+  content: '';
+}
+
+.start-track {
+  display: flex;
+  gap: 3px;
+}
+.start-track i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+.start-track .is-done {
+  background: var(--brand);
+}
+.start-track .is-next {
+  background: color-mix(in srgb, var(--brand) 40%, var(--border));
+}
+.start-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.start-card p {
+  margin: 0;
+}
+.start-card p + p {
+  margin-top: calc(-1 * var(--space-1));
+}
+.start-card > .nm-btn {
+  justify-self: start;
+}
+.start-float {
+  position: absolute;
+  bottom: var(--space-8);
+  left: var(--space-3);
+  z-index: 1;
+  width: min(300px, calc(100% - 2 * var(--space-3)));
+}
+.start-float:empty {
+  display: none;
+}
+.start-float .start-card {
+  border-bottom: 0;
+}
+.start-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.start-card__head a {
+  color: inherit;
+  text-decoration: none;
+}
+.start-card__head a:hover {
+  text-decoration: underline;
+}
+.start {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.start__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.start ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-2) 0;
+}
+.start li svg {
+  margin-top: 1px;
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.start li.is-done svg {
+  stroke: var(--brand);
+}
+.start li.is-done a:not(.nm-btn) {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+@media (max-width: 480px) {
+  .start li {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .start li .nm-btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+@media (max-width: 480px) {
+  .sup-tabs {
+    gap: var(--space-4);
   }
 }

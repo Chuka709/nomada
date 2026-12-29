@@ -23,6 +23,7 @@ import { GeofencesModule } from './geofences/geofences.module';
 import { HistoryModule } from './history/history.module';
 import { InstallModule } from './install/install.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { OnboardingModule } from './onboarding/onboarding.module';
 import { OrdersModule } from './orders/orders.module';
 import { RoutesModule } from './routes/routes.module';
 import { PlacesModule } from './places/places.module';
@@ -35,7 +36,7 @@ import { ValkeyModule } from './valkey/valkey.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AddressesModule, AuditModule, BillingModule, DataExportsModule, SupportModule, AnnouncementsModule, ClickHouseModule, ValkeyModule],
+  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AddressesModule, AuditModule, BillingModule, DataExportsModule, SupportModule, AnnouncementsModule, OnboardingModule, ClickHouseModule, ValkeyModule],
   controllers: [HealthController, ServiceStatusController],
   // Бүх алдаа RFC 9457 Problem (OpenAPI гэрээ).
   providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
