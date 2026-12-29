@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { MAX_IMAGE_BYTES } from '../../src/common/image';
 import { createPool } from '../../src/db/pool';
+import { documentFileKey } from '../../src/units/unit-documents.controller';
 import { MAX_PHOTOS, unitPhotoKey } from '../../src/units/unit-photos.controller';
 import { buildSeed, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
@@ -34,9 +35,8 @@ const add = async (unit: string): Promise<string> => {
   expect(res.statusCode).toBe(201);
   return (res.json() as { id: string }).id;
 };
-const stored = async (unit: string, photo: string): Promise<boolean> => {
+const exists = async (Key: string): Promise<boolean> => {
   try {
-    const Key = unitPhotoKey(small.tenant.id, unit, photo);
     await s3.send(new GetObjectCommand({ Bucket: 'nomada-files', Key }));
     return true;
   } catch (err) {
@@ -44,6 +44,7 @@ const stored = async (unit: string, photo: string): Promise<boolean> => {
     throw err;
   }
 };
+const stored = (unit: string, photo: string): Promise<boolean> => exists(unitPhotoKey(small.tenant.id, unit, photo));
 
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
@@ -104,6 +105,21 @@ describe('/v1/units/{unit_id}/photos', () => {
     expect((await api.delete(`${base}/${photo}`, o)).statusCode).toBe(404);
     expect((await api.post(`/v1/units/${unit}/restore`, o)).statusCode).toBeLessThan(300);
     expect((await api.get(`${base}/${photo}`, o)).statusCode).toBe(200);
+  });
+
+  it('буруу нэмсэн машиныг устгахад зураг, баримтын файл хамт устна', async () => {
+    const o = user('owner');
+    const unit = await newUnit();
+    const photo = await add(unit);
+    const doc = (await api.post(`/v1/units/${unit}/documents`, o, { kind: 'insurance', expires_on: '2027-06-01' })).json() as { id: string };
+    const file = (await api.post(`/v1/unit-documents/${doc.id}/files`, o, JPEG, TYPE)).json() as { id: string };
+    const keys = [unitPhotoKey(small.tenant.id, unit, photo), documentFileKey(small.tenant.id, doc.id, file.id)];
+    for (const k of keys) expect(await exists(k)).toBe(true);
+    expect((await api.delete(`/v1/units/${unit}`, o)).statusCode).toBe(204);
+    for (const k of keys) expect(await exists(k)).toBe(false);
+    const left = await owner.query(
+      'SELECT id FROM unit_photos WHERE unit_id = $1 UNION ALL SELECT id FROM unit_documents WHERE unit_id = $1', [unit]);
+    expect(left.rowCount).toBe(0);
   });
 
   it('зураг биш, хэт том, JSON, байхгүй машин → 4xx', async () => {
