@@ -1,8 +1,10 @@
 // /api/v1/* → API (`API_URL/v1/*`), session-ийн access token-ийг Bearer болгож нэмнэ. Браузер token-ийг
 // хэзээ ч харахгүй. Хугацаа дуусах дөхсөн token-ийг энд refresh хийж cookie-г шинэчилнэ.
 import 'server-only';
+import type { Language } from '@/i18n/t';
 import type { ServerEnv } from './env';
 import { isSessionGone, needsRefresh, refreshSession } from './oidc';
+import { type ProxyText, proxyText } from './proxy-text';
 import { isSameOrigin } from './same-origin';
 import { clearedSessionCookie, readSession, sessionCookie, type CookieSpec, type Session } from './session';
 
@@ -70,19 +72,22 @@ export interface ProxyRequest {
   sessionCookie: string | undefined;
   /** Нэвтрэлтгүй endpoint (жолоочийн холбоос): token нэмэхгүй. */
   anonymous?: boolean;
+  /** Алдааны бичвэрийн хэл (ADR-0033); байхгүй бол монгол. */
+  language?: Language;
   /** Зураг, баримт бол байт, бусад нь текст. */
   body: () => Promise<string | ArrayBuffer>;
 }
 
 export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof fetch = fetch): Promise<ProxyResult> {
+  const text = (key: ProxyText): string => proxyText(key, req.language);
   if (req.method !== 'GET' && !isSameOrigin(req.headers, env.APP_URL)) {
-    return json(403, 'forbidden', 'Өөр сайтаас ирсэн хүсэлт');
+    return json(403, 'forbidden', text('foreign'));
   }
   const url = upstreamUrl(env.API_URL, req.segments, req.search);
-  if (!url) return json(404, 'not_found', 'Ийм зам алга');
+  if (!url) return json(404, 'not_found', text('no_path'));
 
   let session: Session | null = req.anonymous ? null : await readSession(env, req.sessionCookie);
-  if (!session && !req.anonymous) return json(401, 'unauthenticated', 'Нэвтрэх шаардлагатай');
+  if (!session && !req.anonymous) return json(401, 'unauthenticated', text('sign_in'));
 
   let cookie: CookieSpec | undefined;
   if (session && needsRefresh(session)) {
@@ -92,8 +97,8 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
     } catch (err) {
       console.error('Token refresh амжилтгүй:', err);
       // Keycloak түр унасан: нэвтрэлт хэвээр, дараагийн хүсэлтэд дахин оролдоно.
-      if (!isSessionGone(err)) return json(503, 'auth_unavailable', 'Нэвтрэлтийн сервер түр хариу өгөхгүй байна');
-      return json(401, 'unauthenticated', 'Session дууссан, дахин нэвтэрнэ үү', clearedSessionCookie(env));
+      if (!isSessionGone(err)) return json(503, 'auth_unavailable', text('auth_down'));
+      return json(401, 'unauthenticated', text('session_over'), clearedSessionCookie(env));
     }
   }
 
@@ -102,13 +107,15 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT') {
     const max = isImage(ct) ? MAX_IMAGE_BYTES : isDocument(ct) ? MAX_FILE_BYTES : MAX_BODY_BYTES;
     // Мэдэгдсэн хэмжээ нь их бол биеийг уншихгүй.
-    if (Number(req.headers.get('content-length') ?? 0) > max) return json(413, 'too_large', 'Хүсэлт хэт том');
+    if (Number(req.headers.get('content-length') ?? 0) > max) return json(413, 'too_large', text('too_large'));
     body = await req.body();
     const size = typeof body === 'string' ? new TextEncoder().encode(body).length : body.byteLength;
-    if (size > max) return json(413, 'too_large', 'Хүсэлт хэт том');
+    if (size > max) return json(413, 'too_large', text('too_large'));
   }
 
   const headers = new Headers({ accept: 'application/json' });
+  // Хөтчийнх биш, хэрэглэгчийн сонгосон хэл.
+  if (req.language) headers.set('accept-language', req.language);
   if (session) headers.set('authorization', `Bearer ${session.at}`);
   if (body !== undefined && ct) headers.set('content-type', ct);
   const name = req.headers.get('x-file-name');
@@ -140,8 +147,8 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
       err,
     );
     return timeout
-      ? json(504, 'upstream_timeout', 'API хариу өгсөнгүй', cookie)
-      : json(502, 'upstream_unavailable', 'API-д холбогдож чадсангүй', cookie);
+      ? json(504, 'upstream_timeout', text('timeout'), cookie)
+      : json(502, 'upstream_unavailable', text('unreachable'), cookie);
   } finally {
     clearTimeout(timer);
   }

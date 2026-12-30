@@ -9,6 +9,12 @@ import { parse, pathId } from '../drivers/shared';
 import type { OrderStatus } from './order-data';
 import { insertProof, listProofs } from './proofs';
 
+/** i18n-raw: захиалгын түүхэнд хадгалагдана, олон хэлтэй хүмүүс уншина (ADR-0032 §5). */
+const STORED = {
+  reopened: 'Жолоочийн сүлжээгүй үеийн үйлдлийг хүлээн авав',
+  proof: 'Жолоочийн апп-аас ирсэн баталгаа',
+} as const;
+
 // OpenAPI `listDriverActions`, `resolveDriverAction` (ADR-0021 §3, ADR-0022 §5): сүлжээгүй хийгээд захиалгын одоогийн
 // төлөвтэй зөрсөн хүргэлт. Диспетчер хүлээн авах, эсвэл хэрэгсэхгүй. Эрх `orders.manage`.
 
@@ -127,7 +133,7 @@ async function apply(tx: TenantTx, p: Principal, a: Row): Promise<void> {
     return r?.result === 'ok';
   };
   if (a.status !== target && !(await go(target, actor, 'device', fail?.note ?? null))) {
-    const reopened = await go('new', p.userId, 'user', 'Жолоочийн сүлжээгүй үеийн үйлдлийг хүлээн авав');
+    const reopened = await go('new', p.userId, 'user', STORED.reopened);
     if (!reopened || !(await go(target, actor, 'device', fail?.note ?? null))) {
       throw new ConflictException('Захиалгын төлөв өөрчлөгдсөн байна. Шинэчилж үзнэ үү');
     }
@@ -137,7 +143,7 @@ async function apply(tx: TenantTx, p: Principal, a: Row): Promise<void> {
   const old = (await listProofs(tx, p.tenantId, a.order_id)).some((x) => x.current);
   await insertProof(tx, { ...p, userId: actor }, a.order_id, proof, {
     action: a.id,
-    reason: old ? 'Жолоочийн апп-аас ирсэн баталгаа' : null,
+    reason: old ? STORED.proof : null,
     location: a.details?.location ?? null,
   });
 }

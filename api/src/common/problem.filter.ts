@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { type ArgumentsHost, BadRequestException, Catch, type ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { acceptLanguage, translateError } from '../i18n/errors';
+import type { Language } from '../i18n/t';
 
 // Алдааны хариу бүр RFC 9457 problem details (OpenAPI `Problem`, schemas/openapi/v1/components/common.yaml):
 // `{type, title, status, detail?, code, trace_id, errors?}`, Content-Type `application/problem+json`.
 //   * `code` — тогтвортой, машинаар уншигдах. Exception-ий body-д `code` байвал түүнийг, үгүй бол статусаас.
 //   * `detail` — хүнд уншигдах тайлбар (exception-ий message). 5xx-д дотоод мэдээлэл задруулахгүй.
+//     `Accept-Language`-ийн хэлээр (mn, en, ru), үгүй бол монголоор; `errors[].message` ч мөн (ADR-0033).
 //   * `trace_id` — дэмжлэгт өгөх дугаар; 5xx бүрийг энэ дугаартай логлоно.
 //   * `errors` — талбар/мөр бүрийн алдаа (CSV импорт г.м.): `{field, code, message, ...}`.
 
@@ -55,7 +58,7 @@ function titleOf(status: number): string {
     .join(' ');
 }
 
-function toErrors(value: unknown): ProblemError[] | undefined {
+function toErrors(value: unknown, lang: Language): ProblemError[] | undefined {
   if (!Array.isArray(value)) return undefined;
   return value.map((e: unknown) => {
     const o = typeof e === 'object' && e !== null ? (e as Record<string, unknown>) : {};
@@ -64,13 +67,13 @@ function toErrors(value: unknown): ProblemError[] | undefined {
       ...rest,
       field: typeof field === 'string' ? field : '',
       code: typeof code === 'string' ? code : 'invalid',
-      ...(typeof message === 'string' ? { message } : {}),
+      ...(typeof message === 'string' ? { message: translateError(lang, message) } : {}),
     };
   });
 }
 
 /** Exception → Problem. Цэвэр функц (unit тест). */
-export function toProblem(raw: unknown, traceId: string): Problem {
+export function toProblem(raw: unknown, traceId: string, lang: Language = 'mn'): Problem {
   // PostgreSQL бичвэрт тэг байт (`\u0000`) хадгалдаггүй: 22021 нь серверийн биш, оролтын алдаа.
   const badText = raw instanceof Error && (raw as { code?: unknown }).code === '22021';
   const exception = badText ? new BadRequestException('Бичвэрт зөвшөөрөгдөхгүй тэмдэгт байна') : raw;
@@ -86,16 +89,20 @@ export function toProblem(raw: unknown, traceId: string): Problem {
   // Nest-ийн ValidationPipe массив message өгдөг; 5xx-ийн текстийг гаргахгүй.
   const detail =
     status >= 500 ? undefined : typeof msg === 'string' ? msg : Array.isArray(msg) ? msg.map(String).join('; ') : undefined;
-  const errors = toErrors(body['errors']);
+  const errors = toErrors(body['errors'], lang);
   return {
     type: 'about:blank',
     title: titleOf(status),
     status,
-    ...(detail !== undefined && detail !== '' && detail !== titleOf(status) ? { detail } : {}),
+    ...(detail !== undefined && detail !== '' && detail !== titleOf(status) ? { detail: translateError(lang, detail) } : {}),
     code,
     trace_id: traceId,
     ...(errors ? { errors } : {}),
   };
+}
+
+interface Incoming {
+  headers: Record<string, string | string[] | undefined>;
 }
 
 interface Reply {
@@ -110,7 +117,8 @@ export class ProblemFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const traceId = randomUUID();
-    const problem = toProblem(exception, traceId);
+    const accept = host.switchToHttp().getRequest<Incoming>().headers['accept-language'];
+    const problem = toProblem(exception, traceId, acceptLanguage(typeof accept === 'string' ? accept : undefined));
     if (problem.status >= 500) {
       const err = exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
       this.#logger.error(`trace_id=${traceId} ${err}`);

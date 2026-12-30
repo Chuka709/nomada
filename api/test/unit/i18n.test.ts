@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { type Catalog, catalog, MN, translator } from '../../src/i18n/t';
 
 /** Энд бичсэн монгол бичвэр бүр түлхүүр: `t('…')` эсвэл `t(НЭР[x])`-ээр гарна. Залгасан (`${}`) монгол бичвэр байж болохгүй. */
-const DONE = ['tables', 'run-report', 'charts', 'pdf', 'files', 'driver-tables', 'route-tables', 'sensor-table'].map((f) => `reports/${f}.ts`).concat('notify/messages.ts');
+const DONE = ['tables', 'run-report', 'charts', 'pdf', 'files', 'driver-tables', 'route-tables', 'sensor-table'].map((f) => `reports/${f}.ts`).concat('notify/messages.ts', 'sensors/presets.ts');
 /** Бусад файл дахь `t('…')`. */
 const ALSO = ['reports/reports.controller.ts', 'notify/email-sender.ts', 'notify/telegram.ts'];
 const CYRILLIC = /[\u0400-\u04FF]/;
