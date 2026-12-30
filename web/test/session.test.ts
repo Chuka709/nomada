@@ -41,7 +41,10 @@ describe('seal / session cookie', () => {
     expect(await unseal(t, 'session', env.SESSION_SECRET)).toMatchObject({ a: 1 });
     expect(await unseal(t, 'auth-tx', env.SESSION_SECRET)).toBeNull();
     expect(await unseal(t, 'session', 'other_secret_other_secret_other_secret')).toBeNull();
-    expect(await unseal(`${t.slice(0, -2)}AA`, 'session', env.SESSION_SECRET)).toBeNull();
+    // Шалгах хэсгийн эхний тэмдэгтийг заавал өөр болгоно: тогтмол төгсгөл тавибал хааяа анхныхтайгаа таарна.
+    const tag = t.lastIndexOf('.') + 1;
+    const broken = `${t.slice(0, tag)}${t[tag] === 'A' ? 'B' : 'A'}${t.slice(tag + 1)}`;
+    expect(await unseal(broken, 'session', env.SESSION_SECRET)).toBeNull();
     expect(await unseal(undefined, 'session', env.SESSION_SECRET)).toBeNull();
   });
 
