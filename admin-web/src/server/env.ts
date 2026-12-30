@@ -31,6 +31,11 @@ const Schema = z
     API_URL: httpUrl.default('http://localhost:3200/admin'),
     OIDC_ISSUER: httpUrl,
     OIDC_CLIENT_ID: z.string().min(1).default('gps-admin'),
+    // Keycloak-ийн дотоод сүлжээний хаяг (`http://keycloak:8180`). Хоосон бол сервер ч issuer-ийн нийтийн хаягаар ярина.
+    OIDC_INTERNAL_ORIGIN: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      httpUrl.refine((u) => new URL(u).origin === u, { error: 'зөвхөн http(s)://host[:port]' }).optional(),
+    ),
     CUSTOMER_WEB_URL: httpUrl.default('http://localhost:3000'),
     SESSION_SECRET: z.string().min(32),
     // Нийтийн төлөвийн хуудас (ADR-0028): Keycloak унасан үеийн алдаанд хаяг нь гарна. Хоосон байж болно.

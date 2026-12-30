@@ -6,12 +6,25 @@ import type { Session } from './session';
 
 const configs = new Map<string, Promise<oidc.Configuration>>();
 
+/** Issuer-ийн хаягийг дотоод хаягаар солино: token солих, шинэчлэх хүсэлт интернэтээр тойрохгүй. `iss` нь нийтийнхээр үлдэнэ. */
+export function internalUrl(url: string, issuer: string, internal: string): string {
+  const { origin } = new URL(issuer);
+  return url === origin || url.startsWith(`${origin}/`) ? internal + url.slice(origin.length) : url;
+}
+
 export function oidcConfig(env: ServerEnv): Promise<oidc.Configuration> {
   const cached = configs.get(env.OIDC_ISSUER);
   if (cached) return cached;
+  const internal = env.OIDC_INTERNAL_ORIGIN;
   const config = oidc
     .discovery(new URL(env.OIDC_ISSUER), env.OIDC_CLIENT_ID, undefined, oidc.None(), {
       timeout: Math.ceil(env.OIDC_TIMEOUT_MS / 1000),
+      ...(internal
+        ? {
+            [oidc.customFetch]: (url, options) =>
+              fetch(internalUrl(url, env.OIDC_ISSUER, internal), options as RequestInit),
+          }
+        : {}),
       // Зөвхөн local Keycloak (http://localhost) — production-д https заавал (env.ts). Сан үүнийг
       // «зөвхөн local-д» гэдгийг тодруулах гэж deprecated гэж тэмдэглэсэн.
       // eslint-disable-next-line @typescript-eslint/no-deprecated

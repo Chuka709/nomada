@@ -1,4 +1,4 @@
-# scripts/dev-ийн Python хэрэгслийн тест (стандарт сан л ашиглана).
+# scripts/dev, scripts/home-ийн Python хэрэгслийн тест (стандарт сан л ашиглана).
 name: dev-tools
 
 on:
@@ -6,12 +6,20 @@ on:
     paths:
       - 'scripts/dev/*.py'
       - 'scripts/dev/tests/**'
+      - 'scripts/home/**'
+      - 'infra/home/**'
+      - 'infra/local/compose.yaml'
+      - 'infra/local/keycloak/*-realm.json'
       - '.github/workflows/dev-tools.yml'
   push:
     branches: [main]
     paths:
       - 'scripts/dev/*.py'
       - 'scripts/dev/tests/**'
+      - 'scripts/home/**'
+      - 'infra/home/**'
+      - 'infra/local/compose.yaml'
+      - 'infra/local/keycloak/*-realm.json'
       - '.github/workflows/dev-tools.yml'
 
 permissions:
@@ -30,3 +38,5 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s scripts/dev/tests
+      - run: python3 -m unittest discover -s scripts/home/tests
+      - run: bash -n scripts/home/home.sh

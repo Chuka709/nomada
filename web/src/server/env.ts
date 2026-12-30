@@ -54,6 +54,11 @@ const Schema = z
     API_PUBLIC_URL: httpUrl.default('http://localhost:3100'),
     OIDC_ISSUER: httpUrl,
     OIDC_CLIENT_ID: z.string().min(1).default('gps-web'),
+    // Keycloak-ийн дотоод сүлжээний хаяг (`http://keycloak:8180`). Хоосон бол сервер ч issuer-ийн нийтийн хаягаар ярина.
+    OIDC_INTERNAL_ORIGIN: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      httpUrl.refine((u) => new URL(u).origin === u, { error: 'зөвхөн http(s)://host[:port]' }).optional(),
+    ),
     // Жолоочийн апп (`/m`). Хоосон бол хаалттай.
     DRIVER_OIDC_ISSUER: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
     DRIVER_OIDC_CLIENT_ID: z.string().min(1).default('nomada-driver-app'),
