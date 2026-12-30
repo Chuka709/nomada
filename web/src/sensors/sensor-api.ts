@@ -1,17 +1,18 @@
 // Машины мэдрэгч (M05, ADR-0025): тохиргоо, санал, график. Утгыг API тооцдог; вэб зөвхөн харуулна.
+import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
 export const KIND_LABEL = {
-  voltage: 'Хүчдэл',
-  battery: 'Батарей',
-  odometer: 'Гүйлт',
-  engine_hours: 'Мото цаг',
-  fuel_level: 'Түлш',
-  temperature: 'Температур',
-  humidity: 'Чийгшил',
-  digital: 'Тийм / үгүй',
-  custom: 'Бусад',
+  voltage: t('Хүчдэл'),
+  battery: t('Батарей'),
+  odometer: t('Гүйлт'),
+  engine_hours: t('Мото цаг'),
+  fuel_level: t('Түлш'),
+  temperature: t('Температур'),
+  humidity: t('Чийгшил'),
+  digital: t('Тийм / үгүй'),
+  custom: t('Бусад'),
 } as const;
 export type SensorKind = keyof typeof KIND_LABEL;
 export const SENSOR_KINDS = Object.keys(KIND_LABEL) as SensorKind[];
@@ -111,7 +112,7 @@ export const lastValues = async (unitId: string, fetchFn: typeof fetch = fetch):
   if (!sensors) return null;
   return Object.entries(sensors)
     .map(([id, v]) => ({ id, ...v }))
-    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'mn'));
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, localeTag()));
 };
 export const sensorSeries = async (
   unitId: string,

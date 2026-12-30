@@ -1,5 +1,6 @@
 'use client';
 
+import { t as tr } from '@/i18n/t';
 import { useEffect, useState } from 'react';
 import { PickList } from '@/alerts/PickList';
 import { Dialog } from '@/ui/dialogs';
@@ -60,7 +61,7 @@ export function ScheduleDialog({
       (err: unknown) => {
         if (cancelled) return;
         setPeople([]);
-        setError({ field: 'people', text: `Хүмүүсийн жагсаалт ачаалагдсангүй. ${onError(err)}` });
+        setError({ field: 'people', text: tr('Хүмүүсийн жагсаалт ачаалагдсангүй. {0}', onError(err)) });
       },
     );
     return () => {
@@ -70,14 +71,14 @@ export function ScheduleDialog({
 
   // Админ нэмсэн хүн миний жагсаалтад байхгүй байж болно: хасагдахгүй.
   const options = people && [
-    ...people.map((p) => ({ id: p.id, name: p.me ? `${p.name} (би)` : p.name, note: p.email })),
+    ...people.map((p) => ({ id: p.id, name: p.me ? tr('{0} (би)', p.name) : p.name, note: p.email })),
     ...(schedule?.recipients ?? [])
       .filter((r) => !people.some((p) => p.id === r.id))
       .map((r) => ({ id: r.id, name: r.name })),
   ];
   const submit = async (): Promise<void> => {
     if (draft.recipient_ids.length === 0) {
-      setError({ field: 'people', text: 'Дор хаяж нэг хүлээн авагч сонгоно уу' });
+      setError({ field: 'people', text: tr('Дор хаяж нэг хүлээн авагч сонгоно уу') });
       return;
     }
     setBusy(true);
@@ -91,7 +92,7 @@ export function ScheduleDialog({
   };
 
   return (
-    <Dialog title={schedule ? 'Хуваарь засах' : 'Шинэ хуваарь'} onClose={onClose}>
+    <Dialog title={schedule ? tr('Хуваарь засах') : tr('Шинэ хуваарь')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -99,7 +100,7 @@ export function ScheduleDialog({
         }}
       >
         <div className="nm-dialog__body uf-dialog__fields">
-          <Field label="Загвар">
+          <Field label={tr('Загвар#тайлан')}>
             {(id) => (
               <select
                 id={id}
@@ -118,8 +119,8 @@ export function ScheduleDialog({
             )}
           </Field>
           <div className="nm-field">
-            <span className="nm-field__label">Давтамж</span>
-            <div className="nm-segmented rep-sch__freq" role="group" aria-label="Давтамж">
+            <span className="nm-field__label">{tr('Давтамж')}</span>
+            <div className="nm-segmented rep-sch__freq" role="group" aria-label={tr('Давтамж')}>
               {FREQUENCIES.map((f) => (
                 <button
                   key={f.key}
@@ -137,7 +138,7 @@ export function ScheduleDialog({
           </div>
           <div className="rep-sch__when">
             {draft.frequency === 'weekly' && (
-              <Field label="Гараг">
+              <Field label={tr('Гараг')}>
                 {(id) => (
                   <select
                     id={id}
@@ -157,7 +158,7 @@ export function ScheduleDialog({
               </Field>
             )}
             {draft.frequency === 'monthly' && (
-              <Field label="Сарын өдөр">
+              <Field label={tr('Сарын өдөр')}>
                 {(id) => (
                   <select
                     id={id}
@@ -176,7 +177,7 @@ export function ScheduleDialog({
                 )}
               </Field>
             )}
-            <Field label="Цаг">
+            <Field label={tr('Цаг#мөч')}>
               {(id) => (
                 <select
                   id={id}
@@ -198,8 +199,8 @@ export function ScheduleDialog({
           <div className="rep-sch__pick">
             {' '}
             <PickList
-              label="Хүлээн авагч"
-              hint="Хүн бүр зөвхөн өөрийнхөө харах эрхтэй машины тайланг авна"
+              label={tr('Хүлээн авагч#олон')}
+              hint={tr('Хүн бүр зөвхөн өөрийнхөө харах эрхтэй машины тайланг авна')}
               options={options}
               value={draft.recipient_ids}
               max={MAX_RECIPIENTS}
@@ -216,10 +217,10 @@ export function ScheduleDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {tr('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy || draft.template_id === ''}>
-            {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+            {busy ? tr('Хадгалж байна…') : tr('Хадгалах')}
           </button>
         </div>
       </form>

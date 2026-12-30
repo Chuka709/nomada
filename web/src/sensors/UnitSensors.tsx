@@ -1,5 +1,6 @@
 'use client';
 // Машины хуудсан дахь «Мэдрэгч»: тохируулсан мэдрэгчүүд, шинийг нэмэх.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -12,8 +13,8 @@ export function summary(s: Sensor): string {
   const points = s.calibrations.at(-1)?.table.length ?? 0;
   return [
     s.sources.map((x) => x.param).join(', '),
-    points > 0 && `${String(points)} цэгийн хүснэгт`,
-    s.calibrations.length > 1 && `${String(s.calibrations.length)} үе`,
+    points > 0 && t('{0} цэгийн хүснэгт', String(points)),
+    s.calibrations.length > 1 && t('{0} үе', String(s.calibrations.length)),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -50,7 +51,7 @@ export default function UnitSensors({ unitId }: { unitId: string }) {
         block={block}
         loading={!list}
         failed={failed}
-        forbidden="Мэдрэгчийг байршил харах эрхтэй хүн харна"
+        forbidden={t('Мэдрэгчийг байршил харах эрхтэй хүн харна')}
         retry={retry}
       />
     );
@@ -58,7 +59,7 @@ export default function UnitSensors({ unitId }: { unitId: string }) {
   return (
     <div className="unit-device">
       {list.length === 0 ? (
-        <p className="unit-device__none">Мэдрэгч нэмээгүй байна.</p>
+        <p className="unit-device__none">{t('Мэдрэгч нэмээгүй байна.')}</p>
       ) : (
         <ul className="sn-list">
           {list.map((s) => (
@@ -73,7 +74,7 @@ export default function UnitSensors({ unitId }: { unitId: string }) {
       {list.length < MAX_SENSORS && (
         <div className="unit-form__retire">
           <Link href={`/units/${unitId}/sensors/new`} className="nm-btn nm-btn--secondary">
-            Мэдрэгч нэмэх
+            {t('Мэдрэгч нэмэх')}
           </Link>
         </div>
       )}

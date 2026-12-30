@@ -2,6 +2,7 @@
 // Сонгосон машины GPRS командын таб (M08, ADR-0015): загварын сангийн командыг илгээх, сүүлийн түүх, хүлээгдэж
 // буйг цуцлах. Нээлттэй (queued/sent) команд байх хооронд түүхийг 2 сек тутам дахин асууна — gateway → stream →
 // PostgreSQL-ийн төлөв ихэвчлэн 1 сек дотор шинэчлэгдэнэ. `commands.send` эрхгүй бол юу ч харуулахгүй.
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { dateTime, userZone } from '@/ui/zone';
 import { AuthRequiredError } from '@/units/load-states';
@@ -84,7 +85,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
         setHistory(() => items);
         setLoad({ kind: 'ready', commands });
       } catch (err) {
-        if (!gone()) setLoad({ kind: 'error', message: fail(err, 'Командыг ачаалж чадсангүй') });
+        if (!gone()) setLoad({ kind: 'error', message: fail(err, t('Командыг ачаалж чадсангүй')) });
       }
     })();
     return () => {
@@ -108,7 +109,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
           })
           .catch((err: unknown) => {
             if (ac.signal.aborted) return;
-            setMessage(fail(err, 'Командын түүхийг шинэчилж чадсангүй'));
+            setMessage(fail(err, t('Командын түүхийг шинэчилж чадсангүй')));
             setHistory((items) => items);
           });
       },
@@ -128,7 +129,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
         setHistory((h) => [c, ...h.filter((x) => x.id !== c.id)]);
       })
       .catch((err: unknown) => {
-        setMessage(fail(err, 'Команд илгээж чадсангүй'));
+        setMessage(fail(err, t('Команд илгээж чадсангүй')));
       })
       .finally(() => {
         setBusy(false);
@@ -144,7 +145,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
         setHistory(() => items);
       })
       .catch((err: unknown) => {
-        setMessage(fail(err, 'Команд цуцалж чадсангүй'));
+        setMessage(fail(err, t('Команд цуцалж чадсангүй')));
       })
       .finally(() => {
         setBusy(false);
@@ -157,7 +158,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
     <>
       {load.kind === 'loading' && (
         <p role="status" className="nm-muted">
-          Ачаалж байна…
+          {t('Ачаалж байна…')}
         </p>
       )}
       {load.kind === 'error' && load.message && (
@@ -166,7 +167,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
         </p>
       )}
       {load.kind === 'ready' && load.commands.length === 0 && (
-        <p className="nm-muted">Төхөөрөмжийн загвар тодорхойгүй эсвэл команд дэмждэггүй.</p>
+        <p className="nm-muted">{t('Төхөөрөмжийн загвар тодорхойгүй эсвэл команд дэмждэггүй.')}</p>
       )}
       {load.kind === 'ready' && load.commands.length > 0 && (
         <div className="cmd__actions">
@@ -185,7 +186,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
           ))}
         </div>
       )}
-      {open && <p className="nm-muted">Өмнөх командын хариуг хүлээж байна…</p>}
+      {open && <p className="nm-muted">{t('Өмнөх командын хариуг хүлээж байна…')}</p>}
       {message && (
         <p role="alert" className="cmd__err">
           {message}
@@ -215,7 +216,7 @@ export default function CommandPanel({ unitId, onAuthRequired }: Props) {
                       cancel(c.id);
                     }}
                   >
-                    Цуцлах
+                    {t('Цуцлах#үйлдэл')}
                   </button>
                 </div>
               )}

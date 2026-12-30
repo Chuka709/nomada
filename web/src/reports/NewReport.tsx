@@ -1,6 +1,7 @@
 'use client';
 
 // Тайлан захиалах маягт: хугацаа → машин → хүснэгт.
+import { t as tr } from '@/i18n/t';
 import { type SyntheticEvent, useEffect, useMemo, useState } from 'react';
 import { PickList, type PickOption } from '@/alerts/PickList';
 import { useModules } from '@/shell/modules-store';
@@ -21,7 +22,8 @@ import {
 } from './reports-api';
 import { TemplateBar } from './TemplateBar';
 
-const goneText = (n: number): string => `Загварын ${String(n)} сонголт устсан эсвэл танд харагдахгүй тул хасагдсан`;
+const goneText = (n: number): string =>
+  tr('Загварын {0} сонголт устсан эсвэл танд харагдахгүй тул хасагдсан', String(n));
 
 const DEFAULT_TABLES: TableKey[] = ['summary', 'daily', 'trips', 'stops'];
 
@@ -86,7 +88,7 @@ export function NewReport({
         // Нягтлан гэх мэт: тайлан гаргах эрхтэй ч машины жагсаалт харах эрхгүй.
         setListError(
           err instanceof GeofencesError && err.status === 403
-            ? 'Машины жагсаалтыг харах эрх танд алга. «Бүх машин»-аар гаргана уу'
+            ? tr('Машины жагсаалтыг харах эрх танд алга. «Бүх машин»-аар гаргана уу')
             : onError(err),
         );
       },
@@ -108,7 +110,7 @@ export function NewReport({
         if (cancelled) return;
         setZonesError(
           err instanceof GeofencesError && err.status === 403
-            ? 'Геозоны жагсаалтыг харах эрх танд алга. «Бүх геозон»-оор гаргана уу'
+            ? tr('Геозоны жагсаалтыг харах эрх танд алга. «Бүх геозон»-оор гаргана уу')
             : onError(err),
         );
       },
@@ -135,7 +137,7 @@ export function NewReport({
       buildTree(lists?.groups ?? []).map((n) => ({
         id: n.group.id,
         name: n.group.name,
-        note: `${String(n.group.unit_count)} машин`,
+        note: tr('{0} машин', String(n.group.unit_count)),
         depth: n.depth,
       })),
     [lists],
@@ -154,12 +156,12 @@ export function NewReport({
   const selection = (): Omit<TemplateInput, 'name' | 'period'> | null => {
     const bad = ((): NonNullable<typeof error> | null => {
       if (picking && scope.unit_ids.length + scope.group_ids.length === 0) {
-        return { field: 'scope', text: 'Дор хаяж нэг машин эсвэл бүлэг сонгоно уу' };
+        return { field: 'scope', text: tr('Дор хаяж нэг машин эсвэл бүлэг сонгоно уу') };
       }
-      if (tables.length === 0) return { field: 'tables', text: 'Дор хаяж нэг хүснэгт сонгоно уу' };
+      if (tables.length === 0) return { field: 'tables', text: tr('Дор хаяж нэг хүснэгт сонгоно уу') };
       const badLimit = tables.includes('speeding') ? limitError(limit) : null;
       if (badLimit) return { field: 'limit', text: badLimit };
-      if (pickingZones && zoneIds.length === 0) return { field: 'zones', text: 'Дор хаяж нэг геозон сонгоно уу' };
+      if (pickingZones && zoneIds.length === 0) return { field: 'zones', text: tr('Дор хаяж нэг геозон сонгоно уу') };
       return null;
     })();
     setError(bad);
@@ -173,7 +175,10 @@ export function NewReport({
   };
   const template = (): Omit<TemplateInput, 'name'> | null => {
     if (preset === 'custom') {
-      setError({ field: 'dates', text: 'Загварт тогтсон өдөр хадгалахгүй. «Өчигдөр», «Энэ сар» зэргээс сонгоно уу' });
+      setError({
+        field: 'dates',
+        text: tr('Загварт тогтсон өдөр хадгалахгүй. «Өчигдөр», «Энэ сар» зэргээс сонгоно уу'),
+      });
       return null;
     }
     const s = selection();
@@ -227,13 +232,13 @@ export function NewReport({
   return (
     <form className="rep-new" onSubmit={(e) => void submit(e)} noValidate>
       <div className="rep-new__top">
-        <h1 className="rep-new__title">Шинэ тайлан</h1>
+        <h1 className="rep-new__title">{tr('Шинэ тайлан')}</h1>
         <TemplateBar build={template} onApply={apply} onError={onError} />
       </div>
 
       <fieldset className="ar-sec">
-        <legend>Хугацаа</legend>
-        <div className="nm-segmented rep-new__presets" role="group" aria-label="Хугацаа">
+        <legend>{tr('Хугацаа')}</legend>
+        <div className="nm-segmented rep-new__presets" role="group" aria-label={tr('Хугацаа')}>
           {PRESETS.map((p) => (
             <button
               key={p.key}
@@ -252,7 +257,7 @@ export function NewReport({
           <input
             type="date"
             className="nm-input"
-            aria-label="Эхлэх өдөр"
+            aria-label={tr('Эхлэх өдөр')}
             aria-invalid={error?.field === 'dates'}
             value={dates.from}
             onChange={(e) => {
@@ -264,7 +269,7 @@ export function NewReport({
           <input
             type="date"
             className="nm-input"
-            aria-label="Дуусах өдөр"
+            aria-label={tr('Дуусах өдөр#хугацаа')}
             aria-invalid={error?.field === 'dates'}
             value={dates.to}
             onChange={(e) => {
@@ -277,8 +282,8 @@ export function NewReport({
       </fieldset>
 
       <fieldset className="ar-sec">
-        <legend>Машин</legend>
-        <div className="nm-segmented" role="group" aria-label="Хамрах машин">
+        <legend>{tr('Машин#олон')}</legend>
+        <div className="nm-segmented" role="group" aria-label={tr('Хамрах машин')}>
           {[true, false].map((all) => (
             <button
               key={String(all)}
@@ -289,7 +294,7 @@ export function NewReport({
                 setListError(null);
               }}
             >
-              {all ? 'Бүх машин' : 'Сонгосон машин, бүлэг'}
+              {all ? tr('Бүх машин') : tr('Сонгосон машин, бүлэг')}
             </button>
           ))}
         </div>
@@ -302,8 +307,8 @@ export function NewReport({
             <div className="rep-new__pick">
               {groupOptions.length > 0 && (
                 <PickList
-                  label="Бүлэг"
-                  hint="Дэд бүлгийн машин ч орно"
+                  label={tr('Бүлэг#олон')}
+                  hint={tr('Дэд бүлгийн машин ч орно')}
                   options={groupOptions}
                   value={scope.group_ids}
                   max={200}
@@ -313,7 +318,7 @@ export function NewReport({
                 />
               )}
               <PickList
-                label="Машин"
+                label={tr('Машин#олон')}
                 options={lists ? unitOptions : null}
                 value={scope.unit_ids}
                 max={500}
@@ -328,7 +333,7 @@ export function NewReport({
       </fieldset>
 
       <fieldset className="ar-sec">
-        <legend>Хүснэгт</legend>
+        <legend>{tr('Хүснэгт')}</legend>
         {TABLE_GROUPS.map((g) => (
           <div key={g.title} className="rep-new__group" role="group" aria-label={g.title}>
             <p className="rep-new__group-title">{g.title}</p>
@@ -355,7 +360,7 @@ export function NewReport({
                   {t.key === 'speeding' && tables.includes('speeding') && (
                     <div className="rep-new__option">
                       <label className="rep-new__limit">
-                        Хязгаар
+                        {tr('Хязгаар')}
                         <input
                           className="nm-input nm-num"
                           inputMode="numeric"
@@ -366,14 +371,14 @@ export function NewReport({
                             setLimit(e.target.value);
                           }}
                         />
-                        км/ц-ээс дээш
+                        {tr('км/ц-ээс дээш')}
                       </label>
                       {fieldError('limit')}
                     </div>
                   )}
                   {t.key === 'geofence_visits' && tables.includes('geofence_visits') && (
                     <div className="rep-new__option">
-                      <div className="nm-segmented" role="group" aria-label="Хамрах геозон">
+                      <div className="nm-segmented" role="group" aria-label={tr('Хамрах геозон')}>
                         {[true, false].map((all) => (
                           <button
                             key={String(all)}
@@ -384,7 +389,7 @@ export function NewReport({
                               setZonesError(null);
                             }}
                           >
-                            {all ? 'Бүх геозон' : 'Сонгосон'}
+                            {all ? tr('Бүх геозон') : tr('Сонгосон')}
                           </button>
                         ))}
                       </div>
@@ -395,11 +400,11 @@ export function NewReport({
                           </span>
                         ) : (
                           <PickList
-                            label="Геозон"
+                            label={tr('Геозон')}
                             options={zones}
                             value={zoneIds}
                             max={500}
-                            empty="Геозон үүсгээгүй байна"
+                            empty={tr('Геозон үүсгээгүй байна')}
                             onChange={setZoneIds}
                           />
                         ))}
@@ -417,7 +422,7 @@ export function NewReport({
 
       <div className="rep-new__foot">
         <button type="submit" className="nm-btn nm-btn--primary nm-btn--lg" disabled={busy}>
-          {busy ? 'Илгээж байна…' : 'Тайлан гаргах'}
+          {busy ? tr('Илгээж байна…') : tr('Тайлан гаргах')}
         </button>
         {fieldError('form')}
       </div>

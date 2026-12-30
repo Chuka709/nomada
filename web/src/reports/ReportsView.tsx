@@ -2,6 +2,7 @@
 
 // Тайлан (M03, ADR-0020): зүүн талд миний тайлангууд, баруун талд шинэ захиалга эсвэл сонгосон тайлан. Тооцоог сервер
 // дараалалд хийдэг тул хуудсаа хаасан ч үргэлжилнэ; нээлттэй байхад төлөвийг асууж шинэчилнэ.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -19,11 +20,11 @@ const POLL_MAX = 5;
 function messageOf(err: unknown): string {
   if (err instanceof GeofencesError && err.status === 401) {
     toLogin();
-    return 'Нэвтрэх хуудас руу шилжиж байна…';
+    return t('Нэвтрэх хуудас руу шилжиж байна…');
   }
   return err instanceof GeofencesError || err instanceof TenantBlockedError
     ? err.message
-    : 'Алдаа гарлаа. Дахин оролдоно уу';
+    : t('Алдаа гарлаа. Дахин оролдоно уу');
 }
 
 export default function ReportsView({ selected }: { selected: string | null }) {
@@ -108,7 +109,7 @@ export default function ReportsView({ selected }: { selected: string | null }) {
 
   return (
     <div className="reports">
-      <aside className="rep-side" aria-label="Миний тайлангууд">
+      <aside className="rep-side" aria-label={t('Миний тайлангууд')}>
         <div className="rep-side__top">
           <button
             type="button"
@@ -118,16 +119,16 @@ export default function ReportsView({ selected }: { selected: string | null }) {
               select(null);
             }}
           >
-            Шинэ тайлан
+            {t('Шинэ тайлан')}
           </button>
           <Link href="/reports/schedules" className="nm-btn nm-btn--secondary">
-            Хуваарь
+            {t('Хуваарь')}
           </Link>
         </div>
         {runs === null ? (
-          <p className="nm-muted rep-side__msg">Ачаалж байна…</p>
+          <p className="nm-muted rep-side__msg">{t('Ачаалж байна…')}</p>
         ) : runs.length === 0 ? (
-          <p className="nm-muted rep-side__msg">Гаргасан тайлан энд 30 хоног хадгалагдана.</p>
+          <p className="nm-muted rep-side__msg">{t('Гаргасан тайлан энд 30 хоног хадгалагдана.')}</p>
         ) : (
           <ul className="rep-list">
             {runs.map((r) => (
@@ -144,7 +145,7 @@ export default function ReportsView({ selected }: { selected: string | null }) {
                   <span className={`rep-item__status is-${r.status}`}>{statusText(r)}</span>
                   <span className="nm-muted rep-item__period">
                     {period(r)}
-                    {r.schedule_name === null ? '' : ' · хуваариар'}
+                    {r.schedule_name === null ? '' : t(' · хуваариар')}
                   </span>
                 </button>
               </li>
@@ -171,13 +172,13 @@ export default function ReportsView({ selected }: { selected: string | null }) {
         ) : runs === null ? (
           // Маягтыг серверт зурахгүй: «Өчигдөр» нь хөтчийн цагаар бодогдоно, серверийн өдөр өөр байж болно.
           <p className="nm-muted units-page__msg" role="status">
-            Ачаалж байна…
+            {t('Ачаалж байна…')}
           </p>
         ) : (
           <>
             {id !== null && (
               <div className="nm-notice nm-notice--info rep-run__notice" role="status">
-                <div>Энэ тайлан олдсонгүй: хугацаа нь дууссан эсвэл өөр хүний захиалсан тайлан байна.</div>
+                <div>{t('Энэ тайлан олдсонгүй: хугацаа нь дууссан эсвэл өөр хүний захиалсан тайлан байна.')}</div>
               </div>
             )}
             <NewReport

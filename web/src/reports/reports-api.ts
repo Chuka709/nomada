@@ -1,53 +1,62 @@
 // Тайлан (M03, ADR-0020, `/v1/reports/runs`): захиалах, төлөв асуух, мөр унших, файл татах. Эрх — `reports.view`.
+import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { ITEM_LABEL, type Module } from '@/billing/module-text';
 import { call, GeofencesError, isViewOnly, json, parse, VIEW_ONLY, VIEW_ONLY_TEXT } from '@/geofences/geofence-api';
 
 export const TABLE_GROUPS = [
   {
-    title: 'Аялал, зогсолт',
+    title: tr('Аялал, зогсолт'),
     tables: [
-      { key: 'summary', label: 'Хураангуй', hint: 'Машин бүрийн нийт гүйлт, хугацаа, хурд' },
-      { key: 'daily', label: 'Өдрөөр', hint: 'Өдөр бүрийн гүйлт, хугацаа, хурд' },
-      { key: 'trips', label: 'Аялал', hint: 'Хаанаас хаашаа, хэдэн км, ямар хурдтай' },
-      { key: 'stops', label: 'Зогсолт', hint: 'Машинд тохируулсан хугацаанаас удаан (ердийн 5 минут)' },
-      { key: 'short_stops', label: 'Түр зогсолт', hint: '30 секундээс удаан ч зогсолтод тооцохгүй богино' },
-      { key: 'unfinished_trips', label: 'Дуусаагүй аялал', hint: 'Хугацааны зааг дээр тасарсан' },
+      { key: 'summary', label: tr('Хураангуй'), hint: tr('Машин бүрийн нийт гүйлт, хугацаа, хурд') },
+      { key: 'daily', label: tr('Өдрөөр'), hint: tr('Өдөр бүрийн гүйлт, хугацаа, хурд') },
+      { key: 'trips', label: tr('Аялал'), hint: tr('Хаанаас хаашаа, хэдэн км, ямар хурдтай') },
+      { key: 'stops', label: tr('Зогсолт#олон'), hint: tr('Машинд тохируулсан хугацаанаас удаан (ердийн 5 минут)') },
+      { key: 'short_stops', label: tr('Түр зогсолт'), hint: tr('30 секундээс удаан ч зогсолтод тооцохгүй богино') },
+      { key: 'unfinished_trips', label: tr('Дуусаагүй аялал'), hint: tr('Хугацааны зааг дээр тасарсан') },
     ],
   },
   {
-    title: 'Хяналт',
+    title: tr('Хяналт'),
     tables: [
-      { key: 'speeding', label: 'Хурд хэтрэлт', hint: 'Хэзээ, хаана, хэр удаан хэтрүүлсэн' },
-      { key: 'geofence_visits', label: 'Геозонд очсон', hint: 'Орсон, гарсан цаг, дотор байсан хугацаа' },
-      { key: 'engine_hours', label: 'Мото цаг', hint: 'Хөдөлгөөнтэй ба сул зогсолт. Асаалтын мэдрэгч хэрэгтэй' },
-      { key: 'events', label: 'Үйл явдал', hint: 'Анхааруулгын дүрмээр бүртгэгдсэн' },
-      { key: 'sensors', label: 'Мэдрэгч', hint: 'Түлш, хүчдэл, температур: өдрийн эхний, сүүлийн, бага, их' },
+      { key: 'speeding', label: tr('Хурд хэтрэлт'), hint: tr('Хэзээ, хаана, хэр удаан хэтрүүлсэн') },
+      { key: 'geofence_visits', label: tr('Геозонд очсон'), hint: tr('Орсон, гарсан цаг, дотор байсан хугацаа') },
+      {
+        key: 'engine_hours',
+        label: tr('Мото цаг'),
+        hint: tr('Хөдөлгөөнтэй ба сул зогсолт. Асаалтын мэдрэгч хэрэгтэй'),
+      },
+      { key: 'events', label: tr('Үйл явдал#олон'), hint: tr('Анхааруулгын дүрмээр бүртгэгдсэн') },
+      {
+        key: 'sensors',
+        label: tr('Мэдрэгч#олон'),
+        hint: tr('Түлш, хүчдэл, температур: өдрийн эхний, сүүлийн, бага, их'),
+      },
     ],
   },
   {
-    title: 'Маршрут, хүргэлт',
+    title: tr('Маршрут, хүргэлт'),
     tables: [
-      { key: 'routes', label: 'Маршрутын биелэлт', hint: 'Төлөвлөсөн ба бодит цаг, зай, хүргэлтийн тоо' },
-      { key: 'route_stops', label: 'Маршрутын цэг', hint: 'Цэг бүрд хэзээ ирсэн, хоцорсон, хэр удсан' },
+      { key: 'routes', label: tr('Маршрутын биелэлт'), hint: tr('Төлөвлөсөн ба бодит цаг, зай, хүргэлтийн тоо') },
+      { key: 'route_stops', label: tr('Маршрутын цэг'), hint: tr('Цэг бүрд хэзээ ирсэн, хоцорсон, хэр удсан') },
     ],
   },
   {
-    title: 'Жолооч',
+    title: tr('Жолооч'),
     tables: [
       {
         key: 'driver_assignments',
-        label: 'Жолоочийн оноолт',
-        hint: 'Аль машинд хэн, хэзээ явсан, хэдэн км. Жолоочгүй явсан нь ч',
+        label: tr('Жолоочийн оноолт'),
+        hint: tr('Аль машинд хэн, хэзээ явсан, хэдэн км. Жолоочгүй явсан нь ч'),
       },
-      { key: 'chat', label: 'Чат', hint: 'Машинд явж байхдаа бичилцсэн мессеж, уншсан эсэх' },
+      { key: 'chat', label: tr('Чат'), hint: tr('Машинд явж байхдаа бичилцсэн мессеж, уншсан эсэх') },
     ],
   },
   {
-    title: 'Төхөөрөмж',
+    title: tr('Төхөөрөмж'),
     tables: [
-      { key: 'connection', label: 'Холболтын асуудал', hint: 'Мэдээлэл тасарсан, GPS ажиллаагүй үе' },
-      { key: 'last_data', label: 'Сүүлийн мэдээлэл', hint: 'Машин бүрийн сүүлийн байршил, төлөв' },
+      { key: 'connection', label: tr('Холболтын асуудал'), hint: tr('Мэдээлэл тасарсан, GPS ажиллаагүй үе') },
+      { key: 'last_data', label: tr('Сүүлийн мэдээлэл'), hint: tr('Машин бүрийн сүүлийн байршил, төлөв') },
     ],
   },
 ] as const;
@@ -64,10 +73,10 @@ const TABLE_PERMISSION: Partial<Record<TableKey, string>> = {
   chat: 'chat.use',
 };
 const NEEDS: Record<string, string> = {
-  'positions.view': 'Байршил харах эрх хэрэгтэй',
-  'orders.manage': 'Захиалга харах эрх хэрэгтэй',
-  'drivers.view': 'Жолооч харах эрх хэрэгтэй',
-  'chat.use': 'Чатын эрх хэрэгтэй',
+  'positions.view': tr('Байршил харах эрх хэрэгтэй'),
+  'orders.manage': tr('Захиалга харах эрх хэрэгтэй'),
+  'drivers.view': tr('Жолооч харах эрх хэрэгтэй'),
+  'chat.use': tr('Чатын эрх хэрэгтэй'),
 };
 const TABLE_MODULE: Partial<Record<TableKey, Module>> = {
   geofence_visits: 'alerts',
@@ -83,7 +92,7 @@ export function tableBlocked(
   modules: readonly string[] | null,
 ): string | null {
   const need = TABLE_MODULE[k];
-  if (need && modules && !modules.includes(need)) return `«${ITEM_LABEL[need]}» модуль идэвхгүй`;
+  if (need && modules && !modules.includes(need)) return tr('«{0}» модуль идэвхгүй', ITEM_LABEL[need]);
   const permission = TABLE_PERMISSION[k];
   return permission === undefined || !permissions || permissions.has(permission) ? null : (NEEDS[permission] ?? null);
 }
@@ -319,12 +328,12 @@ export async function downloadFile(
     });
     if (res.ok) return await res.blob();
   } catch {
-    throw new GeofencesError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+    throw new GeofencesError(tr('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу'), 0);
   }
   if (res.status === 403 && isViewOnly(await res.json().catch(() => null))) {
     throw new GeofencesError(VIEW_ONLY_TEXT, VIEW_ONLY);
   }
-  if (res.status === 403) throw new GeofencesError('Энэ тайлангийн зарим машиныг харах эрх тань хасагдсан', 403);
-  if (res.status === 404) throw new GeofencesError('Файл олдсонгүй. Тайланг дахин гаргана уу', 404);
-  throw new GeofencesError(`Файл татаж чадсангүй (HTTP ${String(res.status)})`, res.status);
+  if (res.status === 403) throw new GeofencesError(tr('Энэ тайлангийн зарим машиныг харах эрх тань хасагдсан'), 403);
+  if (res.status === 404) throw new GeofencesError(tr('Файл олдсонгүй. Тайланг дахин гаргана уу'), 404);
+  throw new GeofencesError(tr('Файл татаж чадсангүй (HTTP {0})', String(res.status)), res.status);
 }

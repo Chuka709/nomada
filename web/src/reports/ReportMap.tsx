@@ -1,6 +1,7 @@
 'use client';
 
 // Тайлангийн газрын зураг: бүх машины замын тойм, нэг машиныг ялгаж харах, хүснэгтийн «Байршил»-аас нээсэн цэг.
+import { t } from '@/i18n/t';
 import type { Map as MlMap, Popup as MlPopup } from 'maplibre-gl';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -58,7 +59,7 @@ export default function ReportMap({
           el.className = 'rep-pop';
           for (const [tag, text] of [
             ['strong', s.name],
-            ['span', `Зогссон ${duration(s.to - s.from)}`],
+            ['span', t('Зогссон {0}', duration(s.to - s.from))],
             ['span', `${dateTime(s.from, tz)} – ${dateTime(s.to, tz)}`],
           ] as const) {
             const row = document.createElement(tag);
@@ -99,7 +100,7 @@ export default function ReportMap({
     <div className="rep-map">
       <div className="rep-map__bar">
         {units && few && units.length > 1 ? (
-          <div className="rep-map__units" role="group" aria-label="Машин">
+          <div className="rep-map__units" role="group" aria-label={t('Машин')}>
             <button
               type="button"
               className="rep-map__unit"
@@ -108,7 +109,7 @@ export default function ReportMap({
                 setPicked('');
               }}
             >
-              Бүгд
+              {t('Бүгд')}
             </button>
             {units.map((u, i) => (
               <button
@@ -130,13 +131,13 @@ export default function ReportMap({
           units.length > 1 && (
             <select
               className="nm-select rep-map__select"
-              aria-label="Машин"
+              aria-label={t('Машин')}
               value={picked}
               onChange={(e) => {
                 setPicked(e.target.value);
               }}
             >
-              <option value="">Бүх {number(units.length, 0)} машин</option>
+              <option value="">{t('Бүх {0} машин', number(units.length, 0))}</option>
               {units.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name}
@@ -147,19 +148,20 @@ export default function ReportMap({
         )}
         <span className="rep-map__legend nm-muted">
           <span>
-            <i className="rep-map__stop" aria-hidden="true" />Зогсолт
+            <i className="rep-map__stop" aria-hidden="true" />
+            {t('Зогсолт')}
           </span>
           <span>
             <i className="rep-map__gap" aria-hidden="true" />
-            Холбоогүй үед (шулуун)
+            {t('Холбоогүй үед (шулуун)')}
           </span>
-          {hidden > 0 && <span>Богино {number(hidden, 0)} зогсолтыг зураагүй</span>}
+          {hidden > 0 && <span>{t('Богино {0} зогсолтыг зураагүй', number(hidden, 0))}</span>}
         </span>
       </div>
       {error && (
         <div className="nm-notice nm-notice--danger rep-run__notice" role="alert">
           <div>
-            <div className="nm-notice__title">Замыг ачаалж чадсангүй</div>
+            <div className="nm-notice__title">{t('Замыг ачаалж чадсангүй')}</div>
             {error}
           </div>
         </div>

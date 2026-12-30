@@ -1,5 +1,6 @@
 'use client';
 // Нэг үеийн тохируулга: хэзээнээс, утгын хүрээ, X/Y хүснэгт (Excel-ээс хуулж болно), муруй.
+import { t } from '@/i18n/t';
 import { type ClipboardEvent, useState } from 'react';
 import { Field } from '@/ui/fields';
 import { MAX_POINTS } from './sensor-api';
@@ -41,15 +42,19 @@ export default function PeriodEditor({
     e.preventDefault();
     const got = pastedRows(text);
     if (got.length === 0) {
-      setNote('Хуулсан хэсэгт хоёр баганатай тоо олдсонгүй');
+      setNote(t('Хуулсан хэсэгт хоёр баганатай тоо олдсонгүй'));
       return;
     }
     // Буулгасан мөрөөс доошхийг дарж бичнэ: Excel-ийн адил.
     const next = [...rows.slice(0, i), ...got, ...rows.slice(i + got.length)];
     setNote(
       next.length > MAX_POINTS
-        ? `${String(MAX_POINTS)} мөрөөс хэтэрсэн ${String(next.length - MAX_POINTS)} мөр орсонгүй. Цэгээ цөөлнө үү`
-        : `${String(got.length)} мөр буулгалаа`,
+        ? t(
+            '{0} мөрөөс хэтэрсэн {1} мөр орсонгүй. Цэгээ цөөлнө үү',
+            String(MAX_POINTS),
+            String(next.length - MAX_POINTS),
+          )
+        : t('{0} мөр буулгалаа', String(got.length)),
     );
     setRows(next.slice(0, MAX_POINTS));
   };
@@ -79,17 +84,17 @@ export default function PeriodEditor({
     <fieldset className="sn-period">
       {many && (
         <legend>
-          {index === 0 ? 'Эхнээс нь' : 'Сольсноос хойш'}
+          {index === 0 ? t('Эхнээс нь') : t('Сольсноос хойш')}
           {index > 0 && (
             <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm" onClick={onRemove}>
-              Энэ үеийг хасах
+              {t('Энэ үеийг хасах')}
             </button>
           )}
         </legend>
       )}
       {index > 0 && (
         <div className="nm-formgrid">
-          <Field label="Сольсон огноо" error={errors.date}>
+          <Field label={t('Сольсон огноо')} error={errors.date}>
             {(id, err) => (
               <input
                 id={id}
@@ -103,7 +108,7 @@ export default function PeriodEditor({
               />
             )}
           </Field>
-          <Field label="Цаг">
+          <Field label={t('Цаг#мөч')}>
             {(id) => (
               <input
                 id={id}
@@ -126,14 +131,14 @@ export default function PeriodEditor({
             setRows([BLANK, BLANK, BLANK]);
           }}
         >
-          Хүснэгт оруулах
+          {t('Хүснэгт оруулах')}
         </button>
       ) : (
         <div className="sn-calib">
           <div className="sn-table">
             <div className="sn-table__row">
-              <span className="nm-field__label">Мэдрэгчийн утга</span>
-              <span className="nm-field__label">Бодит утга{unit.trim() && `, ${unit.trim()}`}</span>
+              <span className="nm-field__label">{t('Мэдрэгчийн утга')}</span>
+              <span className="nm-field__label">{t('Бодит утга{0}', unit.trim() && `, ${unit.trim()}`)}</span>
               <span />
             </div>
             {rows.map((r, i) => (
@@ -143,7 +148,11 @@ export default function PeriodEditor({
                     key={k}
                     className="nm-input nm-num"
                     inputMode="decimal"
-                    aria-label={`${k === 'x' ? 'Мэдрэгчийн' : 'Бодит'} утга, ${String(i + 1)}-р мөр`}
+                    aria-label={
+                      k === 'x'
+                        ? t('Мэдрэгчийн утга, {0}-р мөр', String(i + 1))
+                        : t('Бодит утга, {0}-р мөр', String(i + 1))
+                    }
                     aria-invalid={Boolean(errors.table)}
                     value={r[k]}
                     onPaste={k === 'x' ? paste(i) : undefined}
@@ -156,7 +165,7 @@ export default function PeriodEditor({
                 <button
                   type="button"
                   className="nm-btn nm-btn--ghost nm-btn--sm"
-                  aria-label={`${String(i + 1)}-р мөрийг хасах`}
+                  aria-label={t('{0}-р мөрийг хасах', String(i + 1))}
                   onClick={() => {
                     setRows(rows.filter((_, k) => k !== i));
                   }}
@@ -175,7 +184,7 @@ export default function PeriodEditor({
                     setRows([...rows, BLANK]);
                   }}
                 >
-                  Мөр нэмэх
+                  {t('Мөр нэмэх')}
                 </button>
               )}
               <button
@@ -186,11 +195,11 @@ export default function PeriodEditor({
                   setRows([]);
                 }}
               >
-                Хүснэгтийг арилгах
+                {t('Хүснэгтийг арилгах')}
               </button>
             </div>
             <span className="nm-field__hint" role="status">
-              {note || 'Excel-ээс хоёр баганаа хуулж эхний нүдэнд буулгаж болно'}
+              {note || t('Excel-ээс хоёр баганаа хуулж эхний нүдэнд буулгаж болно')}
             </span>
           </div>
           {drawable && <CurveChart table={points} unit={unit.trim()} />}
@@ -203,16 +212,16 @@ export default function PeriodEditor({
           setRanged(e.currentTarget.open);
         }}
       >
-        <summary>Алдаатай утгыг хасах</summary>
+        <summary>{t('Алдаатай утгыг хасах')}</summary>
         <div className="nm-formgrid">
-          {bound('min', 'Үүнээс бага бол хасах')}
-          {bound('max', 'Үүнээс их бол хасах')}
+          {bound('min', t('Үүнээс бага бол хасах'))}
+          {bound('max', t('Үүнээс их бол хасах'))}
         </div>
         {errors.range ? (
           <span className="nm-field__error">{errors.range}</span>
         ) : (
           <span className="nm-field__hint">
-            Үржүүлэгч тооцсон, хүснэгтээс өмнөх мэдрэгчийн утгаар. Хасагдсан бичлэг графикт 0 биш, хоосон байна.
+            {t('Үржүүлэгч тооцсон, хүснэгтээс өмнөх мэдрэгчийн утгаар. Хасагдсан бичлэг графикт 0 биш, хоосон байна.')}
           </span>
         )}
       </details>
