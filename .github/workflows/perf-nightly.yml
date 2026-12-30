@@ -1,0 +1,87 @@
+# Хурдны төсөв (docs/15): шөнө бүр. Хоёр хэсэг:
+#   api      — 20,000 машинтай байгууллагын асуулгууд, p95
+#   pipeline — 20,000 симулятор: gateway → Kafka → stream → ClickHouse, Valkey, Centrifugo; алдагдал, p99
+# Нэг runner дээр бүгд зэрэг ажиллах тул тоо нь серверийн хүчин чадал биш, ухралтыг барих хэрэгсэл.
+# 1 цагийн, 100k-гийн тест staging-д (хостинг шийдэгдсэний дараа).
+name: perf-nightly
+
+on:
+  schedule:
+    - cron: '37 18 * * *' # 02:37 Улаанбаатар
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/perf-nightly.yml'
+      - 'api/test/perf/**'
+      - 'scripts/dev/load.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-nightly-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: api/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: api/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:perf
+
+  pipeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Kafka, ClickHouse, Valkey, Centrifugo (infra/local) + topic + ClickHouse migration
+        run: |
+          docker compose -f infra/local/compose.yaml --profile telemetry up -d --wait kafka clickhouse valkey centrifugo
+          for t in raw.packets telemetry.decoded telemetry.clean raw.undecoded device.registry device.commands device.command.results; do
+            extra=""
+            if [ "$t" = device.registry ]; then extra="--config cleanup.policy=compact"; fi
+            # shellcheck disable=SC2086
+            docker compose -f infra/local/compose.yaml exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+              --bootstrap-server localhost:9092 --create --if-not-exists --topic "$t" \
+              --partitions 8 --replication-factor 1 $extra
+          done
+          ./scripts/dev/db-migrate.sh ch up
+
+      - name: Ачаалал (алдагдалгүй, docs/15-ын хугацаанд)
+        run: |
+          set -o pipefail
+          ./scripts/dev/load.py --steps='5000@10 20000@10' --duration=300 --out=/tmp/load | tee /tmp/load.txt
+
+      - name: Дүн
+        if: always()
+        run: |
+          grep '^|' /tmp/load.txt >> "$GITHUB_STEP_SUMMARY" || true
+          tail -60 /tmp/load/stream.log /tmp/load/gateway.log || true

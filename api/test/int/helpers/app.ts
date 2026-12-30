@@ -10,6 +10,7 @@ import { createHttpAdapter } from '../../../src/common/http-adapter';
 import { ENV } from '../../../src/config/config.module';
 import { loadEnv } from '../../../src/config/env';
 import type { SeedUser } from '../../../src/seed/data';
+import { withoutRepeats } from './repeated-queries';
 
 const ISS = 'http://localhost:8180/realms/gps';
 const DRIVER_ISS = 'http://localhost:8180/realms/nomada-drivers';
@@ -132,7 +133,11 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
     trace,
     async get(url, user, extra) {
       const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
-      return fastify.inject({ method: 'GET', url, headers });
+      const from = trace.length;
+      return withoutRepeats(
+        () => trace.slice(from).find((c) => c.url === url)?.route,
+        () => fastify.inject({ method: 'GET', url, headers }),
+      );
     },
     async post(url, user, body, extra) {
       const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };

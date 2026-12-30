@@ -79,8 +79,9 @@ const RECENT_SQL = `SELECT 1 FROM alert_deliveries WHERE tenant_id = $1 AND user
      AND alert_started_at > now() - interval '15 seconds' LIMIT 1`;
 const TEST_SQL = `INSERT INTO alert_deliveries (tenant_id, user_id, channel, event, alert_started_at, expires_at)
   VALUES ($1, $2, $3, 'test', now(), now() + interval '5 minutes') RETURNING id::text AS id`;
-const LAST_TEST_SQL = `SELECT status, error FROM alert_deliveries
-   WHERE tenant_id = $1 AND user_id = $2 AND channel = $3 AND event = 'test' ORDER BY alert_started_at DESC LIMIT 1`;
+/** Суваг бүрийн сүүлийн туршилт. */
+const LAST_TEST_SQL = `SELECT DISTINCT ON (channel) channel, status, error FROM alert_deliveries
+   WHERE tenant_id = $1 AND user_id = $2 AND event = 'test' ORDER BY channel, alert_started_at DESC`;
 
 interface Row {
   email: string;
@@ -221,19 +222,21 @@ export class MeNotificationsController {
   private async read(tx: TenantTx, p: Principal): Promise<MyNotifications> {
     const [r] = await tx.query<Row>(GET_SQL, [p.tenantId, p.userId]);
     if (!r) throw new Error('хэрэглэгч олдсонгүй');
-    const [email] = await tx.query<TestState>(LAST_TEST_SQL, [p.tenantId, p.userId, 'email']);
-    const [telegram] = await tx.query<TestState>(LAST_TEST_SQL, [p.tenantId, p.userId, 'telegram']);
-    const [push] = await tx.query<TestState>(LAST_TEST_SQL, [p.tenantId, p.userId, 'push']);
+    const tests = await tx.query<TestState & { channel: string }>(LAST_TEST_SQL, [p.tenantId, p.userId]);
+    const lastTest = (channel: string): TestState | null => {
+      const t = tests.find((x) => x.channel === channel);
+      return t ? { status: t.status, error: t.error } : null;
+    };
     return {
-      email: { address: r.email, enabled: r.email_enabled, last_test: email ?? null },
+      email: { address: r.email, enabled: r.email_enabled, last_test: lastTest('email') },
       telegram: {
         available: this.env.TELEGRAM_BOT_USERNAME !== undefined,
         linked: r.linked,
         name: r.telegram_name,
         enabled: r.telegram_enabled,
-        last_test: telegram ?? null,
+        last_test: lastTest('telegram'),
       },
-      push: { public_key: this.env.VAPID_PUBLIC_KEY ?? null, devices: await this.pushDevices(tx, p), last_test: push ?? null },
+      push: { public_key: this.env.VAPID_PUBLIC_KEY ?? null, devices: await this.pushDevices(tx, p), last_test: lastTest('push') },
       min_severity: r.min_severity,
       quiet_hours: r.quiet_from === null || r.quiet_to === null ? null : { from: r.quiet_from, to: r.quiet_to },
       timezone: r.timezone,

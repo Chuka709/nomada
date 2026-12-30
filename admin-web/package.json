@@ -11,6 +11,7 @@
   "scripts": {
     "shared": "node scripts/copy-shared.mjs",
     "dev": "pnpm shared && next dev --port 3002 --hostname 127.0.0.1",
+    "size": "node ../web/scripts/check-bundle.mjs",
     "build": "pnpm shared && next build",
     "start": "next start --port 3002 --hostname 127.0.0.1",
     "lint": "pnpm shared && eslint .",
