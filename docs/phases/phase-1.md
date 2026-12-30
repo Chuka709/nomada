@@ -40,7 +40,7 @@
 
 ## Код, найдвартай байдал, хамгаалалт, хурд (2026-11-13)
 - [x] Endpoint бүрт BOLA тест, эрхийн шалгалт заавал (deny by default) (`docs/05`; `deny-by-default.int.test.ts`, админ API-ийн guard)
-- [x] ClickHouse tenant quota (`docs/15`), API-ийн хугацааны дээд хязгаар (31 хоног), экспортыг дараалалд — *production-ийн ClickHouse-д `gps_api` хэрэглэгч, квот тохируулах үлдсэн*
+- [x] ClickHouse tenant quota (`docs/15`), API-ийн хугацааны дээд хязгаар (31 хоног), экспортыг дараалалд — *production-ийн хэрэглэгч, эрх, квот бэлэн (`infra/clickhouse/users.xml`), байршуулахад тавина*
 - [x] Шөнийн perf тест (20k симулятор) + bundle/асуулгын тооны шалгалт CI-д (`docs/15`, `perf-nightly.yml`) — *1 цагийн ачаалал staging-д hosting-ийн дараа*
 - [x] Decoder fuzz (Jazzer) шөнө бүр ✅ (`gateway-fuzz.yml`, 8 протокол); mutation score ≥ 70% чухал модульд ✅ (`mutation-nightly.yml`, файл бүрээр; тариф SQL-д тул `db/postgres/tests`)
 - [ ] Pod Security `restricted`, egress allowlist, CSP
