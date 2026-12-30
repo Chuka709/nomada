@@ -4059,6 +4059,21 @@
      "moving": {
       "type": "boolean"
      },
+     "no_fix_since": {
+      "description": "GPS дохиогүй эхний бичлэгийн цаг (төхөөрөмжийнх). Сүүлийн бичлэг байршилтай бол `null`. `position` нь дохио алдахын өмнөх байршил хэвээр байна.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gps_lost": {
+      "description": "GPS дохиогүй бичлэг 5 минутаас удаан ирсээр байна: `position` хуучирсан, `moving` нь `false`. Холболт тасарсныг `connection.status` харуулна.",
+      "type": "boolean"
+     },
      "address": {
       "type": [
        "string",
