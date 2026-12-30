@@ -1,5 +1,6 @@
 'use client';
 // Нэг захиалга: мэдээлэл, байршил, төлөв солих, түүх.
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { phoneNumbers } from '@/places/places-api';
@@ -24,15 +25,15 @@ import StatusDialog, { type Target } from './StatusDialog';
 import { StatusTag } from './StatusTag';
 
 const FIELD_LABEL: Record<string, string> = {
-  external_id: 'код',
-  customer: 'хүлээн авагч',
-  phone: 'утас',
-  goods: 'ачаа',
-  weight_kg: 'жин',
-  volume_m3: 'эзлэхүүн',
-  note: 'тэмдэглэл',
-  pickup: 'ачаа авах',
-  dropoff: 'хүргэх хаяг, цаг',
+  external_id: tr('код'),
+  customer: tr('хүлээн авагч'),
+  phone: tr('утас'),
+  goods: tr('ачаа'),
+  weight_kg: tr('жин'),
+  volume_m3: tr('эзлэхүүн'),
+  note: tr('тэмдэглэл'),
+  pickup: tr('ачаа авах'),
+  dropoff: tr('хүргэх хаяг, цаг'),
 };
 /** Оноосон, хассан машин, өдөр: `[өмнөх, дараах]`. Харах эрхгүй машины нэр ирэхгүй. */
 const routeText = (e: OrderEvent): string | null => {
@@ -40,20 +41,24 @@ const routeText = (e: OrderEvent): string | null => {
   if (!Array.isArray(pair)) return null;
   const [from, to] = pair as ({ unit?: string; date?: string } | null)[];
   const at = to ?? from;
-  const text = [at?.unit ?? 'өөр машин', at?.date].filter(Boolean).join(', ');
-  return to ? `Машинд оноосон: ${text}` : `Маршрутаас хассан: ${text}`;
+  const text = [at?.unit ?? tr('өөр машин'), at?.date].filter(Boolean).join(', ');
+  return to ? tr('Машинд оноосон: {0}', text) : tr('Маршрутаас хассан: {0}', text);
 };
 const eventText = (e: OrderEvent): string => {
   const route = routeText(e);
   if (route) return route;
-  if (e.kind === 'created') return 'Үүсгэсэн';
+  if (e.kind === 'created') return tr('Үүсгэсэн');
   if (e.kind === 'edited') {
-    return `Зассан: ${Object.keys(e.changes ?? {})
-      .map((k) => FIELD_LABEL[k] ?? k)
-      .join(', ')}`;
+    return tr(
+      'Зассан: {0}',
+      Object.keys(e.changes ?? {})
+        .map((k) => FIELD_LABEL[k] ?? k)
+        .join(', '),
+    );
   }
-  if (e.to_status === 'new') return e.attempt > 1 ? `Дахин нээсэн (${String(e.attempt)}-р оролдлого)` : 'Дахин нээсэн';
-  if (e.to_status === 'assigned') return 'Дахин нээсэн';
+  if (e.to_status === 'new')
+    return e.attempt > 1 ? tr('Дахин нээсэн ({0}-р оролдлого)', String(e.attempt)) : tr('Дахин нээсэн');
+  if (e.to_status === 'assigned') return tr('Дахин нээсэн');
   return e.to_status ? STATUS_LABEL[e.to_status] : '';
 };
 
@@ -118,7 +123,7 @@ export default function OrderDetail({
               <span className="nm-num">№ {order.number}</span> <StatusTag order={order} />
             </>
           ) : (
-            'Захиалга'
+            tr('Захиалга#нэг')
           )}
         </h2>
         <div className="geo__headbtns">
@@ -130,13 +135,13 @@ export default function OrderDetail({
                 onEdit(order);
               }}
             >
-              Засах
+              {tr('Засах')}
             </button>
           )}
           <button
             type="button"
             className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-            aria-label="Хаах"
+            aria-label={tr('Хаах')}
             onClick={onClose}
           >
             ✕
@@ -151,7 +156,7 @@ export default function OrderDetail({
       {!order ? (
         !error && (
           <p className="nm-muted geo__pad" role="status">
-            Ачаалж байна…
+            {tr('Ачаалж байна…')}
           </p>
         )
       ) : (
@@ -165,13 +170,13 @@ export default function OrderDetail({
               }}
             />
           )}
-          <StopView title="Хүргэх" stop={order.dropoff} tz={tz} />
+          <StopView title={tr('Хүргэх')} stop={order.dropoff} tz={tz} />
           {order.dropoff.location ? (
-            <PointMap label="Хүргэх байршил" value={order.dropoff.location} />
+            <PointMap label={tr('Хүргэх байршил')} value={order.dropoff.location} />
           ) : (
             open && (
               <div className="ord-missing">
-                <span>Газрын зураг дээр тэмдэглээгүй байна.</span>
+                <span>{tr('Газрын зураг дээр тэмдэглээгүй байна.')}</span>
 
                 <button
                   type="button"
@@ -180,7 +185,7 @@ export default function OrderDetail({
                     onEdit(order);
                   }}
                 >
-                  Тэмдэглэх
+                  {tr('Тэмдэглэх')}
                 </button>
               </div>
             )
@@ -188,7 +193,7 @@ export default function OrderDetail({
           <dl className="nm-dl">
             {order.route && (
               <>
-                <dt>Машин</dt>
+                <dt>{tr('Машин')}</dt>
                 <dd>
                   <Link href={`/routes?date=${order.route.date}&route=${order.route.id}`}>
                     {order.route.unit_name}, <span className="nm-num">{order.route.date}</span>
@@ -198,13 +203,13 @@ export default function OrderDetail({
             )}
             {order.customer && (
               <>
-                <dt>Хүлээн авагч</dt>
+                <dt>{tr('Хүлээн авагч')}</dt>
                 <dd>{order.customer}</dd>
               </>
             )}
             {order.phone && (
               <>
-                <dt>Утас</dt>
+                <dt>{tr('Утас')}</dt>
                 <dd>
                   {phoneNumbers(order.phone).map((p, i) => (
                     <span key={p.href}>
@@ -217,38 +222,38 @@ export default function OrderDetail({
             )}
             {order.goods && (
               <>
-                <dt>Ачаа</dt>
+                <dt>{tr('Ачаа')}</dt>
                 <dd className="ord-text">{order.goods}</dd>
               </>
             )}
             {(order.weight_kg !== null || order.volume_m3 !== null) && (
               <>
-                <dt>Хэмжээ</dt>
+                <dt>{tr('Хэмжээ')}</dt>
                 <dd>{sizeText(order)}</dd>
               </>
             )}
             {order.attempt > 1 && (
               <>
-                <dt>Оролдлого</dt>
+                <dt>{tr('Оролдлого')}</dt>
                 <dd>{order.attempt}</dd>
               </>
             )}
             {order.external_id && (
               <>
-                <dt>Код</dt>
+                <dt>{tr('Код')}</dt>
                 <dd>{order.external_id}</dd>
               </>
             )}
             {order.note && (
               <>
-                <dt>Тэмдэглэл</dt>
+                <dt>{tr('Тэмдэглэл')}</dt>
                 <dd className="ord-text">{order.note}</dd>
               </>
             )}
           </dl>
-          {order.pickup && <StopView title="Ачаа авах" stop={order.pickup} tz={tz} />}
+          {order.pickup && <StopView title={tr('Ачаа авах')} stop={order.pickup} tz={tz} />}
           <section className="ord-sec">
-            <h3>Түүх</h3>
+            <h3>{tr('Түүх')}</h3>
             <ol className="ord-history">
               {order.events.map((e) => (
                 <li key={e.id}>
@@ -271,11 +276,11 @@ export default function OrderDetail({
         <footer className="geo__foot ord-actions">
           {open ? (
             <>
-              {act('cancelled', 'Цуцлах', 'nm-btn--ghost')}
-              {act('failed', 'Амжилтгүй', 'nm-btn--secondary')}
+              {act('cancelled', tr('Цуцлах#захиалга'), 'nm-btn--ghost')}
+              {act('failed', tr('Амжилтгүй'), 'nm-btn--secondary')}
               {order.status === 'new' && order.dropoff.location && order.pickup?.location !== null && (
                 <Link className="nm-btn nm-btn--secondary" href={`/routes?order=${order.id}`}>
-                  Машинд оноох
+                  {tr('Машинд оноох')}
                 </Link>
               )}
               {order.status !== 'in_progress' && (
@@ -294,13 +299,13 @@ export default function OrderDetail({
                       });
                   }}
                 >
-                  Замдаа
+                  {tr('Замдаа')}
                 </button>
               )}
-              {act('delivered', 'Хүргэсэн', 'nm-btn--primary')}
+              {act('delivered', tr('Хүргэсэн'), 'nm-btn--primary')}
             </>
           ) : (
-            act('new', 'Дахин нээх', 'nm-btn--secondary')
+            act('new', tr('Дахин нээх'), 'nm-btn--secondary')
           )}
         </footer>
       )}
@@ -342,8 +347,8 @@ export default function OrderDetail({
 
 export const sizeText = (o: Pick<Order, 'weight_kg' | 'volume_m3'>): string =>
   [
-    o.weight_kg !== null && `${number(o.weight_kg, Number.isInteger(o.weight_kg) ? 0 : 1)} кг`,
-    o.volume_m3 !== null && `${number(o.volume_m3, Number.isInteger(o.volume_m3) ? 0 : 2)} м³`,
+    o.weight_kg !== null && tr('{0} кг', number(o.weight_kg, Number.isInteger(o.weight_kg) ? 0 : 1)),
+    o.volume_m3 !== null && tr('{0} м³', number(o.volume_m3, Number.isInteger(o.volume_m3) ? 0 : 2)),
   ]
     .filter(Boolean)
     .join(' · ');

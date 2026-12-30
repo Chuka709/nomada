@@ -1,5 +1,6 @@
 'use client';
 // Захиалгын жагсаалт (M07, ADR-0021): төлөвөөр шүүх, хайх; баруун талд дэлгэрэнгүй, маягт, импорт.
+import { t as tr } from '@/i18n/t';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -24,14 +25,14 @@ import { indexPlaces } from './place-match';
 import { isLate, StatusTag } from './StatusTag';
 
 const TABS: { key: string; label: string; status: readonly OrderStatus[] | null }[] = [
-  { key: 'open', label: 'Нээлттэй', status: OPEN },
-  { key: 'new', label: 'Шинэ', status: ['new'] },
-  { key: 'assigned', label: 'Оноосон', status: ['assigned', 'accepted'] },
-  { key: 'in_progress', label: 'Замдаа', status: ['in_progress'] },
-  { key: 'delivered', label: 'Хүргэсэн', status: ['delivered'] },
-  { key: 'failed', label: 'Амжилтгүй', status: ['failed'] },
-  { key: 'cancelled', label: 'Цуцалсан', status: ['cancelled'] },
-  { key: 'all', label: 'Бүгд', status: null },
+  { key: 'open', label: tr('Нээлттэй'), status: OPEN },
+  { key: 'new', label: tr('Шинэ#захиалга'), status: ['new'] },
+  { key: 'assigned', label: tr('Оноосон'), status: ['assigned', 'accepted'] },
+  { key: 'in_progress', label: tr('Замдаа'), status: ['in_progress'] },
+  { key: 'delivered', label: tr('Хүргэсэн'), status: ['delivered'] },
+  { key: 'failed', label: tr('Амжилтгүй'), status: ['failed'] },
+  { key: 'cancelled', label: tr('Цуцалсан'), status: ['cancelled'] },
+  { key: 'all', label: tr('Бүгд'), status: null },
 ];
 type Panel = { kind: 'detail'; id: string } | { kind: 'form'; order: Order | null } | { kind: 'import' } | null;
 
@@ -170,7 +171,7 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
     <div className={panel ? 'ord has-panel' : 'ord'}>
       <div className="units-page">
         <div className="nm-pagehead">
-          <h1>Захиалга</h1>
+          <h1>{tr('Захиалга')}</h1>
           <div className="units-page__actions">
             <button
               type="button"
@@ -180,7 +181,7 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
                 go({ kind: 'import' });
               }}
             >
-              Excel-ээс оруулах
+              {tr('Excel-ээс оруулах')}
             </button>
             <button
               type="button"
@@ -190,7 +191,7 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
                 go({ kind: 'form', order: null });
               }}
             >
-              Шинэ захиалга
+              {tr('Шинэ захиалга')}
             </button>
           </div>
         </div>
@@ -203,8 +204,8 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
             <input
               className="nm-input"
               type="search"
-              placeholder="Дугаар, код, нэр, утас, хаяг, ачаа"
-              aria-label="Захиалга хайх"
+              placeholder={tr('Дугаар, код, нэр, утас, хаяг, ачаа')}
+              aria-label={tr('Захиалга хайх')}
               maxLength={200}
               value={q}
               onChange={(e) => {
@@ -212,7 +213,7 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
               }}
             />
           </div>
-          <div className="nm-segmented" role="group" aria-label="Төлөвөөр шүүх">
+          <div className="nm-segmented" role="group" aria-label={tr('Төлөвөөр шүүх')}>
             {TABS.map((t) => (
               <button
                 key={t.key}
@@ -236,7 +237,7 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
                 setMissing(!missing);
               }}
             >
-              Байршилгүй <span className="nm-num">{summary?.missing_location ?? 0}</span>
+              {tr('Байршилгүй')} <span className="nm-num">{summary?.missing_location ?? 0}</span>
             </button>
           )}
         </div>
@@ -244,8 +245,10 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
           {reviews.length > 0 && (
             <div className="nm-notice nm-notice--warning ord-review-bar" role="status">
               <div>
-                <div className="nm-notice__title">Жолоочийн {reviews.length} тэмдэглэл шийдвэр хүлээж байна</div>
-                Сүлжээгүй үед хийсэн нь захиалгын одоогийн төлөвтэй зөрсөн.
+                <div className="nm-notice__title">
+                  {tr('Жолоочийн {0} тэмдэглэл шийдвэр хүлээж байна', reviews.length)}
+                </div>
+                {tr('Сүлжээгүй үед хийсэн нь захиалгын одоогийн төлөвтэй зөрсөн.')}
               </div>
               <button
                 type="button"
@@ -254,41 +257,41 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
                   setReviewing(true);
                 }}
               >
-                Шалгах
+                {tr('Шалгах')}
               </button>
             </div>
           )}
           {error ? (
             <div className="nm-notice nm-notice--danger units-page__msg" role="alert">
               <div>
-                <div className="nm-notice__title">Захиалгыг ачаалж чадсангүй</div>
+                <div className="nm-notice__title">{tr('Захиалгыг ачаалж чадсангүй')}</div>
                 {error}
               </div>
             </div>
           ) : !list || !tz ? (
             <p className="nm-muted units-page__msg" role="status">
-              Ачаалж байна…
+              {tr('Ачаалж байна…')}
             </p>
           ) : list.data.length === 0 ? (
             filtered ? (
-              <p className="nm-muted units-page__msg">Тохирох захиалга алга.</p>
+              <p className="nm-muted units-page__msg">{tr('Тохирох захиалга алга.')}</p>
             ) : (
               <div className="units-page__msg">
-                <p className="nm-strong">Нээлттэй захиалга алга</p>
-                <p className="nm-muted">«Шинэ захиалга» дарж нэмэх эсвэл Excel-ээс олноор нь оруулна.</p>
+                <p className="nm-strong">{tr('Нээлттэй захиалга алга')}</p>
+                <p className="nm-muted">{tr('«Шинэ захиалга» дарж нэмэх эсвэл Excel-ээс олноор нь оруулна.')}</p>
               </div>
             )
           ) : (
-            <table className="nm-table ord-table" aria-label="Захиалга">
+            <table className="nm-table ord-table" aria-label={tr('Захиалга')}>
               <thead>
                 <tr>
                   <th scope="col">№</th>
-                  <th scope="col">Төлөв</th>
-                  <th scope="col">Хүргэх хаяг</th>
-                  <th scope="col">Хугацаа</th>
-                  <th scope="col">Хүлээн авагч</th>
-                  <th scope="col">Ачаа</th>
-                  <th scope="col">Код</th>
+                  <th scope="col">{tr('Төлөв')}</th>
+                  <th scope="col">{tr('Хүргэх хаяг')}</th>
+                  <th scope="col">{tr('Хугацаа#хүргэх')}</th>
+                  <th scope="col">{tr('Хүлээн авагч')}</th>
+                  <th scope="col">{tr('Ачаа')}</th>
+                  <th scope="col">{tr('Код')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -303,7 +306,11 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
                       }}
                     >
                       <td>
-                        <button type="button" className="ord-link nm-num" aria-label={`Захиалга № ${String(o.number)}`}>
+                        <button
+                          type="button"
+                          className="ord-link nm-num"
+                          aria-label={tr('Захиалга № {0}', String(o.number))}
+                        >
                           {o.number}
                         </button>
                       </td>
@@ -317,12 +324,12 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
                           <small className="ord-clip nm-muted">{o.dropoff.address}</small>
                         )}
                         {!o.dropoff.location && OPEN.includes(o.status) && (
-                          <small className="ord-warn">Байршилгүй</small>
+                          <small className="ord-warn">{tr('Байршилгүй')}</small>
                         )}
                       </td>
                       <td className="nm-num">
                         {windowText(o.dropoff, tz) ?? <span className="nm-muted">—</span>}
-                        {late && <small className="ord-late">Хугацаа хэтэрсэн</small>}
+                        {late && <small className="ord-late">{tr('Хугацаа хэтэрсэн#хүргэх')}</small>}
                       </td>
                       <td>
                         <div className="ord-clip">{o.customer ?? <span className="nm-muted">—</span>}</div>
@@ -370,7 +377,7 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
                     });
                 }}
               >
-                {more ? 'Ачаалж байна…' : 'Дараагийн 100'}
+                {more ? tr('Ачаалж байна…') : tr('Дараагийн 100')}
               </button>
               {moreError && (
                 <p className="nm-field__error" role="alert">
@@ -382,7 +389,7 @@ export default function OrdersView({ initialOrder }: { initialOrder: string | nu
         </div>
       </div>
       {panel && tz && (
-        <aside className="ord__panel" aria-label="Захиалгын самбар">
+        <aside className="ord__panel" aria-label={tr('Захиалгын самбар')}>
           {panel.kind === 'detail' ? (
             <OrderDetail
               key={panel.id}

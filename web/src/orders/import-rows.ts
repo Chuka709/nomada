@@ -1,4 +1,5 @@
 // Хүснэгтийн мөр → захиалга: баганыг нэрээр нь таньж, огноо, цаг, тоо, байршлыг хөрвүүлнэ. Эргэлзээтэйг таамаглахгүй.
+import { t as tr } from '@/i18n/t';
 import { parseCoordinates } from '@/places/places-api';
 import { DAY_END, DAY_START, zonedIso } from './order-time';
 import type { Location, OrderInput, StopInput } from './orders-api';
@@ -21,6 +22,7 @@ type Col =
   | 'date'
   | 'from'
   | 'to';
+// i18n-raw: файлын баганын нэр, дэлгэцийн хэлнээс хамаарахгүй
 const NAMES: Record<Col, string[]> = {
   external_id: ['код', 'захиалгын дугаар', 'захиалгын код', 'дугаар', 'order id', 'order no', 'external_id'],
   customer: ['харилцагч', 'хүлээн авагч', 'захиалагч', 'customer'],
@@ -106,17 +108,17 @@ function amount(c: Cell): number | null | undefined {
 }
 
 const LIMITS = [
-  ['external_id', 128, 'Код'],
-  ['customer', 200, 'Харилцагч'],
-  ['phone', 64, 'Утас'],
-  ['goods', 1000, 'Ачаа'],
-  ['note', 2000, 'Тэмдэглэл'],
+  ['external_id', 128, tr('Код')],
+  ['customer', 200, tr('Харилцагч')],
+  ['phone', 64, tr('Утас')],
+  ['goods', 1000, tr('Ачаа')],
+  ['note', 2000, tr('Тэмдэглэл')],
 ] as const;
 
 export function toOrders(sheet: Sheet, places: PlaceIndex, tz: string): ImportRows {
   const headAt = sheet.rows.slice(0, 20).findIndex((r) => r.cells.some((c) => LOOKUP.get(norm(c)) === 'address'));
   const head = sheet.rows[headAt];
-  if (!head) throw new SheetError('«Хүргэх хаяг» гэсэн багана олдсонгүй. Загвар файлыг татаж үзнэ үү');
+  if (!head) throw new SheetError(tr('«Хүргэх хаяг» гэсэн багана олдсонгүй. Загвар файлыг татаж үзнэ үү'));
   const cols = new Map<Col, number>();
   const ignored: string[] = [];
   head.cells.forEach((c, i) => {
@@ -134,22 +136,23 @@ export function toOrders(sheet: Sheet, places: PlaceIndex, tz: string): ImportRo
     for (const [k, max, label] of LIMITS) {
       if (!cols.has(k)) continue;
       const v = text(get(k));
-      if (v && v.length > max) errors.push(`${label} ${String(max)} тэмдэгтээс урт`);
+      if (v && v.length > max) errors.push(tr('{0} {1} тэмдэгтээс урт', label, String(max)));
       body[k] = v;
     }
     for (const [k, max, label] of [
-      ['weight_kg', 1_000_000, 'Жин'],
-      ['volume_m3', 10_000, 'Эзлэхүүн'],
+      ['weight_kg', 1_000_000, tr('Жин')],
+      ['volume_m3', 10_000, tr('Эзлэхүүн')],
     ] as const) {
       if (!cols.has(k)) continue;
       const v = amount(get(k));
-      if (v === undefined || (v !== null && (v < 0 || v > max))) errors.push(`${label} буруу: ${String(get(k))}`);
+      if (v === undefined || (v !== null && (v < 0 || v > max)))
+        errors.push(tr('{0} буруу: {1}', label, String(get(k))));
       else body[k] = v === 0 ? null : v;
     }
     const code = body.external_id;
     if (code) {
       const before = seen.get(code);
-      if (before) errors.push(`Код ${String(before)}-р мөртэй давхардсан`);
+      if (before) errors.push(tr('Код {0}-р мөртэй давхардсан', String(before)));
       else seen.set(code, n);
     }
 
@@ -158,19 +161,19 @@ export function toOrders(sheet: Sheet, places: PlaceIndex, tz: string): ImportRo
     const pair = coords ?? (lat || lon ? `${(lat ?? '').replace(',', '.')}, ${(lon ?? '').replace(',', '.')}` : null);
     if (pair) {
       location = parseCoordinates(pair);
-      if (!location) errors.push(`Байршил буруу: ${pair}`);
+      if (!location) errors.push(tr('Байршил буруу: {0}', pair));
     }
 
     const day = readDate(get('date'), sheet.date1904);
-    if (day === undefined) errors.push(`Огноо буруу: ${String(get('date'))}. Жишээ: 2026-12-24`);
+    if (day === undefined) errors.push(tr('Огноо буруу: {0}. Жишээ: 2026-12-24', String(get('date'))));
     let [a, b] = [get('from'), get('to')];
     const range = typeof a === 'string' && b === null ? /^\s*([\d:.]+)\s*[-–—]\s*([\d:.]+)\s*$/.exec(a) : null;
     if (range) [a, b] = [range[1] ?? null, range[2] ?? null];
     const [from, to] = [time(a), time(b)];
     if (from === undefined || to === undefined) {
-      errors.push(`Цаг буруу: ${String((from === undefined ? a : b) ?? '')}. Жишээ: 09:30`);
-    } else if (day === null && (from || to)) errors.push('Цаг бичсэн боловч огноо алга');
-    else if (from && to && from > to) errors.push('Эхлэх цаг дуусах цагаас хойш байна');
+      errors.push(tr('Цаг буруу: {0}. Жишээ: 09:30', String((from === undefined ? a : b) ?? '')));
+    } else if (day === null && (from || to)) errors.push(tr('Цаг бичсэн боловч огноо алга'));
+    else if (from && to && from > to) errors.push(tr('Эхлэх цаг дуусах цагаас хойш байна'));
     const window =
       day && from !== undefined && to !== undefined
         ? {
@@ -182,16 +185,16 @@ export function toOrders(sheet: Sheet, places: PlaceIndex, tz: string): ImportRo
           : {};
 
     const stop = (label: string, raw: string, at: Location | null, w: Pick<StopInput, 'from' | 'to'>): StopInput => {
-      if (raw.length > 500) errors.push(`${label} 500 тэмдэгтээс урт`);
+      if (raw.length > 500) errors.push(tr('{0} 500 тэмдэгтээс урт', label));
       const place = at ? null : places.find(raw);
       return place ? { place_id: place.id, ...w } : { address: raw, ...(at ? { location: at } : {}), ...w };
     };
     const address = text(get('address'));
-    if (!address) errors.push('Хүргэх хаяг алга');
-    const dropoff = stop('Хүргэх хаяг', address ?? '', location, window);
+    if (!address) errors.push(tr('Хүргэх хаяг алга'));
+    const dropoff = stop(tr('Хүргэх хаяг'), address ?? '', location, window);
     if (cols.has('pickup')) {
       const from_ = text(get('pickup'));
-      body.pickup = from_ ? stop('Авах хаяг', from_, null, {}) : null;
+      body.pickup = from_ ? stop(tr('Авах хаяг'), from_, null, {}) : null;
     }
     return {
       n,
@@ -201,6 +204,6 @@ export function toOrders(sheet: Sheet, places: PlaceIndex, tz: string): ImportRo
       located: dropoff.place_id !== undefined || dropoff.location !== undefined,
     };
   });
-  if (rows.length === 0) throw new SheetError('Гарчгийн мөрөөс өөр мөр алга');
+  if (rows.length === 0) throw new SheetError(tr('Гарчгийн мөрөөс өөр мөр алга'));
   return { rows, ignored };
 }

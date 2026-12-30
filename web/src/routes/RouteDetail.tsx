@@ -1,4 +1,5 @@
 // Нэг маршрут: дүн, цэгүүд дарааллаар, эхлүүлэх, засах, устгах.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { sizeText } from '@/orders/OrderDetail';
@@ -11,7 +12,7 @@ import { etaNotice, etaText, isLate, STOP_STATE, stopState, visitText } from './
 import { RouteStatus } from './RouteStatus';
 import VisitDialog from './VisitDialog';
 
-export const PLAN_NOTE = 'Цаг нь ойролцоо: амралт, замын түгжрэл, шороон замын байдал ороогүй.';
+export const PLAN_NOTE = t('Цаг нь ойролцоо: амралт, замын түгжрэл, шороон замын байдал ороогүй.');
 
 export default function RouteDetail({
   route: r,
@@ -62,12 +63,12 @@ export default function RouteDetail({
         </h2>
         <div className="geo__headbtns">
           <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" disabled={busy} onClick={onEdit}>
-            Засах
+            {t('Засах')}
           </button>
           <button
             type="button"
             className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-            aria-label="Хаах"
+            aria-label={t('Хаах')}
             onClick={onBack}
           >
             ✕
@@ -81,14 +82,14 @@ export default function RouteDetail({
           </p>
         )}
         <dl className="nm-dl">
-          <dt>Гарах</dt>
+          <dt>{t('Гарах#маршрут')}</dt>
           <dd className="nm-num">
             {clock(r.start_at, r.date, tz)}
             {r.start && ` · ${r.start.name}`}
           </dd>
           {r.eta?.end_at && (
             <>
-              <dt>Одоогийнхоор дуусах</dt>
+              <dt>{t('Одоогийнхоор дуусах')}</dt>
               <dd className={`nm-num ${r.eta.stale ? 'nm-muted' : 'nm-strong'}`}>
                 {etaText(r.eta.end_at, r.eta.end_range, ctx)}
               </dd>
@@ -96,30 +97,26 @@ export default function RouteDetail({
           )}
           {r.plan && (
             <>
-              <dt>{r.started_at ? 'Төлөвлөсөн дуусах' : 'Дуусах'}</dt>
+              <dt>{r.started_at ? t('Төлөвлөсөн дуусах') : t('Дуусах#маршрут')}</dt>
               <dd className="nm-num">
                 {clock(r.plan.end_at, r.date, tz)}
-                {r.return_to_start && ' · эхэлсэн газартаа буцна'}
+                {r.return_to_start && t(' · эхэлсэн газартаа буцна')}
               </dd>
-              <dt>Зам</dt>
-              <dd className="nm-num">
-                {km(r.plan.distance_m)} · {duration(r.plan.drive_s)} явна
-              </dd>
+              <dt>{t('Зам#маршрут')}</dt>
+              <dd className="nm-num">{t('{0} · {1} явна', km(r.plan.distance_m), duration(r.plan.drive_s))}</dd>
             </>
           )}
           {r.finished_at && (
             <>
-              <dt>Дууссан</dt>
+              <dt>{t('Дууссан')}</dt>
               <dd className="nm-num">{clock(r.finished_at, r.date, tz)}</dd>
             </>
           )}
-          <dt>Ачаа</dt>
-          <dd className="nm-num">
-            {total.count} захиалга{size && ` · ${size}`}
-          </dd>
+          <dt>{t('Ачаа')}</dt>
+          <dd className="nm-num">{t('{0} захиалга{1}', total.count, size && ` · ${size}`)}</dd>
           {r.note && (
             <>
-              <dt>Тэмдэглэл</dt>
+              <dt>{t('Тэмдэглэл')}</dt>
               <dd className="ord-text">{r.note}</dd>
             </>
           )}
@@ -135,14 +132,14 @@ export default function RouteDetail({
                 run(replanRoute(r.id), onChanged);
               }}
             >
-              Дахин тооцох
+              {t('Дахин тооцох')}
             </button>
           </div>
         )}
         {r.eta && (
           <p className="rt-live" role="status">
             {notice && <span className={r.eta.error ? 'ord-warn' : 'nm-muted'}>{notice}</span>}
-            <Link href={`/map?unit=${r.unit.id}`}>Машиныг газрын зурагт харах</Link>
+            <Link href={`/map?unit=${r.unit.id}`}>{t('Машиныг газрын зурагт харах')}</Link>
           </p>
         )}
         <ol className="rt-stops">
@@ -178,27 +175,31 @@ export default function RouteDetail({
                   {visited && <small className="nm-num">{visited}</small>}
                   <small className="nm-muted nm-num">
                     {[
-                      r.started_at && !s.arrived && s.plan && `төлөвлөсөн ${clock(s.plan.arrive_at, r.date, tz)}`,
+                      r.started_at && !s.arrived && s.plan && t('төлөвлөсөн {0}', clock(s.plan.arrive_at, r.date, tz)),
                       !r.started_at && s.plan && s.plan.leg_m > 0 && `${km(s.plan.leg_m)}, ${duration(s.plan.leg_s)}`,
-                      !s.arrived && `${String(s.service_min)} мин зогсоно`,
-                      when && `цонх ${when}`,
+                      !s.arrived && t('{0} мин зогсоно', String(s.service_min)),
+                      when && t('цонх {0}', when),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </small>
-                  {state === 'here' && <small className="rt-here">Одоо энд байна</small>}
-                  {late && <small className="ord-late">Цонхноосоо хоцорно</small>}
-                  {s.out_of_order && <small className="ord-warn">Дараалал зөрсөн</small>}
+                  {state === 'here' && <small className="rt-here">{t('Одоо энд байна')}</small>}
+                  {late && <small className="ord-late">{t('Цонхноосоо хоцорно')}</small>}
+                  {s.out_of_order && <small className="ord-warn">{t('Дараалал зөрсөн')}</small>}
                   {r.started_at && (
                     <button
                       type="button"
                       className="rt-mark"
-                      aria-label={`${String(i + 1)}-р цэг: ${s.arrived ? 'цагийг засах' : 'ирснийг тэмдэглэх'}`}
+                      aria-label={t(
+                        '{0}-р цэг: {1}',
+                        String(i + 1),
+                        s.arrived ? t('цагийг засах') : t('ирснийг тэмдэглэх'),
+                      )}
                       onClick={() => {
                         setMarking(s.id);
                       }}
                     >
-                      {s.arrived ? 'Цагийг засах' : 'Ирснийг тэмдэглэх'}
+                      {s.arrived ? t('Цагийг засах') : t('Ирснийг тэмдэглэх')}
                     </button>
                   )}
                   <ul className="rt-items">
@@ -206,7 +207,7 @@ export default function RouteDetail({
                       <li key={`${o.order_id}${o.action}`}>
                         <Link href={`/orders?order=${o.order_id}`}>№ {o.number}</Link>
                         <span className="ord-clip">
-                          {o.action === 'pickup' ? 'Ачих' : (o.customer ?? o.goods ?? 'Буулгах')}
+                          {o.action === 'pickup' ? t('Ачих') : (o.customer ?? o.goods ?? t('Буулгах'))}
                         </span>
                         <StatusTag order={o} />
                       </li>
@@ -220,7 +221,7 @@ export default function RouteDetail({
         {(r.plan ?? r.eta) && (
           <p className="nm-muted rt-note">
             {PLAN_NOTE}
-            {ranged && ' 2 цагаас хол цэгийг нэг цагийн хүрээгээр харуулна.'}
+            {ranged && t(' 2 цагаас хол цэгийг нэг цагийн хүрээгээр харуулна.')}
           </p>
         )}
       </div>
@@ -235,7 +236,7 @@ export default function RouteDetail({
                 setRemoving(true);
               }}
             >
-              Устгах
+              {t('Устгах')}
             </button>
           )}
           {waiting && (
@@ -247,7 +248,7 @@ export default function RouteDetail({
                 run(startRoute(r.id), onChanged);
               }}
             >
-              {r.status === 'planned' ? 'Замд гаргах' : 'Үлдсэнийг замд гаргах'}
+              {r.status === 'planned' ? t('Замд гаргах') : t('Үлдсэнийг замд гаргах')}
             </button>
           )}
         </footer>
@@ -292,16 +293,16 @@ function RemoveDialog({ name, onClose, onRemove }: { name: string; onClose: () =
     <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          «{name}» машины маршрутыг устгах уу?
+          {t('«{0}» машины маршрутыг устгах уу?', name)}
         </h2>
-        <p className="nm-muted">Захиалгууд нь устахгүй: оноогоогүй захиалга руу буцна.</p>
+        <p className="nm-muted">{t('Захиалгууд нь устахгүй: оноогоогүй захиалга руу буцна.')}</p>
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
-          Болих
+          {t('Болих')}
         </button>
         <button type="button" className="nm-btn nm-btn--danger" onClick={onRemove}>
-          Устгах
+          {t('Устгах')}
         </button>
       </div>
     </dialog>

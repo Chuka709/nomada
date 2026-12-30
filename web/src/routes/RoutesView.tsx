@@ -1,5 +1,6 @@
 'use client';
 // Маршрут (M07, ADR-0021): өдрийн маршрутууд, оноогоогүй захиалга, газрын зураг дээр төлөвлөх.
+import { t as tr } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
@@ -344,7 +345,7 @@ export default function RoutesView({
 
   return (
     <div className="rt">
-      <aside className="ord__panel rt__side" aria-label="Маршрут төлөвлөх">
+      <aside className="ord__panel rt__side" aria-label={tr('Маршрут төлөвлөх')}>
         {edit && ready ? (
           <RouteEditor
             key={edit.draft.id ?? 'new'}
@@ -391,9 +392,9 @@ export default function RoutesView({
         ) : (
           <div className="geo__form">
             <header className="geo__head">
-              <h1>Маршрут</h1>
+              <h1>{tr('Маршрут')}</h1>
               <button type="button" className="nm-btn nm-btn--primary nm-btn--sm" disabled={!ready} onClick={create}>
-                {picked.size > 0 ? `Маршрут үүсгэх (${String(picked.size)})` : 'Шинэ маршрут'}
+                {picked.size > 0 ? tr('Маршрут үүсгэх ({0})', String(picked.size)) : tr('Шинэ маршрут')}
               </button>
             </header>
             <div className="geo__fields">
@@ -401,7 +402,7 @@ export default function RoutesView({
                 <button
                   type="button"
                   className="nm-btn nm-btn--secondary nm-btn--icon"
-                  aria-label="Өмнөх өдөр"
+                  aria-label={tr('Өмнөх өдөр')}
                   disabled={!date}
                   onClick={() => {
                     if (date) changeDate(shiftDate(date, -1));
@@ -412,7 +413,7 @@ export default function RoutesView({
                 <input
                   className="nm-input nm-num"
                   type="date"
-                  aria-label="Өдөр"
+                  aria-label={tr('Өдөр')}
                   value={date ?? ''}
                   onChange={(e) => {
                     changeDate(e.target.value);
@@ -421,7 +422,7 @@ export default function RoutesView({
                 <button
                   type="button"
                   className="nm-btn nm-btn--secondary nm-btn--icon"
-                  aria-label="Дараагийн өдөр"
+                  aria-label={tr('Дараагийн өдөр')}
                   disabled={!date}
                   onClick={() => {
                     if (date) changeDate(shiftDate(date, 1));
@@ -437,14 +438,14 @@ export default function RoutesView({
                       changeDate(today);
                     }}
                   >
-                    Өнөөдөр
+                    {tr('Өнөөдөр')}
                   </button>
                 )}
               </div>
               {error && (
                 <div className="nm-notice nm-notice--danger" role="alert">
                   <div>
-                    <div className="nm-notice__title">Ачаалж чадсангүй</div>
+                    <div className="nm-notice__title">{tr('Ачаалж чадсангүй')}</div>
                     {error}
                   </div>
                 </div>
@@ -452,11 +453,13 @@ export default function RoutesView({
               {!routes || !tz ? (
                 !error && (
                   <p className="nm-muted" role="status">
-                    Ачаалж байна…
+                    {tr('Ачаалж байна…')}
                   </p>
                 )
               ) : routes.length === 0 ? (
-                <p className="nm-muted">Энэ өдөр маршрут алга. Доорх захиалгуудаас сонгоод «Маршрут үүсгэх» дарна.</p>
+                <p className="nm-muted">
+                  {tr('Энэ өдөр маршрут алга. Доорх захиалгуудаас сонгоод «Маршрут үүсгэх» дарна.')}
+                </p>
               ) : (
                 <ul className="rt-list">
                   {routes.map((r) => (
@@ -475,7 +478,7 @@ export default function RoutesView({
               {free && tz && (
                 <section className="ord-sec">
                   <h3>
-                    Оноогоогүй захиалга <span className="nm-count">{free.orders.length}</span>
+                    {tr('Оноогоогүй захиалга')} <span className="nm-count">{free.orders.length}</span>
                   </h3>
                   <FreeOrders
                     orders={free.orders}
@@ -491,7 +494,7 @@ export default function RoutesView({
           </div>
         )}
       </aside>
-      <div className="rt__map" role="region" aria-label="Маршрутын газрын зураг">
+      <div className="rt__map" role="region" aria-label={tr('Маршрутын газрын зураг')}>
         <MongoliaMap show3DButton={false} onReady={setMap} />
       </div>
       {leaving && (
@@ -524,7 +527,7 @@ function RouteCard({ route: r, tz, onOpen }: { route: Route; tz: string; onOpen:
       <span className="nm-num">
         {[
           `${clock(r.start_at, r.date, tz)}${r.plan ? `–${clock(r.plan.end_at, r.date, tz)}` : ''}`,
-          `${String(r.stops.length)} цэг`,
+          tr('{0} цэг#маршрут', String(r.stops.length)),
           r.plan && km(r.plan.distance_m),
         ]
           .filter(Boolean)
@@ -532,17 +535,17 @@ function RouteCard({ route: r, tz, onOpen }: { route: Route; tz: string; onOpen:
       </span>
       {r.status !== 'planned' && (
         <span className="nm-muted nm-num">
-          {done}/{drops.length} хүргэсэн{failed > 0 && ` · ${String(failed)} амжилтгүй`}
+          {tr('{0}/{1} хүргэсэн{2}', done, drops.length, failed > 0 && tr(' · {0} амжилтгүй', String(failed)))}
         </span>
       )}
       {next?.eta && (
         <span className={`rt-card__next nm-num${r.eta?.stale ? ' nm-muted' : ''}`}>
-          <span className="ord-clip">Дараагийн: {next.name ?? next.address}</span>
+          <span className="ord-clip">{tr('Дараагийн: {0}', next.name ?? next.address)}</span>
           <span className="nm-strong">{etaText(next.eta.arrive_at, next.eta.range, { date: r.date, tz })}</span>
         </span>
       )}
-      {late > 0 && r.status !== 'done' && <span className="ord-late">{late} цэгт хоцорно</span>}
-      {r.plan_error && <span className="ord-warn">Зам, цаг тооцоогүй</span>}
+      {late > 0 && r.status !== 'done' && <span className="ord-late">{tr('{0} цэгт хоцорно', late)}</span>}
+      {r.plan_error && <span className="ord-warn">{tr('Зам, цаг тооцоогүй')}</span>}
     </button>
   );
 }

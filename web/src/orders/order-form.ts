@@ -1,4 +1,5 @@
 // Захиалгын маягтын утга ↔ API-ийн бие.
+import { t } from '@/i18n/t';
 import { formatCoordinates, parseCoordinates } from '@/places/places-api';
 import { DAY_END, DAY_START, localParts, zonedIso } from './order-time';
 import type { Location, Order, OrderInput, Stop, StopInput } from './orders-api';
@@ -66,8 +67,8 @@ export const locationOf = (s: StopForm, places: PlaceIndex, stored: Stop | null)
 };
 
 function stopBody(key: string, s: StopForm, places: PlaceIndex, tz: string, errors: FormErrors): StopInput {
-  if (!s.date && (s.from || s.to)) errors[`${key}.date`] = 'Огноо сонгоно уу';
-  if (s.from && s.to && s.from > s.to) errors[`${key}.to`] = 'Эхлэх цагаас өмнө байна';
+  if (!s.date && (s.from || s.to)) errors[`${key}.date`] = t('Огноо сонгоно уу');
+  if (s.from && s.to && s.from > s.to) errors[`${key}.to`] = t('Эхлэх цагаас өмнө байна');
   const window = s.date
     ? {
         from: s.from || !s.to ? zonedIso(s.date, s.from || DAY_START, tz) : null,
@@ -76,9 +77,9 @@ function stopBody(key: string, s: StopForm, places: PlaceIndex, tz: string, erro
     : { from: null, to: null };
   const id = placeOf(s, places);
   if (id) return { place_id: id, ...window };
-  if (!s.text.trim()) errors[`${key}.text`] = 'Хаяг эсвэл цэг оруулна уу';
+  if (!s.text.trim()) errors[`${key}.text`] = t('Хаяг эсвэл цэг оруулна уу');
   const location = parseCoordinates(s.coords);
-  if (s.coords.trim() && !location) errors[`${key}.coords`] = 'Жишээ: 47.918400, 106.917700';
+  if (s.coords.trim() && !location) errors[`${key}.coords`] = t('Жишээ: 47.918400, 106.917700');
   return { address: s.text.trim(), location, ...window };
 }
 
@@ -89,7 +90,7 @@ export function toBody(f: OrderForm, places: PlaceIndex, tz: string): { body: Or
     const raw = f[k].replace(/[\s\u00a0]/g, '').replace(',', '.');
     if (raw === '') return null;
     const n = Number(raw);
-    if (!Number.isFinite(n) || n <= 0 || n > max) errors[k] = 'Зөв тоо оруулна уу';
+    if (!Number.isFinite(n) || n <= 0 || n > max) errors[k] = t('Зөв тоо оруулна уу');
     return n;
   };
   const p = f.pickup;

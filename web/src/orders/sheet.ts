@@ -1,4 +1,5 @@
 // Excel (.xlsx), CSV файлыг мөр, нүд болгож уншина. Хөтөч дээр: файл сервер рүү явахгүй. Зөвхөн эхний хуудас.
+import { t as tr } from '@/i18n/t';
 import { openZip, type Zip } from '@/ui/zip';
 
 export class SheetError extends Error {
@@ -20,7 +21,7 @@ const MAX_COLS = 100;
 
 const xml = (text: string): Document => {
   const d = new DOMParser().parseFromString(text, 'text/xml');
-  if (d.getElementsByTagName('parsererror').length > 0) throw new SheetError('Excel файл гэмтсэн байна');
+  if (d.getElementsByTagName('parsererror').length > 0) throw new SheetError(tr('Excel файл гэмтсэн байна'));
   return d;
 };
 const all = (d: Document | Element, name: string): Element[] => [...d.getElementsByTagNameNS('*', name)];
@@ -38,7 +39,7 @@ function columnOf(ref: string): number {
 
 async function readXlsx(zip: Zip): Promise<Sheet> {
   const part = async (name: string): Promise<Document> => xml(new TextDecoder().decode(await zip.read(name)));
-  if (!zip.names.includes('xl/workbook.xml')) throw new SheetError('Excel (.xlsx) эсвэл CSV файл сонгоно уу');
+  if (!zip.names.includes('xl/workbook.xml')) throw new SheetError(tr('Excel (.xlsx) эсвэл CSV файл сонгоно уу'));
   const book = await part('xl/workbook.xml');
   const sheets = all(book, 'sheet');
   const first = sheets.find((s) => (s.getAttribute('state') ?? 'visible') === 'visible') ?? sheets[0];
@@ -46,7 +47,7 @@ async function readXlsx(zip: Zip): Promise<Sheet> {
   const target = all(await part('xl/_rels/workbook.xml.rels'), 'Relationship')
     .find((r) => r.getAttribute('Id') === rid)
     ?.getAttribute('Target');
-  if (!target) throw new SheetError('Excel файлд хуудас алга');
+  if (!target) throw new SheetError(tr('Excel файлд хуудас алга'));
   const strings = zip.names.includes('xl/sharedStrings.xml')
     ? all(await part('xl/sharedStrings.xml'), 'si').map(textOf)
     : [];
@@ -121,20 +122,21 @@ function decodeCsv(bytes: Uint8Array): string {
 }
 
 export async function readSheet(file: Blob): Promise<Sheet> {
-  if (file.size > MAX_SHEET_BYTES) throw new SheetError('Файл 10 MB-аас том байна');
+  if (file.size > MAX_SHEET_BYTES) throw new SheetError(tr('Файл 10 MB-аас том байна'));
   const bytes = new Uint8Array(await file.arrayBuffer());
   let sheet: Sheet;
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     try {
       sheet = await readXlsx(openZip(bytes));
     } catch (err) {
-      throw err instanceof SheetError ? err : new SheetError('Excel файл гэмтсэн байна');
+      throw err instanceof SheetError ? err : new SheetError(tr('Excel файл гэмтсэн байна'));
     }
   } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
-    throw new SheetError('Хуучин .xls файл байна. Excel дээр «Save As» → .xlsx болгож хадгална уу');
+    throw new SheetError(tr('Хуучин .xls файл байна. Excel дээр «Save As» → .xlsx болгож хадгална уу'));
   } else sheet = parseCsv(decodeCsv(bytes));
   const rows = sheet.rows.filter((r) => r.cells.some((c) => c !== null && String(c).trim() !== ''));
-  if (rows.length === 0) throw new SheetError('Файл хоосон байна');
-  if (rows.length > MAX_ROWS + 1) throw new SheetError(`Нэг файлд ${String(MAX_ROWS)}-аас олон мөр байж болохгүй`);
+  if (rows.length === 0) throw new SheetError(tr('Файл хоосон байна'));
+  if (rows.length > MAX_ROWS + 1)
+    throw new SheetError(tr('Нэг файлд {0}-аас олон мөр байж болохгүй', String(MAX_ROWS)));
   return { ...sheet, rows };
 }

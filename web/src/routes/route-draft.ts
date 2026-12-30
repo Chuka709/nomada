@@ -1,4 +1,5 @@
 // Засаж буй маршрут: захиалга нэмэх, хасах, цэгийн дараалал. Сүлжээ, DOM-гүй.
+import { t } from '@/i18n/t';
 import { localParts, zonedIso } from '@/orders/order-time';
 import type { Order, OrderStatus, Stop } from '@/orders/orders-api';
 import type { Action, Point, PreviewInput, Route, RouteInput, Start } from './routes-api';
@@ -162,17 +163,18 @@ export function toInput(d: Draft, tz: string): RouteInput {
 export function duration(seconds: number): string {
   const min = Math.round(seconds / 60);
   const h = Math.floor(min / 60);
-  if (h === 0) return `${String(min)} мин`;
-  return min % 60 === 0 ? `${String(h)} ц` : `${String(h)} ц ${String(min % 60)} мин`;
+  if (h === 0) return t('{0} мин', String(min));
+  return min % 60 === 0 ? t('{0} ц', String(h)) : t('{0} ц {1} мин', String(h), String(min % 60));
 }
 export const km = (m: number): string =>
-  `${
+  t(
+    '{0} км',
     m < 10_000
       ? (Math.round(m / 100) / 10).toLocaleString('en-US')
       : Math.round(m / 1000)
           .toLocaleString('en-US')
-          .replace(/,/g, ' ')
-  } км`;
+          .replace(/,/g, ' '),
+  );
 /** Маршрутын өдрөөс өөр өдөр бол огноог нь хамт: олон хоногийн аялал. */
 export function clock(iso: string, date: string, tz: string): string {
   const p = localParts(iso, tz);

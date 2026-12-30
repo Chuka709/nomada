@@ -1,5 +1,6 @@
 'use client';
 // Чат (M07, ADR-0022 §6): зүүн талд яриа, баруунд нэг жолоочтой бичилцсэн.
+import { t as tr } from '@/i18n/t';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Avatar } from '@/drivers/Avatar';
 import { listDrivers } from '@/drivers/drivers-api';
@@ -99,10 +100,10 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
   if (block) return <TenantBlockedNotice block={block} />;
   return (
     <div className={open ? 'chat is-open' : 'chat'}>
-      <section className="chat__list" aria-label="Яриа">
+      <section className="chat__list" aria-label={tr('Яриа')}>
         <div className="chat__tools">
-          <h1>Чат</h1>
-          <div className="nm-segmented" role="group" aria-label="Шүүх">
+          <h1>{tr('Чат')}</h1>
+          <div className="nm-segmented" role="group" aria-label={tr('Шүүх')}>
             {[false, true].map((u) => (
               <button
                 key={String(u)}
@@ -112,7 +113,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
                   setUnread(u);
                 }}
               >
-                {u ? 'Уншаагүй' : 'Бүгд'}
+                {u ? tr('Уншаагүй') : tr('Бүгд')}
               </button>
             ))}
           </div>
@@ -124,8 +125,8 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
             <input
               className="nm-input"
               type="search"
-              placeholder="Жолоочийн нэр"
-              aria-label="Жолооч хайх"
+              placeholder={tr('Жолоочийн нэр')}
+              aria-label={tr('Жолооч хайх')}
               maxLength={200}
               value={q}
               onChange={(e) => {
@@ -143,7 +144,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
           {!list ? (
             !error && (
               <p className="nm-muted chat__msg" role="status">
-                Ачаалж байна…
+                {tr('Ачаалж байна…')}
               </p>
             )
           ) : (
@@ -158,7 +159,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
                         onOpen={show}
                         when={shortWhen(c.last.at, list.now, list.tz)}
                         unread={c.unread}
-                        text={`${c.last.sender === 'staff' ? 'Диспетчер: ' : ''}${c.last.photo ? 'Зураг' : (c.last.file?.name ?? c.last.body ?? '')}`}
+                        text={`${c.last.sender === 'staff' ? tr('Диспетчер: ') : ''}${c.last.photo ? tr('Зураг') : (c.last.file?.name ?? c.last.body ?? '')}`}
                       />
                     </li>
                   ))}
@@ -191,12 +192,12 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
                       });
                   }}
                 >
-                  {more ? 'Ачаалж байна…' : 'Өмнөх яриа'}
+                  {more ? tr('Ачаалж байна…') : tr('Өмнөх яриа')}
                 </button>
               )}
               {people.length > 0 && (
                 <>
-                  <h2 className="chat__sub">Яриа эхлээгүй жолооч</h2>
+                  <h2 className="chat__sub">{tr('Яриа эхлээгүй жолооч')}</h2>
                   <ul>
                     {people.map((d) => (
                       <li key={d.id}>
@@ -208,7 +209,11 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
               )}
               {list.data.length === 0 && people.length === 0 && (
                 <p className="nm-muted chat__msg">
-                  {unread ? 'Уншаагүй мессеж алга.' : query ? 'Тохирох жолооч алга.' : 'Жолооч бүртгээгүй байна.'}
+                  {unread
+                    ? tr('Уншаагүй мессеж алга.')
+                    : query
+                      ? tr('Тохирох жолооч алга.')
+                      : tr('Жолооч бүртгээгүй байна.')}
                 </p>
               )}
             </>
@@ -226,7 +231,7 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
         />
       ) : (
         <div className="chat__none">
-          <p className="nm-muted">Зүүн талаас жолооч сонгоно уу</p>
+          <p className="nm-muted">{tr('Зүүн талаас жолооч сонгоно уу')}</p>
         </div>
       )}
     </div>
@@ -264,9 +269,9 @@ function Row({
           {when && <span className="nm-muted nm-num chat-row__when">{when}</span>}
         </span>
         <span className="chat-row__bottom">
-          <span className="chat-row__text">{text || (person.unit?.name ?? 'Машингүй')}</span>
+          <span className="chat-row__text">{text || (person.unit?.name ?? tr('Машингүй'))}</span>
           {unread > 0 && (
-            <span className="nm-navcount chat-count" aria-label={`${String(unread)} уншаагүй`}>
+            <span className="nm-navcount chat-count" aria-label={tr('{0} уншаагүй', String(unread))}>
               {unread > 99 ? '99+' : unread}
             </span>
           )}

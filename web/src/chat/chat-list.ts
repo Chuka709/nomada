@@ -1,4 +1,5 @@
 // Чатын жагсаалтын цэвэр хэсэг: нэгтгэх, өдрөөр бүлэглэх, цаг.
+import { localeTag, t } from '@/i18n/t';
 import { dateTime } from '@/reports/report-format';
 import type { Message, Read } from './chat-api';
 
@@ -21,20 +22,34 @@ const parts = (ms: number, tz: string): { date: string; time: string } => {
   return { date, time: time.slice(0, 5) };
 };
 export const clock = (iso: string, tz: string): string => parts(Date.parse(iso), tz).time;
+const daysAgo = (iso: string, now: number, tz: string): number =>
+  Math.round((Date.parse(parts(now, tz).date) - Date.parse(parts(Date.parse(iso), tz).date)) / DAY_MS);
 export function dayLabel(iso: string, now: number, tz: string): string {
-  const [day, today] = [parts(Date.parse(iso), tz).date, parts(now, tz).date];
-  const days = Math.round((Date.parse(today) - Date.parse(day)) / DAY_MS);
-  if (days <= 0) return 'Өнөөдөр';
-  if (days === 1) return 'Өчигдөр';
+  const days = daysAgo(iso, now, tz);
+  if (days <= 0) return t('Өнөөдөр');
+  if (days === 1) return t('Өчигдөр');
+  const day = parts(Date.parse(iso), tz).date;
   const [y = '', m = '', d = ''] = day.split('-');
+  const thisYear = parts(now, tz).date.startsWith(y);
+  // Сарын нэр, дараалал хэл бүрд өөр. Монголыг хөтөч бүр адил бичдэггүй тул өөрсдөө.
+  if (localeTag() !== 'mn-MN')
+    return new Date(day).toLocaleDateString(localeTag(), {
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+      ...(thisYear ? {} : { year: 'numeric' }),
+    });
+  // i18n-raw
   const date = `${String(Number(m))}-р сарын ${String(Number(d))}`;
-  return today.startsWith(y) ? date : `${y} оны ${date}`;
+  // i18n-raw
+  const full = `${y} оны ${date}`;
+  return thisYear ? date : full;
 }
 /** Жагсаалтад: өнөөдрийнх цагаар, бусад нь өдрөөр. */
 export function shortWhen(iso: string, now: number, tz: string): string {
-  const label = dayLabel(iso, now, tz);
-  if (label === 'Өнөөдөр') return clock(iso, tz);
-  return label === 'Өчигдөр' ? label : parts(Date.parse(iso), tz).date.slice(5);
+  const days = daysAgo(iso, now, tz);
+  if (days <= 0) return clock(iso, tz);
+  return days === 1 ? t('Өчигдөр') : parts(Date.parse(iso), tz).date.slice(5);
 }
 
 /** Үүнээс удаан хоцорсон бол бичсэн, ирсэн хоёр цагийг хоёуланг нь харуулна. */

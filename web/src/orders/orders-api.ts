@@ -1,4 +1,5 @@
 // Захиалга (M07, `/v1/orders`). Эрх `orders.manage`. Алдааны хэлбэр геозонтой ижил.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
@@ -6,21 +7,21 @@ export const STATUSES = ['new', 'assigned', 'accepted', 'in_progress', 'delivere
 export type OrderStatus = (typeof STATUSES)[number];
 export const OPEN: readonly OrderStatus[] = ['new', 'assigned', 'accepted', 'in_progress'];
 export const STATUS_LABEL: Record<OrderStatus, string> = {
-  new: 'Шинэ',
-  assigned: 'Оноосон',
-  accepted: 'Жолооч авсан',
-  in_progress: 'Замдаа',
-  delivered: 'Хүргэсэн',
-  failed: 'Амжилтгүй',
-  cancelled: 'Цуцалсан',
+  new: t('Шинэ#захиалга'),
+  assigned: t('Оноосон'),
+  accepted: t('Жолооч авсан'),
+  in_progress: t('Замдаа'),
+  delivered: t('Хүргэсэн'),
+  failed: t('Амжилтгүй'),
+  cancelled: t('Цуцалсан'),
 };
 export const REASON_LABEL = {
-  absent: 'Хүлээн авах хүн байгаагүй',
-  refused: 'Авахаас татгалзсан',
-  address: 'Хаяг олдоогүй',
-  damaged: 'Бараа гэмтсэн',
-  no_time: 'Амжаагүй',
-  other: 'Бусад',
+  absent: t('Хүлээн авах хүн байгаагүй'),
+  refused: t('Авахаас татгалзсан'),
+  address: t('Хаяг олдоогүй'),
+  damaged: t('Бараа гэмтсэн'),
+  no_time: t('Амжаагүй'),
+  other: t('Бусад'),
 } as const;
 export type FailReason = keyof typeof REASON_LABEL;
 

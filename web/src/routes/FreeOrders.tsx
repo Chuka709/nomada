@@ -1,4 +1,5 @@
 // Оноогоогүй захиалгууд: жагсаалтад сонгох (тэмдэглэх), эсвэл засаж буй маршрутад шууд нэмэх.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useState } from 'react';
 import { sizeText } from '@/orders/OrderDetail';
@@ -33,14 +34,14 @@ export default function FreeOrders({
   const found = orders
     .filter((o) => needle === '' || text(o).includes(needle))
     .sort((a, b) => due(a).localeCompare(due(b)));
-  if (orders.length === 0) return <p className="nm-muted rt-empty">Оноогоогүй захиалга алга.</p>;
+  if (orders.length === 0) return <p className="nm-muted rt-empty">{t('Оноогоогүй захиалга алга.')}</p>;
   return (
     <>
       <input
         className="nm-input rt-search"
         type="search"
-        placeholder="Дугаар, нэр, хаягаар хайх"
-        aria-label="Оноогоогүй захиалга хайх"
+        placeholder={t('Дугаар, нэр, хаягаар хайх')}
+        aria-label={t('Оноогоогүй захиалга хайх')}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -56,7 +57,7 @@ export default function FreeOrders({
                 <span className="nm-num">№ {o.number}</span> {o.dropoff.name ?? o.dropoff.address}
               </span>
               <small className="nm-muted">
-                {[when, o.customer, sizeText(o), o.pickup && `ачих: ${o.pickup.name ?? o.pickup.address}`]
+                {[when, o.customer, sizeText(o), o.pickup && t('ачих: {0}', o.pickup.name ?? o.pickup.address)]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
@@ -72,7 +73,7 @@ export default function FreeOrders({
                     href={`/orders?order=${o.id}`}
                     {...(adding ? { target: '_blank' } : {})}
                   >
-                    Байршил тэмдэглэх
+                    {t('Байршил тэмдэглэх')}
                   </Link>
                 </div>
               ) : adding ? (
@@ -81,12 +82,12 @@ export default function FreeOrders({
                   <button
                     type="button"
                     className="nm-btn nm-btn--secondary nm-btn--sm"
-                    aria-label={`№ ${String(o.number)} захиалгыг нэмэх`}
+                    aria-label={t('№ {0} захиалгыг нэмэх', String(o.number))}
                     onClick={() => {
                       onToggle(o);
                     }}
                   >
-                    Нэмэх
+                    {t('Нэмэх')}
                   </button>
                 </div>
               ) : (
@@ -105,11 +106,13 @@ export default function FreeOrders({
           );
         })}
       </ul>
-      {found.length === 0 && <p className="nm-muted rt-empty">Тохирох захиалга алга.</p>}
+      {found.length === 0 && <p className="nm-muted rt-empty">{t('Тохирох захиалга алга.')}</p>}
       {(found.length > SHOWN || more) && (
         <p className="nm-muted rt-empty">
-          {found.length > SHOWN ? `Эхний ${String(SHOWN)}-г харуулав.` : 'Сүүлд бүртгэсэн 1000-г харуулав.'} Бусдыг нь
-          хайж олно уу.
+          {t(
+            '{0} Бусдыг нь хайж олно уу.',
+            found.length > SHOWN ? t('Эхний {0}-г харуулав.', String(SHOWN)) : t('Сүүлд бүртгэсэн 1000-г харуулав.'),
+          )}
         </p>
       )}
     </>

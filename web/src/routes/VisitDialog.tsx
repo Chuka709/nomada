@@ -1,4 +1,5 @@
 // Цэгт ирсэн, явсан цагийг гараар тэмдэглэх, засах.
+import { t } from '@/i18n/t';
 import { useId, useState } from 'react';
 import { localParts, zonedIso } from '@/orders/order-time';
 import { useModal } from '@/ui/use-modal';
@@ -47,7 +48,7 @@ export default function VisitDialog({
     // Нэг минутад ирээд явсан: GPS-ийн ирсэн цаг секундтэй, бичсэн цаг секундгүй.
     if (a !== '' && a === d && left && at && left < at) left = at;
     if (left && (!at || left < at)) {
-      setError('Явсан цаг ирсэн цагаас хойш байх ёстой');
+      setError(t('Явсан цаг ирсэн цагаас хойш байх ёстой'));
       return;
     }
     setBusy(true);
@@ -67,12 +68,12 @@ export default function VisitDialog({
       >
         <div className="nm-dialog__body">
           <h2 className="nm-dialog__title" id={titleId}>
-            Ирсэн, явсан цаг
+            {t('Ирсэн, явсан цаг')}
           </h2>
           <p className="nm-muted">{stop.name ?? stop.address}</p>
           <div className="rt-visit">
             <label className="nm-field">
-              <span className="nm-field__label">Ирсэн</span>
+              <span className="nm-field__label">{t('Ирсэн')}</span>
               <input
                 className="nm-input nm-num"
                 type="datetime-local"
@@ -84,7 +85,7 @@ export default function VisitDialog({
               />
             </label>
             <label className="nm-field">
-              <span className="nm-field__label">Явсан</span>
+              <span className="nm-field__label">{t('Явсан')}</span>
               <input
                 className="nm-input nm-num"
                 type="datetime-local"
@@ -93,10 +94,10 @@ export default function VisitDialog({
                   setDeparted(e.target.value);
                 }}
               />
-              <span className="nm-field__hint">Одоо цэг дээрээ байгаа бол хоосон үлдээнэ</span>
+              <span className="nm-field__hint">{t('Одоо цэг дээрээ байгаа бол хоосон үлдээнэ')}</span>
             </label>
           </div>
-          <p className="nm-muted">Захиалгыг «Хүргэсэн» болгохгүй: захиалга дээр нь тусад нь тэмдэглэнэ.</p>
+          <p className="nm-muted">{t('Захиалгыг «Хүргэсэн» болгохгүй: захиалга дээр нь тусад нь тэмдэглэнэ.')}</p>
           {error && (
             <p className="nm-field__error" role="alert">
               {error}
@@ -113,14 +114,14 @@ export default function VisitDialog({
                 save('', '');
               }}
             >
-              Арилгах
+              {t('Арилгах')}
             </button>
           )}
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-            Хадгалах
+            {t('Хадгалах')}
           </button>
         </div>
       </form>
