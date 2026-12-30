@@ -1,4 +1,5 @@
 'use client';
+import { t as tr } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 import { listOrders, OPEN, type Order } from '@/orders/orders-api';
 import { shrink } from '@/places/photos-api';
@@ -70,10 +71,10 @@ export default function Composer({
     >
       {order && (
         <span className="chat-attached nm-num">
-          Захиалга № {order.number}
+          {tr('Захиалга № {0}', order.number)}
           <button
             type="button"
-            aria-label="Захиалгыг салгах"
+            aria-label={tr('Захиалгыг салгах')}
             onClick={() => {
               setOrder(null);
             }}
@@ -92,8 +93,8 @@ export default function Composer({
           ref={area}
           className="nm-input"
           rows={1}
-          placeholder="Мессеж бичих"
-          aria-label="Мессеж"
+          placeholder={tr('Мессеж бичих')}
+          aria-label={tr('Мессеж#нэг')}
           value={text}
           onChange={(e) => {
             setText(e.target.value);
@@ -125,7 +126,7 @@ export default function Composer({
           }}
         />
         <button type="button" className="nm-btn nm-btn--secondary" onClick={() => file.current?.click()}>
-          Файл
+          {tr('Файл#нэг')}
         </button>
         <button
           type="button"
@@ -134,19 +135,19 @@ export default function Composer({
             setPicking(true);
           }}
         >
-          Захиалга
+          {tr('Захиалга#нэг')}
         </button>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={text.trim() === '' || left < 0}>
-          Илгээх
+          {tr('Илгээх')}
         </button>
       </div>
       <p className="chat__hint nm-muted">
         {text.length > WARN ? (
           <span className={left < 0 ? 'chat__over nm-num' : 'nm-num'}>
-            {left < 0 ? `${String(-left)} тэмдэгт илүү` : `${String(left)} тэмдэгт үлдсэн`}
+            {left < 0 ? tr('{0} тэмдэгт илүү', String(-left)) : tr('{0} тэмдэгт үлдсэн', String(left))}
           </span>
         ) : (
-          'Enter — илгээх, Shift+Enter — шинэ мөр'
+          tr('Enter — илгээх, Shift+Enter — шинэ мөр')
         )}
       </p>
       {picking && (
@@ -201,13 +202,13 @@ function OrderPicker({
     };
   }, [q, onError]);
   return (
-    <Dialog title="Захиалга хавсаргах" onClose={onClose}>
+    <Dialog title={tr('Захиалга хавсаргах')} onClose={onClose}>
       <div className="nm-dialog__body">
         <input
           className="nm-input"
           type="search"
-          placeholder="Дугаар, харилцагч, утас, хаяг"
-          aria-label="Захиалга хайх"
+          placeholder={tr('Дугаар, харилцагч, утас, хаяг')}
+          aria-label={tr('Захиалга хайх')}
           maxLength={200}
           value={q}
           onChange={(e) => {
@@ -219,9 +220,9 @@ function OrderPicker({
             {error}
           </p>
         ) : !list ? (
-          <p className="nm-muted">Ачаалж байна…</p>
+          <p className="nm-muted">{tr('Ачаалж байна…')}</p>
         ) : list.length === 0 ? (
-          <p className="nm-muted">Тохирох захиалга алга.</p>
+          <p className="nm-muted">{tr('Тохирох захиалга алга.')}</p>
         ) : (
           <ul className="chat-orders">
             {list.map((o) => (

@@ -1,4 +1,5 @@
 // M01 «Мессежийн түүх»: `/v1/units/{id}/messages`-аас хуудсаар татах ба CSV болгох. React-гүй, тестлэгдэхүйц.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { dateTime, inputMs, userZone } from '@/ui/zone';
 import { AuthRequiredError, REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
@@ -73,9 +74,9 @@ async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts, send?:
   } catch (err) {
     if (opts.signal?.aborted) throw err;
     if (!(err instanceof SyntaxError)) {
-      throw new MessagesError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу');
+      throw new MessagesError(t('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу'));
     }
-    throw new MessagesError('Хариуны хэлбэр буруу');
+    throw new MessagesError(t('Хариуны хэлбэр буруу'));
   }
   if (res.status === 401) throw new AuthRequiredError();
   const block = await tenantBlockOf(res);
@@ -83,16 +84,16 @@ async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts, send?:
   if (!res.ok) {
     throw new MessagesError(
       res.status === 404
-        ? 'Машин олдсонгүй эсвэл харах эрх танд алга'
+        ? t('Машин олдсонгүй эсвэл харах эрх танд алга')
         : res.status === 403
-          ? 'Мессежийн түүх харах эрх танд алга'
+          ? t('Мессежийн түүх харах эрх танд алга')
           : res.status === 503
-            ? 'Түүхийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин оролдоно уу'
-            : `Мессеж ачаалж чадсангүй (HTTP ${String(res.status)})`,
+            ? t('Түүхийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин оролдоно уу')
+            : t('Мессеж ачаалж чадсангүй (HTTP {0})', String(res.status)),
     );
   }
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new MessagesError('Хариуны хэлбэр буруу');
+  if (!parsed.success) throw new MessagesError(t('Хариуны хэлбэр буруу'));
   return parsed.data;
 }
 
@@ -152,20 +153,20 @@ export function csvCell(v: string | number | boolean | null): string {
 }
 
 const HEAD = [
-  'Цаг',
-  'Цаг (UTC)',
-  'Хүлээн авсан (UTC)',
-  'Өргөрөг',
-  'Уртраг',
-  'Өндөр, м',
-  'Хурд, км/ц',
-  'Чиглэл, °',
-  'Хиймэл дагуул',
+  t('Цаг#мөч'),
+  t('Цаг (UTC)'),
+  t('Хүлээн авсан (UTC)'),
+  t('Өргөрөг'),
+  t('Уртраг'),
+  t('Өндөр, м'),
+  t('Хурд, км/ц'),
+  t('Чиглэл, °'),
+  t('Хиймэл дагуул'),
   'HDOP',
-  'Хүчинтэй',
-  'Чанар',
-  'Асаалт',
-  'Протокол',
+  t('Хүчинтэй'),
+  t('Чанар'),
+  t('Асаалт'),
+  t('Протокол'),
 ];
 
 export const csvHeader = (params: readonly string[]): string => `${[...HEAD, ...params].map(csvCell).join(',')}\r\n`;
@@ -244,9 +245,9 @@ export function csvName(unit: string, r: Range): string {
 export const toLocalInput = (d: Date): string => localTime(d.toISOString()).slice(0, 16).replace(' ', 'T');
 export function parseRange(from: string, to: string, tz = userZone()): Range | string {
   const r = { from: new Date(inputMs(from, tz)), to: new Date(inputMs(to, tz)) };
-  if (Number.isNaN(r.from.getTime()) || Number.isNaN(r.to.getTime())) return 'Эхлэх, дуусах хугацаагаа оруулна уу';
-  if (r.from >= r.to) return 'Дуусах хугацаа эхлэхээс хойш байх ёстой';
-  if (r.to.getTime() - r.from.getTime() > MAX_RANGE_MS) return 'Нэг удаад 31 хүртэл хоног';
+  if (Number.isNaN(r.from.getTime()) || Number.isNaN(r.to.getTime())) return t('Эхлэх, дуусах хугацаагаа оруулна уу');
+  if (r.from >= r.to) return t('Дуусах хугацаа эхлэхээс хойш байх ёстой');
+  if (r.to.getTime() - r.from.getTime() > MAX_RANGE_MS) return t('Нэг удаад 31 хүртэл хоног');
   return r;
 }
 

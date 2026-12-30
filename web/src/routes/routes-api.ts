@@ -1,4 +1,5 @@
 // Маршрут (M07, `/v1/routes`). Эрх `orders.manage`; зөвхөн харагдах машинуудынх.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 import { STATUSES } from '@/orders/orders-api';
@@ -107,13 +108,13 @@ export type RouteInput = Omit<PreviewInput, 'route_id' | 'unit_id'> & {
 };
 
 export const ROUTE_STATUS: Record<Route['status'], string> = {
-  planned: 'Төлөвлөсөн',
-  in_progress: 'Явж байна',
-  done: 'Дууссан',
+  planned: t('Төлөвлөсөн'),
+  in_progress: t('Явж байна'),
+  done: t('Дууссан'),
 };
 export const PLAN_ERROR = {
-  unavailable: 'Замын үйлчилгээ хариу өгсөнгүй. Маршрут хадгалагдсан, цагийг дараа дахин тооцоорой.',
-  no_route: 'Зарим цэгийг замаар холбож чадсангүй. Байршил нь замаас хол эсэхийг шалгана уу.',
+  unavailable: t('Замын үйлчилгээ хариу өгсөнгүй. Маршрут хадгалагдсан, цагийг дараа дахин тооцоорой.'),
+  no_route: t('Зарим цэгийг замаар холбож чадсангүй. Байршил нь замаас хол эсэхийг шалгана уу.'),
 } as const;
 
 /** Нэг өдрийн бүх маршрут (хуудсаар; хамгаалалтаар 1000 хүртэл). */

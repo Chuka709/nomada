@@ -1,4 +1,5 @@
 // Чатаар илгээх зургаас бусад файл. Төрлийг өргөтгөлөөр: Office суугаагүй компьютерт хөтөч төрлийг мэддэггүй. Агуулгыг сервер шалгана.
+import { t } from '@/i18n/t';
 import { GeofencesError } from '@/geofences/geofence-api';
 
 const TYPES: Record<string, string> = {
@@ -13,9 +14,9 @@ export const extension = (name: string): string => /\.([^.]+)$/.exec(name)?.[1]?
 
 export function toDocument(f: File): File {
   const type = TYPES[extension(f.name)];
-  if (!type) throw new GeofencesError(`«${f.name}»: зураг, PDF, Word (.docx), Excel (.xlsx) файл илгээнэ`, 0);
-  if (f.size === 0) throw new GeofencesError(`«${f.name}»: хоосон файл`, 0);
-  if (f.size > MAX_BYTES) throw new GeofencesError(`«${f.name}»: 10 MB-аас ихгүй файл илгээнэ`, 0);
+  if (!type) throw new GeofencesError(t('«{0}»: зураг, PDF, Word (.docx), Excel (.xlsx) файл илгээнэ', f.name), 0);
+  if (f.size === 0) throw new GeofencesError(t('«{0}»: хоосон файл', f.name), 0);
+  if (f.size > MAX_BYTES) throw new GeofencesError(t('«{0}»: 10 MB-аас ихгүй файл илгээнэ', f.name), 0);
   return new File([f], f.name, { type });
 }
 export const sizeText = (bytes: number): string =>

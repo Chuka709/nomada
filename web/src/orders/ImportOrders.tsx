@@ -1,5 +1,6 @@
 'use client';
 // Excel/CSV импорт: файлыг хөтөч дээр уншиж, серверээр шалгуулж, мөр бүрийн дүнг харуулсны дараа л бүртгэнэ.
+import { t } from '@/i18n/t';
 import { useId, useState } from 'react';
 import { BatchRejected } from '@/geofences/geofence-api';
 import { chunks } from '@/geofences/import-file';
@@ -15,7 +16,11 @@ interface State {
   rows: Checked[];
   ignored: string[];
 }
-const RESULT: Record<RowResult, string> = { created: 'Шинэ', updated: 'Шинэчлэгдэнэ', unchanged: 'Өөрчлөлтгүй' };
+const RESULT: Record<RowResult, string> = {
+  created: t('Шинэ#захиалга'),
+  updated: t('Шинэчлэгдэнэ'),
+  unchanged: t('Өөрчлөлтгүй'),
+};
 const VISIBLE = 300;
 
 export default function ImportOrders({
@@ -44,7 +49,7 @@ export default function ImportOrders({
   const read = async (f: File): Promise<void> => {
     setState(null);
     setError(null);
-    setWork('Уншиж байна…');
+    setWork(t('Уншиж байна…'));
     try {
       const parsed = toOrders(await readSheet(f), places, tz);
       const total = parsed.rows.length;
@@ -52,7 +57,7 @@ export default function ImportOrders({
         parsed.rows,
         (items) => sendOrders(items, true),
         (n) => {
-          setWork(`Шалгаж байна… ${String(n)}/${String(total)}`);
+          setWork(t('Шалгаж байна… {0}/{1}', String(n), String(total)));
         },
       );
       setState({ file: f.name, rows, ignored: parsed.ignored });
@@ -100,25 +105,32 @@ export default function ImportOrders({
   return (
     <div className="geo__form">
       <header className="geo__head">
-        <h2>Excel-ээс оруулах</h2>
+        <h2>{t('Excel-ээс оруулах')}</h2>
       </header>
       <div className="geo__fields">
         {done ? (
           <div role="status">
             <p className="nm-strong">
-              {done.created} захиалга нэмэгдлээ{done.updated > 0 && `, ${String(done.updated)} шинэчлэгдлээ`}
+              {t(
+                '{0} захиалга нэмэгдлээ{1}',
+                done.created,
+                done.updated > 0 && t(', {0} шинэчлэгдлээ', String(done.updated)),
+              )}
             </p>
             {done.stopped && (
               <p className="nm-field__error" role="alert">
-                Дундаа зогслоо: {done.stopped}. Үлдсэн {done.left} мөр ороогүй байж болзошгүй. Жагсаалтаа шалгаад файлаа
-                дахин оруулна уу. Кодтой мөр давхардахгүй.
+                {t(
+                  'Дундаа зогслоо: {0}. Үлдсэн {1} мөр ороогүй байж болзошгүй. Жагсаалтаа шалгаад файлаа дахин оруулна уу. Кодтой мөр давхардахгүй.',
+                  done.stopped,
+                  done.left,
+                )}
               </p>
             )}
           </div>
         ) : (
           <>
             <div className="nm-field">
-              <span className="nm-field__label">Excel (.xlsx) эсвэл CSV файл</span>
+              <span className="nm-field__label">{t('Excel (.xlsx) эсвэл CSV файл')}</span>
               <input
                 id={`${id}-file`}
                 type="file"
@@ -132,7 +144,7 @@ export default function ImportOrders({
                 }}
               />
               <label className="geo-import__pick" htmlFor={`${id}-file`}>
-                <span className="nm-btn nm-btn--secondary">{state ? 'Өөр файл' : 'Файл сонгох'}</span>
+                <span className="nm-btn nm-btn--secondary">{state ? t('Өөр файл') : t('Файл сонгох')}</span>
                 {state && <span className="geo-import__name">{state.file}</span>}
               </label>
               {error && (
@@ -149,37 +161,43 @@ export default function ImportOrders({
             {!state && (
               <>
                 <p className="nm-field__hint">
-                  Заавал байх багана: «Хүргэх хаяг». Цэгийн нэр, код эсвэл хаягтай яг таарвал байршил нь цэгээс ирнэ.
-                  «Код» өгвөл дахин оруулахад давхардахгүй, шинэчлэгдэнэ.
+                  {t(
+                    'Заавал байх багана: «Хүргэх хаяг». Цэгийн нэр, код эсвэл хаягтай яг таарвал байршил нь цэгээс ирнэ. «Код» өгвөл дахин оруулахад давхардахгүй, шинэчлэгдэнэ.',
+                  )}
                 </p>
                 <a
                   className="nm-btn nm-btn--secondary nm-btn--sm ord-add"
                   href="/templates/nomada-orders.xlsx"
                   download
                 >
-                  Загвар файл татах
+                  {t('Загвар файл татах')}
                 </a>
               </>
             )}
             {placesFailed && (
-              <p className="nm-field__hint">Бүртгэлтэй цэгүүд ачаалагдсангүй: хаягийг цэгтэй тааруулахгүй.</p>
+              <p className="nm-field__hint">{t('Бүртгэлтэй цэгүүд ачаалагдсангүй: хаягийг цэгтэй тааруулахгүй.')}</p>
             )}
             {state && (
               <>
                 <ul className="ord-sum">
-                  {count('created') > 0 && <li>{count('created')} шинэ</li>}
-                  {count('updated') > 0 && <li>{count('updated')} шинэчлэгдэнэ</li>}
-                  {count('unchanged') > 0 && <li>{count('unchanged')} өөрчлөлтгүй</li>}
-                  {bad.length > 0 && <li className="is-bad">{bad.length} алдаатай, орохгүй</li>}
+                  {count('created') > 0 && <li>{t('{0} шинэ', count('created'))}</li>}
+                  {count('updated') > 0 && <li>{t('{0} шинэчлэгдэнэ', count('updated'))}</li>}
+                  {count('unchanged') > 0 && <li>{t('{0} өөрчлөлтгүй', count('unchanged'))}</li>}
+                  {bad.length > 0 && <li className="is-bad">{t('{0} алдаатай, орохгүй', bad.length)}</li>}
                 </ul>
                 {unmarked > 0 && (
                   <p className="nm-field__hint">
-                    {unmarked} хаягийн байршил тодорхойгүй. Оруулсны дараа «Байршилгүй» шүүлтүүрээр олж тэмдэглэнэ.
+                    {t(
+                      '{0} хаягийн байршил тодорхойгүй. Оруулсны дараа «Байршилгүй» шүүлтүүрээр олж тэмдэглэнэ.',
+                      unmarked,
+                    )}
                   </p>
                 )}
-                {noCode > 0 && <p className="nm-field__hint">{noCode} мөр кодгүй: файлаа дахин оруулбал давхардана.</p>}
+                {noCode > 0 && (
+                  <p className="nm-field__hint">{t('{0} мөр кодгүй: файлаа дахин оруулбал давхардана.', noCode)}</p>
+                )}
                 {state.ignored.length > 0 && (
-                  <p className="nm-field__hint">Танигдаагүй багана орохгүй: {state.ignored.join(', ')}</p>
+                  <p className="nm-field__hint">{t('Танигдаагүй багана орохгүй: {0}', state.ignored.join(', '))}</p>
                 )}
                 <ul className="ord-rows">
                   {shown.map((r) => (
@@ -195,14 +213,14 @@ export default function ImportOrders({
                       </div>
                       <span className="nm-muted">
                         {r.result && RESULT[r.result]}
-                        {r.body && !r.located && ' · байршилгүй'}
+                        {r.body && !r.located && t(' · байршилгүй')}
                       </span>
                     </li>
                   ))}
                 </ul>
                 {state.rows.length > VISIBLE && (
                   <p className="nm-field__hint">
-                    Нийт {state.rows.length} мөрийн эхний {VISIBLE}-г харуулав.
+                    {t('Нийт {0} мөрийн эхний {1}-г харуулав.', state.rows.length, VISIBLE)}
                   </p>
                 )}
               </>
@@ -213,7 +231,7 @@ export default function ImportOrders({
       <footer className="geo__foot">
         {done ? (
           <button type="button" className="nm-btn nm-btn--primary" onClick={onClose}>
-            Хаах
+            {t('Хаах')}
           </button>
         ) : (
           <>
@@ -223,7 +241,7 @@ export default function ImportOrders({
               disabled={state !== null && work !== null}
               onClick={onClose}
             >
-              Болих
+              {t('Болих')}
             </button>
             <button
               type="button"
@@ -233,7 +251,7 @@ export default function ImportOrders({
                 void submit();
               }}
             >
-              {state && work ? work : `Оруулах${ready.length > 0 ? ` (${String(ready.length)})` : ''}`}
+              {state && work ? work : t('Оруулах{0}', ready.length > 0 ? ` (${String(ready.length)})` : '')}
             </button>
           </>
         )}

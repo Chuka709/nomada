@@ -1,5 +1,6 @@
 'use client';
 // Төлөв солих баталгаажуулалт: амжилтгүйд шалтгаан, хүргэснийг буцаахад тайлбар заавал.
+import { t } from '@/i18n/t';
 import { useState } from 'react';
 import { Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
@@ -7,9 +8,9 @@ import { type FailReason, type Order, REASON_LABEL, setOrderStatus } from './ord
 
 export type Target = 'failed' | 'cancelled' | 'new';
 const TEXT: Record<Target, { title: string; action: string }> = {
-  failed: { title: 'Амжилтгүй болгох', action: 'Амжилтгүй болгох' },
-  cancelled: { title: 'Захиалга цуцлах', action: 'Захиалга цуцлах' },
-  new: { title: 'Дахин нээх', action: 'Дахин нээх' },
+  failed: { title: t('Амжилтгүй болгох'), action: t('Амжилтгүй болгох') },
+  cancelled: { title: t('Захиалга цуцлах'), action: t('Захиалга цуцлах') },
+  new: { title: t('Дахин нээх'), action: t('Дахин нээх') },
 };
 
 export default function StatusDialog({
@@ -55,7 +56,7 @@ export default function StatusDialog({
       >
         <div className="nm-dialog__body uf-dialog__fields">
           {target === 'failed' && (
-            <Field label="Шалтгаан">
+            <Field label={t('Шалтгаан')}>
               {(id) => (
                 <select
                   id={id}
@@ -66,7 +67,7 @@ export default function StatusDialog({
                     setReason(e.target.value as FailReason | '');
                   }}
                 >
-                  <option value="">Сонгоно уу</option>
+                  <option value="">{t('Сонгоно уу')}</option>
                   {Object.entries(REASON_LABEL).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
@@ -76,7 +77,7 @@ export default function StatusDialog({
               )}
             </Field>
           )}
-          <Field label={target === 'new' ? 'Яагаад буцааж байна' : 'Тэмдэглэл'} optional={!needNote}>
+          <Field label={target === 'new' ? t('Яагаад буцааж байна') : t('Тэмдэглэл')} optional={!needNote}>
             {(id) => (
               <textarea
                 id={id}
@@ -99,7 +100,7 @@ export default function StatusDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button
             type="submit"

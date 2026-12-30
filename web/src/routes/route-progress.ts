@@ -1,4 +1,5 @@
 // Явж буй маршрутын цэг, ирэх цагийг үгээр. Сүлжээ, DOM-гүй.
+import { t } from '@/i18n/t';
 import { clock, duration } from './route-draft';
 import type { Range, Route, RouteStop } from './routes-api';
 
@@ -21,10 +22,10 @@ export function stopState(s: Pick<RouteStop, 'arrived' | 'departed' | 'orders'>)
   return closed ? 'closed' : 'waiting';
 }
 export const STOP_STATE: Record<StopState, string> = {
-  waiting: 'очоогүй',
-  here: 'одоо энд байна',
-  left: 'очсон',
-  closed: 'дууссан',
+  waiting: t('очоогүй'),
+  here: t('одоо энд байна'),
+  left: t('очсон'),
+  closed: t('дууссан'),
 };
 
 export const isLate = (
@@ -37,28 +38,29 @@ export const isLate = (
 /** «09:42 ирсэн · 09:55 явсан · төлөвлөснөөс 12 мин хожуу» */
 export function visitText(s: Pick<RouteStop, 'arrived' | 'departed' | 'plan'>, { date, tz }: Ctx): string | null {
   if (!s.arrived) return null;
-  const by = (v: NonNullable<RouteStop['arrived']>): string => (v.source === 'user' ? ' (гараар)' : '');
-  const parts = [`${clock(s.arrived.at, date, tz)} ирсэн${by(s.arrived)}`];
-  if (s.departed) parts.push(`${clock(s.departed.at, date, tz)} явсан${by(s.departed)}`);
+  const by = (v: NonNullable<RouteStop['arrived']>): string => (v.source === 'user' ? t(' (гараар)') : '');
+  const parts = [t('{0} ирсэн{1}', clock(s.arrived.at, date, tz), by(s.arrived))];
+  if (s.departed) parts.push(t('{0} явсан{1}', clock(s.departed.at, date, tz), by(s.departed)));
   if (s.plan) {
     const diff = (Date.parse(s.arrived.at) - Date.parse(s.plan.arrive_at)) / 1000;
     // Төлөвлөгөө өөрөө ойролцоо: хэдхэн минутын зөрүүг хэлэхгүй.
-    if (Math.abs(diff) >= 300) parts.push(`төлөвлөснөөс ${duration(Math.abs(diff))} ${diff > 0 ? 'хожуу' : 'эрт'}`);
+    if (Math.abs(diff) >= 300)
+      parts.push(diff > 0 ? t('төлөвлөснөөс {0} хожуу', duration(diff)) : t('төлөвлөснөөс {0} эрт', duration(-diff)));
   }
   return parts.join(' · ');
 }
 
 const REASON = {
-  position: 'Машины байршил 10 минутаас хуучин',
-  unavailable: 'Замын үйлчилгээ хариу өгсөнгүй',
-  no_route: 'Машинаас цэг хүрэх зам олдсонгүй',
+  position: t('Машины байршил 10 минутаас хуучин'),
+  unavailable: t('Замын үйлчилгээ хариу өгсөнгүй'),
+  no_route: t('Машинаас цэг хүрэх зам олдсонгүй'),
 } as const;
 /** Ирэх цагийн тооцоо шинэ биш бол яагаад, хэзээнийх болох. */
 export function etaNotice(eta: NonNullable<Route['eta']>, { date, tz }: Ctx): string | null {
   if (!eta.stale) return null;
   const at = eta.computed_at && clock(eta.computed_at, date, tz);
-  if (!eta.error) return at ? `Ирэх цаг шинэчлэгдэхгүй байна. ${at}-д тооцсон.` : 'Ирэх цагийг тооцож байна…';
-  return `${REASON[eta.error]}. ${at ? `Ирэх цагийг ${at}-д тооцсон.` : 'Ирэх цагийг тооцож чадахгүй байна.'}`;
+  if (!eta.error) return at ? t('Ирэх цаг шинэчлэгдэхгүй байна. {0}-д тооцсон.', at) : t('Ирэх цагийг тооцож байна…');
+  return `${REASON[eta.error]}. ${at ? t('Ирэх цагийг {0}-д тооцсон.', at) : t('Ирэх цагийг тооцож чадахгүй байна.')}`;
 }
 /** Дараагийн очих цэг: тооцоотой эхнийх. */
 export const nextStop = (r: Route): RouteStop | null => r.stops.find((s) => s.eta !== null) ?? null;

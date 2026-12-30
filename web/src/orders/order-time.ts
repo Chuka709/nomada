@@ -1,4 +1,5 @@
 // Захиалгын цаг: байгууллагын цагийн бүсээр харуулж, бичсэнийг UTC болгоно.
+import { t } from '@/i18n/t';
 import { dateTime, zonedMs } from '@/ui/zone';
 
 /** `2026-12-24` + `09:30` (байгууллагын цаг) → UTC ISO. */
@@ -21,6 +22,6 @@ export function windowText(w: { from: string | null; to: string | null }, tz: st
     return a.time === DAY_START && b.time === DAY_END ? a.date : `${a.date} ${a.time}–${b.time}`;
   }
   if (a.date && b.date) return `${a.date} ${a.time} – ${b.date} ${b.time}`;
-  if (a.date) return `${a.date} ${a.time}-аас`;
-  return b.date ? `${b.date} ${b.time} хүртэл` : null;
+  if (a.date) return t('{0} {1}-аас', a.date, a.time);
+  return b.date ? t('{0} {1} хүртэл', b.date, b.time) : null;
 }

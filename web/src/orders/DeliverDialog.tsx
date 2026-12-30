@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг */
 // Хүргэсэн гэж тэмдэглэх (баталгаатай эсвэл үгүй), дараа нь баталгаа нэмэх, залруулах.
+import { t } from '@/i18n/t';
 import { useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { shrink } from '@/places/photos-api';
@@ -64,11 +65,13 @@ export default function DeliverDialog({
   const addPhotos = async (files: File[]) => {
     const room = MAX_PROOF_PHOTOS - photos.length;
     const problems =
-      files.length > room ? [`${String(MAX_PROOF_PHOTOS)} хүртэл зураг: эхний ${String(room)}-г нэмлээ`] : [];
+      files.length > room ? [t('{0} хүртэл зураг: эхний {1}-г нэмлээ', String(MAX_PROOF_PHOTOS), String(room))] : [];
     const list = files.slice(0, room);
     setError(null);
     for (const [i, f] of list.entries()) {
-      setProgress(list.length > 1 ? `Илгээж байна ${String(i + 1)}/${String(list.length)}…` : 'Илгээж байна…');
+      setProgress(
+        list.length > 1 ? t('Илгээж байна {0}/{1}…', String(i + 1), String(list.length)) : t('Илгээж байна…'),
+      );
       try {
         const id = await addOrderFile(order.id, await shrink(f));
         setPhotos((p) => [...p, id]);
@@ -106,7 +109,7 @@ export default function DeliverDialog({
     };
     return setOrderStatus(order.id, { ...b, action_id: actionFor(b) });
   };
-  const title = mode === 'deliver' ? 'Хүргэсэн гэж тэмдэглэх' : old ? 'Баталгаа засварлах' : 'Баталгаа нэмэх';
+  const title = mode === 'deliver' ? t('Хүргэсэн гэж тэмдэглэх') : old ? t('Баталгаа засварлах') : t('Баталгаа нэмэх');
   return (
     <Dialog title={`№ ${String(order.number)} · ${title}`} onClose={onClose}>
       <form
@@ -114,7 +117,7 @@ export default function DeliverDialog({
           e.preventDefault();
           if (!ready || progress !== null) return;
           setError(null);
-          setProgress('Хадгалж байна…');
+          setProgress(t('Хадгалж байна…'));
           save().then(onDone, (err: unknown) => {
             setError(onError(err));
             setProgress(null);
@@ -122,7 +125,7 @@ export default function DeliverDialog({
         }}
       >
         <div className="nm-dialog__body uf-dialog__fields">
-          <Field label="Хүлээн авсан хүн" optional={mode === 'deliver'}>
+          <Field label={t('Хүлээн авсан хүн')} optional={mode === 'deliver'}>
             {(id) => (
               <input
                 id={id}
@@ -137,18 +140,18 @@ export default function DeliverDialog({
               />
             )}
           </Field>
-          <div className="nm-field" role="group" aria-label="Зураг">
+          <div className="nm-field" role="group" aria-label={t('Зураг')}>
             <span className="nm-field__label">
-              Зураг <span className="nm-opt">· {MAX_PROOF_PHOTOS} хүртэл</span>
+              {t('Зураг')} <span className="nm-opt">{t('· {0} хүртэл', MAX_PROOF_PHOTOS)}</span>
             </span>
             {photos.length > 0 && (
               <ul className="photos__grid">
                 {photos.map((p, i) => (
                   <li key={p} className="proof-thumb">
-                    <img src={orderFileUrl(order.id, p)} alt={`Зураг ${String(i + 1)}`} />
+                    <img src={orderFileUrl(order.id, p)} alt={t('Зураг {0}', String(i + 1))} />
                     <button
                       type="button"
-                      aria-label={`Зураг ${String(i + 1)}-г хасах`}
+                      aria-label={t('Зураг {0}-г хасах', String(i + 1))}
                       disabled={progress !== null}
                       onClick={() => {
                         setPhotos(photos.filter((x) => x !== p));
@@ -180,16 +183,16 @@ export default function DeliverDialog({
                   disabled={progress !== null}
                   onClick={() => input.current?.click()}
                 >
-                  Зураг нэмэх
+                  {t('Зураг нэмэх')}
                 </button>
               </>
             )}
           </div>
-          <div className="nm-field" role="group" aria-label="Гарын үсэг">
-            <span className="nm-field__label">Гарын үсэг</span>
+          <div className="nm-field" role="group" aria-label={t('Гарын үсэг')}>
+            <span className="nm-field__label">{t('Гарын үсэг')}</span>
             {signature ? (
               <div className="proof-sign">
-                <img src={orderFileUrl(order.id, signature)} alt="Гарын үсэг" />
+                <img src={orderFileUrl(order.id, signature)} alt={t('Гарын үсэг')} />
                 <button
                   type="button"
                   className="nm-btn nm-btn--ghost nm-btn--sm"
@@ -197,7 +200,7 @@ export default function DeliverDialog({
                     setSignature(null);
                   }}
                 >
-                  Хасах
+                  {t('Хасах')}
                 </button>
               </div>
             ) : signing ? (
@@ -215,13 +218,13 @@ export default function DeliverDialog({
                   setSigning(true);
                 }}
               >
-                Дэлгэц дээр зурах
+                {t('Дэлгэц дээр зурах')}
               </button>
             )}
           </div>
           {mode === 'deliver' && (
             <div className="proof-when">
-              <Field label="Хүргэсэн өдөр">
+              <Field label={t('Хүргэсэн өдөр')}>
                 {(id) => (
                   <input
                     id={id}
@@ -235,7 +238,7 @@ export default function DeliverDialog({
                   />
                 )}
               </Field>
-              <Field label="Цаг">
+              <Field label={t('Цаг#мөч')}>
                 {(id) => (
                   <input
                     id={id}
@@ -250,7 +253,7 @@ export default function DeliverDialog({
               </Field>
             </div>
           )}
-          <Field label="Тэмдэглэл" optional>
+          <Field label={t('Тэмдэглэл')} optional>
             {(id) => (
               <textarea
                 id={id}
@@ -265,7 +268,7 @@ export default function DeliverDialog({
             )}
           </Field>
           {old && (
-            <Field label="Яагаад засаж байна" hint="Өмнөх хувилбар түүхэнд үлдэнэ">
+            <Field label={t('Яагаад засаж байна')} hint={t('Өмнөх хувилбар түүхэнд үлдэнэ')}>
               {(id) => (
                 <input
                   id={id}
@@ -287,10 +290,10 @@ export default function DeliverDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={progress !== null || !ready}>
-            {progress ?? (mode === 'deliver' ? 'Хүргэсэн' : 'Хадгалах')}
+            {progress ?? (mode === 'deliver' ? t('Хүргэсэн') : t('Хадгалах'))}
           </button>
         </div>
       </form>

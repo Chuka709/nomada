@@ -1,5 +1,6 @@
 'use client';
 // Гарын үсэг зурах талбар: хулгана, хуруу, үзэг. Цаас шиг цагаан дэвсгэртэй, PNG болж хадгалагдана.
+import { t } from '@/i18n/t';
 import { type PointerEvent, useEffect, useRef } from 'react';
 
 const W = 840;
@@ -35,7 +36,7 @@ export function SignaturePad({ onChange }: { onChange: (get: (() => Promise<Blob
     new Promise((done, fail) => {
       canvas.current?.toBlob((b) => {
         if (b) done(b);
-        else fail(new Error('гарын үсгийг зураг болгож чадсангүй'));
+        else fail(new Error(t('гарын үсгийг зураг болгож чадсангүй')));
       }, 'image/png');
     });
   return (
@@ -46,7 +47,7 @@ export function SignaturePad({ onChange }: { onChange: (get: (() => Promise<Blob
         height={H}
         className="sign__pad"
         role="img"
-        aria-label="Гарын үсэг зурах талбар"
+        aria-label={t('Гарын үсэг зурах талбар')}
         onPointerDown={(e) => {
           // Хоёр дахь хуруу, алганы хүрэлт зураас татахгүй.
           if (e.button !== 0 || !e.isPrimary) return;
@@ -73,7 +74,7 @@ export function SignaturePad({ onChange }: { onChange: (get: (() => Promise<Blob
           onChange(null);
         }}
       >
-        Арилгах
+        {t('Арилгах')}
       </button>
     </div>
   );

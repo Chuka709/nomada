@@ -54,6 +54,18 @@ describe('жагсаалт', () => {
     expect(dayLabel('2026-12-01T02:00:00Z', NOW, TZ)).toBe('12-р сарын 1');
     expect(dayLabel('2025-12-01T02:00:00Z', NOW, TZ)).toBe('2025 оны 12-р сарын 1');
   });
+
+  it('бусад хэлэнд: өчигдөр, өнөөдрийг орчуулсан бичвэрээр нь биш өдрөөр нь ялгана', () => {
+    globalThis.__nomada_i18n = { lang: 'en', text: { Өнөөдөр: 'Today', Өчигдөр: 'Yesterday' } };
+    try {
+      expect(shortWhen(at(60), NOW, TZ)).toBe('14:00');
+      expect(shortWhen(at(24 * 60), NOW, TZ)).toBe('Yesterday');
+      expect(dayLabel('2026-12-01T02:00:00Z', NOW, TZ)).toBe('1 December');
+      expect(dayLabel('2025-12-01T02:00:00Z', NOW, TZ)).toBe('1 December 2025');
+    } finally {
+      globalThis.__nomada_i18n = undefined;
+    }
+  });
 });
 
 describe('API', () => {

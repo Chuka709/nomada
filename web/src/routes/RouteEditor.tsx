@@ -1,4 +1,5 @@
 // Маршрут төлөвлөх: машин, гарах цаг, цэгүүдийн дараалал (чирэх эсвэл сумаар), захиалга нэмэх. Цагийг явцад нь тооцно.
+import { t } from '@/i18n/t';
 import { useId, useMemo, useRef, useState } from 'react';
 import { sizeText } from '@/orders/OrderDetail';
 import { windowText } from '@/orders/order-time';
@@ -11,7 +12,7 @@ import { clock, type Draft, duration, isLocked, km, load, moveStop } from './rou
 import { PLAN_ERROR } from './routes-api';
 import type { PreviewState } from './use-preview';
 
-const PICKUP_FIRST = 'Ачих цэг нь буулгахаас өмнө байх ёстой.';
+const PICKUP_FIRST = t('Ачих цэг нь буулгахаас өмнө байх ёстой.');
 
 export default function RouteEditor({
   draft: d,
@@ -77,12 +78,12 @@ export default function RouteEditor({
       }}
     >
       <header className="geo__head">
-        <h2>{d.id ? 'Маршрут засах' : 'Шинэ маршрут'}</h2>
+        <h2>{d.id ? t('Маршрут засах') : t('Шинэ маршрут')}</h2>
       </header>
       <div className="geo__fields">
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-unit`}>
-            Машин
+            {t('Машин')}
           </label>
           <select
             id={`${id}-unit`}
@@ -94,7 +95,7 @@ export default function RouteEditor({
               set({ unit_id: e.target.value });
             }}
           >
-            <option value="">Сонгоно уу</option>
+            <option value="">{t('Сонгоно уу')}</option>
             {units.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
@@ -102,13 +103,13 @@ export default function RouteEditor({
               </option>
             ))}
           </select>
-          {tried && d.unit_id === '' && <span className="nm-field__error">Машин сонгоно уу</span>}
-          {started && <span className="nm-muted">Замд гарсан тул машиныг солихгүй.</span>}
+          {tried && d.unit_id === '' && <span className="nm-field__error">{t('Машин сонгоно уу')}</span>}
+          {started && <span className="nm-muted">{t('Замд гарсан тул машиныг солихгүй.')}</span>}
         </div>
         <div className="rt-when">
           <div className="nm-field">
             <label className="nm-field__label" htmlFor={`${id}-date`}>
-              Гарах өдөр
+              {t('Гарах өдөр')}
             </label>
             <input
               id={`${id}-date`}
@@ -123,7 +124,7 @@ export default function RouteEditor({
           </div>
           <div className="nm-field">
             <label className="nm-field__label" htmlFor={`${id}-time`}>
-              Гарах цаг
+              {t('Гарах цаг')}
             </label>
             <input
               id={`${id}-time`}
@@ -139,14 +140,14 @@ export default function RouteEditor({
         </div>
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-start`}>
-            Хаанаас гарах <span className="nm-opt">· заавал биш</span>
+            {t('Хаанаас гарах')} <span className="nm-opt">{t('· заавал биш')}</span>
           </label>
           <input
             id={`${id}-start`}
             className="nm-input"
             list={`${id}-places`}
             autoComplete="off"
-            placeholder="Бүртгэлтэй цэг, жишээ нь агуулах"
+            placeholder={t('Бүртгэлтэй цэг, жишээ нь агуулах')}
             value={start}
             aria-invalid={(tried && startBad) || undefined}
             onChange={(e) => {
@@ -158,9 +159,9 @@ export default function RouteEditor({
           />
           <datalist id={`${id}-places`}>{options}</datalist>
           {startBad ? (
-            <span className={tried ? 'nm-field__error' : 'nm-muted'}>Жагсаалтаас бүртгэлтэй цэг сонгоно уу</span>
+            <span className={tried ? 'nm-field__error' : 'nm-muted'}>{t('Жагсаалтаас бүртгэлтэй цэг сонгоно уу')}</span>
           ) : (
-            !d.start && <span className="nm-muted">Хоосон бол эхний цэгээс эхэлнэ.</span>
+            !d.start && <span className="nm-muted">{t('Хоосон бол эхний цэгээс эхэлнэ.')}</span>
           )}
           {d.start && (
             <label className="rt-check">
@@ -171,15 +172,15 @@ export default function RouteEditor({
                   set({ return_to_start: e.target.checked });
                 }}
               />
-              Эцэст нь эндээ буцаж ирнэ
+              {t('Эцэст нь эндээ буцаж ирнэ')}
             </label>
           )}
         </div>
         <section className="ord-sec">
-          <h3>Цэгүүд</h3>
+          <h3>{t('Цэгүүд')}</h3>
           {d.stops.length === 0 ? (
             <p className={tried ? 'nm-field__error' : 'nm-muted'}>
-              Доорх жагсаалтаас эсвэл газрын зураг дээрх цагираг дээр дарж захиалга нэмнэ.
+              {t('Доорх жагсаалтаас эсвэл газрын зураг дээрх цагираг дээр дарж захиалга нэмнэ.')}
             </p>
           ) : (
             <ol className="rt-stops">
@@ -221,8 +222,8 @@ export default function RouteEditor({
                           </span>
                         )}
                       </div>
-                      {when && <small className="nm-muted nm-num">цонх {when}</small>}
-                      {p?.plan?.late && <small className="ord-late">Цонхноосоо хоцорно</small>}
+                      {when && <small className="nm-muted nm-num">{t('цонх {0}', when)}</small>}
+                      {p?.plan?.late && <small className="ord-late">{t('Цонхноосоо хоцорно')}</small>}
                       {refused === s.key && (
                         <small className="nm-field__error" role="alert">
                           {PICKUP_FIRST}
@@ -233,14 +234,14 @@ export default function RouteEditor({
                           <li key={`${o.order_id}${o.action}`}>
                             <span className="nm-num">№ {o.number}</span>
                             <span className="ord-clip">
-                              {o.action === 'pickup' ? 'Ачих' : (o.customer ?? 'Буулгах')}
+                              {o.action === 'pickup' ? t('Ачих') : (o.customer ?? t('Буулгах'))}
                             </span>
                             {!isLocked(o) && (
                               <button
                                 type="button"
                                 className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-                                aria-label={`№ ${String(o.number)} захиалгыг маршрутаас хасах`}
-                                title="Хасах"
+                                aria-label={t('№ {0} захиалгыг маршрутаас хасах', String(o.number))}
+                                title={t('Хасах')}
                                 onClick={() => {
                                   onRemove(o.order_id);
                                   setRefused(null);
@@ -253,7 +254,7 @@ export default function RouteEditor({
                         ))}
                       </ul>
                       <label className="rt-service">
-                        Зогсох
+                        {t('Зогсох')}
                         <input
                           className="nm-input nm-num"
                           type="number"
@@ -265,7 +266,7 @@ export default function RouteEditor({
                             set({ stops: d.stops.map((x) => (x.key === s.key ? { ...x, service_min: v } : x)) });
                           }}
                         />
-                        мин
+                        {t('мин')}
                       </label>
                     </div>
                     <div className="rt-move">
@@ -274,7 +275,9 @@ export default function RouteEditor({
                           key={step}
                           type="button"
                           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-                          aria-label={`${String(i + 1)}-р цэгийг ${step < 0 ? 'дээш' : 'доош'}`}
+                          aria-label={
+                            step < 0 ? t('{0}-р цэгийг дээш', String(i + 1)) : t('{0}-р цэгийг доош', String(i + 1))
+                          }
                           disabled={i + step < 0 || i + step >= d.stops.length}
                           onClick={() => {
                             move(i, i + step);
@@ -296,12 +299,12 @@ export default function RouteEditor({
           )}
         </section>
         <section className="ord-sec">
-          <h3>Захиалга нэмэх</h3>
+          <h3>{t('Захиалга нэмэх')}</h3>
           <FreeOrders orders={free} more={more} tz={tz} picked={new Set()} adding onToggle={onAdd} />
         </section>
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-note`}>
-            Тэмдэглэл <span className="nm-opt">· заавал биш</span>
+            {t('Тэмдэглэл')} <span className="nm-opt">{t('· заавал биш')}</span>
           </label>
           <textarea
             id={`${id}-note`}
@@ -324,20 +327,25 @@ export default function RouteEditor({
         {d.stops.length > 0 && (
           <div className="rt-total nm-num" title={PLAN_NOTE} aria-live="polite">
             <span className="nm-strong">
-              {[`${String(total.count)} захиалга`, sizeText(total)].filter(Boolean).join(' · ')}
+              {[t('{0} захиалга', String(total.count)), sizeText(total)].filter(Boolean).join(' · ')}
             </span>
             <span className={preview.busy ? 'is-stale' : undefined}>
               {plan
-                ? `${km(plan.distance_m)} · ${duration(plan.drive_s)} явна · дуусах ${clock(plan.end_at, d.date, tz)}`
-                : preview.busy && 'Тооцож байна…'}
+                ? t(
+                    '{0} · {1} явна · дуусах {2}',
+                    km(plan.distance_m),
+                    duration(plan.drive_s),
+                    clock(plan.end_at, d.date, tz),
+                  )
+                : preview.busy && t('Тооцож байна…')}
             </span>
           </div>
         )}
         <button type="button" className="nm-btn nm-btn--secondary" disabled={saving} onClick={onCancel}>
-          Болих
+          {t('Болих')}
         </button>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={saving}>
-          {saving ? 'Хадгалж байна…' : 'Хадгалах'}
+          {saving ? t('Хадгалж байна…') : t('Хадгалах')}
         </button>
       </footer>
     </form>

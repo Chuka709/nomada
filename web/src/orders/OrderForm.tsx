@@ -1,5 +1,6 @@
 'use client';
 // Захиалга үүсгэх, засах самбар. Хаягийн талбарт бүртгэлтэй цэгийг сонговол байршил нь цэгээс ирнэ.
+import { t } from '@/i18n/t';
 import { type SyntheticEvent, useEffect, useId, useMemo, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
 import { formatCoordinates } from '@/places/places-api';
@@ -118,14 +119,16 @@ export default function OrderForm({
   return (
     <form className="geo__form" onSubmit={submit} noValidate>
       <header className="geo__head">
-        <h2>{order ? `№ ${String(order.number)} засах` : 'Шинэ захиалга'}</h2>
+        <h2>{order ? t('№ {0} засах', String(order.number)) : t('Шинэ захиалга')}</h2>
       </header>
       <div className="geo__fields">
         {locked && (
-          <p className="nm-field__hint">Замд гарсан тул хаяг, ачааг өөрчлөхгүй. Утас, цаг, тэмдэглэлийг засаж болно.</p>
+          <p className="nm-field__hint">
+            {t('Замд гарсан тул хаяг, ачааг өөрчлөхгүй. Утас, цаг, тэмдэглэлийг засаж болно.')}
+          </p>
         )}
         <StopFields
-          title="Хүргэх"
+          title={t('Хүргэх')}
           prefix="dropoff"
           value={f.dropoff}
           stored={order?.dropoff ?? null}
@@ -140,23 +143,23 @@ export default function OrderForm({
           }}
         />
         <section className="ord-sec">
-          <h3>Хүлээн авагч</h3>
+          <h3>{t('Хүлээн авагч')}</h3>
           <div className="nm-formgrid">
-            {input('customer', 'Нэр', 200)}
-            {input('phone', 'Утас', 64)}
+            {input('customer', t('Нэр'), 200)}
+            {input('phone', t('Утас'), 64)}
           </div>
         </section>
         <section className="ord-sec">
-          <h3>Ачаа</h3>
+          <h3>{t('Ачаа')}</h3>
           <div className="nm-formgrid">
-            {input('goods', 'Юу', 1000, { wide: true, locked })}
-            {input('weight_kg', 'Жин (кг)', 16, { numeric: true, locked })}
-            {input('volume_m3', 'Эзлэхүүн (м³)', 16, { numeric: true, locked })}
+            {input('goods', t('Юу'), 1000, { wide: true, locked })}
+            {input('weight_kg', t('Жин (кг)'), 16, { numeric: true, locked })}
+            {input('volume_m3', t('Эзлэхүүн (м³)'), 16, { numeric: true, locked })}
           </div>
         </section>
         {withPickup ? (
           <StopFields
-            title="Ачаа авах"
+            title={t('Ачаа авах')}
             prefix="pickup"
             value={f.pickup}
             stored={order?.pickup ?? null}
@@ -178,15 +181,15 @@ export default function OrderForm({
                 setWithPickup(true);
               }}
             >
-              Ачаа авах хаяг нэмэх
+              {t('Ачаа авах хаяг нэмэх')}
             </button>
           )
         )}
         <section className="ord-sec">
-          <h3>Бусад</h3>
+          <h3>{t('Бусад')}</h3>
           <div className="nm-formgrid">
-            {input('external_id', 'Танай системийн код', 128, { wide: true })}
-            <Field label="Тэмдэглэл" wide>
+            {input('external_id', t('Танай системийн код'), 128, { wide: true })}
+            <Field label={t('Тэмдэглэл')} wide>
               {(id) => (
                 <textarea
                   id={id}
@@ -217,10 +220,10 @@ export default function OrderForm({
             else onCancel();
           }}
         >
-          Болих
+          {t('Болих')}
         </button>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-          {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+          {busy ? t('Хадгалж байна…') : t('Хадгалах')}
         </button>
       </footer>
       {leaving && (
@@ -269,9 +272,9 @@ function StopFields({
     <section className="ord-sec">
       <h3>{title}</h3>
       <Field
-        label="Хаяг эсвэл бүртгэлтэй цэг"
+        label={t('Хаяг эсвэл бүртгэлтэй цэг')}
         error={errors[`${prefix}.text`]}
-        hint={place ? 'Бүртгэлтэй цэг: байршил нь цэгээс ирнэ.' : undefined}
+        hint={place ? t('Бүртгэлтэй цэг: байршил нь цэгээс ирнэ.') : undefined}
       >
         {(fid, invalid) => (
           <>
@@ -297,9 +300,11 @@ function StopFields({
       </Field>
       {!place && (
         <Field
-          label="Байршил (өргөрөг, уртраг)"
+          label={t('Байршил (өргөрөг, уртраг)')}
           error={errors[`${prefix}.coords`]}
-          hint={at || fixed ? undefined : 'Зураг дээр дарж тэмдэглэнэ эсвэл координат бичнэ. Дараа тэмдэглэж ч болно.'}
+          hint={
+            at || fixed ? undefined : t('Зураг дээр дарж тэмдэглэнэ эсвэл координат бичнэ. Дараа тэмдэглэж ч болно.')
+          }
         >
           {(fid, invalid) => (
             <input
@@ -318,7 +323,7 @@ function StopFields({
       )}
       {mapOpen ? (
         <PointMap
-          label={`${title} байршил`}
+          label={t('{0} байршил', title)}
           value={at}
           near={near}
           onChange={
@@ -337,11 +342,11 @@ function StopFields({
             setMapOpen(true);
           }}
         >
-          Газрын зураг дээр харах
+          {t('Газрын зураг дээр харах')}
         </button>
       )}
       <div className="ord-when">
-        <Field label="Огноо" error={errors[`${prefix}.date`]}>
+        <Field label={t('Огноо')} error={errors[`${prefix}.date`]}>
           {(fid, invalid) => (
             <input
               id={fid}
@@ -356,7 +361,7 @@ function StopFields({
           )}
         </Field>
         {(['from', 'to'] as const).map((k) => (
-          <Field key={k} label={k === 'from' ? 'Эхлэх цаг' : 'Дуусах цаг'} error={errors[`${prefix}.${k}`]}>
+          <Field key={k} label={k === 'from' ? t('Эхлэх цаг') : t('Дуусах цаг')} error={errors[`${prefix}.${k}`]}>
             {(fid, invalid) => (
               <input
                 id={fid}

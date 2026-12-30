@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг */
 // Сүлжээгүй хийсэн хүргэлт захиалгын одоогийн төлөвтэй зөрсөн (ADR-0022 §5): диспетчер хүлээн авах, эсвэл хэрэгсэхгүй.
+import { t } from '@/i18n/t';
 import { useState } from 'react';
 import { Dialog } from '@/ui/dialogs';
 import { PhotoViewer } from '@/ui/PhotoViewer';
@@ -17,15 +18,15 @@ import {
 /** Яагаад автоматаар хэрэгжээгүй. */
 export function conflictText(a: DriverAction, tz: string): string {
   const { status, status_at: at } = a.order;
-  if (a.problem === 'not_assigned') return 'Тухайн үед энэ маршрутын машин жолоочид оноогдоогүй байсан.';
-  if (a.problem === 'too_old') return '30 хоногоос өмнөх тэмдэглэл.';
-  if (a.problem === 'proof_exists') return 'Захиалга аль хэдийн хүргэгдсэн, баталгаатай.';
-  return `Захиалга ${stamp(at, tz)}-д «${STATUS_LABEL[status]}» болсон.`;
+  if (a.problem === 'not_assigned') return t('Тухайн үед энэ маршрутын машин жолоочид оноогдоогүй байсан.');
+  if (a.problem === 'too_old') return t('30 хоногоос өмнөх тэмдэглэл.');
+  if (a.problem === 'proof_exists') return t('Захиалга аль хэдийн хүргэгдсэн, баталгаатай.');
+  return t('Захиалга {0}-д «{1}» болсон.', stamp(at, tz), STATUS_LABEL[status]);
 }
 export const claimText = (a: DriverAction): string =>
   a.kind === 'deliver'
-    ? 'Хүргэсэн'
-    : `Хүргэж чадаагүй: ${REASON_LABEL[(a.reason ?? 'other') as FailReason].toLowerCase()}`;
+    ? t('Хүргэсэн')
+    : t('Хүргэж чадаагүй: {0}', REASON_LABEL[(a.reason ?? 'other') as FailReason].toLowerCase());
 
 export default function DriverActionsDialog({
   items,
@@ -44,11 +45,11 @@ export default function DriverActionsDialog({
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const left = items.filter((a) => !done.has(a.id));
   return (
-    <Dialog title="Жолоочийн тэмдэглэл шалгах" wide onClose={onClose}>
+    <Dialog title={t('Жолоочийн тэмдэглэл шалгах')} wide onClose={onClose}>
       <div className="nm-dialog__body">
         {left.length === 0 ? (
           <p className="nm-muted" role="status">
-            Бүгдийг шийдсэн.
+            {t('Бүгдийг шийдсэн.')}
           </p>
         ) : (
           <ul className="ord-reviews">
@@ -69,7 +70,7 @@ export default function DriverActionsDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-          Хаах
+          {t('Хаах')}
         </button>
       </div>
     </Dialog>
@@ -109,13 +110,13 @@ function Review({
         <b className="nm-num">№ {a.order.number}</b> · {a.order.address}
       </div>
       <dl>
-        <dt>{a.driver?.name ?? 'Жолооч'}</dt>
+        <dt>{a.driver?.name ?? t('Жолооч#нэг')}</dt>
         <dd>
           <b>{claimText(a)}</b> <span className="nm-muted nm-num">{stamp(a.occurred_at, tz)}</span>
-          {a.recipient && <div>Хүлээн авсан: {a.recipient}</div>}
+          {a.recipient && <div>{t('Хүлээн авсан: {0}', a.recipient)}</div>}
           {a.note && <div className="nm-muted">{a.note}</div>}
         </dd>
-        <dt>Зөрчил</dt>
+        <dt>{t('Зөрчил')}</dt>
         <dd>{conflictText(a, tz)}</dd>
       </dl>
       {images.length > 0 && (
@@ -125,7 +126,7 @@ function Review({
               <button
                 type="button"
                 className={i.id === a.signature ? 'is-sign' : undefined}
-                aria-label={i.id === a.signature ? 'Гарын үсэг томруулах' : `Зураг ${String(n + 1)} томруулах`}
+                aria-label={i.id === a.signature ? t('Гарын үсэг томруулах') : t('Зураг {0} томруулах', String(n + 1))}
                 onClick={() => {
                   setViewing(i.id);
                 }}
@@ -150,7 +151,7 @@ function Review({
             resolve('dismissed');
           }}
         >
-          Хэрэгсэхгүй
+          {t('Хэрэгсэхгүй')}
         </button>
         <button
           type="button"
@@ -160,14 +161,14 @@ function Review({
             resolve('applied');
           }}
         >
-          {a.kind === 'deliver' ? 'Хүргэснээр бүртгэх' : 'Амжилтгүйгээр бүртгэх'}
+          {a.kind === 'deliver' ? t('Хүргэснээр бүртгэх') : t('Амжилтгүйгээр бүртгэх')}
         </button>
       </div>
       {index >= 0 && (
         <PhotoViewer
           photos={images}
           index={index}
-          name={`№ ${String(a.order.number)} · Жолоочийн баталгаа`}
+          name={t('№ {0} · Жолоочийн баталгаа', String(a.order.number))}
           onShow={setViewing}
           onClose={() => {
             setViewing(null);

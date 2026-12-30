@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг */
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '@/drivers/Avatar';
@@ -204,9 +205,9 @@ export default function Conversation({
 
   if (!thread) {
     return (
-      <section className="chat__thread" aria-label="Яриа">
+      <section className="chat__thread" aria-label={tr('Яриа')}>
         <p className={error ? 'nm-field__error chat__msg' : 'nm-muted chat__msg'} role={error ? 'alert' : 'status'}>
-          {error ?? 'Ачаалж байна…'}
+          {error ?? tr('Ачаалж байна…')}
         </p>
       </section>
     );
@@ -216,12 +217,12 @@ export default function Conversation({
   const index = photos.findIndex((p) => p.id === viewing);
   const lastStaff = thread.messages.findLast((m) => m.sender === 'staff');
   return (
-    <section className="chat__thread" aria-label={`Яриа: ${driver.name}`}>
+    <section className="chat__thread" aria-label={tr('Яриа: {0}', driver.name)}>
       <header className="chat__head">
         <button
           type="button"
           className="nm-btn nm-btn--ghost nm-btn--icon chat__back"
-          aria-label="Буцах"
+          aria-label={tr('Буцах')}
           onClick={onBack}
         >
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -233,7 +234,7 @@ export default function Conversation({
           <h2>
             <Link href={`/drivers?driver=${driver.id}`}>{driver.name}</Link>
           </h2>
-          <span className="nm-muted">{driver.unit?.name ?? 'Машингүй'}</span>
+          <span className="nm-muted">{driver.unit?.name ?? tr('Машингүй')}</span>
         </div>
         <div className="chat__phones">
           {driver.phone &&
@@ -249,7 +250,7 @@ export default function Conversation({
         className="chat__scroll"
         tabIndex={0}
         role="log"
-        aria-label="Мессежүүд"
+        aria-label={tr('Мессежүүд')}
         onScroll={(e) => {
           const el = e.currentTarget;
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_PX;
@@ -263,20 +264,20 @@ export default function Conversation({
         <div className="chat__messages">
           {thread.older && (
             <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm chat__older" onClick={loadOlder}>
-              {loadingOlder ? 'Ачаалж байна…' : 'Өмнөх мессеж'}
+              {loadingOlder ? tr('Ачаалж байна…') : tr('Өмнөх мессеж')}
             </button>
           )}
           {count === 0 && (
             <p className="nm-muted chat__empty">
               {driver.reachable
-                ? 'Одоогоор бичилцээгүй байна. Эхний мессежээ бичээрэй.'
-                : 'Одоогоор бичилцээгүй байна.'}
+                ? tr('Одоогоор бичилцээгүй байна. Эхний мессежээ бичээрэй.')
+                : tr('Одоогоор бичилцээгүй байна.')}
             </p>
           )}
           {toBlocks(thread.messages, thread.openedAt, now, thread.tz).map((b) => (
             <div key={b.key}>
               {b.day && <p className="chat__day">{b.day}</p>}
-              {b.fresh && <p className="chat__fresh">Шинэ</p>}
+              {b.fresh && <p className="chat__fresh">{tr('Шинэ#олон')}</p>}
               <div className={`chat-block is-${b.sender}`}>
                 {b.author && <span className="chat-block__author">{b.author}</span>}
                 {b.messages.map((m) => (
@@ -295,7 +296,7 @@ export default function Conversation({
                     ? lateText(b.messages, thread.tz)
                     : clock(b.messages.at(-1)?.received_at ?? '', thread.tz)}
                   {lastStaff && b.messages.at(-1) === lastStaff && (
-                    <> · {lastStaff.seq <= thread.read.driver ? 'Уншсан' : 'Уншаагүй'}</>
+                    <> · {lastStaff.seq <= thread.read.driver ? tr('Уншсан') : tr('Уншаагүй#мессеж')}</>
                   )}
                 </span>
               </div>
@@ -305,10 +306,10 @@ export default function Conversation({
             <div key={m.id} className="chat-block is-staff">
               <Bubble message={m} photo={m.uri} />
               {m.error === null ? (
-                <span className="chat-block__meta">Илгээж байна…</span>
+                <span className="chat-block__meta">{tr('Илгээж байна…')}</span>
               ) : (
                 <span className="chat-block__meta is-error" role="alert">
-                  Илгээгдсэнгүй. {m.error}
+                  {tr('Илгээгдсэнгүй. {0}', m.error)}
                   <button
                     type="button"
                     className="drv-link"
@@ -317,7 +318,7 @@ export default function Conversation({
                       deliver(m);
                     }}
                   >
-                    Дахин илгээх
+                    {tr('Дахин илгээх')}
                   </button>
                   <button
                     type="button"
@@ -326,7 +327,7 @@ export default function Conversation({
                       dropFromOutbox(id, m);
                     }}
                   >
-                    Болих
+                    {tr('Болих')}
                   </button>
                 </span>
               )}
@@ -336,7 +337,7 @@ export default function Conversation({
       </div>
       {below && (
         <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm chat__below" onClick={toEnd}>
-          Шинэ мессеж ↓
+          {tr('Шинэ мессеж ↓')}
         </button>
       )}
       {error && (
@@ -349,11 +350,11 @@ export default function Conversation({
       ) : (
         <p className="chat__closed">
           {driver.status === 'archived' ? (
-            'Ажлаас гарсан жолооч. Өмнөх яриа хэвээр үлдэнэ.'
+            tr('Ажлаас гарсан жолооч. Өмнөх яриа хэвээр үлдэнэ.')
           ) : (
             <>
-              Жолоочийн апп нээгдээгүй тул мессеж хүрэхгүй.{' '}
-              <Link href={`/drivers?driver=${driver.id}`}>Аппын эрх нээх</Link>
+              {tr('Жолоочийн апп нээгдээгүй тул мессеж хүрэхгүй.')}{' '}
+              <Link href={`/drivers?driver=${driver.id}`}>{tr('Аппын эрх нээх')}</Link>
             </>
           )}
         </p>
@@ -362,7 +363,7 @@ export default function Conversation({
         <PhotoViewer
           photos={photos}
           index={index}
-          name={`${driver.name} · Чат`}
+          name={tr('{0} · Чат', driver.name)}
           onShow={setViewing}
           onClose={() => {
             setViewing(null);
@@ -375,7 +376,9 @@ export default function Conversation({
 
 function lateText(messages: readonly Message[], tz: string): string {
   const late = messages.find(isLate) ?? messages[0];
-  return late ? `Сүлжээгүй үед ${clock(late.written_at, tz)}-д бичсэн, ${clock(late.received_at, tz)}-д ирсэн` : '';
+  return late
+    ? tr('Сүлжээгүй үед {0}-д бичсэн, {1}-д ирсэн', clock(late.written_at, tz), clock(late.received_at, tz))
+    : '';
 }
 
 function Bubble({
@@ -393,7 +396,7 @@ function Bubble({
   return (
     <div className={photo ? 'chat-bubble has-photo' : 'chat-bubble'}>
       {photo && (
-        <button type="button" aria-label="Зураг томруулах" onClick={onPhoto} disabled={!onPhoto}>
+        <button type="button" aria-label={tr('Зураг томруулах')} onClick={onPhoto} disabled={!onPhoto}>
           <img src={photo} alt="" loading="lazy" decoding="async" />
         </button>
       )}
@@ -407,7 +410,7 @@ function Bubble({
       {m.body}
       {m.order && (
         <Link className="chat-order nm-num" href={`/orders?order=${m.order.id}`}>
-          Захиалга № {m.order.number}
+          {tr('Захиалга № {0}', m.order.number)}
         </Link>
       )}
     </div>
