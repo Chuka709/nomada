@@ -13,7 +13,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { ClickHouseStates } from './clickhouse-states';
@@ -160,7 +160,7 @@ export class StatesController {
   /** OpenAPI `getUnitState`: нэг машины сүүлийн төлөв. Харах эрхгүй, өөр tenant-ийн машин 404. */
   @SupportView()
   @Get('units/:unit_id/state')
-  @AllowApiKey('states:read')
+  @AllowApiKey('states:read', reads('states', (s: StateView) => s.unit_id))
   @Header('Cache-Control', 'no-store')
   async one(
     @CurrentPrincipal() p: Principal,
@@ -192,7 +192,7 @@ export class StatesController {
   /** OpenAPI `listStates`: хэрэглэгчийн харах эрхтэй машинуудын сүүлийн төлөв (газрын зургийн эхний төлөв). */
   @SupportView()
   @Get('states')
-  @AllowApiKey('states:read')
+  @AllowApiKey('states:read', reads('states', (s: StateView) => s.unit_id))
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -253,7 +253,7 @@ export class StatesController {
    */
   @SupportView()
   @Get('states/inactive')
-  @AllowApiKey('states:read')
+  @AllowApiKey('states:read', reads('states', (s: StateView) => s.unit_id))
   @Header('Cache-Control', 'no-store')
   async inactive(
     @CurrentPrincipal() p: Principal,

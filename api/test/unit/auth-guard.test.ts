@@ -4,7 +4,7 @@ import { type ExecutionContext, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { NeedsModule } from '../../src/access/modules';
-import { AllowApiKey, hashApiKey, newApiKey } from '../../src/auth/api-key';
+import { AllowApiKey, hashApiKey, newApiKey, reads } from '../../src/auth/api-key';
 import { AuthGuard, NO_TENANT } from '../../src/auth/auth.guard';
 import type { KeyUsage } from '../../src/auth/key-usage';
 import { AllowInactiveTenant, type AuthRequest, ForDriver, ForInstaller, Public, SupportView } from '../../src/auth/principal';
@@ -25,9 +25,9 @@ class Sample {
   @ForDriver() driver(): void { noop(); }
   @ForInstaller() installer(): void { noop(); }
   @SupportView() viewed(): void { noop(); }
-  @AllowApiKey('units:read') key(): void { noop(); }
-  @AllowApiKey('tracks:read') heavyKey(): void { noop(); }
-  @AllowApiKey('units:read') @NeedsModule('alerts') keyAlerts(): void { noop(); }
+  @AllowApiKey('units:read', reads('units')) key(): void { noop(); }
+  @AllowApiKey('tracks:read', reads('tracks')) heavyKey(): void { noop(); }
+  @AllowApiKey('units:read', reads('units')) @NeedsModule('alerts') keyAlerts(): void { noop(); }
 }
 @Public()
 class OpenClass { any(): void { noop(); } }

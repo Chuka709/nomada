@@ -72,6 +72,7 @@
 "from < to, цонх ≤ 31 хоног": "from < to, период ≤ 31 дня",
 "from нь to-оос өмнө байна": "from должно быть раньше to",
 "image/jpeg, image/png эсвэл image/webp илгээнэ": "Отправьте image/jpeg, image/png или image/webp",
+"kind буруу": "kind неверный",
 "km эсвэл mi": "km или mi",
 "l эсвэл gal": "l или gal",
 "mn, en эсвэл ru": "mn, en или ru",

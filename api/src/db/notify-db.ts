@@ -167,8 +167,9 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
     return rows[0]?.n ?? 0;
   }
 
+  /** Үйлдлийн бүртгэл ба API түлхүүрийн уншилтынх (ADR-0047): хугацаа нь ижил, 1 жил. */
   async purgeAuditLog(limit: number): Promise<number> {
-    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.purge_audit_log($1) AS n', [limit]);
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.purge_audit_log($1) + app.purge_api_key_reads($1) AS n', [limit]);
     return rows[0]?.n ?? 0;
   }
 

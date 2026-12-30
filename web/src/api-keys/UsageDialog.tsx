@@ -2,6 +2,7 @@
 
 // Нэг түлхүүрийн хэрэглээ: өдрийн хүсэлт, алдааны шалтгаан.
 import { t } from '@/i18n/t';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Dialog } from '@/ui/dialogs';
 import { type ApiKey, apiKeyUsage, type Usage } from './api-keys-api';
@@ -146,6 +147,9 @@ export function UsageDialog({
         )}
       </div>
       <div className="nm-dialog__footer">
+        <Link href={`/settings/api-keys/reads?key=${apiKey.id}`} className="nm-btn nm-btn--ghost">
+          {t('Юу уншсаныг харах')}
+        </Link>
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
           {t('Хаах')}
         </button>

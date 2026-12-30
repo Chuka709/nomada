@@ -109,6 +109,30 @@ SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM api_key_usage), 'өөр б�
 RESET ROLE;
 SELECT set_config('app.tenant_id', 'a1000000-0000-7000-8000-000000000001', true);
 
+-- Уншилтын бүртгэл (ADR-0047): нэмнэ, засахгүй, устгахгүй; 1 жилээс хуучныг л notify устгана.
+SET LOCAL ROLE gps_app;
+INSERT INTO api_key_reads (tenant_id, api_key_id, day, kind, first_at, last_at, requests, records)
+SELECT 'a1000000-0000-7000-8000-000000000001', 'a1000000-0000-7000-8000-0000000000a1', (now() - age)::date, 'states', now(), now(), 1, 1
+  FROM (VALUES (interval '0'), (interval '360 days'), (interval '1 year 2 days'), (interval '2 years')) v(age);
+SELECT pg_temp.expect_error($$INSERT INTO api_key_reads (tenant_id, api_key_id, day, kind, first_at, last_at, requests, records) VALUES ('a1000000-0000-7000-8000-000000000001', 'a1000000-0000-7000-8000-0000000000a1', now()::date, 'states', now(), now(), 1, 1)$$, '23505', 'хугацаагүй уншилт ч өдөрт нэг мөр');
+SELECT pg_temp.expect_error($$INSERT INTO api_key_reads (tenant_id, api_key_id, day, kind, first_at, last_at, requests, records) VALUES ('a1000000-0000-7000-8000-000000000002', 'a1000000-0000-7000-8000-0000000000a1', now()::date, 'units', now(), now(), 1, 1)$$, '42501', 'өөр байгууллагад бичихгүй');
+SELECT pg_temp.expect_error($$UPDATE api_key_reads SET kind = 'units'$$, '42501', 'юу уншсаныг засахгүй');
+SELECT pg_temp.expect_error($$UPDATE api_key_reads SET data_from = now()::date$$, '42501', 'хугацааг засахгүй');
+SELECT pg_temp.expect_error($$DELETE FROM api_key_reads$$, '42501', 'апп устгахгүй');
+SELECT pg_temp.expect_error($$SELECT app.purge_api_key_reads(10)$$, '42501', 'апп цэвэрлэгээг дуудахгүй');
+SET LOCAL ROLE gps_notify;
+SELECT pg_temp.expect_error($$DELETE FROM api_key_reads$$, '42501', 'notify шууд устгахгүй');
+SELECT pg_temp.expect_true(app.purge_api_key_reads(1) = 1, 'хэсэгчлэн');
+SELECT pg_temp.expect_true(app.purge_api_key_reads(1000000) >= 1, 'үлдсэн нь');
+SELECT pg_temp.expect_true(app.purge_api_key_reads(1000000) = 0, 'дахин дуудахад юу ч үгүй');
+RESET ROLE;
+SELECT pg_temp.expect_true((SELECT count(*) = 2 FROM api_key_reads WHERE api_key_id = 'a1000000-0000-7000-8000-0000000000a1'), 'жил болоогүй нь үлдэнэ');
+SELECT set_config('app.tenant_id', 'a1000000-0000-7000-8000-000000000002', true);
+SET LOCAL ROLE gps_app;
+SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM api_key_reads), 'өөр байгууллагынх харагдахгүй');
+RESET ROLE;
+SELECT set_config('app.tenant_id', 'a1000000-0000-7000-8000-000000000001', true);
+
 -- Цуцлалт эцсийн; бүлэг устахад хүрээ хоосорно.
 SET LOCAL ROLE gps_app;
 UPDATE api_keys SET revoked_at = now() WHERE id = 'a1000000-0000-7000-8000-0000000000a1';

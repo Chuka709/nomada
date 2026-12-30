@@ -15,7 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { parseBatch } from '../common/batch';
 import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
@@ -149,6 +149,8 @@ const ListQuery = z.object({
 });
 
 const GetQuery = z.object({ fields: fieldsParam.optional() });
+/** `fields`-ээс үл хамааран `id` үргэлж гарна. */
+export const UNIT_READS = reads('units', (u: UnitView) => u.id);
 
 // OpenAPI `updateUnit`: өгсөн талбарыг л өөрчилнө; null — арилгана (name, type, ignition_sensor, stop_*-оос бусад).
 const UNIT_SHAPE = {
@@ -568,7 +570,7 @@ export class UnitsController {
 
   @SupportView()
   @Get()
-  @AllowApiKey('units:read')
+  @AllowApiKey('units:read', UNIT_READS)
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -592,7 +594,7 @@ export class UnitsController {
 
   @SupportView()
   @Get(':unit_id')
-  @AllowApiKey('units:read')
+  @AllowApiKey('units:read', UNIT_READS)
   @Header('Cache-Control', 'no-store')
   async get(
     @CurrentPrincipal() p: Principal,

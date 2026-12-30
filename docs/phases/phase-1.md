@@ -53,7 +53,7 @@
 - [ ] Pod Security `restricted`, egress allowlist — *hosting-той хамт*
 
 ## Интеграц (2026-11-13)
-- [ ] Public REST `/v1` (P1 нөөцүүд), API түлхүүр (scope + бүлгийн хүрээ), rate limit, audit
+- [x] Public REST `/v1` (P1 нөөцүүд), API түлхүүр (scope + бүлгийн хүрээ), rate limit, audit (өөрчлөлт: `audit_log`; уншилт: `api_key_reads`, ADR-0047)
 - [x] Transactional outbox + webhook dispatcher (гарын үсэг, retry, лог)
 - [x] «Бүлгээр хязгаарласан түлхүүр өөр бүлгийг авч чадахгүй» тест бүх endpoint-д
 - [x] OpenAPI diff CI-д; баримтын хуудас (`/developers`: түлхүүрээр дуудах 23 үйлдэл, webhook, 3 хэлээр)

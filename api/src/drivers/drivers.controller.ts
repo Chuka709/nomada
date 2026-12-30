@@ -16,7 +16,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { DRIVER_FIELDS, fieldDefsForWrite } from '../common/field-defs.controller';
@@ -217,7 +217,7 @@ export class DriversController {
 
   @SupportView()
   @Get()
-  @AllowApiKey('drivers:read')
+  @AllowApiKey('drivers:read', reads('drivers'))
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -248,7 +248,7 @@ export class DriversController {
 
   @SupportView()
   @Get(':driver_id')
-  @AllowApiKey('drivers:read')
+  @AllowApiKey('drivers:read', reads('drivers'))
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('driver_id') raw: string): Promise<DriverView> {
     need(p, 'drivers.view');

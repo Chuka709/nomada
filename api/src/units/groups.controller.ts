@@ -16,12 +16,12 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { queryUnitsPage, type UnitView } from './units.controller';
+import { queryUnitsPage, UNIT_READS, type UnitView } from './units.controller';
 
 // OpenAPI `listGroups` / `getGroup` / `listGroupUnits` (M06, M09): машины бүлэг. Эрх `positions.view`.
 // Бичих (`createGroup` / `updateGroup` / `deleteGroup` / `addGroupUnits` / `removeGroupUnit`) — `units.configure`,
@@ -343,7 +343,7 @@ export class GroupsController {
 
   @SupportView()
   @Get()
-  @AllowApiKey('units:read')
+  @AllowApiKey('units:read', reads('groups'))
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -362,7 +362,7 @@ export class GroupsController {
 
   @SupportView()
   @Get(':group_id')
-  @AllowApiKey('units:read')
+  @AllowApiKey('units:read', reads('groups'))
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('group_id') raw: string): Promise<GroupView> {
     GroupsController.allow(p);
@@ -374,7 +374,7 @@ export class GroupsController {
 
   @SupportView()
   @Get(':group_id/units')
-  @AllowApiKey('units:read')
+  @AllowApiKey('units:read', UNIT_READS)
   @Header('Cache-Control', 'no-store')
   async units(
     @CurrentPrincipal() p: Principal,

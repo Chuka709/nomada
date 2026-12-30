@@ -16,7 +16,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { NeedsModule } from '../access/modules';
 import { actorOf, CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch } from '../common/batch';
@@ -324,7 +324,7 @@ export class OrdersController {
 
   @SupportView()
   @Get()
-  @AllowApiKey('orders:read')
+  @AllowApiKey('orders:read', reads('orders', (o: OrderView) => o.route?.unit_id))
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -360,7 +360,7 @@ export class OrdersController {
 
   @SupportView()
   @Get('summary')
-  @AllowApiKey('orders:read')
+  @AllowApiKey('orders:read', reads('orders'))
   @Header('Cache-Control', 'no-store')
   async summary(@CurrentPrincipal() p: Principal): Promise<{ counts: Record<string, number>; missing_location: number }> {
     OrdersController.allow(p);
@@ -375,7 +375,7 @@ export class OrdersController {
 
   @SupportView()
   @Get(':order_id')
-  @AllowApiKey('orders:read')
+  @AllowApiKey('orders:read', reads('orders', (o: OrderView) => o.route?.unit_id))
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('order_id') raw: string): Promise<OrderView & { events: unknown[]; proofs: ProofView[] }> {
     OrdersController.allow(p);

@@ -237,6 +237,8 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/roles': 'tenant',
   'PATCH /v1/roles/:role_id': 'tenant',
   'DELETE /v1/roles/:role_id': 'tenant',
+  'GET /v1/api-key-reads': 'tenant',
+  'GET /v1/api-key-reads/:read_id/units': 'tenant',
   'GET /v1/api-keys': 'tenant',
   'POST /v1/api-keys': 'tenant',
   'GET /v1/api-keys/:key_id/usage': 'tenant',
@@ -815,6 +817,17 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       expect((await app.get('/v1/orders?external_id=bola-key', undefined, key)).json()).toMatchObject({ data: [] });
       expect((await app.post(`/v1/orders/${order.id}/status`, undefined, { status: 'cancelled' }, key)).statusCode).toBe(404);
       expect((await app.get(`/v1/orders/${order.id}`, undefined, { 'x-api-key': theirs.key })).statusCode).toBe(200);
+      const read = '0a5e0000-0000-4000-8000-00000000b01a';
+      await owner.query(
+        `INSERT INTO api_key_reads (id, tenant_id, api_key_id, day, kind, first_at, last_at, requests, records)
+         VALUES ($1, $2, $3, current_date, 'states', now(), now(), 1, 1)`,
+        [read, victim.tenant.id, theirs.api_key.id],
+      );
+      expect(JSON.stringify((await app.get('/v1/api-key-reads', v)).json())).toContain(read);
+      expect(JSON.stringify((await app.get('/v1/api-key-reads', a)).json())).not.toContain(theirs.api_key.id);
+      expect((await app.get(`/v1/api-key-reads?api_key_id=${theirs.api_key.id}`, a)).json()).toEqual({ data: [], next_cursor: null });
+      expect((await app.get(`/v1/api-key-reads/${read}/units`, v)).statusCode).toBe(200);
+      expect((await app.get(`/v1/api-key-reads/${read}/units`, a)).statusCode).toBe(404);
     } finally {
       await owner.query('DELETE FROM order_events');
       await owner.query('DELETE FROM orders');

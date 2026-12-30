@@ -5393,6 +5393,36 @@ label.rt-free__row {
   }
 }
 
+/* API түлхүүрийн уншилтын бүртгэл */
+.kr-links {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+.kr-item {
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 200px);
+}
+.kr-units ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0 var(--space-4);
+  max-height: 240px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+}
+.kr-units li {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .kr-item {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+}
+
 /* Машины архив */
 /* Утсан дээр төлөвийн шүүлтүүр хуудсыг биш өөрийгөө гүйлгэнэ. */
 .units-page .nm-segmented {
