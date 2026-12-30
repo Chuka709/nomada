@@ -24,6 +24,7 @@ const FILES = [
   'src/logins/login-text.ts',
   'src/server/api-proxy.ts',
   'src/server/auth-flow.ts',
+  'src/server/csp.ts',
   'src/server/oidc.ts',
   'src/server/proxy-route.ts',
   'src/server/proxy-text.ts',

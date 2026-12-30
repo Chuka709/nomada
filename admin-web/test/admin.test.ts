@@ -1,8 +1,10 @@
+import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import nextConfig from '../next.config';
 import { waited } from '@/support/tickets-api';
 import { ApiError, call } from '@/lib/api';
+import { proxy as proxyPage } from '@/proxy';
 import { proxy } from '@/server/api-proxy';
 import { parseServerEnv } from '@/server/env';
 import { sessionFromTokens } from '@/server/oidc';
@@ -70,7 +72,11 @@ it('хуудас маягтын Origin-ийг арилгахгүй («Гарах
   const [all] = (await nextConfig.headers?.()) ?? [];
   const h = new Map(all?.headers.map((x) => [x.key, x.value]));
   expect(h.get('referrer-policy')).toBe('same-origin');
-  expect(h.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  for (const [k, v] of Object.entries(base)) vi.stubEnv(k, v);
+  const res = proxyPage(new NextRequest('http://localhost:3002/tenants'));
+  expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  expect(res.headers.get('content-security-policy')).toContain("connect-src 'self';");
+  vi.unstubAllEnvs();
 });
 
 describe('proxy', () => {

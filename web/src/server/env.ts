@@ -60,6 +60,11 @@ const Schema = z
     INSTALLER_OIDC_CLIENT_ID: z.string().min(1).default('nomada-installer-app'),
     // Session cookie-г шифрлэх түлхүүр (≥ 32 тэмдэгт). Production-д нууцын сангаас.
     SESSION_SECRET: z.string().min(32),
+    // Бодит цагийн холболтын хаяг, CSP-д (`csp.ts`). Жолоочийн аппынх build-д ордог (`next.config.ts`).
+    REALTIME_ORIGIN: z
+      .string()
+      .regex(/^wss?:\/\/[\w.-]+(:\d+)?$/, 'ws(s)://host[:port] байна')
+      .default('ws://localhost:8000'),
     // Нийтийн төлөвийн хуудас (ADR-0028). Хоосон бол холбоос гарахгүй.
     STATUS_URL: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
     API_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
@@ -68,6 +73,11 @@ const Schema = z
   .refine((e) => e.OIDC_ISSUER.startsWith('https://') || isLocal(e.OIDC_ISSUER), {
     error: 'OIDC_ISSUER нь https эсвэл localhost байх ёстой',
     path: ['OIDC_ISSUER'],
+  })
+  // Мартвал хөтөч холболтыг хааж, машин, анхааруулга, чат чимээгүй хоцорно.
+  .refine((e) => !e.APP_URL.startsWith('https://') || e.REALTIME_ORIGIN.startsWith('wss://'), {
+    error: 'production-д wss:// хаяг заавал',
+    path: ['REALTIME_ORIGIN'],
   })
   .refine(
     (e) => !e.DRIVER_OIDC_ISSUER || e.DRIVER_OIDC_ISSUER.startsWith('https://') || isLocal(e.DRIVER_OIDC_ISSUER),

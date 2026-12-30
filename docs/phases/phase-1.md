@@ -43,7 +43,8 @@
 - [x] ClickHouse tenant quota (`docs/15`), API-ийн хугацааны дээд хязгаар (31 хоног), экспортыг дараалалд — *production-ийн ClickHouse-д `gps_api` хэрэглэгч, квот тохируулах үлдсэн*
 - [x] Шөнийн perf тест (20k симулятор) + bundle/асуулгын тооны шалгалт CI-д (`docs/15`, `perf-nightly.yml`) — *1 цагийн ачаалал staging-д hosting-ийн дараа*
 - [x] Decoder fuzz (Jazzer) шөнө бүр ✅ (`gateway-fuzz.yml`, 8 протокол); mutation score ≥ 70% чухал модульд ✅ (`mutation-nightly.yml`, файл бүрээр; тариф SQL-д тул `db/postgres/tests`)
-- [ ] Pod Security `restricted`, egress allowlist, CSP
+- [x] CSP: вэб, админ вэбийн хуудас бүр nonce-той (`docs/05`, `web/src/server/csp.ts`)
+- [ ] Pod Security `restricted`, egress allowlist — *hosting-той хамт*
 
 ## Интеграц (2026-11-13)
 - [ ] Public REST `/v1` (P1 нөөцүүд), API түлхүүр (scope + бүлгийн хүрээ), rate limit, audit

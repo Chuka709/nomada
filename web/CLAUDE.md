@@ -50,5 +50,7 @@ Local нэвтрэлт: `owner@small.demo.local` / `demo` (docs/17, Keycloak-и�
 - maplibre-gl, pmtiles-ийг зөвхөн `useEffect` дотор `import()`-оор — эхний JS ≤ 250 KB gzip (docs/15).
 - Гадагш дуудлага бүр timeout-той (`AbortSignal.timeout`), `res.ok` болон хариуны хэлбэрийг шалгана (zod).
 - `NEXT_PUBLIC_*` нь JS-д шингэнэ — нууц хэзээ ч бүү тавь. `process.env.NEXT_PUBLIC_X` (цэгтэй) хэлбэрээр л уншина.
+- CSP (`src/server/csp.ts`, `src/proxy.ts`): inline `<script>`, `<style>`, `eval` ажиллахгүй (`style={…}` болно). Гадны хаяг руу холбогдвол
+  `proxy.ts`-д нэмнэ. `next dev` сул тул production build-ээр (`pnpm build && pnpm start`) шалгана.
 - Хамаарлын хувилбарыг яг бэхэлнэ; `pnpm-workspace.yaml`-ийн `minimumReleaseAge`, `allowBuilds`-ийг сулруулахгүй.
 - eslint 9 (10 биш): `eslint-config-next`-ийн plugin-ууд (react, jsx-a11y, import) 10-ыг хараахан дэмжээгүй.
