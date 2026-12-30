@@ -36,7 +36,7 @@ export const DATASETS: readonly Dataset[] = [
     file: 'Машин.csv',
     columns: [
       c('name', 'Нэр'), c('plate_number', 'Улсын дугаар'), c('type', 'Төрөл', UNIT_TYPE), c('make', 'Үйлдвэрлэгч'), c('model', 'Загвар'), c('year', 'Он'),
-      c('vin', 'Арлын дугаар'), c('fuel_type', 'Түлш', FUEL), c('capacity_kg', 'Даац, кг'), c('groups', 'Бүлэг'), c('external_id', 'Гадаад код'),
+      c('vin', 'Арлын дугаар'), c('fuel_type', 'Түлш', FUEL), c('capacity_kg', 'Даац, кг'), c('groups', 'Бүлэг'), c('tags', 'Шошго'), c('external_id', 'Гадаад код'),
       c('status', 'Төлөв', UNIT_STATUS), c('custom_fields', 'Нэмэлт талбар', 'json'), c('created_at', 'Бүртгэсэн', 'time'), c('deleted_at', 'Устгасан', 'time'),
     ],
   },
@@ -118,6 +118,7 @@ export const dataLine = (row: DataRow, columns: readonly DataColumn[], zone: Zon
 function cell(v: unknown, type: DataColumn['type'], zone: Zone): string {
   if (empty(v)) return '';
   if (typeof v === 'number') return String(v);
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return csvText(v.join('; '));
   if (typeof v !== 'string') return csvText(JSON.stringify(v));
   if (type === 'time') return zone.text(Date.parse(v));
   return csvText(typeof type === 'object' ? (type[v] ?? v) : v);

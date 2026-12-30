@@ -1,6 +1,7 @@
 // Газрын зургийн хажуугийн жагсаалтын тооцоо (React-гүй): хайлт, төлөв, бүлгийн шүүлт, харагдах мөрийн цонх.
 // 20k машин, секунд тутмын шинэчлэлд: хайлтын текст ба эрэмбэ зөвхөн бүртгэл өөрчлөгдөхөд дахин тооцогдоно.
 import { localeTag } from '@/i18n/t';
+import { hasTag } from './tags';
 import type { UnitInfo } from './unit-info';
 import { type UnitState, statusOf } from './unit-state';
 import type { ListStatus } from './units-list';
@@ -11,7 +12,7 @@ export type SideFilter = (typeof SIDE_FILTERS)[number];
 
 export interface SideUnit {
   info: UnitInfo;
-  /** Нэр, дугаар — жижиг үсгээр, зайгүй («1234УБА» ↔ «1234 УБА»). */
+  /** Нэр, дугаар, шошго — жижиг үсгээр, зайгүй («1234УБА» ↔ «1234 УБА»). */
   haystack: string;
 }
 export interface SideRow extends SideUnit {
@@ -27,13 +28,18 @@ export function sideUnits(infos: Iterable<UnitInfo>): SideUnit[] {
   return [...infos]
     .filter((i) => i.active !== false)
     .sort((a, b) => coll.compare(a.name, b.name))
-    .map((info) => ({ info, haystack: squash(`${info.name} ${info.plate_number ?? ''}`) }));
+    .map((info) => ({
+      info,
+      haystack: squash(`${info.name} ${info.plate_number ?? ''} ${info.tags?.join(' ') ?? ''}`),
+    }));
 }
 
 export interface SideQuery {
   text: string;
   /** Сонгосон бүлэг ба дэд бүлгүүд; null — бүх бүлэг. */
   groups: ReadonlySet<string> | null;
+  /** Хоосон — бүх шошго. */
+  tag: string;
   status: SideFilter;
 }
 
@@ -53,6 +59,7 @@ export function filterSide(
     if (needle !== '' && !u.haystack.includes(needle)) continue;
     const { groups } = q;
     if (groups && !u.info.group_ids?.some((g) => groups.has(g))) continue;
+    if (q.tag !== '' && !hasTag(u.info.tags, q.tag)) continue;
     const state = states.get(u.info.id);
     const status = !state || state.connection.status === 'never_connected' ? 'never' : statusOf(state);
     counts.all += 1;

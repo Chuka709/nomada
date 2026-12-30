@@ -5,6 +5,7 @@ import { type Cell, type Sheet, SheetError } from '@/orders/sheet';
 import { buildTree, type Group } from './groups-api';
 import type { DeviceBody, DeviceModel, UnitBody } from './import-api';
 import { diffPayload, EMPTY, type FormValues, MAX_GROUPS, toPayload, UNIT_TYPES } from './unit-form';
+import { addTags } from './tags';
 import { type FieldDef, FUEL_LABEL } from './units-list';
 
 type Col =
@@ -19,6 +20,7 @@ type Col =
   | 'capacity_t'
   | 'vin'
   | 'groups'
+  | 'tags'
   | 'ignition_sensor'
   | 'imei'
   | 'device_model'
@@ -38,6 +40,7 @@ const NAMES: Record<Col, string[]> = {
   capacity_t: ['даац', 'даац т', 'даац тн', 'даац тонн', 'даац тонноор', 'capacity t'],
   vin: ['арлын дугаар', 'аралын дугаар', 'vin'],
   groups: ['бүлэг', 'бүлгүүд', 'group'],
+  tags: ['шошго', 'шошгууд', 'tag', 'tags'],
   ignition_sensor: ['асаалтын мэдрэгч', 'асаалт', 'ignition_sensor'],
   imei: ['imei', 'төхөөрөмжийн imei', 'төхөөрөмж', 'төхөөрөмжийн дугаар', 'device_identifier'],
   device_model: ['төхөөрөмжийн загвар', 'gps загвар', 'төхөөрөмжийн төрөл', 'протокол', 'device model', 'model_id'],
@@ -233,7 +236,14 @@ export function toUnits(sheet: Sheet, { defs, groups, models }: ImportContext): 
     const get = (k: Col): Cell => cells[cols.get(k) ?? -1] ?? null;
     const errors: string[] = [];
     const plate = text(get('plate_number'));
-    const v: FormValues = { ...EMPTY, custom: {}, groups: [], plate_number: plate, name: text(get('name')) || plate };
+    const v: FormValues = {
+      ...EMPTY,
+      custom: {},
+      groups: [],
+      tags: [],
+      plate_number: plate,
+      name: text(get('name')) || plate,
+    };
     for (const k of ['make', 'model', 'vin', 'year', 'capacity_t'] as const) v[k] = text(get(k));
 
     const type = text(get('type'));
@@ -263,6 +273,9 @@ export function toUnits(sheet: Sheet, { defs, groups, models }: ImportContext): 
       else v.groups.push(group);
     }
     if (v.groups.length > MAX_GROUPS) errors.push(t('Бүлэг: хамгийн ихдээ {0}', String(MAX_GROUPS)));
+    const tags = addTags([], text(get('tags')), []);
+    v.tags = tags.tags;
+    if (tags.error) errors.push(`${t('Шошго')}: ${tags.error}`);
     customCols.forEach((i, d) => {
       v.custom[d.key] = customText(d, cells[i] ?? null, sheet.date1904, errors);
     });

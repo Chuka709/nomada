@@ -31,6 +31,7 @@ import {
   UNIT_ICON_KEYS,
   UNIT_TYPES,
 } from './appearance';
+import { canonicalTags, tagList, tagText } from './unit-tags';
 import { type BatchView, DryRun, writeUnits } from './units-batch';
 
 // OpenAPI `listUnits` / `getUnit` (M01, M09): хэрэглэгчийн харах эрхтэй машинууд (app.visible_unit_ids — ACL-ийн
@@ -57,6 +58,7 @@ const FIELDS = [
   'stop_speed_kmh',
   'active',
   'group_ids',
+  'tags',
   'custom_fields',
   'created_at',
   'updated_at',
@@ -82,6 +84,7 @@ export interface UnitView {
   stop_speed_kmh: number;
   active: boolean;
   group_ids: string[];
+  tags: string[];
   custom_fields: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -106,6 +109,7 @@ interface Row {
   stop_speed_kmh: number;
   status: string;
   group_ids: string[];
+  tags: string[];
   custom_fields: Record<string, unknown>;
   created_at: Date;
   updated_at: Date;
@@ -136,6 +140,7 @@ const fieldsParam = z
 
 const ListQuery = z.object({
   group_id: uuidParam.optional(),
+  tag: tagText.optional(),
   updated_since: z.iso.datetime({ offset: true }).optional(),
   external_id: z.string().min(1).max(128).optional(),
   fields: fieldsParam.optional(),
@@ -163,6 +168,7 @@ const UNIT_SHAPE = {
     stop_speed_kmh: z.number().int().min(1).max(10),
     // Нэмэлт талбар: өгсөн түлхүүрүүдийг л солино (бусад хэвээр), null — арилгана. Утгыг тодорхойлолттой тулгана.
     custom_fields: customFieldsInput,
+    tags: tagList,
 };
 const groupIds = z
   .array(uuidParam)
@@ -230,7 +236,8 @@ const UPDATE_SQL = `UPDATE units u SET
          stop_min_minutes = CASE WHEN 'stop_min_minutes' = ANY($4::text[]) THEN $17::smallint ELSE u.stop_min_minutes END,
          stop_speed_kmh  = CASE WHEN 'stop_speed_kmh'  = ANY($4::text[]) THEN $18::smallint ELSE u.stop_speed_kmh END,
          custom_fields   = CASE WHEN 'custom_fields'   = ANY($4::text[])
-                                THEN (u.custom_fields || $19::jsonb) - $20::text[] ELSE u.custom_fields END
+                                THEN (u.custom_fields || $19::jsonb) - $20::text[] ELSE u.custom_fields END,
+         tags            = CASE WHEN 'tags' = ANY($4::text[]) THEN $21::text[] ELSE u.tags END
     FROM app.visible_unit_ids($2) v
    WHERE u.tenant_id = $1 AND u.id = $3::uuid AND v.unit_id = u.id AND u.status <> 'deleted'
    RETURNING 1`;
@@ -238,9 +245,9 @@ const UPDATE_SQL = `UPDATE units u SET
 // Шинэ машин. type/ignition_sensor өгөөгүй бол баганын анхдагч. unit_limit-ийг сан мөрдүүлнэ (trigger,
 // units_tenant_unit_limit), external_id-ийн давхардлыг unique index (units_external_id_key).
 const INSERT_SQL = `INSERT INTO units (tenant_id, external_id, name, plate_number, vin, type, icon, color,
-                     ignition_sensor, make, model, year, fuel_type, capacity_kg, custom_fields, stop_min_minutes, stop_speed_kmh)
+                     ignition_sensor, make, model, year, fuel_type, capacity_kg, custom_fields, stop_min_minutes, stop_speed_kmh, tags)
    VALUES ($1, $2, $3, $4, $5, COALESCE($6, 'car'), $7, $8, COALESCE($9, 'connected'), $10, $11,
-           $12::smallint, $13, $14::integer, $15::jsonb, COALESCE($16::smallint, 5), COALESCE($17::smallint, 3))
+           $12::smallint, $13, $14::integer, $15::jsonb, COALESCE($16::smallint, 5), COALESCE($17::smallint, 3), $18::text[])
    RETURNING id::text AS id`;
 
 // Бүлэг: tenant-д байгаа, бүлгийн эрхтэй хэрэглэгчид өөрийн бүлэг (дэд бүлгийн хамт) — app.visible_unit_ids-тэй
@@ -286,7 +293,7 @@ function decodeCursor(cursor: string): { ts: string; id: string } {
 
 const SELECT = `SELECT u.id::text AS id, u.external_id, u.name, u.plate_number, u.vin, u.type, u.icon, u.color,
          u.ignition_sensor, u.make, u.model, u.year, u.fuel_type, u.capacity_kg, u.stop_min_minutes, u.stop_speed_kmh, u.status,
-         u.custom_fields, u.created_at, u.updated_at, u.updated_at::text AS updated_ts,
+         u.custom_fields, u.tags, u.created_at, u.updated_at, u.updated_at::text AS updated_ts,
          COALESCE((SELECT array_agg(m.group_id::text ORDER BY m.group_id) FROM unit_group_members m
                     WHERE m.tenant_id = u.tenant_id AND m.unit_id = u.id), '{}') AS group_ids
     FROM app.visible_unit_ids($2) v
@@ -304,6 +311,7 @@ const LIST_SQL = `WITH RECURSIVE g AS (
             WHERE m.tenant_id = $1 AND m.unit_id = u.id))
      AND ($4::timestamptz IS NULL OR u.updated_at >= $4::timestamptz)
      AND ($5::text IS NULL OR u.external_id = $5)
+     AND ($10::text IS NULL OR EXISTS (SELECT 1 FROM unnest(u.tags) AS t(tag) WHERE lower(t.tag) = lower($10)))
      AND ($6::timestamptz IS NULL OR (u.updated_at, u.id) > ($6::timestamptz, $7::uuid))
    ORDER BY u.updated_at, u.id
    LIMIT $8`;
@@ -316,6 +324,7 @@ export interface UnitsPageQuery {
   recursive: boolean;
   updatedSince?: string | null;
   externalId?: string | null;
+  tag?: string | null;
   after?: string | undefined;
   limit: number;
   fields?: readonly Field[] | undefined;
@@ -338,6 +347,7 @@ export async function queryUnitsPage(
     after?.id ?? null,
     q.limit + 1,
     q.recursive,
+    q.tag ?? null,
   ]);
   const page = rows.slice(0, q.limit);
   const last = page.at(-1);
@@ -367,6 +377,7 @@ function view(r: Row, fields: readonly Field[] | undefined): Partial<UnitView> {
     stop_speed_kmh: r.stop_speed_kmh,
     active: r.status === 'active',
     group_ids: r.group_ids,
+    tags: r.tags,
     custom_fields: r.custom_fields,
     created_at: r.created_at.toISOString(),
     updated_at: r.updated_at.toISOString(),
@@ -390,6 +401,12 @@ export class UnitsController {
 
   private static allow(p: Principal): void {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+  }
+
+  /** Байгууллагад хэрэглэж байгаа бичлэгээр. `except` — энэ машин өөрөө: том, жижиг үсгийг нь засаж болно. */
+  async #tags(tx: TenantTx, p: Principal, tags: readonly string[] | undefined, except: readonly string[]): Promise<string[]> {
+    if (!tags || tags.length === 0) return [];
+    return tags.map(await canonicalTags(tx, p.tenantId, except));
   }
 
   /**
@@ -443,6 +460,7 @@ export class UnitsController {
           JSON.stringify(custom),
           b.stop_min_minutes ?? null,
           b.stop_speed_kmh ?? null,
+          await this.#tags(tx, p, b.tags, []),
         ]);
         const id = inserted[0]?.id;
         if (!id) throw new Error('units INSERT мөр буцаасангүй');
@@ -508,6 +526,7 @@ export class UnitsController {
     const b: UpdateBody = parse(UpdateBody, body);
     const cols: string[] = UPDATABLE.filter((c) => b[c] !== undefined);
     if (b.custom_fields !== undefined) cols.push('custom_fields');
+    if (b.tags !== undefined) cols.push('tags');
     const groups = b.group_ids;
     if (groups?.length === 0 && p.unitAccess === 'groups') {
       throw new BadRequestException('group_ids: таны эрх бүлгээр хязгаарлагдсан тул машин дор хаяж нэг бүлэгт байна');
@@ -527,6 +546,7 @@ export class UnitsController {
         ...UPDATABLE.map((c) => b[c] ?? null),
         JSON.stringify(custom.set),
         custom.remove,
+        await this.#tags(tx, p, b.tags, [id.data]),
       ]);
       if (updated.length === 0) return undefined;
       if (groups !== undefined) {
@@ -559,6 +579,7 @@ export class UnitsController {
     return this.db.withTenant(p.tenantId, (tx) =>
       queryUnitsPage(tx, p, {
         groupId: q.group_id ?? null,
+        tag: q.tag ?? null,
         recursive: true,
         updatedSince: q.updated_since ?? null,
         externalId: q.external_id ?? null,

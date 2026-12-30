@@ -26,9 +26,20 @@ const unit: ApiUnit = {
   stop_speed_kmh: 3,
   custom_fields: { company: 'А ХХК', insured: true },
   group_ids: ['g2', 'g1'],
+  tags: ['Уурхай'],
 };
 
 describe('машины маягт', () => {
+  it('шошго: өөрчилбөл бүтнээр, шинэ машинд хоосныг илгээхгүй', () => {
+    const values = fromUnit(unit, defs);
+    const base = toPayload(values, defs);
+    const next = toPayload({ ...values, tags: [] }, defs);
+    const fresh = toPayload({ ...EMPTY, name: 'x' }, []);
+    if (!base.ok || !next.ok || !fresh.ok) throw new Error('payload');
+    expect(diffPayload(base.body, base.body)).toBeNull();
+    expect(diffPayload(next.body, base.body)).toEqual({ tags: [] });
+    expect(diffPayload(fresh.body, null)).not.toHaveProperty('tags');
+  });
   it('аялал, зогсолтын босго: бүхэл тоо, хязгаар; өөрчилснийг л илгээнэ', () => {
     const values = fromUnit(unit, defs);
     const base = toPayload(values, defs);

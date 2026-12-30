@@ -41,8 +41,22 @@ describe('машины файл', () => {
     const head = sheet.rows[0]?.cells ?? [];
     const { rows, ignored } = toUnits({ ...sheet, rows: [...sheet.rows, { n: 2, cells: [null, 'А'] }] }, ctx);
     expect(ignored).toEqual([]);
-    expect(head).toHaveLength(17);
+    expect(head).toHaveLength(18);
     expect(rows[0]?.errors).toEqual([]);
+  });
+
+  it('шошго: цэгтэй таслал, таслалаар; хэт урт бол алдаа', () => {
+    const { rows } = csv(['Нэр;Шошго', 'А;"Хөргүүртэй; Уурхай, уурхай"', `Б;${'а'.repeat(31)}`, 'В;'].join('\n'));
+    expect(rows[0]?.body).toEqual({
+      name: 'А',
+      type: 'car',
+      ignition_sensor: 'connected',
+      stop_min_minutes: 5,
+      stop_speed_kmh: 3,
+      tags: ['Хөргүүртэй', 'Уурхай'],
+    });
+    expect(rows[1]?.errors).toEqual(['Шошго: 30 тэмдэгтээс ихгүй']);
+    expect(rows[2]?.body).not.toHaveProperty('tags');
   });
 
   it('бүх талбар, нэмэлт талбар, бүлгийн зам, төхөөрөмж; танигдаагүй багана', () => {

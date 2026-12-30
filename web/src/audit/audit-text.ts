@@ -128,6 +128,7 @@ const FIELD: Record<string, string> = {
   capacity_kg: t('Даац, кг'),
   stop_min_minutes: t('Зогсолтын доод хугацаа, мин'),
   stop_speed_kmh: t('Хөдөлгөөнгүй гэж үзэх хурд, км/ц'),
+  tags: t('Шошго'),
   parent_id: t('Дээд бүлэг'),
   group_id: t('Бүлэг'),
   options: t('Сонголт'),

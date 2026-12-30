@@ -3,6 +3,7 @@
 // зурагтай ижил store-д (Centrifugo эсвэл 10 сек polling, 15 мин-аар offline) — төлөв, шүүлтүүрийн тоо, «сүүлийн
 // мессеж» хуудсыг дахин ачаалахгүйгээр шинэчлэгдэнэ. Эрэмбэ нэрээр тул мөрүүд үсрэхгүй. Хайлт, хуудаслалт клиент талд. «Төрөл» харагдац — машины өнгө/icon, «Төлөв» — зөвхөн тэмдэг.
 import { localeTag, t as tr } from '@/i18n/t';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
@@ -14,6 +15,7 @@ import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { dateTime, userZone } from '@/ui/zone';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
 import { LIST_COLUMNS as MAX_CUSTOM_COLUMNS } from './unit-fields-api';
+import { activeTag, countTags, MAX_TAG_UNITS } from './tags';
 import { canConfigureUnits } from './unit-form';
 import { iconOf, loadUnitRows } from './unit-info';
 import {
@@ -34,6 +36,8 @@ import {
 } from './units-list';
 import { createUnitsStore } from './units-store';
 import type { UnitState } from './unit-state';
+
+const TagUnits = dynamic(() => import('./TagUnits'), { ssr: false });
 
 const PAGE_SIZE = 50;
 /** Нэмэлт талбараас хүснэгтэд харуулах багана (дарааллаар эхнийх нь). Бусад нь машины хуудсанд. */
@@ -65,6 +69,9 @@ export default function UnitsTable() {
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
+  const [tagChoice, setTag] = useState('');
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [tagging, setTagging] = useState(false);
   const [view, setView] = useState<'type' | 'status'>('type');
   const [page, setPage] = useState(0);
   const [canEdit, setCanEdit] = useState(false);
@@ -137,7 +144,31 @@ export default function UnitsTable() {
 
   const rows = useMemo<UnitRow[]>(() => (data ? buildRows(data.records, [...units.values()]) : []), [data, units]);
   const counts = useMemo(() => countByStatus(rows), [rows]);
-  const shown = useMemo(() => filterRows(rows, q, status), [rows, q, status]);
+  const tags = useMemo(() => countTags(data?.records ?? []), [data]);
+  const tag = activeTag(tags, tagChoice);
+  const shown = useMemo(() => filterRows(rows, q, status, tag), [rows, q, status, tag]);
+  // Шүүлтээс гарсан машинд далд үйлдэл хийхгүй.
+  const chosen = useMemo(() => shown.filter((r) => picked.has(r.rec.id)).map((r) => r.rec), [shown, picked]);
+  const toggle = (id: string): void => {
+    setPicked((p) => {
+      const next = new Set(p);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+  const retagged = (): void => {
+    setTagging(false);
+    setPicked(new Set());
+    loadUnitRows(RECORD_FIELDS, UnitRecord).then(
+      (records) => {
+        setData((d) => d && { ...d, records: sortRows(buildRows(records, [])).map((r) => r.rec) });
+      },
+      (err: unknown) => {
+        if (err instanceof AuthRequiredError) toLogin();
+        else setError(err instanceof Error ? err.message : tr('Машинуудыг ачаалж чадсангүй'));
+      },
+    );
+  };
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const slice = shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
@@ -191,7 +222,7 @@ export default function UnitsTable() {
           <input
             className="nm-input"
             type="search"
-            placeholder={tr('Нэр, улсын дугаар, марк, загвар')}
+            placeholder={tr('Нэр, улсын дугаар, марк, шошго')}
             aria-label={tr('Машин хайх')}
             value={q}
             onChange={(e) => {
@@ -218,27 +249,47 @@ export default function UnitsTable() {
           ))}
         </div>
         <span className="nm-spacer" />
-        <div className="nm-viewswitch" role="group" aria-label={tr('Машиныг харуулах')}>
-          <button
-            type="button"
-            aria-pressed={view === 'status'}
-            onClick={() => {
-              setView('status');
-            }}
-          >
-            <StatusGlyph status="moving" course={45} />
-            {tr('Төлөв')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === 'type'}
-            onClick={() => {
-              setView('type');
-            }}
-          >
-            <UnitBadge icon="truck" color="silver" size="sm" />
-            {tr('Төрөл')}
-          </button>
+        <div className="units-page__right">
+          {tags.length > 0 && (
+            <select
+              className="nm-select units-page__tag"
+              aria-label={tr('Шошгоор шүүх')}
+              value={tag}
+              onChange={(e) => {
+                setTag(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">{tr('Бүх шошго')}</option>
+              {tags.map((c) => (
+                <option key={c.tag} value={c.tag}>
+                  {c.tag} ({c.units})
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="nm-viewswitch" role="group" aria-label={tr('Машиныг харуулах')}>
+            <button
+              type="button"
+              aria-pressed={view === 'status'}
+              onClick={() => {
+                setView('status');
+              }}
+            >
+              <StatusGlyph status="moving" course={45} />
+              {tr('Төлөв')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'type'}
+              onClick={() => {
+                setView('type');
+              }}
+            >
+              <UnitBadge icon="truck" color="silver" size="sm" />
+              {tr('Төрөл')}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -260,6 +311,23 @@ export default function UnitsTable() {
           <table className="nm-table" aria-label={tr('Машинууд')}>
             <thead>
               <tr>
+                {canEdit && (
+                  <th scope="col" className="is-check">
+                    <label className="units-page__check">
+                      <input
+                        type="checkbox"
+                        aria-label={tr('Шүүсэн бүх машиныг сонгох')}
+                        checked={shown.length > 0 && chosen.length === shown.length}
+                        ref={(el) => {
+                          if (el) el.indeterminate = chosen.length > 0 && chosen.length < shown.length;
+                        }}
+                        onChange={() => {
+                          setPicked(new Set(chosen.length === shown.length ? [] : shown.map((r) => r.rec.id)));
+                        }}
+                      />
+                    </label>
+                  </th>
+                )}
                 <th scope="col">{tr('Машин')}</th>
                 <th scope="col">{tr('Төлөв')}</th>
                 <th scope="col">{tr('Марк, загвар')}</th>
@@ -282,7 +350,16 @@ export default function UnitsTable() {
             </thead>
             <tbody>
               {slice.map((r) => (
-                <Row key={r.rec.id} r={r} view={view} customCols={customCols} now={now} canEdit={canEdit} />
+                <Row
+                  key={r.rec.id}
+                  r={r}
+                  view={view}
+                  customCols={customCols}
+                  now={now}
+                  canEdit={canEdit}
+                  picked={picked.has(r.rec.id)}
+                  onPick={toggle}
+                />
               ))}
             </tbody>
           </table>
@@ -294,10 +371,36 @@ export default function UnitsTable() {
 
       {data && shown.length > 0 ? (
         <div className="units-page__foot nm-muted">
-          <span className="nm-num">
-            {tr('{0}-аас {1}–{2}', shown.length, current * PAGE_SIZE + 1, current * PAGE_SIZE + slice.length)}
-          </span>
-          {live && LIVE_LABEL[live] ? (
+          {chosen.length > 0 ? (
+            <span className="units-page__picked">
+              <b role="status">{tr('{0} машин сонгосон', chosen.length)}</b>
+              <button
+                type="button"
+                className="nm-btn nm-btn--primary nm-btn--sm"
+                disabled={chosen.length > MAX_TAG_UNITS}
+                title={chosen.length > MAX_TAG_UNITS ? tr('Нэг удаад {0} машин хүртэл', MAX_TAG_UNITS) : undefined}
+                onClick={() => {
+                  setTagging(true);
+                }}
+              >
+                {tr('Шошго өгөх')}
+              </button>
+              <button
+                type="button"
+                className="nm-btn nm-btn--ghost nm-btn--sm"
+                onClick={() => {
+                  setPicked(new Set());
+                }}
+              >
+                {tr('Сонголтыг болих')}
+              </button>
+            </span>
+          ) : (
+            <span className="nm-num">
+              {tr('{0}-аас {1}–{2}', shown.length, current * PAGE_SIZE + 1, current * PAGE_SIZE + slice.length)}
+            </span>
+          )}
+          {chosen.length === 0 && live && LIVE_LABEL[live] ? (
             <span className={live === 'live' ? 'units-page__live is-live' : 'units-page__live'}>
               {LIVE_LABEL[live]}
             </span>
@@ -328,6 +431,16 @@ export default function UnitsTable() {
           ) : null}
         </div>
       ) : null}
+      {tagging && chosen.length > 0 && (
+        <TagUnits
+          units={chosen}
+          known={tags}
+          onClose={() => {
+            setTagging(false);
+          }}
+          onDone={retagged}
+        />
+      )}
     </div>
   );
 }
@@ -338,18 +451,36 @@ function Row({
   customCols,
   now,
   canEdit,
+  picked,
+  onPick,
 }: {
   r: UnitRow;
   view: 'type' | 'status';
   customCols: FieldDef[];
   now: number;
   canEdit: boolean;
+  picked: boolean;
+  onPick: (id: string) => void;
 }) {
   const { rec } = r;
   const glyph = r.status;
   const makeModel = [rec.make, rec.model].filter(Boolean).join(' ');
   return (
-    <tr>
+    <tr aria-selected={picked || undefined}>
+      {canEdit && (
+        <td className="is-check">
+          <label className="units-page__check">
+            <input
+              type="checkbox"
+              checked={picked}
+              aria-label={tr('«{0}» машиныг сонгох', rec.name)}
+              onChange={() => {
+                onPick(rec.id);
+              }}
+            />
+          </label>
+        </td>
+      )}
       <td>
         <span className="nm-cellmain">
           {view === 'type' ? (
@@ -364,6 +495,15 @@ function Row({
               rec.name
             )}
             {rec.plate_number ? <small className="nm-num">{rec.plate_number}</small> : null}
+            {rec.tags && rec.tags.length > 0 && (
+              <span className="nm-tags units-page__tags">
+                {rec.tags.map((x) => (
+                  <span className="nm-tag" key={x}>
+                    {x}
+                  </span>
+                ))}
+              </span>
+            )}
           </span>
         </span>
       </td>

@@ -37,6 +37,7 @@ export const ApiUnit = z.object({
   stop_speed_kmh: z.number().default(3),
   custom_fields: z.record(z.string(), z.unknown()),
   group_ids: z.array(z.string()).default([]),
+  tags: z.array(z.string()).default([]),
   created_at: z.string().optional(),
 });
 export type ApiUnit = z.infer<typeof ApiUnit>;
@@ -61,6 +62,7 @@ export interface FormValues {
   custom: Record<string, string>;
   /** Бүлгийн ID (зөвхөн хэрэглэгчид харагдах бүлгүүд — маягт ачаалахад шүүнэ). */
   groups: string[];
+  tags: string[];
 }
 
 export const EMPTY: FormValues = {
@@ -80,6 +82,7 @@ export const EMPTY: FormValues = {
   stop_speed_kmh: '3',
   custom: {},
   groups: [],
+  tags: [],
 };
 
 const str = (v: string | null | undefined): string => v ?? '';
@@ -103,6 +106,7 @@ export function fromUnit(u: ApiUnit, defs: readonly FieldDef[]): FormValues {
     stop_speed_kmh: String(u.stop_speed_kmh),
     custom,
     groups: [...u.group_ids],
+    tags: [...u.tags],
   };
 }
 
@@ -223,6 +227,7 @@ export function toPayload(
       stop_speed_kmh: stopSpeed,
       custom_fields: custom,
       group_ids: [...new Set(v.groups)].sort(),
+      tags: v.tags,
     },
   };
 }
@@ -239,7 +244,7 @@ export function diffPayload(next: Payload, prev: Payload | null): Payload | null
         prev ? ((prev.custom_fields ?? {}) as Record<string, unknown>) : null,
       );
       if (Object.keys(changed).length > 0) out[k] = changed;
-    } else if (k === 'group_ids') {
+    } else if (k === 'group_ids' || k === 'tags') {
       // Массив: агуулгаар харьцуулна; шинэ машинд хоосон бол илгээхгүй.
       const next = (v as string[]).join(',');
       if (prev ? ((prev[k] as string[] | undefined) ?? []).join(',') !== next : next !== '') out[k] = v;
@@ -274,7 +279,7 @@ function messageOf(body: unknown): string | null {
   return r.success ? r.data.slice(0, 300) : null;
 }
 
-async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Promise<unknown> {
+export async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Promise<unknown> {
   let res: Response;
   try {
     res = await fetchFn(`/api/v1/${path}`, {

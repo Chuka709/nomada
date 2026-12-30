@@ -6,6 +6,7 @@ import { UnitArchiveController } from './unit-archive.controller';
 import { UnitCopyController } from './unit-copy.controller';
 import { UnitDocumentsController } from './unit-documents.controller';
 import { UnitPhotosController } from './unit-photos.controller';
+import { UnitTagsController } from './unit-tags.controller';
 import { UnitTemplatesController } from './unit-templates.controller';
 import { UnitsController } from './units.controller';
 
@@ -15,6 +16,7 @@ import { UnitsController } from './units.controller';
     UnitArchiveController,
     UnitCopyController,
     UnitDocumentsController,
+    UnitTagsController,
     UnitTemplatesController,
     UnitPhotosController,
     UnitsController,
