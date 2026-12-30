@@ -1,4 +1,5 @@
 // Нэхэмжлэл (`/api/v1/billing/invoices`, M09, ADR-0024): зөвхөн унших.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, GeofencesError, parse } from '@/geofences/geofence-api';
 import { downloadInvoice, type FileFormat, InvoiceDoc } from './invoice-text';
@@ -36,5 +37,5 @@ export const getInvoice = async (id: string, fetchFn: typeof fetch = fetch): Pro
   parse(InvoiceDetail, await call(`${PATH}/${encodeURIComponent(id)}`, {}, fetchFn));
 export async function saveInvoice(i: Pick<InvoiceItem, 'id' | 'number'>, format: FileFormat): Promise<void> {
   const status = await downloadInvoice(`${PATH}/${encodeURIComponent(i.id)}`, i.number, format);
-  if (status !== 200) throw new GeofencesError('Файл татаж чадсангүй. Дахин оролдоно уу', status);
+  if (status !== 200) throw new GeofencesError(t('Файл татаж чадсангүй. Дахин оролдоно уу'), status);
 }

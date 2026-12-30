@@ -1,6 +1,8 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг: next/image-ийн optimizer хэрэггүй */
 // Суурилуулалтын дүн: менежер юу хийснийг зураг, шалгалттай нь нэг дор харна.
+import { rich } from '@/i18n/rich';
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { Dialog } from '@/ui/dialogs';
@@ -53,33 +55,33 @@ export default function ResultDialog({
   const index = photos.findIndex((p) => p.id === viewing);
   const note = data?.job.result_note;
   return (
-    <Dialog title={`${job.installer_name} · Дүн`} wide onClose={onClose}>
+    <Dialog title={t('{0} · Дүн', job.installer_name)} wide onClose={onClose}>
       <div className="nm-dialog__body in-result">
         {error && (
           <div className="nm-empty" role="alert">
             <p>{error}</p>
             <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void load()}>
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
           </div>
         )}
-        {!data && !error && <p className="nm-muted">Ачаалж байна…</p>}
+        {!data && !error && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
         {data && (
           <>
             <p>
               <b className="nm-num">
                 {data.job.finished_units}/{data.units.length}
               </b>{' '}
-              машин дууссан
+              {t('машин дууссан')}
             </p>
             {note && <blockquote className="in-note">{note}</blockquote>}
-            {data.units.length === 0 && <p className="nm-muted">Энэ ажилд машин алга.</p>}
+            {data.units.length === 0 && <p className="nm-muted">{t('Энэ ажилд машин алга.')}</p>}
             {data.units.map((u) => (
               <Unit key={u.id} job={job.id} unit={u} now={now} onView={setViewing} />
             ))}
             {data.events.length > 0 && (
               <details className="in-log">
-                <summary>Үйлдлийн түүх ({data.events.length})</summary>
+                <summary>{t('Үйлдлийн түүх ({0})', data.events.length)}</summary>
                 <ol>
                   {data.events.map((e, i) => (
                     <li key={i}>
@@ -100,7 +102,7 @@ export default function ResultDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--primary" onClick={onClose}>
-          Хаах
+          {t('Хаах')}
         </button>
       </div>
       {index >= 0 && (
@@ -136,7 +138,7 @@ function Unit({
       <header>
         <h3>
           {u.name}
-          {u.added && <span className="nm-muted"> · шинээр бүртгэсэн</span>}
+          {u.added && <span className="nm-muted"> {t('· шинээр бүртгэсэн')}</span>}
         </h3>
         <span className={state.warn ? 'in-warn' : u.finished_at ? undefined : 'nm-muted'}>
           {state.text}
@@ -147,10 +149,10 @@ function Unit({
         <p>
           {d.model} · <span className="nm-num">{d.identifier}</span>
           {d.sim_phone && <span className="nm-num"> · SIM {d.sim_phone}</span>}
-          {d.removed_at && <span className="nm-muted"> · дараа нь салгасан</span>}
+          {d.removed_at && <span className="nm-muted"> {t('· дараа нь салгасан')}</span>}
           {d.replaced && (
             <span className="nm-muted ar-table__text">
-              Өмнөх <span className="nm-num">{d.replaced}</span>-ийг салгасан
+              {rich(t('Өмнөх {0}-ийг салгасан'), <span className="nm-num">{d.replaced}</span>)}
             </span>
           )}
         </p>
@@ -172,7 +174,7 @@ function Unit({
             <li key={p.id}>
               <button
                 type="button"
-                aria-label={`${u.name}, ${PHOTO_LABELS[p.kind]}: томруулах`}
+                aria-label={t('{0}, {1}: томруулах', u.name, PHOTO_LABELS[p.kind])}
                 onClick={() => {
                   onView(p.id);
                 }}

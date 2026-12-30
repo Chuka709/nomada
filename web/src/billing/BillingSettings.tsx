@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Модуль, үнэ: юу асаалттай, энэ сард хэд болох, асаах/цуцлах хүсэлт (M09, ADR-0024).
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -56,7 +57,7 @@ export default function BillingSettings() {
       .then(
         (o) => {
           setData(o);
-          setNotice('Хүсэлтийг буцаалаа');
+          setNotice(t('Хүсэлтийг буцаалаа'));
         },
         (err: unknown) => {
           setProblem(handle(err));
@@ -72,10 +73,12 @@ export default function BillingSettings() {
     <section className="settings-main" aria-labelledby="bl-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="bl-title">Модуль, үнэ</h1>
+          <h1 id="bl-title">{t('Модуль, үнэ')}</h1>
           <p className="nm-muted">
-            Бүртгэлтэй машин, асаалттай модуль бүр сард бүтнээр бодогдоно. Үнэд НӨАТ ороогүй.
-            {data && !canRequest && ' Модулийг байгууллагын эзэн асааж, цуцлах хүсэлт илгээнэ.'}
+            {t(
+              'Бүртгэлтэй машин, асаалттай модуль бүр сард бүтнээр бодогдоно. Үнэд НӨАТ ороогүй.{0}',
+              data && !canRequest && t(' Модулийг байгууллагын эзэн асааж, цуцлах хүсэлт илгээнэ.'),
+            )}
           </p>
         </div>
       </header>
@@ -88,13 +91,13 @@ export default function BillingSettings() {
         </p>
       )}
       {block && <TenantBlockedNotice block={block} />}
-      {!block && data === null && failed === null && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && data === null && failed === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && failed !== null && data === null && (
         <div className="nm-empty" role="alert">
-          <p>{failed.forbidden ? 'Үнэ, төлбөрийг байгууллагын эзэн, санхүү харна' : failed.text}</p>
+          <p>{failed.forbidden ? t('Үнэ, төлбөрийг байгууллагын эзэн, санхүү харна') : failed.text}</p>
           {!failed.forbidden && (
             <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
           )}
         </div>
@@ -104,10 +107,10 @@ export default function BillingSettings() {
           <dl className="bl-sum">
             <div>
               <dt>{monthName(data.month)}</dt>
-              <dd>{data.total === null ? 'Үнэ бүрэн тогтоогоогүй' : money(data.total)}</dd>
+              <dd>{data.total === null ? t('Үнэ бүрэн тогтоогоогүй') : money(data.total)}</dd>
             </div>
             <div>
-              <dt>Машин</dt>
+              <dt>{t('Машин#олон')}</dt>
               <dd>{data.units}</dd>
             </div>
           </dl>
@@ -115,12 +118,12 @@ export default function BillingSettings() {
             <table className="nm-table uf-table bl-table">
               <thead>
                 <tr>
-                  <th>Үйлчилгээ</th>
-                  <th>Сарын үнэ</th>
-                  <th className="is-num">Энэ сард</th>
-                  <th>Төлөв</th>
+                  <th>{t('Үйлчилгээ')}</th>
+                  <th>{t('Сарын үнэ')}</th>
+                  <th className="is-num">{t('Энэ сард')}</th>
+                  <th>{t('Төлөв')}</th>
                   <th>
-                    <span className="nm-sr">Үйлдэл</span>
+                    <span className="nm-sr">{t('Үйлдэл')}</span>
                   </th>
                 </tr>
               </thead>
@@ -135,7 +138,7 @@ export default function BillingSettings() {
                       <span className={i.price ? undefined : 'nm-muted'}>{priceText(i.price)}</span>
                       {i.next_price && (
                         <span className="nm-muted">
-                          {monthName(i.next_price.from)}аас {priceText(i.next_price)}
+                          {t('{0}аас {1}', monthName(i.next_price.from), priceText(i.next_price))}
                         </span>
                       )}
                     </td>
@@ -158,28 +161,28 @@ export default function BillingSettings() {
                           <button
                             type="button"
                             className="nm-btn nm-btn--ghost nm-btn--sm"
-                            aria-label={`Хүсэлт буцаах: ${ITEM_LABEL[i.item]}`}
+                            aria-label={t('Хүсэлт буцаах: {0}', ITEM_LABEL[i.item])}
                             disabled={busy}
                             onClick={() => {
                               if (i.request) withdraw(i.request.id);
                             }}
                           >
-                            Хүсэлт буцаах
+                            {t('Хүсэлт буцаах')}
                           </button>
                         ) : (
                           <button
                             type="button"
                             className={`nm-btn nm-btn--sm nm-btn--${nextAction(i) === 'enable' ? 'secondary' : 'ghost'}`}
-                            aria-label={`${nextAction(i) === 'enable' ? 'Асаах' : 'Цуцлах'}: ${ITEM_LABEL[i.item]}`}
+                            aria-label={`${nextAction(i) === 'enable' ? t('Асаах#модуль') : t('Цуцлах#модуль')}: ${ITEM_LABEL[i.item]}`}
                             disabled={nextAction(i) === 'enable' && !i.price}
-                            title={nextAction(i) === 'enable' && !i.price ? 'Үнэ тогтоогоогүй байна' : undefined}
+                            title={nextAction(i) === 'enable' && !i.price ? t('Үнэ тогтоогоогүй байна') : undefined}
                             onClick={() => {
                               setNotice('');
                               setProblem('');
                               setOpen(i);
                             }}
                           >
-                            {nextAction(i) === 'enable' ? 'Асаах' : 'Цуцлах'}
+                            {nextAction(i) === 'enable' ? t('Асаах#модуль') : t('Цуцлах#модуль')}
                           </button>
                         ))}
                     </td>
@@ -201,7 +204,7 @@ export default function BillingSettings() {
           onDone={(o) => {
             setOpen(null);
             setData(o);
-            setNotice('Хүсэлт илгээлээ. Nomada баталсны дараа өөрчлөгдөнө');
+            setNotice(t('Хүсэлт илгээлээ. Nomada баталсны дараа өөрчлөгдөнө'));
           }}
         />
       )}
@@ -210,14 +213,18 @@ export default function BillingSettings() {
 }
 
 function Status({ item: i }: { item: BillingItem }) {
-  if (i.item === 'unit') return <span className="nm-muted">Үндсэн</span>;
+  if (i.item === 'unit') return <span className="nm-muted">{t('Үндсэн#үйлчилгээ')}</span>;
   return (
     <>
-      <span>{!i.enabled ? 'Унтарсан' : i.ends_on ? `${lastDay(i.ends_on)} хүртэл` : 'Асаалттай'}</span>
+      <span>{!i.enabled ? t('Унтарсан') : i.ends_on ? t('{0} хүртэл', lastDay(i.ends_on)) : t('Асаалттай')}</span>
       {i.request && (
-        <span className="nm-muted">{i.request.action === 'enable' ? 'Асаах' : 'Цуцлах'} хүсэлт хүлээгдэж байна</span>
+        <span className="nm-muted">
+          {t('{0} хүсэлт хүлээгдэж байна', i.request.action === 'enable' ? t('Асаах#модуль') : t('Цуцлах#модуль'))}
+        </span>
       )}
-      {i.rejected && <span className="nm-muted">Хүсэлтээс татгалзсан{i.rejected.note && `: ${i.rejected.note}`}</span>}
+      {i.rejected && (
+        <span className="nm-muted">{t('Хүсэлтээс татгалзсан{0}', i.rejected.note && `: ${i.rejected.note}`)}</span>
+      )}
     </>
   );
 }
@@ -243,7 +250,7 @@ function RequestDialog({
   const action = nextAction(item);
   const p = item.price;
   return (
-    <Dialog title={`${ITEM_LABEL[mod]}: ${action === 'enable' ? 'асаах' : 'цуцлах'}`} onClose={onClose}>
+    <Dialog title={`${ITEM_LABEL[mod]}: ${action === 'enable' ? t('асаах') : t('цуцлах')}`} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -265,21 +272,23 @@ function RequestDialog({
           {action === 'enable' && p ? (
             <>
               <p className="bl-quote nm-num">
-                {p.basis === 'unit' && `${money(p.amount)} × ${String(overview.units)} машин = `}
-                <strong>Сард {money(monthly(p, overview.units))}</strong>
+                {p.basis === 'unit' && t('{0} × {1} машин = ', money(p.amount), String(overview.units))}
+                <strong>{t('Сард {0}', money(monthly(p, overview.units)))}</strong>
               </p>
               <p className="nm-muted">
                 {item.enabled
-                  ? 'Цуцлалтыг буцаана: дараа сараас төлбөр үргэлжилнэ.'
-                  : 'Nomada хүсэлтийг баталмагц асна. Батлагдсан сар бүтнээр бодогдоно.'}
+                  ? t('Цуцлалтыг буцаана: дараа сараас төлбөр үргэлжилнэ.')
+                  : t('Nomada хүсэлтийг баталмагц асна. Батлагдсан сар бүтнээр бодогдоно.')}
               </p>
             </>
           ) : (
             <p>
-              Энэ сарын эцэс хүртэл ажиллаж, дараа сараас бодогдохгүй. Өгөгдөл устахгүй, дахин асаахад буцаж харагдана.
+              {t(
+                'Энэ сарын эцэс хүртэл ажиллаж, дараа сараас бодогдохгүй. Өгөгдөл устахгүй, дахин асаахад буцаж харагдана.',
+              )}
             </p>
           )}
-          <Field label="Тэмдэглэл" optional>
+          <Field label={t('Тэмдэглэл')} optional>
             {(id) => (
               <input
                 id={id}
@@ -301,14 +310,14 @@ function RequestDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button
             type="submit"
             className={`nm-btn nm-btn--${action === 'enable' ? 'primary' : 'danger'}`}
             disabled={busy}
           >
-            {action === 'enable' ? 'Асаах хүсэлт илгээх' : 'Цуцлах хүсэлт илгээх'}
+            {action === 'enable' ? t('Асаах хүсэлт илгээх') : t('Цуцлах хүсэлт илгээх')}
           </button>
         </div>
       </form>

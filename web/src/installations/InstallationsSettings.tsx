@@ -1,6 +1,8 @@
 'use client';
 
 // Тохиргоо → Суурилуулалт (ADR-0023): ажил үүсгэж, суурилуулагчид нэг удаагийн холбоос өгнө.
+import { rich } from '@/i18n/rich';
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { PickList } from '@/alerts/PickList';
@@ -86,10 +88,11 @@ export default function InstallationsSettings() {
     <section className="settings-main" aria-labelledby="in-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="in-title">Суурилуулалт</h1>
+          <h1 id="in-title">{t('Суурилуулалт')}</h1>
           <p className="nm-muted">
-            Суурилуулагчид ажил өгвөл утаснаасаа зөвхөн тэр ажлын машинуудыг, хугацаа нь дуустал харна. Танай ажилтан ч,
-            гадны хүн ч байж болно.
+            {t(
+              'Суурилуулагчид ажил өгвөл утаснаасаа зөвхөн тэр ажлын машинуудыг, хугацаа нь дуустал харна. Танай ажилтан ч, гадны хүн ч байж болно.',
+            )}
           </p>
         </div>
         {!failed?.forbidden && !block && (
@@ -100,7 +103,7 @@ export default function InstallationsSettings() {
               show({ what: 'create' });
             }}
           >
-            Ажил үүсгэх
+            {t('Ажил үүсгэх')}
           </button>
         )}
       </header>
@@ -109,7 +112,7 @@ export default function InstallationsSettings() {
       </p>
       {block && <TenantBlockedNotice block={block} />}
       {!block && !failed?.forbidden && (
-        <div className="nm-segmented in-view" role="group" aria-label="Аль ажлууд">
+        <div className="nm-segmented in-view" role="group" aria-label={t('Аль ажлууд')}>
           {(['open', 'closed'] as const).map((v) => (
             <button
               key={v}
@@ -120,27 +123,27 @@ export default function InstallationsSettings() {
                 setNotice('');
               }}
             >
-              {v === 'open' ? 'Нээлттэй' : 'Хаагдсан'}
+              {v === 'open' ? t('Нээлттэй') : t('Хаагдсан')}
             </button>
           ))}
         </div>
       )}
       {!block && failed !== null && (
         <div className="nm-empty" role="alert">
-          <p>{failed.forbidden ? 'Машин тохируулах эрхтэй хүн суурилуулалтын ажил үүсгэнэ' : failed.text}</p>
+          <p>{failed.forbidden ? t('Машин тохируулах эрхтэй хүн суурилуулалтын ажил үүсгэнэ') : failed.text}</p>
           {!failed.forbidden && (
             <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={refresh}>
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
           )}
         </div>
       )}
-      {!block && !failed && jobs === null && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && !failed && jobs === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && !failed && jobs?.length === 0 && (
         <div className="nm-empty">
-          <p className="nm-strong">{view === 'open' ? 'Нээлттэй ажил алга' : 'Хаагдсан ажил алга'}</p>
+          <p className="nm-strong">{view === 'open' ? t('Нээлттэй ажил алга') : t('Хаагдсан ажил алга')}</p>
           {view === 'open' && (
-            <p className="nm-muted">Төхөөрөмж суурилуулах машинаа сонгоод суурилуулагчид холбоос илгээнэ.</p>
+            <p className="nm-muted">{t('Төхөөрөмж суурилуулах машинаа сонгоод суурилуулагчид холбоос илгээнэ.')}</p>
           )}
         </div>
       )}
@@ -149,11 +152,11 @@ export default function InstallationsSettings() {
           <table className="nm-table uf-table ar-table">
             <thead>
               <tr>
-                <th>Суурилуулагч</th>
-                <th>Машин</th>
-                <th>Төлөв</th>
+                <th>{t('Суурилуулагч')}</th>
+                <th>{t('Машин#олон')}</th>
+                <th>{t('Төлөв')}</th>
                 <th>
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{t('Үйлдэл')}</span>
                 </th>
               </tr>
             </thead>
@@ -187,7 +190,7 @@ export default function InstallationsSettings() {
               });
           }}
         >
-          {more ? 'Ачаалж байна…' : 'Цааш үзэх'}
+          {more ? t('Ачаалж байна…') : t('Цааш үзэх')}
         </button>
       )}
 
@@ -220,18 +223,21 @@ export default function InstallationsSettings() {
           onError={handle}
           onDone={(j) => {
             setView('open');
-            done(`${j.installer_name}: ${j.expires_on}-ыг дуустал боллоо`);
+            done(t('{0}: {1}-ыг дуустал боллоо', j.installer_name, j.expires_on));
           }}
         />
       )}
       {open?.what === 'cancel' && (
         <Confirm
-          title="Ажлыг цуцлах уу?"
-          text={`${open.job.installer_name} энэ ажлын машинуудыг цаашид харахгүй. Суурилуулсан төхөөрөмжүүд хэвээр ажиллана. Буцаах боломжгүй, шинэ ажил үүсгэнэ.`}
-          action="Ажлыг цуцлах"
+          title={t('Ажлыг цуцлах уу?')}
+          text={t(
+            '{0} энэ ажлын машинуудыг цаашид харахгүй. Суурилуулсан төхөөрөмжүүд хэвээр ажиллана. Буцаах боломжгүй, шинэ ажил үүсгэнэ.',
+            open.job.installer_name,
+          )}
+          action={t('Ажлыг цуцлах')}
           run={() => cancelJob(open.job.id)}
           onDone={() => {
-            done('Ажлыг цуцаллаа');
+            done(t('Ажлыг цуцаллаа'));
           }}
           onClose={close}
           onError={handle}
@@ -262,7 +268,7 @@ function JobRow({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: (o: Open
       <td>
         <span className="nm-strong">{j.installer_name}</span>
         <span className="nm-muted ar-table__text nm-num">{j.installer_phone}</span>
-        {j.by_support && <span className="nm-muted ar-table__text">Nomada үүсгэсэн</span>}
+        {j.by_support && <span className="nm-muted ar-table__text">{t('Nomada үүсгэсэн')}</span>}
       </td>
       <td title={j.units.map((u) => u.name).join(', ')}>
         {units.names}
@@ -274,12 +280,12 @@ function JobRow({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: (o: Open
         <span className="nm-muted ar-table__text nm-num">{status.detail}</span>
       </td>
       <td className="is-num uf-table__actions">
-        {hasResult(j) && act('result', 'Дүн')}
+        {hasResult(j) && act('result', t('Дүн'))}
         {!closed && (
           <>
-            {j.status !== 'expired' && act('renew', j.status === 'accepted' ? 'PIN шинэчлэх' : 'Шинэ холбоос')}
-            {act('extend', 'Хугацаа')}
-            {act('cancel', 'Цуцлах')}
+            {j.status !== 'expired' && act('renew', j.status === 'accepted' ? t('PIN шинэчлэх') : t('Шинэ холбоос'))}
+            {act('extend', t('Хугацаа#сунгах'))}
+            {act('cancel', t('Цуцлах#үйлдэл'))}
           </>
         )}
       </td>
@@ -333,11 +339,11 @@ function CreateDialog({
   const submit = () => {
     const extra = Number(limit);
     if (unitIds.length === 0 && extra === 0) {
-      setError('Машин сонгох эсвэл шинэ машины тоо оруулна уу');
+      setError(t('Машин сонгох эсвэл шинэ машины тоо оруулна уу'));
       return;
     }
     if (extra > 0 && groups?.required && !group) {
-      setError('Шинэ машин орох бүлгийг сонгоно уу');
+      setError(t('Шинэ машин орох бүлгийг сонгоно уу'));
       return;
     }
     setBusy(true);
@@ -362,7 +368,7 @@ function CreateDialog({
   };
 
   return (
-    <Dialog title="Суурилуулалтын ажил" onClose={onClose}>
+    <Dialog title={t('Суурилуулалтын ажил')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -371,7 +377,7 @@ function CreateDialog({
       >
         <div className="nm-dialog__body uf-dialog__fields ak-form">
           <div className="in-pair">
-            <Field label="Суурилуулагчийн нэр">
+            <Field label={t('Суурилуулагчийн нэр')}>
               {(id) => (
                 <input
                   id={id}
@@ -386,7 +392,7 @@ function CreateDialog({
                 />
               )}
             </Field>
-            <Field label="Утас" hint="Энэ дугаараар нэвтэрнэ">
+            <Field label={t('Утас')} hint={t('Энэ дугаараар нэвтэрнэ')}>
               {(id) => (
                 <input
                   id={id}
@@ -404,15 +410,15 @@ function CreateDialog({
             </Field>
           </div>
           <PickList
-            label="Машин"
+            label={t('Машин#олон')}
             options={options}
             value={unitIds}
             max={MAX_JOB_UNITS}
-            empty="Бүртгэлтэй машин алга. Доор шинэ машины тоог өгнө үү"
+            empty={t('Бүртгэлтэй машин алга. Доор шинэ машины тоог өгнө үү')}
             onChange={setUnitIds}
           />
           <div className="in-pair">
-            <Field label="Шинэ машин" hint="Бүртгэлгүй машиныг аппаас нэмэх дээд тоо">
+            <Field label={t('Шинэ машин')} hint={t('Бүртгэлгүй машиныг аппаас нэмэх дээд тоо')}>
               {(id) => (
                 <input
                   id={id}
@@ -432,7 +438,7 @@ function CreateDialog({
             <DayField day={day} today={today} onChange={setDay} />
           </div>
           {Number(limit) > 0 && groups && groups.list.length > 0 && (
-            <Field label="Шинэ машин орох бүлэг" optional={!groups.required}>
+            <Field label={t('Шинэ машин орох бүлэг')} optional={!groups.required}>
               {(id) => (
                 <select
                   id={id}
@@ -442,7 +448,7 @@ function CreateDialog({
                     setGroup(e.target.value);
                   }}
                 >
-                  <option value="">{groups.required ? 'Сонгоно уу' : 'Бүлэггүй'}</option>
+                  <option value="">{groups.required ? t('Сонгоно уу') : t('Бүлэггүй')}</option>
                   {groups.list.map((n) => (
                     <option key={n.group.id} value={n.group.id}>
                       {'\u00a0\u00a0'.repeat(n.depth)}
@@ -453,14 +459,14 @@ function CreateDialog({
               )}
             </Field>
           )}
-          <Field label="Заавар" optional>
+          <Field label={t('Заавар')} optional>
             {(id) => (
               <textarea
                 id={id}
                 className="nm-input ak-ips"
                 rows={2}
                 maxLength={1000}
-                placeholder="Хаана, хэзээ очих, хэнтэй холбогдох"
+                placeholder={t('Хаана, хэзээ очих, хэнтэй холбогдох')}
                 value={note}
                 onChange={(e) => {
                   setNote(e.target.value);
@@ -474,7 +480,7 @@ function CreateDialog({
             {error}
           </p>
         )}
-        <Footer busy={busy} action="Үүсгэж, холбоос авах" onClose={onClose} />
+        <Footer busy={busy} action={t('Үүсгэж, холбоос авах')} onClose={onClose} />
       </form>
     </Dialog>
   );
@@ -482,7 +488,7 @@ function CreateDialog({
 
 function DayField({ day, today, onChange }: { day: string; today: Date; onChange: (d: string) => void }) {
   return (
-    <Field label="Дуусах өдөр" hint={`Энэ өдрийг дуустал. ${String(MAX_DAYS)} хоног хүртэл`}>
+    <Field label={t('Дуусах өдөр')} hint={t('Энэ өдрийг дуустал. {0} хоног хүртэл', String(MAX_DAYS))}>
       {(id) => (
         <input
           id={id}
@@ -505,10 +511,10 @@ function Footer({ busy, action, onClose }: { busy: boolean; action: string; onCl
   return (
     <div className="nm-dialog__footer">
       <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-        Болих
+        {t('Болих')}
       </button>
       <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-        {busy ? 'Түр хүлээнэ үү…' : action}
+        {busy ? t('Түр хүлээнэ үү…') : action}
       </button>
     </div>
   );
@@ -530,7 +536,7 @@ function ExtendDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <Dialog title="Ажлын хугацаа" onClose={onClose}>
+    <Dialog title={t('Ажлын хугацаа')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -550,7 +556,7 @@ function ExtendDialog({
             </p>
           )}
         </div>
-        <Footer busy={busy} action="Хадгалах" onClose={onClose} />
+        <Footer busy={busy} action={t('Хадгалах')} onClose={onClose} />
       </form>
     </Dialog>
   );
@@ -573,7 +579,7 @@ function RenewDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <Dialog title={forced ? 'PIN шинэчлэх холбоос' : 'Шинэ холбоос'} onClose={onClose}>
+    <Dialog title={forced ? t('PIN шинэчлэх холбоос') : t('Шинэ холбоос')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -588,7 +594,7 @@ function RenewDialog({
         <div className="nm-dialog__body uf-dialog__fields">
           {!forced && (
             <>
-              <p className="nm-muted">Өмнөх холбоос хүчингүй болно.</p>
+              <p className="nm-muted">{t('Өмнөх холбоос хүчингүй болно.')}</p>
               <label className="wh-check">
                 <input
                   type="checkbox"
@@ -598,14 +604,16 @@ function RenewDialog({
                     setReset(e.target.checked);
                   }}
                 />
-                PIN-ээ мартсан
+                {t('PIN-ээ мартсан')}
               </label>
             </>
           )}
           {reset && (
             <p>
-              {job.installer_name} холбоосоор шинэ PIN тавимагц хуучин PIN, нэвтрэлт нь хаагдана. Өөр байгууллагын
-              ажилтай бол тэднээс шинэ холбоос авах хэрэгтэй болно. Утас нь өөрийнх нь эсэхийг эхлээд лавлаарай.
+              {t(
+                '{0} холбоосоор шинэ PIN тавимагц хуучин PIN, нэвтрэлт нь хаагдана. Өөр байгууллагын ажилтай бол тэднээс шинэ холбоос авах хэрэгтэй болно. Утас нь өөрийнх нь эсэхийг эхлээд лавлаарай.',
+                job.installer_name,
+              )}
             </p>
           )}
           {error && (
@@ -614,7 +622,7 @@ function RenewDialog({
             </p>
           )}
         </div>
-        <Footer busy={busy} action="Холбоос гаргах" onClose={onClose} />
+        <Footer busy={busy} action={t('Холбоос гаргах')} onClose={onClose} />
       </form>
     </Dialog>
   );
@@ -634,22 +642,23 @@ function LinkDialog({
   const [copied, setCopied] = useState<boolean | null>(null);
   const url = installUrl(window.location.origin, invite.token);
   return (
-    <Dialog title="Холбоос бэлэн" onClose={onClose}>
+    <Dialog title={t('Холбоос бэлэн')} onClose={onClose}>
       <div className="nm-dialog__body drv-invite">
         <Qr text={url} />
         <ol>
-          <li>{name} утасныхаа камераар уншуулна. Хажууд тань байхгүй бол холбоосыг хуулж илгээнэ үү.</li>
-          <li>Анх удаа бол 6 оронтой PIN тавина, бүртгэлтэй бол өөрийн PIN-ээр нэвтэрнэ.</li>
-          <li>
-            Нэвтрэх нэр нь <b className="nm-num">{phone}</b>.
-          </li>
+          <li>{t('{0} утасныхаа камераар уншуулна. Хажууд тань байхгүй бол холбоосыг хуулж илгээнэ үү.', name)}</li>
+          <li>{t('Анх удаа бол 6 оронтой PIN тавина, бүртгэлтэй бол өөрийн PIN-ээр нэвтэрнэ.')}</li>
+          <li>{rich(t('Нэвтрэх нэр нь {0}.'), <b className="nm-num">{phone}</b>)}</li>
         </ol>
         <p className="nm-muted">
-          {whenText(invite.expires_at, new Date())} хүртэл, нэг удаа ажиллана. Цонхыг хаасны дараа дахин харуулахгүй.
+          {t(
+            '{0} хүртэл, нэг удаа ажиллана. Цонхыг хаасны дараа дахин харуулахгүй.',
+            whenText(invite.expires_at, new Date()),
+          )}
         </p>
         {copied === false && (
           <p className="uf-dialog__error" role="alert">
-            Хуулж чадсангүй. Холбоосыг сонгож хуулна уу: <span className="in-url">{url}</span>
+            {t('Хуулж чадсангүй. Холбоосыг сонгож хуулна уу:')} <span className="in-url">{url}</span>
           </p>
         )}
       </div>
@@ -668,10 +677,10 @@ function LinkDialog({
             );
           }}
         >
-          {copied ? 'Хуулагдлаа' : 'Холбоос хуулах'}
+          {copied ? t('Хуулагдлаа') : t('Холбоос хуулах')}
         </button>
         <button type="button" className="nm-btn nm-btn--primary" onClick={onClose}>
-          Болсон
+          {t('Болсон')}
         </button>
       </div>
     </Dialog>

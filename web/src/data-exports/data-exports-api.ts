@@ -1,4 +1,5 @@
 // Байгууллагын бүх өгөгдлийг татах (M09, `/v1/data-exports`).
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 import { dateTime } from '@/ui/zone';
@@ -28,10 +29,10 @@ export const fileUrl = (id: string): string => `/api/v1/data-exports/${encodeURI
 export const working = (e: DataExport): boolean => e.status === 'queued' || e.status === 'running';
 export const sizeText = (n: number): string =>
   n < 1024 ** 2
-    ? '1 МБ-аас бага'
+    ? t('1 МБ-аас бага')
     : n < 1024 ** 3
-      ? `${String(Math.round(n / 1024 ** 2))} МБ`
-      : `${(n / 1024 ** 3).toFixed(1)} ГБ`;
+      ? t('{0} МБ', String(Math.round(n / 1024 ** 2)))
+      : t('{0} ГБ', (n / 1024 ** 3).toFixed(1));
 export const whenIso = (iso: string, tz: string): string => dateTime(Date.parse(iso), tz).slice(0, 16);
 
 /** Холбоосын `#` дараах token. Бусад бүх утга хүчингүй. */
