@@ -7,6 +7,9 @@ export const STAFF_PERMISSIONS = [
   // Танигдаагүй төхөөрөмж (M08): жагсаах, tenant-ийн машинд оноох.
   'unknown_devices.view',
   'unknown_devices.assign',
+  // Бүх байгууллагаас төхөөрөмжийг IMEI, SIM-ээр хайх (аудиттай); загварын сан харах (ADR-0045).
+  'devices.search',
+  'device_models.view',
   // Decode болоогүй / DLQ мессеж (M08).
   'dlq.view',
   // Харилцагч (M09, docs/07): жагсаах; үүсгэх; нэр/unit лимит/төлөв (блоклох).
@@ -37,9 +40,9 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   super_admin: STAFF_PERMISSIONS,
-  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'announcements.manage', 'flags.manage', 'support_view.start', 'billing.view'],
+  support: ['unknown_devices.view', 'unknown_devices.assign', 'devices.search', 'device_models.view', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'announcements.manage', 'flags.manage', 'support_view.start', 'billing.view'],
   // Суурилуулагч харна; оноолтыг дэмжлэг хийнэ (ADR-0016 §6, platform.assign_device ч шалгана).
-  installer: ['unknown_devices.view'],
+  installer: ['unknown_devices.view', 'device_models.view'],
   // Төлбөр, нэхэмжлэл (M09): лимит, блоклох (зөөлөн блок — docs/07 төлбөрийн урсгал).
   finance: ['tenants.view', 'tenants.update', 'support_tickets.manage', 'billing.view', 'billing.manage'],
 };

@@ -34,7 +34,7 @@ curl -s <notify>:9403/metrics  | grep -E 'notify_(paused|oldest_due|database_up)
 | GatewayKafkaFailing | Kafka бичилт хүлээж авахгүй | Broker-ийн тоо, `min.insync.replicas`, дискний зай. Gateway-г дахин асаах шаардлагагүй |
 | DevicesDisconnected | Холболтын тал нь тасарсан | Нэг оператор уу, бүгд үү (`operator`). Бүгд бол LB, DNS, сертификат, gateway. Нэг бол операторт мэдэгдэнэ |
 | DevicesSilent | Холбоотой ч бичлэг ирэхгүй | Gateway-ийн `inflight`, Kafka. Түр зогсоод ихсэвэл төхөөрөмжүүд хуримтлуулснаа илгээж байгаа нь хэвийн |
-| UndecodedPackets | Танигдахгүй пакет ихэссэн | Админ вэб → Танигдаагүй төхөөрөмж → Задраагүй пакет: протокол, шалтгаанаар. Түүхий хэвээр 30 хоног хадгална; decoder зассаны дараа `undecoded-reprocess.md` |
+| UndecodedPackets | Танигдахгүй пакет ихэссэн | Админ вэб → Төхөөрөмж → Задраагүй пакет: протокол, шалтгаанаар. Түүхий хэвээр 30 хоног хадгална; decoder зассаны дараа `undecoded-reprocess.md` |
 | ConsumerLag | Боловсруулалт хоцорсон | Хуулбар ажиллаж байгаа эсэх, ClickHouse, Valkey-ийн хурд. Буурч байвал хүлээнэ |
 | StreamDlq | Мессеж боловсруулагдаагүй | Лог дахь шалтгаан; засвар гарсны дараа `dlq-replay` |
 | OutboxStuck | Тохиргооны өөрчлөлт дамжихгүй | Relay ажиллаж байгаа эсэх, PostgreSQL, Kafka. Нэг л relay идэвхтэй байна |

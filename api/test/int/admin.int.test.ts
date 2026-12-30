@@ -126,7 +126,7 @@ describe('админ API (ADR-0016)', () => {
       email: 'support@int.test',
       display_name: 'Дэмжлэг',
       role: 'support',
-      permissions: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'announcements.manage', 'flags.manage', 'support_view.start', 'billing.view'],
+      permissions: ['unknown_devices.view', 'unknown_devices.assign', 'devices.search', 'device_models.view', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'announcements.manage', 'flags.manage', 'support_view.start', 'billing.view'],
     });
   });
 

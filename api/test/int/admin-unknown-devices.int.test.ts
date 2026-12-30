@@ -339,3 +339,59 @@ describe('ClickHouse-ийн эрхийн шалгалт', () => {
     }
   });
 });
+
+describe('төхөөрөмж хайх, загварын сан (ADR-0045)', () => {
+  let app: NestFastifyApplication;
+  beforeAll(async () => {
+    app = await startAdmin();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+  const search = (sub: string, payload: Record<string, unknown>) => post(app, '/admin/v1/devices/search', sub, payload);
+
+  it('байгууллага заахгүйгээр олно; байршил буцаахгүй', async () => {
+    const res = await search(STAFF.support.sub, { query: ` ${REGISTERED.slice(0, 6)} ${REGISTERED.slice(6)} ` });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.json()).toEqual({
+      truncated: false,
+      items: [
+        {
+          id: expect.any(String) as string,
+          tenant_id: TENANT,
+          tenant_name: 'UD tenant',
+          tenant_status: 'active',
+          unit_id: UNIT,
+          unit_name: 'UD машин',
+          plate_number: null,
+          unit_status: 'active',
+          device_identifier: REGISTERED,
+          protocol: 'teltonika',
+          model: null,
+          sim_phone: null,
+          sim_iccid: null,
+          sim_operator: null,
+          installed_at: expect.any(String) as string,
+          removed_at: null,
+        },
+      ],
+    });
+  });
+
+  it('богино, буруу оролт → 400; эрхгүй үүрэг → 403', async () => {
+    expect((await search(STAFF.support.sub, { query: '123' })).statusCode).toBe(400);
+    expect((await search(STAFF.support.sub, {})).statusCode).toBe(400);
+    expect((await search(STAFF.support.sub, { query: '12345', tenant_id: TENANT })).statusCode).toBe(400);
+    expect((await search(STAFF.finance.sub, { query: REGISTERED })).statusCode).toBe(403);
+    expect((await search(STAFF.installer.sub, { query: REGISTERED })).statusCode).toBe(403);
+  });
+
+  it('загварын санг суурилуулагч үзнэ, санхүү үзэхгүй', async () => {
+    const res = await get(app, '/admin/v1/device-models', STAFF.installer.sub);
+    expect(res.statusCode).toBe(200);
+    const { items } = res.json<{ items: { id: string; port: number; devices: number; commands: Record<string, string> }[] }>();
+    expect(items.find((m) => m.id === 'teltonika-fmb920')).toMatchObject({ port: 5027, commands: { version: 'getver' } });
+    expect((await get(app, '/admin/v1/device-models', STAFF.finance.sub)).statusCode).toBe(403);
+  });
+});

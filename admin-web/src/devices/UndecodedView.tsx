@@ -1,11 +1,11 @@
 'use client';
 // Decoder задалж чадаагүй пакет: аль протокол, хэдэн төхөөрөмж, зассаны дараа хэд нь нөхөгдсөн.
-import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { count } from '@/api-keys/usage';
 import { useLoad } from '@/lib/use-load';
 import { Problem } from '@/ui/Problem';
 import { whenText } from '@/ui/when';
+import { DeviceNav } from './DeviceNav';
 import { DAYS } from './devices-api';
 import { canMend, reasonLabel, sortUndecoded, undecodedSummary } from './undecoded';
 
@@ -17,9 +17,7 @@ export function UndecodedView() {
 
   return (
     <div className="ad-page">
-      <nav className="nm-crumbs" aria-label="Зам">
-        <Link href="/devices">Танигдаагүй төхөөрөмж</Link>
-      </nav>
+      <DeviceNav current="/devices/undecoded" />
       <header className="ad-head">
         <div>
           <h1>Задраагүй пакет</h1>
