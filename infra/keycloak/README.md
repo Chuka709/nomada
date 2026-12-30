@@ -47,6 +47,6 @@ python3 infra/keycloak/tools/globe_svg.py countries-50m.json infra/keycloak/them
 
 ## Realm-ийн тохиргоо
 
-`loginTheme=nomada`, `internationalizationEnabled=true`, `supportedLocales=["mn"]`, `defaultLocale=mn`. `--import-realm` нь аль хэдийн үүссэн realm-ийг өөрчилдөггүй. Хуучин local санд Admin Console → Realm settings → Localization дээр гараар асаана.
+`loginTheme=nomada`, `internationalizationEnabled=true`, `supportedLocales=["mn"]`, `defaultLocale=mn`. `nomada-drivers`, `nomada-installers`: `supportedLocales=["mn","en","ru"]` (ADR-0034), апп `ui_locales` илгээнэ. `--import-realm` нь аль хэдийн үүссэн realm-ийг өөрчилдөггүй. Хуучин local санд Admin Console → Realm settings → Localization дээр гараар асаана.
 
 Keycloak шинэчлэхдээ нэвтрэх, нэг удаагийн код, апп холбох, нууц үг солих, алдаа, гарах хуудсыг өдөр/шөнө, утсан дээр нүдээр шалгана.

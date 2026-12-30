@@ -4,7 +4,7 @@ import 'server-only';
 import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { NextResponse, type NextRequest } from 'next/server';
-import { LANG_COOKIE, LANG_MAX_AGE_SEC, type Language, LANGUAGES } from '@/i18n/t';
+import { LANG_COOKIE, LANG_MAX_AGE_SEC, type Language, LANGUAGES, parseLanguage } from '@/i18n/t';
 import { ZONE_COOKIE, ZONE_MAX_AGE_SEC, zoneCookie, type Zones } from '@/ui/zone';
 import { z } from 'zod';
 import { isSecureApp, type ServerEnv } from './env';
@@ -40,6 +40,10 @@ export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Resp
     code_challenge_method: 'S256',
     state,
     nonce,
+    // Заагаагүй бол Keycloak хөтчийн хэлийг дагана. Ажилтны нэвтрэх хуудас одоогоор зөвхөн монгол.
+    ...(env.realm.kind === 'staff'
+      ? {}
+      : { ui_locales: parseLanguage(req.nextUrl.searchParams.get('lang') ?? undefined) }),
     ...(hint && LOGIN_HINT.test(hint) ? { login_hint: hint } : {}),
   });
   const res = NextResponse.redirect(url, 302);

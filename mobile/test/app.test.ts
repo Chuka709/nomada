@@ -21,7 +21,8 @@ describe('PIN', () => {
     const rules = (s: string) =>
       s.slice(s.indexOf('const step ='), s.indexOf('return null;', s.indexOf('const step =')));
     const own = readFileSync(new URL('../src/pin.ts', import.meta.url), 'utf8');
-    expect(rules(own)).toBe(rules(api('invite.ts')));
+    // Аппынх нь `t(…)`-д ороосон.
+    expect(rules(own).replace(/\bt\(('[^']*')\)/g, '$1')).toBe(rules(api('invite.ts')));
   });
 });
 

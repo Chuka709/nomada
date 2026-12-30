@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { ApiError, call } from '@/api';
 import { capabilities } from '@/capabilities';
+import { t } from '@/i18n/t';
 
 async function ask<T extends z.ZodType>(schema: T, path: string, body?: unknown): Promise<z.infer<T>> {
   try {
@@ -9,7 +10,7 @@ async function ask<T extends z.ZodType>(schema: T, path: string, body?: unknown)
   } catch (err) {
     // PIN-ийг өөр газар шинэчилсэн бол хуучин нэвтрэлт 403 болно: дахин нэвтрэхэд засарна.
     if (err instanceof ApiError && err.kind === 'blocked')
-      throw new ApiError('blocked', 'PIN шинэчлэгдсэн эсвэл нэвтрэлт хүчингүй болсон байна');
+      throw new ApiError('blocked', t('PIN шинэчлэгдсэн эсвэл нэвтрэлт хүчингүй болсон байна'));
     throw err;
   }
 }

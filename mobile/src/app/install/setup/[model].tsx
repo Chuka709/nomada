@@ -8,6 +8,7 @@ import { type DeviceSetup, getSetup } from '@/install/api';
 import { readyCommand, stepTitle, validApn } from '@/install/setup';
 import { usePalette } from '@/theme';
 import { Button, Card, ErrorNote, Input, Loading, Screen, T } from '@/ui';
+import { t } from '@/i18n/t';
 
 /** Нэг оператортой олон машинд дараалан ажиллахад дахин бичихгүй. */
 const LAST_APN = 'install/last-apn';
@@ -46,9 +47,9 @@ export default function SetupGuide() {
   if (!setup) {
     if (!error) return <Loading />;
     return (
-      <Screen back="Тохируулах заавар" fallback={back}>
+      <Screen back={t('Тохируулах заавар')} fallback={back}>
         <ErrorNote>{error}</ErrorNote>
-        <Button label="Дахин оролдох" onPress={load} />
+        <Button label={t('Дахин оролдох')} onPress={load} />
       </Screen>
     );
   }
@@ -58,33 +59,41 @@ export default function SetupGuide() {
     <Screen back={setup.model} fallback={back}>
       <View style={{ gap: 4 }}>
         <T size="small" tone="muted">
-          Серверийн хаяг, порт
+          {t('Серверийн хаяг, порт')}
         </T>
         <T selectable size="lead">
-          {address ? `${address} : ${server.port}` : `Порт ${server.port}`}
+          {address ? `${address} : ${server.port}` : t('Порт {0}', server.port)}
         </T>
         {server.host && server.ip ? (
           <T selectable size="small" tone="muted">
-            IP хаяг {server.ip}
+            {t('IP хаяг {0}', server.ip)}
           </T>
         ) : null}
         {address ? null : (
           <T size="small" tone="warning">
-            Серверийн хаяг тохируулаагүй байна. Ажил өгсөн хүндээ хэлнэ үү.
+            {t('Серверийн хаяг тохируулаагүй байна. Ажил өгсөн хүндээ хэлнэ үү.')}
           </T>
         )}
       </View>
       {steps.length === 0 ? (
-        <T>Энэ загварын командыг хараахан оруулаагүй. Дээрх хаяг, портыг үйлдвэрлэгчийн зааврын дагуу бичнэ үү.</T>
+        <T>
+          {t('Энэ загварын командыг хараахан оруулаагүй. Дээрх хаяг, портыг үйлдвэрлэгчийн зааврын дагуу бичнэ үү.')}
+        </T>
       ) : (
         <>
           <T>
-            Командуудыг төхөөрөмж дэх SIM{phone ? ` ${phone}` : '-ийн дугаар'} руу дарааллаар нь мессежээр илгээнэ.
-            Хариу ирсний дараа дараагийнхыг илгээнэ.
+            {phone
+              ? t(
+                  'Командуудыг төхөөрөмж дэх SIM {0} руу дарааллаар нь мессежээр илгээнэ. Хариу ирсний дараа дараагийнхыг илгээнэ.',
+                  phone,
+                )
+              : t(
+                  'Командуудыг төхөөрөмж дэх SIM-ийн дугаар руу дарааллаар нь мессежээр илгээнэ. Хариу ирсний дараа дараагийнхыг илгээнэ.',
+                )}
           </T>
           <View style={{ gap: 6 }}>
             <Input
-              label="Операторын APN"
+              label={t('Операторын APN')}
               value={apn}
               maxLength={63}
               autoComplete="off"
@@ -97,7 +106,7 @@ export default function SetupGuide() {
             />
             {apn.trim() && !validApn(apn) ? (
               <T size="small" tone="danger" role="status">
-                Латин үсэг, тоо, цэг, зураас
+                {t('Латин үсэг, тоо, цэг, зураас')}
               </T>
             ) : null}
           </View>
@@ -108,19 +117,21 @@ export default function SetupGuide() {
           </View>
           {setup.leading_spaces > 0 ? (
             <T size="small" tone="muted">
-              Команд {setup.leading_spaces} хоосон зайгаар эхэлнэ. Илгээхийн өмнө мессежид зай нь үлдсэн эсэхийг
-              шалгаарай. SMS-ийн нэвтрэх нэр, нууц үг тавьсан бол зайн оронд «нэр нууц үг » гэж бичнэ.
+              {t(
+                'Команд {0} хоосон зайгаар эхэлнэ. Илгээхийн өмнө мессежид зай нь үлдсэн эсэхийг шалгаарай. SMS-ийн нэвтрэх нэр, нууц үг тавьсан бол зайн оронд «нэр нууц үг » гэж бичнэ.',
+                setup.leading_spaces,
+              )}
             </T>
           ) : null}
           {setup.factory_password ? (
             <T size="small" tone="muted">
-              Командад үйлдвэрийн нууц үг {setup.factory_password} орсон. Сольсон бол өөрийнхөөр нь бичнэ.
+              {t('Командад үйлдвэрийн нууц үг {0} орсон. Сольсон бол өөрийнхөөр нь бичнэ.', setup.factory_password)}
             </T>
           ) : null}
           {setup.confirmed ? null : (
             <Card>
               <T size="small">
-                Командыг нийтийн баримтаас авсан. Төхөөрөмж хариу өгөхгүй бол үйлдвэрлэгчийн зааврыг үзнэ үү.
+                {t('Командыг нийтийн баримтаас авсан. Төхөөрөмж хариу өгөхгүй бол үйлдвэрлэгчийн зааврыг үзнэ үү.')}
               </T>
             </Card>
           )}
@@ -143,7 +154,7 @@ function Step({ n, title, command, apn }: { n: number; title: string; command: s
       </T>
       {command === null ? (
         <T size="small" tone="muted">
-          Серверийн хаяг тохируулаагүй тул команд бэлэн биш
+          {t('Серверийн хаяг тохируулаагүй тул команд бэлэн биш')}
         </T>
       ) : (
         <>
@@ -154,12 +165,12 @@ function Step({ n, title, command, apn }: { n: number; title: string; command: s
           </View>
           {ready === null ? (
             <T size="small" tone="muted">
-              Эхлээд APN-ээ бичнэ үү
+              {t('Эхлээд APN-ээ бичнэ үү')}
             </T>
           ) : (
             <Button
               kind="secondary"
-              label={copied === ready ? 'Хуулсан' : 'Хуулах'}
+              label={copied === ready ? t('Хуулсан') : t('Хуулах')}
               onPress={() => {
                 capabilities.copy(ready).then(
                   () => {
@@ -173,7 +184,7 @@ function Step({ n, title, command, apn }: { n: number; title: string; command: s
               }}
             />
           )}
-          {failed ? <ErrorNote>Хуулж чадсангүй. Командыг удаан дарж сонгоод хуулна уу</ErrorNote> : null}
+          {failed ? <ErrorNote>{t('Хуулж чадсангүй. Командыг удаан дарж сонгоод хуулна уу')}</ErrorNote> : null}
         </>
       )}
     </View>

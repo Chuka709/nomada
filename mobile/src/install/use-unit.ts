@@ -5,12 +5,13 @@ import { ApiError } from '@/api';
 import { capabilities } from '@/capabilities';
 import { getUnit, type InstallerUnit } from './api';
 import { waitedMin } from './checks';
+import { t } from '@/i18n/t';
 
 const FAST_MS = 5_000;
 const SLOW_MS = 20_000;
 
 const asError = (err: unknown): ApiError =>
-  err instanceof ApiError ? err : new ApiError('server', 'Алдаа гарлаа. Дахин оролдоно уу');
+  err instanceof ApiError ? err : new ApiError('server', t('Алдаа гарлаа. Дахин оролдоно уу'));
 
 export interface UnitState {
   unit: InstallerUnit | null;

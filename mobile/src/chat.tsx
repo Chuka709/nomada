@@ -5,6 +5,7 @@ import { capabilities } from './capabilities';
 import { EMPTY, lastFromStaff, lastSeq, loadThread, mergeThread, saveThread, type Thread } from './chat-list';
 import { connectSignals } from './realtime';
 import { onDelivered, useWork } from './work';
+import { t as tr } from '@/i18n/t';
 
 const POLL_LIVE_MS = 60_000;
 const POLL_MS = 20_000;
@@ -58,7 +59,7 @@ export function ChatProvider({ driver, children }: { driver: string; children: R
       }
       setError(null);
     } catch (err) {
-      const e = err instanceof ApiError ? err : new ApiError('server', 'Чатыг ачаалж чадсангүй');
+      const e = err instanceof ApiError ? err : new ApiError('server', tr('Чатыг ачаалж чадсангүй'));
 
       if (!alive.current) return;
       setError(e);

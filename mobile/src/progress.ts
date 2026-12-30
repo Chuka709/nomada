@@ -1,6 +1,7 @@
 // Маршрутын явцын тооцоо: аль цэг дууссан, одоо аль нь, юу хийх вэ.
 import type { MyOrder, MyRoute, MyStop } from './api';
 import { isOpen } from './queue';
+import { t } from '@/i18n/t';
 
 /** Ачих цэг — явсны дараа, эсвэл захиалга нь дууссан бол; буулгах цэг — бүх захиалга нь дууссан бол. */
 export const stopDone = (s: MyStop): boolean =>
@@ -23,25 +24,25 @@ export function stopTitle(s: MyStop): string {
 }
 export function summary(s: MyStop): string {
   const goods = s.orders.map((o) => o.goods).filter((g): g is string => g !== null);
-  const kind = onlyPickup(s) && s.orders.some((o) => o.action === 'pickup') ? 'Ачилт' : 'Хүргэлт';
+  const kind = onlyPickup(s) && s.orders.some((o) => o.action === 'pickup') ? t('Ачилт') : t('Хүргэлт');
   const [first] = goods;
-  return [kind, s.orders.length > 1 ? `${s.orders.length} захиалга` : first].filter(Boolean).join(' · ');
+  return [kind, s.orders.length > 1 ? t('{0} захиалга', s.orders.length) : first].filter(Boolean).join(' · ');
 }
 export const STATUS: Record<MyOrder['status'], string> = {
-  new: 'Хасагдсан',
-  assigned: 'Шинэ',
-  accepted: 'Хүлээн авсан',
-  in_progress: 'Замдаа',
-  delivered: 'Хүргэсэн',
-  failed: 'Амжилтгүй',
-  cancelled: 'Цуцалсан',
+  new: t('Хасагдсан'),
+  assigned: t('Шинэ'),
+  accepted: t('Хүлээн авсан'),
+  in_progress: t('Замдаа'),
+  delivered: t('Хүргэсэн'),
+  failed: t('Амжилтгүй'),
+  cancelled: t('Цуцалсан'),
 };
 export const REASONS = {
-  absent: 'Хүлээн авах хүн байгаагүй',
-  refused: 'Авахаас татгалзсан',
-  address: 'Хаяг олдоогүй',
-  damaged: 'Бараа гэмтсэн',
-  no_time: 'Амжаагүй',
-  other: 'Бусад',
+  absent: t('Хүлээн авах хүн байгаагүй'),
+  refused: t('Авахаас татгалзсан'),
+  address: t('Хаяг олдоогүй'),
+  damaged: t('Бараа гэмтсэн'),
+  no_time: t('Амжаагүй'),
+  other: t('Бусад'),
 } as const;
 export type Reason = keyof typeof REASONS;

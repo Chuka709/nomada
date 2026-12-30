@@ -9,6 +9,7 @@ import { PushProvider } from '@/push';
 import { usePalette } from '@/theme';
 import { Button, Loading, Screen, T, Title } from '@/ui';
 import { useWorkState, WorkProvider } from '@/work';
+import { t } from '@/i18n/t';
 
 export default function DriverLayout() {
   return (
@@ -19,7 +20,7 @@ export default function DriverLayout() {
 }
 
 const TERMS = { version: CONSENT_VERSION, sections: CONSENT };
-const TITLE = { offline: 'Холбогдож чадсангүй', blocked: 'Эрх хаалттай' } as const;
+const TITLE = { offline: t('Холбогдож чадсангүй'), blocked: t('Эрх хаалттай') } as const;
 
 function Gate() {
   const { state, sync } = useWorkState();
@@ -31,12 +32,12 @@ function Gate() {
   // Эрх хаагдсан бол хадгалсан харилцагчийн мэдээллийг ч харуулахгүй.
   if (error && (!profile || error.kind === 'blocked')) {
     return (
-      <Screen footer={<Button label="Дахин оролдох" onPress={retry} />}>
+      <Screen footer={<Button label={t('Дахин оролдох')} onPress={retry} />}>
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>{error.kind === 'offline' || error.kind === 'blocked' ? TITLE[error.kind] : 'Түр саатлаа'}</Title>
+          <Title>{error.kind === 'offline' || error.kind === 'blocked' ? TITLE[error.kind] : t('Түр саатлаа')}</Title>
           <T tone="muted">{error.message}</T>
           {state.items.length > 0 ? (
-            <T tone="muted">Илгээгдээгүй {state.items.length} үйлдэл утсанд хадгалагдсан хэвээр.</T>
+            <T tone="muted">{t('Илгээгдээгүй {0} үйлдэл утсанд хадгалагдсан хэвээр.', state.items.length)}</T>
           ) : null}
         </View>
       </Screen>

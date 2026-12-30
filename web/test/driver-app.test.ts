@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { accessText, type AppAccess, inviteUrl, openAppAccess } from '@/drivers/app-access-api';
+import { NextRequest } from 'next/server';
 import { proxy } from '@/server/api-proxy';
+import { proxyRoute } from '@/server/proxy-route';
 import { driverEnv, parseServerEnv, type ServerEnv } from '@/server/env';
 import { clearedSessionCookie, readSession, safeReturnTo, sessionCookie, type Session } from '@/server/session';
 
@@ -119,4 +121,20 @@ describe('аппын эрх', () => {
     await openAppAccess('d', 'bat.1', f);
     expect(f.mock.calls.map((c) => c[1]?.body)).toEqual(['{}', '{"login":"bat.1"}']);
   });
+});
+
+it('апп хэлээ өөрөө илгээнэ; хуучин хувилбарын хөтчийн жагсаалт монгол болно', async () => {
+  const asked: (string | null)[] = [];
+  const f = vi.spyOn(globalThis, 'fetch').mockImplementation((_, init) => {
+    asked.push(new Headers(init?.headers).get('accept-language'));
+    return Promise.resolve(Response.json({}));
+  });
+  for (const lang of ['ru', 'en', 'en-US,en;q=0.9']) {
+    const req = new NextRequest('http://localhost:3000/m/api/driver-invites/check', {
+      headers: { 'accept-language': lang, cookie: 'nomada_lang=ru' },
+    });
+    await proxyRoute(driver, 'GET', req, ['driver-invites', 'check'], true);
+  }
+  expect(asked).toEqual(['ru', 'en', 'mn']);
+  f.mockRestore();
 });

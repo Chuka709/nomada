@@ -40,11 +40,33 @@ self.addEventListener('fetch', (event) => {
 });
 
 // Push (ADR-0022 §7). Ирэх зүйл нь зөвхөн төрөл: түгжээтэй дэлгэцэд нэр, хаяг, мессежийн бичвэр хэзээ ч гарахгүй.
+const PATHS = { message: '/m/chat', route: '/m/home' };
 const NOTES = {
-  message: { title: 'Шинэ мессеж', body: 'Диспетчер танд бичсэн байна', path: '/m/chat' },
-  route: { title: 'Маршрут шинэчлэгдлээ', body: 'Ажлын жагсаалтаа шалгана уу', path: '/m/home' },
+  mn: {
+    message: ['Шинэ мессеж', 'Диспетчер танд бичсэн байна'],
+    route: ['Маршрут шинэчлэгдлээ', 'Ажлын жагсаалтаа шалгана уу'],
+    other: ['Nomada', 'Шинэ мэдээлэл ирлээ'],
+  },
+  en: {
+    message: ['New message', 'Your dispatcher wrote to you'],
+    route: ['Route updated', 'Check your work list'],
+    other: ['Nomada', 'You have an update'],
+  },
+  ru: {
+    message: ['Новое сообщение', 'Вам написал диспетчер'],
+    route: ['Маршрут обновлён', 'Проверьте список работ'],
+    other: ['Nomada', 'Есть новая информация'],
+  },
 };
-const OTHER = { title: 'Nomada', body: 'Шинэ мэдээлэл ирлээ', path: '/m/home' };
+/** Аппын сонгосон хэл (`src/capabilities/language.web.ts`). Уншигдаагүй ч мэдэгдэл заавал гарна. */
+const language = async () => {
+  try {
+    const lang = await (await caches.match('/m/language'))?.text();
+    return Object.hasOwn(NOTES, lang) ? lang : 'mn';
+  } catch {
+    return 'mn';
+  }
+};
 
 self.addEventListener('push', (event) => {
   let kind;
@@ -53,17 +75,19 @@ self.addEventListener('push', (event) => {
   } catch {
     // Хоосон ирсэн ч харуулна: iOS чимээгүй push-ийн дараа бүртгэлийг цуцалдаг.
   }
-  const known = Object.hasOwn(NOTES, kind);
-  const note = known ? NOTES[kind] : OTHER;
+  const tag = Object.hasOwn(PATHS, kind) ? kind : 'other';
   event.waitUntil(
-    self.registration.showNotification(note.title, {
-      body: note.body,
-      // Ижил төрлийнх нэг л мэдэгдэл болно, гэхдээ дахин дуугарна.
-      tag: known ? kind : 'other',
-      renotify: true,
-      lang: 'mn',
-      icon: '/m/icons/icon-192.png',
-      badge: '/m/icons/badge-96.png',
+    language().then((lang) => {
+      const [title, body] = NOTES[lang][tag];
+      return self.registration.showNotification(title, {
+        body,
+        // Ижил төрлийнх нэг л мэдэгдэл болно, гэхдээ дахин дуугарна.
+        tag,
+        renotify: true,
+        lang,
+        icon: '/m/icons/icon-192.png',
+        badge: '/m/icons/badge-96.png',
+      });
     }),
   );
 });
@@ -71,14 +95,15 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const kind = event.notification.tag;
-  const { path } = Object.hasOwn(NOTES, kind) ? NOTES[kind] : OTHER;
+  const known = Object.hasOwn(PATHS, kind);
+  const path = known ? PATHS[kind] : '/m/home';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
       const app = windows.find((w) => new URL(w.url).pathname.startsWith('/m/'));
       if (!app) return self.clients.openWindow(path);
       // Фокуслаж чадаагүй ч дэлгэцээ сольсон байна.
       await app.focus().catch(() => undefined);
-      app.postMessage({ open: Object.hasOwn(NOTES, kind) ? kind : 'route' });
+      app.postMessage({ open: known ? kind : 'route' });
     }),
   );
 });

@@ -5,15 +5,16 @@ import { errorText } from '@/api';
 import { addUnit } from '@/install/api';
 import { Choice } from '@/install/Choice';
 import { Button, ErrorNote, Input, Screen, T } from '@/ui';
+import { t } from '@/i18n/t';
 
 const TYPES = [
-  { key: 'car', label: 'Суудлын' },
-  { key: 'truck', label: 'Ачааны' },
-  { key: 'bus', label: 'Автобус' },
-  { key: 'special', label: 'Тусгай техник' },
-  { key: 'trailer', label: 'Чиргүүл' },
-  { key: 'motorcycle', label: 'Мотоцикл' },
-  { key: 'other', label: 'Бусад' },
+  { key: 'car', label: t('Суудлын') },
+  { key: 'truck', label: t('Ачааны') },
+  { key: 'bus', label: t('Автобус') },
+  { key: 'special', label: t('Тусгай техник') },
+  { key: 'trailer', label: t('Чиргүүл') },
+  { key: 'motorcycle', label: t('Мотоцикл') },
+  { key: 'other', label: t('Бусад') },
 ] as const;
 
 export default function NewUnit() {
@@ -25,7 +26,7 @@ export default function NewUnit() {
   const [problem, setProblem] = useState<string | null>(null);
   const save = async () => {
     if (!plate.trim()) {
-      setProblem('Улсын дугаар оруулна уу');
+      setProblem(t('Улсын дугаар оруулна уу'));
       return;
     }
     setBusy(true);
@@ -40,25 +41,25 @@ export default function NewUnit() {
   };
   return (
     <Screen
-      back="Шинэ машин"
+      back={t('Шинэ машин')}
       fallback="/install/jobs"
       footer={
         <>
           {problem ? <ErrorNote>{problem}</ErrorNote> : null}
-          <Button label="Бүртгэх" busy={busy} onPress={() => void save()} />
+          <Button label={t('Бүртгэх')} busy={busy} onPress={() => void save()} />
         </>
       }
     >
-      <T tone="muted">Жагсаалтад байхгүй машиныг л нэмнэ.</T>
+      <T tone="muted">{t('Жагсаалтад байхгүй машиныг л нэмнэ.')}</T>
       <Input
-        label="Улсын дугаар"
+        label={t('Улсын дугаар')}
         value={plate}
         maxLength={20}
         autoComplete="off"
         autoCapitalize="characters"
         onChangeText={setPlate}
       />
-      <Choice label="Төрөл" value={type} options={TYPES} onChange={setType} />
+      <Choice label={t('Төрөл')} value={type} options={TYPES} onChange={setType} />
     </Screen>
   );
 }

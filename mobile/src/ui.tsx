@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Href, useRouter } from 'expo-router';
 import { FONT, usePalette } from './theme';
+import { t } from '@/i18n/t';
 
 type Tone = 'ink' | 'muted' | 'brand' | 'danger' | 'warning';
 type Size = 'title' | 'lead' | 'body' | 'small';
@@ -90,7 +91,7 @@ function BackBar({ title, fallback = '/home' }: { title: string; fallback?: Href
     <View style={styles.bar}>
       <Pressable
         role="button"
-        aria-label="Буцах"
+        aria-label={t('Буцах')}
         onPress={() => {
           // Хуудсыг шууд нээсэн (дахин ачаалсан) бол буцах түүх байхгүй.
           if (router.canGoBack()) router.back();
@@ -295,7 +296,7 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 export function Loading() {
   const c = usePalette();
   return (
-    <View style={[styles.center, { backgroundColor: c.surface }]} role="status" aria-label="Ачаалж байна">
+    <View style={[styles.center, { backgroundColor: c.surface }]} role="status" aria-label={t('Ачаалж байна')}>
       <ActivityIndicator size="large" color={c.brand} />
     </View>
   );

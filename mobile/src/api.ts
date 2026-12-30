@@ -1,6 +1,7 @@
 // Аппын API дуудлага. Вэбд `/m/api/*` (BFF): token хөтчид байхгүй, cookie автоматаар явна.
 import { z } from 'zod';
 import { capabilities, type PushDevice } from './capabilities';
+import { language, t } from '@/i18n/t';
 
 // CSP-д `unsafe-eval` байхгүй: zod-ийн JIT-ийг унтраана.
 z.config({ jitless: true });
@@ -21,7 +22,7 @@ export class ApiError extends Error {
 }
 
 export const errorText = (err: unknown): string =>
-  err instanceof ApiError ? err.message : 'Алдаа гарлаа. Дахин оролдоно уу';
+  err instanceof ApiError ? err.message : t('Алдаа гарлаа. Дахин оролдоно уу');
 
 const Problem = z.union([
   z.object({ detail: z.string() }).transform((x) => x.detail),
@@ -33,23 +34,27 @@ const Code = z.object({ code: z.string() });
 export function failureOf(status: number, body: unknown): ApiError {
   const parsed = Problem.safeParse(body);
   const detail = parsed.success ? parsed.data.slice(0, 300) : null;
-  if (status === 401) return new ApiError('signed_out', 'Дахин нэвтэрнэ үү');
+  if (status === 401) return new ApiError('signed_out', t('Дахин нэвтэрнэ үү'));
   if (status === 402 || status === 403)
-    return new ApiError('blocked', 'Аппын эрх хаалттай байна. Диспетчертээ хандана уу');
-  if (status === 410) return new ApiError('gone', detail ?? 'Холбоос хүчингүй болсон. Диспетчерээсээ шинийг аваарай');
+    return new ApiError('blocked', t('Аппын эрх хаалттай байна. Диспетчертээ хандана уу'));
+  if (status === 410)
+    return new ApiError('gone', detail ?? t('Холбоос хүчингүй болсон. Диспетчерээсээ шинийг аваарай'));
   // 408, 429: түр зуурынх. Дараалалд байгаа үйлдлийг «татгалзсан» гэж тооцохгүй.
   if (status >= 500 || status === 408 || status === 429)
-    return new ApiError('server', 'Сервер түр ажиллахгүй байна. Хэсэг хүлээгээд дахин оролдоно уу');
-  return new ApiError('rejected', detail ?? 'Хүсэлтийг хүлээж авсангүй', Code.safeParse(body).data?.code ?? null);
+    return new ApiError('server', t('Сервер түр ажиллахгүй байна. Хэсэг хүлээгээд дахин оролдоно уу'));
+  return new ApiError('rejected', detail ?? t('Хүсэлтийг хүлээж авсангүй'), Code.safeParse(body).data?.code ?? null);
 }
 
 const UPLOAD_TIMEOUT_MS = 60_000;
 const init = (body: unknown, name?: string): RequestInit => {
-  if (body === undefined) return { method: 'GET', signal: AbortSignal.timeout(TIMEOUT_MS) };
+  // Алдааны тайлбарыг сервер энэ хэлээр бичнэ (ADR-0033). Заагаагүй бол хөтөч өөрийнхөө хэлийг илгээдэг.
+  const lang = { 'accept-language': language };
+  if (body === undefined) return { method: 'GET', headers: lang, signal: AbortSignal.timeout(TIMEOUT_MS) };
   if (body instanceof Blob)
     return {
       method: 'PUT',
       headers: {
+        ...lang,
         'content-type': body.type,
         ...(name === undefined ? {} : { 'x-file-name': encodeURIComponent(name) }),
       },
@@ -58,7 +63,7 @@ const init = (body: unknown, name?: string): RequestInit => {
     };
   return {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { ...lang, 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   };
@@ -79,11 +84,11 @@ export async function call<T extends z.ZodType>(
     const text = await res.text();
     data = text === '' ? null : safeJson(text);
   } catch {
-    throw new ApiError('offline', 'Сүлжээ алга. Холболтоо шалгаад дахин оролдоно уу');
+    throw new ApiError('offline', t('Сүлжээ алга. Холболтоо шалгаад дахин оролдоно уу'));
   }
   if (!res.ok) throw failureOf(res.status, data);
   const parsed = schema.safeParse(data);
-  if (!parsed.success) throw new ApiError('server', 'Серверийн хариу ойлгомжгүй байна. Аппаа шинэчилнэ үү');
+  if (!parsed.success) throw new ApiError('server', t('Серверийн хариу ойлгомжгүй байна. Аппаа шинэчилнэ үү'));
   return parsed.data;
 }
 function safeJson(text: string): unknown {

@@ -1,5 +1,6 @@
 // Шалгалтын мөрүүдийн бичвэр (ADR-0023 §4). «Муу» гэж хэзээ ч хэлэхгүй: болсон, хүлээж байна, илгээдэггүй.
 import type { Checks } from './api';
+import { t } from '@/i18n/t';
 
 export type Tone = 'ok' | 'waiting' | 'none';
 export interface CheckRow {
@@ -8,7 +9,7 @@ export interface CheckRow {
   tone: Tone;
   text: string;
 }
-const NOT_SENT = 'Энэ төхөөрөмж илгээдэггүй';
+const NOT_SENT = t('Энэ төхөөрөмж илгээдэггүй');
 const TONE = { ok: 'ok', waiting: 'waiting', not_sent: 'none', not_wired: 'none' } as const;
 
 export function checkRows(c: Checks): CheckRow[] {
@@ -17,9 +18,9 @@ export function checkRows(c: Checks): CheckRow[] {
   return [
     {
       key: 'connection',
-      title: 'Холболт',
+      title: t('Холболт'),
       tone: TONE[c.connection.status],
-      text: heard ? `Өгөгдөл ирж байна · ${c.connection.messages} мессеж` : 'Эхний мессежийг хүлээж байна',
+      text: heard ? t('Өгөгдөл ирж байна · {0} мессеж', c.connection.messages) : t('Эхний мессежийг хүлээж байна'),
     },
     {
       key: 'gps',
@@ -27,44 +28,46 @@ export function checkRows(c: Checks): CheckRow[] {
       tone: TONE[gps.status],
       text:
         gps.status === 'ok'
-          ? `Байршил тогтлоо${gps.satellites === null ? '' : ` · ${gps.satellites} дагуул`}`
+          ? gps.satellites === null
+            ? t('Байршил тогтлоо')
+            : t('Байршил тогтлоо · {0} дагуул', gps.satellites)
           : gps.status === 'not_sent'
-            ? 'Байршил ирээгүй байна. Антенны байрлалаа шалгана уу'
+            ? t('Байршил ирээгүй байна. Антенны байрлалаа шалгана уу')
             : heard
-              ? 'Байршил тогтоож байна. Машинаа ил газар гаргана уу'
-              : 'Холболтын дараа шалгана',
+              ? t('Байршил тогтоож байна. Машинаа ил газар гаргана уу')
+              : t('Холболтын дараа шалгана'),
     },
     {
       key: 'ignition',
-      title: 'Асаалт',
+      title: t('Асаалт'),
       tone: TONE[ign.status],
       text:
         ign.status === 'ok'
-          ? 'Асаасан, унтраасан хоёулаа ирлээ'
+          ? t('Асаасан, унтраасан хоёулаа ирлээ')
           : ign.status === 'not_wired'
-            ? 'Утас холбоогүй'
+            ? t('Утас холбоогүй')
             : ign.status === 'not_sent'
               ? NOT_SENT
               : ign.seen_on
-                ? 'Асаасан нь ирлээ. Одоо түлхүүрээ унтраана уу'
+                ? t('Асаасан нь ирлээ. Одоо түлхүүрээ унтраана уу')
                 : ign.seen_off
-                  ? 'Унтраасан нь ирлээ. Одоо түлхүүрээ асаана уу'
+                  ? t('Унтраасан нь ирлээ. Одоо түлхүүрээ асаана уу')
                   : heard
-                    ? 'Түлхүүрээ асаагаад, дараа нь унтраана уу'
-                    : 'Холболтын дараа шалгана',
+                    ? t('Түлхүүрээ асаагаад, дараа нь унтраана уу')
+                    : t('Холболтын дараа шалгана'),
     },
     {
       key: 'power',
-      title: 'Гадаад тэжээл',
+      title: t('Гадаад тэжээл'),
       tone: TONE[power.status],
       text:
         power.status === 'ok' && power.volts !== null
-          ? `${power.volts.toFixed(1)} В`
+          ? t('{0} В', power.volts.toFixed(1))
           : power.status === 'not_sent'
             ? NOT_SENT
             : heard
-              ? 'Хүлээж байна'
-              : 'Холболтын дараа шалгана',
+              ? t('Хүлээж байна')
+              : t('Холболтын дараа шалгана'),
     },
   ];
 }
@@ -75,7 +78,7 @@ export const waitedMin = (c: Checks): number =>
 /** Холбогдоогүй удвал шалгах зүйлсийг санал болгоно. */
 export const HINT_AFTER_MIN = 3;
 export const HINTS = [
-  'Тэжээл: төхөөрөмжийн гэрэл асаж байна уу',
-  'SIM карт: зөв суусан, дата эрхтэй, PIN кодгүй юу',
-  'APN, серверийн хаяг, порт: «Тохируулах заавар»-ын командуудыг илгээсэн үү',
+  t('Тэжээл: төхөөрөмжийн гэрэл асаж байна уу'),
+  t('SIM карт: зөв суусан, дата эрхтэй, PIN кодгүй юу'),
+  t('APN, серверийн хаяг, порт: «Тохируулах заавар»-ын командуудыг илгээсэн үү'),
 ];

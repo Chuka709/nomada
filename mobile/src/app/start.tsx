@@ -5,6 +5,7 @@ import { activate, ApiError, checkInvite, errorText, type Invite } from '@/api';
 import { capabilities } from '@/capabilities';
 import { ChoosePin } from '@/ChoosePin';
 import { Button, Loading, Screen, T, Title } from '@/ui';
+import { t } from '@/i18n/t';
 
 export default function Start() {
   const [token] = useState(() => capabilities.inviteToken());
@@ -33,13 +34,13 @@ export default function Start() {
   };
   if (ready) {
     return (
-      <Screen footer={<Button label="Нэвтрэх" onPress={signIn} />}>
+      <Screen footer={<Button label={t('Нэвтрэх')} onPress={signIn} />}>
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>PIN бэлэн боллоо</Title>
+          <Title>{t('PIN бэлэн боллоо')}</Title>
           <T>
-            Нэвтрэх нэр: <T style={{ fontWeight: '600' }}>{ready}</T>
+            {t('Нэвтрэх нэр:')} <T style={{ fontWeight: '600' }}>{ready}</T>
           </T>
-          <T tone="muted">PIN-ээ хэнд ч бүү хэлээрэй. Диспетчер ч асуухгүй.</T>
+          <T tone="muted">{t('PIN-ээ хэнд ч бүү хэлээрэй. Диспетчер ч асуухгүй.')}</T>
         </View>
       </Screen>
     );
@@ -51,20 +52,20 @@ export default function Start() {
           <>
             {failure?.retry ? (
               <Button
-                label="Дахин оролдох"
+                label={t('Дахин оролдох')}
                 onPress={() => {
                   setFailure(null);
                   setAttempt((n) => n + 1);
                 }}
               />
             ) : null}
-            <Button label="PIN-тэй бол нэвтрэх" kind="secondary" onPress={signIn} />
+            <Button label={t('PIN-тэй бол нэвтрэх')} kind="secondary" onPress={signIn} />
           </>
         }
       >
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>Холбоос нээгдсэнгүй</Title>
-          <T tone="muted">{failure?.text ?? 'Холбоос бүрэн биш байна. QR-ыг дахин уншуулна уу.'}</T>
+          <Title>{t('Холбоос нээгдсэнгүй')}</Title>
+          <T tone="muted">{failure?.text ?? t('Холбоос бүрэн биш байна. QR-ыг дахин уншуулна уу.')}</T>
         </View>
       </Screen>
     );

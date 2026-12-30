@@ -12,6 +12,8 @@ import { dropPending, usePending } from '@/install/photos';
 import { InstallCard } from '@/InstallCard';
 import { usePalette } from '@/theme';
 import { Button, Card, ErrorNote, Loading, Screen, T, Title } from '@/ui';
+import { LanguageSetting } from '@/LanguagePicker';
+import { t } from '@/i18n/t';
 
 const TERMS = { version: CONSENT_VERSION, sections: CONSENT };
 interface Loaded {
@@ -84,19 +86,19 @@ export default function InstallerJobs() {
       <Screen
         footer={
           error.kind === 'blocked' ? (
-            <SignOut label="Дахин нэвтрэх" kind="primary" />
+            <SignOut label={t('Дахин нэвтрэх')} kind="primary" />
           ) : (
-            <Button label="Дахин оролдох" onPress={() => void load()} />
+            <Button label={t('Дахин оролдох')} onPress={() => void load()} />
           )
         }
       >
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
           <Title>
             {error.kind === 'offline'
-              ? 'Холбогдож чадсангүй'
+              ? t('Холбогдож чадсангүй')
               : error.kind === 'blocked'
-                ? 'Дахин нэвтрэх хэрэгтэй'
-                : 'Түр саатлаа'}
+                ? t('Дахин нэвтрэх хэрэгтэй')
+                : t('Түр саатлаа')}
           </Title>
           <T tone="muted">{error.message}</T>
         </View>
@@ -119,16 +121,16 @@ export default function InstallerJobs() {
   return (
     <Screen>
       <View style={{ gap: 4 }}>
-        <Title>Миний ажлууд</Title>
+        <Title>{t('Миний ажлууд')}</Title>
         <T tone="muted">{profile.login}</T>
       </View>
       {error ? <ErrorNote>{error.message}</ErrorNote> : null}
-      {refused ? <ErrorNote>Шинэ ажлыг авч чадсангүй. {refused}</ErrorNote> : null}
+      {refused ? <ErrorNote>{t('Шинэ ажлыг авч чадсангүй. {0}', refused)}</ErrorNote> : null}
       {jobs.length === 0 ? (
         <Card>
-          <T size="lead">Нээлттэй ажил алга</T>
+          <T size="lead">{t('Нээлттэй ажил алга')}</T>
           <T size="small" tone="muted">
-            Ажил өгсөн хүн тань холбоос эсвэл QR илгээнэ. Нээмэгц энд гарч ирнэ.
+            {t('Ажил өгсөн хүн тань холбоос эсвэл QR илгээнэ. Нээмэгц энд гарч ирнэ.')}
           </T>
         </Card>
       ) : (
@@ -136,8 +138,9 @@ export default function InstallerJobs() {
       )}
       <Stuck jobs={jobs} />
       <InstallCard />
+      <LanguageSetting />
       <View style={{ marginTop: 'auto' }}>
-        <SignOut label="Гарах" kind="secondary" />
+        <SignOut label={t('Гарах')} kind="secondary" />
       </View>
     </Screen>
   );
@@ -152,14 +155,15 @@ function Stuck({ jobs }: { jobs: InstallerJob[] }) {
   if (lost.length === 0) return null;
   return (
     <Card tone="warning">
-      <T style={{ fontWeight: '600' }}>{lost.length} зураг илгээгдсэнгүй</T>
+      <T style={{ fontWeight: '600' }}>{t('{0} зураг илгээгдсэнгүй', lost.length)}</T>
       <T size="small">
-        Ажил хаагдсан эсвэл машин нь хасагдсан тул хүлээж авахгүй. Хэрэгтэй бол ажил өгсөн хүндээ хэлж ажлыг дахин авна
-        уу.
+        {t(
+          'Ажил хаагдсан эсвэл машин нь хасагдсан тул хүлээж авахгүй. Хэрэгтэй бол ажил өгсөн хүндээ хэлж ажлыг дахин авна уу.',
+        )}
       </T>
       <Button
         kind="secondary"
-        label="Утаснаас устгах"
+        label={t('Утаснаас устгах')}
         onPress={() => {
           for (const p of lost) void dropPending(p.id);
         }}
@@ -169,9 +173,9 @@ function Stuck({ jobs }: { jobs: InstallerJob[] }) {
 }
 
 const STATE = {
-  todo: ['Хийгээгүй', 'muted'],
-  installed: ['Дуусгаагүй', 'warning'],
-  finished: ['Дууссан', 'brand'],
+  todo: [t('Хийгээгүй'), 'muted'],
+  installed: [t('Дуусгаагүй'), 'warning'],
+  finished: [t('Дууссан'), 'brand'],
 } as const;
 
 function Job({ job, now }: { job: InstallerJob; now: number }) {
@@ -222,7 +226,7 @@ function Job({ job, now }: { job: InstallerJob; now: number }) {
                 ) : null}
               </View>
               <T size="small" tone={tone}>
-                {u.state === 'todo' && u.has_device ? 'Төхөөрөмжтэй' : state}
+                {u.state === 'todo' && u.has_device ? t('Төхөөрөмжтэй') : state}
               </T>
               <T tone="muted" aria-hidden>
                 ›
@@ -232,14 +236,14 @@ function Job({ job, now }: { job: InstallerJob; now: number }) {
         })}
         {job.units.length === 0 ? (
           <View style={{ padding: 16 }}>
-            <T tone="muted">Машин нэмээгүй байна.</T>
+            <T tone="muted">{t('Машин нэмээгүй байна.')}</T>
           </View>
         ) : null}
       </View>
       {spare > 0 ? (
         <Button
           kind="secondary"
-          label={`Шинэ машин нэмэх · ${spare} үлдсэн`}
+          label={t('Шинэ машин нэмэх · {0} үлдсэн', spare)}
           onPress={() => {
             router.push({ pathname: '/install/new/[job]', params: { job: job.id } });
           }}
@@ -247,7 +251,7 @@ function Job({ job, now }: { job: InstallerJob; now: number }) {
       ) : null}
       <Button
         kind={allDone ? 'primary' : 'secondary'}
-        label="Ажлыг дуусгах"
+        label={t('Ажлыг дуусгах')}
         onPress={() => {
           router.push({ pathname: '/install/finish/[job]', params: { job: job.id } });
         }}
@@ -262,7 +266,7 @@ function SignOut({ label, kind }: { label: string; kind: 'primary' | 'secondary'
   const router = useRouter();
   return (
     <View style={{ gap: 12 }}>
-      {failed ? <ErrorNote>Гарч чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу.</ErrorNote> : null}
+      {failed ? <ErrorNote>{t('Гарч чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу.')}</ErrorNote> : null}
       <Button
         label={label}
         kind={kind}

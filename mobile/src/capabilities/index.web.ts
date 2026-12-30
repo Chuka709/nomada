@@ -1,3 +1,5 @@
+import { language, t } from '@/i18n/t';
+import { markPage, tellWorker } from './language';
 import { pickFile, takePhoto } from './photo.web';
 import { push } from './push.web';
 import { store } from './store.web';
@@ -89,7 +91,7 @@ export const capabilities: Capabilities = {
   apiBase: '/m/api',
   installApiBase: '/m/install/api',
   signIn(login, mode = 'driver') {
-    const q = new URLSearchParams({ to: HOME[mode], ...(login ? { login } : {}) });
+    const q = new URLSearchParams({ to: HOME[mode], lang: language, ...(login ? { login } : {}) });
     window.location.assign(`${BASE[mode]}/auth/login?${q.toString()}`);
   },
   async signOut(mode = 'driver') {
@@ -144,6 +146,9 @@ export const capabilities: Capabilities = {
     announce();
   },
   start() {
+    markPage(language, t('Nomada Жолооч'));
+    // Хөтөч кэшийг цэвэрлэсэн байж болно: асах бүрд дахин хэлнэ.
+    void tellWorker(language).catch(() => undefined);
     // Илгээгдээгүй хүргэлтийг хөтөч зай суллахдаа устгахгүй байхыг хүснэ (iOS зөвхөн суулгасан аппад).
     if ('storage' in navigator && 'persist' in navigator.storage) void navigator.storage.persist().catch(() => false);
     // Нээлттэй апп дээр өөр холбоос нээвэл хөтөч хуудсыг дахин ачаалдаггүй.

@@ -5,6 +5,8 @@ import { ApiError, errorText } from '@/api';
 import { PIN_LENGTH, pinProblem } from '@/pin';
 import { FONT, usePalette } from '@/theme';
 import { Button, ErrorNote, Screen, T, Title } from '@/ui';
+import { LanguagePicker } from '@/LanguagePicker';
+import { t } from '@/i18n/t';
 
 export function ChoosePin({
   invite,
@@ -23,10 +25,10 @@ export function ChoosePin({
   const [busy, setBusy] = useState(false);
   // Бичиж дуусмагц хэлнэ, дундуур нь биш.
   const live = pin.length === PIN_LENGTH ? pinProblem(pin, invite.login) : null;
-  const differs = again.length === PIN_LENGTH && again !== pin ? 'Хоёр PIN таарахгүй байна' : null;
+  const differs = again.length === PIN_LENGTH && again !== pin ? t('Хоёр PIN таарахгүй байна') : null;
 
   const submit = () => {
-    const problem = pinProblem(pin, invite.login) ?? (again === pin ? null : 'Хоёр PIN таарахгүй байна');
+    const problem = pinProblem(pin, invite.login) ?? (again === pin ? null : t('Хоёр PIN таарахгүй байна'));
     setError(problem);
     if (problem) return;
     setBusy(true);
@@ -45,15 +47,16 @@ export function ChoosePin({
       });
   };
   return (
-    <Screen footer={<Button label="PIN тавих" busy={busy} onPress={submit} />}>
+    <Screen footer={<Button label={t('PIN тавих')} busy={busy} onPress={submit} />}>
+      <LanguagePicker />
       <View style={{ gap: 4 }}>
         <T size="small" tone="muted">
           {invite.organization}
         </T>
-        <Title>Сайн байна уу, {invite.name}</Title>
+        <Title>{t('Сайн байна уу, {0}', invite.name)}</Title>
       </View>
       <T tone="muted">
-        Аппад нэвтрэх 6 оронтой PIN-ээ сонгоно уу. Төрсөн өдөр, утасны дугаараас өөр тоо байвал найдвартай.
+        {t('Аппад нэвтрэх 6 оронтой PIN-ээ сонгоно уу. Төрсөн өдөр, утасны дугаараас өөр тоо байвал найдвартай.')}
       </T>
       <PinField
         label="PIN"
@@ -66,7 +69,7 @@ export function ChoosePin({
         }}
       />
       <PinField
-        label="PIN-ээ давтах"
+        label={t('PIN-ээ давтах')}
         value={again}
         problem={differs}
         onChange={(v) => {

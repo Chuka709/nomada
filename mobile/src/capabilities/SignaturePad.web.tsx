@@ -1,6 +1,7 @@
 // Гарын үсэг: хуруу, үзэг. Цаас шиг цагаан дэвсгэртэй PNG (`web/src/orders/SignaturePad.tsx`-тэй ижил).
 import { type PointerEvent, useEffect, useRef } from 'react';
 import type { SignatureProps } from './signature';
+import { t } from '@/i18n/t';
 
 const W = 840;
 const H = 360;
@@ -34,7 +35,7 @@ export function SignaturePad({ onChange }: SignatureProps) {
       width={W}
       height={H}
       role="img"
-      aria-label="Гарын үсэг зурах талбар"
+      aria-label={t('Гарын үсэг зурах талбар')}
       // Зурах үед хуудас гүйлгэгдэхгүй.
       style={{ width: '100%', aspectRatio: `${W} / ${H}`, touchAction: 'none', borderRadius: 10, background: '#fff' }}
       onPointerDown={(e) => {

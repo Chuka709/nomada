@@ -26,7 +26,7 @@ describe('мэдэгдлийн төлөв', () => {
 describe('service worker', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
   type Handler = (e: unknown) => void;
-  const run = () => {
+  const run = (lang?: string) => {
     const on: Record<string, Handler> = {};
     const shown: { title: string; options: { body: string; tag: string } }[] = [];
     const windows: { url: string; focus: () => Promise<unknown>; postMessage: (m: unknown) => void }[] = [];
@@ -47,7 +47,9 @@ describe('service worker', () => {
       },
     };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval -- сервер worker модуль биш, өөрийн файл
-    (new Function('self', 'caches', sw) as (s: unknown, c: unknown) => void)(self, {});
+    (new Function('self', 'caches', sw) as (s: unknown, c: unknown) => void)(self, {
+      match: () => (lang === undefined ? Promise.reject(new Error('кэш алга')) : Promise.resolve(new Response(lang))),
+    });
     const fire = async (type: string, e: object) => {
       const waits: Promise<unknown>[] = [];
       on[type]?.({ ...e, waitUntil: (p: Promise<unknown>) => void waits.push(p) });
@@ -64,6 +66,17 @@ describe('service worker', () => {
     await w.fire('push', { data: null });
     expect(w.shown.map((s) => s.title)).toEqual(['Шинэ мессеж', 'Nomada', 'Nomada']);
     expect(w.shown[0]?.options.tag).toBe('message');
+  });
+  it('мэдэгдэл аппын сонгосон хэлээр; танихгүй хэл монгол', async () => {
+    for (const [lang, title] of [
+      ['en', 'New message'],
+      ['ru', 'Новое сообщение'],
+      ['de', 'Шинэ мессеж'],
+    ]) {
+      const w = run(lang);
+      await w.fire('push', data({ kind: 'message' }));
+      expect(w.shown[0]?.title).toBe(title);
+    }
   });
   it('дарахад нээлттэй аппыг, байхгүй бол шинээр нээнэ', async () => {
     const w = run();

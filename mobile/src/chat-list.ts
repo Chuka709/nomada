@@ -2,7 +2,8 @@
 import { z } from 'zod';
 import { type ChatMessage, ChatMessages, ChatRead } from './api';
 import { capabilities } from './capabilities';
-import { clock, dayOffset, isoDate } from './dates';
+import { clock, dayMonth, dayOffset, isoDate } from './dates';
+import { t as tr } from '@/i18n/t';
 
 /** Чаттай холбоотой бүх түлхүүрийн угтвар: гарах, эрх хаагдахад хамт арилна. */
 export const CHAT_KEYS = 'chat';
@@ -45,11 +46,11 @@ export const lastFromStaff = (t: Thread): number => t.messages.findLast((m) => m
 export function dayLabel(iso: string, now: number, timezone: string): string {
   const date = isoDate(Date.parse(iso), timezone);
   const offset = dayOffset(date, now, timezone);
-  if (offset >= 0) return 'Өнөөдөр';
-  if (offset === -1) return 'Өчигдөр';
-  const [y = '', m = '', d = ''] = date.split('-');
-  const short = `${Number(m)}-р сарын ${Number(d)}`;
-  return isoDate(now, timezone).startsWith(y) ? short : `${y} оны ${short}`;
+  if (offset >= 0) return tr('Өнөөдөр');
+  if (offset === -1) return tr('Өчигдөр');
+  const y = date.slice(0, 4);
+  const short = dayMonth(date);
+  return isoDate(now, timezone).startsWith(y) ? short : tr('{0} оны {1}', y, short);
 }
 /** Өөрийнхөө мессежийг бичсэн цагаар нь, ирснийг ирсэн цагаар нь. */
 const timeOf = (m: ChatMessage): string => (m.sender === 'driver' ? m.written_at : m.received_at);

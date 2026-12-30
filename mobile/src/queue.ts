@@ -13,6 +13,7 @@ import {
   sendText,
 } from './api';
 import { capabilities } from './capabilities';
+import { t } from '@/i18n/t';
 
 const Base = { id: z.string(), occurred_at: z.string(), label: z.string(), problem: z.string().nullable() };
 const Proof = z.object({
@@ -98,9 +99,9 @@ export async function discard(driver: string, id: string): Promise<void> {
   await capabilities.store.remove(filesOf(item).map(fileKey));
 }
 
-async function fileOf(id: string, what = 'Зураг'): Promise<Blob> {
+async function fileOf(id: string, what = t('Зураг')): Promise<Blob> {
   const image = await capabilities.store.get(fileKey(id));
-  if (!(image instanceof Blob)) throw new ApiError('rejected', `${what} утаснаас устсан байна`);
+  if (!(image instanceof Blob)) throw new ApiError('rejected', t('{0} утаснаас устсан байна', what));
   return image;
 }
 function sendMessage(i: MessageItem): Promise<ChatMessage> {
@@ -111,7 +112,7 @@ function sendMessage(i: MessageItem): Promise<ChatMessage> {
     sent_at: new Date().toISOString(),
   };
   return i.photo
-    ? fileOf(i.photo, i.file ? 'Файл' : 'Зураг').then((image) => sendFile(m, image, i.file?.name))
+    ? fileOf(i.photo, i.file ? t('Файл') : t('Зураг')).then((image) => sendFile(m, image, i.file?.name))
     : sendText({ ...m, body: i.body ?? '' });
 }
 async function send(driver: string, i: Item): Promise<ActionResult | ChatMessage> {

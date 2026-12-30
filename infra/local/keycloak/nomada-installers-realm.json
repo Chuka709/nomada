@@ -3,9 +3,7 @@
   "displayName": "Nomada Суурилуулагч",
   "loginTheme": "nomada-installer",
   "internationalizationEnabled": true,
-  "supportedLocales": [
-    "mn"
-  ],
+  "supportedLocales": ["mn", "en", "ru"],
   "defaultLocale": "mn",
   "enabled": true,
   "registrationAllowed": false,

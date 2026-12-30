@@ -14,11 +14,12 @@ import { SyncNote } from '@/SyncNote';
 import { usePalette } from '@/theme';
 import { Button, Card, Row, Screen, Segmented, T, Title } from '@/ui';
 import { useWork } from '@/work';
+import { t } from '@/i18n/t';
 
 const DAYS = [
-  { key: -1, label: 'Өчигдөр' },
-  { key: 0, label: 'Өнөөдөр' },
-  { key: 1, label: 'Маргааш' },
+  { key: -1, label: t('Өчигдөр') },
+  { key: 0, label: t('Өнөөдөр') },
+  { key: 1, label: t('Маргааш') },
 ];
 const DAY_MS = 86_400_000;
 
@@ -45,36 +46,38 @@ export default function Home() {
         <Title>{DAYS.find((d) => d.key === day)?.label ?? ''}</Title>
       </View>
       <SyncNote />
-      <Segmented label="Өдөр" value={day} options={DAYS} onChange={setDay} />
+      <Segmented label={t('Өдөр')} value={day} options={DAYS} onChange={setDay} />
       {unit ? (
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1 }}>
               <T size="small" tone="muted">
-                Таны машин
+                {t('Таны машин')}
               </T>
               <T size="lead">{unitLabel(unit)}</T>
             </View>
-            {canChoose ? <Button label="Солих" kind="secondary" onPress={choose} /> : null}
+            {canChoose ? <Button label={t('Солих')} kind="secondary" onPress={choose} /> : null}
           </View>
         </Card>
       ) : (
         <Card>
-          <T size="lead">{canChoose ? 'Аль машинд явах вэ?' : 'Машин оноогоогүй байна'}</T>
+          <T size="lead">{canChoose ? t('Аль машинд явах вэ?') : t('Машин оноогоогүй байна')}</T>
           <T size="small" tone="muted">
-            {canChoose ? 'Машинаа сонговол маршрут энд харагдана.' : 'Диспетчер машин оноомогц ажил энд харагдана.'}
+            {canChoose
+              ? t('Машинаа сонговол маршрут энд харагдана.')
+              : t('Диспетчер машин оноомогц ажил энд харагдана.')}
           </T>
           {canChoose ? (
             <View style={{ marginTop: 12 }}>
-              <Button label="Машинаа сонгох" onPress={choose} />
+              <Button label={t('Машинаа сонгох')} onPress={choose} />
             </View>
           ) : null}
         </Card>
       )}
       {unit && routes !== null && list.length === 0 ? (
         <View style={{ gap: 4, paddingVertical: 24 }}>
-          <T size="lead">{day === 0 ? 'Өнөөдөр маршрут алга' : 'Маршрут алга'}</T>
-          <T tone="muted">Диспетчер маршрут оноомогц энд гарч ирнэ.</T>
+          <T size="lead">{day === 0 ? t('Өнөөдөр маршрут алга') : t('Маршрут алга')}</T>
+          <T tone="muted">{t('Диспетчер маршрут оноомогц энд гарч ирнэ.')}</T>
         </View>
       ) : null}
       {list.map((r) => (
@@ -92,7 +95,7 @@ function NextStep({ route, several }: { route: MyRoute; several: boolean }) {
   const step = routeStep(route);
   if (!step) return null;
   const time = clock(route.start_at, profile.timezone);
-  const label = `${step === 'accept' ? 'Хүлээн авах' : 'Замд гарах'}${several ? ` · ${time}` : ''}`;
+  const label = `${step === 'accept' ? t('Хүлээн авах') : t('Замд гарах')}${several ? ` · ${time}` : ''}`;
   return (
     <Button
       label={label}
@@ -119,14 +122,14 @@ function RouteList({ route, timezone }: { route: MyRoute; timezone: string }) {
           <T style={{ fontWeight: '600' }}>
             {done} / {total}
           </T>{' '}
-          цэг ·{' '}
+          {t('цэг', total)} ·{' '}
           {route.started_at
-            ? `${clock(route.started_at, timezone)}-д гарсан`
-            : `${clock(route.start_at, timezone)}-д эхэлнэ`}
+            ? t('{0}-д гарсан', clock(route.started_at, timezone))
+            : t('{0}-д эхэлнэ', clock(route.start_at, timezone))}
         </T>
         <View
           role="progressbar"
-          aria-label="Дууссан цэг"
+          aria-label={t('Дууссан цэг')}
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={done}
@@ -191,7 +194,7 @@ function StopRow({
   const time = done
     ? stop.arrived_at && clock(stop.arrived_at, timezone)
     : stop.arrived_at
-      ? `${clock(stop.arrived_at, timezone)}-д ирсэн`
+      ? t('{0}-д ирсэн', clock(stop.arrived_at, timezone))
       : (eta && `~${clock(eta, timezone)}`) || (first && windowText(first.from, first.to, timezone));
   const open = () => {
     router.push(`/stop/${stop.id}`);
@@ -239,47 +242,47 @@ function StopRow({
           </T>
           {stop.orders.every((o) => o.status === 'cancelled') ? (
             <T size="small" tone="danger">
-              Цуцалсан
+              {t('Цуцалсан')}
             </T>
           ) : null}
           {failed ? (
             <T size="small" tone="danger">
-              Хүргэж чадаагүй захиалгатай
+              {t('Хүргэж чадаагүй захиалгатай')}
             </T>
           ) : null}
           {stop.orders.some((o) => o.review) ? (
             <T size="small" tone="warning">
-              Диспетчер шалгаж байна
+              {t('Диспетчер шалгаж байна')}
             </T>
           ) : null}
         </Pressable>
         {current ? (
           <Row>
             <Button
-              label={stop.arrived_at === null ? 'Навигац' : 'Мэдээлэл'}
+              label={stop.arrived_at === null ? t('Навигац') : t('Мэдээлэл')}
               kind="secondary"
               grow={1}
               onPress={open}
             />
             {stop.arrived_at === null ? (
               <Button
-                label="Ирлээ"
+                label={t('Ирлээ')}
                 grow={1.4}
                 onPress={() => {
-                  void tap({ kind: 'arrive', route_id: route.id, stop_id: stop.id, label: `Ирсэн: ${name}` });
+                  void tap({ kind: 'arrive', route_id: route.id, stop_id: stop.id, label: t('Ирсэн: {0}', name) });
                 }}
               />
             ) : onlyPickup(stop) ? (
               <Button
-                label="Ачаад явлаа"
+                label={t('Ачаад явлаа')}
                 grow={1.4}
                 onPress={() => {
-                  void tap({ kind: 'depart', route_id: route.id, stop_id: stop.id, label: `Явсан: ${name}` });
+                  void tap({ kind: 'depart', route_id: route.id, stop_id: stop.id, label: t('Явсан: {0}', name) });
                 }}
               />
             ) : (
               <Button
-                label="Хүргэх"
+                label={t('Хүргэх')}
                 grow={1.4}
                 onPress={() => {
                   const [only] = drops;
