@@ -8,7 +8,8 @@ import ru from './ru.json';
 import { type Catalog, LANG_COOKIE, type Language, parseLanguage, translate } from './t';
 
 export const CATALOGS: Record<Exclude<Language, 'mn'>, Catalog> = { en, ru };
-const script = (lang: 'en' | 'ru'): string => `globalThis.__nomada_i18n=${JSON.stringify({ lang, text: CATALOGS[lang] })}`;
+const script = (lang: 'en' | 'ru'): string =>
+  `globalThis.__nomada_i18n=${JSON.stringify({ lang, text: CATALOGS[lang] })}`;
 export const SCRIPTS = { en: script('en'), ru: script('ru') };
 const version = (s: string): string => createHash('sha256').update(s).digest('hex').slice(0, 12);
 const VERSIONS = { en: version(SCRIPTS.en), ru: version(SCRIPTS.ru) };

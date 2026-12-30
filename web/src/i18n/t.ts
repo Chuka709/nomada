@@ -36,7 +36,11 @@ const fill = (text: string, args: readonly Arg[]): string =>
         return a === null || a === undefined || a === false ? '' : String(a);
       });
 
-export function translate(at: { lang: Language; text: Catalog } | undefined, key: string, args: readonly Arg[]): string {
+export function translate(
+  at: { lang: Language; text: Catalog } | undefined,
+  key: string,
+  args: readonly Arg[],
+): string {
   const found = at?.text[key];
   // `#`-ийн ард нь утга ялгах тэмдэглэгээ.
   if (at === undefined || found === undefined) return fill(key.replace(/#[^#\s]+$/, ''), args);
