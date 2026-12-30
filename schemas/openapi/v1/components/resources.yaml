@@ -326,7 +326,7 @@ components:
           format: date-time
     MyPreferences:
       type: object
-      required: [timezone, own_timezone, organization_timezone]
+      required: [timezone, own_timezone, organization_timezone, language]
       properties:
         timezone:
           description: Үйлчилж байгаа IANA цагийн бүс — `own_timezone`, хоосон бол `organization_timezone`.
@@ -339,11 +339,19 @@ components:
           description: Тайлан, захиалга, маршрутын өдөр үргэлж үүгээр хуваагдана.
           type: string
           examples: [Asia/Ulaanbaatar]
+        language:
+          description: Вэбийн хэл. `languages` функц нээгдээгүй байгууллагад үргэлж `mn`.
+          type: string
+          enum: [mn, en, ru]
     MyPreferencesUpdate:
+      description: Дор хаяж нэг талбар, эс бөгөөс 400. Ирээгүй талбар өөрчлөгдөхгүй.
       type: object
       additionalProperties: false
-      required: [timezone]
       properties:
+        language:
+          description: '`mn`-ээс бусад нь `languages` функц нээгдсэн байгууллагад; эс бөгөөс 403.'
+          type: string
+          enum: [mn, en, ru]
         timezone:
           description: IANA нэр. `null` — байгууллагын цагийн бүс рүү буцаана.
           type: [string, 'null']

@@ -1,6 +1,7 @@
 'use client';
 // Машинуудын төлөв, бүртгэлийг store-д ачаалж, бодит цагаар шинэчилнэ. Эхний төлөв `/api/v1/states`-оос, дараа нь
 // Centrifugo; бодит цаг байхгүй үед 10 сек тутмын polling (docs/12). React state-д зөвхөн тоо, холболтын төлөв, алдаа.
+import { t } from '@/i18n/t';
 import { useEffect, useState } from 'react';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { createPollFallback } from '@/realtime/poll-fallback';
@@ -10,14 +11,14 @@ import { loadAllUnits } from './unit-info';
 import { countUnits, type UnitsStore } from './units-store';
 
 const LIVE_LABEL: Record<RealtimeStatus, string> = {
-  connecting: 'бодит цаг: холбогдож байна…',
-  live: 'бодит цаг ●',
-  reconnecting: 'бодит цаг: дахин холбогдож байна…',
-  forbidden: 'бодит цагийн шинэчлэлгүй (эрх хүрэхгүй)',
-  error: 'бодит цаг тасарсан',
+  connecting: t('бодит цаг: холбогдож байна…'),
+  live: t('бодит цаг ●'),
+  reconnecting: t('бодит цаг: дахин холбогдож байна…'),
+  forbidden: t('бодит цагийн шинэчлэлгүй (эрх хүрэхгүй)'),
+  error: t('бодит цаг тасарсан'),
 };
 /** Бодит цаг байхгүй (polling ажиллаж буй) үед төлөвийн мөрөнд нэмнэ. */
-const POLLING_LABEL = ' — 10 сек тутам шинэчилнэ';
+const POLLING_LABEL = t(' — 10 сек тутам шинэчилнэ');
 /** Эхний холболтоос бусад бүх «live биш» төлөвт polling (эрхгүй ч гэсэн — эхний төлөв хуучрахгүй). */
 const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
 
@@ -37,7 +38,7 @@ export interface LiveUnits {
 
 export function useLiveUnits(store: UnitsStore): LiveUnits {
   const [infoFailed, setInfoFailed] = useState(false);
-  const [summary, setSummary] = useState<string>('Машинуудыг ачаалж байна…');
+  const [summary, setSummary] = useState<string>(t('Машинуудыг ачаалж байна…'));
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [live, setLive] = useState<RealtimeStatus | null>(null);
@@ -58,7 +59,7 @@ export function useLiveUnits(store: UnitsStore): LiveUnits {
       if (!statesLoaded) return;
       const { units, info } = store.getState();
       const { total, placed } = countUnits(units, info);
-      setSummary(`${String(total)} машин, ${String(placed)} нь газрын зураг дээр`);
+      setSummary(t('{0} машин, {1} нь газрын зураг дээр', String(total), String(placed)));
     };
     loadAllUnits()
       .then((list) => {
@@ -111,7 +112,7 @@ export function useLiveUnits(store: UnitsStore): LiveUnits {
         }
         console.error(err);
         setSummary('');
-        setError(err instanceof Error ? err.message : 'Машинуудыг ачаалж чадсангүй');
+        setError(err instanceof Error ? err.message : t('Машинуудыг ачаалж чадсангүй'));
       });
     return () => {
       cancelled = true;

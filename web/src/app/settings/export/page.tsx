@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import DataExportSettings from '@/data-exports/DataExportSettings';
@@ -7,7 +8,7 @@ import { readSession, SESSION_COOKIE } from '@/server/session';
 import { SettingsNav } from '@/settings/SettingsNav';
 import { TopBar } from '@/shell/TopBar';
 
-export const metadata: Metadata = { title: 'Өгөгдлөө татах — Nomada' };
+export const generateMetadata = pageTitle(t('Өгөгдлөө татах'));
 export const dynamic = 'force-dynamic';
 
 const PATH = '/settings/export';

@@ -11,6 +11,7 @@ AGENTS.md
 /src/app/auth/callback/route.ts
 /src/app/auth/login/route.ts
 /src/app/auth/logout/route.ts
+/src/i18n/t.ts
 /src/installations/job-text.ts
 /src/logins/login-text.ts
 /src/server/api-proxy.ts

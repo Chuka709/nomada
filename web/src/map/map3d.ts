@@ -1,5 +1,6 @@
 // «3D» товч: газрын гадаргууг товойлгож, тэнгэр нэмж, зургийг хазайлгана. Эх: суурь газрын зургийн багц
 // (web/map3d.ts). Хэв маягт `relief-terrain` эх сурвалж хэрэгтэй.
+import { t } from '@/i18n/t';
 import type { IControl, Map as MlMap, SkySpecification } from 'maplibre-gl';
 
 export const TERRAIN_SOURCE = 'relief-terrain';
@@ -39,7 +40,7 @@ export class Map3DControl implements IControl {
     div.className = 'maplibregl-ctrl maplibregl-ctrl-group';
     const b = document.createElement('button');
     b.type = 'button';
-    b.title = '3D харагдац асаах / унтраах';
+    b.title = t('3D харагдац асаах / унтраах');
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-pressed', 'false');
     b.textContent = '3D';

@@ -1,4 +1,5 @@
 // Маягтын нийтлэг талбар: шошго, алдаа, тайлбар.
+import { t } from '@/i18n/t';
 import { type ReactNode, useId } from 'react';
 
 export function Field({
@@ -21,7 +22,7 @@ export function Field({
     <div className={wide ? 'nm-field is-wide' : 'nm-field'}>
       <label className="nm-field__label" htmlFor={id}>
         {label}
-        {optional ? <span className="nm-opt"> · заавал биш</span> : null}
+        {optional ? <span className="nm-opt"> {t('· заавал биш')}</span> : null}
       </label>
       {children(id, Boolean(error))}
       {error ? (

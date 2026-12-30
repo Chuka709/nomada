@@ -1,4 +1,5 @@
 // Координат → хаяг (M01, `POST /v1/addresses`). Ижил цэгийг дахин асуухгүй, зэрэг асуусныг нэг хүсэлтэд нэгтгэнэ.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
@@ -41,7 +42,7 @@ export function createAddressBook(
       batch.forEach((w, i) => {
         const a = data[i];
         if (a) w.done(a);
-        else w.fail(new Error('Хаягийн хариу дутуу'));
+        else w.fail(new Error(t('Хаягийн хариу дутуу')));
       });
     } catch (err) {
       for (const w of batch) w.fail(err);

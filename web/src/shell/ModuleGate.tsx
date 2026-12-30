@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ITEM_LABEL, type Module } from '@/billing/module-text';
@@ -16,10 +17,10 @@ export function ModuleGate({ module, children }: { module: Module; children: Rea
   if (!list || list.includes(module)) return children;
   return (
     <div className="nm-empty module-off">
-      <p className="nm-strong">«{ITEM_LABEL[module]}» модуль идэвхгүй байна</p>
-      <p className="nm-muted">Өмнөх өгөгдөл хадгалагдсан. Байгууллагын эзэн асаах хүсэлт илгээнэ.</p>
+      <p className="nm-strong">{t('«{0}» модуль идэвхгүй байна', ITEM_LABEL[module])}</p>
+      <p className="nm-muted">{t('Өмнөх өгөгдөл хадгалагдсан. Байгууллагын эзэн асаах хүсэлт илгээнэ.')}</p>
       <Link href="/settings/billing" className="nm-btn nm-btn--secondary nm-btn--sm">
-        Модуль, үнэ
+        {t('Модуль, үнэ')}
       </Link>
     </div>
   );

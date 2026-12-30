@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import SensorEditor from '@/sensors/SensorEditor';
@@ -6,7 +7,7 @@ import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 import { TopBar } from '@/shell/TopBar';
 
-export const metadata: Metadata = { title: 'Мэдрэгч — Nomada' };
+export const generateMetadata = pageTitle(t('Мэдрэгч'));
 export const dynamic = 'force-dynamic';
 
 // Server Component: нэвтрээгүй бол Keycloak руу. Эрхийг API шалгана (403/404). `new` — шинэ мэдрэгч.

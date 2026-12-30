@@ -1,18 +1,19 @@
 // Машин бүртгэх/засах маягт (M06, дизайн систем: ScreenUnitForm): маягтын утга ↔ API (`POST /v1/units`,
 // `PATCH /v1/units/{id}`). Маягт бүх утгыг текстээр хадгална; илгээхдээ API-ийн төрөлд хөрвүүлж шалгана.
 // Засахад зөвхөн өөрчлөгдсөн талбарыг (хоосолсныг `null`) илгээнэ — өөр хүний зэрэг хийсэн засварыг дарахгүй.
+import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS } from './load-states';
 import type { FieldDef } from './units-list';
 
 export const UNIT_TYPES = [
-  ['car', 'Суудлын'],
-  ['truck', 'Ачааны'],
-  ['bus', 'Автобус'],
-  ['special', 'Тусгай техник'],
-  ['trailer', 'Чиргүүл'],
-  ['motorcycle', 'Мотоцикл'],
-  ['other', 'Бусад'],
+  ['car', tr('Суудлын')],
+  ['truck', tr('Ачааны')],
+  ['bus', tr('Автобус')],
+  ['special', tr('Тусгай техник')],
+  ['trailer', tr('Чиргүүл')],
+  ['motorcycle', tr('Мотоцикл')],
+  ['other', tr('Бусад')],
 ] as const;
 
 export const FUEL_TYPES = ['gasoline', 'diesel', 'lpg', 'cng', 'electric', 'hybrid', 'other'] as const;
@@ -136,15 +137,15 @@ export function customPayload(
     }
     if (d.type === 'number') {
       const n = Number(raw.replace(',', '.'));
-      if (!Number.isFinite(n)) errors[d.key] = 'Тоо оруулна уу';
+      if (!Number.isFinite(n)) errors[d.key] = tr('Тоо оруулна уу');
       custom[d.key] = n;
     } else if (d.type === 'boolean') {
       custom[d.key] = raw === 'true';
     } else {
       if (d.type === 'date' && (!DATE.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`)))) {
-        errors[d.key] = 'Огноо буруу';
-      } else if (d.type === 'select' && !(d.options ?? []).includes(raw)) errors[d.key] = 'Жагсаалтаас сонгоно уу';
-      else if (d.type === 'text' && raw.length > 500) errors[d.key] = '500 тэмдэгтээс ихгүй';
+        errors[d.key] = tr('Огноо буруу');
+      } else if (d.type === 'select' && !(d.options ?? []).includes(raw)) errors[d.key] = tr('Жагсаалтаас сонгоно уу');
+      else if (d.type === 'text' && raw.length > 500) errors[d.key] = tr('500 тэмдэгтээс ихгүй');
       custom[d.key] = raw;
     }
   }
@@ -170,35 +171,35 @@ export function toPayload(
   const errors: Errors = {};
   const t = (s: string): string | null => (s.trim() === '' ? null : s.trim());
   const name = v.name.trim();
-  if (name === '') errors.name = 'Нэр оруулна уу';
-  else if (name.length > 200) errors.name = '200 тэмдэгтээс ихгүй';
+  if (name === '') errors.name = tr('Нэр оруулна уу');
+  else if (name.length > 200) errors.name = tr('200 тэмдэгтээс ихгүй');
   const plate = t(v.plate_number);
-  if (plate && plate.length > 20) errors.plate_number = '20 тэмдэгтээс ихгүй';
+  if (plate && plate.length > 20) errors.plate_number = tr('20 тэмдэгтээс ихгүй');
   const vin = t(v.vin)?.toUpperCase() ?? null;
-  if (vin && vin.length > 17) errors.vin = '17 тэмдэгтээс ихгүй';
+  if (vin && vin.length > 17) errors.vin = tr('17 тэмдэгтээс ихгүй');
   for (const k of ['make', 'model'] as const) {
     const s = t(v[k]);
-    if (s && s.length > 64) errors[k] = '64 тэмдэгтээс ихгүй';
+    if (s && s.length > 64) errors[k] = tr('64 тэмдэгтээс ихгүй');
   }
   let year: number | null = null;
   if (t(v.year)) {
     year = Number(v.year.trim());
-    if (!Number.isInteger(year) || year < 1950 || year > 2100) errors.year = '1950–2100 хоорондох он';
+    if (!Number.isInteger(year) || year < 1950 || year > 2100) errors.year = tr('1950–2100 хоорондох он');
   }
   let capacity: number | null = null;
   if (t(v.capacity_t)) {
     const tons = Number(v.capacity_t.trim().replace(',', '.'));
     capacity = Math.round(tons * 1000);
-    if (!Number.isFinite(tons) || capacity < 0 || capacity > 200_000) errors.capacity_t = '0–200 тонн';
+    if (!Number.isFinite(tons) || capacity < 0 || capacity > 200_000) errors.capacity_t = tr('0–200 тонн');
   }
   const whole = (k: 'stop_min_minutes' | 'stop_speed_kmh', max: number): number => {
     const n = v[k].trim() === '' ? Number.NaN : Number(v[k].trim());
-    if (!Number.isInteger(n) || n < 1 || n > max) errors[k] = `1–${String(max)} хоорондох бүхэл тоо`;
+    if (!Number.isInteger(n) || n < 1 || n > max) errors[k] = tr('1–{0} хоорондох бүхэл тоо', String(max));
     return n;
   };
   const stopMin = whole('stop_min_minutes', 120);
   const stopSpeed = whole('stop_speed_kmh', 10);
-  if (v.groups.length > MAX_GROUPS) errors.groups = `Хамгийн ихдээ ${String(MAX_GROUPS)} бүлэг`;
+  if (v.groups.length > MAX_GROUPS) errors.groups = tr('Хамгийн ихдээ {0} бүлэг', String(MAX_GROUPS));
   const { custom, errors: customErrors } = customPayload(v.custom, defs);
   for (const [k, message] of Object.entries(customErrors)) errors[`custom.${k}`] = message;
   if (!lenient && Object.keys(errors).length > 0) return { ok: false, errors };
@@ -281,11 +282,11 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
       cache: 'no-store',
     });
   } catch {
-    throw new UnitSaveError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+    throw new UnitSaveError(tr('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу'), 0);
   }
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const fallback = res.status === 403 ? 'Машин засах эрх танд алга' : `HTTP ${String(res.status)}`;
+    const fallback = res.status === 403 ? tr('Машин засах эрх танд алга') : `HTTP ${String(res.status)}`;
     throw new UnitSaveError(messageOf(body) ?? fallback, res.status);
   }
   return body;
@@ -293,7 +294,7 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
 
 export async function loadUnit(id: string, fetchFn: typeof fetch = fetch): Promise<ApiUnit> {
   const r = ApiUnit.safeParse(await call(`units/${encodeURIComponent(id)}`, {}, fetchFn));
-  if (!r.success) throw new UnitSaveError('Машины мэдээлэл: хариуны хэлбэр буруу', 0);
+  if (!r.success) throw new UnitSaveError(tr('Машины мэдээлэл: хариуны хэлбэр буруу'), 0);
   return r.data;
 }
 
@@ -304,7 +305,7 @@ export async function saveUnit(id: string | null, body: Payload, fetchFn: typeof
     body: JSON.stringify(body),
   };
   const r = ApiUnit.safeParse(await call(id ? `units/${encodeURIComponent(id)}` : 'units', init, fetchFn));
-  if (!r.success) throw new UnitSaveError('Хадгалсан ч хариуны хэлбэр буруу', 0);
+  if (!r.success) throw new UnitSaveError(tr('Хадгалсан ч хариуны хэлбэр буруу'), 0);
   return r.data;
 }
 

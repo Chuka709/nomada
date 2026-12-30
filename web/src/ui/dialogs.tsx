@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргооны хуудсуудын нийтлэг цонх: гарчигтай `Dialog`, баталгаажуулах `Confirm`.
+import { t } from '@/i18n/t';
 import { type ReactNode, useId, useState } from 'react';
 import { useModal } from './use-modal';
 
@@ -68,7 +69,7 @@ export function Confirm<T>({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
-          Болих
+          {t('Болих')}
         </button>
         <button
           type="button"

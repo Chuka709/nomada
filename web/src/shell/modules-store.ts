@@ -3,6 +3,7 @@
 // Мэдэгдтэл `null`: юуг ч нуухгүй. Дараагийн хуудсанд анивчихгүйн тулд энэ табанд санана.
 import { useEffect, useSyncExternalStore } from 'react';
 import { z } from 'zod';
+import { LANGUAGES, rememberLanguage } from '@/i18n/t';
 import { rememberZones } from '@/ui/zone';
 
 const KEY = 'nomada.modules';
@@ -13,7 +14,9 @@ const Me = z.object({
   session_id: z.string().nullish(),
   support_view: z.object({ expires_at: z.string() }).nullish(),
   // Хуучин API-д байхгүй: цаг компьютерийн бүсээр үлдэнэ.
-  preferences: z.object({ timezone: z.string(), organization_timezone: z.string() }).optional(),
+  preferences: z
+    .object({ timezone: z.string(), organization_timezone: z.string(), language: z.enum(LANGUAGES).optional() })
+    .optional(),
 });
 const Saved = z.array(z.string());
 
@@ -69,6 +72,8 @@ export async function refreshModules(fetchFn: typeof fetch = fetch): Promise<voi
     }
     const p = me.data.preferences;
     if (p) rememberZones({ user: p.timezone, tenant: p.organization_timezone });
+    // Харах горимд ажилтны өөрийнх нь хэл хэвээр.
+    if (p?.language && !me.data.support_view) rememberLanguage(p.language);
     const was = session;
     session = me.data.session_id ?? null;
     const viewed = support?.expires_at;

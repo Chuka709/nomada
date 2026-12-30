@@ -35,6 +35,14 @@ Local нэвтрэлт: `owner@small.demo.local` / `demo` (docs/17, Keycloak-и�
 - Refresh нь proxy дотор, нэг процесс дотор давхардуулахгүй. Олон instance-д ажиллуулахаас өмнө Valkey-ийн
   түгжээ эсвэл sticky session хэрэгтэй (Keycloak-ийн refresh token rotation).
 
+## Хэл (ADR-0031)
+- Дэлгэцэд гарах бичвэр бүр `t('Монгол бичвэр {0}', утга)`; орчуулгыг `src/i18n/en.json`, `ru.json`-д хамт нэмнэ. Өгүүлбэрийг хэсэглэж
+  нийлүүлэхгүй: үгийн дараалал хэлэнд өөр. Тоотой бол `{one, few, many, other}`. Ижил бичвэр өөр утгатай бол `t('Загвар#тохиргоо')`.
+- Файлд `t` нэртэй хувьсагч байвал `t as tr`. Файлаас уншдаг үг мэт орчуулахгүй бичвэрийн өмнө `// i18n-raw`.
+- Тоо, эрэмбэ: `localeTag()`. Гарчиг: `export const generateMetadata = pageTitle(t('…'))`.
+- `t` сервер дээр үргэлж монгол: бичвэртэй компонент `'use client'`, Server Component дотор `<Text k={t('…')} />`.
+- Шинэ хавтас орчуулж дуусмагц `test/i18n.test.ts`-ийн `DONE`-д нэмнэ.
+
 ## Дүрэм
 - Газрын зургийн төлөв (машин, байршил) React state-д **биш**: store → `GeoJSONSource.setData`, 1 сек /
   `requestAnimationFrame` тутам нэг удаа багцалж (docs/15). Машиныг HTML marker-аар биш, circle/symbol layer-аар.

@@ -1,5 +1,6 @@
 'use client';
 // Баримтын жагсаалт, хуудаслалт, засах ба устгах цонх: хоёр дэлгэцэд нийтлэг.
+import { t } from '@/i18n/t';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -89,7 +90,7 @@ export function useDocuments({ unit, state, kind, q, replaced }: Filter): {
           disabled={paging.busy}
           onClick={() => void loadMore(list)}
         >
-          {paging.busy ? 'Ачаалж байна…' : 'Дараагийнхыг харах'}
+          {paging.busy ? t('Ачаалж байна…') : t('Дараагийнхыг харах')}
         </button>
         {paging.error !== '' && <span role="alert">{paging.error}</span>}
       </div>
@@ -119,13 +120,15 @@ export function useDocuments({ unit, state, kind, q, replaced }: Filter): {
         {asking &&
           createPortal(
             <Confirm
-              title={`«${documentName(asking)}» устгах уу?`}
-              text={`${asking.unit.name} машины баримт, хавсаргасан файлын хамт устна. Буцаах боломжгүй.${
+              title={t('«{0}» устгах уу?', documentName(asking))}
+              text={t(
+                '{0} машины баримт, хавсаргасан файлын хамт устна. Буцаах боломжгүй.{1}',
+                asking.unit.name,
                 asking.state === 'expired' || asking.state === 'expiring'
-                  ? ' Сунгасан бол устгах шаардлагагүй: шинийг нэмэхэд энэ нь өөрөө солигдоно.'
-                  : ''
-              }`}
-              action="Устгах"
+                  ? t(' Сунгасан бол устгах шаардлагагүй: шинийг нэмэхэд энэ нь өөрөө солигдоно.')
+                  : '',
+              )}
+              action={t('Устгах')}
               run={() => deleteDocument(asking.id)}
               onDone={() => {
                 setAsking(null);

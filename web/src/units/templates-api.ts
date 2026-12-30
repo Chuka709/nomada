@@ -1,4 +1,5 @@
 // Машины нэртэй загвар (M08, `/v1/unit-templates`).
+import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 import { Sensor } from '@/sensors/sensor-api';
@@ -97,10 +98,14 @@ export function contentOptions(c: TemplateContent, defs: readonly FieldDef[]): C
     })),
     ...c.sensors.map((s) => ({
       key: `sensors.${s.id}`,
-      label: `Мэдрэгч: ${s.name}`,
+      label: tr('Мэдрэгч: {0}', s.name),
       value:
         s.sources.map((x) => x.param).join(', ') +
-        (hasTable(s) ? (c.sensor_calibration ? ' · тохируулгын хүснэгттэй' : ' · хүснэгтийг машин бүрд оруулна') : ''),
+        (hasTable(s)
+          ? c.sensor_calibration
+            ? tr(' · тохируулгын хүснэгттэй')
+            : tr(' · хүснэгтийг машин бүрд оруулна')
+          : ''),
       preselect: true,
     })),
   ];

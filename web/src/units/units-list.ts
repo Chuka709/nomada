@@ -1,6 +1,7 @@
 // Машинуудын жагсаалт (дизайн систем: ScreenUnits): бүртгэл (`/v1/units`) + сүүлийн төлөв (`/v1/states`) + нэмэлт
 // талбарын тодорхойлолт (`/v1/unit-fields`). Шүүлт, эрэмбэ клиент талд — tenant-ийн бүх машин аль хэдийн ачаалагдсан
 // (газрын зурагтай ижил), хайлт товчлуур бүрт сервер дуудахгүй.
+import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS } from './load-states';
 import { lastSeenMs, statusOf, type UnitState } from './unit-state';
@@ -74,7 +75,7 @@ function haystackOf(rec: UnitRecord): string {
     h = [rec.name, rec.plate_number, rec.make, rec.model, ...custom]
       .filter((v): v is string => typeof v === 'string' && v !== '')
       .join(' ')
-      .toLocaleLowerCase('mn');
+      .toLocaleLowerCase(localeTag());
     haystacks.set(rec, h);
   }
   return h;
@@ -99,7 +100,7 @@ export function buildRows(records: readonly UnitRecord[], states: readonly UnitS
 const squash = (s: string): string => s.replace(/\s+/g, '');
 
 export function filterRows(rows: readonly UnitRow[], q: string, status: StatusFilter): UnitRow[] {
-  const needle = squash(q.trim().toLocaleLowerCase('mn'));
+  const needle = squash(q.trim().toLocaleLowerCase(localeTag()));
   return rows.filter(
     (r) => (status === 'all' || r.status === status) && (needle === '' || squash(r.haystack).includes(needle)),
   );
@@ -113,7 +114,7 @@ export function countByStatus(rows: readonly UnitRow[]): Record<StatusFilter, nu
 
 /** Нэрээр (монгол цагаан толгойн дарааллаар, тоог тоогоор). */
 export function sortRows(rows: UnitRow[]): UnitRow[] {
-  const coll = new Intl.Collator('mn', { numeric: true, sensitivity: 'base' });
+  const coll = new Intl.Collator(localeTag(), { numeric: true, sensitivity: 'base' });
   return rows.sort((a, b) => coll.compare(a.rec.name, b.rec.name));
 }
 
@@ -121,26 +122,26 @@ export function sortRows(rows: UnitRow[]): UnitRow[] {
 export function formatAge(ms: number | null, now: number): string {
   if (ms === null) return '—';
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return 'одоо';
-  if (s < 3600) return `${String(Math.floor(s / 60))} мин`;
-  if (s < 86_400) return `${String(Math.floor(s / 3600))} цаг`;
-  return `${String(Math.floor(s / 86_400))} хоног`;
+  if (s < 60) return t('одоо');
+  if (s < 3600) return t('{0} мин', String(Math.floor(s / 60)));
+  if (s < 86_400) return t('{0} цаг', String(Math.floor(s / 3600)));
+  return t('{0} хоног', String(Math.floor(s / 86_400)));
 }
 
 export const FUEL_LABEL: Record<string, string> = {
-  gasoline: 'Бензин',
-  diesel: 'Дизель',
-  lpg: 'Шингэрүүлсэн хий',
-  cng: 'Шахсан хий',
-  electric: 'Цахилгаан',
-  hybrid: 'Хайбрид',
-  other: 'Бусад',
+  gasoline: t('Бензин'),
+  diesel: t('Дизель'),
+  lpg: t('Шингэрүүлсэн хий'),
+  cng: t('Шахсан хий'),
+  electric: t('Цахилгаан'),
+  hybrid: t('Хайбрид'),
+  other: t('Бусад'),
 };
 
 /** Нэмэлт талбарын утгыг хүснэгтэд. */
 export function formatCustom(def: FieldDef, v: unknown): string {
   if (v === undefined || v === null || v === '') return '—';
-  if (def.type === 'boolean') return v === true ? 'Тийм' : v === false ? 'Үгүй' : '—';
-  if (typeof v === 'number') return v.toLocaleString('mn-MN');
+  if (def.type === 'boolean') return v === true ? t('Тийм') : v === false ? t('Үгүй') : '—';
+  if (typeof v === 'number') return v.toLocaleString(localeTag());
   return typeof v === 'string' ? v : '—';
 }

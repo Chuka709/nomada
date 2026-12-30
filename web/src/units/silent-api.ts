@@ -1,4 +1,5 @@
 // Мэдээлэл ирэхээ больсон машинууд (M08, `GET /v1/states/inactive`): татах, шүүх, эрэмбэлэх.
+import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { isOffline } from '@/alerts/rule-form';
 import { type AlertRule, listRules } from '@/alerts/rules-api';
@@ -54,7 +55,7 @@ export async function loadSilent(fetchFn: typeof fetch = fetch): Promise<SilentL
       after = page.next_cursor;
       if (!after) return out;
     }
-    throw new GeofencesError('Хэт олон машин байна. Дахин оролдоно уу', 0);
+    throw new GeofencesError(t('Хэт олон машин байна. Дахин оролдоно уу'), 0);
   };
   const [records, found] = await Promise.all([
     loadUnitRows('name,plate_number,type,icon,color,make,model', UnitRecord, fetchFn),
@@ -66,7 +67,7 @@ export async function loadSilent(fetchFn: typeof fetch = fetch): Promise<SilentL
 /** Тасарсан нь эхэнд, огт холбогдоогүй нь дараа нь; дотроо хамгийн удаан чимээгүй нь эхэнд, ижил бол нэрээр. Бүртгэлд алга болсон (дөнгөж архивласан) машиныг хасна. */
 export function toSilent(records: readonly UnitRecord[], states: readonly SilentState[]): SilentUnit[] {
   const byId = new Map(records.map((r) => [r.id, r]));
-  const coll = new Intl.Collator('mn', { numeric: true, sensitivity: 'base' });
+  const coll = new Intl.Collator(localeTag(), { numeric: true, sensitivity: 'base' });
   return states
     .flatMap((s): SilentUnit[] => {
       const rec = byId.get(s.unit_id);
@@ -77,7 +78,7 @@ export function toSilent(records: readonly UnitRecord[], states: readonly Silent
       const haystack = [rec.name, rec.plate_number, rec.make, rec.model]
         .filter(Boolean)
         .join(' ')
-        .toLocaleLowerCase('mn');
+        .toLocaleLowerCase(localeTag());
       return [
         {
           row: { rec, status: never ? 'never' : 'offline', course: 0, lastSeen: never ? null : sinceMs, haystack },
@@ -120,9 +121,9 @@ export function searchSilent(units: readonly SilentUnit[], q: string): SilentUni
 /** Тасрах үедээ явж байсан уу: зогссон машин бол аккумулятор, тэжээл; явж байсан бол сүлжээ, төхөөрөмж. */
 export function lastText(u: SilentUnit): string {
   if (u.never) return '—';
-  if (!u.last) return 'Байршил ирээгүй';
-  if (u.last.speed === null) return 'Хурд тодорхойгүй';
-  return u.last.moving ? `${String(Math.round(u.last.speed))} км/ц явж байсан` : 'Зогсож байсан';
+  if (!u.last) return t('Байршил ирээгүй');
+  if (u.last.speed === null) return t('Хурд тодорхойгүй');
+  return u.last.moving ? t('{0} км/ц явж байсан', String(Math.round(u.last.speed))) : t('Зогсож байсан');
 }
 
 /**

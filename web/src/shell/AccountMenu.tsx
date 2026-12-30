@@ -1,5 +1,6 @@
 'use client';
 // Хэрэглэгчийн цэс: <details> дээр суурилна (JS ачаалагдаагүй ч нээгдэнэ). Гадна дарах эсвэл Esc-ээр хаагдана.
+import { t } from '@/i18n/t';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 export function AccountMenu({ initials, children }: { initials: string; children: ReactNode }) {
@@ -27,7 +28,7 @@ export function AccountMenu({ initials, children }: { initials: string; children
 
   return (
     <details ref={ref} className="app-account">
-      <summary className="nm-account" aria-label="Хэрэглэгчийн цэс">
+      <summary className="nm-account" aria-label={t('Хэрэглэгчийн цэс')}>
         <span className="nm-avatar" aria-hidden="true">
           {initials}
         </span>

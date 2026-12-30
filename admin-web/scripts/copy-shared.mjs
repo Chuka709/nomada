@@ -19,6 +19,7 @@ const FILES = [
   'src/billing/InvoiceSheet.tsx',
   'src/billing/invoice-text.ts',
   'src/billing/module-text.ts',
+  'src/i18n/t.ts',
   'src/installations/job-text.ts',
   'src/logins/login-text.ts',
   'src/server/api-proxy.ts',

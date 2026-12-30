@@ -2,6 +2,7 @@
 // Машинуудын жагсаалт (дизайн систем: ScreenUnits). Бүртгэл + нэмэлт талбар нэг удаа ачаалагдана; төлөв нь газрын
 // зурагтай ижил store-д (Centrifugo эсвэл 10 сек polling, 15 мин-аар offline) — төлөв, шүүлтүүрийн тоо, «сүүлийн
 // мессеж» хуудсыг дахин ачаалахгүйгээр шинэчлэгдэнэ. Эрэмбэ нэрээр тул мөрүүд үсрэхгүй. Хайлт, хуудаслалт клиент талд. «Төрөл» харагдац — машины өнгө/icon, «Төлөв» — зөвхөн тэмдэг.
+import { localeTag, t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
@@ -37,7 +38,7 @@ import type { UnitState } from './unit-state';
 const PAGE_SIZE = 50;
 /** Нэмэлт талбараас хүснэгтэд харуулах багана (дарааллаар эхнийх нь). Бусад нь машины хуудсанд. */
 const FILTER_LABEL: Record<StatusFilter, string> = {
-  all: 'Бүгд',
+  all: tr('Бүгд'),
   moving: UNIT_STATUS_LABEL.moving,
   stopped: UNIT_STATUS_LABEL.stopped,
   offline: UNIT_STATUS_LABEL.offline,
@@ -49,10 +50,10 @@ type Loaded = { records: UnitRecord[]; fields: FieldDef[] };
 const EXPIRE_EVERY_MS = 30_000;
 const NO_UNITS: ReadonlyMap<string, UnitState> = new Map();
 const LIVE_LABEL: Partial<Record<RealtimeStatus, string>> = {
-  live: 'Бодит цагт шинэчлэгдэнэ',
-  reconnecting: 'Дахин холбогдож байна — 10 сек тутам шинэчилнэ',
-  forbidden: '10 сек тутам шинэчилнэ',
-  error: '10 сек тутам шинэчилнэ',
+  live: tr('Бодит цагт шинэчлэгдэнэ'),
+  reconnecting: tr('Дахин холбогдож байна — 10 сек тутам шинэчилнэ'),
+  forbidden: tr('10 сек тутам шинэчилнэ'),
+  error: tr('10 сек тутам шинэчилнэ'),
 };
 const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
 
@@ -122,7 +123,7 @@ export default function UnitsTable() {
           return;
         }
         console.error(err);
-        setError(err instanceof Error ? err.message : 'Машинуудыг ачаалж чадсангүй');
+        setError(err instanceof Error ? err.message : tr('Машинуудыг ачаалж чадсангүй'));
       });
     return () => {
       cancelled = true;
@@ -146,31 +147,31 @@ export default function UnitsTable() {
     <div className="units-page">
       <div className="nm-pagehead">
         <h1>
-          Машинууд{' '}
+          {tr('Машинууд')}{' '}
           {data ? (
-            <span className="nm-muted nm-num units-page__total">{rows.length.toLocaleString('mn-MN')}</span>
+            <span className="nm-muted nm-num units-page__total">{rows.length.toLocaleString(localeTag())}</span>
           ) : null}
         </h1>
         <div className="units-page__actions">
           <Link href="/units/silent" className="nm-btn nm-btn--secondary">
-            Мэдээлэл ирээгүй
+            {tr('Мэдээлэл ирээгүй')}
           </Link>
           {canEdit ? (
             <>
               <Link href="/units/documents" className="nm-btn nm-btn--secondary">
-                Баримт бичиг
+                {tr('Баримт бичиг')}
               </Link>
               <Link href="/units/archived" className="nm-btn nm-btn--secondary">
-                Архив
+                {tr('Архив')}
               </Link>
               <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
-                Нэмэлт талбар
+                {tr('Нэмэлт талбар')}
               </Link>
               <Link href="/units/import" className="nm-btn nm-btn--secondary">
-                Файлаас оруулах
+                {tr('Файлаас оруулах')}
               </Link>
               <Link href="/units/new" className="nm-btn nm-btn--primary">
-                Машин бүртгэх
+                {tr('Машин бүртгэх')}
               </Link>
             </>
           ) : null}
@@ -185,8 +186,8 @@ export default function UnitsTable() {
           <input
             className="nm-input"
             type="search"
-            placeholder="Нэр, улсын дугаар, марк, загвар"
-            aria-label="Машин хайх"
+            placeholder={tr('Нэр, улсын дугаар, марк, загвар')}
+            aria-label={tr('Машин хайх')}
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -194,7 +195,7 @@ export default function UnitsTable() {
             }}
           />
         </div>
-        <div className="nm-segmented" role="group" aria-label="Төлөвөөр шүүх">
+        <div className="nm-segmented" role="group" aria-label={tr('Төлөвөөр шүүх')}>
           {STATUS_FILTERS.map((f) => (
             <button
               key={f}
@@ -212,7 +213,7 @@ export default function UnitsTable() {
           ))}
         </div>
         <span className="nm-spacer" />
-        <div className="nm-viewswitch" role="group" aria-label="Машиныг харуулах">
+        <div className="nm-viewswitch" role="group" aria-label={tr('Машиныг харуулах')}>
           <button
             type="button"
             aria-pressed={view === 'status'}
@@ -221,7 +222,7 @@ export default function UnitsTable() {
             }}
           >
             <StatusGlyph status="moving" course={45} />
-            Төлөв
+            {tr('Төлөв')}
           </button>
           <button
             type="button"
@@ -231,7 +232,7 @@ export default function UnitsTable() {
             }}
           >
             <UnitBadge icon="truck" color="silver" size="sm" />
-            Төрөл
+            {tr('Төрөл')}
           </button>
         </div>
       </div>
@@ -240,37 +241,37 @@ export default function UnitsTable() {
         {error ? (
           <div className="nm-notice nm-notice--danger units-page__msg" role="alert">
             <div>
-              <div className="nm-notice__title">Машинуудыг ачаалж чадсангүй</div>
+              <div className="nm-notice__title">{tr('Машинуудыг ачаалж чадсангүй')}</div>
               {error}
             </div>
           </div>
         ) : !data ? (
           <p className="nm-muted units-page__msg" role="status">
-            Ачаалж байна…
+            {tr('Ачаалж байна…')}
           </p>
         ) : rows.length === 0 ? (
-          <p className="nm-muted units-page__msg">Танд харах эрхтэй машин алга байна.</p>
+          <p className="nm-muted units-page__msg">{tr('Танд харах эрхтэй машин алга байна.')}</p>
         ) : (
-          <table className="nm-table" aria-label="Машинууд">
+          <table className="nm-table" aria-label={tr('Машинууд')}>
             <thead>
               <tr>
-                <th scope="col">Машин</th>
-                <th scope="col">Төлөв</th>
-                <th scope="col">Марк, загвар</th>
+                <th scope="col">{tr('Машин')}</th>
+                <th scope="col">{tr('Төлөв')}</th>
+                <th scope="col">{tr('Марк, загвар')}</th>
                 <th scope="col" className="is-num">
-                  Он
+                  {tr('Он')}
                 </th>
-                <th scope="col">Түлш</th>
+                <th scope="col">{tr('Түлш')}</th>
                 {customCols.map((f) => (
                   <th scope="col" key={f.key}>
                     {f.label}
                   </th>
                 ))}
                 <th scope="col" className="is-num">
-                  Сүүлийн мессеж
+                  {tr('Сүүлийн мессеж')}
                 </th>
                 <th scope="col">
-                  <span className="nm-sr">Түүх</span>
+                  <span className="nm-sr">{tr('Түүх')}</span>
                 </th>
               </tr>
             </thead>
@@ -282,14 +283,14 @@ export default function UnitsTable() {
           </table>
         )}
         {data && rows.length > 0 && shown.length === 0 ? (
-          <p className="nm-muted units-page__msg">Хайлтад тохирох машин алга.</p>
+          <p className="nm-muted units-page__msg">{tr('Хайлтад тохирох машин алга.')}</p>
         ) : null}
       </div>
 
       {data && shown.length > 0 ? (
         <div className="units-page__foot nm-muted">
           <span className="nm-num">
-            {shown.length}-аас {current * PAGE_SIZE + 1}–{current * PAGE_SIZE + slice.length}
+            {tr('{0}-аас {1}–{2}', shown.length, current * PAGE_SIZE + 1, current * PAGE_SIZE + slice.length)}
           </span>
           {live && LIVE_LABEL[live] ? (
             <span className={live === 'live' ? 'units-page__live is-live' : 'units-page__live'}>
@@ -306,7 +307,7 @@ export default function UnitsTable() {
                   setPage(current - 1);
                 }}
               >
-                Өмнөх
+                {tr('Өмнөх')}
               </button>
               <button
                 type="button"
@@ -316,7 +317,7 @@ export default function UnitsTable() {
                   setPage(current + 1);
                 }}
               >
-                Дараах
+                {tr('Дараах')}
               </button>
             </span>
           ) : null}
@@ -380,10 +381,10 @@ function Row({
       <td>
         {/* Газрын зурагт байхгүй (төлөвгүй) машины замыг ч эндээс нээнэ. */}
         <Link href={`/map?unit=${encodeURIComponent(rec.id)}`} className="units-page__track">
-          Явсан зам
+          {tr('Явсан зам')}
         </Link>
         <Link href={`/units/${rec.id}/messages`} className="units-page__track units-page__msgs">
-          Мессеж
+          {tr('Мессеж')}
         </Link>
       </td>
     </tr>

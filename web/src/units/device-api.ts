@@ -1,4 +1,5 @@
 // Машины GPS төхөөрөмж: суурилуулах, солих, засах, салгах (M08, `/v1/units/{id}/devices`).
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, GeofencesError, json, parse } from '@/geofences/geofence-api';
 import type { DeviceModel } from './import-api';
@@ -60,10 +61,10 @@ type Parsed = { ok: true; body: Record<string, string | null> } | { ok: false; e
 export function toInstall(v: DeviceValues, old: Device | null): Parsed {
   const errors: DeviceErrors = {};
   const imei = v.imei.replace(/\s/g, '');
-  if (!imei) errors.imei = 'IMEI-г оруулна уу';
-  else if (!/^[0-9A-Za-z_-]{4,32}$/.test(imei)) errors.imei = 'Зөвхөн тоо, латин үсэг, - ба _; 4–32 тэмдэгт';
-  else if (imei === old?.device_identifier) errors.imei = 'Энэ төхөөрөмж одоо суурилуулсан байна';
-  if (!v.model) errors.model = 'Загварыг сонгоно уу';
+  if (!imei) errors.imei = t('IMEI-г оруулна уу');
+  else if (!/^[0-9A-Za-z_-]{4,32}$/.test(imei)) errors.imei = t('Зөвхөн тоо, латин үсэг, - ба _; 4–32 тэмдэгт');
+  else if (imei === old?.device_identifier) errors.imei = t('Энэ төхөөрөмж одоо суурилуулсан байна');
+  if (!v.model) errors.model = t('Загварыг сонгоно уу');
   const sim = simOf(v, errors);
   if (Object.values(errors).some(Boolean)) return { ok: false, errors };
   const body: Record<string, string | null> = { device_identifier: imei, model_id: v.model };
@@ -91,9 +92,9 @@ function simOf(v: DeviceValues, errors: DeviceErrors) {
   const phone = v.phone.replace(/[\s-]/g, '');
   const iccid = v.iccid.replace(/\s/g, '').toUpperCase();
   const operator = v.operator.trim();
-  if (phone && !/^\+?[0-9]{6,15}$/.test(phone)) errors.phone = 'Утасны дугаар буруу: 6–15 орон';
-  if (iccid && !/^89[0-9]{16,20}F?$/.test(iccid)) errors.iccid = '89-өөр эхэлсэн 18–22 орон байна';
-  if (operator.length > 50) errors.operator = '50 тэмдэгтээс ихгүй';
+  if (phone && !/^\+?[0-9]{6,15}$/.test(phone)) errors.phone = t('Утасны дугаар буруу: 6–15 орон');
+  if (iccid && !/^89[0-9]{16,20}F?$/.test(iccid)) errors.iccid = t('89-өөр эхэлсэн 18–22 орон байна');
+  if (operator.length > 50) errors.operator = t('50 тэмдэгтээс ихгүй');
   return { sim_phone: phone || null, sim_iccid: iccid || null, sim_operator: operator || null };
 }
 
@@ -137,13 +138,13 @@ export function linkOf(state: UnitState, device: Device): Link {
 
 export function ago(ms: number, nowMs: number): string {
   const min = Math.floor((nowMs - ms) / 60_000);
-  if (min < 1) return 'дөнгөж сая';
-  if (min < 60) return `${String(min)} минутын өмнө`;
-  if (min < 48 * 60) return `${String(Math.floor(min / 60))} цагийн өмнө`;
-  return `${String(Math.floor(min / 1440))} өдрийн өмнө`;
+  if (min < 1) return t('дөнгөж сая');
+  if (min < 60) return t('{0} минутын өмнө', String(min));
+  if (min < 48 * 60) return t('{0} цагийн өмнө', String(Math.floor(min / 60)));
+  return t('{0} өдрийн өмнө', String(Math.floor(min / 1440)));
 }
 
 export function modelName(d: Device, models: readonly DeviceModel[]): string {
   const m = models.find((x) => x.id === d.model_id);
-  return m ? `${m.vendor} ${m.name}` : (d.model ?? `Тодорхойгүй (${d.protocol})`);
+  return m ? `${m.vendor} ${m.name}` : (d.model ?? t('Тодорхойгүй ({0})', d.protocol));
 }

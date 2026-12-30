@@ -1,5 +1,6 @@
 'use client';
 // Трек тоглуулагчийн цаг: цагийн шугамын байрлал, тоглуулах/зогсоох, хурд. Нэг ба олон машины самбарт нийтлэг.
+import { t as tr } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 
 const SPEEDS = [1, 2, 4, 8, 16, 32, 64] as const;
@@ -57,7 +58,7 @@ export function PlayControls({ pb, start, end }: { pb: Playback; start: number; 
       <button
         type="button"
         className="nm-btn nm-btn--secondary nm-btn--icon nm-btn--sm"
-        aria-label={pb.playing ? 'Түр зогсоох' : 'Тоглуулах'}
+        aria-label={pb.playing ? tr('Түр зогсоох') : tr('Тоглуулах')}
         onClick={() => {
           if (!pb.playing && pb.cursor >= end) pb.setCursor(start);
           pb.setPlaying(!pb.playing);
@@ -76,9 +77,9 @@ export function PlayControls({ pb, start, end }: { pb: Playback; start: number; 
       </button>
       <select
         className="nm-select track__speed"
-        aria-label="Тоглуулах хурд"
+        aria-label={tr('Тоглуулах хурд')}
         value={pb.speed}
-        title="×1 — 1 секундэд замын 1 минут"
+        title={tr('×1 — 1 секундэд замын 1 минут')}
         onChange={(e) => {
           pb.setSpeed(Number(e.target.value) as Speed);
         }}

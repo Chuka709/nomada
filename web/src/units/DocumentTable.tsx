@@ -1,5 +1,6 @@
 'use client';
 // Баримтын хүснэгт: бүх машины жагсаалт (`showUnit`) ба нэг машины хуудсанд ижил.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { UnitBadge } from '@/ui/UnitBadge';
 import type { Editing } from './DocumentDialog';
@@ -16,15 +17,15 @@ export default function DocumentTable({
   onEdit: (e: Editing) => void;
 }) {
   return (
-    <table className="nm-table docs-table" aria-label="Баримт бичиг">
+    <table className="nm-table docs-table" aria-label={t('Баримт бичиг')}>
       <thead>
         <tr>
-          {showUnit && <th scope="col">Машин</th>}
-          <th scope="col">Баримт</th>
-          <th scope="col">Дуусах</th>
-          <th scope="col">Файл</th>
+          {showUnit && <th scope="col">{t('Машин')}</th>}
+          <th scope="col">{t('Баримт')}</th>
+          <th scope="col">{t('Дуусах')}</th>
+          <th scope="col">{t('Файл')}</th>
           <th scope="col">
-            <span className="nm-sr">Үйлдэл</span>
+            <span className="nm-sr">{t('Үйлдэл')}</span>
           </th>
         </tr>
       </thead>
@@ -68,9 +69,9 @@ export default function DocumentTable({
                       href={fileUrl(d.id, f.id)}
                       {...(pdf ? { download: `${label}.pdf` } : { target: '_blank', rel: 'noreferrer' })}
                       title={fileSize(f.size_bytes)}
-                      aria-label={`${label}: ${pdf ? 'PDF татах' : 'зураг нээх'}, ${String(i + 1)}`}
+                      aria-label={`${label}: ${pdf ? t('PDF татах') : t('зураг нээх')}, ${String(i + 1)}`}
                     >
-                      {pdf ? 'PDF' : 'Зураг'}
+                      {pdf ? 'PDF' : t('Зураг')}
                     </a>
                   );
                 })}
@@ -81,23 +82,23 @@ export default function DocumentTable({
                     <button
                       type="button"
                       className="nm-btn nm-btn--secondary nm-btn--sm"
-                      aria-label={`${label}: сунгах`}
+                      aria-label={t('{0}: сунгах', label)}
                       onClick={() => {
                         onEdit({ what: 'renew', doc: d });
                       }}
                     >
-                      Сунгах
+                      {t('Сунгах')}
                     </button>
                   )}
                   <button
                     type="button"
                     className="nm-btn nm-btn--ghost nm-btn--sm"
-                    aria-label={`${label}: засах`}
+                    aria-label={t('{0}: засах', label)}
                     onClick={() => {
                       onEdit({ what: 'edit', doc: d });
                     }}
                   >
-                    Засах
+                    {t('Засах')}
                   </button>
                 </span>
               </td>

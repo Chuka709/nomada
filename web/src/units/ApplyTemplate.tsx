@@ -1,5 +1,6 @@
 'use client';
 // Загварыг машинуудад хэрэглэх (M08): агуулга, машин сонгох (хуучин хувилбартай нь сонгоотой), өөрчлөлтийг хараад хэрэглэнэ.
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -52,7 +53,7 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
         const status = err instanceof GeofencesError ? err.status : 0;
         const text = handle(err);
         setFailed({
-          text: status === 404 ? 'Загвар олдсонгүй. Устгасан байж магадгүй' : text,
+          text: status === 404 ? tr('Загвар олдсонгүй. Устгасан байж магадгүй') : text,
           forbidden: status === 403,
         });
       },
@@ -91,11 +92,11 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
     <div className="unit-form">
       <div className="nm-pagehead">
         <h1>
-          <span className="nm-crumbs" aria-label="Зам">
-            <Link href={LIST}>Тохиргооны загвар</Link>
+          <span className="nm-crumbs" aria-label={tr('Зам#хуудас')}>
+            <Link href={LIST}>{tr('Тохиргооны загвар')}</Link>
             <span aria-hidden="true">/</span>
           </span>{' '}
-          {t?.name ?? 'Загвар'}
+          {t?.name ?? tr('Загвар#тохиргоо')}
         </h1>
       </div>
       <div className="unit-form__wrap">
@@ -105,7 +106,7 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
               block={block}
               loading={loaded === null}
               failed={failed}
-              forbidden="Загвар хэрэглэхэд машин тохируулах эрх хэрэгтэй"
+              forbidden={tr('Загвар хэрэглэхэд машин тохируулах эрх хэрэгтэй')}
               retry={() => {
                 setRound((n) => n + 1);
               }}
@@ -117,19 +118,20 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
             {done !== null && (
               <div className="nm-notice nm-notice--info uc-done" role="status" ref={outcome}>
                 <div>
-                  <div className="nm-notice__title">{done} машинд хэрэглэлээ</div>
+                  <div className="nm-notice__title">{tr('{0} машинд хэрэглэлээ', done)}</div>
                   <Link href={LIST} className="units-page__track">
-                    Загварууд руу буцах
+                    {tr('Загварууд руу буцах')}
                   </Link>
                 </div>
               </div>
             )}
             <section className="nm-formsec">
               <div>
-                <h2>Загварын агуулга</h2>
+                <h2>{tr('Загварын агуулга')}</h2>
                 <p>
-                  Өөрчлөх бол зөв тохируулсан машины «Тохиргоо хуулах» хуудаснаас энэ загварыг шинэчилнэ. Машины бусад
-                  тохиргоо хэвээр үлдэнэ.
+                  {tr(
+                    'Өөрчлөх бол зөв тохируулсан машины «Тохиргоо хуулах» хуудаснаас энэ загварыг шинэчилнэ. Машины бусад тохиргоо хэвээр үлдэнэ.',
+                  )}
                 </p>
               </div>
               <dl className="ut-content">
@@ -143,10 +145,13 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
             </section>
             <section className="nm-formsec">
               <div>
-                <h2>Аль машинд</h2>
+                <h2>{tr('Аль машинд')}</h2>
                 <p>
-                  Нэг удаад {MAX_COPY} хүртэл машин.
-                  {loaded.template.units_outdated > 0 && ' Хуучин хувилбартай машинуудыг сонгосон байна.'}
+                  {tr(
+                    'Нэг удаад {0} хүртэл машин.{1}',
+                    MAX_COPY,
+                    loaded.template.units_outdated > 0 && tr(' Хуучин хувилбартай машинуудыг сонгосон байна.'),
+                  )}
                 </p>
               </div>
               <UnitPicker
@@ -158,7 +163,7 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
                 noteOf={(id) => {
                   const v = versions.get(id);
                   if (v === undefined) return '';
-                  return v < loaded.template.version ? 'хуучин хувилбартай' : 'хэрэглэсэн';
+                  return v < loaded.template.version ? tr('хуучин хувилбартай') : tr('хэрэглэсэн');
                 }}
                 onChange={(ids) => {
                   setPicked(ids);
@@ -171,11 +176,15 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
             {preview && (
               <section className="nm-formsec" aria-live="polite" ref={outcome}>
                 <div>
-                  <h2>Юу өөрчлөгдөх</h2>
+                  <h2>{tr('Юу өөрчлөгдөх')}</h2>
                   <p>
                     {preview.changed.length === 0
-                      ? 'Хэрэглэвэл зөвхөн загварын шинэ хувилбартай гэж тэмдэглэнэ.'
-                      : `${String(preview.changed.length)} машин өөрчлөгдөнө${preview.unchanged > 0 ? `, ${String(preview.unchanged)} нь аль хэдийн ижил` : ''}. Өмнөх утгыг автоматаар буцаахгүй.`}
+                      ? tr('Хэрэглэвэл зөвхөн загварын шинэ хувилбартай гэж тэмдэглэнэ.')
+                      : tr(
+                          '{0} машин өөрчлөгдөнө{1}. Өмнөх утгыг автоматаар буцаахгүй.',
+                          String(preview.changed.length),
+                          preview.unchanged > 0 ? tr(', {0} нь аль хэдийн ижил', String(preview.unchanged)) : '',
+                        )}
                   </p>
                 </div>
                 <Changes
@@ -195,7 +204,7 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
           </span>
         )}
         <Link href={LIST} className="nm-btn nm-btn--secondary">
-          Болих
+          {tr('Болих')}
         </Link>
         {preview ? (
           <button
@@ -204,7 +213,7 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
             disabled={busy !== null}
             onClick={() => void run(false)}
           >
-            {busy === 'apply' ? 'Хэрэглэж байна…' : `${String(picked.length)} машинд хэрэглэх`}
+            {busy === 'apply' ? tr('Хэрэглэж байна…') : tr('{0} машинд хэрэглэх', String(picked.length))}
           </button>
         ) : (
           <button
@@ -213,7 +222,7 @@ export default function ApplyTemplate({ templateId }: { templateId: string }) {
             disabled={!ready || !canCheck}
             onClick={() => void run(true)}
           >
-            {busy === 'check' ? 'Шалгаж байна…' : 'Өөрчлөлтийг харах'}
+            {busy === 'check' ? tr('Шалгаж байна…') : tr('Өөрчлөлтийг харах')}
           </button>
         )}
       </div>

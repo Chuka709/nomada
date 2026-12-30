@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { HelpCentre } from '@/help/HelpCentre';
@@ -6,7 +7,7 @@ import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 import { TopBar } from '@/shell/TopBar';
 
-export const metadata: Metadata = { title: 'Тусламж — Nomada' };
+export const generateMetadata = pageTitle(t('Тусламж'));
 export const dynamic = 'force-dynamic';
 
 export default async function HelpPage({

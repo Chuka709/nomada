@@ -1,4 +1,5 @@
 // Геозон (M01, `/v1/geofences`): жагсаах, үүсгэх, засах, устгах. Харах — `positions.view`, өөрчлөх — `geofences.edit`.
+import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
 
@@ -26,7 +27,7 @@ export const Geofence = z.object({
 export type Geofence = z.infer<typeof Geofence>;
 export type Kind = Geofence['kind'];
 
-export const KIND_LABEL: Record<Kind, string> = { polygon: 'Олон өнцөгт', circle: 'Тойрог', corridor: 'Зам' };
+export const KIND_LABEL: Record<Kind, string> = { polygon: t('Олон өнцөгт'), circle: t('Тойрог'), corridor: t('Зам') };
 export const DEFAULT_COLOR = '#0a7a8c';
 /** API-ийн хязгаартай ижил. */
 export const MAX_VERTICES = 1000;
@@ -60,7 +61,7 @@ const BatchErrors = z.object({
 const hasCode = (body: unknown, code: string): boolean => z.object({ code: z.literal(code) }).safeParse(body).success;
 /** Дэмжлэгийн харах горимд хаалттай (ADR-0030). 403 биш: хуудсууд 403-ыг «хэрэглэгчид эрх алга» гэж тайлбарладаг, ажилтныг төөрөгдүүлнэ. */
 export const VIEW_ONLY = 423;
-export const VIEW_ONLY_TEXT = 'Дэмжлэгийн харах горимд хаалттай';
+export const VIEW_ONLY_TEXT = t('Дэмжлэгийн харах горимд хаалттай');
 export const isViewOnly = (body: unknown): boolean => hasCode(body, 'support_view_readonly');
 
 export async function call(
@@ -77,7 +78,7 @@ export async function call(
       cache: 'no-store',
     });
   } catch {
-    throw new GeofencesError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+    throw new GeofencesError(t('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу'), 0);
   }
   const block = await tenantBlockOf(res.clone());
   if (block) throw new TenantBlockedError(block);
@@ -89,8 +90,8 @@ export async function call(
     const message =
       res.status === 403
         ? hasCode(body, 'module_not_enabled')
-          ? 'Энэ модуль байгууллагад тань идэвхгүй байна'
-          : 'Харах эсвэл засах эрх танд алга'
+          ? t('Энэ модуль байгууллагад тань идэвхгүй байна')
+          : t('Харах эсвэл засах эрх танд алга')
         : (messageOf(body) ?? `HTTP ${String(res.status)}`);
     throw new GeofencesError(message, res.status);
   }
@@ -99,7 +100,7 @@ export async function call(
 
 export function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body);
-  if (!r.success) throw new GeofencesError('Хариуны хэлбэр буруу', 0);
+  if (!r.success) throw new GeofencesError(t('Хариуны хэлбэр буруу'), 0);
   return r.data;
 }
 
@@ -139,7 +140,7 @@ export interface GeofenceInput {
 /** `POST …/batch`-ийн нэг мөрийн алдаа; `index` — илгээсэн жагсаалтын дугаар. */
 export class BatchRejected extends Error {
   constructor(readonly rows: { index: number; message: string }[]) {
-    super('Зарим мөр буруу');
+    super(t('Зарим мөр буруу'));
     this.name = 'BatchRejected';
   }
 }
@@ -177,7 +178,7 @@ export async function canEditGeofences(fetchFn: typeof fetch = fetch): Promise<b
   }
 }
 
-const collator = new Intl.Collator('mn', { sensitivity: 'base', numeric: true });
+const collator = new Intl.Collator(localeTag(), { sensitivity: 'base', numeric: true });
 
 /** Нэр, кодоор хайж нэрээр эрэмбэлнэ. */
 export function matchGeofences(list: readonly Geofence[], q: string): Geofence[] {

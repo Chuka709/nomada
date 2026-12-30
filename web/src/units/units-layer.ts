@@ -2,6 +2,7 @@
 // «Төрөл» харагдац (дизайн систем UnitBadge): дугуйн өнгө = машины өнгө, icon = төрөл, булангийн цэг = төлөв.
 // Бүлэглэлт: ойролцоо машинууд нэг бөмбөлөг (тоо + төлөвийн цагираг). Сонгосон машин бүлэгт орохгүй —
 // тусдаа «pinned» source-д байна.
+import { t } from '@/i18n/t';
 import type { FilterSpecification, GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-gl';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { attachClusterImages, ringImageExpression } from './cluster-image';
@@ -283,7 +284,7 @@ export function attachUnitsLayer(
         (p.plate && p.plate !== p.name ? ` <span class="unit-pop__plate nm-num">${escapeHtml(p.plate)}</span>` : '') +
         `</div><div>${escapeHtml(p.status ? UNIT_STATUS_LABEL[p.status] : '')}` +
         // Холбогдоогүй машины сүүлийн хурд одоогийнх биш — харуулахгүй.
-        (p.status === 'offline' ? '' : ` · <span class="nm-num">${String(p.speed ?? 0)}</span> км/ц`) +
+        (p.status === 'offline' ? '' : t(' · <span class="nm-num">{0}</span> км/ц', String(p.speed ?? 0))) +
         `</div></div>`,
       f.geometry.coordinates as [number, number],
     );

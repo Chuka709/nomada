@@ -1,6 +1,7 @@
 // Зам дээр тааруулсан зураас (`/v1/units/{id}/track/matched`, ADR-0018). Хэрчмүүдийг GPS-ийн замтай ижил бүтэцтэй
 // `Track` болгоно: замын оройд цагийг хооронд нь хуваарилна — хурдны өнгө, тоглуулагч өөрчлөлтгүй ажиллана.
 // Км, зогсолтыг эндээс тооцохгүй (GPS-ийн замаас).
+import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { getTrackJson, type Track, TrackError } from './track-api';
 
@@ -36,18 +37,18 @@ export async function loadMatched(
     if (cursor) q.set('after', cursor);
     const body = await getTrackJson(
       `/api/v1/units/${encodeURIComponent(unitId)}/track/matched?${q.toString()}`,
-      'Замын үйлчилгээ түр ажиллахгүй байна',
+      tr('Замын үйлчилгээ түр ажиллахгүй байна'),
       opts,
     );
     const page = Page.safeParse(body);
-    if (!page.success) throw new TrackError('Хариуны хэлбэр буруу', 0);
+    if (!page.success) throw new TrackError(tr('Хариуны хэлбэр буруу'), 0);
     pieces.push(...page.data.data);
     const reached = page.data.data.at(-1)?.points.at(-1)?.device_time;
     if (reached !== undefined) opts.onProgress?.((Date.parse(reached) - start) / Math.max(1, end - start));
     cursor = page.data.next_cursor;
     if (!cursor) return joinPieces(gps, pieces);
   }
-  throw new TrackError('Хэт олон цэг: богино хугацаа сонгоно уу', 0);
+  throw new TrackError(tr('Хэт олон цэг: богино хугацаа сонгоно уу'), 0);
 }
 
 export function joinPieces(gps: Track, pieces: readonly Piece[]): MatchedTrack {

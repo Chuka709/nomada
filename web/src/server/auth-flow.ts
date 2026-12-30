@@ -4,6 +4,7 @@ import 'server-only';
 import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { NextResponse, type NextRequest } from 'next/server';
+import { LANG_COOKIE, LANG_MAX_AGE_SEC, type Language, LANGUAGES } from '@/i18n/t';
 import { ZONE_COOKIE, ZONE_MAX_AGE_SEC, zoneCookie, type Zones } from '@/ui/zone';
 import { z } from 'zod';
 import { isSecureApp, type ServerEnv } from './env';
@@ -55,10 +56,19 @@ export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Resp
 
 const ME_TIMEOUT_MS = 3_000;
 const Preferences = z.object({
-  preferences: z.object({ timezone: z.string().min(1), organization_timezone: z.string().min(1) }),
+  preferences: z.object({
+    timezone: z.string().min(1),
+    organization_timezone: z.string().min(1),
+    // Хуучин API-д байхгүй.
+    language: z.enum(LANGUAGES).default('mn'),
+  }),
 });
 /** Эхний хуудас зөв цагаар гарахын тулд; бүтэхгүй бол `null` — нэвтрэлтийг саатуулахгүй, хуудас өөрөө асууна. */
-export async function loadZones(env: ServerEnv, token: string, fetchFn: typeof fetch = fetch): Promise<Zones | null> {
+export async function loadPreferences(
+  env: ServerEnv,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ zones: Zones; language: Language } | null> {
   try {
     const res = await fetchFn(`${env.API_URL}/v1/me`, {
       headers: { accept: 'application/json', authorization: `Bearer ${token}` },
@@ -68,10 +78,13 @@ export async function loadZones(env: ServerEnv, token: string, fetchFn: typeof f
     });
     const me = Preferences.safeParse(res.ok ? await res.json() : null);
     return me.success
-      ? { user: me.data.preferences.timezone, tenant: me.data.preferences.organization_timezone }
+      ? {
+          zones: { user: me.data.preferences.timezone, tenant: me.data.preferences.organization_timezone },
+          language: me.data.preferences.language,
+        }
       : null;
   } catch (err) {
-    console.error('Цагийн бүс уншигдсангүй:', err);
+    console.error('Хэрэглэгчийн тохиргоо уншигдсангүй:', err);
     return null;
   }
 }
@@ -142,8 +155,8 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
   // Админ вэбийн ажилтан (энэ файлыг хуваалцдаг) байгууллагагүй, жолоочийн апп өөрийн замтай.
   if (env.realm.kind === 'staff' && !env.realm.tenantless) {
     const device = deviceId(req.cookies.get(DEVICE_COOKIE)?.value);
-    const [zones] = await Promise.all([
-      loadZones(env, session.at),
+    const [mine] = await Promise.all([
+      loadPreferences(env, session.at),
       recordDevice(env, session.at, req.headers.get('user-agent'), device),
     ]);
     res.cookies.set(DEVICE_COOKIE, device, {
@@ -154,11 +167,17 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
       maxAge: DEVICE_MAX_AGE_SEC,
     });
     // Уншигдаагүй бол өмнөх хүнийхийг арилгана. Нууц биш, хуудасны код уншина.
-    res.cookies.set(ZONE_COOKIE, zones ? zoneCookie(zones) : '', {
+    res.cookies.set(ZONE_COOKIE, mine ? zoneCookie(mine.zones) : '', {
       secure: isSecureApp(env),
       sameSite: 'lax',
       path: '/',
-      maxAge: zones ? ZONE_MAX_AGE_SEC : 0,
+      maxAge: mine ? ZONE_MAX_AGE_SEC : 0,
+    });
+    res.cookies.set(LANG_COOKIE, mine?.language ?? '', {
+      secure: isSecureApp(env),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: mine ? LANG_MAX_AGE_SEC : 0,
     });
   }
   res.headers.set('cache-control', 'no-store');

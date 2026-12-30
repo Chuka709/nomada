@@ -1,6 +1,7 @@
 // M01 «Трек»: `/v1/units/{id}/track`-аас цэгүүдийг cursor-оор татаж, тоглуулагчид хэрэгтэй багц массив болгоно
 // (250k цэгт объект биш — Float64Array). Хугацааны хүрээ, статистик, тоглуулагчийн байрлалын тооцоо энд —
 // React-гүй, тестлэгдэхүйц.
+import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { addDays, dateTime, userZone, zonedMs } from '@/ui/zone';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
@@ -81,7 +82,7 @@ export async function getTrackJson(
     });
   } catch (err) {
     if (opts.signal?.aborted) throw err;
-    throw new TrackError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+    throw new TrackError(tr('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу'), 0);
   }
   const block = await tenantBlockOf(res.clone());
   if (block) throw new TenantBlockedError(block);
@@ -89,7 +90,7 @@ export async function getTrackJson(
   if (!res.ok) {
     const fallback =
       res.status === 404
-        ? 'Машин олдсонгүй эсвэл харах эрх танд алга'
+        ? tr('Машин олдсонгүй эсвэл харах эрх танд алга')
         : res.status === 503
           ? unavailable
           : `HTTP ${String(res.status)}`;
@@ -114,11 +115,11 @@ export async function loadTrack(
     if (cursor) q.set('after', cursor);
     const body = await getTrackJson(
       `/api/v1/units/${encodeURIComponent(unitId)}/track?${q.toString()}`,
-      'Түүхийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин оролдоно уу',
+      tr('Түүхийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин оролдоно уу'),
       opts,
     );
     const page = Page.safeParse(body);
-    if (!page.success) throw new TrackError('Хариуны хэлбэр буруу', 0);
+    if (!page.success) throw new TrackError(tr('Хариуны хэлбэр буруу'), 0);
     pts.push(...page.data.data);
     const rule = page.data.stop_rule;
     if (rule) stopRule = { minMinutes: rule.min_minutes, speedKmh: rule.speed_kmh };
@@ -150,10 +151,10 @@ export async function loadTrack(
 
 export type Preset = 'today' | 'yesterday' | 'day' | 'week';
 export const PRESETS: readonly { key: Preset; label: string }[] = [
-  { key: 'today', label: 'Өнөөдөр' },
-  { key: 'yesterday', label: 'Өчигдөр' },
-  { key: 'day', label: 'Сүүлийн 24 цаг' },
-  { key: 'week', label: 'Сүүлийн 7 хоног' },
+  { key: 'today', label: tr('Өнөөдөр') },
+  { key: 'yesterday', label: tr('Өчигдөр') },
+  { key: 'day', label: tr('Сүүлийн 24 цаг') },
+  { key: 'week', label: tr('Сүүлийн 7 хоног') },
 ];
 
 /** Өдөр нь хэрэглэгчийн цагийн бүсээр. */

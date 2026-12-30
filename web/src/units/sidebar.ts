@@ -1,5 +1,6 @@
 // Газрын зургийн хажуугийн жагсаалтын тооцоо (React-гүй): хайлт, төлөв, бүлгийн шүүлт, харагдах мөрийн цонх.
 // 20k машин, секунд тутмын шинэчлэлд: хайлтын текст ба эрэмбэ зөвхөн бүртгэл өөрчлөгдөхөд дахин тооцогдоно.
+import { localeTag } from '@/i18n/t';
 import type { UnitInfo } from './unit-info';
 import { type UnitState, statusOf } from './unit-state';
 import type { ListStatus } from './units-list';
@@ -18,11 +19,11 @@ export interface SideRow extends SideUnit {
   status: ListStatus;
 }
 
-const squash = (s: string): string => s.toLocaleLowerCase('mn').replace(/\s+/g, '');
+const squash = (s: string): string => s.toLocaleLowerCase(localeTag()).replace(/\s+/g, '');
 
 /** Идэвхтэй машинууд нэрээр. */
 export function sideUnits(infos: Iterable<UnitInfo>): SideUnit[] {
-  const coll = new Intl.Collator('mn', { numeric: true, sensitivity: 'base' });
+  const coll = new Intl.Collator(localeTag(), { numeric: true, sensitivity: 'base' });
   return [...infos]
     .filter((i) => i.active !== false)
     .sort((a, b) => coll.compare(a.name, b.name))

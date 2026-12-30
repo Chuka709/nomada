@@ -1,5 +1,6 @@
 'use client';
 // Мэдээлэл ирэхээ больсон машинууд (M08): хэд хоног чимээгүй, сүүлд хаана, ямар байдалтай байсан.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { type Address, addressKey, addressText } from '@/addresses/addresses-api';
@@ -32,11 +33,11 @@ import { canConfigureUnits } from './unit-form';
 import { iconOf } from './unit-info';
 
 const PAGE_SIZE = 100;
-const KIND_LABEL: Record<SilentKind, string> = { all: 'Бүгд', lost: 'Тасарсан', never: 'Огт холбогдоогүй' };
+const KIND_LABEL: Record<SilentKind, string> = { all: t('Бүгд'), lost: t('Тасарсан'), never: t('Огт холбогдоогүй') };
 const HINT: Record<SilentKind, string> = {
-  all: 'Ашиглагдаж байгаа, төхөөрөмжтэй машинууд. Түр зогсоосон, төхөөрөмжгүй машин энд орохгүй.',
-  lost: 'Өмнө нь мэдээлэл илгээж байсан машинууд. Тэжээл, антенн, SIM-ийн дата эрхийг шалгана уу.',
-  never: 'Суурилуулснаас хойш нэг ч мессеж ирээгүй. IMEI, SIM, төхөөрөмжийн серверийн тохиргоог шалгана уу.',
+  all: t('Ашиглагдаж байгаа, төхөөрөмжтэй машинууд. Түр зогсоосон, төхөөрөмжгүй машин энд орохгүй.'),
+  lost: t('Өмнө нь мэдээлэл илгээж байсан машинууд. Тэжээл, антенн, SIM-ийн дата эрхийг шалгана уу.'),
+  never: t('Суурилуулснаас хойш нэг ч мессеж ирээгүй. IMEI, SIM, төхөөрөмжийн серверийн тохиргоог шалгана уу.'),
 };
 
 export default function SilentUnits() {
@@ -100,22 +101,22 @@ export default function SilentUnits() {
     <div className="units-page">
       <div className="nm-pagehead">
         <h1>
-          <span className="nm-crumbs" aria-label="Зам">
-            <Link href="/units">Машинууд</Link>
+          <span className="nm-crumbs" aria-label={t('Зам#хуудас')}>
+            <Link href="/units">{t('Машинууд')}</Link>
             <span aria-hidden="true">/</span>
           </span>{' '}
-          Мэдээлэл ирээгүй
+          {t('Мэдээлэл ирээгүй')}
         </h1>
         <button type="button" className="nm-btn nm-btn--secondary" disabled={busy} onClick={reload}>
-          {busy ? 'Шалгаж байна…' : 'Дахин шалгах'}
+          {busy ? t('Шалгаж байна…') : t('Дахин шалгах')}
         </button>
       </div>
       <div className="nm-toolbar">
         <input
           className="nm-input ar-units__search"
           type="search"
-          placeholder="Нэр, улсын дугаар, марк"
-          aria-label="Машин хайх"
+          placeholder={t('Нэр, улсын дугаар, марк')}
+          aria-label={t('Машин хайх')}
           maxLength={100}
           value={q}
           onChange={(e) => {
@@ -123,7 +124,7 @@ export default function SilentUnits() {
             setSize(PAGE_SIZE);
           }}
         />
-        <div className="nm-segmented" role="group" aria-label="Хэд хоногоос удаан">
+        <div className="nm-segmented" role="group" aria-label={t('Хэд хоногоос удаан')}>
           {SILENT_DAYS.map((d) => (
             <button
               key={d}
@@ -134,12 +135,12 @@ export default function SilentUnits() {
                 setSize(PAGE_SIZE);
               }}
             >
-              {d}+ хоног
+              {t('{0}+ хоног', d)}
               {list && <span className="nm-count">{ofKind(longerThan(found, d, list.at), kind).length}</span>}
             </button>
           ))}
         </div>
-        <div className="nm-segmented" role="group" aria-label="Төрлөөр шүүх">
+        <div className="nm-segmented" role="group" aria-label={t('Төрлөөр шүүх')}>
           {SILENT_KINDS.map((k) => (
             <button
               key={k}
@@ -161,8 +162,8 @@ export default function SilentUnits() {
         {ready && list.degraded && (
           <div className="nm-notice nm-notice--warning units-page__msg" role="status">
             <div>
-              <div className="nm-notice__title">Мэдээлэл бүрэн биш байж магадгүй</div>
-              30 хоногоос удаан чимээгүй машин одоогоор «Огт холбогдоогүй» гэж харагдана. Дараа дахин шалгана уу.
+              <div className="nm-notice__title">{t('Мэдээлэл бүрэн биш байж магадгүй')}</div>
+              {t('30 хоногоос удаан чимээгүй машин одоогоор «Огт холбогдоогүй» гэж харагдана. Дараа дахин шалгана уу.')}
             </div>
           </div>
         )}
@@ -171,7 +172,7 @@ export default function SilentUnits() {
             block={block}
             loading={list === null}
             failed={failed}
-            forbidden="Энэ жагсаалтыг байршил харах эрхтэй хүн харна"
+            forbidden={t('Энэ жагсаалтыг байршил харах эрхтэй хүн харна')}
             retry={reload}
           />
           {ready && (
@@ -179,25 +180,25 @@ export default function SilentUnits() {
               {shown.length > 0
                 ? HINT[kind]
                 : q.trim()
-                  ? 'Хайлтад тохирох машин алга.'
+                  ? t('Хайлтад тохирох машин алга.')
                   : kind !== 'all' && old.length > 0
-                    ? 'Энэ төрөлд машин алга.'
-                    : `${String(days)} хоногоос удаан чимээгүй машин алга.`}
+                    ? t('Энэ төрөлд машин алга.')
+                    : t('{0} хоногоос удаан чимээгүй машин алга.', String(days))}
             </p>
           )}
         </div>
         {ready && shown.length > 0 && (
-          <table className="nm-table" aria-label="Мэдээлэл ирээгүй машинууд">
+          <table className="nm-table" aria-label={t('Мэдээлэл ирээгүй машинууд')}>
             <thead>
               <tr>
-                <th scope="col">Машин</th>
+                <th scope="col">{t('Машин')}</th>
                 <th scope="col" className="is-num">
-                  Чимээгүй
+                  {t('Чимээгүй')}
                 </th>
-                <th scope="col">Сүүлийн мессеж</th>
-                <th scope="col">Тасрах үед</th>
+                <th scope="col">{t('Сүүлийн мессеж')}</th>
+                <th scope="col">{t('Тасрах үед')}</th>
                 <th scope="col">
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{t('Үйлдэл')}</span>
                 </th>
               </tr>
             </thead>
@@ -223,7 +224,7 @@ export default function SilentUnits() {
                 setSize(size + PAGE_SIZE);
               }}
             >
-              Цааш харах ({shown.length - size})
+              {t('Цааш харах ({0})', shown.length - size)}
             </button>
           </div>
         )}
@@ -239,26 +240,26 @@ function Notify({ list }: { list: AlertRule[] }) {
     <div className="nm-notice nm-notice--info units-page__msg">
       <div>
         <div className="nm-notice__title">
-          {first ? 'Холболт тасрахад автоматаар мэдэгдэнэ' : 'Холболт тасрахад автоматаар мэдэгдэх үү?'}
+          {first ? t('Холболт тасрахад автоматаар мэдэгдэнэ') : t('Холболт тасрахад автоматаар мэдэгдэх үү?')}
         </div>
         {first ? (
           <>
-            «{first.name}»{list.length > 1 ? ` ба өөр ${String(list.length - 1)} дүрэм` : ''}. {ruleText(first)}.{' '}
+            «{first.name}»{list.length > 1 ? t(' ба өөр {0} дүрэм', String(list.length - 1)) : ''}. {ruleText(first)}.{' '}
             <Link href="/settings/alert-rules" className="units-page__track">
-              Дүрэм харах
+              {t('Дүрэм харах')}
             </Link>
           </>
         ) : (
           <>
-            Дүрэм нэмснээс хойш мэдээлэл илгээгээд тасарсан машинд ажиллана.{' '}
+            {t('Дүрэм нэмснээс хойш мэдээлэл илгээгээд тасарсан машинд ажиллана.')}{' '}
             <Link href="/settings/alert-rules?template=offline" className="units-page__track">
-              Дүрэм нэмэх
+              {t('Дүрэм нэмэх')}
             </Link>
           </>
         )}
         {' · '}
         <Link href="/settings/notifications" className="units-page__track">
-          И-мэйл, Telegram тохируулах
+          {t('И-мэйл, Telegram тохируулах')}
         </Link>
       </div>
     </div>
@@ -292,14 +293,14 @@ function Row({
         </span>
       </td>
       <td className="is-num">
-        <strong>{silentDays(u, now)} хоног</strong>
+        <strong>{t('{0} хоног', silentDays(u, now))}</strong>
       </td>
       <td>
         {u.never ? (
           <span className="nm-cellmain">
             <span>
-              Огт холбогдоогүй
-              <small className="nm-num">Суурилуулсан {localTime(u.sinceMs)}</small>
+              {t('Огт холбогдоогүй')}
+              <small className="nm-num">{t('Суурилуулсан {0}', localTime(u.sinceMs))}</small>
             </span>
           </span>
         ) : (
@@ -314,19 +315,19 @@ function Row({
         <span className="ar-units__acts">
           {u.last && (
             <Link href={`/map?unit=${encodeURIComponent(rec.id)}`} className="units-page__track">
-              Газрын зураг
+              {t('Газрын зураг')}
             </Link>
           )}
           <Link href={`/units/${rec.id}/messages`} className="units-page__track">
-            Мессеж
+            {t('Мессеж')}
           </Link>
           {canEdit && (
             <Link
               href={`/units/${rec.id}`}
               className="nm-btn nm-btn--secondary nm-btn--sm"
-              aria-label={`${rec.name}: төхөөрөмж`}
+              aria-label={t('{0}: төхөөрөмж', rec.name)}
             >
-              Төхөөрөмж
+              {t('Төхөөрөмж')}
             </Link>
           )}
         </span>

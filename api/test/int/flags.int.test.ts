@@ -99,6 +99,29 @@ describe('туршилтын функц', () => {
     expect(await listed()).toMatchObject({ everyone: false, overdue: false, tenants: [{ id: a.id, name: a.name }] });
   });
 
+  it('хэл: функцгүй бол 403, асаасны дараа хадгалагдана, унтарвал монгол; цагийн бүс хөндөгдөхгүй', async () => {
+    const lang = async () => ((await app.get('/v1/me', user(a))).json() as { preferences: { language: string } }).preferences.language;
+    const put = async (body: object) => (await app.put('/v1/me/preferences', user(a), body)).statusCode;
+    await set(a.id, false);
+    expect(await put({ language: 'en' })).toBe(403);
+    expect(await put({ language: 'mn' })).toBe(200);
+    expect(await set(a.id, true)).toBe(204);
+    try {
+      expect(await put({ timezone: 'Asia/Tokyo' })).toBe(200);
+      const saved = await app.put('/v1/me/preferences', user(a), { language: 'en' });
+      expect(saved.json()).toMatchObject({ language: 'en', own_timezone: 'Asia/Tokyo' });
+      expect(await put({ timezone: null })).toBe(200);
+      expect(await lang()).toBe('en');
+      await set(a.id, false);
+      expect(await lang()).toBe('mn');
+      const log = await owner.query<{ n: number }>("SELECT count(*)::int AS n FROM audit_log WHERE tenant_id = $1 AND changes ? 'language'", [a.id]);
+      expect(log.rows[0]?.n, 'хувийн тохиргоо бүртгэлд орохгүй').toBe(0);
+    } finally {
+      await owner.query('UPDATE users SET language = NULL, timezone = NULL WHERE tenant_id = $1', [a.id]);
+      await set(a.id, true);
+    }
+  });
+
   it('бүгдэд нээж буцаахад тусад нь асаасан нь үлдэнэ', async () => {
     expect(await set(null, true)).toBe(204);
     expect(await flagsOf(a)).toEqual([KEY]);

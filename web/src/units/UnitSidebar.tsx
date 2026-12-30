@@ -1,6 +1,7 @@
 'use client';
 // Газрын зургийн хажуугийн машины жагсаалт (M01, дизайн: ScreenMonitoring .side). Шүүлт газрын зурагт ч үйлчилнэ
 // (`onFilter`). Зөвхөн харагдах мөр DOM-д байна — 20k машинд ч хөнгөн.
+import { t } from '@/i18n/t';
 import { type ReactNode, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { COMPARE_COLORS, MAX_COMPARE, type Pick } from '@/track/compare';
@@ -21,7 +22,7 @@ const ROW_PX = 48;
 const REFRESH_MS = 1000;
 
 const FILTER_LABEL: Record<SideFilter, string> = {
-  all: 'Бүгд',
+  all: t('Бүгд'),
   moving: UNIT_STATUS_LABEL.moving,
   stopped: UNIT_STATUS_LABEL.stopped,
   offline: UNIT_STATUS_LABEL.offline,
@@ -154,7 +155,7 @@ export default function UnitSidebar({
   const [start, end] = visibleRange(port.top, port.height, ROW_PX, rows.length);
 
   return (
-    <aside className="side" aria-label="Машинууд">
+    <aside className="side" aria-label={t('Машинууд')}>
       {top}
       <div className="side__head">
         <div className="side__search">
@@ -166,8 +167,8 @@ export default function UnitSidebar({
             <input
               type="search"
               className="nm-input"
-              placeholder="Нэр, улсын дугаар"
-              aria-label="Машин хайх"
+              placeholder={t('Нэр, улсын дугаар')}
+              aria-label={t('Машин хайх')}
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
@@ -178,7 +179,7 @@ export default function UnitSidebar({
           <button
             type="button"
             className="nm-btn nm-btn--ghost nm-btn--icon"
-            aria-label="Жагсаалтыг хаах"
+            aria-label={t('Жагсаалтыг хаах')}
             onClick={onClose}
           >
             <svg
@@ -194,13 +195,13 @@ export default function UnitSidebar({
             </svg>
           </button>
         </div>
-        <div className="nm-statusfilter" role="group" aria-label="Төлөвөөр шүүх">
+        <div className="nm-statusfilter" role="group" aria-label={t('Төлөвөөр шүүх')}>
           {SIDE_FILTERS.map((f) => (
             <button
               key={f}
               type="button"
               aria-pressed={status === f}
-              title={f === 'offline' ? 'Огт холбогдоогүй машин орсон' : undefined}
+              title={f === 'offline' ? t('Огт холбогдоогүй машин орсон') : undefined}
               onClick={() => {
                 setStatus(f);
                 toTop();
@@ -217,7 +218,7 @@ export default function UnitSidebar({
         {tree.length > 0 && (
           <div>
             <label className="nm-sr" htmlFor={`${id}-g`}>
-              Бүлэг
+              {t('Бүлэг')}
             </label>
             <select
               id={`${id}-g`}
@@ -228,7 +229,7 @@ export default function UnitSidebar({
                 toTop();
               }}
             >
-              <option value="">Бүх бүлэг</option>
+              <option value="">{t('Бүх бүлэг')}</option>
               {tree.map(({ group: g, depth }) => (
                 <option key={g.id} value={g.id}>
                   {'\u00a0\u00a0'.repeat(depth)}
@@ -248,13 +249,13 @@ export default function UnitSidebar({
                 onCompare(picks === null);
               }}
             >
-              {picks ? 'Харьцуулалтыг дуусгах' : 'Зам харьцуулах'}
+              {picks ? t('Харьцуулалтыг дуусгах') : t('Зам харьцуулах')}
             </button>
           )}
           {picks && (
             <>
               <span className="nm-muted" role="status">
-                {picks.length}/{max} машин
+                {t('{0}/{1} машин', picks.length, max)}
               </span>
               <button
                 type="button"
@@ -262,7 +263,7 @@ export default function UnitSidebar({
                 disabled={picks.length === 0}
                 onClick={onClose}
               >
-                Зураг дээр харах
+                {t('Зураг дээр харах')}
               </button>
             </>
           )}
@@ -279,12 +280,12 @@ export default function UnitSidebar({
         {rows.length === 0 ? (
           <p className="nm-muted side__empty" role="status">
             {infoFailed
-              ? 'Машины бүртгэл ачаалагдсангүй. Хуудсаа дахин ачаална уу.'
+              ? t('Машины бүртгэл ачаалагдсангүй. Хуудсаа дахин ачаална уу.')
               : !ready
-                ? 'Ачаалж байна…'
+                ? t('Ачаалж байна…')
                 : info.size === 0
-                  ? 'Танд харах эрхтэй машин алга байна.'
-                  : 'Хайлтад тохирох машин алга.'}
+                  ? t('Танд харах эрхтэй машин алга байна.')
+                  : t('Хайлтад тохирох машин алга.')}
           </p>
         ) : (
           <ul
@@ -370,7 +371,7 @@ function Row({
         </span>
       </span>
       <span className="nm-unit-row__value">
-        {live ? `${String(Math.round(state?.position?.speed_kmh ?? 0))} км/ц` : '—'}
+        {live ? t('{0} км/ц', String(Math.round(state?.position?.speed_kmh ?? 0))) : '—'}
         <small>{formatAge(seen, now)}</small>
       </span>
     </button>

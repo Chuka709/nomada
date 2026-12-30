@@ -1,5 +1,6 @@
 'use client';
 // Машины хуудсан дахь «GPS төхөөрөмж»: юу суурилуулсан, холбогдсон эсэх, солих ба салгах, өмнөх төхөөрөмжүүд.
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -38,7 +39,7 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
   const explain = (err: unknown): string => {
     const text = handle(err);
     const stale = err instanceof GeofencesError && (err.status === 404 || /replace/.test(err.message));
-    return stale ? 'Төхөөрөмж энэ хооронд өөрчлөгдсөн байна. Хуудсыг дахин ачаална уу' : text;
+    return stale ? t('Төхөөрөмж энэ хооронд өөрчлөгдсөн байна. Хуудсыг дахин ачаална уу') : text;
   };
   const reload = useCallback(() => {
     setVersion((n) => n + 1);
@@ -95,7 +96,7 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
         block={block}
         loading={!list}
         failed={failed}
-        forbidden="Төхөөрөмжийг машин тохируулах эрхтэй хүн харна"
+        forbidden={t('Төхөөрөмжийг машин тохируулах эрхтэй хүн харна')}
         retry={reload}
       />
     );
@@ -108,30 +109,34 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
       {device ? (
         <>
           <dl className="nm-dl">
-            <dt>Загвар</dt>
+            <dt>{t('Загвар')}</dt>
             <dd>{modelName(device, models)}</dd>
             <dt>IMEI</dt>
             <dd>{device.device_identifier}</dd>
             <dt>SIM</dt>
             <dd>
-              {sim || (device.sim_iccid ? '' : 'Бүртгээгүй')}
+              {sim || (device.sim_iccid ? '' : t('Бүртгээгүй'))}
               {device.sim_iccid && <span className="unit-device__sub">ICCID {device.sim_iccid}</span>}
             </dd>
-            <dt>Суурилуулсан</dt>
+            <dt>{t('Суурилуулсан')}</dt>
             <dd>{day(device.installed_at)}</dd>
             {link && state && (
               <>
-                <dt>Холболт</dt>
+                <dt>{t('Холболт')}</dt>
                 <dd role="status">
                   {link.kind === 'waiting' ? (
                     <>
-                      Мэдээлэл ирээгүй
+                      {t('Мэдээлэл ирээгүй')}
                       <span className="unit-device__sub">
-                        Тэжээл, SIM-ийн дата, серверийн хаяг ба портыг шалгана уу. Холбогдмогц энд харагдана.
+                        {t('Тэжээл, SIM-ийн дата, серверийн хаяг ба портыг шалгана уу. Холбогдмогц энд харагдана.')}
                       </span>
                     </>
                   ) : (
-                    `${link.kind === 'online' ? 'Холбогдсон' : 'Холболтгүй'}, сүүлд ${ago(link.lastMs, state.at)}`
+                    t(
+                      '{0}, сүүлд {1}',
+                      link.kind === 'online' ? t('Холбогдсон') : t('Холболтгүй'),
+                      ago(link.lastMs, state.at),
+                    )
                   )}
                 </dd>
               </>
@@ -153,7 +158,7 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
                 setEditing({ what: 'replace', device });
               }}
             >
-              Солих
+              {t('Солих')}
             </button>
             <button
               type="button"
@@ -162,7 +167,7 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
                 setEditing({ what: 'edit', device });
               }}
             >
-              Загвар, SIM засах
+              {t('Загвар, SIM засах')}
             </button>
             <button
               type="button"
@@ -171,13 +176,13 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
                 setRemoving(device);
               }}
             >
-              Салгах
+              {t('Салгах')}
             </button>
           </div>
         </>
       ) : (
         <>
-          <p className="unit-device__none">Төхөөрөмж суурилуулаагүй тул байршил, зам бүртгэгдэхгүй.</p>
+          <p className="unit-device__none">{t('Төхөөрөмж суурилуулаагүй тул байршил, зам бүртгэгдэхгүй.')}</p>
           <div className="unit-form__retire">
             <button
               type="button"
@@ -186,14 +191,14 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
                 setEditing({ what: 'install' });
               }}
             >
-              Төхөөрөмж суурилуулах
+              {t('Төхөөрөмж суурилуулах')}
             </button>
           </div>
         </>
       )}
       {past.length > 0 && (
         <details className="unit-device__past">
-          <summary>Өмнөх төхөөрөмж ({past.length})</summary>
+          <summary>{t('Өмнөх төхөөрөмж ({0})', past.length)}</summary>
           <ul>
             {past.map((d) => (
               <li key={d.id}>
@@ -225,9 +230,12 @@ export default function UnitDevice({ unitId }: { unitId: string }) {
       {removing &&
         createPortal(
           <Confirm
-            title="Төхөөрөмжийг салгах уу?"
-            text={`${removing.device_identifier} энэ машинд мэдээлэл илгээхээ болино. Замын түүх хэвээр үлдэнэ. Машин бүртгэлтэй хэвээр тул сарын төлбөр өөрчлөгдөхгүй.`}
-            action="Салгах"
+            title={t('Төхөөрөмжийг салгах уу?')}
+            text={t(
+              '{0} энэ машинд мэдээлэл илгээхээ болино. Замын түүх хэвээр үлдэнэ. Машин бүртгэлтэй хэвээр тул сарын төлбөр өөрчлөгдөхгүй.',
+              removing.device_identifier,
+            )}
+            action={t('Салгах')}
             run={() => removeDevice(unitId, removing.id)}
             onDone={() => {
               setRemoving(null);

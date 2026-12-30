@@ -1,4 +1,6 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { Text } from '@/i18n/Text';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NewsList } from '@/announcements/NewsList';
@@ -7,7 +9,7 @@ import { readSession, SESSION_COOKIE } from '@/server/session';
 import { TopBar } from '@/shell/TopBar';
 import { SupportTabs } from '@/support/SupportTabs';
 
-export const metadata: Metadata = { title: 'Шинэ мэдээ — Nomada' };
+export const generateMetadata = pageTitle(t('Шинэ мэдээ'));
 export const dynamic = 'force-dynamic';
 
 export default async function NewsPage() {
@@ -24,8 +26,12 @@ export default async function NewsPage() {
           <SupportTabs current="news" statusUrl={env.STATUS_URL ?? null} />
           <header className="sup__head">
             <div>
-              <h1>Шинэ мэдээ</h1>
-              <p className="nm-muted">Nomada-д нэмэгдсэн зүйл, төлөвлөсөн засвар, зарлал.</p>
+              <h1>
+                <Text k={t('Шинэ мэдээ')} />
+              </h1>
+              <p className="nm-muted">
+                <Text k={t('Nomada-д нэмэгдсэн зүйл, төлөвлөсөн засвар, зарлал.')} />
+              </p>
             </div>
           </header>
           <NewsList />

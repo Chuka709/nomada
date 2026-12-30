@@ -1,6 +1,7 @@
 'use client';
 // Хэд хэдэн машиныг зэрэг харах (M01): зүүн талд жагсаалт, баруун талд машин бүрийн цонх. Сонголт хаяг (URL) ба
 // хөтөчид үлдэнэ: холбоосоор хуваалцаж, дараа нээхэд сэргэнэ.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
@@ -87,12 +88,12 @@ export default function MultiView({ initial }: { initial: string | null }) {
           }}
         />
       )}
-      <section className="mv" aria-label="Зэрэг харах">
+      <section className="mv" aria-label={t('Зэрэг харах')}>
         <div className="mv__bar">
-          <h1>Зэрэг харах</h1>
+          <h1>{t('Зэрэг харах')}</h1>
           <span className="mv__status" role="status">
             {error ? '' : (live ?? summary)}
-            {lost > 0 && ` · ${String(lost)} машин олдсонгүй тул хасав`}
+            {lost > 0 && t(' · {0} машин олдсонгүй тул хасав', String(lost))}
           </span>
           {!open && !error && (
             <button
@@ -102,25 +103,28 @@ export default function MultiView({ initial }: { initial: string | null }) {
                 setListOpen(true);
               }}
             >
-              Машин сонгох ({ids.length}/{MAX_MULTI})
+              {t('Машин сонгох ({0}/{1})', ids.length, MAX_MULTI)}
             </button>
           )}
           <Link href="/map" className="nm-btn nm-btn--ghost nm-btn--sm">
-            Нэг зураг руу буцах
+            {t('Нэг зураг руу буцах')}
           </Link>
         </div>
         {error ? (
           <div className="nm-notice nm-notice--danger mv__msg" role="alert">
             <div>
-              <div className="nm-notice__title">Машинуудыг ачаалж чадсангүй</div>
+              <div className="nm-notice__title">{t('Машинуудыг ачаалж чадсангүй')}</div>
               {error}
             </div>
           </div>
         ) : ids.length === 0 ? (
           <div className="nm-empty">
-            <strong>Харах машинуудаа сонгоно уу</strong>
+            <strong>{t('Харах машинуудаа сонгоно уу')}</strong>
             <span>
-              Жагсаалтаас {MAX_MULTI} хүртэл машин сонгоход тус бүр өөрийн цонхтой гарч, газрын зураг нь машинаа дагана.
+              {t(
+                'Жагсаалтаас {0} хүртэл машин сонгоход тус бүр өөрийн цонхтой гарч, газрын зураг нь машинаа дагана.',
+                MAX_MULTI,
+              )}
             </span>
           </div>
         ) : (

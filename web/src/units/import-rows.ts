@@ -1,4 +1,5 @@
 // Хүснэгтийн мөр → машин, төхөөрөмж: баганыг нэрээр нь таньж, маягттай ижил дүрмээр шалгана. Эргэлзээтэйг таамаглахгүй.
+import { t } from '@/i18n/t';
 import { readDate } from '@/orders/import-rows';
 import { type Cell, type Sheet, SheetError } from '@/orders/sheet';
 import { buildTree, type Group } from './groups-api';
@@ -24,6 +25,7 @@ type Col =
   | 'sim_phone'
   | 'sim_iccid'
   | 'sim_operator';
+// i18n-raw: файлд бичсэн үг, дэлгэцийн хэлээс хамаарахгүй.
 const NAMES: Record<Col, string[]> = {
   external_id: ['код', 'машины код', 'external_id'],
   name: ['нэр', 'машины нэр', 'машин', 'name'],
@@ -55,29 +57,52 @@ const squash = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,
 const text = (c: Cell): string => String(c ?? '').trim();
 const LOOKUP = new Map((Object.keys(NAMES) as Col[]).flatMap((k) => NAMES[k].map((n) => [n, k] as const)));
 
+// i18n-raw
 const YES = new Set(['тийм', 'байгаа', 'холбосон', 'yes', 'true', '1', '+']);
+// i18n-raw
 const NO = new Set(['үгүй', 'байхгүй', 'холбоогүй', 'no', 'false', '0', '-']);
 const yesNo = (s: string): boolean | null => (YES.has(norm(s)) ? true : NO.has(norm(s)) ? false : null);
 
+// i18n-raw: загвар файлын үг. Дэлгэцийн хэл дээрх нэрийг ч танина.
+const MN_TYPES: Record<string, string> = {
+  car: 'Суудлын',
+  truck: 'Ачааны',
+  bus: 'Автобус',
+  special: 'Тусгай техник',
+  trailer: 'Чиргүүл',
+  motorcycle: 'Мотоцикл',
+  other: 'Бусад',
+};
+// i18n-raw
+const MN_FUELS: Record<string, string> = {
+  gasoline: 'Бензин',
+  diesel: 'Дизель',
+  lpg: 'Шингэрүүлсэн хий',
+  cng: 'Шахсан хий',
+  electric: 'Цахилгаан',
+  hybrid: 'Хайбрид',
+  other: 'Бусад',
+};
+// i18n-raw
 const TYPES = new Map(
-  UNIT_TYPES.flatMap(([k, l]) => [
-    [k as string, k as string],
-    [norm(l), k],
-    [`${norm(l)} машин`, k],
-  ]),
+  UNIT_TYPES.flatMap(([k, l]) =>
+    [k, l, MN_TYPES[k] ?? k].map(norm).flatMap((x) => [[x, k] as const, [`${x} машин`, k] as const]),
+  ),
 );
-const FUELS = new Map(Object.entries(FUEL_LABEL).flatMap(([k, l]) => [[k, k] as const, [norm(l), k] as const]));
+const FUELS = new Map(
+  Object.entries(FUEL_LABEL).flatMap(([k, l]) => [k, l, MN_FUELS[k] ?? k].map((x) => [norm(x), k] as const)),
+);
 
 /** Маягтын алдааны түлхүүр → баганын нэр. */
 const LABEL: Record<string, string> = {
-  name: 'Нэр',
-  plate_number: 'Улсын дугаар',
-  vin: 'Арлын дугаар',
-  make: 'Марк',
-  model: 'Загвар',
-  year: 'Он',
-  capacity_t: 'Даац',
-  groups: 'Бүлэг',
+  name: t('Нэр'),
+  plate_number: t('Улсын дугаар'),
+  vin: t('Арлын дугаар'),
+  make: t('Марк'),
+  model: t('Загвар'),
+  year: t('Он'),
+  capacity_t: t('Даац'),
+  groups: t('Бүлэг'),
 };
 
 export interface UnitImportRow {
@@ -126,7 +151,7 @@ function indexGroups(groups: readonly Group[]): (name: string) => string[] {
 /** Урт дугаарыг Excel тоо болгож товчилбол (3.52E+14) сүүлийн орон алдагдана: таамаглахгүй. */
 const rounded = (c: Cell): boolean =>
   (typeof c === 'number' && !Number.isSafeInteger(c)) || /^\d([.,]\d+)?e\+?\d+$/i.test(text(c));
-const AS_TEXT = 'Excel тоог товчилсон байна. Баганыг «Text» хэлбэртэй болгоод дахин бичнэ үү';
+const AS_TEXT = t('Excel тоог товчилсон байна. Баганыг «Text» хэлбэртэй болгоод дахин бичнэ үү');
 
 function readDevice(
   get: (c: Col) => Cell,
@@ -139,24 +164,24 @@ function readDevice(
   const iccid = text(get('sim_iccid')).replace(/\s/g, '').toUpperCase();
   const operator = text(get('sim_operator'));
   if (!imei) {
-    if (model || phone || iccid || operator) errors.push('Төхөөрөмжийн мэдээлэл байгаа ч IMEI алга');
+    if (model || phone || iccid || operator) errors.push(t('Төхөөрөмжийн мэдээлэл байгаа ч IMEI алга'));
     return undefined;
   }
   if (rounded(get('imei'))) errors.push(`IMEI: ${AS_TEXT}`);
   // Тоон нүд эхний тэгээ алддаг: 15 оронтой IMEI-ээс богиныг таамаглаж нөхөхгүй.
   else if (typeof get('imei') === 'number' && imei.length > 10 && imei.length < 15) {
-    errors.push(`IMEI ${imei}: эхний 0 нь алдагдсан байж болзошгүй. Баганыг «Text» хэлбэртэй болгоно уу`);
-  } else if (!/^[0-9A-Za-z_-]{4,32}$/.test(imei)) errors.push(`IMEI буруу: ${imei}`);
+    errors.push(t('IMEI {0}: эхний 0 нь алдагдсан байж болзошгүй. Баганыг «Text» хэлбэртэй болгоно уу', imei));
+  } else if (!/^[0-9A-Za-z_-]{4,32}$/.test(imei)) errors.push(t('IMEI буруу: {0}', imei));
   const id = models.get(squash(model));
   const protocol = PROTOCOLS.find((p) => p === model.toLowerCase());
-  if (!model) errors.push('Төхөөрөмжийн загвар алга');
-  else if (id === undefined && !protocol) errors.push(`Төхөөрөмжийн загвар танигдсангүй: ${model}`);
-  if (phone && !/^\+?[0-9]{6,15}$/.test(phone)) errors.push(`SIM дугаар буруу: ${phone}`);
+  if (!model) errors.push(t('Төхөөрөмжийн загвар алга'));
+  else if (id === undefined && !protocol) errors.push(t('Төхөөрөмжийн загвар танигдсангүй: {0}', model));
+  if (phone && !/^\+?[0-9]{6,15}$/.test(phone)) errors.push(t('SIM дугаар буруу: {0}', phone));
   if (iccid) {
     if (rounded(get('sim_iccid'))) errors.push(`ICCID: ${AS_TEXT}`);
-    else if (!/^89[0-9]{16,20}F?$/.test(iccid)) errors.push(`ICCID буруу: ${iccid}`);
+    else if (!/^89[0-9]{16,20}F?$/.test(iccid)) errors.push(t('ICCID буруу: {0}', iccid));
   }
-  if (operator.length > 50) errors.push('Оператор 50 тэмдэгтээс ихгүй');
+  if (operator.length > 50) errors.push(t('Оператор 50 тэмдэгтээс ихгүй'));
   return {
     device_identifier: imei,
     ...(id !== undefined ? { model_id: id } : protocol ? { protocol } : {}),
@@ -171,7 +196,7 @@ function customText(def: FieldDef, c: Cell, date1904: boolean, errors: string[])
   if (raw === '') return '';
   if (def.type === 'boolean') {
     const v = yesNo(raw);
-    if (v === null) errors.push(`${def.label}: «Тийм» эсвэл «Үгүй» гэж бичнэ үү`);
+    if (v === null) errors.push(t('{0}: «Тийм» эсвэл «Үгүй» гэж бичнэ үү', def.label));
     return v === null ? '' : String(v);
   }
   if (def.type === 'date') return readDate(c, date1904) ?? raw;
@@ -184,7 +209,7 @@ export function toUnits(sheet: Sheet, { defs, groups, models }: ImportContext): 
     .slice(0, 20)
     .findIndex((r) => r.cells.some((c) => ['name', 'plate_number'].includes(LOOKUP.get(norm(c)) ?? '')));
   const head = sheet.rows[headAt];
-  if (!head) throw new SheetError('«Нэр» эсвэл «Улсын дугаар» багана олдсонгүй. Загвар файлыг татаж үзнэ үү');
+  if (!head) throw new SheetError(t('«Нэр» эсвэл «Улсын дугаар» багана олдсонгүй. Загвар файлыг татаж үзнэ үү'));
   // Байгууллагын нэмэлт талбар үндсэн баганатай ижил нэртэй байж болно: үндсэн нь түрүүлнэ, хоёр дахь нь нэмэлт.
   const custom = new Map(defs.flatMap((d) => [[norm(d.key), d] as const, [norm(d.label), d] as const]));
   const cols = new Map<Col, number>();
@@ -215,29 +240,29 @@ export function toUnits(sheet: Sheet, { defs, groups, models }: ImportContext): 
     if (type) {
       const k = TYPES.get(norm(type));
       if (k) v.type = k;
-      else errors.push(`Төрөл танигдсангүй: ${type}. Сонголт: ${UNIT_TYPES.map(([, l]) => l).join(', ')}`);
+      else errors.push(t('Төрөл танигдсангүй: {0}. Сонголт: {1}', type, UNIT_TYPES.map(([, l]) => l).join(', ')));
     }
     const fuel = text(get('fuel_type'));
     if (fuel) {
       const k = FUELS.get(norm(fuel));
       if (k) v.fuel_type = k;
-      else errors.push(`Түлш танигдсангүй: ${fuel}. Сонголт: ${Object.values(FUEL_LABEL).join(', ')}`);
+      else errors.push(t('Түлш танигдсангүй: {0}. Сонголт: {1}', fuel, Object.values(FUEL_LABEL).join(', ')));
     }
     const ignition = text(get('ignition_sensor'));
     if (ignition) {
       const on = yesNo(ignition);
-      if (on === null) errors.push('Асаалтын мэдрэгч: «Тийм» эсвэл «Үгүй» гэж бичнэ үү');
+      if (on === null) errors.push(t('Асаалтын мэдрэгч: «Тийм» эсвэл «Үгүй» гэж бичнэ үү'));
       v.ignition_sensor = on === false ? 'none' : 'connected';
     }
     const groupText = text(get('groups'));
     const names = groupOf(groupText).length > 0 ? [groupText] : groupText.split(/[;\n]/);
     for (const g of names.map((s) => s.trim()).filter(Boolean)) {
       const [group, other] = groupOf(g);
-      if (other) errors.push(`«${g}» нэртэй хэд хэдэн бүлэг байна. «Дээд бүлэг / ${g}» гэж бичнэ үү`);
-      else if (!group) errors.push(`Бүлэг олдсонгүй: ${g}`);
+      if (other) errors.push(t('«{0}» нэртэй хэд хэдэн бүлэг байна. «Дээд бүлэг / {1}» гэж бичнэ үү', g, g));
+      else if (!group) errors.push(t('Бүлэг олдсонгүй: {0}', g));
       else v.groups.push(group);
     }
-    if (v.groups.length > MAX_GROUPS) errors.push(`Бүлэг: хамгийн ихдээ ${String(MAX_GROUPS)}`);
+    if (v.groups.length > MAX_GROUPS) errors.push(t('Бүлэг: хамгийн ихдээ {0}', String(MAX_GROUPS)));
     customCols.forEach((i, d) => {
       v.custom[d.key] = customText(d, cells[i] ?? null, sheet.date1904, errors);
     });
@@ -247,24 +272,24 @@ export function toUnits(sheet: Sheet, { defs, groups, models }: ImportContext): 
       for (const [k, m] of Object.entries(p.errors)) {
         if (k === 'groups' || !m) continue;
         const label = k.startsWith('custom.') ? usedDefs.find((d) => `custom.${d.key}` === k)?.label : LABEL[k];
-        errors.push(k === 'name' && v.name === '' ? 'Нэр алга' : `${label ?? k}: ${m}`);
+        errors.push(k === 'name' && v.name === '' ? t('Нэр алга') : `${label ?? k}: ${m}`);
       }
     }
     const code = text(get('external_id'));
-    if (code.length > 128) errors.push('Код: 128 тэмдэгтээс ихгүй');
+    if (code.length > 128) errors.push(t('Код: 128 тэмдэгтээс ихгүй'));
     const device = readDevice(get, modelIds, errors);
 
     // Сервер нэг удаад 200 мөр хардаг тул файл доторх давхардлыг энд барина.
     for (const [label, key] of [
-      ['Код', code && `code:${code}`],
-      ['Улсын дугаар', squash(plate) && `plate:${squash(plate)}`],
-      ['Нэр', !code && !squash(plate) && v.name && `name:${v.name.toLowerCase()}`],
+      [t('Код'), code && `code:${code}`],
+      [t('Улсын дугаар'), squash(plate) && `plate:${squash(plate)}`],
+      [t('Нэр'), !code && !squash(plate) && v.name && `name:${v.name.toLowerCase()}`],
       ['IMEI', device && `imei:${device.device_identifier}`],
       ['ICCID', device?.sim_iccid && `sim:${device.sim_iccid}`],
     ] as const) {
       if (!key) continue;
       const before = seen.get(key);
-      if (before !== undefined) errors.push(`${label} ${String(before)}-р мөртэй давхардсан`);
+      if (before !== undefined) errors.push(t('{0} {1}-р мөртэй давхардсан', label, String(before)));
       else seen.set(key, n);
     }
     const body =
@@ -283,6 +308,6 @@ export function toUnits(sheet: Sheet, { defs, groups, models }: ImportContext): 
       errors,
     };
   });
-  if (rows.length === 0) throw new SheetError('Гарчгийн мөрөөс өөр мөр алга');
+  if (rows.length === 0) throw new SheetError(t('Гарчгийн мөрөөс өөр мөр алга'));
   return { rows, ignored };
 }

@@ -1,4 +1,5 @@
 // Машины самбарын тооцоо (React-гүй, тестлэгдэхүйц): өнөөдрийн зам, сүүлийн мэдрэгчийн утгууд.
+import { t } from '@/i18n/t';
 import type { Message } from '@/messages/messages-api';
 import { sensorLabel, sensorValue } from '@/track/sensor-series';
 import { findStops, type Track, trackStats } from '@/track/track-api';
@@ -33,5 +34,7 @@ export function sensorRows(
 /** «45 мин», «3 ц 05 мин». */
 export function formatHours(ms: number): string {
   const m = Math.round(ms / 60_000);
-  return m < 60 ? `${String(m)} мин` : `${String(Math.floor(m / 60))} ц ${String(m % 60).padStart(2, '0')} мин`;
+  return m < 60
+    ? t('{0} мин', String(m))
+    : t('{0} ц {1} мин', String(Math.floor(m / 60)), String(m % 60).padStart(2, '0'));
 }

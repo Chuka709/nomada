@@ -1,12 +1,13 @@
 // Цагийн шугам дээрх мэдрэгчийн график: SVG зам, тухайн мөчийн утга. React-гүй, тестлэгдэхүйц.
+import { t as tr } from '@/i18n/t';
 import { formatParam, type SeriesPoint } from '@/messages/messages-api';
 
 /** Бүх протоколд ижил нэршсэн параметрүүд. `io_*` — төхөөрөмжийн код, утга нь загвараас хамаарна: нэрээр нь үлдээнэ. */
 const KNOWN: Record<string, { label: string; unit?: string }> = {
-  pwr_ext: { label: 'Гадаад тэжээл', unit: 'В' },
-  pwr_int: { label: 'Дотоод батарей', unit: 'В' },
-  gsm: { label: 'GSM дохио' },
-  sat: { label: 'Хиймэл дагуул' },
+  pwr_ext: { label: tr('Гадаад тэжээл'), unit: tr('В') },
+  pwr_int: { label: tr('Дотоод батарей'), unit: tr('В') },
+  gsm: { label: tr('GSM дохио') },
+  sat: { label: tr('Хиймэл дагуул') },
 };
 export const sensorLabel = (name: string): string => KNOWN[name]?.label ?? name;
 export const sensorValue = (name: string, v: number): string => {

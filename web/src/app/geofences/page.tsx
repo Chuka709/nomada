@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { ModuleGate } from '@/shell/ModuleGate';
@@ -7,7 +8,7 @@ import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 import GeofencesView from '@/geofences/GeofencesView';
 
-export const metadata: Metadata = { title: 'Геозон — Nomada' };
+export const generateMetadata = pageTitle(t('Геозон'));
 export const dynamic = 'force-dynamic';
 
 // Server Component: нэвтрээгүй бол Keycloak руу. Засварлагч өөрөө client компонент (BFF proxy-гоор ачаална).

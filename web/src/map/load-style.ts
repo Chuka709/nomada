@@ -1,5 +1,6 @@
 // Хэв маягийг tile серверээс татна: timeout-тай (CLAUDE.md: гадагш дуудлага бүр timeout-той), HTTP статус ба
 // хэлбэрийг шалгана — 404-ийн HTML эсвэл эвдэрсэн JSON MapLibre-д очиж ойлгомжгүй алдаа өгөхөөс сэргийлнэ.
+import { t } from '@/i18n/t';
 import type { StyleSpecification } from 'maplibre-gl';
 import { prepareStyle } from './prepare-style';
 
@@ -28,15 +29,15 @@ export async function loadMapStyle(
   try {
     res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-cache' });
   } catch (err) {
-    throw new MapStyleError(`Газрын зургийн сервер хариу өгсөнгүй (${url})`, { cause: err });
+    throw new MapStyleError(t('Газрын зургийн сервер хариу өгсөнгүй ({0})', url), { cause: err });
   }
-  if (!res.ok) throw new MapStyleError(`Газрын зургийн хэв маяг: HTTP ${res.status} (${url})`);
+  if (!res.ok) throw new MapStyleError(t('Газрын зургийн хэв маяг: HTTP {0} ({1})', res.status, url));
   let body: unknown;
   try {
     body = await res.json();
   } catch (err) {
-    throw new MapStyleError('Газрын зургийн хэв маяг JSON биш', { cause: err });
+    throw new MapStyleError(t('Газрын зургийн хэв маяг JSON биш'), { cause: err });
   }
-  if (!isStyle(body)) throw new MapStyleError('Газрын зургийн хэв маяг MapLibre v8 хэлбэрийн биш');
+  if (!isStyle(body)) throw new MapStyleError(t('Газрын зургийн хэв маяг MapLibre v8 хэлбэрийн биш'));
   return prepareStyle(body, base);
 }

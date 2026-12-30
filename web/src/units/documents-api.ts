@@ -1,4 +1,5 @@
 // Машины баримт бичиг (M06, `/v1/unit-documents`): төлөв, хугацааны үг, маягтын шалгалт, хавсралт бэлтгэх.
+import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { call, GeofencesError, parse } from '@/geofences/geofence-api';
 import { shrink } from '@/places/photos-api';
@@ -6,11 +7,11 @@ import { shrink } from '@/places/photos-api';
 export const KINDS = ['insurance', 'inspection', 'permit', 'registration', 'other'] as const;
 export type Kind = (typeof KINDS)[number];
 export const DOCUMENT_KIND: Record<Kind, string> = {
-  insurance: 'Даатгал',
-  inspection: 'Техникийн үзлэг',
-  permit: 'Зөвшөөрөл',
-  registration: 'Гэрчилгээ',
-  other: 'Бусад',
+  insurance: tr('Даатгал'),
+  inspection: tr('Техникийн үзлэг'),
+  permit: tr('Зөвшөөрөл'),
+  registration: tr('Гэрчилгээ'),
+  other: tr('Бусад'),
 };
 const DocumentFile = z.object({
   id: z.string(),
@@ -103,21 +104,23 @@ export async function deleteFile(id: string, file: string, fetchFn: typeof fetch
 /** PDF хэвээрээ; зураг багасаж, EXIF (авсан байршил) нь арилна. */
 export async function prepareFile(file: File): Promise<Blob> {
   if (file.type !== 'application/pdf') return shrink(file);
-  if (file.size > MAX_PDF_BYTES) throw new GeofencesError(`«${file.name}» 10 МБ-аас том байна`, 0);
+  if (file.size > MAX_PDF_BYTES) throw new GeofencesError(tr('«{0}» 10 МБ-аас том байна', file.name), 0);
   return file;
 }
 export const fileSize = (bytes: number): string =>
-  bytes < 1_000_000 ? `${String(Math.max(1, Math.round(bytes / 1000)))} КБ` : `${(bytes / 1_000_000).toFixed(1)} МБ`;
+  bytes < 1_000_000
+    ? tr('{0} КБ', String(Math.max(1, Math.round(bytes / 1000))))
+    : tr('{0} МБ', (bytes / 1_000_000).toFixed(1));
 
 /** «Зөвшөөрөл · Хот хооронд»; «Бусад» төрөлд зөвхөн нэр нь. */
 export const documentName = (d: Pick<UnitDocument, 'kind' | 'title'>): string =>
   d.kind === 'other' && d.title ? d.title : d.title ? `${DOCUMENT_KIND[d.kind]} · ${d.title}` : DOCUMENT_KIND[d.kind];
 
 export function expiryText(d: Pick<UnitDocument, 'state' | 'days_left'>): string {
-  if (d.state === 'replaced') return 'Сунгасан';
-  if (d.days_left === null) return 'Хугацаагүй';
-  if (d.days_left < 0) return `${String(-d.days_left)} хоног хэтэрсэн`;
-  return d.days_left === 0 ? 'Өнөөдөр дуусна' : `${String(d.days_left)} хоног үлдсэн`;
+  if (d.state === 'replaced') return tr('Сунгасан');
+  if (d.days_left === null) return tr('Хугацаагүй');
+  if (d.days_left < 0) return tr('{0} хоног хэтэрсэн', String(-d.days_left));
+  return d.days_left === 0 ? tr('Өнөөдөр дуусна') : tr('{0} хоног үлдсэн', String(d.days_left));
 }
 /** Анхаарал татах төлөвт л өнгө. */
 export const expiryTone = (s: State): string =>
@@ -170,10 +173,12 @@ export function toPayload(
 ): { ok: true; body: Payload } | { ok: false; errors: Errors } {
   const t = (s: string): string | null => s.trim() || null;
   const errors: Errors = {};
-  if (v.kind === 'other' && !t(v.title)) errors.title = 'Баримтын нэрийг бичнэ үү';
-  if (v.issued_on && v.expires_on && v.expires_on < v.issued_on) errors.expires_on = 'Олгосон өдрөөс өмнө байна';
+  if (v.kind === 'other' && !t(v.title)) errors.title = tr('Баримтын нэрийг бичнэ үү');
+  if (v.issued_on && v.expires_on && v.expires_on < v.issued_on) errors.expires_on = tr('Олгосон өдрөөс өмнө байна');
   if (renews && v.expires_on <= renews)
-    errors.expires_on = v.expires_on ? `Одоогийн хугацаанаас (${renews}) хойш байна` : 'Шинэ дуусах өдрийг оруулна уу';
+    errors.expires_on = v.expires_on
+      ? tr('Одоогийн хугацаанаас ({0}) хойш байна', renews)
+      : tr('Шинэ дуусах өдрийг оруулна уу');
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,

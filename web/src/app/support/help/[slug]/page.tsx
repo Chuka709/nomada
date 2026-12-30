@@ -1,3 +1,4 @@
+import { t } from '@/i18n/t';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
@@ -17,7 +18,7 @@ const find = async (p: Props) => {
   return ARTICLES.find((a) => a.slug === slug);
 };
 export async function generateMetadata(p: Props): Promise<Metadata> {
-  return { title: `${(await find(p))?.title ?? 'Тусламж'} — Nomada` };
+  return { title: `${(await find(p))?.title ?? t('Тусламж')} — Nomada` };
 }
 
 export default async function HelpArticlePage(p: Props) {
