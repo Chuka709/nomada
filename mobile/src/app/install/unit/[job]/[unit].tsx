@@ -20,17 +20,18 @@ import { spaced } from '@/install/serial';
 import { useUnit } from '@/install/use-unit';
 import { usePalette } from '@/theme';
 import { Button, Card, ErrorNote, Input, Loading, Row, Screen, T } from '@/ui';
+import { t as tr } from '@/i18n/t';
 
 const JOBS: Href = '/install/jobs';
 const MAX_PHOTOS = 10;
 const KINDS: readonly { kind: PhotoKind; title: string; hint: string }[] = [
-  { kind: 'placement', title: 'Байрлал', hint: 'Төхөөрөмж хаана суусныг харуулна. Заавал' },
-  { kind: 'wiring', title: 'Холболт', hint: 'Тэжээл, асаалтын утас' },
-  { kind: 'plate', title: 'Улсын дугаар', hint: 'Машинтай нь хамт' },
+  { kind: 'placement', title: tr('Байрлал'), hint: tr('Төхөөрөмж хаана суусныг харуулна. Заавал') },
+  { kind: 'wiring', title: tr('Холболт#утас'), hint: tr('Тэжээл, асаалтын утас') },
+  { kind: 'plate', title: tr('Улсын дугаар'), hint: tr('Машинтай нь хамт') },
 ];
 const noteKey = (job: string, unit: string): string => `install/note/${job}/${unit}`;
 
-const INCOMPLETE = 'Шалгалт дутуу байна. Шалтгааныг тайлбарт бичнэ үү';
+const INCOMPLETE = tr('Шалгалт дутуу байна. Шалтгааныг тайлбарт бичнэ үү');
 
 export default function UnitWork() {
   const { job, unit: id } = useLocalSearchParams<{ job: string; unit: string }>();
@@ -40,9 +41,9 @@ export default function UnitWork() {
     if (!error) return <Loading />;
     const gone = error.code === 'not_found';
     return (
-      <Screen back="Машин" fallback={JOBS}>
-        <ErrorNote>{gone ? 'Энэ ажил хаагдсан эсвэл машин жагсаалтаас хасагдсан байна' : error.message}</ErrorNote>
-        {gone ? null : <Button label="Дахин оролдох" onPress={() => void load()} />}
+      <Screen back={tr('Машин')} fallback={JOBS}>
+        <ErrorNote>{gone ? tr('Энэ ажил хаагдсан эсвэл машин жагсаалтаас хасагдсан байна') : error.message}</ErrorNote>
+        {gone ? null : <Button label={tr('Дахин оролдох')} onPress={() => void load()} />}
       </Screen>
     );
   }
@@ -118,7 +119,7 @@ function Work({
         if (!image) return;
         await addPhoto(job, unit.id, kind, image);
       } catch {
-        throw new ApiError('rejected', 'Зургийг хадгалж чадсангүй. Дахин авна уу');
+        throw new ApiError('rejected', tr('Зургийг хадгалж чадсангүй. Дахин авна уу'));
       }
       void flushPhotos();
     });
@@ -131,7 +132,7 @@ function Work({
   const finish = () =>
     attempt('finish', async () => {
       const text = note?.trim() ?? '';
-      if (tiles('placement').length === 0) throw new ApiError('rejected', 'Төхөөрөмжийн байрлалын зураг авна уу');
+      if (tiles('placement').length === 0) throw new ApiError('rejected', tr('Төхөөрөмжийн байрлалын зураг авна уу'));
       if (checks && !checks.complete && !text) throw new ApiError('rejected', INCOMPLETE);
       await flushPhotos();
       await change(() => finishUnit(job, unit.id, text || null));
@@ -151,11 +152,11 @@ function Work({
           {problem && !(problem === INCOMPLETE && checks?.complete) ? <ErrorNote>{problem}</ErrorNote> : null}
           {mine ? (
             unit.finished_at ? null : (
-              <Button label="Машиныг дуусгах" busy={busy === 'finish'} onPress={() => void finish()} />
+              <Button label={tr('Машиныг дуусгах')} busy={busy === 'finish'} onPress={() => void finish()} />
             )
           ) : unit.active ? (
             <Button
-              label={device ? 'Төхөөрөмж солих' : 'Төхөөрөмж холбох'}
+              label={device ? tr('Төхөөрөмж солих') : tr('Төхөөрөмж холбох')}
               onPress={() => {
                 router.push(deviceForm);
               }}
@@ -167,20 +168,20 @@ function Work({
       {error ? <ErrorNote>{error.message}</ErrorNote> : null}
       {unit.finished_at ? (
         <Card>
-          <T size="lead">Дууссан</T>
+          <T size="lead">{tr('Дууссан')}</T>
           <T size="small" tone="muted">
-            Төхөөрөмж, зураг, асаалтыг өөрчилбөл дахин дуусгана.
+            {tr('Төхөөрөмж, зураг, асаалтыг өөрчилбөл дахин дуусгана.')}
           </T>
         </Card>
       ) : null}
       {unit.active ? null : (
         <Card tone="warning">
-          <T>Энэ машиныг түр зогсоосон байна. Ажил өгсөн хүндээ хэлнэ үү.</T>
+          <T>{tr('Энэ машиныг түр зогсоосон байна. Ажил өгсөн хүндээ хэлнэ үү.')}</T>
         </Card>
       )}
       {unit.name === plate ? null : <T tone="muted">{unit.name}</T>}
 
-      <Section title="Төхөөрөмж">
+      <Section title={tr('Төхөөрөмж')}>
         {device ? (
           <View style={{ gap: 2 }}>
             <T selectable style={styles.serial}>
@@ -189,20 +190,24 @@ function Work({
             <T size="small" tone="muted">
               {[device.model, device.sim_phone ? `SIM ${device.sim_phone}` : null].filter(Boolean).join(' · ')}
             </T>
-            {mine ? null : <T size="small">Өмнө нь бүртгэсэн төхөөрөмж. Солих бол шинийг нь уншуулна.</T>}
+            {mine ? null : <T size="small">{tr('Өмнө нь бүртгэсэн төхөөрөмж. Солих бол шинийг нь уншуулна.')}</T>}
             {device.replaced ? (
               <T size="small" tone="muted">
-                {device.replaced.model ?? 'Өмнөх төхөөрөмж'} {spaced(device.replaced.identifier)}-ийг салгасан
+                {tr(
+                  '{0} {1}-ийг салгасан',
+                  device.replaced.model ?? tr('Өмнөх төхөөрөмж'),
+                  spaced(device.replaced.identifier),
+                )}
               </T>
             ) : null}
           </View>
         ) : (
-          <T tone="muted">Одоогоор төхөөрөмжгүй.</T>
+          <T tone="muted">{tr('Одоогоор төхөөрөмжгүй.')}</T>
         )}
         {mine && device.model_id ? (
           <Button
             kind="secondary"
-            label="Тохируулах заавар"
+            label={tr('Тохируулах заавар')}
             onPress={() => {
               router.push({
                 pathname: '/install/setup/[model]',
@@ -219,19 +224,19 @@ function Work({
         {mine ? (
           detaching ? (
             <View style={{ gap: 12 }}>
-              <T>Энэ төхөөрөмжийг машинаас салгах уу? Шалгалт эхнээсээ эхэлнэ.</T>
+              <T>{tr('Энэ төхөөрөмжийг машинаас салгах уу? Шалгалт эхнээсээ эхэлнэ.')}</T>
               <Row>
                 <Button
                   grow={1}
                   kind="secondary"
-                  label="Болих"
+                  label={tr('Болих')}
                   onPress={() => {
                     setDetaching(false);
                   }}
                 />
                 <Button
                   grow={1}
-                  label="Салгах"
+                  label={tr('Салгах')}
                   busy={busy === 'detach'}
                   onPress={() => {
                     void attempt('detach', () => change(() => removeDevice(job, unit.id))).then(() => {
@@ -246,7 +251,7 @@ function Work({
               <Button
                 grow={1}
                 kind="secondary"
-                label="Солих"
+                label={tr('Солих')}
                 onPress={() => {
                   router.push(deviceForm);
                 }}
@@ -254,7 +259,7 @@ function Work({
               <Button
                 grow={1}
                 kind="secondary"
-                label="Салгах"
+                label={tr('Салгах')}
                 onPress={() => {
                   setDetaching(true);
                 }}
@@ -266,7 +271,7 @@ function Work({
 
       {mine ? (
         <>
-          <Section title="Шалгалт">
+          <Section title={tr('Шалгалт')}>
             {checks ? (
               <>
                 <View role="list">
@@ -284,7 +289,9 @@ function Work({
                 </View>
                 {checks.connection.status === 'waiting' && waitedMin(checks) >= HINT_AFTER_MIN ? (
                   <Card tone="warning">
-                    <T style={{ fontWeight: '600' }}>{waitedMin(checks)} минут хүлээлээ. Дараахыг шалгаарай</T>
+                    <T style={{ fontWeight: '600' }}>
+                      {tr('{0} минут хүлээлээ. Дараахыг шалгаарай', waitedMin(checks))}
+                    </T>
                     {HINTS.map((h) => (
                       <T key={h} size="small">
                         {h}
@@ -297,7 +304,9 @@ function Work({
                     kind="secondary"
                     busy={busy === 'ignition'}
                     label={
-                      checks.ignition.status === 'not_wired' ? 'Асаалтын утас холбосон' : 'Асаалтын утас холбоогүй'
+                      checks.ignition.status === 'not_wired'
+                        ? tr('Асаалтын утас холбосон')
+                        : tr('Асаалтын утас холбоогүй')
                     }
                     onPress={() =>
                       void attempt('ignition', () =>
@@ -308,7 +317,7 @@ function Work({
                 )}
               </>
             ) : (
-              <T tone="muted">Шалгалт түр уншигдахгүй байна. Автоматаар дахин оролдоно.</T>
+              <T tone="muted">{tr('Шалгалт түр уншигдахгүй байна. Автоматаар дахин оролдоно.')}</T>
             )}
           </Section>
         </>
@@ -316,7 +325,7 @@ function Work({
 
       {/* Төхөөрөмжөө салгасан ч авсан зургаа харж, хасах боломжтой байна. */}
       {mine || count > 0 ? (
-        <Section title="Зураг">
+        <Section title={tr('Зураг')}>
           {KINDS.map((k) => (
             <PhotoTiles
               key={k.kind}
@@ -335,7 +344,7 @@ function Work({
         <>
           {note === null ? null : (
             <Input
-              label={checks?.complete ? 'Тайлбар (заавал биш)' : 'Тайлбар: юу дутуу, яагаад'}
+              label={checks?.complete ? tr('Тайлбар (заавал биш)') : tr('Тайлбар: юу дутуу, яагаад')}
               value={note}
               maxLength={1000}
               multiline
@@ -364,9 +373,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const MARK: Record<Tone, { sign: string; label: string }> = {
-  ok: { sign: '✓', label: 'Болсон' },
-  waiting: { sign: '…', label: 'Хүлээж байна' },
-  none: { sign: '–', label: 'Хамаарахгүй' },
+  ok: { sign: '✓', label: tr('Болсон') },
+  waiting: { sign: '…', label: tr('Хүлээж байна') },
+  none: { sign: '–', label: tr('Хамаарахгүй') },
 };
 function State({ tone }: { tone: Tone }) {
   const c = usePalette();

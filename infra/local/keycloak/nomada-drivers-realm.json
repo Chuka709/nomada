@@ -3,9 +3,7 @@
   "displayName": "Nomada Жолооч",
   "loginTheme": "nomada-driver",
   "internationalizationEnabled": true,
-  "supportedLocales": [
-    "mn"
-  ],
+  "supportedLocales": ["mn", "en", "ru"],
   "defaultLocale": "mn",
   "enabled": true,
   "registrationAllowed": false,

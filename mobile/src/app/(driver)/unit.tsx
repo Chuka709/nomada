@@ -7,6 +7,7 @@ import { matchUnits, unitLabel } from '@/my-unit';
 import { usePalette } from '@/theme';
 import { Button, Card, ErrorNote, Input, Screen, T } from '@/ui';
 import { useWork } from '@/work';
+import { t } from '@/i18n/t';
 
 const SEARCH_FROM = 8;
 
@@ -57,11 +58,11 @@ export default function ChooseUnit() {
   };
   return (
     <Screen
-      back="Машинаа сонгох"
+      back={t('Машинаа сонгох')}
       footer={
         unit && !unit.current ? (
           <Button
-            label={unit.occupied ? 'Тийм, би явж байна' : 'Энэ машинд суух'}
+            label={unit.occupied ? t('Тийм, би явж байна') : t('Энэ машинд суух')}
             busy={busy === 'take'}
             onPress={() => {
               run('take', () => takeUnit(unit.id, unit.occupied));
@@ -71,10 +72,10 @@ export default function ChooseUnit() {
       }
     >
       {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {units === null && !error ? <T tone="muted">Ачаалж байна…</T> : null}
+      {units === null && !error ? <T tone="muted">{t('Ачаалж байна…')}</T> : null}
       {units === null && error ? (
         <Button
-          label="Дахин оролдох"
+          label={t('Дахин оролдох')}
           kind="secondary"
           onPress={() => {
             setError(null);
@@ -82,12 +83,12 @@ export default function ChooseUnit() {
           }}
         />
       ) : null}
-      {units?.length === 0 ? <T tone="muted">Сонгох машин алга. Диспетчертээ хандана уу.</T> : null}
+      {units?.length === 0 ? <T tone="muted">{t('Сонгох машин алга. Диспетчертээ хандана уу.')}</T> : null}
       {units && units.length > SEARCH_FROM ? (
-        <Input label="Нэр, улсын дугаар" value={q} onChangeText={setQ} autoCorrect={false} />
+        <Input label={t('Нэр, улсын дугаар')} value={q} onChangeText={setQ} autoCorrect={false} />
       ) : null}
       {units && units.length > 0 ? (
-        <View role="radiogroup" aria-label="Машин" style={{ gap: 8 }}>
+        <View role="radiogroup" aria-label={t('Машин')} style={{ gap: 8 }}>
           {matchUnits(units, q).map((u) => (
             <UnitRow
               key={u.id}
@@ -99,19 +100,19 @@ export default function ChooseUnit() {
               }}
             />
           ))}
-          {matchUnits(units, q).length === 0 ? <T tone="muted">Ийм машин алга</T> : null}
+          {matchUnits(units, q).length === 0 ? <T tone="muted">{t('Ийм машин алга')}</T> : null}
         </View>
       ) : null}
       {unit?.occupied ? (
         <Card tone="warning">
-          <T style={{ fontWeight: '600' }}>{unit.name} машинд өөр жолооч бүртгэлтэй байна</T>
-          <T size="small">Та суувал тэр жолооч машинаас буусан болно.</T>
+          <T style={{ fontWeight: '600' }}>{t('{0} машинд өөр жолооч бүртгэлтэй байна', unit.name)}</T>
+          <T size="small">{t('Та суувал тэр жолооч машинаас буусан болно.')}</T>
         </Card>
       ) : null}
       {current ? (
         <View style={{ marginTop: 'auto', paddingTop: 16 }}>
           <Button
-            label="Машинаас буух"
+            label={t('Машинаас буух')}
             kind="secondary"
             busy={busy === 'leave'}
             onPress={() => {
@@ -126,7 +127,7 @@ export default function ChooseUnit() {
 
 function UnitRow({ unit, on, onPick }: { unit: MyUnit; on: boolean; onPick: () => void }) {
   const c = usePalette();
-  const note = unit.current ? 'Таны машин' : unit.occupied ? 'Өөр жолоочтой' : null;
+  const note = unit.current ? t('Таны машин') : unit.occupied ? t('Өөр жолоочтой') : null;
   return (
     <Pressable
       role="radio"

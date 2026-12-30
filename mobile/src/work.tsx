@@ -30,6 +30,7 @@ import {
   queuedFiles,
   retry,
 } from './queue';
+import { t } from '@/i18n/t';
 
 const PROFILE = 'profile';
 const routesKey = (driver: string): string => `routes:${driver}`;
@@ -75,7 +76,7 @@ export function onDelivered(listener: (m: ChatMessage) => void): () => void {
   };
 }
 const asError = (err: unknown): ApiError =>
-  err instanceof ApiError ? err : new ApiError('server', 'Утасны санах ойд алдаа гарлаа. Аппаа дахин нээнэ үү');
+  err instanceof ApiError ? err : new ApiError('server', t('Утасны санах ойд алдаа гарлаа. Аппаа дахин нээнэ үү'));
 
 export function WorkProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -128,7 +129,7 @@ export function WorkProvider({ children }: { children: ReactNode }) {
           for (const tell of deliveries) tell(result);
           return;
         }
-        if (result.result === 'skipped') merge({ notice: `${item.label}: диспетчер өөрчилсөн тул хэрэгжээгүй` });
+        if (result.result === 'skipped') merge({ notice: t('{0}: диспетчер өөрчилсөн тул хэрэгжээгүй', item.label) });
         // Шинэ жагсаалт ирэх хүртэл хийсэн нь буцаж «хийгээгүй» болж харагдахгүй.
         const old = MyRoutes.safeParse(await capabilities.store.get(routesKey(id)));
         if (old.success && result.result !== 'skipped') {
@@ -223,7 +224,7 @@ export function WorkProvider({ children }: { children: ReactNode }) {
       act,
       tap: (item) =>
         act(item).catch(() => {
-          merge({ notice: `${item.label}: утсанд хадгалж чадсангүй. Санах ойгоо шалгаад дахин дарна уу` });
+          merge({ notice: t('{0}: утсанд хадгалж чадсангүй. Санах ойгоо шалгаад дахин дарна уу', item.label) });
         }),
       async resend() {
         await retry(id);

@@ -2,8 +2,10 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { capabilities } from '@/capabilities';
+import { LanguagePicker } from '@/LanguagePicker';
 import { Mark } from '@/Mark';
 import { Button, ErrorNote, Screen, T, Title } from '@/ui';
+import { t } from '@/i18n/t';
 
 export default function Login() {
   const [failed] = useState(() => capabilities.signInFailed());
@@ -17,7 +19,7 @@ export default function Login() {
       footer={
         <>
           <Button
-            label="Нэвтрэх"
+            label={t('Нэвтрэх')}
             busy={busy}
             onPress={() => {
               setBusy(true);
@@ -25,7 +27,7 @@ export default function Login() {
             }}
           />
           <Button
-            label="Би суурилуулагч"
+            label={t('Би суурилуулагч')}
             kind="secondary"
             onPress={() => {
               router.replace('/install/login');
@@ -34,13 +36,14 @@ export default function Login() {
         </>
       }
     >
+      <LanguagePicker />
       <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
         <Mark size={56} />
-        <Title>Сайн байна уу</Title>
+        <Title>{t('Сайн байна уу')}</Title>
         <T tone="muted">
-          Утасны дугаар, PIN-ээрээ нэвтэрнэ. Анх удаа бол диспетчерээсээ авсан холбоос, QR-ыг нээгээрэй.
+          {t('Утасны дугаар, PIN-ээрээ нэвтэрнэ. Анх удаа бол диспетчерээсээ авсан холбоос, QR-ыг нээгээрэй.')}
         </T>
-        {failed ? <ErrorNote>Нэвтэрч чадсангүй. Дахин оролдоно уу.</ErrorNote> : null}
+        {failed ? <ErrorNote>{t('Нэвтэрч чадсангүй. Дахин оролдоно уу.')}</ErrorNote> : null}
       </View>
     </Screen>
   );

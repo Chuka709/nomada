@@ -2,7 +2,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { errorText } from '@/api';
+import { LanguagePicker } from '@/LanguagePicker';
 import { Button, ErrorNote, Screen, T, Title } from '@/ui';
+import { language, t } from '@/i18n/t';
 
 export interface Terms {
   version: string;
@@ -28,8 +30,8 @@ export function Consent({
     return (
       <Screen>
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>Аппаа шинэчилнэ үү</Title>
-          <T tone="muted">Шинэ хувилбар гарсан байна. Аппаа хаагаад дахин нээнэ үү.</T>
+          <Title>{t('Аппаа шинэчилнэ үү')}</Title>
+          <T tone="muted">{t('Шинэ хувилбар гарсан байна. Аппаа хаагаад дахин нээнэ үү.')}</T>
         </View>
       </Screen>
     );
@@ -40,7 +42,7 @@ export function Consent({
         <>
           {error ? <ErrorNote>{error}</ErrorNote> : null}
           <Button
-            label="Ойлголоо, зөвшөөрч байна"
+            label={t('Ойлголоо, зөвшөөрч байна')}
             busy={busy}
             onPress={() => {
               setBusy(true);
@@ -53,13 +55,19 @@ export function Consent({
         </>
       }
     >
-      <Title>Таны мэдээллийн тухай</Title>
+      <LanguagePicker />
+      <Title>{t('Таны мэдээллийн тухай')}</Title>
       {terms.sections.map((s) => (
         <View key={s.title} style={{ gap: 4 }}>
           <T size="lead">{s.title}</T>
           <T tone="muted">{s.text}</T>
         </View>
       ))}
+      {language === 'mn' ? null : (
+        <T size="small" tone="muted">
+          {t('Энэ бол орчуулга. Маргаан гарвал монгол эхийг баримтална.')}
+        </T>
+      )}
     </Screen>
   );
 }

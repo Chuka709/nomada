@@ -6,7 +6,9 @@ import { ApiError, errorText } from '@/api';
 import { capabilities } from '@/capabilities';
 import { ChoosePin } from '@/ChoosePin';
 import { acceptJob, activate, checkInvite, type InstallerInvite } from '@/install/api';
+import { LanguagePicker } from '@/LanguagePicker';
 import { Button, ErrorNote, Loading, Screen, T, Title } from '@/ui';
+import { t } from '@/i18n/t';
 
 export default function InstallerStart() {
   const [token] = useState(() => capabilities.inviteToken());
@@ -36,7 +38,7 @@ export default function InstallerStart() {
       <Screen
         footer={
           <Button
-            label="Нэвтрэх"
+            label={t('Нэвтрэх')}
             onPress={() => {
               capabilities.signIn(ready, 'installer');
             }}
@@ -44,11 +46,11 @@ export default function InstallerStart() {
         }
       >
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>PIN бэлэн боллоо</Title>
+          <Title>{t('PIN бэлэн боллоо')}</Title>
           <T>
-            Нэвтрэх нэр: <T style={{ fontWeight: '600' }}>{ready}</T>
+            {t('Нэвтрэх нэр:')} <T style={{ fontWeight: '600' }}>{ready}</T>
           </T>
-          <T tone="muted">PIN-ээ хэнд ч бүү хэлээрэй. Ажил өгсөн хүн ч асуухгүй.</T>
+          <T tone="muted">{t('PIN-ээ хэнд ч бүү хэлээрэй. Ажил өгсөн хүн ч асуухгүй.')}</T>
         </View>
       </Screen>
     );
@@ -60,7 +62,7 @@ export default function InstallerStart() {
           <>
             {failure?.retry ? (
               <Button
-                label="Дахин оролдох"
+                label={t('Дахин оролдох')}
                 onPress={() => {
                   setFailure(null);
                   setAttempt((n) => n + 1);
@@ -68,7 +70,7 @@ export default function InstallerStart() {
               />
             ) : null}
             <Button
-              label="Миний ажлууд"
+              label={t('Миний ажлууд')}
               kind="secondary"
               onPress={() => {
                 router.replace('/install/jobs');
@@ -78,8 +80,8 @@ export default function InstallerStart() {
         }
       >
         <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-          <Title>Холбоос нээгдсэнгүй</Title>
-          <T tone="muted">{failure?.text ?? 'Холбоос бүрэн биш байна. QR-ыг дахин уншуулна уу.'}</T>
+          <Title>{t('Холбоос нээгдсэнгүй')}</Title>
+          <T tone="muted">{failure?.text ?? t('Холбоос бүрэн биш байна. QR-ыг дахин уншуулна уу.')}</T>
         </View>
       </Screen>
     );
@@ -117,7 +119,7 @@ function Accept({ invite, token }: { invite: InstallerInvite; token: string }) {
     setBusy(true);
     setError(null);
     capabilities.signOut('installer').then(signIn, () => {
-      setError('Гарч чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу');
+      setError(t('Гарч чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу'));
       setBusy(false);
     });
   };
@@ -146,22 +148,20 @@ function Accept({ invite, token }: { invite: InstallerInvite; token: string }) {
         <>
           {error ? <ErrorNote>{error}</ErrorNote> : null}
           {other ? (
-            <Button label={`${invite.login}-оор нэвтрэх`} busy={busy} onPress={swap} />
+            <Button label={t('{0}-оор нэвтрэх', invite.login)} busy={busy} onPress={swap} />
           ) : (
-            <Button label="Ажлыг хүлээж авах" busy={busy} onPress={accept} />
+            <Button label={t('Ажлыг хүлээж авах')} busy={busy} onPress={accept} />
           )}
         </>
       }
     >
+      <LanguagePicker />
       <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
         <T size="small" tone="muted">
           {invite.organization}
         </T>
-        <Title>{invite.name}, танд шинэ ажил ирлээ</Title>
-        <T tone="muted">
-          <T style={{ fontWeight: '600' }}>{invite.login}</T> дугаар бүртгэлтэй байна. Нэвтрээгүй бол өөрийн PIN-ээр
-          нэвтэрнэ.
-        </T>
+        <Title>{t('{0}, танд шинэ ажил ирлээ', invite.name)}</Title>
+        <T tone="muted">{t('{0} дугаар бүртгэлтэй байна. Нэвтрээгүй бол өөрийн PIN-ээр нэвтэрнэ.', invite.login)}</T>
       </View>
     </Screen>
   );

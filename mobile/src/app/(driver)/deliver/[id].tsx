@@ -10,6 +10,7 @@ import { fileKey, isOpen } from '@/queue';
 import { usePalette } from '@/theme';
 import { Button, ErrorNote, Input, Loading, Screen, T } from '@/ui';
 import { draftKey, findOrder, useWork } from '@/work';
+import { t } from '@/i18n/t';
 
 const MAX_PHOTOS = 5;
 const Draft = z.object({ recipient: z.string(), note: z.string(), photos: z.array(z.string()) });
@@ -38,8 +39,8 @@ export default function Deliver() {
   const found = findOrder(routes, id);
   if (!found || !isOpen(found.order.status)) {
     return (
-      <Screen back="Хүргэлт">
-        <T tone="muted">Энэ захиалга дууссан эсвэл маршрутаас хасагдсан байна.</T>
+      <Screen back={t('Хүргэлт')}>
+        <T tone="muted">{t('Энэ захиалга дууссан эсвэл маршрутаас хасагдсан байна.')}</T>
       </Screen>
     );
   }
@@ -70,7 +71,7 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
       await capabilities.store.set(fileKey(file), image);
       change({ ...draft, photos: [...draft.photos, file] });
     } catch {
-      setError('Зургийг хадгалж чадсангүй. Дахин авна уу');
+      setError(t('Зургийг хадгалж чадсангүй. Дахин авна уу'));
     } finally {
       setBusy(null);
     }
@@ -78,7 +79,7 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
   const save = async () => {
     const recipient = draft.recipient.trim() || null;
     if (!recipient && draft.photos.length === 0 && !signature) {
-      setError('Хүлээн авсан хүний нэр, зураг, гарын үсгийн аль нэгийг оруулна уу');
+      setError(t('Хүлээн авсан хүний нэр, зураг, гарын үсгийн аль нэгийг оруулна уу'));
       return;
     }
     setBusy('save');
@@ -92,30 +93,30 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
       await act({
         kind: 'deliver',
         order_id: id,
-        label: `Хүргэсэн № ${number}: ${name}`,
+        label: t('Хүргэсэн № {0}: {1}', number, name),
         proof: { recipient, note: draft.note.trim() || null, photos: draft.photos, signature: sign },
       });
       await capabilities.store.remove([draftKey(id)]);
       if (router.canGoBack()) router.back();
       else router.replace('/home');
     } catch {
-      setError('Утсанд хадгалж чадсангүй. Санах ойгоо шалгаад дахин оролдоно уу');
+      setError(t('Утсанд хадгалж чадсангүй. Санах ойгоо шалгаад дахин оролдоно уу'));
       setBusy(null);
     }
   };
   return (
     <Screen
-      back={`№ ${number} · Хүргэлт`}
+      back={t('№ {0} · Хүргэлт', number)}
       footer={
         <>
           {error ? <ErrorNote>{error}</ErrorNote> : null}
-          <Button label="Хүргэснээр тэмдэглэх" busy={busy === 'save'} onPress={() => void save()} />
+          <Button label={t('Хүргэснээр тэмдэглэх')} busy={busy === 'save'} onPress={() => void save()} />
         </>
       }
     >
       <T tone="muted">{name}</T>
       <Input
-        label="Хүлээн авсан хүн"
+        label={t('Хүлээн авсан хүн')}
         value={draft.recipient}
         maxLength={200}
         autoComplete="off"
@@ -123,9 +124,9 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
           change({ ...draft, recipient });
         }}
       />
-      <View style={{ gap: 8 }} role="group" aria-label="Зураг">
+      <View style={{ gap: 8 }} role="group" aria-label={t('Зураг')}>
         <T size="small" tone="muted">
-          Зураг · {draft.photos.length}/{MAX_PHOTOS}
+          {t('Зураг · {0}/{1}', draft.photos.length, MAX_PHOTOS)}
         </T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {draft.photos.map((p, i) => (
@@ -146,7 +147,7 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
         {/* Өндөр тогтмол: эхний зураасаар «Арилгах» гарахад талбар хуруун доор шилжихгүй. */}
         <View style={styles.signHead}>
           <T size="small" tone="muted">
-            Гарын үсэг
+            {t('Гарын үсэг')}
           </T>
           {signature ? (
             <Pressable
@@ -158,7 +159,7 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
               }}
             >
               <T size="small" tone="brand">
-                Арилгах
+                {t('Арилгах')}
               </T>
             </Pressable>
           ) : null}
@@ -171,7 +172,7 @@ function Form({ id, number, name, initial }: { id: string; number: number; name:
         />
       </View>
       <Input
-        label="Тайлбар (заавал биш)"
+        label={t('Тайлбар (заавал биш)')}
         value={draft.note}
         maxLength={1000}
         multiline
@@ -197,7 +198,7 @@ function AddPhoto({ busy, onPress }: { busy: boolean; onPress: () => void }) {
   return (
     <Pressable
       role="button"
-      aria-label="Зураг нэмэх"
+      aria-label={t('Зураг нэмэх')}
       disabled={busy}
       onPress={onPress}
       style={[styles.tile, styles.add, { borderColor: c.borderStrong, opacity: busy ? 0.5 : 1 }]}
@@ -227,8 +228,8 @@ function Thumb({ id, n, onRemove }: { id: string; n: number; onRemove: () => voi
   }, [id]);
   return (
     <View style={[styles.tile, { backgroundColor: c.sunken }]}>
-      {uri ? <Image source={{ uri }} style={styles.image} alt={`Зураг ${n}`} /> : null}
-      <Pressable role="button" aria-label={`Зураг ${n}-г хасах`} onPress={onRemove} style={styles.remove}>
+      {uri ? <Image source={{ uri }} style={styles.image} alt={t('Зураг {0}', n)} /> : null}
+      <Pressable role="button" aria-label={t('Зураг {0}-г хасах', n)} onPress={onRemove} style={styles.remove}>
         <View style={[styles.cross, { backgroundColor: c.ink }]}>
           <T size="small" style={{ color: c.surface, lineHeight: 18 }} aria-hidden>
             ✕

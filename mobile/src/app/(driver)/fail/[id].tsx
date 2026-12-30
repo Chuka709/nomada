@@ -6,6 +6,7 @@ import { isOpen } from '@/queue';
 import { usePalette } from '@/theme';
 import { Button, ErrorNote, Input, Screen, T } from '@/ui';
 import { findOrder, useWork } from '@/work';
+import { t } from '@/i18n/t';
 
 export default function Fail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,19 +20,19 @@ export default function Fail() {
   const found = findOrder(routes, id);
   if (!found || !isOpen(found.order.status)) {
     return (
-      <Screen back="Хүргэж чадсангүй">
-        <T tone="muted">Энэ захиалга дууссан эсвэл маршрутаас хасагдсан байна.</T>
+      <Screen back={t('Хүргэж чадсангүй')}>
+        <T tone="muted">{t('Энэ захиалга дууссан эсвэл маршрутаас хасагдсан байна.')}</T>
       </Screen>
     );
   }
   const { number } = found.order;
   const save = async () => {
     if (!reason) {
-      setError('Шалтгаанаа сонгоно уу');
+      setError(t('Шалтгаанаа сонгоно уу'));
       return;
     }
     if (reason === 'other' && note.trim() === '') {
-      setError('«Бусад» шалтгааныг тайлбарлана уу');
+      setError(t('«Бусад» шалтгааныг тайлбарлана уу'));
       return;
     }
     setBusy(true);
@@ -41,26 +42,26 @@ export default function Fail() {
         order_id: id,
         reason,
         note: note.trim() || null,
-        label: `Амжилтгүй № ${number}: ${REASONS[reason].toLowerCase()}`,
+        label: t('Амжилтгүй № {0}: {1}', number, REASONS[reason].toLowerCase()),
       });
       if (router.canGoBack()) router.back();
       else router.replace('/home');
     } catch {
-      setError('Утсанд хадгалж чадсангүй. Дахин оролдоно уу');
+      setError(t('Утсанд хадгалж чадсангүй. Дахин оролдоно уу'));
       setBusy(false);
     }
   };
   return (
     <Screen
-      back={`№ ${number} · Хүргэж чадсангүй`}
+      back={t('№ {0} · Хүргэж чадсангүй', number)}
       footer={
         <>
           {error ? <ErrorNote>{error}</ErrorNote> : null}
-          <Button label="Амжилтгүй гэж тэмдэглэх" busy={busy} onPress={() => void save()} />
+          <Button label={t('Амжилтгүй гэж тэмдэглэх')} busy={busy} onPress={() => void save()} />
         </>
       }
     >
-      <View role="radiogroup" aria-label="Шалтгаан" style={{ gap: 8 }}>
+      <View role="radiogroup" aria-label={t('Шалтгаан')} style={{ gap: 8 }}>
         {(Object.entries(REASONS) as [Reason, string][]).map(([k, label]) => {
           const on = reason === k;
           return (
@@ -99,7 +100,7 @@ export default function Fail() {
         })}
       </View>
       <Input
-        label={reason === 'other' ? 'Тайлбар' : 'Тайлбар (заавал биш)'}
+        label={reason === 'other' ? t('Тайлбар') : t('Тайлбар (заавал биш)')}
         value={note}
         maxLength={1000}
         multiline

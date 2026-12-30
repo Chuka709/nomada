@@ -2,8 +2,10 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { capabilities } from '@/capabilities';
+import { LanguagePicker } from '@/LanguagePicker';
 import { Mark } from '@/Mark';
 import { Button, ErrorNote, Screen, T, Title } from '@/ui';
+import { t } from '@/i18n/t';
 
 export default function InstallerLogin() {
   const [failed] = useState(() => capabilities.signInFailed());
@@ -14,7 +16,7 @@ export default function InstallerLogin() {
       footer={
         <>
           <Button
-            label="Нэвтрэх"
+            label={t('Нэвтрэх')}
             busy={busy}
             onPress={() => {
               setBusy(true);
@@ -22,7 +24,7 @@ export default function InstallerLogin() {
             }}
           />
           <Button
-            label="Би жолооч"
+            label={t('Би жолооч')}
             kind="secondary"
             onPress={() => {
               capabilities.lastMode.set('driver');
@@ -32,13 +34,16 @@ export default function InstallerLogin() {
         </>
       }
     >
+      <LanguagePicker />
       <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
         <Mark size={56} />
-        <Title>Суурилуулагчийн нэвтрэлт</Title>
+        <Title>{t('Суурилуулагчийн нэвтрэлт')}</Title>
         <T tone="muted">
-          Утасны дугаар, PIN-ээрээ нэвтэрнэ. Анх удаа, эсвэл PIN-ээ мартсан бол ажил өгсөн хүнээсээ холбоос аваарай.
+          {t(
+            'Утасны дугаар, PIN-ээрээ нэвтэрнэ. Анх удаа, эсвэл PIN-ээ мартсан бол ажил өгсөн хүнээсээ холбоос аваарай.',
+          )}
         </T>
-        {failed ? <ErrorNote>Нэвтэрч чадсангүй. Дахин оролдоно уу.</ErrorNote> : null}
+        {failed ? <ErrorNote>{t('Нэвтэрч чадсангүй. Дахин оролдоно уу.')}</ErrorNote> : null}
       </View>
     </Screen>
   );

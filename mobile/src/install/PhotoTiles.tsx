@@ -5,6 +5,7 @@ import { capabilities } from '@/capabilities';
 import { usePalette } from '@/theme';
 import { T } from '@/ui';
 import type { PendingPhoto } from './photos';
+import { t as tr } from '@/i18n/t';
 
 export interface Tile {
   id: string;
@@ -51,7 +52,7 @@ export function PhotoTiles({
         {onAdd ? (
           <Pressable
             role="button"
-            aria-label={`${title}: зураг авах`}
+            aria-label={tr('{0}: зураг авах', title)}
             disabled={busy}
             onPress={onAdd}
             style={[styles.tile, styles.add, { borderColor: c.borderStrong, opacity: busy ? 0.5 : 1 }]}
@@ -64,7 +65,7 @@ export function PhotoTiles({
       </View>
       {[...problems].map((p) => (
         <T key={p} size="small" tone="danger" role="alert">
-          Илгээгдсэнгүй: {p}
+          {tr('Илгээгдсэнгүй: {0}', p)}
         </T>
       ))}
     </View>
@@ -92,11 +93,11 @@ function Thumb({ tile, label, onRemove }: { tile: Tile; label: string; onRemove:
       {tile.pending ? (
         <View style={[styles.badge, { backgroundColor: failed ? c.dangerTint : c.warningTint }]}>
           <T size="small" tone={failed ? 'danger' : 'warning'} style={styles.badgeText}>
-            {failed ? 'Алдаа' : 'Хүлээгдэж байна'}
+            {failed ? tr('Алдаа') : tr('Хүлээгдэж байна')}
           </T>
         </View>
       ) : null}
-      <Pressable role="button" aria-label={`${label}-г хасах`} onPress={onRemove} style={styles.remove}>
+      <Pressable role="button" aria-label={tr('{0}-г хасах', label)} onPress={onRemove} style={styles.remove}>
         <View style={[styles.cross, { backgroundColor: c.ink }]}>
           <T size="small" style={{ color: c.surface, lineHeight: 18 }} aria-hidden>
             ✕

@@ -9,9 +9,10 @@ import { isOpen } from '@/queue';
 import { SyncNote } from '@/SyncNote';
 import { Button, Card, Row, Screen, T } from '@/ui';
 import { useWork } from '@/work';
+import { t } from '@/i18n/t';
 
 const amount = (o: MyOrder): string =>
-  [o.goods, o.weight_kg !== null && `${o.weight_kg} кг`, o.volume_m3 !== null && `${o.volume_m3} м³`]
+  [o.goods, o.weight_kg !== null && t('{0} кг', o.weight_kg), o.volume_m3 !== null && t('{0} м³', o.volume_m3)]
     .filter(Boolean)
     .join(' · ');
 /** «99112233, 88001122» → тус бүр. */
@@ -27,8 +28,8 @@ export default function Stop() {
   const stop = route?.stops.find((s) => s.id === id);
   if (!route || !stop) {
     return (
-      <Screen back="Цэг">
-        <T tone="muted">{routes ? 'Энэ цэг маршрутаас хасагдсан байна.' : 'Ачаалж байна…'}</T>
+      <Screen back={t('Цэг')}>
+        <T tone="muted">{routes ? t('Энэ цэг маршрутаас хасагдсан байна.') : t('Ачаалж байна…')}</T>
       </Screen>
     );
   }
@@ -39,7 +40,7 @@ export default function Stop() {
       kind,
       route_id: route.id,
       stop_id: stop.id,
-      label: `${kind === 'arrive' ? 'Ирсэн' : 'Явсан'}: ${name}`,
+      label: `${kind === 'arrive' ? t('Ирсэн') : t('Явсан')}: ${name}`,
     });
   };
   const hasOpen = stop.orders.some((o) => isOpen(o.status));
@@ -49,14 +50,14 @@ export default function Stop() {
       footer={
         !working || !hasOpen ? undefined : stop.arrived_at === null ? (
           <Button
-            label="Ирлээ"
+            label={t('Ирлээ')}
             onPress={() => {
               visit('arrive');
             }}
           />
         ) : stop.departed_at === null && onlyPickup(stop) ? (
           <Button
-            label="Ачаад явлаа"
+            label={t('Ачаад явлаа')}
             onPress={() => {
               visit('depart');
             }}
@@ -69,25 +70,27 @@ export default function Stop() {
         <T>{stop.address}</T>
         <T size="small" tone="muted">
           {stop.arrived_at
-            ? `${clock(stop.arrived_at, tz)}-д ирсэн${stop.departed_at ? `, ${clock(stop.departed_at, tz)}-д явсан` : ''}`
+            ? stop.departed_at
+              ? t('{0}-д ирсэн, {1}-д явсан', clock(stop.arrived_at, tz), clock(stop.departed_at, tz))
+              : t('{0}-д ирсэн', clock(stop.arrived_at, tz))
             : hasOpen && (stop.eta_arrive_at ?? stop.plan_arrive_at)
-              ? `Ойролцоогоор ${clock(stop.eta_arrive_at ?? stop.plan_arrive_at ?? '', tz)}-д хүрнэ`
+              ? t('Ойролцоогоор {0}-д хүрнэ', clock(stop.eta_arrive_at ?? stop.plan_arrive_at ?? '', tz))
               : hasOpen
-                ? 'Ирэх цаг тооцоогүй'
+                ? t('Ирэх цаг тооцоогүй')
                 : ''}
         </T>
       </View>
       <MapButtons to={stop.location} />
       {route.started_at === null && route.day < 1 ? (
         <Card>
-          <T size="small">Хүргэлтээ тэмдэглэхийн тулд эхлээд «Замд гарах» дарна уу.</T>
+          <T size="small">{t('Хүргэлтээ тэмдэглэхийн тулд эхлээд «Замд гарах» дарна уу.')}</T>
         </Card>
       ) : null}
       {stop.orders.map((o) => (
         <Card key={`${o.id}${o.action}`}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
             <T size="small" tone="muted">
-              {o.action === 'pickup' ? 'Ачих' : 'Хүргэх'} · № {o.number}
+              {o.action === 'pickup' ? t('Ачих') : t('Хүргэх')} · № {o.number}
             </T>
             <T size="small" tone={o.status === 'failed' ? 'danger' : o.status === 'delivered' ? 'brand' : 'muted'}>
               {STATUS[o.status]}
@@ -97,20 +100,20 @@ export default function Stop() {
           {amount(o) ? <T>{amount(o)}</T> : null}
           {windowText(o.from, o.to, tz) ? (
             <T size="small" tone="muted">
-              Хугацаа: {windowText(o.from, o.to, tz)}
+              {t('Хугацаа: {0}', windowText(o.from, o.to, tz) ?? '')}
             </T>
           ) : null}
           {o.note ? <T size="small">{o.note}</T> : null}
           {o.review ? (
             <T size="small" tone="warning">
-              Таны тэмдэглэснийг диспетчер шалгаж байна
+              {t('Таны тэмдэглэснийг диспетчер шалгаж байна')}
             </T>
           ) : null}
           <View style={{ gap: 8, marginTop: 8 }}>
             {phones(o.phone).map((p) => (
               <Button
                 key={p}
-                label={`Залгах ${p}`}
+                label={t('Залгах {0}', p)}
                 kind="secondary"
                 onPress={() => {
                   capabilities.call(p);
@@ -118,7 +121,7 @@ export default function Stop() {
               />
             ))}
             <Button
-              label="Диспетчерт бичих"
+              label={t('Диспетчерт бичих')}
               kind="secondary"
               onPress={() => {
                 router.push(`/chat?order=${o.id}`);
@@ -127,7 +130,7 @@ export default function Stop() {
             {working && o.action === 'dropoff' && isOpen(o.status) && !o.review ? (
               <Row>
                 <Button
-                  label="Чадсангүй"
+                  label={t('Чадсангүй')}
                   kind="secondary"
                   grow={1}
                   onPress={() => {
@@ -135,7 +138,7 @@ export default function Stop() {
                   }}
                 />
                 <Button
-                  label="Хүргэлээ"
+                  label={t('Хүргэлээ')}
                   grow={1.4}
                   onPress={() => {
                     router.push(`/deliver/${o.id}`);

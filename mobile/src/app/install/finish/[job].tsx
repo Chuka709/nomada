@@ -6,6 +6,7 @@ import { errorText } from '@/api';
 import { finishJob, type InstallerJob, listJobs } from '@/install/api';
 import { flushPhotos, listPending, usePending } from '@/install/photos';
 import { Button, Card, ErrorNote, Input, Loading, Screen, T } from '@/ui';
+import { t } from '@/i18n/t';
 
 export default function FinishJob() {
   const { job: id } = useLocalSearchParams<{ job: string }>();
@@ -30,9 +31,9 @@ export default function FinishJob() {
   if (!job && !problem) return <Loading />;
   if (!job || job === 'gone') {
     return (
-      <Screen back="Ажлыг дуусгах" fallback="/install/jobs">
-        {job ? <T>Энэ ажил аль хэдийн хаагдсан байна.</T> : <ErrorNote>{problem}</ErrorNote>}
-        {job ? null : <Button label="Дахин оролдох" onPress={load} />}
+      <Screen back={t('Ажлыг дуусгах')} fallback="/install/jobs">
+        {job ? <T>{t('Энэ ажил аль хэдийн хаагдсан байна.')}</T> : <ErrorNote>{problem}</ErrorNote>}
+        {job ? null : <Button label={t('Дахин оролдох')} onPress={load} />}
       </Screen>
     );
   }
@@ -42,14 +43,17 @@ export default function FinishJob() {
     setProblem(null);
     try {
       if (left.length > 0 && !note.trim()) {
-        setProblem('Дуусаагүй машины шалтгааныг тайлбарт бичнэ үү');
+        setProblem(t('Дуусаагүй машины шалтгааныг тайлбарт бичнэ үү'));
         return;
       }
       await flushPhotos();
       const waiting = (await listPending()).filter((p) => p.job === id).length;
       if (waiting > 0) {
         setProblem(
-          `${waiting} зураг илгээгдээгүй байна. Сүлжээтэй газар дахин оролдох эсвэл машины хуудас, ажлын жагсаалтаас хасна уу`,
+          t(
+            '{0} зураг илгээгдээгүй байна. Сүлжээтэй газар дахин оролдох эсвэл машины хуудас, ажлын жагсаалтаас хасна уу',
+            waiting,
+          ),
         );
         return;
       }
@@ -63,30 +67,30 @@ export default function FinishJob() {
   };
   return (
     <Screen
-      back="Ажлыг дуусгах"
+      back={t('Ажлыг дуусгах')}
       fallback="/install/jobs"
       footer={
         <>
           {problem ? <ErrorNote>{problem}</ErrorNote> : null}
-          <Button label="Ажлыг дуусгах" busy={busy} onPress={() => void save()} />
+          <Button label={t('Ажлыг дуусгах')} busy={busy} onPress={() => void save()} />
         </>
       }
     >
       <View style={{ gap: 4 }}>
         <T size="lead">{job.organization}</T>
-        <T tone="muted">Дуусгасны дараа энэ ажлын машинуудыг дахин харахгүй, засахгүй.</T>
+        <T tone="muted">{t('Дуусгасны дараа энэ ажлын машинуудыг дахин харахгүй, засахгүй.')}</T>
       </View>
       {left.length > 0 ? (
         <Card tone="warning">
-          <T style={{ fontWeight: '600' }}>{left.length} машин дуусаагүй байна</T>
+          <T style={{ fontWeight: '600' }}>{t('{0} машин дуусаагүй байна', left.length)}</T>
           <T size="small">{left.map((u) => u.plate_number ?? u.name).join(', ')}</T>
         </Card>
       ) : (
-        <T>{job.units.length === 0 ? 'Машин нэмээгүй байна.' : `${job.units.length} машин бүгд дууссан.`}</T>
+        <T>{job.units.length === 0 ? t('Машин нэмээгүй байна.') : t('{0} машин бүгд дууссан.', job.units.length)}</T>
       )}
-      {pending.length > 0 ? <T tone="warning">{pending.length} зураг илгээгдэхийг хүлээж байна.</T> : null}
+      {pending.length > 0 ? <T tone="warning">{t('{0} зураг илгээгдэхийг хүлээж байна.', pending.length)}</T> : null}
       <Input
-        label={left.length > 0 ? 'Тайлбар: яагаад дуусаагүй' : 'Тайлбар (заавал биш)'}
+        label={left.length > 0 ? t('Тайлбар: яагаад дуусаагүй') : t('Тайлбар (заавал биш)')}
         value={note}
         maxLength={1000}
         multiline

@@ -13,6 +13,7 @@ import { fileKey, type MessageItem } from '@/queue';
 import { FONT, usePalette } from '@/theme';
 import { Button, ErrorNote, Screen, T, Title } from '@/ui';
 import { useWork } from '@/work';
+import { t } from '@/i18n/t';
 
 const MAX = 2000;
 const NEAR_PX = 80;
@@ -79,12 +80,12 @@ export default function ChatScreen() {
       photo,
       file,
       order: attached ? { id: attached.id, number: attached.number } : null,
-      label: body ? `Мессеж: ${body.slice(0, 60)}` : file ? `Файл: ${file.name}` : 'Чатын зураг',
+      label: body ? t('Мессеж: {0}', body.slice(0, 60)) : file ? t('Файл: {0}', file.name) : t('Чатын зураг'),
     });
     setDetached(true);
   };
   const failed = () => {
-    setProblem('Утсанд хадгалж чадсангүй. Санах ойгоо шалгаад дахин оролдоно уу');
+    setProblem(t('Утсанд хадгалж чадсангүй. Санах ойгоо шалгаад дахин оролдоно уу'));
   };
   const send = () => {
     const body = text.trim();
@@ -114,7 +115,7 @@ export default function ChatScreen() {
     try {
       image = await capabilities.takePhoto('any');
     } catch {
-      setProblem('Зургийг уншиж чадсангүй. Өөр зураг сонгоно уу');
+      setProblem(t('Зургийг уншиж чадсангүй. Өөр зураг сонгоно уу'));
       return;
     }
     if (!image) return;
@@ -128,7 +129,7 @@ export default function ChatScreen() {
       const document = toDocument(chosen);
       await keep(document, { name: document.name, size: document.size });
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'Файлыг уншиж чадсангүй');
+      setProblem(err instanceof Error ? err.message : t('Файлыг уншиж чадсангүй'));
     }
   };
   const more = () => {
@@ -138,7 +139,7 @@ export default function ChatScreen() {
     loadOlder()
       .catch(() => {
         place.current.keep = false;
-        setProblem('Өмнөх мессежийг ачаалж чадсангүй. Сүлжээгээ шалгана уу');
+        setProblem(t('Өмнөх мессежийг ачаалж чадсангүй. Сүлжээгээ шалгана уу'));
       })
       .finally(() => {
         setOlder(false);
@@ -155,11 +156,11 @@ export default function ChatScreen() {
           {attached ? (
             <View style={[styles.attached, { backgroundColor: c.brandTint }]}>
               <T size="small" tone="brand" style={{ flex: 1, fontWeight: '600' }}>
-                Захиалга № {attached.number}
+                {t('Захиалга № {0}', attached.number)}
               </T>
               <Pressable
                 role="button"
-                aria-label="Захиалгыг салгах"
+                aria-label={t('Захиалгыг салгах')}
                 style={styles.detach}
                 onPress={() => {
                   setDetached(true);
@@ -173,8 +174,8 @@ export default function ChatScreen() {
           ) : null}
           <View style={styles.composer}>
             <TextInput
-              aria-label="Мессеж"
-              placeholder="Мессеж бичих"
+              aria-label={t('Мессеж')}
+              placeholder={t('Мессеж бичих')}
               placeholderTextColor={c.muted}
               value={text}
               maxLength={MAX}
@@ -192,7 +193,7 @@ export default function ChatScreen() {
                   style={({ pressed }) => [styles.photo, { borderColor: c.borderStrong, opacity: pressed ? 0.7 : 1 }]}
                 >
                   <T size="small" style={{ fontWeight: '600' }}>
-                    Зураг
+                    {t('Зураг')}
                   </T>
                 </Pressable>
                 <Pressable
@@ -201,7 +202,7 @@ export default function ChatScreen() {
                   style={({ pressed }) => [styles.photo, { borderColor: c.borderStrong, opacity: pressed ? 0.7 : 1 }]}
                 >
                   <T size="small" style={{ fontWeight: '600' }}>
-                    Файл
+                    {t('Файл')}
                   </T>
                 </Pressable>
               </>
@@ -214,7 +215,7 @@ export default function ChatScreen() {
                 style={({ pressed }) => [styles.send, { backgroundColor: c.brandFill, opacity: pressed ? 0.8 : 1 }]}
               >
                 <T size="small" style={{ color: c.onBrand, fontWeight: '600' }}>
-                  Илгээх
+                  {t('Илгээх')}
                 </T>
               </Pressable>
             )}
@@ -223,10 +224,10 @@ export default function ChatScreen() {
       }
     >
       <View style={styles.head}>
-        <Title>Диспетчер</Title>
+        <Title>{t('Диспетчер')}</Title>
         <T size="small" tone="muted">
           {error?.kind === 'offline' || workError?.kind === 'offline'
-            ? 'Сүлжээгүй. Бичсэн мессеж сүлжээ ормогц очно.'
+            ? t('Сүлжээгүй. Бичсэн мессеж сүлжээ ормогц очно.')
             : error
               ? error.message
               : profile.organization}
@@ -235,7 +236,7 @@ export default function ChatScreen() {
       <ScrollView
         ref={scroller}
         role="log"
-        aria-label="Мессежүүд"
+        aria-label={t('Мессежүүд')}
         style={{ flex: 1 }}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
@@ -260,14 +261,14 @@ export default function ChatScreen() {
           if (place.current.atEnd) scroller.current?.scrollToEnd({ animated: false });
         }}
       >
-        {thread?.older ? <Button label="Өмнөх мессеж" kind="secondary" busy={older} onPress={more} /> : null}
+        {thread?.older ? <Button label={t('Өмнөх мессеж')} kind="secondary" busy={older} onPress={more} /> : null}
         {lines.length + waiting.length === 0 ? (
           <T tone="muted" style={{ textAlign: 'center', marginVertical: 'auto' }}>
             {thread || !error
               ? thread
-                ? 'Диспетчертээ эндээс бичээрэй. Сүлжээгүй үед бичсэн ч дараа нь очно.'
-                : 'Ачаалж байна…'
-              : 'Мессежийг ачаалж чадсангүй.'}
+                ? t('Диспетчертээ эндээс бичээрэй. Сүлжээгүй үед бичсэн ч дараа нь очно.')
+                : t('Ачаалж байна…')
+              : t('Мессежийг ачаалж чадсангүй.')}
           </T>
         ) : null}
         {lines.map((l) => {
@@ -296,7 +297,7 @@ export default function ChatScreen() {
                   l.sameNext && m !== lastOwn
                     ? null
                     : m === lastOwn
-                      ? `${l.time} · ${m.seq <= (thread?.read.staff ?? 0) ? 'Уншсан' : 'Илгээсэн'}`
+                      ? `${l.time} · ${m.seq <= (thread?.read.staff ?? 0) ? t('Уншсан') : t('Илгээсэн')}`
                       : l.time
                 }
               />
@@ -307,7 +308,7 @@ export default function ChatScreen() {
           <View key={i.id} style={{ gap: 4, marginTop: 6 }}>
             <Pending
               item={i}
-              meta={`${clock(i.occurred_at, tz)} · ${i.problem ? 'Илгээгдсэнгүй' : 'Хүлээгдэж байна'}`}
+              meta={`${clock(i.occurred_at, tz)} · ${i.problem ? t('Илгээгдсэнгүй') : t('Хүлээгдэж байна')}`}
             />
             {i.problem ? (
               <View style={{ alignItems: 'flex-end' }}>
@@ -315,8 +316,8 @@ export default function ChatScreen() {
                   {i.problem}
                 </T>
                 <View style={{ flexDirection: 'row', gap: 16 }}>
-                  <TextButton label="Устгах" onPress={() => void discard(i.id).catch(failed)} />
-                  <TextButton label="Дахин илгээх" onPress={() => void resend().catch(failed)} />
+                  <TextButton label={t('Устгах')} onPress={() => void discard(i.id).catch(failed)} />
+                  <TextButton label={t('Дахин илгээх')} onPress={() => void resend().catch(failed)} />
                 </View>
               </View>
             ) : null}
@@ -361,7 +362,7 @@ function Pending({ item, meta }: { item: MessageItem; meta: string }) {
       own
       waiting
       author={null}
-      body={item.body ?? (uri || item.file ? null : 'Зураг')}
+      body={item.body ?? (uri || item.file ? null : t('Зураг'))}
       file={item.file}
       order={item.order?.number ?? null}
       uri={uri}
@@ -409,14 +410,14 @@ function Bubble({
         ]}
       >
         {uri ? (
-          <Pressable role="button" aria-label="Зураг томруулах" disabled={!onPhoto} onPress={onPhoto}>
-            <Image source={{ uri }} style={[styles.image, { backgroundColor: c.border }]} alt="Чатын зураг" />
+          <Pressable role="button" aria-label={t('Зураг томруулах')} disabled={!onPhoto} onPress={onPhoto}>
+            <Image source={{ uri }} style={[styles.image, { backgroundColor: c.border }]} alt={t('Чатын зураг')} />
           </Pressable>
         ) : null}
         {file ? (
           <Pressable
             role="button"
-            aria-label={`Татах: ${file.name}`}
+            aria-label={t('Татах: {0}', file.name)}
             disabled={!onFile}
             onPress={onFile}
             style={styles.file}
@@ -437,7 +438,7 @@ function Bubble({
         {body ? <T selectable>{body}</T> : null}
         {order === null ? null : (
           <T size="small" tone="brand" style={{ fontWeight: '600', ...(uri ? { padding: 6 } : {}) }}>
-            Захиалга № {order}
+            {t('Захиалга № {0}', order)}
           </T>
         )}
       </View>

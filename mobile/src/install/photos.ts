@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { ApiError, errorText } from '@/api';
 import { capabilities } from '@/capabilities';
 import { type PhotoKind, PhotoKinds, putPhoto } from './api';
+import { t } from '@/i18n/t';
 
 const PREFIX = 'install/photo/';
 const keyOf = (id: string): string => `${PREFIX}${id}`;
@@ -73,7 +74,7 @@ async function send(): Promise<void> {
     } catch (err) {
       // Сүлжээ, нэвтрэлт: бүгдэд нь адил тул зогсоно.
       if (!(err instanceof ApiError) || err.kind !== 'rejected') return;
-      const problem = err.code === 'not_found' ? 'Ажил хаагдсан эсвэл өөр хүнийх' : errorText(err);
+      const problem = err.code === 'not_found' ? t('Ажил хаагдсан эсвэл өөр хүнийх') : errorText(err);
       if (problem !== p.problem) {
         await capabilities.store.set(keyOf(p.id), { ...p, problem });
         changed();

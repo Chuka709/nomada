@@ -19,10 +19,16 @@ export async function proxyRoute(
     headers: req.headers,
     sessionCookie: req.cookies.get(env.realm.sessionCookie)?.value,
     anonymous,
-    // Жолооч, суурилуулагчийн апп, админ вэб одоогоор зөвхөн монгол.
-    ...(env.realm.kind === 'staff' && !env.realm.tenantless
-      ? { language: parseLanguage(req.cookies.get(LANG_COOKIE)?.value) }
-      : {}),
+    // Админ вэб зөвхөн монгол. Апп хэлээ өөрөө илгээнэ (ADR-0034); хуучин хувилбарынх нь хөтчийн жагсаалт ирдэг тул монгол болно.
+    ...(env.realm.tenantless
+      ? {}
+      : {
+          language: parseLanguage(
+            env.realm.kind === 'staff'
+              ? req.cookies.get(LANG_COOKIE)?.value
+              : (req.headers.get('accept-language') ?? undefined),
+          ),
+        }),
     body: () => {
       const type = req.headers.get('content-type');
       return isImage(type) || isDocument(type) ? req.arrayBuffer() : req.text();

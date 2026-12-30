@@ -2,6 +2,7 @@
 // энэ дэлгэц нээгдэхэд л татна. Зураг утаснаас гарахгүй.
 import { useEffect, useRef, useState } from 'react';
 import type { ScannerProps } from './scan';
+import { t as tr } from '@/i18n/t';
 
 type Read = (video: HTMLVideoElement) => Promise<string[]>;
 interface Detector {
@@ -112,7 +113,7 @@ export function Scanner({ onRead, onFail }: ScannerProps) {
         ref={video}
         muted
         playsInline
-        aria-label="Камерын дүрс"
+        aria-label={tr('Камерын дүрс')}
         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
       />
       {/* Чиглүүлэх хүрээ: бүх талбайг уншдаг, зөвхөн онилоход. */}
@@ -154,7 +155,7 @@ export function Scanner({ onRead, onFail }: ScannerProps) {
             font: '600 15px "IBM Plex Sans", sans-serif',
           }}
         >
-          {torch ? 'Гэрэл унтраах' : 'Гэрэл асаах'}
+          {torch ? tr('Гэрэл унтраах') : tr('Гэрэл асаах')}
         </button>
       )}
     </div>

@@ -8,11 +8,12 @@ import { type DeviceModel, getUnit, installDevice, type InstallerUnit, listModel
 import { Choice } from '@/install/Choice';
 import { checkSerial, imeiFrom, spaced } from '@/install/serial';
 import { Button, Card, ErrorNote, Input, Loading, Screen, T } from '@/ui';
+import { t } from '@/i18n/t';
 
 const LAST_MODEL = 'install/last-model';
 const NO_CAMERA = {
-  denied: 'Камер ашиглах зөвшөөрөл өгөөгүй байна. Хөтчийн тохиргооноос зөвшөөрөх эсвэл дугаарыг гараар бичнэ үү.',
-  failed: 'Камер ажиллахгүй байна. Дугаарыг гараар бичнэ үү.',
+  denied: t('Камер ашиглах зөвшөөрөл өгөөгүй байна. Хөтчийн тохиргооноос зөвшөөрөх эсвэл дугаарыг гараар бичнэ үү.'),
+  failed: t('Камер ажиллахгүй байна. Дугаарыг гараар бичнэ үү.'),
 };
 
 export default function DeviceForm() {
@@ -35,9 +36,9 @@ export default function DeviceForm() {
   if (!data) {
     if (!error) return <Loading />;
     return (
-      <Screen back="Төхөөрөмж" fallback={back}>
+      <Screen back={t('Төхөөрөмж')} fallback={back}>
         <ErrorNote>{error}</ErrorNote>
-        <Button label="Дахин оролдох" onPress={load} />
+        <Button label={t('Дахин оролдох')} onPress={load} />
       </Screen>
     );
   }
@@ -76,12 +77,12 @@ function Form({
   if (scanning) {
     return (
       <Screen
-        back={`${plate} · Уншуулах`}
+        back={t('{0} · Уншуулах', plate)}
         fallback={back}
         footer={
           <Button
             kind="secondary"
-            label="Гараар бичих"
+            label={t('Гараар бичих')}
             onPress={() => {
               setScanning(false);
             }}
@@ -105,8 +106,8 @@ function Form({
           }}
         />
         <View style={{ gap: 4 }}>
-          <T size="lead">Төхөөрөмжийн шошгыг хүрээнд оруулна уу</T>
-          <T tone="muted">IMEI-тэй баркод эсвэл QR. Олдмогц өөрөө уншина.</T>
+          <T size="lead">{t('Төхөөрөмжийн шошгыг хүрээнд оруулна уу')}</T>
+          <T tone="muted">{t('IMEI-тэй баркод эсвэл QR. Олдмогц өөрөө уншина.')}</T>
         </View>
       </Screen>
     );
@@ -118,7 +119,7 @@ function Form({
   const save = async () => {
     setProblem(null);
     if (!value) {
-      setProblem('Төхөөрөмжийн дугаар оруулна уу');
+      setProblem(t('Төхөөрөмжийн дугаар оруулна уу'));
       return;
     }
     if (check && 'error' in check) {
@@ -126,7 +127,7 @@ function Form({
       return;
     }
     if (!model) {
-      setProblem('Загвараа сонгоно уу');
+      setProblem(t('Загвараа сонгоно уу'));
       return;
     }
     if (doubt) {
@@ -154,12 +155,12 @@ function Form({
 
   return (
     <Screen
-      back={`${plate} · Төхөөрөмж`}
+      back={t('{0} · Төхөөрөмж', plate)}
       fallback={back}
       footer={
         <>
           {problem ? <ErrorNote>{problem}</ErrorNote> : null}
-          <Button label={old ? 'Салгаад шинийг холбох' : 'Холбох'} busy={busy} onPress={() => void save()} />
+          <Button label={old ? t('Салгаад шинийг холбох') : t('Холбох')} busy={busy} onPress={() => void save()} />
         </>
       }
     >
@@ -170,16 +171,18 @@ function Form({
       ) : null}
       {old ? (
         <Card tone="warning">
-          <T style={{ fontWeight: '600' }}>Энэ машинд төхөөрөмж бүртгэлтэй</T>
+          <T style={{ fontWeight: '600' }}>{t('Энэ машинд төхөөрөмж бүртгэлтэй')}</T>
           <T size="small">
-            {[old.model, spaced(old.identifier)].filter(Boolean).join(' · ')}. Шинийг холбоход энэ нь салж, дараа өөр
-            машинд холбож болно.
+            {t(
+              '{0}. Шинийг холбоход энэ нь салж, дараа өөр машинд холбож болно.',
+              [old.model, spaced(old.identifier)].filter(Boolean).join(' · '),
+            )}
           </T>
         </Card>
       ) : null}
       <View style={{ gap: 8 }}>
         <Input
-          label="Төхөөрөмжийн дугаар (IMEI)"
+          label={t('Төхөөрөмжийн дугаар (IMEI)')}
           value={serial}
           maxLength={40}
           autoComplete="off"
@@ -193,18 +196,18 @@ function Form({
         />
         {scanned ? (
           <T size="small" tone="brand">
-            Уншлаа. Шошготой тулгана уу: {spaced(value)}
+            {t('Уншлаа. Шошготой тулгана уу: {0}', spaced(value))}
           </T>
         ) : null}
         {check && 'doubt' in check ? (
           <T size="small" tone="warning" role="status">
             {check.doubt}
-            {sure === value ? '. Энэ дугаараар холбох бол дахин дарна уу' : ''}
+            {sure === value ? t('. Энэ дугаараар холбох бол дахин дарна уу') : ''}
           </T>
         ) : null}
         <Button
           kind="secondary"
-          label={value ? 'Дахин уншуулах' : 'Камераар уншуулах'}
+          label={value ? t('Дахин уншуулах') : t('Камераар уншуулах')}
           onPress={() => {
             setCamera(null);
             setScanning(true);
@@ -212,7 +215,7 @@ function Form({
         />
       </View>
       <Choice
-        label="Загвар"
+        label={t('Загвар')}
         value={model}
         options={models.map((m) => ({ key: m.id, label: `${m.vendor} ${m.name}` }))}
         onChange={(m) => {
@@ -221,7 +224,7 @@ function Form({
         }}
       />
       <Input
-        label="SIM-ийн утасны дугаар (заавал биш)"
+        label={t('SIM-ийн утасны дугаар (заавал биш)')}
         value={phone}
         maxLength={20}
         inputMode="tel"
@@ -229,7 +232,7 @@ function Form({
         onChangeText={setPhone}
       />
       <Input
-        label="SIM картын ICCID (заавал биш)"
+        label={t('SIM картын ICCID (заавал биш)')}
         value={iccid}
         maxLength={30}
         autoComplete="off"

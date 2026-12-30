@@ -6,6 +6,7 @@ import { addPushDevice, getPushKey } from './api';
 import { capabilities } from './capabilities';
 import { Choice, choiceFor, NO_CHOICE, planPush, type PushStatus } from './push-plan';
 import { Button, Card, ErrorNote, Row, T } from './ui';
+import { t } from '@/i18n/t';
 
 const KEY = 'push';
 const PATHS = { message: '/chat', route: '/home' } as const;
@@ -108,7 +109,7 @@ export function PushProvider({ driver, children }: { driver: string; children: R
     setError(null);
     work()
       .catch(() => {
-        setError('Болсонгүй. Сүлжээгээ шалгаад дахин оролдоно уу');
+        setError(t('Болсонгүй. Сүлжээгээ шалгаад дахин оролдоно уу'));
       })
       .finally(() => {
         setBusy(false);
@@ -154,7 +155,7 @@ function usePush(): PushState {
   return c;
 }
 
-const WHY = 'Диспетчер бичих, маршрут өөрчлөгдөхөд апп хаалттай байсан ч утсанд тань мэдэгдэнэ.';
+const WHY = t('Диспетчер бичих, маршрут өөрчлөгдөхөд апп хаалттай байсан ч утсанд тань мэдэгдэнэ.');
 
 /** Нүүр дэлгэц: нэг удаа санал болгоно. */
 export function PushOffer() {
@@ -162,15 +163,17 @@ export function PushOffer() {
   if (!p.offer) return null;
   return (
     <Card>
-      <T size="lead">Мэдэгдэл авах уу?</T>
+      <T size="lead">{t('Мэдэгдэл авах уу?')}</T>
       <T size="small" tone="muted">
-        {p.status === 'denied' ? 'Хөтчийн тохиргоонд мэдэгдэл хаалттай байна.' : WHY}
+        {p.status === 'denied' ? t('Хөтчийн тохиргоонд мэдэгдэл хаалттай байна.') : WHY}
       </T>
       {p.error ? <ErrorNote>{p.error}</ErrorNote> : null}
       <View style={{ marginTop: 8 }}>
         <Row>
-          <Button label="Одоо биш" kind="secondary" grow={1} onPress={p.later} />
-          {p.status === 'denied' ? null : <Button label="Мэдэгдэл авах" grow={1.4} busy={p.busy} onPress={p.enable} />}
+          <Button label={t('Одоо биш')} kind="secondary" grow={1} onPress={p.later} />
+          {p.status === 'denied' ? null : (
+            <Button label={t('Мэдэгдэл авах')} grow={1.4} busy={p.busy} onPress={p.enable} />
+          )}
         </Row>
       </View>
     </Card>
@@ -183,17 +186,17 @@ export function PushSetting() {
   if (p.status === 'hidden') return null;
   return (
     <Card>
-      <T size="lead">Мэдэгдэл: {p.status === 'on' ? 'асаалттай' : 'унтраалттай'}</T>
+      <T size="lead">{p.status === 'on' ? t('Мэдэгдэл: асаалттай') : t('Мэдэгдэл: унтраалттай')}</T>
       <T size="small" tone="muted">
         {p.status === 'denied'
-          ? 'Утасны тохиргоонд энэ аппын мэдэгдлийг хаасан байна. Тохиргооноос нээгээд аппаа дахин нээнэ үү.'
+          ? t('Утасны тохиргоонд энэ аппын мэдэгдлийг хаасан байна. Тохиргооноос нээгээд аппаа дахин нээнэ үү.')
           : WHY}
       </T>
       {p.error ? <ErrorNote>{p.error}</ErrorNote> : null}
       {p.status === 'denied' ? null : (
         <View style={{ marginTop: 8 }}>
           <Button
-            label={p.status === 'on' ? 'Унтраах' : 'Мэдэгдэл авах'}
+            label={p.status === 'on' ? t('Унтраах') : t('Мэдэгдэл авах')}
             kind="secondary"
             busy={p.busy}
             onPress={p.status === 'on' ? p.disable : p.enable}

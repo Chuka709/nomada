@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useChat } from '@/chat';
 import { Tab } from '@/ui';
 import { useWork } from '@/work';
+import { t } from '@/i18n/t';
 
 export function DriverTabs({ active }: { active: 'home' | 'chat' | 'me' }) {
   const router = useRouter();
@@ -10,24 +11,24 @@ export function DriverTabs({ active }: { active: 'home' | 'chat' | 'me' }) {
   return (
     <>
       <Tab
-        label="Ажил"
+        label={t('Ажил')}
         active={active === 'home'}
         onPress={() => {
           router.replace('/home');
         }}
       />
       <Tab
-        label="Чат"
+        label={t('Чат')}
         active={active === 'chat'}
-        badge={{ count: unread, meaning: 'уншаагүй', tone: 'brand' }}
+        badge={{ count: unread, meaning: t('уншаагүй'), tone: 'brand' }}
         onPress={() => {
           router.replace('/chat');
         }}
       />
       <Tab
-        label="Би"
+        label={t('Би')}
         active={active === 'me'}
-        badge={{ count: items.length, meaning: 'илгээгдээгүй', tone: 'warning' }}
+        badge={{ count: items.length, meaning: t('илгээгдээгүй'), tone: 'warning' }}
         onPress={() => {
           router.replace('/me');
         }}
