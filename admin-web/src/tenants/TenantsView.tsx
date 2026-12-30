@@ -37,17 +37,22 @@ export function TenantsView() {
             </p>
           )}
         </div>
-        {canCreate && (
-          <button
-            type="button"
-            className="nm-btn nm-btn--primary"
-            onClick={() => {
-              setAdding(true);
-            }}
-          >
-            Харилцагч нэмэх
-          </button>
-        )}
+        <div className="ad-head__actions">
+          <Link href="/usage" className="nm-btn nm-btn--secondary">
+            Хэрэглээ
+          </Link>
+          {canCreate && (
+            <button
+              type="button"
+              className="nm-btn nm-btn--primary"
+              onClick={() => {
+                setAdding(true);
+              }}
+            >
+              Харилцагч нэмэх
+            </button>
+          )}
+        </div>
       </header>
       {data && (
         <div className="ad-filter">

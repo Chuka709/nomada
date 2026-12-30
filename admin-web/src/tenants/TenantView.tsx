@@ -11,6 +11,7 @@ import { Field } from '@/ui/fields';
 import { FormDialog, ReasonField } from '@/ui/FormDialog';
 import { Problem } from '@/ui/Problem';
 import { Section } from '@/ui/Section';
+import { UsageSection } from '@/usage/UsageSection';
 import { ClosingSection } from './ClosingSection';
 import { DataExportSection } from './DataExportSection';
 import { HistorySection } from './HistorySection';
@@ -173,6 +174,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
           <p className="nm-muted ad-note">Сард нэг өдөр ч бүртгэлтэй байсан машин бүтэн тоологдоно.</p>
         </Section>
       </div>
+      <UsageSection tenant={id} />
       {canBilling && !locked && <ModulesSection tenant={id} onChanged={changed} />}
       {canBilling && <InvoicesSection tenant={id} name={t.name} onChanged={changed} />}
       {canInstall && !locked && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}

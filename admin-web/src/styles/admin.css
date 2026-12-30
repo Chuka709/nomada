@@ -555,3 +555,118 @@ dialog.uf-dialog::backdrop {
   min-width: 0;
   padding-inline: var(--space-2);
 }
+
+a.nm-btn {
+  text-decoration: none;
+}
+
+/* Хэрэглээ */
+.ad-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ad-sort:hover {
+  color: var(--ink);
+}
+[aria-sort] .ad-sort {
+  color: var(--ink);
+  font-weight: 600;
+}
+[aria-sort] .ad-sort::after {
+  content: ' ↓';
+}
+.us-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2);
+  width: 100%;
+}
+.us-totals button {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.us-totals button:hover {
+  background: var(--surface-hover);
+}
+.us-totals button[aria-pressed='true'] {
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.us-totals span {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.us-totals strong {
+  font: 600 20px/28px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.us-chart {
+  width: 100%;
+  margin: 0;
+}
+.us-chart figcaption {
+  font-size: 13px;
+  line-height: 20px;
+}
+.us-chart__axis {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.us-chart__plot {
+  display: flex;
+  height: 140px;
+  border-block: 1px solid var(--border);
+}
+.us-chart__plot div {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding-inline: 1px;
+}
+.us-chart__plot div:hover {
+  background: var(--surface-hover);
+}
+.us-chart__plot span {
+  width: 100%;
+  max-width: 24px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--brand);
+}
+/* Дуусаагүй өдрийг буурсан гэж уншихгүйн тулд. */
+.us-chart__plot .is-today span {
+  opacity: 0.45;
+}
+.us-chart__dates {
+  display: flex;
+  justify-content: space-between;
+}
+.us-days {
+  width: 100%;
+}
+.us-days summary {
+  width: fit-content;
+  color: var(--brand);
+  cursor: pointer;
+}
+.us-days .ad-table {
+  margin-top: var(--space-2);
+}

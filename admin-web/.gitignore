@@ -21,6 +21,7 @@ AGENTS.md
 /src/server/seal.ts
 /src/server/session.ts
 /src/announcements/AnnouncementBody.tsx
+/src/api-keys/usage.ts
 /src/announcements/announcement-text.ts
 /src/billing/InvoiceSheet.tsx
 /src/billing/invoice-text.ts

@@ -11,6 +11,7 @@ const web = join(root, '..', 'web');
 const FILES = [
   'src/announcements/AnnouncementBody.tsx',
   'src/announcements/announcement-text.ts',
+  'src/api-keys/usage.ts',
   'src/app/api/v1/[...path]/route.ts',
   'src/app/auth/callback/route.ts',
   'src/app/auth/login/route.ts',

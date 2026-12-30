@@ -6,6 +6,7 @@ import type { ReportResult } from '../reports/result';
 import { RouteRow } from '../reports/route-tables';
 import { type ReportSensor, SensorRow } from '../reports/sensor-table';
 import type { ReportZone } from '../reports/signals';
+import type { MessageRow, UsageDay } from '../usage/usage-collector';
 import { type AlertRow, TABLES } from '../reports/tables';
 import { assertSafeFunctionLogin } from './platform-login';
 
@@ -217,6 +218,17 @@ export class ReportsDb {
   /** Машины баримтын хугацааны сануулга: байгууллага бүрд өдөрт нэг удаа, өглөөний 8-аас. `notify` илгээнэ. */
   async queueDocumentReminders(): Promise<number> {
     const { rows } = await this.#pool.query<{ n: number }>('SELECT app.queue_document_reminders() AS n');
+    return rows[0]?.n ?? 0;
+  }
+
+  /** Хэрэглээг (дахин) тооцох өдрүүд, эртнээс нь (M09). */
+  async usageDays(): Promise<UsageDay[]> {
+    return (await this.#pool.query<UsageDay>('SELECT day::text, from_at, to_at FROM app.usage_days()')).rows;
+  }
+
+  /** Нэг өдрийн хэрэглээг бичнэ. Буцаах: хэрэглээтэй байгууллагын тоо. */
+  async saveUsage(day: string, messages: MessageRow[]): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.save_tenant_usage($1, $2) AS n', [day, JSON.stringify(messages)]);
     return rows[0]?.n ?? 0;
   }
 
