@@ -29,6 +29,7 @@ import {
   TENANT_STATUSES,
   type TenantStatus,
 } from './principal';
+import { requireAppVersion } from './app-version';
 import { parseInvite } from '../driver-app/invite';
 import { KeyUsage } from './key-usage';
 import { RateLimiter } from './rate-limiter';
@@ -140,6 +141,8 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    // Нэвтрэлтээс өмнө: хуучин апп холбоос нээх, дахин нэвтрэхдээ ч шинэчлэхээ мэднэ.
+    requireAppVersion(ctx.switchToHttp().getRequest<AuthRequest>().headers['x-app-version']);
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()])) return true;
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
     if (req.headers['x-api-key'] !== undefined) return this.apiKey(ctx, req);

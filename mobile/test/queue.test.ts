@@ -115,21 +115,24 @@ describe('дараалал', () => {
     expect(kv.has('file:f1')).toBe(false);
   });
 
-  it.each([[0], [401], [403], [429], [500], [503]])('%i: зогсоод бүгд хэвээр, ижил id-аар дахин', async (status) => {
-    await enqueue('d', deliver('o1'));
-    await enqueue('d', deliver('o2'));
-    if (status === 0) fetched.mockRejectedValueOnce(new TypeError('network'));
-    else reply(status, {});
-    expect(await flush('d', none)).not.toBeNull();
-    expect(fetched).toHaveBeenCalledTimes(1);
-    expect((await pending('d')).map((i) => i.problem)).toEqual([null, null]);
-    reply(200);
-    reply(200);
-    expect(await flush('d', none)).toBeNull();
-    const [a, b] = bodies();
-    expect(b?.[1]?.['action_id']).toBe(a?.[1]?.['action_id']);
-    expect(b?.[1]?.['occurred_at']).toBe(a?.[1]?.['occurred_at']);
-  });
+  it.each([[0], [401], [403], [426], [429], [500], [503]])(
+    '%i: зогсоод бүгд хэвээр, ижил id-аар дахин',
+    async (status) => {
+      await enqueue('d', deliver('o1'));
+      await enqueue('d', deliver('o2'));
+      if (status === 0) fetched.mockRejectedValueOnce(new TypeError('network'));
+      else reply(status, {});
+      expect(await flush('d', none)).not.toBeNull();
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect((await pending('d')).map((i) => i.problem)).toEqual([null, null]);
+      reply(200);
+      reply(200);
+      expect(await flush('d', none)).toBeNull();
+      const [a, b] = bodies();
+      expect(b?.[1]?.['action_id']).toBe(a?.[1]?.['action_id']);
+      expect(b?.[1]?.['occurred_at']).toBe(a?.[1]?.['occurred_at']);
+    },
+  );
 
   it('зураг илгээгдээд сүлжээ тасарвал дахин илгээхгүй', async () => {
     kv.set('file:f1', new Blob(['x'], { type: 'image/jpeg' }));

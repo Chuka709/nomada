@@ -7991,6 +7991,8 @@ paths:
                 $ref: '#/components/schemas/DriverInviteInfo'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '410':
@@ -8022,6 +8024,8 @@ paths:
                 $ref: '#/components/schemas/DriverActivated'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '410':
@@ -8056,6 +8060,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/consent:
@@ -8082,6 +8088,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/units:
@@ -8110,6 +8118,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/unit:
@@ -8149,6 +8159,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/unit/auto:
@@ -8175,6 +8187,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/unit/leave:
@@ -8197,6 +8211,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/routes:
@@ -8226,6 +8242,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/orders/{order_id}/files/{file_id}:
@@ -8290,6 +8308,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/actions:
@@ -8327,6 +8347,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/messages:
@@ -8377,6 +8399,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
     post:
@@ -8430,6 +8454,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/messages/read:
@@ -8462,6 +8488,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/messages/{message_id}:
@@ -8558,6 +8586,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/messages/{message_id}/photo:
@@ -8597,6 +8627,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/messages/{message_id}/file:
@@ -8636,6 +8668,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/realtime/token:
@@ -8659,6 +8693,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/push:
@@ -8681,6 +8717,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /my/push/devices:
@@ -8709,6 +8747,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -10726,6 +10766,8 @@ paths:
                 $ref: '#/components/schemas/InstallerInviteInfo'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '410':
@@ -10757,6 +10799,8 @@ paths:
                 $ref: '#/components/schemas/InstallerActivated'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '409':
@@ -10797,6 +10841,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/consent:
@@ -10823,6 +10869,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/jobs:
@@ -10845,6 +10893,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/jobs/accept:
@@ -10871,6 +10921,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '409':
@@ -10981,6 +11033,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './components/common.yaml#/components/responses/Forbidden'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/models/{model_id}/setup:
@@ -11016,6 +11070,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/jobs/{job_id}/units:
@@ -11056,6 +11112,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/jobs/{job_id}/units/{unit_id}:
@@ -11091,6 +11149,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -11143,6 +11203,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -11186,6 +11248,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -11237,6 +11301,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -11289,6 +11355,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -11369,6 +11437,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './components/common.yaml#/components/schemas/Problem'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -11407,6 +11477,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
@@ -11449,6 +11521,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
   /install/jobs/{job_id}/finish:
@@ -11485,11 +11559,21 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '409':
           $ref: './components/common.yaml#/components/responses/Conflict'
+        '426':
+          $ref: '#/components/responses/AppOutdated'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
 components:
   responses:
+    AppOutdated:
+      description: |
+        `app_outdated`: апп хэт хуучин, шинэчлэх хүртэл ажиллахгүй (ADR-0037). Апп хувилбараа `x-app-version` толгойд бүхэл тоогоор
+        илгээнэ; толгойгүй хүсэлтийг шалгахгүй.
+      content:
+        application/problem+json:
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Problem'
     SupportViewLinkGone:
       description: Холбоос хүчингүй (хугацаа дууссан, нээгдсэн, буруу)
       content:

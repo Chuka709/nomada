@@ -62,8 +62,20 @@ describe('API proxy', () => {
     expect([await sent({ language: 'ru' }), await sent({})]).toEqual(['ru', null]);
     const said = async (over: Partial<ProxyRequest>): Promise<unknown> =>
       (await proxy(env, await req({ sessionCookie: undefined, ...over }), fetchFn)).response.json();
-    expect(await said({ language: 'en' })).toEqual({ error: { code: 'unauthenticated', message: 'You need to sign in' } });
+    expect(await said({ language: 'en' })).toEqual({
+      error: { code: 'unauthenticated', message: 'You need to sign in' },
+    });
     expect(await said({})).toEqual({ error: { code: 'unauthenticated', message: 'Нэвтрэх шаардлагатай' } });
+  });
+
+  it('аппын хувилбарыг дамжуулна (ADR-0037), тоо биш утгыг үгүй', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({}, { status: 426 })));
+    const sent = async (v: string): Promise<string | null> => {
+      const r = await proxy(env, await req({ headers: new Headers({ 'x-app-version': v }) }), fetchFn);
+      expect(r.response.status).toBe(426);
+      return new Headers(fetchFn.mock.lastCall?.[1]?.headers).get('x-app-version');
+    };
+    expect([await sent('12'), await sent('1.2')]).toEqual(['12', null]);
   });
 
   it('төлөвийн эх сурвалжийг дамжуулна', async () => {

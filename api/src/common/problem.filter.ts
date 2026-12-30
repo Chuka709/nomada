@@ -39,6 +39,7 @@ const STATUS_CODE: Record<number, string> = {
   413: 'payload_too_large',
   415: 'unsupported_media_type',
   422: 'unprocessable_entity',
+  426: 'upgrade_required',
   429: 'too_many_requests',
   500: 'internal',
   502: 'bad_gateway',
@@ -49,7 +50,8 @@ const STATUS_CODE: Record<number, string> = {
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 
 function titleOf(status: number): string {
-  const name: string | undefined = HttpStatus[status];
+  // Nest-ийн жагсаалтад 426 байхгүй.
+  const name: string | undefined = status === 426 ? 'UPGRADE_REQUIRED' : HttpStatus[status];
   if (!name) return 'Error';
   return name
     .toLowerCase()

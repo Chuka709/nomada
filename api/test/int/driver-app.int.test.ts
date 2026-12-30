@@ -103,6 +103,19 @@ describe('эрх нээх, PIN тавих', () => {
     expect(only().pin).toBe(PIN);
   });
 
+  it('хуучин апп: нэвтрэлтгүй ч 426, хэлээрээ; шинэ, толгойгүй нь хэвээр (ADR-0037)', async () => {
+    const id = await make();
+    const { token } = await open(id);
+    const check = (headers?: Record<string, string>) => api.post('/v1/driver-activation/check', undefined, { token }, headers);
+    const old = await check({ 'x-app-version': '0', 'accept-language': 'en' });
+    expect(old.statusCode).toBe(426);
+    expect(old.json()).toMatchObject({ code: 'app_outdated', title: 'Upgrade Required', detail: 'Update the app' });
+    expect((await check({ 'x-app-version': '1' })).statusCode).toBe(200);
+    expect((await activate(token)).statusCode).toBe(200);
+    expect((await api.get('/v1/my/profile', asDriver(), { 'x-app-version': '0' })).statusCode).toBe(426);
+    expect((await profile()).statusCode).toBe(200);
+  });
+
   it('хоёр хүн зэрэг: нэг нь л PIN тавина', async () => {
     const { token } = await open(await make());
     const codes = (await Promise.all([activate(token), activate(token, '735182')])).map((r) => r.statusCode).sort();

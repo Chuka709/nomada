@@ -81,6 +81,10 @@ export interface Capabilities {
   /** Нүүр дэлгэцэд нэмэх боломж. Өөрчлөгдөхөд `listener` дуудагдана; буцаасан функц нь салгана. */
   onInstallHint(listener: (hint: InstallHint) => void): () => void;
   install(): Promise<void>;
+  /** Шинэ хувилбар татагдаж бэлэн болсон эсэх. Өөрчлөгдөхөд `listener` дуудагдана; буцаасан функц нь салгана. */
+  onUpdate(listener: (ready: boolean) => void): () => void;
+  /** Шинэ хувилбарыг татаж, аппыг дахин нээнэ. Татаж чадаагүй бол алдаа. */
+  update(): Promise<void>;
   /** Сүлжээгүй нээгдэх бэлтгэл (service worker). */
   start(): void;
 }

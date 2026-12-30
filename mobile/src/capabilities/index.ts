@@ -49,5 +49,7 @@ export const capabilities: Capabilities = {
   pendingInvite: { set: later, take: () => null },
   onInstallHint: () => () => undefined,
   install: later,
+  onUpdate: () => () => undefined,
+  update: later,
   start: () => undefined,
 };

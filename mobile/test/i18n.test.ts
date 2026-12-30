@@ -6,7 +6,8 @@ import { CATALOGS, type Catalog, translate } from '@/i18n/t';
 
 const CYRILLIC = /[\u0400-\u04FF]/;
 /** Хөгжүүлэгчид зориулсан алдаа, хэлний өөрийн нэр. */
-const SKIP = /^src\/(i18n\/|capabilities\/(index|index\.web|push\.web|photo\.web|store\.web|types|Scanner)\.tsx?$)/;
+const SKIP =
+  /^src\/(i18n\/|capabilities\/(index|index\.web|push\.web|photo\.web|store\.web|update\.web|types|Scanner)\.tsx?$)/;
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(`${dir}/${f}`).isDirectory() ? walk(`${dir}/${f}`) : [`${dir}/${f}`]));
 
