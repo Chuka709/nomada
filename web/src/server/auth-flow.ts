@@ -17,7 +17,7 @@ const text = (status: number, body: string): Response =>
 
 const LOGIN_HINT = /^[0-9a-z._-]{3,64}$/;
 
-/** `?to=/map` → Keycloak-ийн нэвтрэх хуудас. */
+/** `?to=/map` → Keycloak-ийн нэвтрэх хуудас. `&setup=mfa` — баталгаажуулах апп холбуулаад буцна; болиход ч буцна. */
 export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Response> {
   const hint = req.nextUrl.searchParams.get('login');
   let config: oidc.Configuration;
@@ -46,6 +46,9 @@ export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Resp
       ? {}
       : { ui_locales: parseLanguage(req.nextUrl.searchParams.get('lang') ?? undefined) }),
     ...(hint && LOGIN_HINT.test(hint) ? { login_hint: hint } : {}),
+    ...(env.realm.kind === 'staff' && req.nextUrl.searchParams.get('setup') === 'mfa'
+      ? { kc_action: 'CONFIGURE_TOTP' }
+      : {}),
   });
   const res = NextResponse.redirect(url, 302);
   const c = await authTxCookie(env, {

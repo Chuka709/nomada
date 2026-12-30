@@ -10,6 +10,7 @@ import { Confirm, Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
 import { buildTree, type Group, listGroups } from '@/units/groups-api';
 import { ListState } from './ListState';
+import { MfaPolicyCard } from './MfaPolicyCard';
 import { UserSessions } from './UserSessions';
 import { useList } from './use-list';
 import {
@@ -152,6 +153,8 @@ export default function UsersSettings() {
           </table>
         </div>
       )}
+
+      {ready && <MfaPolicyCard onError={handle} />}
 
       {open?.what === 'edit' && data !== null && (
         <UserDialog
@@ -347,7 +350,10 @@ function UserDialog({
         onDone(
           r.email_sent
             ? t('{0} хаяг руу урилга илгээлээ. Холбоос 3 хоног хүчинтэй', r.user.email)
-            : t('{0} бүртгэгдсэн ч имэйл илгээгдсэнгүй. «Засах» цонхноос урилгыг дахин илгээнэ үү', r.user.email),
+            : t(
+                '{0} бүртгэгдлээ. И-мэйл явсныг баталж чадсангүй: ирээгүй бол «Засах» цонхноос урилгыг дахин илгээнэ үү',
+                r.user.email,
+              ),
         );
       }
     } catch (err) {

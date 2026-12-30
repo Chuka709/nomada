@@ -8,6 +8,7 @@ import { Switch } from '@/notifications/Switch';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { useModal } from '@/ui/use-modal';
 import { ListState } from '@/users/ListState';
+import { MfaCard } from './MfaCard';
 import { SessionRow } from './SessionRow';
 import {
   deviceName,
@@ -131,6 +132,7 @@ export default function SessionsSettings() {
               </div>
             </div>
           )}
+          <MfaCard />
           <div className="nt-card">
             <div className="nt-row">
               <span>

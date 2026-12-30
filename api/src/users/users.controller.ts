@@ -54,19 +54,19 @@ const UpdateBody = z
 type Update = z.infer<typeof UpdateBody>;
 
 const COLS = `u.id::text AS id, u.email, u.display_name, u.status, u.unit_access, u.invited_at, u.last_seen_at, u.created_at,
-    u.idp_subject AS subject, r.id::text AS role_id, r.name AS role_name, r.builtin AS role_builtin,
+    u.idp_subject AS subject, u.mfa_applied, t.mfa_everyone, r.id::text AS role_id, r.name AS role_name, r.builtin AS role_builtin,
     ARRAY(SELECT rp.permission::text FROM role_permissions rp WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id) AS permissions,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name, g.id), '[]')
        FROM user_unit_groups x JOIN unit_groups g ON g.tenant_id = x.tenant_id AND g.id = x.group_id
       WHERE x.tenant_id = u.tenant_id AND x.user_id = u.id) AS groups`;
-const FROM = 'FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id';
+const FROM = 'FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id JOIN tenants t ON t.id = u.tenant_id';
 const LIST_SQL = `SELECT ${COLS} ${FROM} WHERE u.tenant_id = $1 AND u.kind = 'staff' ORDER BY u.status, lower(u.display_name), u.id`;
 const GET_SQL = `SELECT ${COLS} ${FROM} WHERE u.tenant_id = $1 AND u.kind = 'staff' AND u.id = $2::uuid`;
 const COUNT_SQL = `SELECT count(*)::int AS n FROM users WHERE tenant_id = $1 AND kind = 'staff' AND status = 'active'`;
 const ORG_SQL = 'SELECT name FROM tenants WHERE id = $1';
-const INSERT_SQL = `INSERT INTO users (tenant_id, email, display_name, role_id, unit_access, invited_at)
-  VALUES ($1, $2, $3, $4::uuid, $5, now()) RETURNING id::text AS id`;
-const UPDATE_SQL = `UPDATE users SET display_name = $3, role_id = $4::uuid, unit_access = $5, status = $6
+const INSERT_SQL = `INSERT INTO users (tenant_id, email, display_name, role_id, unit_access, invited_at, mfa_applied)
+  SELECT $1, $2, $3, $4::uuid, $5, now(), t.mfa_everyone FROM tenants t WHERE t.id = $1 RETURNING id::text AS id`;
+const UPDATE_SQL = `UPDATE users SET display_name = $3, role_id = $4::uuid, unit_access = $5, status = $6, mfa_applied = mfa_applied OR $7
   WHERE tenant_id = $1 AND id = $2::uuid`;
 const CLEAR_GROUPS_SQL = 'DELETE FROM user_unit_groups WHERE tenant_id = $1 AND user_id = $2::uuid';
 const GROUPS_SQL = `INSERT INTO user_unit_groups (tenant_id, user_id, group_id)
@@ -94,6 +94,8 @@ interface Row {
   role_builtin: string | null;
   permissions: string[];
   groups: { id: string; name: string }[];
+  mfa_everyone: boolean;
+  mfa_applied: boolean;
 }
 export interface UserView {
   id: string;
@@ -113,6 +115,7 @@ export interface UserView {
 }
 
 const pending = (r: Row): boolean => r.invited_at !== null && r.last_seen_at === null;
+const mfaRequired = (r: Row): boolean => r.mfa_everyone || needsMfa(r.permissions);
 const view = (p: Principal, r: Row): UserView => ({
   id: r.id,
   email: r.email,
@@ -125,7 +128,7 @@ const view = (p: Principal, r: Row): UserView => ({
   created_at: r.created_at.toISOString(),
   self: r.id === p.userId,
   editable: r.id !== p.userId && covers(p.permissions, r.permissions),
-  mfa_required: needsMfa(r.permissions),
+  mfa_required: mfaRequired(r),
 });
 const pgCode = (err: unknown): unknown => (typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined);
 
@@ -217,7 +220,7 @@ export class UsersController {
       }
       const old = now.row;
       const access = b.group_ids === undefined ? old.unit_access : b.group_ids ? 'groups' : 'all';
-      await tx.query(UPDATE_SQL, [p.tenantId, id, b.display_name ?? old.display_name, b.role_id ?? old.role_id, access, b.status ?? old.status]);
+      await tx.query(UPDATE_SQL, [p.tenantId, id, b.display_name ?? old.display_name, b.role_id ?? old.role_id, access, b.status ?? old.status, now.mfa]);
       if (b.group_ids !== undefined) {
         await tx.query(CLEAR_GROUPS_SQL, [p.tenantId, id]);
         await setGroups(tx, p, id, b.group_ids);
@@ -271,7 +274,7 @@ export class UsersController {
     const row = await this.db.withTenant(p.tenantId, (tx) => activeTarget(tx, p, id));
     // Эхлээд: Keycloak-ийн logout дангаараа гээгдсэн утасны access token, push-ийг зогсоохгүй.
     if (row.subject !== null) await this.sessions.endOthers({ tenantId: p.tenantId, userId: id, sub: row.subject, keep: null });
-    if (row.subject === null || !(await this.idp.resetMfa(row.subject, needsMfa(row.permissions)))) {
+    if (row.subject === null || !(await this.idp.resetMfa(row.subject, mfaRequired(row)))) {
       throw new ConflictException('Нэвтрэх бүртгэл нь үүсээгүй байна. Холбоос дахин илгээнэ үү');
     }
   }
@@ -286,7 +289,7 @@ export class UsersController {
         name: r.display_name,
         tenantId: p.tenantId,
         organization: org?.name ?? '',
-        mfa: needsMfa(r.permissions),
+        mfa: mfaRequired(r),
       });
     } catch (err) {
       if (err instanceof EmailTakenError) throw new ConflictException('Энэ и-мэйлээр бүртгэх боломжгүй. Өөр хаяг ашиглана уу');
@@ -297,9 +300,9 @@ export class UsersController {
       await this.idp.removeQuietly(subject);
       throw new ConflictException('Энэ хооронд өөр хүн өөрчилсөн байна. Дахин оролдоно уу');
     }
-    // Бүртгэл үүсэх зуур үүрэгт нь хоёр шатлалт шаардах эрх нэмэгдсэн бол (холбогдохоос өмнө үүргийн засвар түүнийг олохгүй).
+    // Бүртгэл үүсэх зуур хоёр шатлалт шаарддаг болсон бол (холбогдохоос өмнө үүргийн засвар, байгууллагын бодлого түүнийг олохгүй).
     const now = await this.db.withTenant(p.tenantId, (tx) => load(tx, p, r.id));
-    if (needsMfa(now.permissions) && !needsMfa(r.permissions)) await this.idp.requireMfa(subject);
+    if (mfaRequired(now) && !mfaRequired(r)) await this.idp.requireMfa(subject);
     return subject;
   }
 
@@ -309,7 +312,7 @@ export class UsersController {
     try {
       const fresh = r.subject === null;
       const subject = r.subject ?? (await this.#account(p, r));
-      const mfa = needsMfa(r.permissions);
+      const mfa = mfaRequired(r);
       if (await this.idp.sendLink(subject, mfa && (fresh || pending(r)))) return;
       // Keycloak-аас устсан бүртгэлийг шинээр үүсгэнэ.
       if (!(await this.idp.sendLink(await this.#account(p, { ...r, subject }), mfa))) throw new ServiceUnavailableException();
@@ -356,7 +359,7 @@ async function check(tx: TenantTx, p: Principal, id: string, b: Update): Promise
     const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
     if ((c?.n ?? 0) >= MAX_USERS) throw new ConflictException(`Идэвхтэй хэрэглэгч ${String(MAX_USERS)}-аас олон байж болохгүй`);
   }
-  return { row, enable, mfa: needsMfa(permissions) && (enable || !needsMfa(row.permissions)) };
+  return { row, enable, mfa: (row.mfa_everyone || needsMfa(permissions)) && (enable || !(needsMfa(row.permissions) || (row.mfa_everyone && row.mfa_applied))) };
 }
 
 function wholeFleet(role: { permissions: readonly string[] }, groups: string[] | null): void {

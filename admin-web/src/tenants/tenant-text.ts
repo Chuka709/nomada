@@ -155,6 +155,8 @@ export function historyText(h: Pick<HistoryItem, 'action' | 'object_id' | 'befor
     }
     case 'tenant.invite_owner':
       return { title: 'Эзнийг урьсан', lines: [`${str(a['name'])}, ${str(a['email'])}`] };
+    case 'tenant.reset_owner_mfa':
+      return { title: 'Эзний хоёр шатлалтыг сэргээсэн', lines: [str(a['email'])] };
     case 'support_view.create':
       return { title: 'Хэрэглэгчээр харах холбоос үүсгэсэн', lines: [str(a['name'])] };
     case 'data_export.send':

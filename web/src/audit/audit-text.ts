@@ -100,6 +100,8 @@ const FIELD: Record<string, string> = {
   reason: t('Шалтгаан'),
   unit_limit: t('Машины тооны хязгаар'),
   timezone: t('Цагийн бүс'),
+  mfa_everyone: t('Хоёр шатлалт бүх ажилтанд'),
+  mfa_reset: t('Баталгаажуулах аппыг салгасан шалтгаан'),
   email: t('И-мэйл'),
   role_id: t('Үүрэг#нэг'),
   unit_access: t('Харах машин'),

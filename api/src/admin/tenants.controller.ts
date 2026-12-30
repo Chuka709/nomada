@@ -62,6 +62,7 @@ const OwnerBody = z.strictObject({
   reason,
 });
 
+const OwnerMfaBody = OwnerBody.pick({ email: true, reason: true });
 const ReasonBody = z.strictObject({ reason });
 /** Байгууллагын нэрийг ажилтан өөрөө бичнэ: сан яг таарахыг шалгана. */
 const PurgeBody = z.strictObject({ name, reason });
@@ -348,6 +349,28 @@ export class TenantsController {
       return { user_id: row.user_id, email_sent: sent };
     } catch (err) {
       if (err instanceof EmailTakenError) throw new ConflictException('и-мэйл өөр байгууллагад бүртгэлтэй');
+      throw dbError(err);
+    }
+  }
+
+  /**
+   * Утсаа гээсэн эзэн (ADR-0038): өөрийг нь сэргээх хүн байгууллагад нь байхгүй байж болно. Апп салж, гарна; нууц үг, аппаа дахин
+   * тохируулах холбоос бүртгэлтэй и-мэйл рүү нь очно. Сан эхэлж бүртгэнэ: Keycloak тасарвал оролдлого нь үлдэж, дахин дуудна.
+   */
+  @Post(':id/owner/reset-mfa')
+  @HttpCode(200)
+  @RequireStaff('tenants.invite_owner')
+  async resetOwnerMfa(@CurrentStaff() staff: StaffPrincipal, @Param('id') id: string, @Body() body: unknown): Promise<{ email_sent: boolean }> {
+    if (!UUID.test(id)) throw new NotFoundException('харилцагч олдсонгүй');
+    const parsed = OwnerMfaBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(issues(parsed.error));
+    const b = parsed.data;
+    try {
+      const [row] = await this.db.query<{ subject: string }>('SELECT platform.reset_owner_mfa($1, $2, $3, $4) AS subject', [staff.staffId, id, b.email, b.reason]);
+      if (!row) throw new Error('reset_owner_mfa хоосон');
+      if (!(await this.idp.resetMfa(row.subject, true))) throw new ConflictException('Нэвтрэх бүртгэл нь устсан байна');
+      return { email_sent: await this.idp.sendLink(row.subject, true).catch(() => false) };
+    } catch (err) {
       throw dbError(err);
     }
   }

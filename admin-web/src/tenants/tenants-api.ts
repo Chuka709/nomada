@@ -124,6 +124,12 @@ export const listClosings = async (): Promise<Closing[]> =>
 export const purgeTenant = async (id: string, body: { name: string; reason: string }): Promise<void> => {
   await call(z.unknown(), path(id, '/purge'), { method: 'POST', body });
 };
+/** Утсаа гээсэн эзэн: хуучин апп салж, шинээр тохируулах холбоос бүртгэлтэй и-мэйл рүү нь очно. */
+export const resetOwnerMfa = async (
+  id: string,
+  body: { email: string; reason: string },
+): Promise<{ email_sent: boolean }> =>
+  call(z.object({ email_sent: z.boolean() }), path(id, '/owner/reset-mfa'), { method: 'POST', body });
 export const inviteOwner = async (
   id: string,
   body: { name: string; email: string; reason: string },
