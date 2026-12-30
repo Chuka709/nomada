@@ -7,6 +7,7 @@ import { type Geofence, listGeofences } from '@/geofences/geofence-api';
 import { type GeofenceGroup, listGeofenceGroups } from '@/geofences/geofence-groups-api';
 import { Field } from '@/ui/fields';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups, loadAccess } from '@/units/groups-api';
+import { fromKmh, speedUnit, toKmh } from '@/ui/units';
 import { MessageField } from './MessageField';
 import { messageError, sampleValues } from './message-text';
 import { PickList } from './PickList';
@@ -503,18 +504,18 @@ function ConditionFields({
   switch (c.type) {
     case 'speed':
       return (
-        <Field label={tr('Хурдны хязгаар, км/ц')} error={errors.speed}>
+        <Field label={tr('Хурдны хязгаар, {0}', speedUnit())} error={errors.speed}>
           {(id, invalid) => (
             <input
               id={id}
               type="number"
               className="nm-input nm-num ar-short"
               min={1}
-              max={300}
-              value={Number.isNaN(c.over_kmh) ? '' : c.over_kmh}
+              max={fromKmh(300)}
+              value={Number.isNaN(c.over_kmh) ? '' : fromKmh(c.over_kmh)}
               aria-invalid={invalid}
               onChange={(e) => {
-                onChange({ ...c, over_kmh: e.target.valueAsNumber });
+                onChange({ ...c, over_kmh: toKmh(e.target.valueAsNumber) });
               }}
             />
           )}

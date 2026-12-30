@@ -4,6 +4,7 @@ import { t } from '@/i18n/t';
 import { Fragment, useEffect, useId, useState } from 'react';
 import { userZone } from '@/ui/zone';
 import { formatAge } from '@/units/units-list';
+import { localUnit } from '@/ui/units';
 import { type LastValue, sensorSeries } from './sensor-api';
 import { valueText } from './sensor-form';
 import { HistoryChart } from './SensorCharts';
@@ -40,9 +41,7 @@ export default function PanelSensors({
               }}
             >
               <span>{s.name}</span>
-              <b>
-                {s.value === null ? t('Хүрээнээс гадуур') : valueText(s.value, { kind: s.kind, unit: s.unit ?? '' })}
-              </b>
+              <b>{s.value === null ? t('Хүрээнээс гадуур') : shownValue(s)}</b>
               <small>{formatAge(at, now)}</small>
             </button>
             <div id={`${id}-${s.id}`} hidden={!on}>
@@ -55,6 +54,12 @@ export default function PanelSensors({
   );
 }
 
+/** Литр, км-ээр тохируулсан бол хэрэглэгчийн сонгосон нэгжээр. */
+function shownValue(s: LastValue): string {
+  const { unit, factor } = localUnit(s.unit ?? '');
+  return valueText((s.value ?? 0) * factor, { kind: s.kind, unit });
+}
+
 function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
   // Нээсэн мөчийн цонх: шинэ утга ирэх бүрд график үсрэхгүй. Чимээгүй машинд сүүлийн хэмжилтээс нь ухарна.
   const [to] = useState(() => Date.parse(sensor.updated_at) + 1);
@@ -62,11 +67,20 @@ function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
   const [error, setError] = useState('');
   const from = to - DAY;
   const { id } = sensor;
+  const { unit, factor } = localUnit(sensor.unit ?? '');
   useEffect(() => {
     let gone = false;
     sensorSeries(unitId, id, { from, to, points: 200 }).then(
       (r) => {
-        if (!gone) setData(r.data.map((d) => ({ ...d, t: Date.parse(d.time) })));
+        if (!gone)
+          setData(
+            r.data.map((d) => ({
+              t: Date.parse(d.time),
+              min: d.min * factor,
+              max: d.max * factor,
+              last: d.last * factor,
+            })),
+          );
       },
       (err: unknown) => {
         if (!gone) setError(err instanceof Error ? err.message : t('График ачаалагдсангүй'));
@@ -75,7 +89,7 @@ function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
     return () => {
       gone = true;
     };
-  }, [unitId, id, from, to]);
+  }, [unitId, id, from, to, factor]);
   if (error) {
     return (
       <p className="nm-field__error" role="alert">
@@ -88,7 +102,7 @@ function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
   return (
     <>
       <p className="nm-muted">{t('Сүүлийн хэмжилт хүртэлх 24 цаг')}</p>
-      <HistoryChart data={data} from={from} to={to} tz={userZone()} kind={sensor.kind} unit={sensor.unit ?? ''} />
+      <HistoryChart data={data} from={from} to={to} tz={userZone()} kind={sensor.kind} unit={unit} />
     </>
   );
 }

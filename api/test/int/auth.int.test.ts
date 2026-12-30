@@ -148,24 +148,28 @@ describe('JWT guard', () => {
     const put = (payload: object) =>
       app.inject({ method: 'PUT', url: '/v1/me/preferences', headers: { authorization: auth }, payload });
     const org = medium.tenant.timezone;
+    const metric = { distance_unit: 'km', volume_unit: 'l' };
     const mine = async () => (await get('/v1/me', auth)).json<{ preferences: unknown }>().preferences;
-    expect(await mine()).toEqual({ timezone: org, own_timezone: null, organization_timezone: org, language: 'mn' });
+    expect(await mine()).toEqual({ timezone: org, own_timezone: null, organization_timezone: org, language: 'mn', ...metric });
     try {
       const saved = await put({ timezone: 'Europe/Moscow' });
       expect(saved.statusCode).toBe(200);
-      expect(saved.json()).toEqual({ timezone: 'Europe/Moscow', own_timezone: 'Europe/Moscow', organization_timezone: org, language: 'mn' });
+      expect(saved.json()).toEqual({ timezone: 'Europe/Moscow', own_timezone: 'Europe/Moscow', organization_timezone: org, language: 'mn', ...metric });
       expect(await mine()).toEqual(saved.json());
       const quiet = (await get('/v1/me/notifications', auth)).json<{ timezone: string }>();
       expect(quiet.timezone).toBe('Europe/Moscow');
-      for (const bad of [{ timezone: 'Mars/Base' }, { timezone: 'XYZ+7' }, { timezone: '' }, {}, { timezone: null, x: 1 }, { language: 'de' }, { language: null }]) {
+      for (const bad of [{ timezone: 'Mars/Base' }, { timezone: 'XYZ+7' }, { timezone: '' }, {}, { timezone: null, x: 1 }, { language: 'de' }, { language: null }, { distance_unit: 'ft' }, { volume_unit: null }]) {
         expect((await put(bad)).statusCode, JSON.stringify(bad)).toBe(400);
       }
       expect(await mine()).toEqual(saved.json());
+      // Нэг талбар бичихэд бусад нь хэвээр.
+      expect((await put({ distance_unit: 'mi' })).json()).toMatchObject({ timezone: 'Europe/Moscow', distance_unit: 'mi', volume_unit: 'l' });
+      expect((await put({ volume_unit: 'gal' })).json()).toMatchObject({ distance_unit: 'mi', volume_unit: 'gal' });
     } finally {
-      expect((await put({ timezone: null })).json()).toMatchObject({ timezone: org, own_timezone: null });
+      expect((await put({ timezone: null, ...metric })).json()).toMatchObject({ timezone: org, own_timezone: null, ...metric });
     }
     const log = await get('/v1/audit-log?object_type=user&limit=50', `Bearer ${await token(user(medium, 'owner').idpSubject, medium.tenant.id)}`);
-    expect(JSON.stringify(log.json())).not.toContain('Moscow');
+    expect(JSON.stringify(log.json())).not.toMatch(/Moscow|distance_unit/);
   });
 
   it('харагч: бүлгийн хандалт, users.manage-гүй', async () => {

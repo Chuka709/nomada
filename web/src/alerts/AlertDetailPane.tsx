@@ -10,6 +10,7 @@ import MongoliaMap from '@/map/MongoliaMap';
 import { CHANNEL_LABEL, deliveryText } from '@/notifications/delivery-text';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { defaultIcon } from '@/units/unit-info';
+import { speedText } from '@/ui/units';
 import { ARRIVED } from './alert-events';
 import { actionText, lengthText, sensorLimit, sensorValue, whenText } from './alert-list';
 import {
@@ -227,7 +228,7 @@ export function AlertDetailPane({
           {alert.max_speed_kmh !== null && alert.max_speed_kmh > 0 && (
             <>
               <dt>{t('Дээд хурд')}</dt>
-              <dd>{t('{0} км/ц', alert.max_speed_kmh)}</dd>
+              <dd>{speedText(alert.max_speed_kmh)}</dd>
             </>
           )}
           {alert.location && (

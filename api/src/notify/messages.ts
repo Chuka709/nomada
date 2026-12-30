@@ -1,4 +1,5 @@
 import { amount } from '../billing/invoice-files';
+import { localUnit, type Measures, speedText } from '../common/measures';
 import { type Language, type T, translator } from '../i18n/t';
 import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail, SupportMail } from './types';
 
@@ -11,6 +12,10 @@ const unit = (i: Item): string =>
 
 const measure = (v: number, unit: string): string => `${String(v).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
 /** «Тэжээл: 21.4 В». Хязгаартайгаа ижил болтол тоймлохгүй: «21.996 В (хязгаар 22 В)». */
+const local = (s: AlertSensor, m: Measures, t: T): AlertSensor => {
+  const { unit, factor } = localUnit(s.unit, m, t);
+  return factor === 1 ? s : { ...s, unit, value: s.value * factor, limit: Number((s.limit * factor).toFixed(2)) };
+};
 function reading(s: AlertSensor, t: T): string {
   if (s.kind === 'digital') return `${s.name}: ${t(s.value === 0 ? 'үгүй' : 'тийм')}`;
   const round = (v: number, digits: number): number => Number(v.toFixed(digits));
@@ -43,6 +48,7 @@ export function compose(m: Message, webUrl: string): Text {
   const t = translator(m.language);
   const zone = m.target.timezone;
   const [first] = m.items;
+  const sensors = (i: Item): AlertSensor[] => (i.sensors ?? []).map((s) => local(s, m.measures, t));
   if (m.event === 'test' || !first) {
     return {
       subject: t('Туршилтын мэдэгдэл'),
@@ -66,7 +72,7 @@ export function compose(m: Message, webUrl: string): Text {
   if (m.total > 1) {
     const rest = m.total - m.items.length;
     const what = (i: Item): string =>
-      i.message ? `${i.message} (${label(i, t)})` : [`${i.rule_name ?? ''} (${label(i, t)})`, ...(i.sensors ?? []).map((s) => reading(s, t))].join(' · ');
+      i.message ? `${i.message} (${label(i, t)})` : [`${i.rule_name ?? ''} (${label(i, t)})`, ...sensors(i).map((s) => reading(s, t))].join(' · ');
     return {
       subject: t('{0} шинэ анхааруулга', m.total),
       title: t('{0} шинэ анхааруулга', m.total),
@@ -85,8 +91,8 @@ export function compose(m: Message, webUrl: string): Text {
       t('Машин: {0}', unit(first)),
       t('Түвшин: {0}', label(first, t)),
       t('Цаг: {0}', when(first.fired_at, zone)),
-      ...(first.sensors ?? []).map((s) => (s.kind === 'digital' ? reading(s, t) : t('{0} (хязгаар {1})', reading(s, t), measure(s.limit, s.unit)))),
-      ...(first.max_speed_kmh !== null && first.max_speed_kmh >= 1 ? [t('Дээд хурд: {0} км/ц', Math.round(first.max_speed_kmh))] : []),
+      ...sensors(first).map((s) => (s.kind === 'digital' ? reading(s, t) : t('{0} (хязгаар {1})', reading(s, t), measure(s.limit, s.unit)))),
+      ...(first.max_speed_kmh !== null && first.max_speed_kmh >= 1 ? [t('Дээд хурд: {0}', speedText(Math.round(first.max_speed_kmh), m.measures, t))] : []),
     ],
     link: { label: t('Дэлгэрэнгүй'), url: `${webUrl}/alerts?id=${first.alert_id ?? ''}` },
   };
@@ -135,7 +141,7 @@ export function composePush(m: Message): PushNote {
     };
   }
   const tail = `${label(first, t)} · ${time(first)}`;
-  const detail = first.message ?? (first.sensors ?? []).map((s) => reading(s, t)).join(' · ');
+  const detail = first.message ?? (first.sensors ?? []).map((s) => reading(local(s, m.measures, t), t)).join(' · ');
   return {
     ...base,
     title: clip(first.message ? (first.rule_name ?? '') : `${first.rule_name ?? ''} — ${unit(first)}`, MAX_PUSH_TITLE),

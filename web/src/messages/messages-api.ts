@@ -3,6 +3,7 @@ import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { dateTime, inputMs, userZone } from '@/ui/zone';
 import { AuthRequiredError, REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
+import { distance, speedUnit } from '@/ui/units';
 
 export const PAGE = 200;
 const EXPORT_PAGE = 5000;
@@ -152,14 +153,14 @@ export function csvCell(v: string | number | boolean | null): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-const HEAD = [
+const head = (): string[] => [
   t('Цаг#мөч'),
   t('Цаг (UTC)'),
   t('Хүлээн авсан (UTC)'),
   t('Өргөрөг'),
   t('Уртраг'),
   t('Өндөр, м'),
-  t('Хурд, км/ц'),
+  t('Хурд, {0}', speedUnit()),
   t('Чиглэл, °'),
   t('Хиймэл дагуул'),
   'HDOP',
@@ -169,7 +170,7 @@ const HEAD = [
   t('Протокол'),
 ];
 
-export const csvHeader = (params: readonly string[]): string => `${[...HEAD, ...params].map(csvCell).join(',')}\r\n`;
+export const csvHeader = (params: readonly string[]): string => `${[...head(), ...params].map(csvCell).join(',')}\r\n`;
 
 export function csvRow(m: Message, params: readonly string[]): string {
   const p = m.position;
@@ -180,7 +181,7 @@ export function csvRow(m: Message, params: readonly string[]): string {
     p?.lat ?? null,
     p?.lon ?? null,
     p?.altitude_m ?? null,
-    p?.speed_kmh ?? null,
+    typeof p?.speed_kmh === 'number' ? Number(distance(p.speed_kmh).toFixed(2)) : null,
     p?.course_deg ?? null,
     p?.satellites ?? null,
     p?.hdop ?? null,

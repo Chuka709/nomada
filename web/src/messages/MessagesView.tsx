@@ -7,6 +7,7 @@ import { toLogin } from '@/shell/to-login';
 import { type Preset, presetRange, PRESETS } from '@/track/track-api';
 import { AuthRequiredError } from '@/units/load-states';
 import { loadUnit, UnitSaveError } from '@/units/unit-form';
+import { distance, speedUnit } from '@/ui/units';
 import {
   csvName,
   exportCsv,
@@ -336,7 +337,7 @@ export default function MessagesView({ unitId }: { unitId: string }) {
                 </th>
                 <th scope="col">{t('Байршил')}</th>
                 <th scope="col" className="is-num">
-                  {t('Хурд, км/ц')}
+                  {t('Хурд, {0}', speedUnit())}
                 </th>
                 <th scope="col" className="is-num">
                   {t('Чиглэл')}
@@ -417,7 +418,9 @@ function Row({
           {delay(m)}
         </td>
         <td className="nm-num">{p ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` : <Dash />}</td>
-        <td className="is-num">{p?.speed_kmh ?? <Dash />}</td>
+        <td className="is-num">
+          {typeof p?.speed_kmh === 'number' ? Number(distance(p.speed_kmh).toFixed(1)) : <Dash />}
+        </td>
         <td className="is-num">{p?.course_deg == null ? <Dash /> : `${String(p.course_deg)}°`}</td>
         <td className="is-num">{p?.satellites ?? <Dash />}</td>
         <td className={bad ? 'msgs__bad' : undefined}>

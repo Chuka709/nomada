@@ -184,10 +184,12 @@ function Remarks({ run }: { run: ReportRun }) {
   if (!r) return null;
   const silent = r.tables
     .map((t) => {
-      const v = t.total?.[t.columns.findIndex((c) => c.key === 'silent_km')];
-      return typeof v === 'number' ? v : 0;
+      const i = t.columns.findIndex((c) => c.key === 'silent_km');
+      const v = t.total?.[i];
+      // Нэгж нь тайлан гаргах үеийнх: одоогийн сонголтоос өөр байж болно.
+      return { km: typeof v === 'number' ? v : 0, unit: t.columns[i]?.label.split(', ').at(-1) ?? '' };
     })
-    .reduce((a, b) => Math.max(a, b), 0);
+    .reduce((a, b) => (b.km > a.km ? b : a), { km: 0, unit: '' });
   const parts = [
     ...(r.units_without_data > 0 ? [tr('{0} машин мэдээлэлгүй', number(r.units_without_data, 0))] : []),
     ...(r.units_hidden > 0 ? [tr('{0} машины эрх хасагдсан тул ороогүй', number(r.units_hidden, 0))] : []),
@@ -195,13 +197,13 @@ function Remarks({ run }: { run: ReportRun }) {
   return (
     <p className="nm-muted rep-run__remarks">
       {parts.join(' · ')}
-      {silent > 0 && (
+      {silent.km > 0 && (
         <span
           title={tr(
             'Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, бодит зам үүнээс урт байж болно.',
           )}
         >
-          {tr('{0}{1} км-ийг холбоогүй үед туулсан', parts.length > 0 && ' · ', number(silent, 0))}
+          {tr('{0}{1} {2} холбоогүй үед туулсан', parts.length > 0 && ' · ', number(silent.km, 0), silent.unit)}
         </span>
       )}
     </p>
@@ -305,7 +307,7 @@ function TableView({
             <tr>
               {table.columns.map((c) => (
                 <th key={c.key} scope="col" className={cls(c.type)}>
-                  {c.label}
+                  {c.label.replaceAll('/', '/\u2060')}
                 </th>
               ))}
             </tr>

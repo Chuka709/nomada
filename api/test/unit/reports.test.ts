@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { localUnit, METRIC, speedText } from '../../src/common/measures';
 import type { ReportJob } from '../../src/db/reports-db';
-import { catalog, MN } from '../../src/i18n/t';
+import { catalog, MN, translator } from '../../src/i18n/t';
 import { Charts } from '../../src/reports/charts';
 import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/files';
 import { mapUnit, simplify } from '../../src/reports/map-data';
@@ -19,7 +20,7 @@ import { toShape } from '../../src/alerts/zones';
 import { batches } from '../../src/reports/sensor-reader';
 import { type Bucket, type ReportSensor, SensorCharts, sensorDays, sensorRows } from '../../src/reports/sensor-table';
 import type { RouteRow } from '../../src/reports/route-tables';
-import { type AlertRow, DEFS, type Extras, type ReportUnit, type Row, TABLES, Totals, unitRows } from '../../src/reports/tables';
+import { type AlertRow, DEFS, type Extras, type ReportUnit, type Row, tableDefs, TABLES, Totals, unitRows } from '../../src/reports/tables';
 import { dayCount, dayStarts, Zone } from '../../src/reports/zone';
 
 type Sample = [number, number, number | null, boolean | null];
@@ -592,7 +593,7 @@ describe('жолоочийн оноолт, чат', () => {
 describe('runReport', () => {
   const job: ReportJob = {
     tenant_id: 't', id: 'r', attempt: 1, tenant_name: 'A', tables: ['summary', 'stops'], scope_label: 'Бүх машин',
-    from_date: '2026-12-14', to_date: '2026-12-14', timezone: 'Asia/Ulaanbaatar', created_at: new Date(), units_hidden: 1, language: 'mn',
+    from_date: '2026-12-14', to_date: '2026-12-14', timezone: 'Asia/Ulaanbaatar', created_at: new Date(), units_hidden: 1, language: 'mn', measures: METRIC,
     options: { speed_limit_kmh: 80, geofence_ids: [] },
     units: Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: `M${String(i)}`, plate: null, ignition: true, stop_min: 5, stop_speed: 3 })),
   };
@@ -713,6 +714,52 @@ describe('runReport', () => {
     expect(names).toHaveLength(TABLES.length + 1);
     expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(names.length);
     for (const n of names) expect(n).toMatch(/^[^[\]:*?/\\]{1,31}$/);
+  });
+  it('миль, галлон: нүд, нийт дүн, толгой, график, тайлбар', async () => {
+    const run = async (measures: ReportJob['measures'], language: ReportJob['language']) => {
+      const put = new Map<string, Buffer>();
+      const tank: ReportSensor = { ...volts, name: 'T', kind: 'fuel_level', unit: 'л' };
+      const drive = points([[0, 0, 0, true], [600, 0, 0, true], [660, 1500, 90, true], [720, 3000, 95, true], [780, 4500, 90, true], [840, 4500, 0, false], [2400, 4500, 0, false]]);
+      const r = await runReport(
+        { ...job, language, measures, tables: ['summary', 'speeding', 'sensors'], units: job.units.slice(0, 3) },
+        {
+          ...unused, points: () => Promise.resolve(drive), sensors: () => Promise.resolve([tank]),
+          sensorBuckets: () => Promise.resolve(group([[0, 1, 5], [1, 1, 6]], volts, 0)), put: (k, b) => Promise.resolve(void put.set(k, b)),
+        },
+        [], o,
+      );
+      const rows = (t: string) => JSON.parse(put.get(`reports/t/r/1/${t}/1.json`)?.toString() ?? '[]') as Row[];
+      const xlsx = [...unzip(put.get('reports/t/r/1/report.xlsx') ?? Buffer.alloc(22)).values()].join('\n');
+      return { r, rows, csv: put.get('reports/t/r/1/speeding.csv')?.toString() ?? '', xlsx, chart: r.charts.find((c) => c.key === 'km_unit') };
+    };
+    const [km, mi] = [await run(METRIC, 'mn'), await run({ distance: 'mi', volume: 'gal' }, 'en')];
+    const n = (x: typeof km, t: 'summary' | 'speeding' | 'sensors', key: string): number => Number(cell(t, x.rows(t)[0], key));
+    const total = (x: typeof km, key: string): number => Number(cell('summary', x.r.tables[0]?.total ?? undefined, key));
+    expect(n(mi, 'summary', 'km')).toBeCloseTo(n(km, 'summary', 'km') / 1.609344, 1);
+    expect([n(mi, 'speeding', 'max'), n(mi, 'speeding', 'limit')]).toEqual([59, 50]);
+    expect(n(km, 'sensors', 'first') / n(mi, 'sensors', 'first')).toBeCloseTo(3.785, 1);
+    expect(cell('sensors', mi.rows('sensors')[0], 'measure')).toBe('gal');
+    expect(total(mi, 'km')).toBeCloseTo(total(km, 'km') / 1.609344, 1);
+    expect(total(mi, 'drive')).toBe(total(km, 'drive'));
+    expect(mi.csv).toContain('Limit, mph');
+    expect(mi.chart?.unit).toBe('mi');
+    expect(mi.chart?.values[0]?.[0]).toBeCloseTo((km.chart?.values[0]?.[0] ?? 0) / 1.609344, 1);
+    expect(mi.r.sensor_charts.every((c) => c.measure === 'gal')).toBe(true);
+    for (const s of ['Above 50 mph', 'below 1.9 mph', 'above 124 mph']) expect(mi.xlsx).toContain(s);
+    expect([JSON.stringify(mi.r), mi.csv, mi.xlsx].join()).not.toMatch(/km\/h|, km\b/);
+  });
+  it.each(['mn', 'en', 'ru'] as const)('%s: зай, хурдны баганын нэр сонгосон нэгжээр төгсөнө', (lang) => {
+    const t = translator(lang);
+    const us = { distance: 'mi', volume: 'gal' } as const;
+    for (const m of [METRIC, us])
+      for (const def of Object.values(tableDefs(t, m)))
+        for (const col of def.columns)
+          if (col.type === 'km' || col.type === 'speed') {
+            const unit = m === us ? t(col.type === 'km' ? 'миль' : 'миль/ц') : t(col.type === 'km' ? 'км' : 'км/ц');
+            expect(col.label.endsWith(`, ${unit}`), col.label).toBe(true);
+          }
+    expect([speedText(80, METRIC, MN), speedText(3, us, MN, 1)]).toEqual(['80 км/ц', '1.9 миль/ц']);
+    expect(['Л', 'литр.', 'L', 'км/ч', 'В', '%', ''].map((u) => localUnit(u, us, translator('en')).unit)).toEqual(['gal', 'gal', 'gal', 'mph', 'В', '%', '']);
   });
   it('бичилт унавал тайлан унана', async () => {
     const io = { ...unused, points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };

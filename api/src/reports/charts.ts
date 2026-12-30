@@ -1,4 +1,5 @@
 // Тайлангийн график: зөвхөн хүснэгтийн мөрөөс тооцно, тиймээс хүснэгттэй зөрөхгүй (ADR-0020 §4).
+import { localUnit, type Measures, METRIC } from '../common/measures';
 import { MN, type T } from '../i18n/t';
 import type { Chart } from './result';
 import { DEFS, type Row, type TableKey } from './tables';
@@ -48,6 +49,7 @@ export class Charts {
     tables: ReadonlySet<TableKey>,
     private readonly dates: readonly string[],
     private readonly t: T = MN,
+    private readonly measures: Measures = METRIC,
   ) {
     this.#sources = SOURCES.filter((s) => tables.has(s.table) && (s.kind === 'unit' || dates.length > 1)).map((def) => ({ def, sums: new Map() }));
   }
@@ -79,14 +81,15 @@ export class Charts {
         def.kind === 'day'
           ? this.dates.map((d) => sums.get(d) ?? { label: d, values: def.series.map(() => 0) })
           : some.sort((a, b) => total(b) - total(a) || a.label.localeCompare(b.label)).slice(0, TOP_UNITS);
+      const { factor, unit } = localUnit(def.unit, this.measures, this.t);
       out.push({
         key: def.key,
         title: this.t(def.title),
-        unit: this.t(def.unit),
+        unit: factor === 1 ? this.t(def.unit) : unit,
         kind: def.kind,
         series: def.series.map((s) => this.t(s)),
         labels: list.map((x) => x.label),
-        values: def.series.map((_, i) => list.map((x) => round(num(x.values[i])))),
+        values: def.series.map((_, i) => list.map((x) => round(num(x.values[i]) * factor))),
         more: def.kind === 'unit' ? Math.max(0, some.length - TOP_UNITS) : 0,
       });
     }

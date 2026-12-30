@@ -1,6 +1,6 @@
 'use client';
 
-// Тохиргоо → Цагийн бүс: зөвхөн энэ хүний дэлгэц, мэдэгдэлд. Сонгомогц хадгалагдана.
+// Тохиргоо → Дэлгэц: хэл, хэмжих нэгж, цагийн бүс; зөвхөн энэ хүний дэлгэц, мэдэгдэлд. Сонгомогц хадгалагдана.
 import { type Language, LANGUAGE_NAME, LANGUAGES, parseLanguage, rememberLanguage, t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -17,7 +17,8 @@ import {
   zoneName,
   zoneOffset,
 } from '@/ui/zone';
-import { getPreferences, type Preferences, saveLanguage, saveTimezone } from './preferences-api';
+import { rememberUnits, type Units } from '@/ui/units';
+import { getPreferences, type Preferences, saveLanguage, saveTimezone, saveUnits } from './preferences-api';
 
 const TICK_MS = 1_000;
 
@@ -55,6 +56,19 @@ export default function PreferencesSettings() {
       setMine(p);
       // Хуудас шинэ хэлээр дахин ачаалагдана.
       rememberLanguage(p.language);
+    } catch (err) {
+      setNotice({ text: handle(err), bad: true });
+    }
+    setBusy(false);
+  };
+  const pickUnits = async (want: Units) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const p = await saveUnits(want);
+      rememberUnits({ distance: p.distance_unit, volume: p.volume_unit });
+      setMine(p);
+      setNotice({ text: t('Хадгаллаа') });
     } catch (err) {
       setNotice({ text: handle(err), bad: true });
     }
@@ -118,8 +132,50 @@ export default function PreferencesSettings() {
           </label>
         </div>
       )}
+      {!block && mine && <UnitsCard mine={mine} busy={busy} onSave={(u) => void pickUnits(u)} />}
       {!block && mine && <Zone mine={mine} busy={busy} onSave={(z) => void save(z)} />}
     </section>
+  );
+}
+
+function UnitsCard({ mine, busy, onSave }: { mine: Preferences; busy: boolean; onSave: (u: Units) => void }) {
+  const now: Units = { distance: mine.distance_unit, volume: mine.volume_unit };
+  return (
+    <div className="nt-card">
+      <h2>{t('Хэмжих нэгж#тохиргоо')}</h2>
+      <p className="nm-muted">{t('Дэлгэц, таны гаргах тайлан, танд ирэх мэдэгдэлд үйлчилнэ')}</p>
+      <label className="nt-row">
+        <span>{t('Зай, хурд')}</span>
+        <select
+          className="nm-select pf-zone"
+          value={now.distance}
+          disabled={busy}
+          onChange={(e) => {
+            onSave({ ...now, distance: e.target.value === 'mi' ? 'mi' : 'km' });
+          }}
+        >
+          <option value="km">{t('Километр, км/ц')}</option>
+          <option value="mi">{t('Миль, миль/ц')}</option>
+        </select>
+      </label>
+      <label className="nt-row">
+        <span>
+          {t('Түлшний хэмжээ')}
+          <span className="nm-muted nt-sub">{t('Литрээр тохируулсан мэдрэгчид үйлчилнэ')}</span>
+        </span>
+        <select
+          className="nm-select pf-zone"
+          value={now.volume}
+          disabled={busy}
+          onChange={(e) => {
+            onSave({ ...now, volume: e.target.value === 'gal' ? 'gal' : 'l' });
+          }}
+        >
+          <option value="l">{t('Литр')}</option>
+          <option value="gal">{t('Галлон (АНУ)')}</option>
+        </select>
+      </label>
+    </div>
   );
 }
 

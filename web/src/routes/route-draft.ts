@@ -2,6 +2,7 @@
 import { t } from '@/i18n/t';
 import { localParts, zonedIso } from '@/orders/order-time';
 import type { Order, OrderStatus, Stop } from '@/orders/orders-api';
+import { distance, distanceUnit } from '@/ui/units';
 import type { Action, Point, PreviewInput, Route, RouteInput, Start } from './routes-api';
 
 export interface DraftOrder {
@@ -166,15 +167,14 @@ export function duration(seconds: number): string {
   if (h === 0) return t('{0} мин', String(min));
   return min % 60 === 0 ? t('{0} ц', String(h)) : t('{0} ц {1} мин', String(h), String(min % 60));
 }
-export const km = (m: number): string =>
-  t(
-    '{0} км',
-    m < 10_000
-      ? (Math.round(m / 100) / 10).toLocaleString('en-US')
-      : Math.round(m / 1000)
-          .toLocaleString('en-US')
-          .replace(/,/g, ' '),
-  );
+export function km(m: number): string {
+  const n = distance(m / 1000);
+  const text =
+    n < 10
+      ? (Math.round(n * 10) / 10).toLocaleString('en-US')
+      : Math.round(n).toLocaleString('en-US').replace(/,/g, ' ');
+  return `${text} ${distanceUnit()}`;
+}
 /** Маршрутын өдрөөс өөр өдөр бол огноог нь хамт: олон хоногийн аялал. */
 export function clock(iso: string, date: string, tz: string): string {
   const p = localParts(iso, tz);

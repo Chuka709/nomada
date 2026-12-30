@@ -6,6 +6,7 @@
 // Машины давхаргыг энд React state-ээр дамжуулахгүй (docs/14): `onReady`-ээр авсан map дээр store шууд
 // `source.setData` хийнэ.
 import { t } from '@/i18n/t';
+import { inMiles } from '@/ui/units';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
@@ -88,7 +89,7 @@ export default function MongoliaMap({
       collapseCredit(map);
       if (!small) {
         map.addControl(new ml.NavigationControl(), 'top-right');
-        map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
+        map.addControl(new ml.ScaleControl({ unit: inMiles() ? 'imperial' : 'metric' }), 'bottom-left');
       }
       if (with3D && !small) map.addControl(new Map3DControl(), 'top-right');
       const m = map;

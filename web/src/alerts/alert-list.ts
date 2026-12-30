@@ -1,6 +1,7 @@
 // Төвийн жагсаалтын тооцоо, текст (UI-гүй, тестлэгдэнэ).
 import { t } from '@/i18n/t';
 import { valueText } from '@/sensors/sensor-form';
+import { localUnit, speedText as speed } from '@/ui/units';
 import type { Action, Alert, AlertPage, AlertSensor } from './alerts-api';
 import { durationText } from './rule-form';
 
@@ -34,10 +35,16 @@ export function lengthText(a: Pick<Alert, 'started_at' | 'ended_at'>): string {
   return durationText(Math.max(0, Date.parse(a.ended_at) - Date.parse(a.started_at)) / 1000);
 }
 export const speedText = (a: Pick<Alert, 'max_speed_kmh'>): string =>
-  a.max_speed_kmh !== null && a.max_speed_kmh > 0 ? t('дээд {0} км/ц', String(a.max_speed_kmh)) : '';
+  a.max_speed_kmh !== null && a.max_speed_kmh > 0 ? t('дээд {0}', speed(a.max_speed_kmh)) : '';
 
+/** Мэдрэгчийн нэгж литр, км бол хэрэглэгчийн сонгосон руу. */
+const local = (s: AlertSensor): AlertSensor => {
+  const { unit, factor } = localUnit(s.unit);
+  return factor === 1 ? s : { ...s, unit, value: s.value * factor, limit: s.limit * factor };
+};
 /** «21.4 В». Тоймлоход хязгаартайгаа ижил харагдвал нарийвчилна: «21.996 В». */
-export function sensorValue(s: AlertSensor): string {
+export function sensorValue(raw: AlertSensor): string {
+  const s = local(raw);
   const text = valueText(s.value, s);
   if (s.kind === 'digital' || s.value === s.limit || text !== valueText(s.limit, s)) return text;
   return `${String(Number(s.value.toFixed(6))).replace('-', '−')}${s.unit ? ` ${s.unit}` : ''}`;
@@ -48,7 +55,7 @@ export const sensorsText = (a: { sensors: readonly AlertSensor[] }): string =>
 export function sensorLimit(s: AlertSensor, ended: boolean): string {
   if (s.kind === 'digital') return '';
   const which = !ended ? t('мэдэгдэх үед') : s.op === 'above' ? t('хамгийн их нь') : t('хамгийн бага нь');
-  return t('{0}, хязгаар {1}', which, valueText(s.limit, s));
+  return t('{0}, хязгаар {1}', which, valueText(local(s).limit, local(s)));
 }
 
 export function actionText(a: Action): string {

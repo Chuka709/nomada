@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isOffline } from '@/alerts/rule-form';
 import { type AlertRule, listRules } from '@/alerts/rules-api';
 import { call, GeofencesError, parse } from '@/geofences/geofence-api';
+import { speedText } from '@/ui/units';
 import { MAX_PAGES, PAGE_LIMIT } from './load-states';
 import { loadUnitRows } from './unit-info';
 import { MOVING_SPEED_KMH, UnitState } from './unit-state';
@@ -123,7 +124,7 @@ export function lastText(u: SilentUnit): string {
   if (u.never) return '—';
   if (!u.last) return t('Байршил ирээгүй');
   if (u.last.speed === null) return t('Хурд тодорхойгүй');
-  return u.last.moving ? t('{0} км/ц явж байсан', String(Math.round(u.last.speed))) : t('Зогсож байсан');
+  return u.last.moving ? t('{0} явж байсан', speedText(u.last.speed)) : t('Зогсож байсан');
 }
 
 /**

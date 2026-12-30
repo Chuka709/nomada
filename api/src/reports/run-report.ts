@@ -1,3 +1,4 @@
+import { type Measures, METRIC, speedText } from '../common/measures';
 import type { ReportJob } from '../db/reports-db';
 import { MN, type T, translator } from '../i18n/t';
 import { csvHead, csvRow, Sheet, workbook } from './files';
@@ -6,13 +7,13 @@ import { Charts } from './charts';
 import { mapUnit, type MapUnit } from './map-data';
 import { PDF_TABLE_ROWS, type PdfTable, renderPdf } from './pdf';
 import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
-import { type Bucket, type ReportSensor, SensorCharts, type SensorDays, sensorDays } from './sensor-table';
+import { type Bucket, type ReportSensor, SensorCharts, type SensorDays, sensorDays, localSensors } from './sensor-table';
 import { ReportRejected } from './rejected';
 import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import type { AssignmentRow, ChatRow } from './driver-tables';
 import { type ReportZone, visitFinder } from './signals';
-import { type AlertRow, type ReportUnit, type Row, type TableDef, tableDefs, type TableKey, Totals, unitRows } from './tables';
+import { type AlertRow, localRow, type ReportUnit, type Row, type TableDef, tableDefs, type TableKey, Totals, unitRows } from './tables';
 import { addDays, dayStarts, Zone } from './zone';
 
 export class ReportCancelled extends Error {}
@@ -53,6 +54,7 @@ class TableWriter {
   #page: Row[] = [];
   #pages = 0;
   readonly #csv: Buffer[];
+  readonly #local: (row: Row) => Row;
 
   constructor(
     readonly key: TableKey,
@@ -60,20 +62,28 @@ class TableWriter {
     index: number,
     t: T,
     private readonly zone: Zone,
+    measures: Measures,
     private readonly putPage: (table: string, page: number, body: Buffer) => Promise<void>,
   ) {
     this.totals = new Totals(def, t);
+    this.#local = localRow(def.columns, measures);
     this.sheet = new Sheet(def.title, index, def.columns, zone);
     this.#csv = [Buffer.from(csvHead(def.columns), 'utf8')];
   }
 
-  async add(rows: readonly Row[]): Promise<void> {
-    if (rows.length === 0) return;
+  /** Нийт дүнг хөрвүүлээгүй утгаас: тоймлолтын зөрүү хуримтлагдахгүй. */
+  total(): Row | null {
+    const row = this.totals.row();
+    return row && this.#local(row);
+  }
+  async add(raw: readonly Row[]): Promise<void> {
+    if (raw.length === 0) return;
+    for (const r of raw) this.totals.add(r);
+    const rows = raw.map(this.#local);
     this.rows += rows.length;
     this.sheet.write(rows);
     this.#csv.push(Buffer.from(rows.map((r) => csvRow(r, this.def.columns, this.zone)).join(''), 'utf8'));
     for (const r of rows) {
-      this.totals.add(r);
       if (this.head.length < PDF_TABLE_ROWS) this.head.push(r);
       this.#page.push(r);
       if (this.#page.length === PAGE_ROWS) await this.#flush();
@@ -105,7 +115,8 @@ export interface RunOptions {
 export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o: RunOptions): Promise<ReportResult> {
   const zone = new Zone(job.timezone);
   const t = translator(job.language);
-  const defs = tableDefs(t);
+  const m = job.measures;
+  const defs = tableDefs(t, m);
   const scope = scopeText(job.scope_label, t);
   const days = dayStarts(zone, job.from_date, job.to_date);
   const from = days[0] ?? 0;
@@ -130,7 +141,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const writers = job.tables.map(
     (key, i) =>
       // 1-р хуудас нь «Тайлангийн тухай».
-      new TableWriter(key, defs[key], i + 2, t, zone, (table, page, body) => put(pageKey(job, table, page), body, JSON_TYPE)),
+      new TableWriter(key, defs[key], i + 2, t, zone, m, (table, page, body) => put(pageKey(job, table, page), body, JSON_TYPE)),
   );
   const wanted = new Set(job.tables);
   // Зөвхөн сонгосон хүснэгтэд хэрэгтэйг уншина.
@@ -139,12 +150,12 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const until = Math.min(to, Date.now());
   const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[], AssignmentRow[], ChatRow[]]>[] = [];
   const dates = days.slice(1).map((_, i) => addDays(job.from_date, i));
-  const charts = new Charts(wanted, dates, t);
+  const charts = new Charts(wanted, dates, t, m);
   const sensorCharts = new SensorCharts(dates);
   const readSensors = async (u: ReportUnit): Promise<SensorDays[]> => {
     const sensors = await io.sensors(job, u.id);
     if (sensors.length === 0) return [];
-    return sensorDays(sensors, await io.sensorBuckets(job.tenant_id, u.id, sensors, u.ignition, days, o.signal));
+    return localSensors(sensorDays(sensors, await io.sensorBuckets(job.tenant_id, u.id, sensors, u.ignition, days, o.signal)), m, t);
   };
   const addresses = new Addresses((lat, lon) => io.addresses(lat, lon));
   const routes: MapUnit[] = [];
@@ -198,7 +209,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
     for (const w of writers) {
       const csv = await w.end();
       await put(fileKey(job, `${w.key}.csv`), csv, 'text/csv; charset=utf-8');
-      const totalRow = w.totals.row();
+      const totalRow = w.total();
       sheets.push({ name: w.def.title, entry: w.sheet.end(totalRow) });
       tables.push({ key: w.key, title: w.def.title, columns: w.def.columns, rows: w.rows, total: totalRow });
       printed.push(forPrint({ title: w.def.title, columns: w.def.columns, rows: w.head, total: totalRow, count: w.rows }));
@@ -255,7 +266,7 @@ export function forPrint(t: PdfTable): PdfTable {
 const scopeText = (label: string, t: T): string => (label === 'Бүх машин' ? t('Бүх машин') : label);
 
 const ABOUT: [TableKey, (job: ReportJob, t: T) => string][] = [
-  ['speeding', (j, t) => t('{0} км/ц-ээс дээш, дор хаяж 2 дараалсан цэг.', j.options.speed_limit_kmh)],
+  ['speeding', (j, t) => t('{0}-ээс дээш, дор хаяж 2 дараалсан цэг.', speedText(j.options.speed_limit_kmh, j.measures, t))],
   ['geofence_visits', (j, t) =>
       `${j.options.geofence_ids.length > 0 ? t('Сонгосон {0} геозон.', j.options.geofence_ids.length) : t('Бүх геозон.')} ${t('Геозоны хилээс 50 метрээс цааш гарсан үед «гарсан» гэж үзнэ. Хоёр цэгийн хооронд дайраад өнгөрснийг илрүүлэхгүй.')}`],
   ['engine_hours', (_, t) => t('Асаалтын мэдрэгчээр. Мэдээлэл 5 минутаас удаан тасарсан үеийг оруулаагүй. Сул зогсолт: асаалттай мөртлөө 30 секундээс удаан зогссон.')],
@@ -275,10 +286,10 @@ const ABOUT: [TableKey, (job: ReportJob, t: T) => string][] = [
 
 const LISTED = 10;
 /** Машинууд өөр өөр босготой бол нийтлэг нь эхэнд, бусдыг нэрээр: тоо яагаад өөр байгааг тайлангаас нь ойлгоно. */
-export function stopText(units: readonly ReportUnit[], t: T = MN): string {
+export function stopText(units: readonly ReportUnit[], t: T = MN, m: Measures = METRIC): string {
   const groups = new Map<string, ReportUnit[]>();
   for (const u of units) {
-    const key = t('Хурд {0} км/ц-ээс бага, {1} минут ба түүнээс удаан', u.stop_speed, u.stop_min);
+    const key = t('Хурд {0}-ээс бага, {1} минут ба түүнээс удаан', speedText(u.stop_speed, m, t, 1), u.stop_min);
     groups.set(key, [...(groups.get(key) ?? []), u]);
   }
   const names = (list: readonly ReportUnit[]): string => {
@@ -304,12 +315,12 @@ function about(job: ReportJob, r: ReportResult, zone: Zone, scope: string, t: T)
       : []),
     [t('Мэдээлэлгүй машин'), String(r.units_without_data)],
     [t('Үүсгэсэн#огноо'), zone.text(Date.now())],
-    [t('Зогсолт'), stopText(job.units, t)],
+    [t('Зогсолт'), stopText(job.units, t, job.measures)],
     [
       t('Холбоогүй гүйлт'),
       t('Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, дундаж хурдад ороогүй. Бодит зам үүнээс урт байж болно.'),
     ],
-    [t('Дээд хурд'), t('200 км/ц-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.')],
+    [t('Дээд хурд'), t('{0}-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.', speedText(200, job.measures, t))],
     ...(r.tables.some((x) => x.columns.some((c) => c.type === 'point'))
       ? ([[t('Газар'), t('Засаг захиргааны хил ба 60 метрийн доторх нэртэй гудамж, замаар. Эх сурвалж: ГЗБГЗЗГ, © OpenStreetMap contributors.')]] as [string, string][])
       : []),

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { InvoiceDoc } from '../billing/invoice-files';
+import { Measures, METRIC } from '../common/measures';
 import { LANGUAGES } from '../i18n/t';
 
 /** Хүлээн авагчийн хэл, илгээх мөчид (`app.mail_language`). */
@@ -53,6 +54,8 @@ export const Message = z.object({
   message_id: z.string(),
   tenant_id: z.string(),
   language,
+  /** Хүлээн авагчийн нэгж (`app.alert_measures`); webhook-д хүнгүй тул км. */
+  measures: Measures.catch(METRIC),
   event: z.enum(['triggered', 'resolved', 'test', 'webhook_disabled', 'order_status_changed', 'order_arrived', 'order_delivered']),
   urgent: z.boolean(),
   /** Нэгтгэсэн анхааруулгын бүх тоо; `items`-д сүүлийн 10 нь. */

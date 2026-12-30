@@ -2,9 +2,9 @@
 // «Төрөл» харагдац (дизайн систем UnitBadge): дугуйн өнгө = машины өнгө, icon = төрөл, булангийн цэг = төлөв.
 // Бүлэглэлт: ойролцоо машинууд нэг бөмбөлөг (тоо + төлөвийн цагираг). Сонгосон машин бүлэгт орохгүй —
 // тусдаа «pinned» source-д байна.
-import { t } from '@/i18n/t';
 import type { FilterSpecification, GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-gl';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
+import { distance, speedUnit } from '@/ui/units';
 import { attachClusterImages, ringImageExpression } from './cluster-image';
 import { attachIconImages } from './icon-image';
 import { SPIDER_MAX, spiderOffsets } from './spider';
@@ -284,7 +284,9 @@ export function attachUnitsLayer(
         (p.plate && p.plate !== p.name ? ` <span class="unit-pop__plate nm-num">${escapeHtml(p.plate)}</span>` : '') +
         `</div><div>${escapeHtml(p.status ? UNIT_STATUS_LABEL[p.status] : '')}` +
         // Холбогдоогүй машины сүүлийн хурд одоогийнх биш — харуулахгүй.
-        (p.status === 'offline' ? '' : t(' · <span class="nm-num">{0}</span> км/ц', String(p.speed ?? 0))) +
+        (p.status === 'offline'
+          ? ''
+          : ` · <span class="nm-num">${String(Math.round(distance(p.speed ?? 0)))}</span> ${speedUnit()}`) +
         `</div></div>`,
       f.geometry.coordinates as [number, number],
     );

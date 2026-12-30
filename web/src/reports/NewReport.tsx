@@ -7,6 +7,7 @@ import { PickList, type PickOption } from '@/alerts/PickList';
 import { useModules } from '@/shell/modules-store';
 import { GeofencesError, listGeofences } from '@/geofences/geofence-api';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from '@/units/groups-api';
+import { fromKmh, speedUnit, toKmh } from '@/ui/units';
 import { dateError, limitError, type Preset, PRESETS, presetDates } from './report-format';
 import {
   createRun,
@@ -52,7 +53,7 @@ export function NewReport({
     text: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [limit, setLimit] = useState('80');
+  const [limit, setLimit] = useState(() => String(fromKmh(80)));
   const [allZones, setAllZones] = useState(true);
   const [askedZones, setZoneIds] = useState<string[]>([]);
   const [zones, setZones] = useState<PickOption[] | null>(null);
@@ -169,7 +170,7 @@ export function NewReport({
     return {
       tables,
       scope,
-      speed_limit_kmh: limitError(limit) ? 80 : Number(limit),
+      speed_limit_kmh: limitError(limit) ? 80 : toKmh(Number(limit)),
       geofence_ids: pickingZones ? zoneIds : [],
     };
   };
@@ -189,7 +190,7 @@ export function NewReport({
     setDates(presetDates(t.period, new Date()));
     setScope(t.scope);
     setTables(TABLES.filter((k) => t.tables.includes(k) && !tableBlocked(k, permissions, modules)));
-    setLimit(String(t.speed_limit_kmh));
+    setLimit(String(fromKmh(t.speed_limit_kmh)));
     setAllZones(t.geofence_ids.length === 0);
     setZoneIds(t.geofence_ids);
     setError(null);
@@ -371,7 +372,7 @@ export function NewReport({
                             setLimit(e.target.value);
                           }}
                         />
-                        {tr('км/ц-ээс дээш')}
+                        {tr('{0}-ээс дээш', speedUnit())}
                       </label>
                       {fieldError('limit')}
                     </div>

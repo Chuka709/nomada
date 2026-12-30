@@ -41,6 +41,7 @@ const FILES = [
   'src/ui/Qr.tsx',
   'src/ui/dialogs.tsx',
   'src/ui/fields.tsx',
+  'src/ui/units.ts',
   'src/ui/use-modal.ts',
   'src/ui/when.ts',
   'src/ui/zone.ts',

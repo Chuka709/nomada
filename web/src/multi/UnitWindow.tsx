@@ -17,6 +17,7 @@ import { lastSeenMs, statusOf } from '@/units/unit-state';
 import { attachUnitsLayer, type UnitsLayer } from '@/units/units-layer';
 import { formatAge } from '@/units/units-list';
 import type { UnitsStore } from '@/units/units-store';
+import { distance, speedUnit } from '@/ui/units';
 import { Trail, TRAIL_MS } from './multi';
 import { attachTrail } from './trail-layer';
 
@@ -126,7 +127,7 @@ export function UnitWindow({
         </h2>
         {online && (
           <span className="mv-win__speed">
-            <b className="nm-num">{Math.round(pos?.speed_kmh ?? 0)}</b> {t('км/ц')}
+            <b className="nm-num">{Math.round(distance(pos?.speed_kmh ?? 0))}</b> {speedUnit()}
           </span>
         )}
         <Link

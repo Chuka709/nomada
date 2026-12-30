@@ -8,7 +8,7 @@ import { acceptLanguage, errorCatalog, FIELD_PREFIX, translateError } from '../.
 const ROOT = join(__dirname, '../../src');
 /** Хэрэглэгчид алдаа буцаадаггүй (процесс, админ, лог) эсвэл өөрийн орчуулгатай (тайлан, мэдэгдэл). */
 const SKIP =
-  /^(admin|clickhouse|config|db|dispatch|i18n|idp|notify|purge|reports|routing|seed|storage|usage|valkey)\/|^[\w-]*main\.ts$|^data-exports\/(datasets|download|exporter|zip-stream)\.ts$|^billing\/invoice-files\.ts$|^access\/(builtin-roles|flags)\.ts$|^sensors\/presets\.ts$/;
+  /^(admin|clickhouse|config|db|dispatch|i18n|idp|notify|purge|reports|routing|seed|storage|usage|valkey)\/|^[\w-]*main\.ts$|^data-exports\/(datasets|download|exporter|zip-stream)\.ts$|^billing\/invoice-files\.ts$|^access\/(builtin-roles|flags)\.ts$|^sensors\/presets\.ts$|^common\/measures\.ts$/;
 const CYRILLIC = /[\u0400-\u04FF]/;
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));

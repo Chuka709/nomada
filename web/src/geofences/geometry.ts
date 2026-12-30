@@ -1,5 +1,6 @@
 // Геозоны геометр: зурагдах хэлбэр (тойрог, замын хүрээ), хэмжээ, өөрөө огтлолцол. Цэвэр функцүүд — газрын зураггүй.
 import { t } from '@/i18n/t';
+import { distance as shown, distanceUnit, feetText, inMiles } from '@/ui/units';
 import type { Geofence, Geometry, Kind } from './geofence-api';
 
 export type LngLat = [number, number];
@@ -221,10 +222,19 @@ export function toGeometry(s: Shape): Geometry {
 }
 
 const group = (n: string): string => n.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+const M2_IN_ACRE = 4046.8564224;
+const FEET2_IN_M2 = 10.7639;
 export function formatArea(m2: number): string {
+  if (inMiles()) {
+    const acres = m2 / M2_IN_ACRE;
+    if (acres >= 640) return t('{0} миль²', (acres / 640).toFixed(acres >= 64_000 ? 0 : 2));
+    return acres >= 1 ? t('{0} акр', acres.toFixed(1)) : t('{0} фут²', group((m2 * FEET2_IN_M2).toFixed(0)));
+  }
   if (m2 >= 1e6) return t('{0} км²', (m2 / 1e6).toFixed(m2 >= 1e8 ? 0 : 2));
   if (m2 >= 1e4) return t('{0} га', (m2 / 1e4).toFixed(1));
   return t('{0} м²', group(m2.toFixed(0)));
 }
-export const formatLength = (m: number): string =>
-  m >= 1000 ? t('{0} км', (m / 1000).toFixed(m >= 1e5 ? 0 : 2)) : t('{0} м', m.toFixed(0));
+export function formatLength(m: number): string {
+  if (m < 1000 && !inMiles()) return t('{0} м', m.toFixed(0));
+  return feetText(m) ?? `${shown(m / 1000).toFixed(m >= 1e5 ? 0 : 2)} ${distanceUnit()}`;
+}

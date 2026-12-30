@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { toShape } from '../alerts/zones';
+import { Measures, METRIC } from '../common/measures';
 import { type Language, LANGUAGES } from '../i18n/t';
 import type { AssignmentRow, ChatRow } from '../reports/driver-tables';
 import type { ReportResult } from '../reports/result';
@@ -37,8 +38,9 @@ export const ReportOptions = z.object({
   speed_limit_kmh: z.number().default(80),
   geofence_ids: z.array(z.string()).default([]),
 });
-/** `language` — захиалагчийн хэл, эхлэх үед нь (ADR-0032). */
-export type ReportJob = z.infer<typeof Job> & { options: z.infer<typeof ReportOptions>; language: Language };
+/** `language`, `measures` — захиалагчийн хэл, нэгж, эхлэх үед нь (ADR-0032, ADR-0035). */
+export type ReportJob = z.infer<typeof Job> & { options: z.infer<typeof ReportOptions>; language: Language; measures: Measures };
+const CONTEXT = 'SELECT app.report_options($1, $2, $3) AS o, app.report_language($1, $2, $3) AS l, app.report_measures($1, $2, $3) AS m';
 /** Эх өгөгдлийг уншиж чадсангүй: түр саатал, дахин оролдоно. */
 export class ReportsDbUnavailableError extends Error {}
 const ZoneRow = z.object({
@@ -79,8 +81,8 @@ export class ReportsDb {
     const { rows } = await this.#pool.query('SELECT * FROM app.claim_report_run()');
     if (rows[0] === undefined) return null;
     const job = Job.parse(rows[0]);
-    const o = await this.#pool.query<{ o: unknown; l: unknown }>('SELECT app.report_options($1, $2, $3) AS o, app.report_language($1, $2, $3) AS l', [job.tenant_id, job.id, job.attempt]);
-    return { ...job, options: ReportOptions.parse(o.rows[0]?.o ?? {}), language: z.enum(LANGUAGES).catch('mn').parse(o.rows[0]?.l) };
+    const o = await this.#pool.query<{ o: unknown; l: unknown; m: unknown }>(CONTEXT, [job.tenant_id, job.id, job.attempt]);
+    return { ...job, options: ReportOptions.parse(o.rows[0]?.o ?? {}), language: z.enum(LANGUAGES).catch('mn').parse(o.rows[0]?.l), measures: Measures.catch(METRIC).parse(o.rows[0]?.m) };
   }
 
   async zones(j: ReportJob): Promise<ReportZone[]> {

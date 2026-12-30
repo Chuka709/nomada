@@ -1,5 +1,6 @@
 // Дүрмийн маягтын төлөв, загвар, шалгалт, товч тайлбар (UI-гүй, тестлэгдэнэ).
 import { localeTag, t as tr } from '@/i18n/t';
+import { distance, fromKmh, localUnit, speedUnit } from '@/ui/units';
 import type { AlertRule, Condition, Preview, RuleInput, RuleSensor, RuleLogic, Severity, Window } from './rules-api';
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
@@ -241,7 +242,7 @@ export function validate(r: RuleInput): Errors {
   if (r.conditions.length === 0) e.conditions = tr('Дор хаяж нэг нөхцөл нэмнэ үү');
   for (const c of r.conditions) {
     if (c.type === 'speed' && !(Number.isInteger(c.over_kmh) && c.over_kmh >= 1 && c.over_kmh <= 300)) {
-      e.speed = tr('1–300 км/ц');
+      e.speed = `1–${String(Math.floor(distance(300)))} ${speedUnit()}`;
     }
     if (c.type === 'geofence' && c.geofence_ids.length + c.geofence_group_ids.length === 0) {
       e.geofence = tr('Геозон эсвэл бүлэг сонгоно уу');
@@ -278,7 +279,7 @@ export function durationText(s: number): string {
 export function conditionText(c: Condition, sensors: readonly RuleSensor[] = []): string {
   switch (c.type) {
     case 'speed':
-      return tr('{0} км/ц-ээс хурдан', String(c.over_kmh));
+      return tr('{0}-ээс хурдан', `${String(fromKmh(c.over_kmh))} ${speedUnit()}`);
     case 'geofence': {
       const [n, g] = [c.geofence_ids.length, c.geofence_group_ids.length];
       const what = [n > 0 ? tr('{0} геозон', String(n)) : '', g > 0 ? tr('{0} бүлэг геозон', String(g)) : '']
@@ -302,8 +303,10 @@ export function conditionText(c: Condition, sensors: readonly RuleSensor[] = [])
       const s = sensors.find((x) => sameName(x.name, c.name));
       if (s?.kind === 'digital' && c.value === DIGITAL_LIMIT)
         return `«${c.name}»: ${c.op === 'above' ? tr('тийм') : tr('үгүй')}`;
-      const unit = s?.units_of_measure.length === 1 ? s.units_of_measure[0] : '';
-      return `«${c.name}» ${c.op === 'above' ? '>' : '<'} ${String(c.value).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
+      const own = s?.units_of_measure.length === 1 ? (s.units_of_measure[0] ?? '') : '';
+      const { unit, factor } = localUnit(own);
+      const value = factor === 1 ? c.value : Number((c.value * factor).toFixed(2));
+      return `«${c.name}» ${c.op === 'above' ? '>' : '<'} ${String(value).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
     }
     case 'offline':
       return tr(
