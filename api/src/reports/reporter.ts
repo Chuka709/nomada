@@ -7,6 +7,7 @@ import { AlertRecomputesDb } from '../db/alert-recomputes-db';
 import { DataExportsDb } from '../db/data-exports-db';
 import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/reports-db';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
+import { startUsageCollector } from '../usage/usage-collector';
 import { readBadTimes, readPoints } from './point-reader';
 import { ReportRejected } from './rejected';
 import { readSensorBuckets } from './sensor-reader';
@@ -200,6 +201,9 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
 
   const recomputer = startRecomputer({ db: recomputesDb, ch }, { pollMs: Math.max(env.REPORTS_POLL_MS, 50), log, describe });
 
+  // Байгууллага бүрийн хэрэглээ (M09).
+  const usage = startUsageCollector(db, ch, { log, describe });
+
   const cleanup = async (): Promise<void> => {
     for (const r of await db.expired(100)) {
       if (r.object_keys.length > 0) await storage.removeQuietly(r.object_keys);
@@ -268,6 +272,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       '# TYPE reports_alert_recomputes_total counter',
       ...Object.entries(recomputer.counts).map(([k, v]) => `reports_alert_recomputes_total{result="${k === 'queued' ? 'retry' : k}"} ${String(v)}`),
     );
+    lines.push('# TYPE reports_usage_last_success_timestamp_seconds gauge', `reports_usage_last_success_timestamp_seconds ${String(usage.lastSuccess())}`);
     Promise.all([db.backlog(), exportsDb.backlog(), recomputesDb.backlog()])
       .then(
         ([b, x, r]) =>
@@ -304,7 +309,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       clearInterval(biller);
       clearTimeout(scheduleTimer);
       wake?.();
-      await Promise.all([main, scheduling, billing, exporter.stop(), recomputer.stop()]);
+      await Promise.all([main, scheduling, billing, exporter.stop(), recomputer.stop(), usage.stop()]);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       storage.onModuleDestroy();

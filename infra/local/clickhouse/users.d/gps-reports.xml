@@ -1,6 +1,6 @@
 <!--
-  Зөвхөн local: `reports` процессын ClickHouse хэрэглэгч (ADR-0020 §3). Зөвхөн `positions`-ийг уншина, санах ой, thread
-  хязгаартай: хүнд тайлан газрын зураг, түүхийг удаашруулахгүй. Production-д DBA тохируулна, нууц үг Vault-аас.
+  Зөвхөн local: `reports` процессын ClickHouse хэрэглэгч (ADR-0020 §3). `positions`-ийг уншина; `raw_packets`-аас зөвхөн
+  тоо (хэрэглээний хэмжүүр, M09), агуулгыг нь биш. Санах ой, thread хязгаартай: хүнд тайлан газрын зураг, түүхийг удаашруулахгүй. Production-д DBA тохируулна, нууц үг Vault-аас.
 -->
 <clickhouse>
     <profiles>
@@ -20,6 +20,7 @@
             <quota>default</quota>
             <grants>
                 <query>GRANT SELECT ON gps.positions</query>
+                <query>GRANT SELECT(tenant_id, unit_id, received_at) ON gps.raw_packets</query>
             </grants>
         </gps_reports>
     </users>

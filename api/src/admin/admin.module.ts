@@ -23,6 +23,7 @@ import { AdminInvoicesController } from './invoices.controller';
 import { SupportTicketsController } from './support-tickets.controller';
 import { TenantsController } from './tenants.controller';
 import { UndecodedController, UndecodedService } from './undecoded.controller';
+import { AdminUsageController } from './usage.controller';
 import { UnknownDevicesController, UnknownDevicesService } from './unknown-devices.controller';
 
 /** Админ API-ийн `Me`: вэбийн админ хэсэг цэсээ эрхээр харуулна (эрхийн шалгалт нь энд). */
@@ -122,7 +123,7 @@ export class AdminHealthController {
     { provide: APP_GUARD, useClass: AdminAuthGuard },
     { provide: APP_FILTER, useClass: ProblemFilter },
   ],
-  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController, AdminAnnouncementsController],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController, AdminAnnouncementsController, AdminUsageController],
   exports: [PlatformDbService],
 })
 export class AdminModule {}
