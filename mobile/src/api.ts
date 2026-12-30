@@ -2,13 +2,15 @@
 import { z } from 'zod';
 import { capabilities, type PushDevice } from './capabilities';
 import { language, t } from '@/i18n/t';
+import { setOutdated } from './outdated';
+import { APP_VERSION } from './version';
 
 // CSP-д `unsafe-eval` байхгүй: zod-ийн JIT-ийг унтраана.
 z.config({ jitless: true });
 
 const TIMEOUT_MS = 15_000;
 
-export type FailureKind = 'signed_out' | 'offline' | 'blocked' | 'gone' | 'rejected' | 'server';
+export type FailureKind = 'signed_out' | 'offline' | 'blocked' | 'gone' | 'rejected' | 'server' | 'outdated';
 export class ApiError extends Error {
   constructor(
     readonly kind: FailureKind,
@@ -39,6 +41,8 @@ export function failureOf(status: number, body: unknown): ApiError {
     return new ApiError('blocked', t('Аппын эрх хаалттай байна. Диспетчертээ хандана уу'));
   if (status === 410)
     return new ApiError('gone', detail ?? t('Холбоос хүчингүй болсон. Диспетчерээсээ шинийг аваарай'));
+  // «Татгалзсан» биш: дараалалд байгаа үйлдэл шинэчилсний дараа илгээгдэнэ.
+  if (status === 426) return new ApiError('outdated', t('Аппаа шинэчилнэ үү'));
   // 408, 429: түр зуурынх. Дараалалд байгаа үйлдлийг «татгалзсан» гэж тооцохгүй.
   if (status >= 500 || status === 408 || status === 429)
     return new ApiError('server', t('Сервер түр ажиллахгүй байна. Хэсэг хүлээгээд дахин оролдоно уу'));
@@ -48,13 +52,13 @@ export function failureOf(status: number, body: unknown): ApiError {
 const UPLOAD_TIMEOUT_MS = 60_000;
 const init = (body: unknown, name?: string): RequestInit => {
   // Алдааны тайлбарыг сервер энэ хэлээр бичнэ (ADR-0033). Заагаагүй бол хөтөч өөрийнхөө хэлийг илгээдэг.
-  const lang = { 'accept-language': language };
-  if (body === undefined) return { method: 'GET', headers: lang, signal: AbortSignal.timeout(TIMEOUT_MS) };
+  const common = { 'accept-language': language, 'x-app-version': String(APP_VERSION) };
+  if (body === undefined) return { method: 'GET', headers: common, signal: AbortSignal.timeout(TIMEOUT_MS) };
   if (body instanceof Blob)
     return {
       method: 'PUT',
       headers: {
-        ...lang,
+        ...common,
         'content-type': body.type,
         ...(name === undefined ? {} : { 'x-file-name': encodeURIComponent(name) }),
       },
@@ -63,7 +67,7 @@ const init = (body: unknown, name?: string): RequestInit => {
     };
   return {
     method: 'POST',
-    headers: { ...lang, 'content-type': 'application/json' },
+    headers: { ...common, 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   };
@@ -84,8 +88,10 @@ export async function call<T extends z.ZodType>(
     const text = await res.text();
     data = text === '' ? null : safeJson(text);
   } catch {
+    setOutdated(false);
     throw new ApiError('offline', t('Сүлжээ алга. Холболтоо шалгаад дахин оролдоно уу'));
   }
+  if (res.ok || res.status === 426) setOutdated(!res.ok);
   if (!res.ok) throw failureOf(res.status, data);
   const parsed = schema.safeParse(data);
   if (!parsed.success) throw new ApiError('server', t('Серверийн хариу ойлгомжгүй байна. Аппаа шинэчилнэ үү'));

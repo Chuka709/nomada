@@ -5,8 +5,8 @@ const FILES = self.__FILES__;
 const CACHE = `nomada-driver-${VERSION}`;
 const SHELL = '/m/index.html';
 
-// `skipWaiting` байхгүй: нээлттэй апп хуучин хэсгүүдээ (хожуу ачаалагддаг JS) хуучин кэшээс авсаар байна. Шинэ кэш бүх
-// цонх хаагдсаны дараа идэвхжинэ; сүлжээтэй үед хуудас өөрөө шууд шинэ хувилбараараа нээгдэнэ.
+// Өөрөө `skipWaiting` хийхгүй: нээлттэй апп хуучин хэсгүүдээ (хожуу ачаалагддаг JS) хуучин кэшээс авсаар байна. Шинэ кэш бүх
+// цонх хаагдсаны дараа, эсвэл хэрэглэгч «Шинэчлэх» дарахад (`capabilities/update.web.ts`) идэвхжинэ.
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
 });
@@ -20,6 +20,19 @@ self.addEventListener('activate', (event) => {
       )
       .then(() => self.clients.claim()),
   );
+});
+
+self.addEventListener('message', (event) => {
+  const { type, scripts, alone } = event.data ?? {};
+  if (type === 'covers') event.ports[0]?.postMessage(scripts.every((s) => FILES.includes(s)));
+  if (type === 'activate')
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+        // `alone`: асуугаагүй солих нь өөр цонхны хуучин хэсгийг устгахгүй.
+        const apps = windows.filter((w) => new URL(w.url).pathname.startsWith('/m/'));
+        if (!alone || apps.length < 2) return self.skipWaiting();
+      }),
+    );
 });
 
 self.addEventListener('fetch', (event) => {

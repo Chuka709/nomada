@@ -10,6 +10,7 @@ import { CONSENT, CONSENT_VERSION } from '@/install/consent';
 import { deadlineText } from '@/install/text';
 import { dropPending, usePending } from '@/install/photos';
 import { InstallCard } from '@/InstallCard';
+import { UpdateCard } from '@/Update';
 import { usePalette } from '@/theme';
 import { Button, Card, ErrorNote, Loading, Screen, T, Title } from '@/ui';
 import { LanguageSetting } from '@/LanguagePicker';
@@ -137,6 +138,7 @@ export default function InstallerJobs() {
         jobs.map((j) => <Job key={j.id} job={j} now={at} />)
       )}
       <Stuck jobs={jobs} />
+      <UpdateCard />
       <InstallCard />
       <LanguageSetting />
       <View style={{ marginTop: 'auto' }}>

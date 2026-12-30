@@ -3,6 +3,7 @@ import { markPage, tellWorker } from './language';
 import { pickFile, takePhoto } from './photo.web';
 import { push } from './push.web';
 import { store } from './store.web';
+import { onUpdate, update, watchUpdates } from './update.web';
 import type { Capabilities, InstallHint, MapApp, Mode } from './types';
 
 export { Scanner } from './Scanner';
@@ -145,6 +146,8 @@ export const capabilities: Capabilities = {
     await event?.prompt();
     announce();
   },
+  onUpdate,
+  update,
   start() {
     markPage(language, t('Nomada Жолооч'));
     // Хөтөч кэшийг цэвэрлэсэн байж болно: асах бүрд дахин хэлнэ.
@@ -165,7 +168,7 @@ export const capabilities: Capabilities = {
       announce();
     });
     if (!__DEV__ && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/m/sw.js', { scope: '/m/' }).catch((err: unknown) => {
+      navigator.serviceWorker.register('/m/sw.js', { scope: '/m/' }).then(watchUpdates, (err: unknown) => {
         console.warn('Сүлжээгүй горим бэлдэж чадсангүй', err);
       });
     }

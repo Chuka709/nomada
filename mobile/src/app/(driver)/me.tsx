@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { clock } from '@/dates';
 import { DriverTabs } from '@/DriverTabs';
 import { InstallCard } from '@/InstallCard';
+import { UpdateCard } from '@/Update';
 import { PushSetting } from '@/push';
 import { Button, Card, ErrorNote, Row, Screen, T, Title } from '@/ui';
 import { useWork } from '@/work';
@@ -61,6 +62,7 @@ export default function Me() {
         </Card>
       )}
       <PushSetting />
+      <UpdateCard />
       <InstallCard />
       <LanguageSetting />
       <View style={{ marginTop: 'auto' }}>

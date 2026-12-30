@@ -120,6 +120,9 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
   if (body !== undefined && ct) headers.set('content-type', ct);
   const name = req.headers.get('x-file-name');
   if (name) headers.set('x-file-name', name);
+  // Жолооч, суурилуулагчийн аппын хувилбар (ADR-0037).
+  const version = req.headers.get('x-app-version');
+  if (version && /^\d{1,6}$/.test(version)) headers.set('x-app-version', version);
 
   const whole = isExport(req.segments);
   const opening = new AbortController();
