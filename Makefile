@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-status dev-release-router dev-release-watch dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-tee dev-chaos dev-canary dev-doctor test-int dr-drill \
+.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-status dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-tee dev-chaos dev-canary dev-doctor test-int dr-drill \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -44,6 +44,7 @@ dev-status:        ## Нийтийн төлөвийн хуудас :3400 (status
 	@test -f status/.env || cp status/.env.example status/.env
 	cd status && node --env-file=.env src/main.ts
 
+.PHONY: dev-release-router dev-release-watch
 dev-release-router: ## Хувилбар сонгогч :3000 вэб, :3130 API (ADR-0041); хуучин нь :3010, :3110, шинэ нь :3011, :3120
 	mkdir -p release/data/log
 	RELEASE_UID=$$(id -u) docker compose -f release/compose.yaml up -d
