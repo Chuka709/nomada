@@ -14,6 +14,7 @@ import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Records;
 import mn.nomada.stream.Stats;
+import mn.nomada.stream.quality.QualityFilter;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -24,7 +25,9 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>{@code unit_state:{tenant}:unit} hash: {@code pos} (JSON) + {@code device_ms} — зөвхөн
  *       чанар OK байршлаар, {@code device_time} нь хадгалснаас шинэ бол (хар хайрцгийн хуучин цэг
- *       дарахгүй); {@code seen_ms} — хамгийн сүүлийн server_time (ямар ч бичлэг).
+ *       дарахгүй); {@code seen_ms} — хамгийн сүүлийн server_time (ямар ч бичлэг); {@code
+ *       nofix_from}, {@code nofix_ms} — сүүлийн байршлаас хойших GPS дохиогүй эхний ба сүүлийн
+ *       бичлэгийн төхөөрөмжийн цаг, байршил сэргэхэд арилна.
  *   <li>{@code unit_params:{tenant}:unit} hash — тоон параметр бүрийн сүүлийн утга, хэмжсэн цагтай
  *       нь (мэдрэгч, ADR-0025 §3): талбар {@code 1<нэр>} (асаалттай эсвэл тодорхойгүй), {@code
  *       0<нэр>} (унтраалттай), утга {@code <мс>:<тоо>}. Чанар муутай байршилтай бичлэгийн параметр
@@ -66,8 +69,23 @@ public final class ValkeySink implements BatchingConsumer.Handler {
       end
       if ARGV[4] == '' then return -1 end
       local cur = tonumber(redis.call('HGET', KEYS[1], 'device_ms') or '-1')
+      local lost = redis.call('HMGET', KEYS[1], 'nofix_from', 'nofix_ms')
+      local from, last = tonumber(lost[1] or '-1'), tonumber(lost[2] or '-1')
+      if ARGV[4] == 'nofix' then
+        local t = tonumber(ARGV[3])
+        if t > cur then
+          if from <= cur or t < from then redis.call('HSET', KEYS[1], 'nofix_from', ARGV[3]) end
+          if t > last then redis.call('HSET', KEYS[1], 'nofix_ms', ARGV[3]) end
+        end
+        return -1
+      end
       if tonumber(ARGV[3]) <= cur then return 0 end
       redis.call('HSET', KEYS[1], 'device_ms', ARGV[3], 'pos', ARGV[4])
+      if last >= 0 and tonumber(ARGV[3]) >= last then
+        redis.call('HDEL', KEYS[1], 'nofix_from', 'nofix_ms')
+      elseif from >= 0 and tonumber(ARGV[3]) >= from then
+        redis.call('HSET', KEYS[1], 'nofix_from', lost[2])
+      end
       return 1
       """;
 
@@ -75,6 +93,9 @@ public final class ValkeySink implements BatchingConsumer.Handler {
    * Нэг машинд хадгалах талбарын дээд тоо: санамсаргүй нэр илгээдэг төхөөрөмж санах ойг дүүргэхгүй.
    */
   static final int MAX_FIELDS = 1_000;
+
+  /** Байршлын оронд: GPS дохиогүй бичлэг. */
+  private static final String NO_FIX = "nofix";
 
   /** Нэг бичлэгээс авах параметрийн дээд тоо (Lua-гийн {@code unpack}-ийн хязгаараас доогуур). */
   static final int MAX_PARAMS = 500;
@@ -168,7 +189,7 @@ public final class ValkeySink implements BatchingConsumer.Handler {
     args.add(r.getUnitId());
     args.add(Long.toString(Records.instant(r.getServerTime()).toEpochMilli()));
     args.add(Long.toString(Records.effectiveTime(r).toEpochMilli()));
-    args.add(good ? position(r) : "");
+    args.add(good ? position(r) : QualityFilter.lostFix(r) ? NO_FIX : "");
     args.add(Integer.toString(MAX_FIELDS));
     String prefix = r.hasIgnition() && !r.getIgnition() ? "0" : "1";
     int taken = 0;

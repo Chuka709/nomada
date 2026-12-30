@@ -601,6 +601,14 @@ function ConditionFields({
           )}
         </p>
       );
+    case 'gps_lost':
+      return (
+        <p className="nm-muted ar-note">
+          {tr(
+            'Төхөөрөмж мэдээлэл илгээж байгаа ч байршилгүй үед. Дулаан зогсоол, хонгил, антенн салсан үед тохиолдоно. Богино тасалдлыг алгасахын тулд 5 минутаас дээш үргэлжлэх хугацаа тавина уу',
+          )}
+        </p>
+      );
     case 'sos':
       return <p className="nm-muted ar-note">{tr('Төхөөрөмжид SOS товч холбосон байх шаардлагатай')}</p>;
     case 'offline':

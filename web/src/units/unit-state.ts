@@ -13,7 +13,12 @@ export const UnitState = z.object({
       course_deg: z.number().nullable(),
     })
     .nullable(),
+  /** null — мэдээлэлгүй эсвэл асаалтын утас холбоогүй машин. */
+  ignition: z.boolean().nullable().optional(),
   moving: z.boolean(),
+  /** GPS дохиогүй эхний бичлэг; `position` нь түүнээс өмнөх байршил. */
+  no_fix_since: z.string().nullable().optional(),
+  gps_lost: z.boolean().optional(),
   connection: z.object({
     status: z.enum(['online', 'offline', 'never_connected']),
     /** Сервер сүүлд мессеж хүлээж авсан (gateway-ийн цаг). API-д заавал, клиентэд хуучин хариутай нийцэхийн тулд optional. */
@@ -45,15 +50,23 @@ export const MOVING_SPEED_KMH = 3;
 /** API-тай ижил (api/src/state/unit-state.ts): сүүлийн мессежээс хойш үүнээс удвал `offline`. */
 export const ONLINE_WINDOW_MS = 15 * 60_000;
 
+/** API-тай ижил (api/src/state/unit-state.ts): GPS дохиогүй бичлэг ийм удаан үргэлжилбэл `gps_lost`. */
+export const GPS_LOST_MS = 5 * 60_000;
+
 /** Сүүлийн мессежийн цаг (мс); мэдэгдэхгүй бол `device_time`, тэр ч үгүй бол null. */
 export function lastSeenMs(s: UnitState): number | null {
   const t = Date.parse(s.connection.last_message_at ?? s.device_time ?? '');
   return Number.isNaN(t) ? null : t;
 }
 
-export type UnitStatus = 'moving' | 'stopped' | 'offline';
+export type UnitStatus = 'moving' | 'idle' | 'stopped' | 'no_gps' | 'offline';
 
 export function statusOf(s: UnitState): UnitStatus {
   if (s.connection.status !== 'online') return 'offline';
-  return s.moving ? 'moving' : 'stopped';
+  if (s.gps_lost) return 'no_gps';
+  if (s.moving) return 'moving';
+  return s.ignition ? 'idle' : 'stopped';
 }
+
+/** Сүүлийн хурд нь одоогийнх: холболттой, GPS дохиотой. */
+export const isLive = (s: UnitStatus | 'never'): boolean => s === 'moving' || s === 'idle' || s === 'stopped';

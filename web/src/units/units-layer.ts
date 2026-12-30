@@ -5,7 +5,7 @@
 import type { FilterSpecification, GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from 'maplibre-gl';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { distance, speedUnit } from '@/ui/units';
-import { attachClusterImages, ringImageExpression } from './cluster-image';
+import { attachClusterImages, ringImageExpression, RING_STATUSES } from './cluster-image';
 import { attachIconImages } from './icon-image';
 import { SPIDER_MAX, spiderOffsets } from './spider';
 import { toFeatureCollection, type UnitProps, type UnitsStore } from './units-store';
@@ -57,15 +57,19 @@ export function statusPaint(read: (name: string) => string): unknown[] {
     ['get', 'status'],
     'moving',
     v('--status-moving', '#15803d'),
+    'idle',
+    v('--status-idle', '#a65a05'),
     'stopped',
     v('--status-stopped', '#2257c9'),
+    'no_gps',
+    v('--status-no-gps', '#8b2fa0'),
     v('--status-offline', '#6b736d'),
   ];
 }
 const cssVar = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name);
 const token = (name: string, fallback: string): string => cssVar(name).trim() || fallback;
-/** Холболтгүй машин бүдэг — хуучирсан байршил «амьд» мэт харагдахгүй (дизайн систем). */
-const OFFLINE_DIM = ['match', ['get', 'status'], 'offline', 0.55, 1];
+/** Холболтгүй, GPS-гүй машин бүдэг — хуучирсан байршил «амьд» мэт харагдахгүй (дизайн систем). */
+const OFFLINE_DIM = ['match', ['get', 'status'], ['offline', 'no_gps'], 0.55, 1];
 const NOT_CLUSTER: FilterSpecification = ['!', ['has', 'point_count']];
 const IS_CLUSTER: FilterSpecification = ['has', 'point_count'];
 
@@ -112,7 +116,9 @@ export function attachUnitsLayer(
     map,
     {
       moving: token('--status-moving', '#15803d'),
+      idle: token('--status-idle', '#a65a05'),
       stopped: token('--status-stopped', '#2257c9'),
+      no_gps: token('--status-no-gps', '#8b2fa0'),
       offline: token('--status-offline', '#6b736d'),
       surface,
     },
@@ -133,7 +139,7 @@ export function attachUnitsLayer(
     cluster: clustered,
     clusterMaxZoom: CLUSTER_MAX_ZOOM,
     clusterRadius: CLUSTER_RADIUS,
-    clusterProperties: { moving: countOf('moving'), stopped: countOf('stopped') },
+    clusterProperties: Object.fromEntries(RING_STATUSES.map((s) => [s, countOf(s)])),
   });
   map.addSource(PINNED_SOURCE, { type: 'geojson', data: first.pinnedFc });
   map.addSource(SPIDER_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -283,8 +289,8 @@ export function attachUnitsLayer(
       `<div class="unit-pop"><div class="unit-pop__title">${escapeHtml(p.name || p.id.slice(0, 8))}` +
         (p.plate && p.plate !== p.name ? ` <span class="unit-pop__plate nm-num">${escapeHtml(p.plate)}</span>` : '') +
         `</div><div>${escapeHtml(p.status ? UNIT_STATUS_LABEL[p.status] : '')}` +
-        // Холбогдоогүй машины сүүлийн хурд одоогийнх биш — харуулахгүй.
-        (p.status === 'offline'
+        // Холбогдоогүй, GPS-гүй машины сүүлийн хурд одоогийнх биш — харуулахгүй.
+        (p.status === 'offline' || p.status === 'no_gps'
           ? ''
           : ` · <span class="nm-num">${String(Math.round(distance(p.speed ?? 0)))}</span> ${speedUnit()}`) +
         `</div></div>`,

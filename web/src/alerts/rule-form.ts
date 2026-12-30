@@ -17,6 +17,7 @@ export const CONDITION_LABEL: Record<Condition['type'], string> = {
   towing: tr('Чирэх'),
   power_cut: tr('Тэжээл тасрах'),
   sos: tr('SOS товч'),
+  gps_lost: tr('GPS дохио алдах'),
   offline: tr('Холболт тасрах'),
   sensor: tr('Мэдрэгч'),
 };
@@ -33,6 +34,7 @@ export const newCondition = (type: Condition['type']): Condition => {
     case 'towing':
     case 'power_cut':
     case 'sos':
+    case 'gps_lost':
       return { type };
     case 'ignition':
       return { type, on: true };
@@ -159,6 +161,12 @@ export const TEMPLATES: readonly Template[] = [
     title: tr('Холболт тасрах'),
     text: tr('Төхөөрөмжөөс мэдээлэл ирэхээ больвол'),
     rule: { ...base, name: tr('Холболт тасарсан'), conditions: [newCondition('offline')] },
+  },
+  {
+    key: 'gps',
+    title: tr('GPS дохио алдах'),
+    text: tr('Төхөөрөмж холболттой ч байршлаа тогтоож чадахгүй болбол'),
+    rule: { ...base, name: tr('GPS дохио алдсан'), conditions: [newCondition('gps_lost')], min_duration_s: 10 * 60 },
   },
   {
     key: 'power',
@@ -299,6 +307,8 @@ export function conditionText(c: Condition, sensors: readonly RuleSensor[] = [])
       return tr('тэжээл тасарсан');
     case 'sos':
       return tr('SOS товч дарсан');
+    case 'gps_lost':
+      return tr('GPS дохиогүй');
     case 'sensor': {
       const s = sensors.find((x) => sameName(x.name, c.name));
       if (s?.kind === 'digital' && c.value === DIGITAL_LIMIT)

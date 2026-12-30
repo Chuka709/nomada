@@ -6,6 +6,8 @@ import type { RawState } from './state-store';
 export const ONLINE_WINDOW_MS = 15 * 60_000;
 /** Үүнээс хурдан бол `moving` (GPS-ийн зогсонги чичиргээг тооцохгүй). Зөвхөн `online` үед — хуучин хурдаар биш. */
 export const MOVING_SPEED_KMH = 3;
+/** GPS дохиогүй бичлэгүүд ийм удаан үргэлжилбэл `gps_lost`: ганц нэг нь ердийн үзэгдэл (бодит өгөгдөлд ихэнх нь ганц). */
+export const GPS_LOST_MS = 5 * 60_000;
 
 // ValkeySink.positionNode — Java талын формат. Таарахгүй бол байршилгүй гэж үзнэ (хэзээ ч 500 биш).
 const Pos = z.object({
@@ -36,6 +38,9 @@ export interface UnitState {
   } | null;
   ignition: boolean | null;
   moving: boolean;
+  /** GPS дохиогүй эхний бичлэг; сүүлийн бичлэг байршилтай бол null. */
+  no_fix_since: string | null;
+  gps_lost: boolean;
   address: null;
   connection: { status: 'online' | 'offline' | 'never_connected'; last_message_at: string | null };
   driver_id: null;
@@ -56,6 +61,10 @@ export function toUnitState(unitId: string, raw: RawState, nowMs: number): UnitS
   const seen = raw.seenMs === null ? NaN : Number(raw.seenMs);
   const seenValid = Number.isSafeInteger(seen) && seen > 0;
   const speed = pos?.speed_kmh ?? null;
+  // Хуучин хувилбарын stream `nofix_*`-ийг арилгадаггүй: сүүлийн байршлаас хуучин бол үл тооно.
+  const [noFixFrom, noFixMs] = [Number(raw.noFixFrom ?? NaN), Number(raw.noFixMs ?? NaN)];
+  const noFix = noFixFrom <= noFixMs && noFixFrom > (pos ? Date.parse(pos.device_time) : 0);
+  const gpsLost = noFix && noFixMs - noFixFrom >= GPS_LOST_MS;
   const status = !seenValid ? 'never_connected' : nowMs - seen <= ONLINE_WINDOW_MS ? 'online' : 'offline';
   return {
     unit_id: unitId,
@@ -75,7 +84,9 @@ export function toUnitState(unitId: string, raw: RawState, nowMs: number): UnitS
         }
       : null,
     ignition: pos?.ignition ?? null,
-    moving: status === 'online' && speed !== null && speed >= MOVING_SPEED_KMH,
+    moving: status === 'online' && !gpsLost && speed !== null && speed >= MOVING_SPEED_KMH,
+    no_fix_since: noFix ? new Date(noFixFrom).toISOString() : null,
+    gps_lost: gpsLost,
     address: null,
     connection: {
       status,

@@ -17,6 +17,8 @@ const row = (over: Record<string, unknown> = {}) => ({
   server_ms: Date.parse('2026-12-15T10:00:01Z'),
   good: 3,
   seen_ms: Date.parse('2026-12-15T10:04:00Z'),
+  nofix_from: 0,
+  nofix_ms: 0,
   ...over,
 });
 
@@ -43,6 +45,13 @@ describe('rowToRaw (ClickHouse → Valkey-ийн хэлбэр)', () => {
     const noPos = toUnitState(U, rowToRaw(row({ good: 0 })), NOW);
     expect(noPos.position).toBeNull();
     expect(noPos.connection.status).toBe('online');
+  });
+
+  it('GPS дохио алдсан', () => {
+    const [nofix_from, nofix_ms] = [Date.parse('2026-12-15T10:00:10Z'), Date.parse('2026-12-15T10:06:00Z')];
+    expect(toUnitState(U, rowToRaw(row({ nofix_from, nofix_ms })), NOW)).toMatchObject({ gps_lost: true, moving: false });
+    expect(toUnitState(U, rowToRaw(row({ good: 0, nofix_from, nofix_ms })), NOW)).toMatchObject({ gps_lost: true, position: null });
+    expect(toUnitState(U, rowToRaw(row()), NOW)).toMatchObject({ gps_lost: false, no_fix_since: null });
   });
 
   it('хуучин мессеж → offline', () => {

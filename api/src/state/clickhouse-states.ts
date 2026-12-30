@@ -23,7 +23,12 @@ const SQL = `SELECT
     toUnixTimestamp64Milli(maxIf(device_time, quality = 'OK' AND has_position)) AS device_ms,
     toUnixTimestamp64Milli(argMaxIf(server_time, device_time, quality = 'OK' AND has_position)) AS server_ms,
     countIf(quality = 'OK' AND has_position) AS good,
-    toUnixTimestamp64Milli(max(server_time)) AS seen_ms
+    toUnixTimestamp64Milli(max(server_time)) AS seen_ms,
+    -- Сүүлийн 500 GPS дохиогүй бичлэгээс сүүлийн байршлаас хойших эхнийх нь, сүүлийнх нь (0 — байхгүй).
+    arrayFilter(t -> -t > device_ms OR good = 0,
+      groupArraySortedIf(500)(-toUnixTimestamp64Milli(device_time), quality IN ('NO_FIX', 'OUT_OF_RANGE'))) AS lost,
+    if(empty(lost), 0, -arrayMax(lost)) AS nofix_from,
+    if(empty(lost), 0, -arrayMin(lost)) AS nofix_ms
   FROM positions
  WHERE tenant_id = {tenant:UUID}
    AND unit_id IN {units:Array(UUID)}
@@ -45,13 +50,16 @@ const Row = z.object({
   server_ms: num,
   good: num,
   seen_ms: num,
+  nofix_from: num,
+  nofix_ms: num,
 });
 type Row = z.infer<typeof Row>;
 
-/** ClickHouse-ийн мөр → Valkey-ийн `pos` JSON (ValkeySink.positionNode) ба `seen_ms`. */
+/** ClickHouse-ийн мөр → Valkey-ийн `pos` JSON (ValkeySink.positionNode), `seen_ms`, `nofix_*`. */
 export function rowToRaw(r: Row): RawState {
   const seenMs = r.seen_ms > 0 ? String(r.seen_ms) : null;
-  if (r.good <= 0) return { pos: null, seenMs };
+  const noFix = r.nofix_ms > 0 ? { noFixFrom: String(r.nofix_from), noFixMs: String(r.nofix_ms) } : {};
+  if (r.good <= 0) return { pos: null, seenMs, ...noFix };
   const pos: Record<string, unknown> = {
     lat: r.lat,
     lon: r.lon,
@@ -63,7 +71,7 @@ export function rowToRaw(r: Row): RawState {
   if (r.altitude_m !== null) pos.altitude_m = r.altitude_m;
   if (r.satellites !== null) pos.satellites = r.satellites;
   if (r.ignition !== null) pos.ignition = r.ignition;
-  return { pos: JSON.stringify(pos), seenMs };
+  return { pos: JSON.stringify(pos), seenMs, ...noFix };
 }
 
 @Injectable()

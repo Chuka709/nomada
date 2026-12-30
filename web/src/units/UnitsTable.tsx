@@ -40,7 +40,9 @@ const PAGE_SIZE = 50;
 const FILTER_LABEL: Record<StatusFilter, string> = {
   all: tr('Бүгд'),
   moving: UNIT_STATUS_LABEL.moving,
+  idle: UNIT_STATUS_LABEL.idle,
   stopped: UNIT_STATUS_LABEL.stopped,
+  no_gps: UNIT_STATUS_LABEL.no_gps,
   offline: UNIT_STATUS_LABEL.offline,
   never: UNIT_STATUS_LABEL.never,
 };

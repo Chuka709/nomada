@@ -2,6 +2,7 @@
 // (`{"positions":[{unit_id, lat, lon, speed_kmh?, course_deg?, device_time, server_time, …}]}`).
 import { z } from 'zod';
 import type { UnitState } from '@/units/unit-state';
+import type { NoFix } from '@/units/units-store';
 
 /** API-тай ижил (api/src/state/unit-state.ts): үүнээс хурдан бол «явж байна». */
 export const MOVING_SPEED_KMH = 3;
@@ -12,9 +13,16 @@ const Position = z.object({
   lon: z.number().min(-180).max(180),
   speed_kmh: z.number().min(0).optional(),
   course_deg: z.number().optional(),
+  ignition: z.boolean().optional(),
   device_time: z.iso.datetime({ offset: true }),
   /** Gateway хүлээж авсан цаг — «онлайн»-ыг үүгээр (хар хайрцгийн хуучин цэг ч шинэ мессеж). */
   server_time: z.iso.datetime({ offset: true }).optional(),
+});
+
+const NoFixRow = z.object({
+  unit_id: z.uuid(),
+  device_time: z.iso.datetime({ offset: true }),
+  server_time: z.iso.datetime({ offset: true }),
 });
 
 const Publication = z.object({ positions: z.array(z.unknown()).max(5000) });
@@ -37,9 +45,20 @@ export function parsePublication(data: unknown, nowMs: number = Date.now()): Uni
         speed_kmh: speed,
         course_deg: r.data.course_deg === undefined ? null : Math.round(r.data.course_deg) % 360,
       },
+      ignition: r.data.ignition ?? null,
       moving: speed !== null && speed >= MOVING_SPEED_KMH,
       connection: { status: 'online', last_message_at: r.data.server_time ?? new Date(nowMs).toISOString() },
     });
   }
   return out;
+}
+
+/** GPS дохиогүй бичлэгүүд (`{"positions":[],"no_fix":[…]}`): байршил солигдоогүй, холболттой хэвээр. */
+export function parseNoFix(data: unknown): NoFix[] {
+  const p = z.object({ no_fix: z.array(z.unknown()).max(5000) }).safeParse(data);
+  if (!p.success) return [];
+  return p.data.no_fix.flatMap((raw) => {
+    const r = NoFixRow.safeParse(raw);
+    return r.success ? [r.data] : [];
+  });
 }

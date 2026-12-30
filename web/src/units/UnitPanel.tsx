@@ -21,7 +21,7 @@ import { distance, distanceUnit, speedUnit } from '@/ui/units';
 import { AuthRequiredError } from './load-states';
 import { iconOf } from './unit-info';
 import { type DaySummary, daySummary, formatHours, sensorRows } from './unit-panel';
-import { lastSeenMs, statusOf } from './unit-state';
+import { isLive, lastSeenMs, statusOf } from './unit-state';
 import { formatAge } from './units-list';
 import type { UnitsStore } from './units-store';
 
@@ -215,9 +215,9 @@ export default function UnitPanel({
             <div className="unit-panel__kpis">
               <div>
                 <span>{t('Хурд')}</span>
-                {/* Холболтгүй машины сүүлийн хурд одоогийнх биш. */}
+                {/* Холболт, GPS-гүй машины сүүлийн хурд одоогийнх биш. */}
                 <b>
-                  {status === 'moving' || status === 'stopped' ? Math.round(distance(pos?.speed_kmh ?? 0)) : '—'}
+                  {isLive(status) ? Math.round(distance(pos?.speed_kmh ?? 0)) : '—'}
                   <small> {speedUnit()}</small>
                 </b>
               </div>
@@ -237,6 +237,15 @@ export default function UnitPanel({
             <dl className="nm-dl">
               <dt>{t('Төлөв')}</dt>
               <dd>{UNIT_STATUS_LABEL[status]}</dd>
+              {status === 'no_gps' && state?.no_fix_since && (
+                <>
+                  <dt>{t('GPS дохиогүй')}</dt>
+                  <dd>
+                    {formatAge(Date.parse(state.no_fix_since), now)}
+                    <span className="nm-muted"> · {localTime(state.no_fix_since).slice(0, 16)}</span>
+                  </dd>
+                </>
+              )}
               <dt>{t('Сүүлийн мессеж')}</dt>
               <dd>
                 {seen === null ? (
@@ -250,7 +259,7 @@ export default function UnitPanel({
               </dd>
               {pos && (
                 <>
-                  <dt>{t('Байршил')}</dt>
+                  <dt>{status === 'no_gps' ? t('Сүүлийн байршил') : t('Байршил')}</dt>
                   <dd>
                     <PointAddress key={unitId} at={pos} />
                   </dd>

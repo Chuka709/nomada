@@ -14,7 +14,7 @@ export interface StatusGlyphProps {
   course?: number;
 }
 
-/** Төлөвийн дүрс: явж буй — сум (чиглэлтэй), асаалттай — дугуй, зогссон — дөрвөлжин, холболтгүй — цагираг. */
+/** Төлөвийн дүрс: явж буй — сум (чиглэлтэй), асаалттай — дугуй, зогссон — дөрвөлжин, GPS-гүй — хэрээс, холболтгүй — цагираг. */
 export function StatusGlyph({ status, course = 0 }: StatusGlyphProps) {
   const style: GlyphStyle = { '--course': `${String(course)}deg` };
   return <span className="nm-glyph" data-status={status} style={style} aria-hidden="true" />;

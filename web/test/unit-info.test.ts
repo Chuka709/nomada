@@ -79,7 +79,7 @@ describe('машины бүртгэл → газрын зураг', () => {
     const list = await loadAllUnits(fetchFn);
     expect(list.map((u) => u.id)).toEqual([uid(1), uid(2)]);
     expect(urls[0]).toBe(
-      '/api/v1/units?limit=1000&fields=name%2Cplate_number%2Ctype%2Cicon%2Ccolor%2Cactive%2Cgroup_ids',
+      '/api/v1/units?limit=1000&fields=name%2Cplate_number%2Ctype%2Cicon%2Ccolor%2Cactive%2Cgroup_ids%2Cignition_sensor',
     );
     expect(urls[1]).toContain('&after=c1');
 

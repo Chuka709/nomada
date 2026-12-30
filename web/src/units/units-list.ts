@@ -4,7 +4,7 @@
 import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS } from './load-states';
-import { lastSeenMs, statusOf, type UnitState } from './unit-state';
+import { lastSeenMs, statusOf, type UnitState, type UnitStatus } from './unit-state';
 
 export const UnitRecord = z.object({
   id: z.uuid(),
@@ -51,9 +51,9 @@ export async function loadFieldDefs(
   }
 }
 
-/** Жагсаалтын төлөв: газрын зургийн гурваас гадна «огт холбогдоогүй» (шинэ суурилуулалт — анхаарах). */
-export type ListStatus = 'moving' | 'stopped' | 'offline' | 'never';
-export const STATUS_FILTERS = ['all', 'moving', 'stopped', 'offline', 'never'] as const;
+/** Жагсаалтын төлөв: газрын зургийнхаас гадна «огт холбогдоогүй» (шинэ суурилуулалт — анхаарах). */
+export type ListStatus = UnitStatus | 'never';
+export const STATUS_FILTERS = ['all', 'moving', 'idle', 'stopped', 'no_gps', 'offline', 'never'] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 export interface UnitRow {
@@ -107,7 +107,15 @@ export function filterRows(rows: readonly UnitRow[], q: string, status: StatusFi
 }
 
 export function countByStatus(rows: readonly UnitRow[]): Record<StatusFilter, number> {
-  const out: Record<StatusFilter, number> = { all: rows.length, moving: 0, stopped: 0, offline: 0, never: 0 };
+  const out: Record<StatusFilter, number> = {
+    all: rows.length,
+    moving: 0,
+    idle: 0,
+    stopped: 0,
+    no_gps: 0,
+    offline: 0,
+    never: 0,
+  };
   for (const r of rows) out[r.status] += 1;
   return out;
 }

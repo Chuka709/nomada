@@ -39,7 +39,8 @@ describe('evaluate: schemas/alert-rules/cases.json', () => {
       ign,
       pwr: pwr ?? null,
       alarm: alarm ?? null,
-      fix: lat !== null,
+      fix: lat !== null && !(lat === 0 && lon === 0),
+      lost: lat === 0 && lon === 0,
       sensors: (sensors ?? []).map((v) => (v === null ? undefined : v === '-' ? null : v)),
     }));
     const until = c.until === undefined ? undefined : t0 + c.until * 1000;

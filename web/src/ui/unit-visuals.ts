@@ -1644,6 +1644,7 @@ export const UNIT_STATUS_LABEL = {
   moving: t('Явж буй'),
   idle: t('Асаалттай зогссон'),
   stopped: t('Зогссон'),
+  no_gps: t('GPS-гүй'),
   offline: t('Холболтгүй'),
   never: t('Огт холбогдоогүй'),
 } as const;

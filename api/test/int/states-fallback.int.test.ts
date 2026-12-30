@@ -49,7 +49,7 @@ beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
   const [a, b] = two(small);
-  const [m] = two(medium);
+  const [m, lost] = two(medium);
   // a: хоёр OK цэг (сүүлийнх нь ялна) + сүүлд нь JUMP (байршилд орохгүй, гэхдээ «сүүлийн мессеж»).
   // b: 40 хоногийн өмнө (lookback-аас гадуур). m: өөр tenant — small-ийн хэрэглэгчид хэзээ ч харагдахгүй.
   // m-ийн мөрийг small-ийн tenant_id-гүйгээр, гэхдээ small-ийн unit a-тай ижил unit_id-аар ч бичнэ.
@@ -59,6 +59,10 @@ beforeAll(async () => {
     ('${small.tenant.id}', '${a.id}', '${ago(30_000)}', '${ago(29_000)}', true, 10.0, 10.0, 900, true, 'JUMP'),
     ('${small.tenant.id}', '${b.id}', '${ago(40 * 86_400_000)}', '${ago(40 * 86_400_000)}', true, 46.0, 105.0, 0, true, 'OK'),
     ('${medium.tenant.id}', '${m.id}', '${ago(60_000)}', '${ago(59_000)}', true, 49.0, 107.0, 20, true, 'OK'),
+    ('${medium.tenant.id}', '${lost.id}', '${ago(1_800_000)}', '${ago(1_799_000)}', true, 0, 0, 0, false, 'OUT_OF_RANGE'),
+    ('${medium.tenant.id}', '${lost.id}', '${ago(1_200_000)}', '${ago(1_199_000)}', true, 48.5, 107.0, 40, true, 'OK'),
+    ('${medium.tenant.id}', '${lost.id}', '${ago(600_000)}', '${ago(599_000)}', true, 48.6, 107.0, 40, false, 'NO_FIX'),
+    ('${medium.tenant.id}', '${lost.id}', '${ago(60_000)}', '${ago(59_000)}', true, 0, 0, 0, false, 'OUT_OF_RANGE'),
     ('${medium.tenant.id}', '${a.id}', '${ago(10_000)}', '${ago(9_000)}', true, 1.0, 1.0, 1, true, 'OK')`);
   fallback = await startApp({ VALKEY_URL: DEAD_VALKEY });
   bothDown = await startApp({ VALKEY_URL: DEAD_VALKEY, CLICKHOUSE_URL: DEAD_CH });
@@ -85,6 +89,19 @@ describe('GET /v1/states — Valkey унтарсан', () => {
     const sb = page.data.find((s) => s.unit_id === b.id);
     expect(sb?.position).toBeNull();
     expect(sb?.connection.status).toBe('never_connected');
+  });
+
+  it('GPS дохио алдсан: сүүлийн байршлаас хойших эхний дохиогүй бичлэгээс', async () => {
+    const [m, lost] = two(medium);
+    const page = (await fallback.get('/v1/states?limit=1000', user(medium, 'owner'))).json() as {
+      data: { unit_id: string; gps_lost: boolean; no_fix_since: string | null; moving: boolean; position: { lat: number } | null }[];
+    };
+    const s = page.data.find((x) => x.unit_id === lost.id);
+    expect(s).toMatchObject({ gps_lost: true, moving: false, position: { lat: 48.5 } });
+    const minutes = (Date.now() - Date.parse(s?.no_fix_since ?? '')) / 60_000;
+    expect(minutes).toBeGreaterThan(9.5);
+    expect(minutes).toBeLessThan(15);
+    expect(page.data.find((x) => x.unit_id === m.id)).toMatchObject({ gps_lost: false, no_fix_since: null });
   });
 
   it('өөр tenant-ийн мөр орохгүй (ижил unit_id ч)', async () => {

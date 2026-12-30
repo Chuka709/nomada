@@ -35,6 +35,8 @@ final class Rule {
 
     record Sos() implements Condition {}
 
+    record GpsLost() implements Condition {}
+
     record Offline(long movingMs, long stoppedMs) implements Condition {}
 
     /**
@@ -123,6 +125,7 @@ final class Rule {
             .anyMatch(c ->
                 c instanceof Condition.Sos
                     || c instanceof Condition.PowerCut
+                    || c instanceof Condition.GpsLost
                     || c instanceof Condition.Sensor);
     this.offline =
         conditions.stream()
@@ -167,6 +170,7 @@ final class Rule {
             case "towing" -> new Condition.Towing();
             case "power_cut" -> new Condition.PowerCut();
             case "sos" -> new Condition.Sos();
+            case "gps_lost" -> new Condition.GpsLost();
             case "offline" ->
                 new Condition.Offline(
                     c.path("moving_min").asLong() * 60_000,

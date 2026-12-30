@@ -340,6 +340,57 @@ class SinkIntegrationTest {
     }
   }
 
+  @Test
+  void valkeyTracksLostFix() throws Exception {
+    try (JedisPooled valkey =
+        new JedisPooled(
+            new HostAndPort(VALKEY.getHost(), VALKEY.getMappedPort(6379)),
+            DefaultJedisClientConfig.builder().socketTimeoutMillis(5000).build())) {
+      ValkeySink sink = new ValkeySink(valkey, new Stats());
+      String unit = "0b7c3a52-2f0e-4d5e-9d53-9a3c1b1f7f10";
+      String key = ValkeySink.stateKey(TestRecords.TENANT, unit);
+      java.util.function.BiFunction<Integer, PositionQuality, TelemetryRecord> rec =
+          (s, q) -> at(s, 47.9, 106.9).setUnitId(unit).setQuality(q).build();
+      PositionQuality ok = PositionQuality.POSITION_QUALITY_OK;
+      PositionQuality noFix = PositionQuality.POSITION_QUALITY_NO_FIX;
+      PositionQuality zero = PositionQuality.POSITION_QUALITY_OUT_OF_RANGE;
+      // Талбар байхгүй бол -1.
+      java.util.function.ToLongFunction<String> second =
+          f -> {
+            String v = valkey.hget(key, f);
+            return v == null ? -1 : (Long.parseLong(v) - TestRecords.T0.toEpochMilli()) / 1000;
+          };
+
+      // Хуучин дохиогүй бичлэг, heartbeat, үсрэлт нь GPS алдсан гэсэн үг биш.
+      sink.handle(
+          batch(
+              rec.apply(100, ok),
+              rec.apply(50, noFix),
+              rec.apply(110, PositionQuality.POSITION_QUALITY_NO_POSITION),
+              rec.apply(120, PositionQuality.POSITION_QUALITY_JUMP)));
+      assertEquals(-1, second.applyAsLong("nofix_ms"));
+
+      List<ConsumerRecord<String, byte[]>> lost =
+          batch(rec.apply(200, zero), rec.apply(300, noFix), rec.apply(150, noFix));
+      sink.handle(lost);
+      sink.handle(lost);
+      assertEquals(150, second.applyAsLong("nofix_from"));
+      assertEquals(300, second.applyAsLong("nofix_ms"));
+      assertEquals(
+          TestRecords.T0.plusSeconds(100).toString(),
+          JSON.readTree(valkey.hget(key, "pos")).get("device_time").asText());
+
+      // Хожуу ирсэн байршил зөвхөн өөрөөсөө хойшхыг үлдээнэ; шинэ нь арилгана.
+      sink.handle(batch(rec.apply(250, ok)));
+      assertEquals(300, second.applyAsLong("nofix_from"));
+      sink.handle(batch(rec.apply(400, ok)));
+      assertEquals(-1, second.applyAsLong("nofix_from"));
+      assertEquals(-1, second.applyAsLong("nofix_ms"));
+      sink.handle(lost);
+      assertEquals(-1, second.applyAsLong("nofix_ms"));
+    }
+  }
+
   private static ParamValue number(double v) {
     return ParamValue.newBuilder().setDoubleValue(v).build();
   }

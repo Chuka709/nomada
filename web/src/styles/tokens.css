@@ -143,6 +143,7 @@
   --status-moving: #15803d;
   --status-stopped: #2257c9;
   --status-idle: #a65a05;
+  --status-no-gps: #8b2fa0;
   --status-offline: #6b736d;
   --on-status: #ffffff;
   --danger: #b42318;
@@ -207,6 +208,7 @@
   --status-moving: #4ade80;
   --status-stopped: #7aa7ff;
   --status-idle: #f5b642;
+  --status-no-gps: #d79bea;
   --status-offline: #8b948e;
   --on-status: #0f1211;
   --danger: #f97066;
