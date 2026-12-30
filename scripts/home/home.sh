@@ -248,8 +248,9 @@ cmd_check() {
     ok "Demo нэвтрэлтийн хаалга алга"
   else warn "Demo нэвтрэлтийн client байна, эсвэл local Keycloak руу холбогдсон"; bad=1; fi
 
-  n=$(kcadm <<< 'for r in gps nomada-drivers; do kcadm.sh get users --config "$CFG" -r "$r" -q max=500 --fields username --format csv --noquotes; done' | grep -c 'demo\.local' || true)
-  if [ "$n" = 0 ]; then ok "Demo хэрэглэгч алга"; else warn "Demo хэрэглэгч: $n"; bad=1; fi
+  # Жолоочид нэвтрэлт өгөхийг менежер вэбээс хийж болно; ажилтан бол зөвхөн нэг.
+  n=$(kcadm <<< 'kcadm.sh get users --config "$CFG" -r gps -q max=500 --fields username --format csv --noquotes' | sort | tr '\n' ' ')
+  if [ "$n" = "$EMAIL " ]; then ok "Нэвтрэх эрхтэй хүн зөвхөн $EMAIL"; else warn "Нэвтрэх эрхтэй хүмүүс: ${n:-уншсангүй}"; bad=1; fi
   n=$(sql gps -v mail="$EMAIL" -v unit="$UNIT" <<'SQL'
 SELECT u.unit_access || ' ' || count(DISTINCT m.unit_id) || ' ' || coalesce(bool_and(m.unit_id = :'unit'), false)
   FROM users u LEFT JOIN user_unit_groups g ON g.tenant_id = u.tenant_id AND g.user_id = u.id
@@ -283,7 +284,13 @@ cmd_open() {
   ok "Нээлттэй: $APP — хаах: scripts/home/home.sh close"
 }
 
-cmd_close() { home_compose --profile tunnel rm -sf tunnel >/dev/null 2>&1 || die "Tunnel зогссонгүй: docker rm -f nomada-home-tunnel-1"; ok "Интернэтээс хаагдсан"; }
+# Яаралтай хаалт: тохиргоо, compose файл эвдэрсэн ч ажиллахын тулд контейнерийг шууд нэрээр нь.
+cmd_close() {
+  local ids; ids=$(docker ps -aq --filter label=com.docker.compose.project=nomada-home --filter label=com.docker.compose.service=tunnel) || die "Docker хариулахгүй байна: Docker Desktop-ийг унтраавал сайт хаагдана"
+  # shellcheck disable=SC2086
+  [ -z "$ids" ] || docker rm -f $ids >/dev/null || die "Tunnel зогссонгүй: docker rm -f nomada-home-tunnel-1"
+  ok "Интернэтээс хаагдсан"
+}
 
 cmd_down() {
   load; cmd_close; stop_pid web; stop_pid api
