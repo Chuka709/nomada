@@ -94,6 +94,9 @@ public final class ReprocessCommand implements Callable<Integer> {
     int records;
   }
 
+  /** Сонгосон пакет, анх бүртгэгдсэн бүх алдааных нь хамт. */
+  private record Candidate(UndecodedPacket packet, Set<String> failures) {}
+
   /** Нэг пакетын Kafka-д бичих зүйл. */
   private record Fixed(UndecodedPacket packet, Redecoder.Result result) {}
 
@@ -105,7 +108,7 @@ public final class ReprocessCommand implements Callable<Integer> {
       loader.start(Duration.ofSeconds(60));
     }
     Map<Verdict, Integer> skipped = new EnumMap<>(Verdict.class);
-    Map<String, UndecodedPacket> packets;
+    Map<String, Candidate> packets;
     try (UndecodedLog log = new UndecodedLog(kafka, readTimeout)) {
       packets = select(log, registry.tenants(), skipped);
     }
@@ -148,7 +151,7 @@ public final class ReprocessCommand implements Callable<Integer> {
     return 0;
   }
 
-  private Map<String, UndecodedPacket> select(
+  private Map<String, Candidate> select(
       UndecodedLog log, Set<String> tenants, Map<Verdict, Integer> skipped) {
     // Тэмдэглэгээ нь пакетынхаа дараа бичигддэг тул эхлээд бүгдийг нь цуглуулна.
     Set<String> resolved = new HashSet<>();
@@ -158,7 +161,7 @@ public final class ReprocessCommand implements Callable<Integer> {
       }
     });
     Selection.Filter filter = new Selection.Filter(protocol, identifier, since, until);
-    Map<String, UndecodedPacket> packets = new LinkedHashMap<>();
+    Map<String, Candidate> packets = new LinkedHashMap<>();
     log.read(p -> {
       String id = p.getRaw().getPacketId();
       if (resolved.contains(id) || packets.size() > limit) {
@@ -166,7 +169,10 @@ public final class ReprocessCommand implements Callable<Integer> {
       }
       Verdict verdict = Selection.of(p, filter, tenants);
       if (verdict == Verdict.TAKE) {
-        packets.putIfAbsent(id, p);
+        packets
+            .computeIfAbsent(id, k -> new Candidate(p, new HashSet<>()))
+            .failures()
+            .add(Redecoder.failure(p));
       } else {
         skipped.merge(verdict, 1, Integer::sum);
       }
@@ -174,10 +180,11 @@ public final class ReprocessCommand implements Callable<Integer> {
     return packets;
   }
 
-  private static List<Fixed> decode(Iterable<UndecodedPacket> packets, Map<String, Tally> tallies) {
+  private static List<Fixed> decode(Iterable<Candidate> candidates, Map<String, Tally> tallies) {
     Redecoder decoder = new Redecoder(Main.DECODER_VERSION);
     List<Fixed> fixed = new ArrayList<>();
-    for (UndecodedPacket packet : packets) {
+    for (Candidate candidate : candidates) {
+      UndecodedPacket packet = candidate.packet();
       RawPacket raw = packet.getRaw();
       Tally tally =
           tallies.computeIfAbsent(
@@ -194,8 +201,9 @@ public final class ReprocessCommand implements Callable<Integer> {
         LOG.warn("{}: дахин задлахад алдаа", raw.getPacketId(), e);
         continue; // нэг пакет бусдыг зогсоохгүй
       }
-      if (result.records().isEmpty()) {
-        continue;
+      if (result.records().isEmpty()
+          || (!result.complete() && result.failures().equals(candidate.failures()))) {
+        continue; // өөрчлөгдөөгүй: задарсан хэсэг нь анх ирэхдээ орсон
       }
       tally.records += result.records().size();
       if (result.complete()) {

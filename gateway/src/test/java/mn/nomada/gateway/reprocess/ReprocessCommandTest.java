@@ -114,6 +114,11 @@ class ReprocessCommandTest {
     }
     UndecodedPacket good = packet(TENANT, GOOD);
     UndecodedPacket broken = packet(TENANT, "#D#эвдэрсэн;бүтэц");
+    // Хоёр бичлэгийн нэг нь анх орсон; нөгөө нь одоо ч задрахгүй — дахин бичих зүйлгүй.
+    UndecodedPacket same =
+        packet(TENANT, "#B#" + GOOD.substring(3) + "|эвдэрсэн").toBuilder()
+            .setDetail("1/2 бичлэг задарсангүй")
+            .build();
     UndecodedPacket deleted = packet("00000000-0000-7000-8000-0000000000dd", GOOD);
     try (KafkaRecordSink sink = new KafkaRecordSink(KAFKA.getBootstrapServers(), "test")) {
       sink.warmUp(Duration.ofSeconds(30), Topics.RAW_UNDECODED, Topics.DEVICE_REGISTRY);
@@ -131,7 +136,7 @@ class ReprocessCommandTest {
                   .build()
                   .toByteArray())
           .get();
-      for (UndecodedPacket p : List.of(good, broken, deleted)) {
+      for (UndecodedPacket p : List.of(good, broken, same, deleted)) {
         sink.send(Topics.RAW_UNDECODED, IMEI, p.toByteArray()).get();
       }
     }
@@ -139,10 +144,10 @@ class ReprocessCommandTest {
     Run dry = run();
     assertEquals(0, dry.code(), dry.out());
     assertTrue(
-        dry.out().contains("2 пакет, бүрэн задарсан 1, хэсэгчлэн 0, задраагүй 1"), dry.out());
+        dry.out().contains("3 пакет, бүрэн задарсан 1, хэсэгчлэн 0, задраагүй 2"), dry.out());
     assertTrue(dry.out().contains("1 — байгууллага нь бүртгэлд алга"), dry.out());
     assertTrue(read(Topics.TELEMETRY_DECODED).isEmpty());
-    assertEquals(3, read(Topics.RAW_UNDECODED).size());
+    assertEquals(4, read(Topics.RAW_UNDECODED).size());
 
     assertEquals(2, run("--limit", "1", "--execute").code(), "хэтэрвэл юу ч бичихгүй");
     assertTrue(read(Topics.TELEMETRY_DECODED).isEmpty());
@@ -156,8 +161,8 @@ class ReprocessCommandTest {
     assertEquals(good.getRaw().getPacketId(), record.getPacketId());
     assertEquals(good.getRaw(), RawPacket.parseFrom(read(Topics.RAW_PACKETS).get(0)));
     List<byte[]> undecoded = read(Topics.RAW_UNDECODED);
-    assertEquals(4, undecoded.size());
-    UndecodedPacket mark = UndecodedPacket.parseFrom(undecoded.get(3));
+    assertEquals(5, undecoded.size());
+    UndecodedPacket mark = UndecodedPacket.parseFrom(undecoded.get(4));
     assertTrue(mark.hasResolvedAt());
     assertEquals(good, mark.toBuilder().clearResolvedAt().build(), "бусад талбар хэвээр");
 

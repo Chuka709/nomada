@@ -7,7 +7,9 @@ import io.netty.util.ReferenceCountUtil;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.Topics;
@@ -18,6 +20,7 @@ import mn.nomada.gateway.registry.RegisteredDevice;
 import mn.nomada.schemas.device.v1.DeviceRegistryEntry;
 import mn.nomada.schemas.telemetry.v1.RawPacket;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
+import mn.nomada.schemas.telemetry.v1.UndecodedPacket;
 import org.traccar.session.ConnectionManager;
 import org.traccar.session.DeviceSession;
 
@@ -40,12 +43,23 @@ public final class Redecoder {
    * Нэг пакетын үр дүн.
    *
    * @param records {@code telemetry.decoded}-д бичих бичлэг (TelemetryRecord)
-   * @param complete бүгд задарсан: raw.undecoded-д орох зүйл үлдээгүй, ядаж нэг бичлэгтэй
+   * @param failures задраагүй хэвээр үлдсэн хэсэг бүрийн шалтгаан ({@link #failure})
    */
-  public record Result(List<byte[]> records, boolean complete) {
+  public record Result(List<byte[]> records, Set<String> failures) {
     public Result {
       records = List.copyOf(records);
+      failures = Set.copyOf(failures);
     }
+
+    /** Бүгд задарсан: үлдсэн алдаагүй, ядаж нэг бичлэгтэй. */
+    public boolean complete() {
+      return failures.isEmpty() && !records.isEmpty();
+    }
+  }
+
+  /** Нэг алдааны ялгах тэмдэг: дахин задлахад өөрчлөгдсөн эсэхийг мэдэхэд. */
+  public static String failure(UndecodedPacket packet) {
+    return packet.getReason().name() + ' ' + packet.getDetail();
   }
 
   public Result decode(ProtocolSpec spec, RawPacket raw) {
@@ -94,7 +108,7 @@ public final class Redecoder {
     }
     List<byte[]> records =
         captured.records.stream().map(r -> withReceivedTime(r, raw, started)).toList();
-    return new Result(records, !captured.undecoded && !records.isEmpty());
+    return new Result(records, captured.failures);
   }
 
   /**
@@ -133,14 +147,18 @@ public final class Redecoder {
 
   private static final class Captured implements RecordSink {
     final List<byte[]> records = new ArrayList<>();
-    boolean undecoded;
+    final Set<String> failures = new HashSet<>();
 
     @Override
     public CompletableFuture<Void> send(String topic, String key, byte[] value) {
       if (topic.equals(Topics.TELEMETRY_DECODED)) {
         records.add(value);
       } else if (topic.equals(Topics.RAW_UNDECODED)) {
-        undecoded = true;
+        try {
+          failures.add(failure(UndecodedPacket.parseFrom(value)));
+        } catch (InvalidProtocolBufferException e) {
+          throw new IllegalStateException(e);
+        }
       }
       return CompletableFuture.completedFuture(null);
     }
