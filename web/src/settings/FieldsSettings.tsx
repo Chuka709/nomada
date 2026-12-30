@@ -3,6 +3,7 @@
 // Тохиргоо → Машины/Жолоочийн/Цэгийн нэмэлт талбар (дизайн систем: CustomFields, ScreenSettings). Жагсаах, нэмэх, засах, дараалал солих,
 // устгах. Засах эрхгүй (машин — units.configure, цэг — geofences.edit,
 // жолооч — drivers.manage) хэрэглэгч зөвхөн харна. Түлхүүр, төрөл үүсгэсний дараа өөрчлөгдөхгүй.
+import { t as tr } from '@/i18n/t';
 import { type SyntheticEvent, useCallback, useEffect, useId, useState } from 'react';
 import { loadDriverAccess } from '@/drivers/drivers-api';
 import { canEditGeofences } from '@/geofences/geofence-api';
@@ -56,16 +57,19 @@ const KINDS = {
   unit: {
     api: unitFields,
     canEdit: () => canConfigureUnits(),
-    title: 'Машины нэмэлт талбар',
-    intro: `Байгууллагын өөрийн мэдээлэл — хариуцсан компани, гэрээ, даатгал гэх мэт. Машин бүртгэх маягтад гарч, эхний ${String(LIST_COLUMNS)} нь машинуудын жагсаалтад багана болно.`,
+    title: tr('Машины нэмэлт талбар'),
+    intro: tr(
+      'Байгууллагын өөрийн мэдээлэл — хариуцсан компани, гэрээ, даатгал гэх мэт. Машин бүртгэх маягтад гарч, эхний {0} нь машинуудын жагсаалтад багана болно.',
+      String(LIST_COLUMNS),
+    ),
     columns: LIST_COLUMNS,
-    example: 'Хариуцсан компани',
-    emptyHint: '«Талбар нэмэх» товчоор жишээ нь «Хариуцсан компани» эсвэл «Даатгал дуусах» талбар үүсгэнэ үү.',
-    readOnlyHint: 'Байгууллагын эзэн эсвэл паркийн менежер талбар нэмж болно.',
-    deleteHint: 'Бүх машинаас энэ талбарын утга хамт устна. Буцаах боломжгүй.',
-    keyHint: 'API ба CSV импортод. Нэрээс автоматаар',
-    typeHint: 'Үүсгэсний дараа өөрчлөгдөхгүй — машинуудын утга хүчинтэй хэвээр байна',
-    staleHint: 'Энэ утгатай машинууд утгаа хадгална, засахад дахин сонгоно.',
+    example: tr('Хариуцсан компани'),
+    emptyHint: tr('«Талбар нэмэх» товчоор жишээ нь «Хариуцсан компани» эсвэл «Даатгал дуусах» талбар үүсгэнэ үү.'),
+    readOnlyHint: tr('Байгууллагын эзэн эсвэл паркийн менежер талбар нэмж болно.'),
+    deleteHint: tr('Бүх машинаас энэ талбарын утга хамт устна. Буцаах боломжгүй.'),
+    keyHint: tr('API ба CSV импортод. Нэрээс автоматаар'),
+    typeHint: tr('Үүсгэсний дараа өөрчлөгдөхгүй — машинуудын утга хүчинтэй хэвээр байна'),
+    staleHint: tr('Энэ утгатай машинууд утгаа хадгална, засахад дахин сонгоно.'),
   },
   driver: {
     api: driverFields,
@@ -74,32 +78,34 @@ const KINDS = {
         (a) => a.manage,
         () => false,
       ),
-    title: 'Жолоочийн нэмэлт талбар',
-    intro:
+    title: tr('Жолоочийн нэмэлт талбар'),
+    intro: tr(
       'Жолоочийн өөрийн мэдээлэл: ажилд орсон огноо, цусны бүлэг, яаралтай үед холбогдох хүн гэх мэт. Жолооч бүртгэх маягтад гарч, жолоочийг сонгоход харагдана.',
+    ),
     columns: 0,
-    example: 'Яаралтай үед холбогдох хүн',
-    emptyHint: '«Талбар нэмэх» товчоор жишээ нь «Ажилд орсон огноо» талбар үүсгэнэ үү.',
-    readOnlyHint: 'Байгууллагын эзэн, паркийн менежер эсвэл диспетчер талбар нэмж болно.',
-    deleteHint: 'Бүх жолоочоос энэ талбарын утга хамт устна. Буцаах боломжгүй.',
-    keyHint: 'API-д хэрэглэнэ. Нэрээс автоматаар',
-    typeHint: 'Үүсгэсний дараа өөрчлөгдөхгүй: жолооч нарын утга хүчинтэй хэвээр байна',
-    staleHint: 'Энэ утгатай жолооч нар утгаа хадгална, засахад дахин сонгоно.',
+    example: tr('Яаралтай үед холбогдох хүн'),
+    emptyHint: tr('«Талбар нэмэх» товчоор жишээ нь «Ажилд орсон огноо» талбар үүсгэнэ үү.'),
+    readOnlyHint: tr('Байгууллагын эзэн, паркийн менежер эсвэл диспетчер талбар нэмж болно.'),
+    deleteHint: tr('Бүх жолоочоос энэ талбарын утга хамт устна. Буцаах боломжгүй.'),
+    keyHint: tr('API-д хэрэглэнэ. Нэрээс автоматаар'),
+    typeHint: tr('Үүсгэсний дараа өөрчлөгдөхгүй: жолооч нарын утга хүчинтэй хэвээр байна'),
+    staleHint: tr('Энэ утгатай жолооч нар утгаа хадгална, засахад дахин сонгоно.'),
   },
   place: {
     api: placeFields,
     canEdit: () => canEditGeofences(),
-    title: 'Цэгийн нэмэлт талбар',
-    intro:
+    title: tr('Цэгийн нэмэлт талбар'),
+    intro: tr(
       'Харилцагч, агуулах зэрэг цэгийн өөрийн мэдээлэл — хариуцсан ажилтан, гэрээний дугаар, ажиллах цаг гэх мэт. Цэг нэмэх маягтад гарч, цэгийг сонгоход харагдана.',
+    ),
     columns: 0,
-    example: 'Хариуцсан ажилтан',
-    emptyHint: '«Талбар нэмэх» товчоор жишээ нь «Хариуцсан ажилтан» эсвэл «Ажиллах цаг» талбар үүсгэнэ үү.',
-    readOnlyHint: 'Байгууллагын эзэн, паркийн менежер эсвэл диспетчер талбар нэмж болно.',
-    deleteHint: 'Бүх цэгээс энэ талбарын утга хамт устна. Буцаах боломжгүй.',
-    keyHint: 'API-д хэрэглэнэ. Нэрээс автоматаар',
-    typeHint: 'Үүсгэсний дараа өөрчлөгдөхгүй — цэгүүдийн утга хүчинтэй хэвээр байна',
-    staleHint: 'Энэ утгатай цэгүүд утгаа хадгална, засахад дахин сонгоно.',
+    example: tr('Хариуцсан ажилтан'),
+    emptyHint: tr('«Талбар нэмэх» товчоор жишээ нь «Хариуцсан ажилтан» эсвэл «Ажиллах цаг» талбар үүсгэнэ үү.'),
+    readOnlyHint: tr('Байгууллагын эзэн, паркийн менежер эсвэл диспетчер талбар нэмж болно.'),
+    deleteHint: tr('Бүх цэгээс энэ талбарын утга хамт устна. Буцаах боломжгүй.'),
+    keyHint: tr('API-д хэрэглэнэ. Нэрээс автоматаар'),
+    typeHint: tr('Үүсгэсний дараа өөрчлөгдөхгүй — цэгүүдийн утга хүчинтэй хэвээр байна'),
+    staleHint: tr('Энэ утгатай цэгүүд утгаа хадгална, засахад дахин сонгоно.'),
   },
 } satisfies Record<string, Kind>;
 
@@ -122,7 +128,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
       if (err.status === 401) toLogin();
       return err.message;
     }
-    return 'Алдаа гарлаа. Дахин оролдоно уу';
+    return tr('Алдаа гарлаа. Дахин оролдоно уу');
   }, []);
 
   const apply = useCallback((list: FieldDef[]) => {
@@ -192,13 +198,13 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
             type="button"
             className="nm-btn nm-btn--primary nm-btn--sm"
             disabled={defs.length >= MAX_FIELDS}
-            title={defs.length >= MAX_FIELDS ? `Хамгийн ихдээ ${String(MAX_FIELDS)} талбар` : undefined}
+            title={defs.length >= MAX_FIELDS ? tr('Хамгийн ихдээ {0} талбар', String(MAX_FIELDS)) : undefined}
             onClick={() => {
               setNotice(null);
               setEditing({ mode: 'new' });
             }}
           >
-            Талбар нэмэх
+            {tr('Талбар нэмэх')}
           </button>
         )}
       </header>
@@ -208,18 +214,18 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
       </p>
 
       {load.state === 'blocked' && <TenantBlockedNotice block={load.block} />}
-      {load.state === 'loading' && <p className="nm-muted">Ачаалж байна…</p>}
+      {load.state === 'loading' && <p className="nm-muted">{tr('Ачаалж байна…')}</p>}
       {load.state === 'error' && (
         <div className="nm-empty" role="alert">
           <p>{load.message}</p>
           <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
-            Дахин оролдох
+            {tr('Дахин оролдох')}
           </button>
         </div>
       )}
       {load.state === 'ready' && defs.length === 0 && (
         <div className="nm-empty">
-          <p className="nm-strong">Нэмэлт талбар алга</p>
+          <p className="nm-strong">{tr('Нэмэлт талбар алга')}</p>
           <p className="nm-muted">{canEdit ? kind.emptyHint : kind.readOnlyHint}</p>
         </div>
       )}
@@ -229,16 +235,16 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
             <tr>
               {canEdit && (
                 <th className="uf-table__order">
-                  <span className="nm-sr">Дараалал</span>
+                  <span className="nm-sr">{tr('Дараалал')}</span>
                 </th>
               )}
-              <th>Нэр</th>
-              <th>Түлхүүр</th>
-              <th>Төрөл</th>
-              {kind.columns > 0 && <th>Жагсаалтад</th>}
+              <th>{tr('Нэр')}</th>
+              <th>{tr('Түлхүүр#талбар')}</th>
+              <th>{tr('Төрөл')}</th>
+              {kind.columns > 0 && <th>{tr('Жагсаалтад')}</th>}
               {canEdit && (
                 <th className="is-num">
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{tr('Үйлдэл')}</span>
                 </th>
               )}
             </tr>
@@ -251,7 +257,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
                     <button
                       type="button"
                       className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-                      aria-label={`«${d.label}»-г дээш`}
+                      aria-label={tr('«{0}»-г дээш', d.label)}
                       disabled={busy || i === 0}
                       onClick={() => void move(i, i - 1)}
                     >
@@ -260,7 +266,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
                     <button
                       type="button"
                       className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-                      aria-label={`«${d.label}»-г доош`}
+                      aria-label={tr('«{0}»-г доош', d.label)}
                       disabled={busy || i === defs.length - 1}
                       onClick={() => void move(i, i + 1)}
                     >
@@ -279,7 +285,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
                   </span>
                 </td>
                 {kind.columns > 0 && (
-                  <td className={i < kind.columns ? undefined : 'nm-muted'}>{i < kind.columns ? 'Багана' : '—'}</td>
+                  <td className={i < kind.columns ? undefined : 'nm-muted'}>{i < kind.columns ? tr('Багана') : '—'}</td>
                 )}
                 {canEdit && (
                   <td className="is-num uf-table__actions">
@@ -291,7 +297,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
                         setEditing({ mode: 'edit', def: d });
                       }}
                     >
-                      Засах
+                      {tr('Засах')}
                     </button>
                     <button
                       type="button"
@@ -301,7 +307,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
                         setEditing({ mode: 'delete', def: d });
                       }}
                     >
-                      Устгах
+                      {tr('Устгах')}
                     </button>
                   </td>
                 )}
@@ -317,7 +323,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
           def={editing.def}
           onClose={close}
           onError={handle}
-          onDone={() => void saved(`«${editing.def.label}» талбарыг устгалаа`)}
+          onDone={() => void saved(tr('«{0}» талбарыг устгалаа', editing.def.label))}
         />
       )}
       {(editing?.mode === 'new' || editing?.mode === 'edit') && (
@@ -328,7 +334,7 @@ export default function FieldsSettings({ kind: name }: { kind: keyof typeof KIND
           nextPosition={Math.min(999, (defs.at(-1)?.position ?? 0) + 10)}
           onClose={close}
           onError={handle}
-          onDone={(d) => void saved(editing.mode === 'new' ? `«${d.label}» талбар нэмэгдлээ` : 'Хадгаллаа')}
+          onDone={(d) => void saved(editing.mode === 'new' ? tr('«{0}» талбар нэмэгдлээ', d.label) : tr('Хадгаллаа'))}
         />
       )}
     </section>
@@ -371,7 +377,7 @@ function DeleteDialog({
     <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          «{def.label}» талбарыг устгах уу?
+          {tr('«{0}» талбарыг устгах уу?', def.label)}
         </h2>
         <p className="nm-muted">{kind.deleteHint}</p>
         {error && (
@@ -382,7 +388,7 @@ function DeleteDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
-          Болих
+          {tr('Болих')}
         </button>
         <button
           type="button"
@@ -396,7 +402,7 @@ function DeleteDialog({
             });
           }}
         >
-          {busy ? 'Устгаж байна…' : 'Устгах'}
+          {busy ? tr('Устгаж байна…') : tr('Устгах')}
         </button>
       </div>
     </dialog>
@@ -439,16 +445,16 @@ function FieldDialog({
     e.preventDefault();
     const errs: Record<string, string> = {};
     const name = label.trim();
-    if (name === '') errs.label = 'Нэр оруулна уу';
-    else if (name.length > 100) errs.label = '100 тэмдэгтээс ихгүй';
+    if (name === '') errs.label = tr('Нэр оруулна уу');
+    else if (name.length > 100) errs.label = tr('100 тэмдэгтээс ихгүй');
     if (def === null) {
-      if (!KEY_RE.test(effectiveKey)) errs.key = 'Жижиг латин үсгээр эхэлж, a–z, 0–9, _ (≤ 40)';
-      else if (taken.includes(effectiveKey)) errs.key = 'Ийм түлхүүртэй талбар байна';
+      if (!KEY_RE.test(effectiveKey)) errs.key = tr('Жижиг латин үсгээр эхэлж, a–z, 0–9, _ (≤ 40)');
+      else if (taken.includes(effectiveKey)) errs.key = tr('Ийм түлхүүртэй талбар байна');
     }
     if (type === 'select') {
-      if (options.length === 0) errs.options = 'Дор хаяж нэг сонголт';
-      else if (options.length > MAX_OPTIONS) errs.options = `Хамгийн ихдээ ${String(MAX_OPTIONS)} сонголт`;
-      else if (options.some((o) => o.length > 100)) errs.options = 'Сонголт бүр 100 тэмдэгтээс ихгүй';
+      if (options.length === 0) errs.options = tr('Дор хаяж нэг сонголт');
+      else if (options.length > MAX_OPTIONS) errs.options = tr('Хамгийн ихдээ {0} сонголт', String(MAX_OPTIONS));
+      else if (options.some((o) => o.length > 100)) errs.options = tr('Сонголт бүр 100 тэмдэгтээс ихгүй');
     }
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -488,17 +494,17 @@ function FieldDialog({
       <form onSubmit={submit} noValidate>
         <div className="nm-dialog__body">
           <h2 className="nm-dialog__title" id={`${id}-t`}>
-            {def ? 'Талбар засах' : 'Нэмэлт талбар нэмэх'}
+            {def ? tr('Талбар засах') : tr('Нэмэлт талбар нэмэх')}
           </h2>
           <div className="uf-dialog__fields">
             <label className="nm-field">
-              <span className="nm-field__label">Нэр</span>
+              <span className="nm-field__label">{tr('Нэр')}</span>
               <input
                 className="nm-input"
                 value={label}
                 maxLength={120}
                 autoFocus
-                placeholder={`Жишээ нь: ${kind.example}`}
+                placeholder={tr('Жишээ нь: {0}', kind.example)}
                 aria-invalid={err('label') ? true : undefined}
                 aria-describedby={err('label') ? `${id}-le` : undefined}
                 onChange={(e) => {
@@ -512,7 +518,7 @@ function FieldDialog({
               )}
             </label>
             <label className="nm-field">
-              <span className="nm-field__label">Түлхүүр</span>
+              <span className="nm-field__label">{tr('Түлхүүр#талбар')}</span>
               <input
                 className="nm-input nm-num"
                 value={effectiveKey}
@@ -527,11 +533,11 @@ function FieldDialog({
                 }}
               />
               <span className={err('key') ? 'nm-field__error' : 'nm-field__hint'} id={`${id}-kh`}>
-                {err('key') ?? (def ? 'Үүсгэсний дараа өөрчлөгдөхгүй' : kind.keyHint)}
+                {err('key') ?? (def ? tr('Үүсгэсний дараа өөрчлөгдөхгүй') : kind.keyHint)}
               </span>
             </label>
             <label className="nm-field">
-              <span className="nm-field__label">Төрөл</span>
+              <span className="nm-field__label">{tr('Төрөл')}</span>
               <select
                 className="nm-select"
                 value={type}
@@ -555,7 +561,7 @@ function FieldDialog({
             </label>
             {type === 'select' && (
               <label className="nm-field">
-                <span className="nm-field__label">Сонголтууд · мөр бүрд нэг</span>
+                <span className="nm-field__label">{tr('Сонголтууд · мөр бүрд нэг')}</span>
                 <textarea
                   className="nm-input uf-dialog__options"
                   rows={5}
@@ -569,8 +575,8 @@ function FieldDialog({
                 <span className={err('options') ? 'nm-field__error' : 'nm-field__hint'} id={`${id}-oh`}>
                   {err('options') ??
                     (removed.length > 0
-                      ? `Хасагдах: ${removed.join(', ')}. ${kind.staleHint}`
-                      : `${String(options.length)} сонголт`)}
+                      ? tr('Хасагдах: {0}. {1}', removed.join(', '), kind.staleHint)
+                      : tr('{0} сонголт', String(options.length)))}
                 </span>
               </label>
             )}
@@ -583,10 +589,10 @@ function FieldDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {tr('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-            {busy ? 'Хадгалж байна…' : def ? 'Хадгалах' : 'Нэмэх'}
+            {busy ? tr('Хадгалж байна…') : def ? tr('Хадгалах') : tr('Нэмэх')}
           </button>
         </div>
       </form>

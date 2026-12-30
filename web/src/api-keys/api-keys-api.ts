@@ -1,4 +1,5 @@
 // Гадны системийн API түлхүүр (docs/16, ADR-0021 §8): `/v1/api-keys`.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
@@ -14,29 +15,32 @@ export const SCOPES = [
 ] as const;
 export type Scope = (typeof SCOPES)[number];
 export const SCOPE_LABEL: Record<Scope, string> = {
-  'units:read': 'Машин, бүлгийн жагсаалт унших',
-  'states:read': 'Сүүлийн байршил, төлөв унших',
-  'tracks:read': 'Явсан зам унших',
-  'trips:read': 'Аялал, зогсолт унших',
-  'events:read': 'Анхааруулга унших',
-  'geofences:read': 'Геозон унших',
-  'orders:read': 'Захиалга унших',
-  'orders:write': 'Захиалга нэмэх, засах, цуцлах',
+  'units:read': t('Машин, бүлгийн жагсаалт унших'),
+  'states:read': t('Сүүлийн байршил, төлөв унших'),
+  'tracks:read': t('Явсан зам унших'),
+  'trips:read': t('Аялал, зогсолт унших'),
+  'events:read': t('Анхааруулга унших'),
+  'geofences:read': t('Геозон унших'),
+  'orders:read': t('Захиалга унших'),
+  'orders:write': t('Захиалга нэмэх, засах, цуцлах'),
 };
 /** Маягтын хэсэг: эхнийх нь зөвхөн унших, гадагш өгөх өгөгдөл. */
 export const SCOPE_GROUPS: readonly { title: string; scopes: readonly Scope[] }[] = [
-  { title: 'Машины өгөгдөл', scopes: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read'] },
-  { title: 'Захиалга', scopes: ['orders:read', 'orders:write'] },
+  {
+    title: t('Машины өгөгдөл'),
+    scopes: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read'],
+  },
+  { title: t('Захиалга'), scopes: ['orders:read', 'orders:write'] },
 ];
 const SHORT: Record<Scope, string> = {
-  'units:read': 'машин',
-  'states:read': 'байршил',
-  'tracks:read': 'зам',
-  'trips:read': 'аялал',
-  'events:read': 'анхааруулга',
-  'geofences:read': 'геозон',
-  'orders:read': 'захиалга',
-  'orders:write': 'захиалга нэмэх, засах, цуцлах',
+  'units:read': t('машин'),
+  'states:read': t('байршил'),
+  'tracks:read': t('зам#явсан'),
+  'trips:read': t('аялал'),
+  'events:read': t('анхааруулга'),
+  'geofences:read': t('геозон#олон'),
+  'orders:read': t('захиалга'),
+  'orders:write': t('захиалга нэмэх, засах, цуцлах'),
 };
 const isScope = (s: string): s is Scope => (SCOPES as readonly string[]).includes(s);
 /** Жагсаалтад: «Унших: машин, байршил», «Бичих: захиалга …». Танихгүй scope-ийг нэрээр нь. */
@@ -44,7 +48,10 @@ export function scopeLines(scopes: readonly string[]): string[] {
   const text = (list: readonly string[]) => list.map((s) => (isScope(s) ? SHORT[s] : s)).join(', ');
   const write = scopes.filter((s) => s.endsWith(':write'));
   const read = scopes.filter((s) => !write.includes(s));
-  return [...(read.length > 0 ? [`Унших: ${text(read)}`] : []), ...(write.length > 0 ? [`Бичих: ${text(write)}`] : [])];
+  return [
+    ...(read.length > 0 ? [t('Унших: {0}', text(read))] : []),
+    ...(write.length > 0 ? [t('Бичих: {0}', text(write))] : []),
+  ];
 }
 export const MAX_IPS = 20;
 export const MAX_GROUPS = 50;
@@ -105,9 +112,9 @@ export async function apiKeyUsage(id: string, days: number, fetchFn: typeof fetc
 
 export type Expiry = 'keep' | 'never' | '90' | '365';
 export const EXPIRY_LABEL: Record<Exclude<Expiry, 'keep'>, string> = {
-  '90': '90 хоног',
-  '365': '1 жил',
-  never: 'Хугацаагүй',
+  '90': t('90 хоног'),
+  '365': t('1 жил'),
+  never: t('Хугацаагүй'),
 };
 export function expiresAt(e: Expiry, now: Date): string | null | undefined {
   if (e === 'keep') return undefined;

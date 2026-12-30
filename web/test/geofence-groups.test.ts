@@ -40,7 +40,7 @@ describe('saveGeofenceGroup', () => {
       );
     });
     const run = saveGeofenceGroup(null, { name: 'X', add: ids(6000), remove: [] }, fetchFn as unknown as typeof fetch);
-    await expect(run).rejects.toThrow('503');
+    await expect(run).rejects.toThrow('Дахин оролдоно уу');
     expect(methods).toEqual(['POST', 'PATCH', 'DELETE']);
   });
   it('засах: нэр, нэмэх нэг хүсэлтэд, хасах тусдаа', async () => {

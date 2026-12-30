@@ -1,4 +1,5 @@
 // Геозон (M01, `/v1/geofences`): жагсаах, үүсгэх, засах, устгах. Харах — `positions.view`, өөрчлөх — `geofences.edit`.
+import { httpText } from '@/ui/http-text';
 import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
@@ -92,7 +93,7 @@ export async function call(
         ? hasCode(body, 'module_not_enabled')
           ? t('Энэ модуль байгууллагад тань идэвхгүй байна')
           : t('Харах эсвэл засах эрх танд алга')
-        : (messageOf(body) ?? `HTTP ${String(res.status)}`);
+        : (messageOf(body) ?? httpText(res.status));
     throw new GeofencesError(message, res.status);
   }
   return body;

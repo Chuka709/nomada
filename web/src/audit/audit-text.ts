@@ -1,4 +1,5 @@
 // Бүртгэлийн мөрийг хүний хэлээр. Танихгүй төрөл, талбар, утга (шинэ хувилбарын API) түүхийгээрээ гарна, унахгүй.
+import { t } from '@/i18n/t';
 import { CONDITION_LABEL, SEVERITY_LABEL } from '@/alerts/rule-form';
 import { SCOPE_LABEL } from '@/api-keys/api-keys-api';
 import { type Item, ITEM_LABEL } from '@/billing/module-text';
@@ -356,7 +357,7 @@ export function byDay(
   return out;
 }
 export function dayTitle(day: string, tz: string, now: number): string {
-  if (day === dateTime(now, tz).slice(0, 10)) return 'Өнөөдөр';
-  if (day === dateTime(now - 86_400_000, tz).slice(0, 10)) return 'Өчигдөр';
+  if (day === dateTime(now, tz).slice(0, 10)) return t('Өнөөдөр');
+  if (day === dateTime(now - 86_400_000, tz).slice(0, 10)) return t('Өчигдөр');
   return day;
 }

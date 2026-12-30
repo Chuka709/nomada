@@ -1,4 +1,5 @@
 // Нэвтэрсэн төхөөрөмж (M09, `/v1/me/sessions`).
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
@@ -56,4 +57,4 @@ export async function endUserSessions(user: string, fetchFn: typeof fetch = fetc
 }
 
 export const deviceName = (s: Pick<Session, 'browser' | 'os'>): string =>
-  [s.browser, s.os].filter(Boolean).join(', ') || 'Танигдаагүй хөтөч';
+  [s.browser, s.os].filter(Boolean).join(', ') || t('Танигдаагүй хөтөч');

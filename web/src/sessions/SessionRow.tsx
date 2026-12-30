@@ -1,4 +1,5 @@
 // Нэг нэвтэрсэн төхөөрөмж: өөрийн хуудас, ажилтны цонхонд ижил.
+import { t } from '@/i18n/t';
 import { whenText } from '@/ui/when';
 import { ago } from '@/units/device-api';
 import { deviceName, type Session } from './sessions-api';
@@ -29,11 +30,11 @@ export function SessionRow({
       <div className="ss-row__main">
         <div className="ss-row__name">
           {name}
-          {s.current && <span className="nm-tag">Энэ төхөөрөмж</span>}
+          {s.current && <span className="nm-tag">{t('Энэ төхөөрөмж')}</span>}
         </div>
         <div className="nm-muted">
-          {!s.current && <>Сүүлд {ago(Date.parse(s.last_seen_at), now)}. </>}
-          Нэвтэрсэн: {whenText(s.started_at, new Date(now))}
+          {!s.current && <>{t('Сүүлд {0}.', ago(Date.parse(s.last_seen_at), now))} </>}
+          {t('Нэвтэрсэн: {0}', whenText(s.started_at, new Date(now)))}
           {s.ip && <>. IP&nbsp;{s.ip}</>}
         </div>
       </div>
@@ -42,10 +43,10 @@ export function SessionRow({
           type="button"
           className="nm-btn nm-btn--secondary nm-btn--sm"
           disabled={disabled}
-          aria-label={`${name}: гаргах`}
+          aria-label={t('{0}: гаргах', name)}
           onClick={onEnd}
         >
-          {busy ? 'Гаргаж байна…' : 'Гаргах'}
+          {busy ? t('Гаргаж байна…#төхөөрөмж') : t('Гаргах')}
         </button>
       )}
     </li>

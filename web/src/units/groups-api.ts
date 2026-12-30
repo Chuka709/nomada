@@ -1,5 +1,6 @@
 // Машины бүлэг (M06, `/v1/groups`): жагсаах, үүсгэх, засах, устгах, мод болгох. Харагдах бүлэг ба эрхийг API
 // шийднэ (бүлгээр хязгаарлагдсан хэрэглэгчид зөвхөн өөрийн мод, харагдахгүй дээд бүлэг → `parent_id: null`).
+import { httpText } from '@/ui/http-text';
 import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from './load-states';
@@ -64,7 +65,7 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
   if (block) throw new TenantBlockedError(block);
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    const fallback = res.status === 403 ? t('Бүлэг тохируулах эрх танд алга') : `HTTP ${String(res.status)}`;
+    const fallback = res.status === 403 ? t('Бүлэг тохируулах эрх танд алга') : httpText(res.status);
     throw new GroupsError(messageOf(body) ?? fallback, res.status);
   }
   return body;

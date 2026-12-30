@@ -1,6 +1,7 @@
 'use client';
 
 // Нэг түлхүүрийн хэрэглээ: өдрийн хүсэлт, алдааны шалтгаан.
+import { t } from '@/i18n/t';
 import { useEffect, useState } from 'react';
 import { Dialog } from '@/ui/dialogs';
 import { type ApiKey, apiKeyUsage, type Usage } from './api-keys-api';
@@ -43,9 +44,9 @@ export function UsageDialog({
   const failed = usage?.statuses.filter((s) => s.status >= 400) ?? [];
 
   return (
-    <Dialog title={`«${apiKey.name}» — хэрэглээ`} wide onClose={onClose}>
+    <Dialog title={t('«{0}» — хэрэглээ', apiKey.name)} wide onClose={onClose}>
       <div className="nm-dialog__body ak-usage">
-        <div className="nm-segmented" role="group" aria-label="Хугацаа">
+        <div className="nm-segmented" role="group" aria-label={t('Хугацаа')}>
           {RANGES.map((d) => (
             <button
               key={d}
@@ -55,7 +56,7 @@ export function UsageDialog({
                 setDays(d);
               }}
             >
-              {d} хоног
+              {t('{0} хоног', d)}
             </button>
           ))}
         </div>
@@ -69,26 +70,26 @@ export function UsageDialog({
                 setAttempt((n) => n + 1);
               }}
             >
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
           </div>
         )}
-        {error === null && usage === null && <p className="nm-muted">Ачаалж байна…</p>}
+        {error === null && usage === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
         {error === null && usage !== null && requests === 0 && (
           <div className="nm-empty">
-            <p className="nm-strong">Сүүлийн {usage.days.length} хоногт хүсэлт ирээгүй</p>
-            <p className="nm-muted">Системдээ түлхүүрээ зөв оруулсан эсэхийг шалгана уу.</p>
+            <p className="nm-strong">{t('Сүүлийн {0} хоногт хүсэлт ирээгүй', usage.days.length)}</p>
+            <p className="nm-muted">{t('Системдээ түлхүүрээ зөв оруулсан эсэхийг шалгана уу.')}</p>
           </div>
         )}
         {error === null && usage !== null && requests > 0 && (
           <>
             <dl className="ak-totals">
               <div>
-                <dt>Нийт хүсэлт</dt>
+                <dt>{t('Нийт хүсэлт')}</dt>
                 <dd>{count(requests)}</dd>
               </div>
               <div>
-                <dt>Алдаатай</dt>
+                <dt>{t('Алдаатай#хүсэлт')}</dt>
                 <dd>
                   {count(errors)} <span className="nm-muted">{errorShare(errors, requests)}</span>
                 </dd>
@@ -98,7 +99,7 @@ export function UsageDialog({
             {failed.length > 0 && (
               <section aria-labelledby="ak-why">
                 <h3 id="ak-why" className="ak-usage__title">
-                  Алдааны шалтгаан
+                  {t('Алдааны шалтгаан')}
                 </h3>
                 <ul className="ak-why">
                   {failed.map((s) => {
@@ -118,13 +119,13 @@ export function UsageDialog({
               </section>
             )}
             <details className="ak-days">
-              <summary>Өдрөөр харах</summary>
+              <summary>{t('Өдрөөр харах')}</summary>
               <table className="nm-table">
                 <thead>
                   <tr>
-                    <th>Өдөр</th>
-                    <th className="is-num">Хүсэлт</th>
-                    <th className="is-num">Алдаатай</th>
+                    <th>{t('Өдөр')}</th>
+                    <th className="is-num">{t('Хүсэлт')}</th>
+                    <th className="is-num">{t('Алдаатай#хүсэлт')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -146,7 +147,7 @@ export function UsageDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-          Хаах
+          {t('Хаах')}
         </button>
       </div>
     </Dialog>
@@ -164,12 +165,17 @@ function DayChart({ days }: { days: Usage['days'] }) {
       <figcaption>
         {day ? (
           <span className="nm-num">
-            {day.date}: {count(day.requests)} хүсэлт{day.errors > 0 && `, ${count(day.errors)} алдаатай`}
+            {t(
+              '{0}: {1} хүсэлт{2}',
+              day.date,
+              count(day.requests),
+              day.errors > 0 && t(', {0} алдаатай', count(day.errors)),
+            )}
           </span>
         ) : (
           <>
-            <span className="ak-chart__key">Амжилттай</span>
-            <span className="ak-chart__key is-bad">Алдаатай</span>
+            <span className="ak-chart__key">{t('Амжилттай')}</span>
+            <span className="ak-chart__key is-bad">{t('Алдаатай#хүсэлт')}</span>
           </>
         )}
       </figcaption>

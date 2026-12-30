@@ -1,6 +1,7 @@
 'use client';
 
 // Ажилтны нэвтэрсэн төхөөрөмж: гээгдсэн утас, компьютерыг гаргах. Бүртгэл нь хаагдахгүй.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -50,7 +51,7 @@ export function UserSessions({
     setNote(null);
     try {
       await endUserSession(user.id, s.id);
-      setNote({ text: `${deviceName(s)} төхөөрөмжөөс гаргалаа`, bad: false });
+      setNote({ text: t('{0} төхөөрөмжөөс гаргалаа', deviceName(s)), bad: false });
     } catch (err) {
       setNote({ text: onError(err), bad: !(err instanceof GeofencesError && err.status === 404) });
     }
@@ -61,14 +62,14 @@ export function UserSessions({
   const any = list !== null && (list.data.length > 0 || push > 0);
 
   return (
-    <Dialog title={`${user.display_name}: нэвтэрсэн төхөөрөмж`} onClose={onClose}>
+    <Dialog title={t('{0}: нэвтэрсэн төхөөрөмж', user.display_name)} onClose={onClose}>
       <div className="nm-dialog__body us-sessions">
-        {list === null && !note && <p className="nm-muted">Ачаалж байна…</p>}
+        {list === null && !note && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
         {list?.data.length === 0 && (
           <p className="nm-muted">
             {push > 0
-              ? `Нээлттэй нэвтрэлт алга. Харин ${String(push)} хөтөч анхааруулгын мэдэгдэл авсаар байна`
-              : 'Одоо нэвтэрсэн төхөөрөмж алга'}
+              ? t('Нээлттэй нэвтрэлт алга. Харин {0} хөтөч анхааруулгын мэдэгдэл авсаар байна', String(push))
+              : t('Одоо нэвтэрсэн төхөөрөмж алга')}
           </p>
         )}
         {list !== null && list.data.length > 0 && (
@@ -90,22 +91,23 @@ export function UserSessions({
         </p>
         {any && (
           <p className="nm-muted">
-            Гаргасан ч нууц үгийг нь мэддэг хүн дахин нэвтэрч чадна. Төхөөрөмж гээгдсэн бол нууц үг солих холбоос
-            илгээнэ үү.
+            {t(
+              'Гаргасан ч нууц үгийг нь мэддэг хүн дахин нэвтэрч чадна. Төхөөрөмж гээгдсэн бол нууц үг солих холбоос илгээнэ үү.',
+            )}
           </p>
         )}
         <p className="ss-history">
-          <Link href={`/settings/logins?user=${encodeURIComponent(user.id)}`}>Нэвтрэлтийн түүх</Link>
+          <Link href={`/settings/logins?user=${encodeURIComponent(user.id)}`}>{t('Нэвтрэлтийн түүх')}</Link>
         </p>
       </div>
       <div className="nm-dialog__footer">
         {any && (
           <button type="button" className="nm-btn nm-btn--danger" disabled={busy !== null} onClick={onEndAll}>
-            Бүгдийг гаргах
+            {t('Бүгдийг гаргах')}
           </button>
         )}
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-          Хаах
+          {t('Хаах')}
         </button>
       </div>
     </Dialog>
