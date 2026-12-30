@@ -35,6 +35,11 @@ export function cellText(v: Cell, col: Column, tz: string): string {
   return String(v);
 }
 
+// i18n-raw: API захиалгад монголоор хадгалдаг тогтмол нэр.
+const ALL_UNITS = 'Бүх машин';
+/** Тайлангийн хамрах хүрээ: машин, бүлгийн нэр эсвэл «Бүх машин». */
+export const scopeText = (label: string): string => (label === ALL_UNITS ? t('Бүх машин') : label);
+
 export type Preset = 'today' | 'yesterday' | 'week' | 'month' | 'last_month' | 'custom';
 export const PRESETS: { key: Preset; label: string }[] = [
   { key: 'yesterday', label: t('Өчигдөр') },

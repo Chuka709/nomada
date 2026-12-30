@@ -3,10 +3,11 @@ import { join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { ReportJob } from '../../src/db/reports-db';
+import { catalog, MN } from '../../src/i18n/t';
 import { Charts } from '../../src/reports/charts';
 import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/files';
 import { mapUnit, simplify } from '../../src/reports/map-data';
-import { fit, PDF_TABLE_ROWS, pdfCell, printable, rangeScale, renderPdf, scale } from '../../src/reports/pdf';
+import { fit, PDF_TABLE_ROWS, pdfCell, printable, rangeScale, renderPdf, scale, wrap } from '../../src/reports/pdf';
 import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from '../../src/reports/driver-tables';
 import { decodePoints } from '../../src/reports/point-reader';
 import { ReportRejected } from '../../src/reports/rejected';
@@ -84,7 +85,7 @@ describe('Zone', () => {
 
 const zone = new Zone('Asia/Ulaanbaatar');
 const extras = (x: Partial<Extras> = {}): Extras => ({
-  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], sensors: [], assignments: [], chat: [], until: Date.parse('2026-12-23T00:00:00Z'), ...x,
+  speedLimit: 80, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], sensors: [], assignments: [], chat: [], until: Date.parse('2026-12-23T00:00:00Z'), t: MN, ...x,
 });
 const unit: ReportUnit = { id: 'u', name: 'Машин', plate: '1234УБА', ignition: true, stop_min: 5, stop_speed: 3 };
 const cell = (table: keyof typeof DEFS, row: Row | undefined, key: string) => row?.[DEFS[table].columns.findIndex((c) => c.key === key)];
@@ -323,7 +324,7 @@ describe('файл', () => {
     const t = Date.parse('2026-12-14T00:00:00Z');
     s.write([['<А&Б>\u0001', null, t, t, 43_200_000, 'x', 1.5]]);
     s.write([['=1+1', null, t, t, 0, 'x', null]]);
-    const files = unzip(workbook([['Хугацаа', 'x']], [{ name: 'Зогсолт', entry: s.end(['Нийт', null, null, null, 43_200_000, null, null]) }]));
+    const files = unzip(workbook([['Хугацаа', 'x']], [{ name: 'Зогсолт', entry: s.end(['Нийт', null, null, null, 43_200_000, null, null]) }], 'Тухай'));
     const xml = files.get('xl/worksheets/sheet2.xml') ?? '';
     expect(xml).toContain('&lt;А&amp;Б&gt;</t>');
     expect(Number(/<c s="2"><v>([\d.]+)/.exec(xml)?.[1])).toBeCloseTo(46_370 + 8 / 24, 8);
@@ -394,6 +395,12 @@ describe('PDF', () => {
     expect(pdfCell(null, col('km'), zone)).toBe('–');
     expect(pdfCell(T0, col('time'), zone)).toBe('2026-12-14 08:00:00');
     expect(printable('Өвөрхангай ҮЙЛЧИЛГЭЭ ≥ 5 车😀')).toBe('Өвөрхангай ҮЙЛЧИЛГЭЭ >= 5 ??');
+  });
+  it('урт толгой үг хаяхгүй; орчуулгад фонтод байхгүй тэмдэгт алга', () => {
+    const doc = { widthOfString: (x: string) => x.length } as unknown as Parameters<typeof wrap>[0];
+    expect(wrap(doc, 'Время в пути без связи', 7)).toEqual(['Время в', 'пути', 'без', 'связи']);
+    for (const l of ['en', 'ru'] as const)
+      for (const v of Object.values(catalog(l)).flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x)))) expect(printable(v)).toBe(v);
   });
   it('тэнхлэг, баганын өргөн', () => {
     expect(scale(2700, false)).toEqual({ step: 1000, top: 3000 });
@@ -584,7 +591,7 @@ describe('жолоочийн оноолт, чат', () => {
 describe('runReport', () => {
   const job: ReportJob = {
     tenant_id: 't', id: 'r', attempt: 1, tenant_name: 'A', tables: ['summary', 'stops'], scope_label: 'Бүх машин',
-    from_date: '2026-12-14', to_date: '2026-12-14', timezone: 'Asia/Ulaanbaatar', created_at: new Date(), units_hidden: 1,
+    from_date: '2026-12-14', to_date: '2026-12-14', timezone: 'Asia/Ulaanbaatar', created_at: new Date(), units_hidden: 1, language: 'mn',
     options: { speed_limit_kmh: 80, geofence_ids: [] },
     units: Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: `M${String(i)}`, plate: null, ignition: true, stop_min: 5, stop_speed: 3 })),
   };
@@ -653,6 +660,58 @@ describe('runReport', () => {
     );
     expect(seen.sort()).toEqual(['as0', 'as1', 'bad0', 'bad1', 'ch0', 'ch1', 'ev0', 'ev1', 'rt0', 'rt1', 'sn1']);
     expect(r.tables.map((t) => t.rows)).toEqual([0, 0, 2, 0, 2, 0, 0]);
+  });
+  it.each(['en', 'ru'] as const)('%s: хүснэгт, нүд, график, Excel, CSV бүгд тэр хэлээр', async (language) => {
+    const t0 = Date.parse('2026-12-14T00:00:00Z');
+    const min = 60_000;
+    const put = new Map<string, Buffer>();
+    // Зогсоод, хурдтай яваад, 10 минут тасраад, зогсоод, дахин яваад түр зогсоно; төгсгөлгүй.
+    const drive = points([
+      [0, 0, 0, true], [60, 0, 0, true], [600, 0, 0, true], [660, 1500, 90, true], [720, 3000, 95, true], [780, 4500, 90, true],
+      [1500, 20_000, 90, true], [1560, 21_000, 50, true], [1620, 21_500, 0, false], [2400, 21_500, 0, false],
+      [2460, 23_000, 50, true], [2520, 24_500, 0, true], [2620, 24_500, 0, true], [2680, 26_000, 50, true],
+    ], t0);
+    const stopAt = (n: number, more: Partial<RouteRow['stops'][number]>): RouteRow['stops'][number] => ({
+      name: `S${String(n)}`, address: '', service_s: 60, leg_m: 100, plan_arrive: null, arrived: t0 + n * min, departed: null, manual: true, to: t0,
+      orders: 1, open: 1, drops: 1, delivered: 1, failed: 1, proofs: 0, ...more,
+    });
+    const tank = (name: string): ReportSensor => ({ ...volts, name, kind: 'fuel_level', unit: 'L' });
+    const seenBy = { driver: 'D', written: t0, received: t0 + 10 * min, order: 1, author: null, body: null, file: null, seen: true };
+    const r = await runReport(
+      { ...job, language, tables: [...TABLES], to_date: '2026-12-15', units: job.units.slice(0, 3).map((u, i) => (i === 1 ? { ...u, stop_min: 9 } : u)) },
+      {
+        points: (_, id) => Promise.resolve(id === '2' ? points([]) : drive),
+        badTimes: (_, id) => Promise.resolve(Float64Array.of(t0 + (id === '1' ? 13 : 40) * min)),
+        zones: () => Promise.resolve([{ ...toShape({ kind: 'circle', geometry: { type: 'Point', coordinates: [file.lon, file.lat0] }, radius_m: 500, width_m: null }), name: 'Z' }]),
+        alerts: () => Promise.resolve(['info', 'warning', 'critical'].map((severity) => ({ rule: 'R', severity, start: t0, end: null, maxSpeed: 90, lat: 1, lon: 1, acknowledgedAt: null, acknowledgedBy: null }))),
+        routes: () => Promise.resolve([{ date: '2026-12-14', start_at: t0, has_start: true, started_at: null, planned: false, stops: [
+          stopAt(2, {}), stopAt(1, { delivered: 0, failed: 0, open: 0, drops: 0 }), stopAt(3, { arrived: null }),
+        ] }]),
+        sensors: (_, id) => Promise.resolve(id === '1' ? [] : [tank('T1'), tank('T2'), { ...tank('X'), kind: 'digital' as const }, tank('N')].slice(0, id === '0' ? 4 : 2)),
+        sensorBuckets: (_, id) => Promise.resolve(id === '0' ? [...group([[0, 1, 5], [1, 1, 6]], volts, 0), ...group([[0, 1, 5], [1, 1, 1, 0, false]], volts, 1), ...group([[0, 1, 1]], volts, 2)] : []),
+        assignments: () => Promise.resolve([
+          { driver: 'D', start: t0 - 20 * 60 * min, end: t0 + 5 * min, source: 'manual' }, { driver: 'E', start: t0 + 25 * min, end: null, source: 'app' },
+        ]),
+        chat: () => Promise.resolve([{ ...seenBy, sender: 'driver' }, { ...seenBy, sender: 'staff', file: 'a.pdf', seen: false }]),
+        addresses: (lat) => Promise.resolve(lat.map(() => null)),
+        put: (k, b) => Promise.resolve(void put.set(k, b)),
+      },
+      [],
+      o,
+    );
+    const xlsx = unzip(put.get('reports/t/r/1/report.xlsx') ?? Buffer.alloc(22));
+    const all = [JSON.stringify(r), ...[...put].filter(([k]) => /\.(json|csv)$/.test(k)).map(([, b]) => b.toString('utf8')), ...xlsx.values()].join('\n');
+    if (language === 'en') expect(all.match(/.{0,30}[\u0400-\u04ff]+/g)).toBeNull();
+    // Орос, монгол бичиг адил: орчуулга нь өөр түлхүүр яг тэр чигээрээ үлдээгүйг шалгана.
+    const same = Object.entries(catalog('ru')).filter(([k, v]) => v !== k && (all.includes(`"${k}"`) || all.includes(`>${k}<`)));
+    expect(same).toEqual([]);
+    expect(r.language).toBe(language);
+    expect(r.tables.filter((x) => x.rows === 0).map((x) => x.key)).toEqual([]);
+    expect(r.charts.length).toBeGreaterThan(4);
+    const names = [...(xlsx.get('xl/workbook.xml') ?? '').matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1] ?? '');
+    expect(names).toHaveLength(TABLES.length + 1);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(names.length);
+    for (const n of names) expect(n).toMatch(/^[^[\]:*?/\\]{1,31}$/);
   });
   it('бичилт унавал тайлан унана', async () => {
     const io = { ...unused, points: () => Promise.resolve(still), put: () => Promise.reject(new Error('S3')) };

@@ -1,4 +1,5 @@
 import type { ReportJob } from '../db/reports-db';
+import { MN, type T, translator } from '../i18n/t';
 import { csvHead, csvRow, Sheet, workbook } from './files';
 import { Addresses } from './addresses';
 import { Charts } from './charts';
@@ -11,7 +12,7 @@ import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import type { AssignmentRow, ChatRow } from './driver-tables';
 import { type ReportZone, visitFinder } from './signals';
-import { type AlertRow, DEFS, type ReportUnit, type Row, type TableKey, Totals, unitRows } from './tables';
+import { type AlertRow, type ReportUnit, type Row, type TableDef, tableDefs, type TableKey, Totals, unitRows } from './tables';
 import { addDays, dayStarts, Zone } from './zone';
 
 export class ReportCancelled extends Error {}
@@ -55,20 +56,22 @@ class TableWriter {
 
   constructor(
     readonly key: TableKey,
+    readonly def: TableDef,
     index: number,
+    t: T,
     private readonly zone: Zone,
     private readonly putPage: (table: string, page: number, body: Buffer) => Promise<void>,
   ) {
-    this.totals = new Totals(DEFS[key]);
-    this.sheet = new Sheet(DEFS[key].title, index, DEFS[key].columns, zone);
-    this.#csv = [Buffer.from(csvHead(DEFS[key].columns), 'utf8')];
+    this.totals = new Totals(def, t);
+    this.sheet = new Sheet(def.title, index, def.columns, zone);
+    this.#csv = [Buffer.from(csvHead(def.columns), 'utf8')];
   }
 
   async add(rows: readonly Row[]): Promise<void> {
     if (rows.length === 0) return;
     this.rows += rows.length;
     this.sheet.write(rows);
-    this.#csv.push(Buffer.from(rows.map((r) => csvRow(r, DEFS[this.key].columns, this.zone)).join(''), 'utf8'));
+    this.#csv.push(Buffer.from(rows.map((r) => csvRow(r, this.def.columns, this.zone)).join(''), 'utf8'));
     for (const r of rows) {
       this.totals.add(r);
       if (this.head.length < PDF_TABLE_ROWS) this.head.push(r);
@@ -101,6 +104,9 @@ export interface RunOptions {
  */
 export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o: RunOptions): Promise<ReportResult> {
   const zone = new Zone(job.timezone);
+  const t = translator(job.language);
+  const defs = tableDefs(t);
+  const scope = scopeText(job.scope_label, t);
   const days = dayStarts(zone, job.from_date, job.to_date);
   const from = days[0] ?? 0;
   const to = days.at(-1) ?? 0;
@@ -124,7 +130,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const writers = job.tables.map(
     (key, i) =>
       // 1-р хуудас нь «Тайлангийн тухай».
-      new TableWriter(key, i + 2, zone, (table, page, body) => put(pageKey(job, table, page), body, JSON_TYPE)),
+      new TableWriter(key, defs[key], i + 2, t, zone, (table, page, body) => put(pageKey(job, table, page), body, JSON_TYPE)),
   );
   const wanted = new Set(job.tables);
   // Зөвхөн сонгосон хүснэгтэд хэрэгтэйг уншина.
@@ -133,7 +139,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const until = Math.min(to, Date.now());
   const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[], AssignmentRow[], ChatRow[]]>[] = [];
   const dates = days.slice(1).map((_, i) => addDays(job.from_date, i));
-  const charts = new Charts(wanted, dates);
+  const charts = new Charts(wanted, dates, t);
   const sensorCharts = new SensorCharts(dates);
   const readSensors = async (u: ReportUnit): Promise<SensorDays[]> => {
     const sensors = await io.sensors(job, u.id);
@@ -169,7 +175,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const [points, bad, alerts, plans, sensors, assignments, chat] = data;
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
-      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, assignments, chat, until });
+      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, assignments, chat, until, t });
       total += Object.values(rows).reduce((n, list) => n + list.length, 0);
       if (total > MAX_ROWS) throw new ReportRejected('too_many_rows');
       await addresses.fill(rows);
@@ -193,11 +199,12 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const csv = await w.end();
       await put(fileKey(job, `${w.key}.csv`), csv, 'text/csv; charset=utf-8');
       const totalRow = w.totals.row();
-      sheets.push({ name: DEFS[w.key].title, entry: w.sheet.end(totalRow) });
-      tables.push({ key: w.key, title: DEFS[w.key].title, columns: DEFS[w.key].columns, rows: w.rows, total: totalRow });
-      printed.push(forPrint({ title: DEFS[w.key].title, columns: DEFS[w.key].columns, rows: w.head, total: totalRow, count: w.rows }));
+      sheets.push({ name: w.def.title, entry: w.sheet.end(totalRow) });
+      tables.push({ key: w.key, title: w.def.title, columns: w.def.columns, rows: w.rows, total: totalRow });
+      printed.push(forPrint({ title: w.def.title, columns: w.def.columns, rows: w.head, total: totalRow, count: w.rows }));
     }
     const result: ReportResult = {
+      language: job.language,
       units: job.units.length,
       units_hidden: job.units_hidden,
       units_without_data: empty,
@@ -208,15 +215,16 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       map: routes.length > 0,
       pdf: true,
     };
-    const info = about(job, result, zone);
+    const info = about(job, result, zone, scope, t);
     if (routes.length > 0) await put(fileKey(job, 'map.json'), Buffer.from(JSON.stringify({ units: routes }), 'utf8'), JSON_TYPE);
     const pdf = await renderPdf(
-      { title: 'Тайлан', subtitle: `${job.scope_label} · ${job.from_date} – ${job.to_date} · ${job.tenant_name}`, about: info, charts: result.charts, sensorCharts: result.sensor_charts, tables: printed },
+      { title: t('Тайлан#нэг'), subtitle: `${scope} · ${job.from_date} – ${job.to_date} · ${job.tenant_name}`, about: info, charts: result.charts, sensorCharts: result.sensor_charts, tables: printed },
       zone,
       o.signal,
+      job.language,
     );
     await put(fileKey(job, 'report.pdf'), pdf, 'application/pdf');
-    await put(fileKey(job, 'report.xlsx'), workbook(info, sheets), XLSX_TYPE);
+    await put(fileKey(job, 'report.xlsx'), workbook(info, sheets, t('Тайлангийн тухай')), XLSX_TYPE);
     await Promise.all(puts);
     if (failed !== undefined) throw failed as Error;
     return result;
@@ -243,63 +251,68 @@ export function forPrint(t: PdfTable): PdfTable {
   };
 }
 
-const ABOUT: [TableKey, (job: ReportJob) => string][] = [
-  ['speeding', (j) => `${String(j.options.speed_limit_kmh)} км/ц-ээс дээш, дор хаяж 2 дараалсан цэг.`],
-  ['geofence_visits', (j) =>
-      `${j.options.geofence_ids.length > 0 ? `Сонгосон ${String(j.options.geofence_ids.length)} геозон. ` : 'Бүх геозон. '}Геозоны хилээс 50 метрээс цааш гарсан үед «гарсан» гэж үзнэ. Хоёр цэгийн хооронд дайраад өнгөрснийг илрүүлэхгүй.`],
-  ['engine_hours', () => 'Асаалтын мэдрэгчээр. Мэдээлэл 5 минутаас удаан тасарсан үеийг оруулаагүй. Сул зогсолт: асаалттай мөртлөө 30 секундээс удаан зогссон.'],
-  ['connection', () => 'Явж байхад 5 минут, зогсож байхад 2 цаг ба түүнээс удаан байршил ирээгүй үе.'],
-  ['events', () => 'Анхааруулгын дүрмээр бүртгэгдсэн үйл явдал.'],
-  ['last_data', () => 'Тайлангийн хугацааны доторх сүүлийн байршил.'],
-  ['routes', () =>
-      'Эхлэх өдөр нь тайлангийн хугацаанд орсон маршрут. Зөрүү: сүүлийн цэгт төлөвлөснөөс хэдэн минут хожуу (хасах бол эрт) ирсэн. Хоцорсон: захиалгын амласан цагаас хойш ирсэн. Зайг бүх цэгтээ очсон маршрутад, буцах замгүйгээр харьцуулна; гарсан нь бүртгэгдээгүй бол эхний цэгээс.'],
-  ['sensors', () =>
-      'Өдөр бүрээр, машинд тохируулсан мэдрэгчээр. Дундаж: бичлэгүүдийн дундаж, хугацаагаар жигнээгүй. Өөрчлөлт: өдрийн эхний ба сүүлийн бичлэгийн зөрүү; түлшинд зарцуулалт биш, цэнэглэлт орсон байж болно. Хасагдсан: зөв хүрээнээс гадуур эсвэл унтраалттай үеийн утга. Тохируулга нь тайлан гаргах үеийнх.'],
-  ['driver_assignments', () =>
-      'Гүйлт, хурд нь тухайн жолоочийн хариуцсан хугацаанд, тайлангийн хугацааны дотор. Жолоочгүй явсныг тусдаа мөрөөр харуулна. Устгасан жолоочийн түүх орохгүй.'],
-  ['chat', () =>
-      'Тухайн мөчид энэ машинд оноогдсон жолоочтой бичилцсэн мессеж. Машингүй байх үеийн мессеж орохгүй. Одоо танд харагдахгүй жолоочийн чат орохгүй.'],
-  ['route_stops', () => 'Ирсэн, явсан цагийг GPS-ээр эсвэл гараар бүртгэсэн. Цуцалсан захиалгыг оруулаагүй.'],
+/** API захиалгад монголоор хадгалдаг ганц тогтмол нэр; бусад нь машин, бүлгийн нэр. */
+const scopeText = (label: string, t: T): string => (label === 'Бүх машин' ? t('Бүх машин') : label);
+
+const ABOUT: [TableKey, (job: ReportJob, t: T) => string][] = [
+  ['speeding', (j, t) => t('{0} км/ц-ээс дээш, дор хаяж 2 дараалсан цэг.', j.options.speed_limit_kmh)],
+  ['geofence_visits', (j, t) =>
+      `${j.options.geofence_ids.length > 0 ? t('Сонгосон {0} геозон.', j.options.geofence_ids.length) : t('Бүх геозон.')} ${t('Геозоны хилээс 50 метрээс цааш гарсан үед «гарсан» гэж үзнэ. Хоёр цэгийн хооронд дайраад өнгөрснийг илрүүлэхгүй.')}`],
+  ['engine_hours', (_, t) => t('Асаалтын мэдрэгчээр. Мэдээлэл 5 минутаас удаан тасарсан үеийг оруулаагүй. Сул зогсолт: асаалттай мөртлөө 30 секундээс удаан зогссон.')],
+  ['connection', (_, t) => t('Явж байхад 5 минут, зогсож байхад 2 цаг ба түүнээс удаан байршил ирээгүй үе.')],
+  ['events', (_, t) => t('Анхааруулгын дүрмээр бүртгэгдсэн үйл явдал.')],
+  ['last_data', (_, t) => t('Тайлангийн хугацааны доторх сүүлийн байршил.')],
+  ['routes', (_, t) =>
+      t('Эхлэх өдөр нь тайлангийн хугацаанд орсон маршрут. Зөрүү: сүүлийн цэгт төлөвлөснөөс хэдэн минут хожуу (хасах бол эрт) ирсэн. Хоцорсон: захиалгын амласан цагаас хойш ирсэн. Зайг бүх цэгтээ очсон маршрутад, буцах замгүйгээр харьцуулна; гарсан нь бүртгэгдээгүй бол эхний цэгээс.')],
+  ['sensors', (_, t) =>
+      t('Өдөр бүрээр, машинд тохируулсан мэдрэгчээр. Дундаж: бичлэгүүдийн дундаж, хугацаагаар жигнээгүй. Өөрчлөлт: өдрийн эхний ба сүүлийн бичлэгийн зөрүү; түлшинд зарцуулалт биш, цэнэглэлт орсон байж болно. Хасагдсан: зөв хүрээнээс гадуур эсвэл унтраалттай үеийн утга. Тохируулга нь тайлан гаргах үеийнх.')],
+  ['driver_assignments', (_, t) =>
+      t('Гүйлт, хурд нь тухайн жолоочийн хариуцсан хугацаанд, тайлангийн хугацааны дотор. Жолоочгүй явсныг тусдаа мөрөөр харуулна. Устгасан жолоочийн түүх орохгүй.')],
+  ['chat', (_, t) =>
+      t('Тухайн мөчид энэ машинд оноогдсон жолоочтой бичилцсэн мессеж. Машингүй байх үеийн мессеж орохгүй. Одоо танд харагдахгүй жолоочийн чат орохгүй.')],
+  ['route_stops', (_, t) => t('Ирсэн, явсан цагийг GPS-ээр эсвэл гараар бүртгэсэн. Цуцалсан захиалгыг оруулаагүй.')],
 ];
 
 const LISTED = 10;
 /** Машинууд өөр өөр босготой бол нийтлэг нь эхэнд, бусдыг нэрээр: тоо яагаад өөр байгааг тайлангаас нь ойлгоно. */
-export function stopText(units: readonly ReportUnit[]): string {
+export function stopText(units: readonly ReportUnit[], t: T = MN): string {
   const groups = new Map<string, ReportUnit[]>();
   for (const u of units) {
-    const key = `Хурд ${String(u.stop_speed)} км/ц-ээс бага, ${String(u.stop_min)} минут ба түүнээс удаан`;
+    const key = t('Хурд {0} км/ц-ээс бага, {1} минут ба түүнээс удаан', u.stop_speed, u.stop_min);
     groups.set(key, [...(groups.get(key) ?? []), u]);
   }
-  const names = (list: readonly ReportUnit[]): string =>
-    list.slice(0, LISTED).map((u) => u.name).join(', ') + (list.length > LISTED ? ` болон өөр ${String(list.length - LISTED)}` : '');
+  const names = (list: readonly ReportUnit[]): string => {
+    const first = list.slice(0, LISTED).map((u) => u.name).join(', ');
+    return list.length > LISTED ? t('{0} болон өөр {1}', first, list.length - LISTED) : first;
+  };
   const [main, ...rest] = [...groups].sort((a, b) => b[1].length - a[1].length);
   return [
     `${main?.[0] ?? ''}.`,
     ...rest.map(([rule, list]) => `${names(list)}: ${rule.toLowerCase()}.`),
-    'Түр зогсолт: 30 секундээс удаан ч энэ хугацаанд хүрээгүй.',
+    t('Түр зогсолт: 30 секундээс удаан ч энэ хугацаанд хүрээгүй.'),
   ].join(' ');
 }
 
-function about(job: ReportJob, r: ReportResult, zone: Zone): [string, string][] {
+function about(job: ReportJob, r: ReportResult, zone: Zone, scope: string, t: T): [string, string][] {
   return [
-    ['Байгууллага', job.tenant_name],
-    ['Хугацаа', `${job.from_date} – ${job.to_date}`],
-    ['Цагийн бүс', job.timezone],
-    ['Хамрах хүрээ', `${job.scope_label} (${String(r.units)} машин)`],
+    [t('Байгууллага'), job.tenant_name],
+    [t('Хугацаа#тайлан'), `${job.from_date} – ${job.to_date}`],
+    [t('Цагийн бүс'), job.timezone],
+    [t('Хамрах хүрээ'), `${scope} (${t('{0} машин', r.units)})`],
     ...(r.units_hidden > 0
-      ? ([['Орхигдсон', `${String(r.units_hidden)} машиныг харах эрх хасагдсан эсвэл устгасан`]] as [string, string][])
+      ? ([[t('Орхигдсон'), t('{0} машиныг харах эрх хасагдсан эсвэл устгасан', r.units_hidden)]] as [string, string][])
       : []),
-    ['Мэдээлэлгүй машин', String(r.units_without_data)],
-    ['Үүсгэсэн', zone.text(Date.now())],
-    ['Зогсолт', stopText(job.units)],
+    [t('Мэдээлэлгүй машин'), String(r.units_without_data)],
+    [t('Үүсгэсэн#огноо'), zone.text(Date.now())],
+    [t('Зогсолт'), stopText(job.units, t)],
     [
-      'Холбоогүй гүйлт',
-      'Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, дундаж хурдад ороогүй. Бодит зам үүнээс урт байж болно.',
+      t('Холбоогүй гүйлт'),
+      t('Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, дундаж хурдад ороогүй. Бодит зам үүнээс урт байж болно.'),
     ],
-    ['Дээд хурд', '200 км/ц-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.'],
-    ...(job.tables.some((k) => DEFS[k].columns.some((c) => c.type === 'point'))
-      ? ([['Газар', 'Засаг захиргааны хил ба 60 метрийн доторх нэртэй гудамж, замаар. Эх сурвалж: ГЗБГЗЗГ, © OpenStreetMap contributors.']] as [string, string][])
+    [t('Дээд хурд'), t('200 км/ц-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.')],
+    ...(r.tables.some((x) => x.columns.some((c) => c.type === 'point'))
+      ? ([[t('Газар'), t('Засаг захиргааны хил ба 60 метрийн доторх нэртэй гудамж, замаар. Эх сурвалж: ГЗБГЗЗГ, © OpenStreetMap contributors.')]] as [string, string][])
       : []),
-    ...ABOUT.filter(([key]) => job.tables.includes(key)).map(([key, text]): [string, string] => [DEFS[key].title, text(job)]),
+    ...ABOUT.filter(([key]) => job.tables.includes(key)).map(([key, text]): [string, string] => [r.tables.find((x) => x.key === key)?.title ?? '', text(job, t)]),
   ];
 }

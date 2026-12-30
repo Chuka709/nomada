@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { toShape } from '../alerts/zones';
+import { type Language, LANGUAGES } from '../i18n/t';
 import type { AssignmentRow, ChatRow } from '../reports/driver-tables';
 import type { ReportResult } from '../reports/result';
 import { RouteRow } from '../reports/route-tables';
@@ -36,7 +37,8 @@ export const ReportOptions = z.object({
   speed_limit_kmh: z.number().default(80),
   geofence_ids: z.array(z.string()).default([]),
 });
-export type ReportJob = z.infer<typeof Job> & { options: z.infer<typeof ReportOptions> };
+/** `language` — захиалагчийн хэл, эхлэх үед нь (ADR-0032). */
+export type ReportJob = z.infer<typeof Job> & { options: z.infer<typeof ReportOptions>; language: Language };
 /** Эх өгөгдлийг уншиж чадсангүй: түр саатал, дахин оролдоно. */
 export class ReportsDbUnavailableError extends Error {}
 const ZoneRow = z.object({
@@ -77,8 +79,8 @@ export class ReportsDb {
     const { rows } = await this.#pool.query('SELECT * FROM app.claim_report_run()');
     if (rows[0] === undefined) return null;
     const job = Job.parse(rows[0]);
-    const o = await this.#pool.query<{ o: unknown }>('SELECT app.report_options($1, $2, $3) AS o', [job.tenant_id, job.id, job.attempt]);
-    return { ...job, options: ReportOptions.parse(o.rows[0]?.o ?? {}) };
+    const o = await this.#pool.query<{ o: unknown; l: unknown }>('SELECT app.report_options($1, $2, $3) AS o, app.report_language($1, $2, $3) AS l', [job.tenant_id, job.id, job.attempt]);
+    return { ...job, options: ReportOptions.parse(o.rows[0]?.o ?? {}), language: z.enum(LANGUAGES).catch('mn').parse(o.rows[0]?.l) };
   }
 
   async zones(j: ReportJob): Promise<ReportZone[]> {

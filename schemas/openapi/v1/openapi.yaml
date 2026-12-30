@@ -13161,8 +13161,12 @@ components:
                 type: integer
     ReportResult:
       type: object
-      required: [units, units_hidden, units_without_data, tables, charts, sensor_charts, sensor_charts_more, map, pdf]
+      required: [language, units, units_hidden, units_without_data, tables, charts, sensor_charts, sensor_charts_more, map, pdf]
       properties:
+        language:
+          type: string
+          enum: [mn, en, ru]
+          description: Хүснэгт, баганын нэр, тайлбар, файлын хэл. Гаргах үед захиалагчийн сонгосон хэл.
         sensor_charts:
           type: array
           description: Эхний 12 нь. `positions.view` эрхгүй бол хоосон.

@@ -179,7 +179,7 @@ export class Sheet {
 export function workbook(
   about: readonly (readonly [string, string])[],
   sheets: readonly { name: string; entry: Entry }[],
-  aboutName = 'Тайлангийн тухай',
+  aboutName: string,
 ): Buffer {
   const file = (name: string, text: string): Entry => {
     const m = new Member(name);

@@ -1,4 +1,5 @@
 // Тайлангийн график: зөвхөн хүснэгтийн мөрөөс тооцно, тиймээс хүснэгттэй зөрөхгүй (ADR-0020 §4).
+import { MN, type T } from '../i18n/t';
 import type { Chart } from './result';
 import { DEFS, type Row, type TableKey } from './tables';
 
@@ -34,7 +35,7 @@ const SOURCES: Source[] = [
   { key: 'engine_unit', title: 'Мото цаг машинаар', kind: 'unit', table: 'engine_hours', ...ENGINE },
   { key: 'speeding_unit', title: 'Хурд хэтрэлт машинаар', kind: 'unit', table: 'speeding', unit: 'удаа', series: ['Хэтрэлт'], pick: () => [1] },
   {
-    key: 'route_unit', title: 'Амласан цагтаа очсон цэг', kind: 'unit', table: 'routes', unit: 'цэг', series: ['Цагтаа', 'Хоцорсон'],
+    key: 'route_unit', title: 'Амласан цагтаа очсон цэг', kind: 'unit', table: 'routes', unit: 'цэг#тоо', series: ['Цагтаа', 'Хоцорсон'],
     pick: (cell) => [num(cell('on_time')), num(cell('late'))],
   },
 ];
@@ -43,7 +44,11 @@ const SOURCES: Source[] = [
 export class Charts {
   readonly #sources: { def: Source; sums: Map<string, { label: string; values: number[] }> }[];
 
-  constructor(tables: ReadonlySet<TableKey>, private readonly dates: readonly string[]) {
+  constructor(
+    tables: ReadonlySet<TableKey>,
+    private readonly dates: readonly string[],
+    private readonly t: T = MN,
+  ) {
     this.#sources = SOURCES.filter((s) => tables.has(s.table) && (s.kind === 'unit' || dates.length > 1)).map((def) => ({ def, sums: new Map() }));
   }
 
@@ -76,10 +81,10 @@ export class Charts {
           : some.sort((a, b) => total(b) - total(a) || a.label.localeCompare(b.label)).slice(0, TOP_UNITS);
       out.push({
         key: def.key,
-        title: def.title,
-        unit: def.unit,
+        title: this.t(def.title),
+        unit: this.t(def.unit),
         kind: def.kind,
-        series: def.series,
+        series: def.series.map((s) => this.t(s)),
         labels: list.map((x) => x.label),
         values: def.series.map((_, i) => list.map((x) => round(num(x.values[i])))),
         more: def.kind === 'unit' ? Math.max(0, some.length - TOP_UNITS) : 0,

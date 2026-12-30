@@ -29,6 +29,7 @@ INSERT INTO users (id, tenant_id, email, display_name, role_id, unit_access) VAL
 INSERT INTO user_unit_groups (tenant_id, user_id, group_id) VALUES
   (:T, 'ea000000-0000-7000-8000-000000000302', 'ea000000-0000-7000-8000-0000000000a1');
 
+UPDATE users SET language = 'ru' WHERE tenant_id = :T;
 UPDATE units SET stop_min_minutes = 12, stop_speed_kmh = 6 WHERE id = 'ea000000-0000-7000-8000-000000000101';
 
 CREATE FUNCTION pg_temp.expect_eq(actual text, expected text, label text) RETURNS void
@@ -201,6 +202,14 @@ SELECT pg_temp.expect_eq(pg_temp.zones(0), NULL, 'эхлээгүй тайлан�
 SELECT pg_temp.expect_eq(pg_temp.claim(), 'Тайлан A/8/1/0/Б машин+(12,6)', '8 дахь');
 SET LOCAL ROLE gps_reports;
 SELECT pg_temp.expect_eq(app.report_options(:T, :R, 1) ->> 'speed_limit_kmh', '90', 'тохиргоо');
+SELECT pg_temp.expect_eq(app.report_language(:T, :R, 1), 'mn', 'languages функцгүй: сонгосон хэл үйлчлэхгүй');
+RESET ROLE;
+INSERT INTO platform.staff (id, idp_subject, email, display_name, role)
+  VALUES ('ea000000-0000-7000-8000-0000000000f1', 'kc-rep-lang', 'rep-lang@staff.test', 'Rep', 'super_admin');
+INSERT INTO tenant_flags (tenant_id, flag, enabled_by) VALUES (:T, 'languages', 'ea000000-0000-7000-8000-0000000000f1');
+SET LOCAL ROLE gps_reports;
+SELECT pg_temp.expect_eq(app.report_language(:T, :R, 1), 'ru', 'захиалагчийн хэл');
+SELECT pg_temp.expect_eq(app.report_language(:T, :R, 2), NULL, 'хэл: өөр оролдлогынх биш');
 SELECT pg_temp.expect_eq(pg_temp.zones(1), 'ГаражPoint', 'сонгосон геозон, өөр tenant-ийнх орохгүй');
 SELECT pg_temp.expect_eq(pg_temp.zones(2), NULL, 'өөр оролдлогынх биш');
 SELECT pg_temp.expect_eq(pg_temp.events(1), 'Хурд 1/A1', 'хугацаан доторх анхааруулга, хүлээн авсан хүн');

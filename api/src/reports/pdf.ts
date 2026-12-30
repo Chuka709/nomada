@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
+import { type Language, type T, translator } from '../i18n/t';
 import { duration } from './files';
 import type { Chart, SensorChart } from './result';
 import type { Cell, Column, Row } from './tables';
@@ -51,7 +52,7 @@ let fonts: { regular: Buffer; bold: Buffer } | undefined;
 export const loadFonts = (): { regular: Buffer; bold: Buffer } =>
   (fonts ??= { regular: readFileSync(join(FONTS, 'plex-sans-400.ttf')), bold: readFileSync(join(FONTS, 'plex-sans-600.ttf')) });
 
-/** Фонтод байхгүй тэмдэгт (иероглиф, emoji) хоосон дөрвөлжин болохгүй. */
+/** Фонтод байхгүй тэмдэгт (иероглиф, emoji) хоосон дөрвөлжин болохгүй. i18n-raw: нэхэмжлэл монгол хэвээр. */
 export const printable = (s: string): string =>
   s.replaceAll('₮', 'төг').replaceAll('≥', '>=').replaceAll('≤', '<=').replace(/[^\u0020-\u00ff\u0401-\u045f\u0490-\u0491\u04ae-\u04af\u04e8-\u04e9–—‘’“”…№\n]/gu, '?');
 
@@ -103,15 +104,15 @@ export function fit(natural: readonly number[], text: readonly boolean[], avail:
   const now = out.reduce((a, b) => a + b, 0);
   return now <= avail ? out : out.map((w) => (w * avail) / now);
 }
-/** Гарчгийг өргөндөө багтааж ≤ 3 мөр болгоно. */
-function wrap(doc: Doc, s: string, w: number): string[] {
+/** Гарчгийг өргөндөө багтааж мөрлөнө; үг хаяхгүй (багана хамгийн урт үгээсээ нарийн биш). */
+export function wrap(doc: Doc, s: string, w: number): string[] {
   const lines: string[] = [];
   for (const word of s.split(' ')) {
     const last = lines.at(-1);
     if (last !== undefined && width(doc, `${last} ${word}`) <= w) lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
-  return lines.slice(0, 3).map((l) => clip(doc, l, w + 0.5));
+  return lines.map((l) => clip(doc, l, w + 0.5));
 }
 
 /** Өргөн хүснэгтийн нүд: хоёр хүртэл мөр, илүүг нь «…»-ээр. */
@@ -133,7 +134,7 @@ function heading(doc: Doc, title: string, note: string, y: number): number {
 }
 
 /** `start`-аас зурж, дууссан өндрийг буцаана; гарчиг, хэдэн мөр багтахгүй бол шинэ хуудаснаас. */
-function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, start: number): number {
+function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, start: number, say: T): number {
   const cells = rows.map((r) => t.columns.map((c, i) => pdfCell(r[i] ?? null, c, zone)));
   const total = t.total?.map((v, i) => (v === null ? '' : pdfCell(v, t.columns[i] as Column, zone)));
   const measure = (split: boolean): number[] => t.columns.map((c, i) => {
@@ -210,7 +211,7 @@ function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, star
     return at + height;
   };
 
-  const note = rows.length < t.count ? `${number(t.count, 0)} мөр. Эхний ${number(rows.length, 0)}-г хэвлэв, бүгдийг Excel, CSV файлаас` : `${number(t.count, 0)} мөр`;
+  const note = rows.length < t.count ? say('{0} мөр. Эхний {1}-г хэвлэв, бүгдийг Excel, CSV файлаас', number(t.count, 0), number(rows.length, 0)) : say('{0} мөр', number(t.count, 0));
   let from = start;
   if (from > MARGIN && from + 22 + headHeight + Math.min(4, cells.length + 1) * ROW > BOTTOM) {
     doc.addPage();
@@ -219,7 +220,7 @@ function drawTable(doc: Doc, t: PdfTable, rows: readonly Row[], zone: Zone, star
   let y = heading(doc, t.title, note, from);
   if (t.count === 0) {
     doc.fontSize(9).fillColor(MUTED);
-    put(doc, 'Энэ хугацаанд бичлэг алга.', MARGIN, y);
+    put(doc, say('Энэ хугацаанд бичлэг алга.'), MARGIN, y);
     return y + ROW;
   }
   y = head(y);
@@ -236,7 +237,7 @@ export function scale(max: number, whole: boolean): { step: number; top: number 
   return { step, top: Math.max(step, Math.ceil(max / step - 1e-9) * step) };
 }
 
-function drawChart(doc: Doc, c: Chart, x: number, y: number, w: number, h: number): void {
+function drawChart(doc: Doc, c: Chart, x: number, y: number, w: number, h: number, say: T): void {
   doc.font('bold').fontSize(9.5).fillColor(INK);
   put(doc, `${c.title}, ${c.unit}`, x, y);
   doc.font('regular').fontSize(7.5).fillColor(MUTED);
@@ -281,7 +282,7 @@ function drawChart(doc: Doc, c: Chart, x: number, y: number, w: number, h: numbe
     });
     if (c.more > 0) {
       doc.fillColor(MUTED);
-      put(doc, `Өөр ${number(c.more, 0)} машин хүснэгтэд`, x + labelW, y0 + names.length * slot + 2);
+      put(doc, say('Өөр {0} машин хүснэгтэд', number(c.more, 0)), x + labelW, y0 + names.length * slot + 2);
     }
     return;
   }
@@ -325,8 +326,8 @@ export function rangeScale(min: number, max: number): number[] {
 }
 
 /** Өдөр бүрийн бага–их зурвас, дунджийн зураас. */
-function drawSensorChart(doc: Doc, c: SensorChart, x: number, y: number, w: number, h: number): void {
-  const key = 'Бага–их, зураас нь дундаж';
+function drawSensorChart(doc: Doc, c: SensorChart, x: number, y: number, w: number, h: number, say: T): void {
+  const key = say('Бага–их, зураас нь дундаж');
   doc.font('regular').fontSize(7.5).fillColor(MUTED);
   const keyW = width(doc, key);
   put(doc, key, x + w - keyW, y + 2);
@@ -362,10 +363,11 @@ function drawSensorChart(doc: Doc, c: SensorChart, x: number, y: number, w: numb
   });
 }
 
-export async function renderPdf(r: PdfInput, zone: Zone, signal: AbortSignal): Promise<Buffer> {
+export async function renderPdf(r: PdfInput, zone: Zone, signal: AbortSignal, lang: Language = 'mn'): Promise<Buffer> {
+  const say = translator(lang);
   const f = loadFonts();
   const doc = new PDFDocument({
-    size: 'A4', layout: 'landscape', margin: 0, bufferPages: true, font: f.regular as unknown as string, lang: 'mn',
+    size: 'A4', layout: 'landscape', margin: 0, bufferPages: true, font: f.regular as unknown as string, lang,
     info: { Title: `${r.title} ${r.subtitle}`, Creator: 'Nomada', Producer: 'Nomada' },
   });
   const chunks: Buffer[] = [];
@@ -404,10 +406,10 @@ export async function renderPdf(r: PdfInput, zone: Zone, signal: AbortSignal): P
   const ch = (BOTTOM - MARGIN - 24) / 2;
   const drawings = [
     ...r.charts.map((c) => (x: number, top: number) => {
-      drawChart(doc, c, x, top, cw, ch);
+      drawChart(doc, c, x, top, cw, ch, say);
     }),
     ...r.sensorCharts.map((c) => (x: number, top: number) => {
-      drawSensorChart(doc, c, x, top, cw, ch);
+      drawSensorChart(doc, c, x, top, cw, ch, say);
     }),
   ];
   drawings.forEach((draw, i) => {
@@ -426,7 +428,7 @@ export async function renderPdf(r: PdfInput, zone: Zone, signal: AbortSignal): P
       doc.addPage();
       end = MARGIN - 24;
     }
-    end = drawTable(doc, t, rows, zone, end + 24);
+    end = drawTable(doc, t, rows, zone, end + 24, say);
     // Түрээс сунгах, /healthz хариулах боломж.
     await new Promise<void>((resolve) => setImmediate(resolve));
   }

@@ -9,7 +9,7 @@ import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
 import { TenantBlockedError } from '@/units/load-states';
 import { NewReport } from './NewReport';
-import { isOpen, period, statusText } from './report-format';
+import { isOpen, period, statusText, scopeText } from './report-format';
 import { ReportResult } from './ReportResult';
 import { cancelRun, getRun, listRuns, type ReportRun } from './reports-api';
 
@@ -141,7 +141,7 @@ export default function ReportsView({ selected }: { selected: string | null }) {
                     select(r.id);
                   }}
                 >
-                  <span className="rep-item__name">{r.schedule_name ?? r.scope_label}</span>
+                  <span className="rep-item__name">{r.schedule_name ?? scopeText(r.scope_label)}</span>
                   <span className={`rep-item__status is-${r.status}`}>{statusText(r)}</span>
                   <span className="nm-muted rep-item__period">
                     {period(r)}
