@@ -23,8 +23,10 @@ command -v java >/dev/null || die "java олдсонгүй — JDK 21 суулг
 
 info "Stream-ийг build хийж байна (gradle installDist)"
 (cd "$ROOT/stream" && ./gradlew --quiet installDist) || die "Stream build амжилтгүй"
-# /metrics (:9401, alerts :9402, routes :9405) — local-д зөвхөн 127.0.0.1 (docs/17 дүрэм 6). relay/dlq-replay-д хамаарахгүй.
-if [[ "${1:-}" != relay && "${1:-}" != dlq-replay && " $* " != *" --metrics-host"* ]]; then
+# /metrics (:9401, alerts :9402, routes :9405, relay :9409) — local-д зөвхөн 127.0.0.1 (docs/17 дүрэм 6). dlq-replay-д хамаарахгүй.
+if [[ "${1:-}" != dlq-replay && " $* " != *" --metrics-host"* ]]; then
   set -- "$@" --metrics-host=127.0.0.1
 fi
+# Үгүй бол `::ffff:127.0.0.1` дээр сонсдог: WSL түүнийг Windows, Docker руу дамжуулдаггүй.
+export JAVA_OPTS="${JAVA_OPTS:-} -Djava.net.preferIPv4Stack=true"
 exec "$ROOT/stream/build/install/stream/bin/stream" "$@"

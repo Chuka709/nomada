@@ -1,0 +1,75 @@
+# Үйлчилгээний зорилт (SLO) ба алдааны төсөв. Утга, шийдвэр гаргах журам: docs/18-slo.md. Хариу арга хэмжээ:
+# infra/runbooks/service-alerts.md. Шалгах: scripts/ci/monitoring-check.sh
+#
+# Нэмэлт SLO: `slo:events:rate5m`, `slo:errors:rate5m`, `slo:budget:ratio` гурвыг нэг `slo` шошготой нэмнэ; доорх бусад нь
+# өөрөө хамаарна. `or vector(0)` — алдаа нэг ч удаа гараагүй бол цуваа нь байдаггүй.
+groups:
+  - name: slo-events
+    interval: 1m
+    rules:
+      # 1. Бүтэн зам, гаднаас: канар төхөөрөмж → gateway → Kafka → stream → API (99.9%). Систем бүхэлдээ унасныг үүгээр мэднэ.
+      - { record: slo:budget:ratio, labels: { slo: canary }, expr: vector(0.001) }
+      - { record: slo:events:rate5m, labels: { slo: canary }, expr: 'sum(rate(canary_checks_total[5m]))' }
+      - { record: slo:errors:rate5m, labels: { slo: canary }, expr: 'sum(rate(canary_checks_total{result!="ok"}[5m])) or vector(0)' }
+      # 2. API-ийн хүсэлт (99.9%): 5xx, эсвэл 5 секундэд хариу өгөөгүй. API огт асаагүй бол хүсэлт тоологдохгүй: 1 ба ServiceDown.
+      - { record: slo:budget:ratio, labels: { slo: api }, expr: vector(0.001) }
+      - { record: slo:events:rate5m, labels: { slo: api }, expr: 'sum(rate(api_slo_requests_total[5m]))' }
+      - { record: slo:errors:rate5m, labels: { slo: api }, expr: 'sum(rate(api_slo_requests_total{result="error"}[5m])) or vector(0)' }
+      # 3. Байршил gateway-д ирснээс вэб рүү гартал 2 секундээс бага (99%).
+      - { record: slo:budget:ratio, labels: { slo: position }, expr: vector(0.01) }
+      - { record: slo:events:rate5m, labels: { slo: position }, expr: 'sum(rate(stream_publish_latency_seconds_count{sink="centrifugo"}[5m]))' }
+      - record: slo:errors:rate5m
+        labels: { slo: position }
+        expr: >-
+          sum(rate(stream_publish_latency_seconds_count{sink="centrifugo"}[5m]))
+          - sum(rate(stream_publish_latency_seconds_bucket{sink="centrifugo",le="2.0"}[5m]))
+      # 4. Анхааруулга үүссэнээс хүргэтэл 5 секундээс бага (99%). Нэгтгэсэн мэдэгдэл орохгүй (зориуд хүлээлгэдэг).
+      - { record: slo:budget:ratio, labels: { slo: notification }, expr: vector(0.01) }
+      - { record: slo:events:rate5m, labels: { slo: notification }, expr: 'sum(rate(notify_delivery_seconds_count[5m]))' }
+      - record: slo:errors:rate5m
+        labels: { slo: notification }
+        expr: 'sum(rate(notify_delivery_seconds_count[5m])) - sum(rate(notify_delivery_seconds_bucket{le="5.0"}[5m]))'
+
+  - name: slo-burn
+    interval: 1m
+    rules:
+      # 1 = төсвийг яг 30 хоногт дуусгах хурд. 14.4 = 2 хоногт. 30d-ийн утга нь зарцуулсан хувь өөрөө.
+      - { record: 'slo:burn:5m', expr: 'slo:errors:rate5m / slo:events:rate5m / on(slo) slo:budget:ratio' }
+      - { record: 'slo:burn:30m', expr: 'sum_over_time(slo:errors:rate5m[30m]) / sum_over_time(slo:events:rate5m[30m]) / on(slo) slo:budget:ratio' }
+      - { record: 'slo:burn:1h', expr: 'sum_over_time(slo:errors:rate5m[1h]) / sum_over_time(slo:events:rate5m[1h]) / on(slo) slo:budget:ratio' }
+      - { record: 'slo:burn:6h', expr: 'sum_over_time(slo:errors:rate5m[6h]) / sum_over_time(slo:events:rate5m[6h]) / on(slo) slo:budget:ratio' }
+      - { record: 'slo:burn:3d', expr: 'sum_over_time(slo:errors:rate5m[3d]) / sum_over_time(slo:events:rate5m[3d]) / on(slo) slo:budget:ratio' }
+      - { record: 'slo:burn:30d', expr: 'sum_over_time(slo:errors:rate5m[30d]) / sum_over_time(slo:events:rate5m[30d]) / on(slo) slo:budget:ratio' }
+
+  - name: slo-alerts
+    rules:
+      # Хоёр цонх: урт нь санамсаргүй ганц алдааг, богино нь аль хэдийн сэргэснийг ялгана. Цөөн үйл явдалтай (шөнийн) цагт
+      # нэг алдаа их хувь болдог тул цагт 20-оос доош бол энэ дүрэм чимээгүй: ServiceDown, NotifyBacklog зэрэг барина.
+      - alert: SloBurnFast
+        expr: >-
+          (slo:burn:1h > 14.4 and slo:burn:5m > 14.4
+          or slo:burn:6h > 6 and slo:burn:30m > 6)
+          and on(slo) avg_over_time(slo:events:rate5m[1h]) * 3600 >= 20
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "SLO хурдан алдагдаж байна: {{ $labels.slo }}"
+          description: "Алдааны төсөв зөвшөөрснөөс {{ $value | humanize }} дахин хурдан дуусаж байна."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: SloBurnSlow
+        expr: slo:burn:3d > 1 and slo:burn:6h > 1
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "SLO аажмаар алдагдаж байна: {{ $labels.slo }}"
+          description: "Энэ хэвээр бол сарын төсөв хүрэлцэхгүй ({{ $value | humanize }} дахин)."
+          runbook: infra/runbooks/service-alerts.md
+      # docs/12: төсвийн 50% зарцуулагдвал шинэ боломжийн release-ийг зогсооно. Эхний 3 хоногт хэмжилт цөөн тул дуугарахгүй.
+      - alert: SloBudgetHalf
+        expr: slo:burn:30d > 0.5 and on(slo) slo:events:rate5m offset 3d
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Алдааны төсвийн тал нь дууссан: {{ $labels.slo }}"
+          description: "Сүүлийн 30 хоногийн төсвийн {{ $value | humanizePercentage }} зарцуулагдсан: шинэ боломжийн release зогсоно."
+          runbook: infra/runbooks/service-alerts.md

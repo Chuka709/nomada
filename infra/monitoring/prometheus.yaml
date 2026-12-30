@@ -1,0 +1,16 @@
+# Prometheus-ийн тохиргоо: job-ийн нэрийг дүрэм, самбар ашигладаг, өөрчилж болохгүй. Энэ файл local хаягтай (`make dev-monitoring`);
+# production-д зөвхөн `targets` солигдоно (docs/18-slo.md).
+global: { scrape_interval: 15s, scrape_timeout: 5s, evaluation_interval: 15s }
+rule_files: [slo.rules.yaml, service.rules.yaml, backup.rules.yaml]
+scrape_configs:
+  - { job_name: gateway, static_configs: [ { targets: ["host.docker.internal:9400"] } ] }
+  - { job_name: stream, static_configs: [ { targets: ["host.docker.internal:9401"] } ] }
+  - { job_name: alerts, static_configs: [ { targets: ["host.docker.internal:9402"] } ] }
+  - { job_name: routes, static_configs: [ { targets: ["host.docker.internal:9405"] } ] }
+  - { job_name: relay, static_configs: [ { targets: ["host.docker.internal:9409"] } ] }
+  - { job_name: api, static_configs: [ { targets: ["host.docker.internal:9408"] } ] }
+  - { job_name: notify, static_configs: [ { targets: ["host.docker.internal:9403"] } ] }
+  - { job_name: reports, static_configs: [ { targets: ["host.docker.internal:9404"] } ] }
+  - { job_name: dispatch, static_configs: [ { targets: ["host.docker.internal:9406"] } ] }
+  - { job_name: purge, static_configs: [ { targets: ["host.docker.internal:9407"] } ] }
+  - { job_name: canary, static_configs: [ { targets: ["host.docker.internal:9410"] } ] }

@@ -51,7 +51,7 @@ Sink биш, бүтэн замыг (Kafka, stream, ClickHouse, Valkey, Centrifug
 ## Канар (`canary`)
 `make dev-canary` (`scripts/dev/canary.sh`) эсвэл `simulator canary --unit-id=<uuid>`: `--interval` (30s) тутам нэг бичлэг илгээж ACK-ийг (`--ack-timeout`), дараа нь нийтийн API-д `GET /v1/states`-д харагдахыг (`--visible-timeout`, 0.5 сек тутам) шалгана (docs/11 «Синтетик шалгалт»).
 - Бичлэгийг төхөөрөмжийн цаг (секунд) ба шалгалт бүрт өөр байршлаар таньдаг. Тиймээс ижил машинд өөр төхөөрөмж бичсэн ч буруу «амжилт» гарахгүй.
-- Үр дүн: `ok`, `ack_timeout`, `gateway_error`, `not_visible`, `api_error`. Prometheus `:9402/metrics`: `canary_checks_total{result}`, `canary_ack_latency_seconds`, `canary_e2e_latency_seconds`, `canary_last_success_timestamp_seconds`. Анхааруулга: `time() - canary_last_success_timestamp_seconds > 120`.
+- Үр дүн: `ok`, `ack_timeout`, `gateway_error`, `not_visible`, `api_error`. Prometheus `:9410/metrics`: `canary_checks_total{result}`, `canary_ack_latency_seconds`, `canary_e2e_latency_seconds`, `canary_last_success_timestamp_seconds`. Анхааруулга: `time() - canary_last_success_timestamp_seconds > 120`.
 - Нууц нь зөвхөн орчны хувьсагчаас: `CANARY_CLIENT_SECRET` (client_credentials, production) эсвэл `CANARY_USERNAME` + `CANARY_PASSWORD` (local `gps-dev-cli`).
 - `--count=N` бол N шалгалтын дараа зогсоно; аль нэг нь амжилтгүй бол гарах код 5.
 - Канар нь blocking socket-тэй, тусдаа thread-д ажилладаг. `client/`-ийн event loop-ийн дүрэм үүнд хамаарахгүй, учир нь 30 сек тутам ганц холболт.

@@ -1,0 +1,95 @@
+# Үйлчилгээний анхааруулга асах, асахгүй нөхцөл. Ажиллуулах: scripts/ci/monitoring-check.sh
+rule_files: [service.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: Хэвийн үед бүх дүрэм чимээгүй
+    interval: 1m
+    input_series:
+      - { series: 'up{job="gateway",instance="a"}', values: '1x120' }
+      - { series: 'up{job="stream",instance="a"}', values: '1x120' }
+      - { series: 'up{job="alerts",instance="a"}', values: '1x120' }
+      - { series: 'up{job="relay",instance="a"}', values: '1x120' }
+      - { series: 'up{job="api",instance="a"}', values: '1x120' }
+      - { series: 'up{job="notify",instance="a"}', values: '1x120' }
+      - { series: 'canary_last_success_timestamp_seconds', values: '0+60x120' }
+      - { series: 'gateway_connections', values: '100x120' }
+      - { series: 'gateway_records_total', values: '0+600x120' }
+      - { series: 'gateway_frames_total', values: '0+600x120' }
+      - { series: 'gateway_undecoded_total', values: '0+1x120' }
+      - { series: 'gateway_kafka_failures_total', values: '3x120' }
+      - { series: 'stream_consumer_lag_records{group="nomada-stream"}', values: '64x120' }
+      - { series: 'stream_dlq_total', values: '5x120' }
+      - { series: 'stream_centrifugo_errors_total', values: '2x120' }
+      - { series: 'relay_outbox_oldest_seconds', values: '0x120' }
+      - { series: 'relay_last_success_timestamp_seconds', values: '0+60x120' }
+      - { series: 'notify_oldest_due_seconds{channel="email"}', values: '3x120' }
+      - { series: 'notify_paused{channel="email"}', values: '0x120' }
+      - { series: 'notify_database_up', values: '1x120' }
+      - { series: 'reports_database_up', values: '1x120' }
+      - { series: 'reports_oldest_queued_seconds', values: '30x120' }
+      - { series: 'api_db_pool_waiting{instance="a"}', values: '0x120' }
+      - { series: 'api_eventloop_delay_p99_seconds{instance="a"}', values: '0.02x120' }
+    promql_expr_test:
+      - { expr: 'ALERTS', eval_time: 110m, exp_samples: [] }
+
+  - name: Бүгд зэрэг эвдэрвэл дүрэм бүр өөрийнхөө шалтгааныг заана
+    interval: 1m
+    input_series:
+      - { series: 'up{job="gateway",instance="a"}', values: '0x120' }
+      - { series: 'up{job="stream",instance="a"}', values: '1x120' }
+      - { series: 'up{job="alerts",instance="a"}', values: '1x120' }
+      - { series: 'up{job="relay",instance="a"}', values: '1x120' }
+      - { series: 'up{job="api",instance="a"}', values: '1x120' }
+      - { series: 'canary_last_success_timestamp_seconds', values: '0x120' }
+      - { series: 'gateway_connections', values: '100x100 40x20' }
+      - { series: 'gateway_records_total', values: '0+600x90 54000x30' }
+      - { series: 'gateway_frames_total', values: '0+600x120' }
+      - { series: 'gateway_undecoded_total', values: '0+60x120' }
+      - { series: 'gateway_kafka_failures_total', values: '0+1x120' }
+      - { series: 'stream_consumer_lag_records{group="nomada-stream-valkey"}', values: '30000x120' }
+      - { series: 'stream_dlq_total', values: '0+1x120' }
+      - { series: 'stream_centrifugo_errors_total', values: '0+1x120' }
+      - { series: 'relay_last_success_timestamp_seconds', values: '0x120' }
+      - { series: 'notify_oldest_due_seconds{channel="push"}', values: '300x120' }
+      - { series: 'notify_paused{channel="email"}', values: '1x120' }
+      - { series: 'notify_database_up', values: '0x120' }
+      - { series: 'reports_oldest_queued_seconds', values: '900x120' }
+      - { series: 'api_db_pool_waiting{instance="a"}', values: '4x120' }
+      - { series: 'api_eventloop_delay_p99_seconds{instance="a"}', values: '0.5x120' }
+    promql_expr_test:
+      - expr: 'sum by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 110m
+        exp_samples:
+          - { labels: '{alertname="ServiceDown"}', value: 1 }
+          - { labels: '{alertname="ServiceMissing"}', value: 1 }
+          - { labels: '{alertname="CanaryFailing"}', value: 1 }
+          - { labels: '{alertname="GatewayKafkaFailing"}', value: 1 }
+          - { labels: '{alertname="DevicesDisconnected"}', value: 1 }
+          - { labels: '{alertname="DevicesSilent"}', value: 1 }
+          - { labels: '{alertname="UndecodedPackets"}', value: 1 }
+          - { labels: '{alertname="ConsumerLag"}', value: 1 }
+          - { labels: '{alertname="StreamDlq"}', value: 1 }
+          - { labels: '{alertname="OutboxStuck"}', value: 1 }
+          - { labels: '{alertname="CentrifugoErrors"}', value: 1 }
+          - { labels: '{alertname="NotifyBacklog"}', value: 1 }
+          - { labels: '{alertname="NotifyChannelPaused"}', value: 1 }
+          - { labels: '{alertname="DatabaseUnreachable"}', value: 1 }
+          - { labels: '{alertname="ReportsQueue"}', value: 1 }
+          - { labels: '{alertname="ApiPoolExhausted"}', value: 1 }
+          - { labels: '{alertname="ApiEventLoopSlow"}', value: 1 }
+      - { expr: 'ALERTS{alertname="ServiceMissing",alertstate="firing"}', eval_time: 110m, exp_samples: [ { labels: 'ALERTS{alertname="ServiceMissing",alertstate="firing",severity="critical",job="notify"}', value: 1 } ] }
+
+  - name: Цөөн төхөөрөмжтэй үед холболтын хэлбэлзэл дуудахгүй
+    interval: 1m
+    input_series:
+      - { series: 'gateway_connections', values: '10x60 1x60' }
+      - { series: 'gateway_records_total', values: '0+5x60 300x60' }
+    promql_expr_test:
+      - { expr: 'ALERTS{alertname=~"Devices.*"}', eval_time: 80m, exp_samples: [] }
+
+  - name: Канар асаад нэг ч удаа амжилттай болоогүй (NaN)
+    interval: 1m
+    input_series:
+      - { series: 'canary_last_success_timestamp_seconds', values: 'NaN NaN NaN NaN NaN NaN' }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="CanaryFailing",alertstate="firing"})', eval_time: 4m, exp_samples: [ { value: 1 } ] }

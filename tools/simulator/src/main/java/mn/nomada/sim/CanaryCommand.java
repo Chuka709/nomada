@@ -98,7 +98,7 @@ final class CanaryCommand implements Callable<Integer> {
   @Option(
       names = "--metrics-port",
       description = "/metrics порт, 0 = унтраах (анхдагч: ${DEFAULT-VALUE})")
-  int metricsPort = 9402;
+  int metricsPort = 9410;
 
   @Option(names = "--metrics-host", description = "/metrics хаяг (анхдагч: ${DEFAULT-VALUE})")
   String metricsHost = "127.0.0.1";

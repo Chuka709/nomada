@@ -30,7 +30,7 @@
 - [ ] DR дасгал амжилттай
 
 ## Нягтлалтаар нэмэгдсэн
-- [ ] SLO dashboard + error budget, on-call, ослын журам, төлөвийн хуудас (хуудас бэлэн, ADR-0028: үндсэн серверээс өөр газар байршуулах)
+- [ ] SLO dashboard + error budget, ослын журам, төлөвийн хуудас бэлэн (`18-slo.md`, `infra/runbooks/incident.md`, ADR-0028). Байршуулах үед: дуудах суваг, ээлжийн хүмүүс, канар ба төлөвийн хуудсыг өөр газар
 - [ ] Canary deploy, gateway-ийн connection draining, migration expand/contract
 - [x] Onboarding хөтөч, тусламжийн төв, тикет, offboarding/экспорт (сургалтын видеогүй)
 - [ ] Мобайл: албадан шинэчлэл, store-ийн зөвшөөрөл

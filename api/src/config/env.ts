@@ -40,6 +40,9 @@ const EnvSchema = z.object({
   DB_IDLE_IN_TX_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(10_000),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  // Prometheus `/metrics` (docs/18-slo.md): тусдаа порт, зөвхөн дотоод сүлжээнд. 0 бол унтраана.
+  METRICS_HOST: z.string().default('127.0.0.1'),
+  METRICS_PORT: z.coerce.number().int().min(0).max(65_535).default(9408),
   // Урд байрлах load balancer-ийн хаяг (таслалаар, CIDR болно). Хоосон бол X-Forwarded-For-ыг тоохгүй.
   TRUSTED_PROXIES: z
     .string()

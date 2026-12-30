@@ -1,0 +1,3 @@
+apiVersion: 1
+providers:
+  - { name: Nomada, type: file, folder: Nomada, options: { path: /etc/nomada-dashboards } }

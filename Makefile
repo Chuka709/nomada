@@ -9,7 +9,7 @@ SCHEMAS_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e XDG_CACHE_H
               -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
               -v $(CURDIR)/schemas:/workspace -w /workspace
 
-.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-status dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-tee dev-chaos dev-canary dev-doctor test-int dr-drill \
+.PHONY: dev-up dev-up-telemetry dev-up-storage dev-up-route dev-up-all dev-map geo-load dev-web dev-admin-web dev-status dev-down dev-reset dev-ps dev-logs dev-seed dev-gateway dev-stream dev-alerts dev-routes dev-relay dev-dlq-replay dev-sim dev-sim-map dev-sim-load dev-load dev-tee dev-chaos dev-canary dev-monitoring dev-doctor test-int dr-drill \
         db-migrate db-rollback db-status db-new db-check schemas-lint schemas-breaking schemas-gen
 
 dev-up:            ## Суурь: PostgreSQL, PgBouncer, Valkey, Keycloak (~2.5 GB)
@@ -96,7 +96,10 @@ dev-tee:           ## Бодит GPS-ийн туршилт: Traccar-ийн ло�
 dev-chaos:         ## Chaos: симуляцийн дундуур сервис унагааж алдагдалгүйг шалгана (ARGS="kafka|clickhouse|valkey|centrifugo|postgres|all")
 	./scripts/dev/chaos.sh $(ARGS)
 
-dev-canary:        ## Канар төхөөрөмж: 30 сек тутам бичлэг → ACK → API-д харагдах; /metrics :9402 (ARGS="--count=5")
+dev-monitoring:    ## Prometheus :9490, Grafana :3301 — SLO, анхааруулгын дүрэм, самбар (docs/18)
+	$(COMPOSE) --profile monitoring up -d --no-deps prometheus grafana
+
+dev-canary:        ## Канар төхөөрөмж: 30 сек тутам бичлэг → ACK → API-д харагдах; /metrics :9410 (ARGS="--count=5")
 	./scripts/dev/canary.sh $(ARGS)
 
 dev-doctor:        ## Орчныг шалгах: WSL, санах ой, порт, файлын байршил

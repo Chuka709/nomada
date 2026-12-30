@@ -12,6 +12,7 @@ import { codeHash, handleUpdate, telegramSender } from '../../src/notify/telegra
 import type { Item, Message, Outcome } from '../../src/notify/types';
 import { sign } from '../../src/notify/webhook-sender';
 import { ChannelWorker } from '../../src/notify/worker';
+import { Histogram } from '../../src/common/metrics';
 
 const WEB = 'https://app.nomada.test';
 const item = (x: Partial<Item> = {}): Item => ({
@@ -353,6 +354,27 @@ describe('давталт', () => {
     expect(peak).toBe(4);
     expect(finish).toHaveBeenCalledTimes(20);
     expect(w.paused).toBe(false);
+  });
+  it('хүргэсэн хугацааг зөвхөн амжилттайд тоолно', async () => {
+    const histogram = new Histogram('d', 'channel', [5]);
+    for (const outcome of ['sent', 'retry']) {
+      let left = 1;
+      const w = new ChannelWorker<Message>(
+        { claim: () => Promise.resolve(left-- > 0 ? [message()] : []), finish: () => Promise.resolve(outcome) },
+        {
+          channel: outcome, send: () => Promise.resolve({ ok: true, code: 1 }), concurrency: 1, pollMs: 5, log: () => undefined,
+          delivery: { histogram, since: () => new Date(Date.now() - 6_000) },
+        },
+      );
+      const done = w.run();
+      await vi.waitFor(() => { expect(w.counts.sent + w.counts.retry).toBe(1); });
+      w.stop();
+      await done;
+    }
+    const text = histogram.lines().join('\n');
+    expect(text).toContain('d_bucket{channel="sent",le="5.0"} 0');
+    expect(text).toContain('d_count{channel="sent"} 1');
+    expect(text).toContain('d_count{channel="retry"} 0');
   });
   it('үйлчилгээ унавал завсарлана: оролдлого барахгүй', async () => {
     const { finish } = await run(() => Promise.resolve({ ok: false, error: 'email_service', code: null, service: true }), (w) => w.paused);

@@ -7,7 +7,7 @@ on:
     paths:
       - 'infra/backup/**'
       - 'infra/drill/**'
-      - 'infra/monitoring/**'
+      - 'infra/monitoring/backup.rules*'
       - 'infra/postgres/**'
       - 'db/postgres/bootstrap/**'
       - 'scripts/dr/**'

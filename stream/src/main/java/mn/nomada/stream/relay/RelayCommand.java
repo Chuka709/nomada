@@ -1,11 +1,18 @@
 package mn.nomada.stream.relay;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import mn.nomada.stream.metrics.MetricsServer;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
@@ -23,6 +30,7 @@ public final class RelayCommand implements Runnable {
 
   private static final Logger LOG = LoggerFactory.getLogger(RelayCommand.class);
   private static final Duration MAX_BACKOFF = Duration.ofSeconds(30);
+  private static final Duration GAUGE_INTERVAL = Duration.ofSeconds(10);
 
   @Option(
       names = "--pg-url",
@@ -51,6 +59,20 @@ public final class RelayCommand implements Runnable {
 
   @Option(names = "--stats-interval", defaultValue = "PT30S")
   Duration statsInterval = Duration.ofSeconds(30);
+
+  @Option(names = "--metrics-port", defaultValue = "9409", description = "0 бол унтраана")
+  int metricsPort = 9409;
+
+  @Option(names = "--metrics-host", defaultValue = "0.0.0.0")
+  String metricsHost = "0.0.0.0";
+
+  /**
+   * Сүүлд амжилттай уншсан дүн. Сан, Kafka унавал шинэчлэгдэхгүй: амжилтын цаг хоцорсноор мэднэ.
+   */
+  private volatile double pending = Double.NaN;
+
+  private volatile double oldestSec = Double.NaN;
+  private volatile double lastSuccessSec;
 
   private final CountDownLatch stop = new CountDownLatch(1);
   private final CountDownLatch done = new CountDownLatch(1);
@@ -83,7 +105,10 @@ public final class RelayCommand implements Runnable {
               }
             }));
 
-    try (KafkaPublisher kafka = new KafkaPublisher(bootstrap);
+    PrometheusMeterRegistry meters = MetricsServer.newRegistry("relay");
+    bindTo(meters);
+    try (MetricsServer metrics = metrics(meters);
+        KafkaPublisher kafka = new KafkaPublisher(bootstrap);
         OutboxRelay relay =
             new OutboxRelay(
                 () -> DriverManager.getConnection(pgUrl, jdbc),
@@ -91,6 +116,9 @@ public final class RelayCommand implements Runnable {
                 batch,
                 sendTimeout,
                 Duration.ofSeconds(15))) {
+      if (metrics != null) {
+        LOG.info("/metrics: {}:{}", metricsHost, metrics.port());
+      }
       LOG.info("outbox relay: {} → {} (багц {})", pgUrl, bootstrap, batch);
       loop(relay);
     } finally {
@@ -99,15 +127,51 @@ public final class RelayCommand implements Runnable {
     LOG.info("outbox relay зогслоо");
   }
 
+  void bindTo(MeterRegistry meters) {
+    Gauge.builder("relay.outbox.pending", this, r -> r.pending)
+        .description("Kafka руу илгээгээгүй outbox мөр")
+        .register(meters);
+    Gauge.builder("relay.outbox.oldest", this, r -> r.oldestSec)
+        .description("Хамгийн хуучин илгээгээгүй мөрийн нас")
+        .baseUnit("seconds")
+        .register(meters);
+    Gauge.builder("relay.last.success.timestamp", this, r -> r.lastSuccessSec)
+        .description("Сан, Kafka хоёуланд нь хүрсэн сүүлийн цаг")
+        .baseUnit("seconds")
+        .register(meters);
+  }
+
+  void observed(OutboxRelay.Backlog b) {
+    pending = b.count();
+    oldestSec = b.oldestAgeSec();
+    lastSuccessSec = System.currentTimeMillis() / 1000.0;
+  }
+
+  private @Nullable MetricsServer metrics(PrometheusMeterRegistry meters) {
+    if (metricsPort <= 0) {
+      return null;
+    }
+    try {
+      return MetricsServer.start(meters, metricsHost, metricsPort);
+    } catch (IOException e) {
+      throw new UncheckedIOException("/metrics порт " + metricsPort + " нээгдсэнгүй", e);
+    }
+  }
+
   private void loop(OutboxRelay relay) {
     Duration backoff = Duration.ofMillis(500);
     long published = 0;
     long nextStats = System.nanoTime() + statsInterval.toNanos();
+    long nextGauge = System.nanoTime();
     while (stop.getCount() > 0) {
       try {
         int n = relay.runOnce();
         published += n;
         backoff = Duration.ofMillis(500);
+        if (System.nanoTime() >= nextGauge) {
+          observed(relay.backlog());
+          nextGauge = System.nanoTime() + GAUGE_INTERVAL.toNanos();
+        }
         if (System.nanoTime() >= nextStats) {
           OutboxRelay.Backlog b = relay.backlog();
           LOG.info(

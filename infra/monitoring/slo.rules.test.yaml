@@ -1,0 +1,57 @@
+# Алдааны төсвийн тооцоо, анхааруулгын босго. Ажиллуулах: scripts/ci/monitoring-check.sh
+rule_files: [slo.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: Алдааны хувь төсөвтэй харьцаж хурд болно; алдаагүй SLO чимээгүй
+    interval: 1m
+    input_series:
+      - { series: 'api_slo_requests_total{result="ok"}', values: '0+990x180' }
+      - { series: 'api_slo_requests_total{result="error"}', values: '0+10x180' }
+      - { series: 'canary_checks_total{result="ok"}', values: '0+2x180' }
+    promql_expr_test:
+      # 10 алдаа / 1000 хүсэлт = 1% = 0.1%-ийн төсвөөс 10 дахин хурдан.
+      - { expr: 'round(slo:burn:1h{slo="api"}, 0.01)', eval_time: 120m, exp_samples: [ { labels: '{slo="api"}', value: 10 } ] }
+      - { expr: 'slo:burn:1h{slo="canary"}', eval_time: 120m, exp_samples: [ { labels: 'slo:burn:1h{slo="canary"}', value: 0 } ] }
+      - { expr: 'ALERTS{alertname="SloBurnFast",alertstate="firing",slo="canary"}', eval_time: 180m, exp_samples: [] }
+
+  - name: Канар бүрэн унавал хэдхэн минутад дуудна, сэргэмэгц зогсоно
+    interval: 1m
+    input_series:
+      - { series: 'canary_checks_total{result="ok"}', values: '0+2x120 240x30 240+2x120' }
+      - { series: 'canary_checks_total{result="ack_timeout"}', values: '0x120 0+2x30 60x120' }
+    promql_expr_test:
+      - { expr: 'ALERTS{alertname="SloBurnFast",alertstate="firing"}', eval_time: 121m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="SloBurnFast",alertstate="firing"})', eval_time: 130m, exp_samples: [ { value: 1 } ] }
+      - { expr: 'count(ALERTS{alertname="SloBurnFast",alertstate="firing"})', eval_time: 185m, exp_samples: [] }
+
+  - name: Байршил, мэдэгдлийн хурд — bucket-ээр
+    interval: 1m
+    input_series:
+      - { series: 'stream_publish_latency_seconds_count{sink="centrifugo"}', values: '0+100x120' }
+      - { series: 'stream_publish_latency_seconds_bucket{sink="centrifugo",le="2.0"}', values: '0+80x120' }
+      - { series: 'stream_publish_latency_seconds_count{sink="valkey"}', values: '0+100x120' }
+      - { series: 'notify_delivery_seconds_count{channel="email"}', values: '0+10x120' }
+      - { series: 'notify_delivery_seconds_bucket{channel="email",le="5.0"}', values: '0+10x120' }
+    promql_expr_test:
+      - { expr: 'round(slo:burn:1h, 0.01)', eval_time: 90m, exp_samples: [ { labels: '{slo="position"}', value: 20 }, { labels: '{slo="notification"}', value: 0 } ] }
+      - { expr: 'ALERTS{alertname="SloBurnFast",alertstate="firing"}', eval_time: 90m, exp_samples: [ { labels: 'ALERTS{alertname="SloBurnFast",alertstate="firing",severity="critical",slo="position"}', value: 1 } ] }
+
+  - name: Шөнийн цөөн хүсэлтийн нэг алдаа дуудахгүй
+    interval: 1m
+    input_series:
+      - { series: 'api_slo_requests_total{result="ok"}', values: '0x60 0+1x5 5x60' }
+      - { series: 'api_slo_requests_total{result="error"}', values: '0x61 1x65' }
+    promql_expr_test:
+      - { expr: 'count(slo:burn:1h{slo="api"} > 14.4)', eval_time: 66m, exp_samples: [ { value: 1 } ] }
+      - { expr: 'ALERTS{alertname="SloBurnFast",alertstate="firing"}', eval_time: 66m, exp_samples: [] }
+
+  - name: Төсвийн тал дуусвал release зогсоох анхааруулга; эхний 3 хоногт дуугарахгүй
+    interval: 1m
+    input_series:
+      # 0.06% алдаа = 0.6 дахин: 30 хоногт төсвийн 60%.
+      - { series: 'api_slo_requests_total{result="ok"}', values: '0+9994x6300' }
+      - { series: 'api_slo_requests_total{result="error"}', values: '0+6x6300' }
+    promql_expr_test:
+      - { expr: 'ALERTS{alertname="SloBudgetHalf",alertstate="firing"}', eval_time: 48h, exp_samples: [] }
+      - { expr: 'ALERTS{alertname="SloBudgetHalf",alertstate="firing"}', eval_time: 100h, exp_samples: [ { labels: 'ALERTS{alertname="SloBudgetHalf",alertstate="firing",severity="warning",slo="api"}', value: 1 } ] }
+      - { expr: 'ALERTS{alertname="SloBurnSlow"}', eval_time: 100h, exp_samples: [] }

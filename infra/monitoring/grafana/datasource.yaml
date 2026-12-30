@@ -1,0 +1,4 @@
+# Самбар `uid: nomada` эх үүсвэрийг ашиглана: production-д url нь солигдоно.
+apiVersion: 1
+datasources:
+  - { name: Nomada, type: prometheus, uid: nomada, url: "http://prometheus:9090", jsonData: { timeInterval: 15s } }

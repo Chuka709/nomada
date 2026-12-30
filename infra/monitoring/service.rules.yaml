@@ -1,0 +1,178 @@
+# Үйлчилгээ бүрийн анхааруулга: шалтгааныг заана (хэрэглэгчид мэдэгдэх нөлөөг slo.rules.yaml хэмжинэ). Хариу арга хэмжээ:
+# infra/runbooks/service-alerts.md. Prometheus-ийн job нэр: infra/monitoring/prometheus.yaml. Шалгах: scripts/ci/monitoring-check.sh
+groups:
+  - name: services
+    rules:
+      # Нөөцлөгч, канар өөрийн дүрэмтэй (BackupMonitorDown, CanaryFailing).
+      - alert: ServiceDown
+        expr: >-
+          up{job!~"backup|canary"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Үйлчилгээ унасан: {{ $labels.job }}"
+          description: "{{ $labels.instance }} хэмжүүр өгөхгүй байна."
+          runbook: infra/runbooks/service-alerts.md
+      # Бүх хуулбар зэрэг алга болбол `up == 0` ч үлдэхгүй.
+      - alert: ServiceMissing
+        expr: >-
+          absent(up{job="gateway"})
+          or absent(up{job="stream"})
+          or absent(up{job="alerts"})
+          or absent(up{job="relay"})
+          or absent(up{job="api"})
+          or absent(up{job="notify"})
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Үйлчилгээ хяналтад алга: {{ $labels.job }}"
+          description: "Prometheus энэ үйлчилгээг огт олохгүй байна: асаагүй эсвэл тохиргооноос хасагдсан."
+          runbook: infra/runbooks/service-alerts.md
+      # `x != x` — NaN: асаад нэг ч удаа амжилттай болоогүй.
+      - alert: CanaryFailing
+        expr: >-
+          time() - canary_last_success_timestamp_seconds > 120
+          or canary_last_success_timestamp_seconds != canary_last_success_timestamp_seconds
+          or absent(canary_last_success_timestamp_seconds)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Канар төхөөрөмжийн шалгалт амжилтгүй"
+          description: "Гаднаас илгээсэн бичлэг API-д харагдахгүй байна: харилцагчдад ч ижил байж болзошгүй."
+          runbook: infra/runbooks/service-alerts.md
+
+  - name: pipeline
+    rules:
+      - alert: GatewayKafkaFailing
+        expr: >-
+          sum(increase(gateway_kafka_failures_total[5m])) > 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Gateway Kafka-д бичиж чадахгүй байна"
+          description: "Төхөөрөмжид баталгаа өгөөгүй: өгөгдөл төхөөрөмжийн санах ойд хүлээж байна."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: DevicesDisconnected
+        expr: >-
+          sum(gateway_connections) < 0.5 * sum(gateway_connections offset 30m)
+          and sum(gateway_connections offset 30m) >= 50
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Төхөөрөмжийн холболт огцом буурсан"
+          description: "Одоо {{ $value }} холболт: 30 минутын өмнөхөөс хагасаас бага. Оператор, сүлжээ, gateway-г шалгана."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: DevicesSilent
+        expr: >-
+          sum(rate(gateway_records_total[5m])) == 0 and sum(gateway_connections) >= 20
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Төхөөрөмжүүд холбогдсон ч бичлэг ирэхгүй байна"
+          description: "{{ $value }} бичлэг/сек."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: UndecodedPackets
+        expr: >-
+          sum(rate(gateway_undecoded_total[15m])) / sum(rate(gateway_frames_total[15m])) > 0.01
+          and sum(rate(gateway_undecoded_total[15m])) * 900 > 10
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Танигдахгүй пакет ихэссэн"
+          description: "Пакетын {{ $value | humanizePercentage }}. Шинэ загвар эсвэл firmware байж болно; түүхий хэвээр хадгалагдсан."
+          runbook: infra/runbooks/service-alerts.md
+      # Төлөвийн хуудасны «удааширсан» босготой ижил (api/src/health/service-status.ts).
+      - alert: ConsumerLag
+        expr: >-
+          stream_consumer_lag_records > 20000
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Боловсруулалт хоцорч байна: {{ $labels.group }}"
+          description: "{{ $value | humanize }} бичлэг хүлээж байна."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: StreamDlq
+        expr: >-
+          sum(increase(stream_dlq_total[15m])) > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Боловсруулж чадаагүй мессеж гарсан"
+          description: "15 минутад {{ $value | humanize }} мессеж stream.dlq руу орсон."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: OutboxStuck
+        expr: >-
+          relay_outbox_oldest_seconds > 60
+          or time() - relay_last_success_timestamp_seconds > 120
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Тохиргооны өөрчлөлт дамжихгүй байна"
+          description: "{{ $value | humanizeDuration }}. Шинэ машин, төхөөрөмж, дүрэм боловсруулалтад хүрэхгүй."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: CentrifugoErrors
+        expr: >-
+          sum(rate(stream_centrifugo_errors_total[5m])) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Бодит цагийн дамжуулалт алдаатай"
+          description: "Вэб 10 секунд тутмын асуулгад шилжсэн байж болно."
+          runbook: infra/runbooks/service-alerts.md
+
+  - name: application
+    rules:
+      - alert: NotifyBacklog
+        expr: >-
+          max by (channel) (notify_oldest_due_seconds) > 120
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "Мэдэгдэл хүргэгдэхгүй байна: {{ $labels.channel }}"
+          description: "Хамгийн хуучин нь {{ $value | humanizeDuration }} хүлээж байна."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: NotifyChannelPaused
+        expr: >-
+          max by (channel) (notify_paused) == 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Мэдэгдлийн суваг завсарласан: {{ $labels.channel }}"
+          description: "SMTP, Telegram зэрэг гадны үйлчилгээ дараалан хариу өгөөгүй."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: DatabaseUnreachable
+        expr: >-
+          min(notify_database_up) == 0 or min(reports_database_up) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL-д хүрэхгүй байна"
+          description: "Мэдэгдэл, тайлангийн процесс санд холбогдож чадахгүй байна."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: ReportsQueue
+        expr: >-
+          max(reports_oldest_queued_seconds) > 600
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Тайлан дараалалд гацсан"
+          description: "Хамгийн хуучин нь {{ $value | humanizeDuration }} хүлээж байна."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: ApiPoolExhausted
+        expr: >-
+          max by (instance) (api_db_pool_waiting) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "API-д сангийн холболт хүрэлцэхгүй байна"
+          description: "{{ $labels.instance }}: {{ $value }} хүсэлт холболт хүлээж байна."
+          runbook: infra/runbooks/service-alerts.md
+      - alert: ApiEventLoopSlow
+        expr: >-
+          max by (instance) (api_eventloop_delay_p99_seconds) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "API-ийн процесс хэт ачаалалтай"
+          description: "{{ $labels.instance }}: {{ $value | humanizeDuration }} саатаж байна. Хуулбар нэмнэ."
+          runbook: infra/runbooks/service-alerts.md

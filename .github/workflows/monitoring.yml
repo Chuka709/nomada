@@ -1,0 +1,33 @@
+# Prometheus-ийн дүрэм, самбар (docs/18-slo.md). Хэмжүүрийн нэр кодоос алга болохыг барихын тулд эх код өөрчлөгдөхөд ч ажиллана.
+name: monitoring
+
+on:
+  pull_request:
+    paths:
+      - 'infra/monitoring/**'
+      - 'infra/runbooks/**'
+      - 'infra/backup/**'
+      - 'infra/local/compose.yaml'
+      - 'api/src/**'
+      - 'gateway/src/main/**'
+      - 'stream/src/main/**'
+      - 'tools/simulator/src/main/**'
+      - 'scripts/ci/monitoring-*'
+      - '.github/workflows/monitoring.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitoring-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci/monitoring-check.sh
