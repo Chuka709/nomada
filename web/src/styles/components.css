@@ -890,7 +890,10 @@ svg.nm-ui {
   background: var(--unit-color);
 }
 /* Stale units fade: the colour stays recognisable, but nothing stale looks live. */
-.nm-unitbadge[data-color][data-status='no_gps'],
+/* Байршил нь хуучин, харин төлөв нь анхаарал татах ёстой: зөвхөн icon бүдгэрнэ. */
+.nm-unitbadge[data-color][data-status='no_gps'] > svg {
+  opacity: 0.5;
+}
 .nm-unitbadge[data-color][data-status='offline'],
 .nm-unitbadge[data-color][data-status='never'] {
   opacity: 0.6;
