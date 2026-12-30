@@ -718,6 +718,8 @@ components:
           type: array
           items:
             $ref: './common.yaml#/components/schemas/Uuid'
+        tags:
+          $ref: '#/components/schemas/UnitTags'
         custom_fields:
           type: object
           description: Байгууллагын тодорхойлсон нэмэлт талбарууд.
@@ -731,6 +733,16 @@ components:
           $ref: './common.yaml#/components/schemas/Timestamp'
         updated_at:
           $ref: './common.yaml#/components/schemas/Timestamp'
+
+    UnitTags:
+      type: array
+      maxItems: 10
+      description: |
+        Машины шошго: шүүхэд хэрэглэх чөлөөт богино үг (`Хөргүүртэй`). Том, жижиг үсгээр ялгаатай нь нэг шошго.
+      items:
+        type: string
+        minLength: 1
+        maxLength: 30
 
     UnitIcon:
       type: string

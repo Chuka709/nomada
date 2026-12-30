@@ -11,6 +11,7 @@ import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { speedText } from '@/ui/units';
 import { buildTree, type Group, listGroups, subtreeOf } from './groups-api';
 import { filterSide, SIDE_FILTERS, type SideFilter, type SideRow, sideUnits, visibleRange } from './sidebar';
+import { countTags } from './tags';
 import { iconOf } from './unit-info';
 import { isLive, lastSeenMs } from './unit-state';
 import type { UnitsView } from './units-layer';
@@ -94,6 +95,7 @@ export default function UnitSidebar({
   const query = useDeferredValue(text);
   const [status, setStatus] = useState<SideFilter>('all');
   const [group, setGroup] = useState('');
+  const [tag, setTag] = useState('');
   const [groups, setGroups] = useState<Group[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -118,13 +120,14 @@ export default function UnitSidebar({
   }, []);
 
   const units = useMemo(() => sideUnits(info.values()), [info]);
+  const tags = useMemo(() => countTags(units.map((u) => u.info)), [units]);
   const tree = useMemo(() => buildTree(groups), [groups]);
   const inGroups = useMemo(() => (group ? subtreeOf(groups, group) : null), [groups, group]);
   const { rows, counts } = useMemo(
-    () => filterSide(units, states, { text: query, groups: inGroups, status }),
-    [units, states, query, inGroups, status],
+    () => filterSide(units, states, { text: query, groups: inGroups, tag, status }),
+    [units, states, query, inGroups, tag, status],
   );
-  const filtered = query.trim() !== '' || group !== '' || status !== 'all';
+  const filtered = query.trim() !== '' || group !== '' || tag !== '' || status !== 'all';
   useEffect(() => {
     onFilter(filtered ? new Set(rows.map((r) => r.info.id)) : null);
   }, [filtered, rows, onFilter]);
@@ -170,7 +173,7 @@ export default function UnitSidebar({
             <input
               type="search"
               className="nm-input"
-              placeholder={t('Нэр, улсын дугаар')}
+              placeholder={t('Нэр, улсын дугаар, шошго')}
               aria-label={t('Машин хайх')}
               value={text}
               onChange={(e) => {
@@ -218,28 +221,55 @@ export default function UnitSidebar({
             </button>
           ))}
         </div>
-        {tree.length > 0 && (
-          <div>
-            <label className="nm-sr" htmlFor={`${id}-g`}>
-              {t('Бүлэг')}
-            </label>
-            <select
-              id={`${id}-g`}
-              className="nm-select"
-              value={group}
-              onChange={(e) => {
-                setGroup(e.target.value);
-                toTop();
-              }}
-            >
-              <option value="">{t('Бүх бүлэг')}</option>
-              {tree.map(({ group: g, depth }) => (
-                <option key={g.id} value={g.id}>
-                  {'\u00a0\u00a0'.repeat(depth)}
-                  {g.name}
-                </option>
-              ))}
-            </select>
+        {(tree.length > 0 || tags.length > 0) && (
+          <div className="side__selects">
+            {tree.length > 0 && (
+              <div>
+                <label className="nm-sr" htmlFor={`${id}-g`}>
+                  {t('Бүлэг')}
+                </label>
+                <select
+                  id={`${id}-g`}
+                  className="nm-select"
+                  value={group}
+                  onChange={(e) => {
+                    setGroup(e.target.value);
+                    toTop();
+                  }}
+                >
+                  <option value="">{t('Бүх бүлэг')}</option>
+                  {tree.map(({ group: g, depth }) => (
+                    <option key={g.id} value={g.id}>
+                      {'\u00a0\u00a0'.repeat(depth)}
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {tags.length > 0 && (
+              <div>
+                <label className="nm-sr" htmlFor={`${id}-t`}>
+                  {t('Шошго')}
+                </label>
+                <select
+                  id={`${id}-t`}
+                  className="nm-select"
+                  value={tag}
+                  onChange={(e) => {
+                    setTag(e.target.value);
+                    toTop();
+                  }}
+                >
+                  <option value="">{t('Бүх шошго')}</option>
+                  {tags.map((c) => (
+                    <option key={c.tag} value={c.tag}>
+                      {c.tag} ({c.units})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         )}
         <div className="side__compare">

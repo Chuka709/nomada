@@ -13,7 +13,7 @@ const state = (id: string, status: 'online' | 'offline' | 'never_connected', mov
   connection: { status },
 });
 const units = sideUnits([
-  info('d', 'Машин 10', { group_ids: ['child'] }),
+  info('d', 'Машин 10', { group_ids: ['child'], tags: ['Уурхай'] }),
   info('a', 'Машин 2', { plate_number: '1234 УБА', group_ids: ['other'] }),
   info('b', 'Кран'),
   info('x', 'Архив', { active: false }),
@@ -26,7 +26,7 @@ const states = new Map(
   ]),
 );
 const run = (q: Partial<SideQuery> = {}) => {
-  const r = filterSide(units, states, { text: '', groups: null, status: 'all', ...q });
+  const r = filterSide(units, states, { text: '', groups: null, tag: '', status: 'all', ...q });
   return { ids: r.rows.map((x) => x.info.id).join(''), counts: r.counts };
 };
 
@@ -48,6 +48,10 @@ describe('filterSide', () => {
   });
   it('бүлэг: бүлэггүй машин хасагдана', () => {
     expect(run({ groups: new Set(['parent', 'child']) }).ids).toBe('dc');
+  });
+  it('шошгоор шүүх, хайх', () => {
+    expect(run({ tag: 'уурхай' }).ids).toBe('d');
+    expect(run({ text: 'уурх' }).ids).toBe('d');
   });
 });
 

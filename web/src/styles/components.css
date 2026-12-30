@@ -1194,6 +1194,92 @@ svg.nm-ui {
   white-space: nowrap;
 }
 
+/* Шошгоны эгнээ ба бичих талбар. */
+.nm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.nm-taginput {
+  display: grid;
+  gap: var(--space-2);
+}
+.nm-taginput__box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--control-md);
+  padding: 4px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: text;
+}
+.nm-taginput__box:focus-within {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+}
+.nm-taginput__box:has(input[aria-invalid='true']) {
+  border-color: var(--danger);
+}
+.nm-taginput__box > input {
+  flex: 1;
+  min-width: 140px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 14px/20px var(--font-sans);
+}
+.nm-taginput__box > input:focus-visible {
+  outline: 0;
+}
+.nm-taginput__box > input::placeholder {
+  color: var(--ink-muted);
+}
+.nm-taginput__box .nm-tag {
+  height: 24px;
+  border: 1px solid var(--border);
+  padding-right: 0;
+  color: var(--ink);
+}
+.nm-taginput__box .nm-tag button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.nm-taginput__box .nm-tag button:hover {
+  color: var(--ink);
+}
+.nm-taginput__box .nm-tag svg {
+  width: 12px;
+  height: 12px;
+}
+.nm-taginput__known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.nm-taginput__known .nm-tag {
+  height: 28px;
+  border: 1px solid var(--border);
+  background: none;
+  cursor: pointer;
+}
+.nm-taginput__known .nm-tag:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
 /* ---------- Toolbar above tables ---------- */
 .nm-toolbar {
   display: flex;

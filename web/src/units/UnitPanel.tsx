@@ -248,6 +248,18 @@ export default function UnitPanel({
                   </dd>
                 </>
               )}
+              {info?.tags && info.tags.length > 0 && (
+                <>
+                  <dt>{t('Шошго')}</dt>
+                  <dd className="nm-tags">
+                    {info.tags.map((x) => (
+                      <span className="nm-tag" key={x}>
+                        {x}
+                      </span>
+                    ))}
+                  </dd>
+                </>
+              )}
               <dt>{t('Сүүлийн мессеж')}</dt>
               <dd>
                 {seen === null ? (

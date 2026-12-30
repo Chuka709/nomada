@@ -127,6 +127,8 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/units': 'tenant',
   'POST /v1/units': 'tenant',
   'POST /v1/units/batch': 'tenant',
+  'GET /v1/units/tags': 'tenant',
+  'POST /v1/units/tags': 'tenant',
   'GET /v1/units/:unit_id': 'tenant',
   'PATCH /v1/units/:unit_id': 'tenant',
   'DELETE /v1/units/:unit_id': 'tenant',
@@ -1056,15 +1058,16 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     const order = { tables: ['trips'], scope: { unit_ids: [vu.id] }, from_date: '2026-11-01', to_date: '2026-11-01' };
     const made = await app.post('/v1/reports/runs', v, order);
     expect(made.statusCode, JSON.stringify(made.json())).toBe(202);
-    const path = `/v1/reports/runs/${(made.json() as { id: string }).id}`;
+    const { id: runId } = made.json() as { id: string };
+    const path = `/v1/reports/runs/${runId}`;
     // Бэлэн болгоно: 409 биш 404 байх ёстой, файл нь үнэхээр байна.
     const result = {
       units: 1, units_hidden: 0, units_without_data: 0, map: true,
       tables: [{ key: 'trips', title: 'Аялал', columns: [], rows: 0, total: null }],
     };
     const { rows: [run] } = await owner.query<{ id: string; attempts: number }>(
-      `UPDATE report_runs SET status = 'done', result = $1 RETURNING id::text AS id, attempts`,
-      [JSON.stringify(result)],
+      `UPDATE report_runs SET status = 'done', result = $1 WHERE id = $2 RETURNING id::text AS id, attempts`,
+      [JSON.stringify(result), runId],
     );
     const ref = { tenant_id: victim.tenant.id, id: run?.id ?? '', attempt: run?.attempts ?? 0 };
     for (const key of [fileKey(ref, 'map.json'), fileKey(ref, 'report.xlsx'), pageKey(ref, 'trips', 1)]) {

@@ -69,6 +69,16 @@
       }
      },
      {
+      "name": "tag",
+      "in": "query",
+      "description": "Энэ шошготой машинууд (том, жижиг үсэг хамаагүй).",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 30
+      }
+     },
+     {
       "$ref": "#/components/parameters/Fields"
      },
      {
@@ -3891,6 +3901,9 @@
        "$ref": "#/components/schemas/Uuid"
       }
      },
+     "tags": {
+      "$ref": "#/components/schemas/UnitTags"
+     },
      "custom_fields": {
       "type": "object",
       "description": "Байгууллагын тодорхойлсон нэмэлт талбарууд.",
@@ -4133,6 +4146,16 @@
        "$ref": "#/components/schemas/SensorValue"
       }
      }
+    }
+   },
+   "UnitTags": {
+    "type": "array",
+    "maxItems": 10,
+    "description": "Машины шошго: шүүхэд хэрэглэх чөлөөт богино үг (`Хөргүүртэй`). Том, жижиг үсгээр ялгаатай нь нэг шошго.",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 30
     }
    },
    "Uuid": {

@@ -13,6 +13,7 @@ import { fieldDefsForWrite, UNIT_FIELDS } from '../common/field-defs.controller'
 import type { TenantTx } from '../db/with-tenant';
 import type { DeviceInput } from '../devices/install-device';
 import { loadModels, modelProblem } from '../devices/models';
+import { canonicalTags, tagKey } from './unit-tags';
 
 export interface BatchUnit {
   name: string;
@@ -20,6 +21,7 @@ export interface BatchUnit {
   plate_number?: string | null | undefined;
   custom_fields?: Record<string, unknown> | undefined;
   group_ids?: string[] | undefined;
+  tags?: string[] | undefined;
   device?: Omit<DeviceInput, 'replace'> | undefined;
 }
 export type BatchResult = 'created' | 'device_installed' | 'unchanged';
@@ -85,13 +87,14 @@ const LEFT_SQL = `SELECT GREATEST(t.unit_limit - (SELECT count(*) FROM units u
 const LOCK_UNITS_SQL = `SELECT 1 FROM units WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR NO KEY UPDATE`;
 
 const INSERT_UNITS_SQL = `INSERT INTO units (id, tenant_id, external_id, name, plate_number, vin, type, icon, color,
-                     ignition_sensor, make, model, year, fuel_type, capacity_kg, custom_fields, stop_min_minutes, stop_speed_kmh)
+                     ignition_sensor, make, model, year, fuel_type, capacity_kg, custom_fields, stop_min_minutes, stop_speed_kmh, tags)
   SELECT r.id, $1, r.external_id, r.name, r.plate_number, r.vin, COALESCE(r.type, 'car'), r.icon, r.color,
          COALESCE(r.ignition_sensor, 'connected'), r.make, r.model, r.year, r.fuel_type, r.capacity_kg, r.custom_fields,
-         COALESCE(r.stop_min_minutes, 5), COALESCE(r.stop_speed_kmh, 3)
+         COALESCE(r.stop_min_minutes, 5), COALESCE(r.stop_speed_kmh, 3), COALESCE(r.tags, '{}')
     FROM jsonb_to_recordset($2::jsonb) AS r(id uuid, external_id text, name text, plate_number text, vin text,
          type text, icon text, color text, ignition_sensor text, make text, model text, year smallint,
-         fuel_type text, capacity_kg integer, custom_fields jsonb, stop_min_minutes smallint, stop_speed_kmh smallint)`;
+         fuel_type text, capacity_kg integer, custom_fields jsonb, stop_min_minutes smallint, stop_speed_kmh smallint,
+         tags text[])`;
 const INSERT_MEMBERS_SQL = `INSERT INTO unit_group_members (tenant_id, unit_id, group_id)
   SELECT $1, u, g FROM unnest($2::uuid[], $3::uuid[]) AS t(u, g)`;
 // Давхцсан мөрийг алгасаад буцаана: аль нь болохыг transaction-аа таслахгүйгээр мэднэ.
@@ -224,7 +227,21 @@ export async function writeUnits(
   const installed = rows.filter((r) => r.result === 'device_installed');
   if (installed.length > 0) await tx.query(LOCK_UNITS_SQL, [p.tenantId, installed.map((r) => r.id)]);
   if (created.length > 0) {
-    const units = created.map((r) => ({ ...r.item, id: r.id, custom_fields: r.custom, device: undefined }));
+    const canonical = created.some((r) => r.item.tags?.length) ? await canonicalTags(tx, p.tenantId, []) : String;
+    // Файл дотор ч нэг бичлэгтэй: эхэнд нь тааралдсанаар.
+    const first = new Map<string, string>();
+    const same = (tag: string): string => {
+      const t = first.get(tagKey(tag)) ?? canonical(tag);
+      first.set(tagKey(tag), t);
+      return t;
+    };
+    const units = created.map((r) => ({
+      ...r.item,
+      id: r.id,
+      custom_fields: r.custom,
+      tags: r.item.tags?.map(same),
+      device: undefined,
+    }));
     await tx.query(INSERT_UNITS_SQL, [p.tenantId, JSON.stringify(units)]);
     const members = created.flatMap((r) => (r.item.group_ids ?? []).map((g) => [r.id, g] as const));
     if (members.length > 0) {

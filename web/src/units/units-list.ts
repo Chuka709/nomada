@@ -4,6 +4,7 @@
 import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS } from './load-states';
+import { hasTag } from './tags';
 import { lastSeenMs, statusOf, type UnitState, type UnitStatus } from './unit-state';
 
 export const UnitRecord = z.object({
@@ -18,10 +19,11 @@ export const UnitRecord = z.object({
   year: z.number().nullable().optional(),
   fuel_type: z.string().nullable().optional(),
   active: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
   custom_fields: z.record(z.string(), z.unknown()).optional(),
 });
 export type UnitRecord = z.infer<typeof UnitRecord>;
-export const RECORD_FIELDS = 'name,plate_number,type,icon,color,make,model,year,fuel_type,active,custom_fields';
+export const RECORD_FIELDS = 'name,plate_number,type,icon,color,make,model,year,fuel_type,active,tags,custom_fields';
 
 export const FieldDef = z.object({
   key: z.string(),
@@ -62,7 +64,7 @@ export interface UnitRow {
   course: number;
   /** Сүүлийн мессеж (мс); байхгүй бол null. */
   lastSeen: number | null;
-  /** Хайлтад: нэр, дугаар, марк, загвар, текст нэмэлт талбар — жижиг үсгээр. */
+  /** Хайлтад: нэр, дугаар, марк, загвар, шошго, текст нэмэлт талбар — жижиг үсгээр. */
   haystack: string;
 }
 
@@ -72,7 +74,7 @@ function haystackOf(rec: UnitRecord): string {
   let h = haystacks.get(rec);
   if (h === undefined) {
     const custom = Object.values(rec.custom_fields ?? {}).filter((v) => typeof v === 'string');
-    h = [rec.name, rec.plate_number, rec.make, rec.model, ...custom]
+    h = [rec.name, rec.plate_number, rec.make, rec.model, ...(rec.tags ?? []), ...custom]
       .filter((v): v is string => typeof v === 'string' && v !== '')
       .join(' ')
       .toLocaleLowerCase(localeTag());
@@ -99,10 +101,14 @@ export function buildRows(records: readonly UnitRecord[], states: readonly UnitS
 /** Улсын дугаарыг зайгүйгээр ч олно («1234УБА» ↔ «1234 УБА»). */
 const squash = (s: string): string => s.replace(/\s+/g, '');
 
-export function filterRows(rows: readonly UnitRow[], q: string, status: StatusFilter): UnitRow[] {
+/** `tag` хоосон бол бүх шошго. */
+export function filterRows(rows: readonly UnitRow[], q: string, status: StatusFilter, tag = ''): UnitRow[] {
   const needle = squash(q.trim().toLocaleLowerCase(localeTag()));
   return rows.filter(
-    (r) => (status === 'all' || r.status === status) && (needle === '' || squash(r.haystack).includes(needle)),
+    (r) =>
+      (status === 'all' || r.status === status) &&
+      (tag === '' || hasTag(r.rec.tags, tag)) &&
+      (needle === '' || squash(r.haystack).includes(needle)),
   );
 }
 

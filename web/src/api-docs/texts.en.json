@@ -268,5 +268,7 @@
   "Өгөгдлийн хэлбэр": "Data format",
   "Өдөр тутмын таталт": "Daily download",
   "Өмнөх хариуны `next_cursor`. Хуудаслалт нь зөвхөн cursor-оор (OFFSET байхгүй).": "The `next_cursor` of the previous response.",
-  "Өөр хэлбэрээр авах": "Other formats"
+  "Өөр хэлбэрээр авах": "Other formats",
+  "Энэ шошготой машинууд (том, жижиг үсэг хамаагүй).": "Vehicles with this tag (case-insensitive).",
+  "Машины шошго: шүүхэд хэрэглэх чөлөөт богино үг (`Хөргүүртэй`). Том, жижиг үсгээр ялгаатай нь нэг шошго.": "Vehicle tags: short free words used for filtering (`Refrigerated`). Tags that differ only in letter case are the same tag."
 }

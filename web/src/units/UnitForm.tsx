@@ -29,6 +29,9 @@ import { ARCHIVE_TEXT, archiveUnit, canDelete, DELETE_TEXT, deleteUnit } from '.
 import { Photos } from '@/places/Photos';
 import UnitDevice from './UnitDevice';
 import { buildTree, type Group, listGroups } from './groups-api';
+import { TagInput } from './TagInput';
+import type { TagCount } from './tags';
+import { loadTags } from './tags-api';
 import { defaultIcon } from './unit-info';
 import UnitDocuments from './UnitDocuments';
 import {
@@ -52,6 +55,7 @@ type Loaded = {
   initial: Record<string, unknown> | null;
   defs: FieldDef[];
   groups: Group[] | null;
+  tags: TagCount[];
   deletable: boolean;
 };
 
@@ -83,8 +87,13 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([unitId ? loadUnit(unitId) : Promise.resolve(null), loadFieldDefs(), listGroups().catch(() => null)])
-      .then(([unit, defs, groups]) => {
+    Promise.all([
+      unitId ? loadUnit(unitId) : Promise.resolve(null),
+      loadFieldDefs(),
+      listGroups().catch(() => null),
+      loadTags(),
+    ])
+      .then(([unit, defs, groups, tags]) => {
         if (cancelled) return;
         const values = unit ? fromUnit(unit, defs) : { ...EMPTY, custom: {}, groups: [] };
         // Харагдахгүй бүлгийн гишүүнчлэлийг маягтад оруулахгүй (API хэвээр үлдээнэ). Бүлэг ачаалж чадаагүй бол
@@ -99,6 +108,7 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
           initial: base?.ok ? base.body : null,
           defs,
           groups,
+          tags,
           deletable: canDelete(unit?.created_at, Date.now()),
         });
         setV(values);
@@ -412,6 +422,25 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
                   }}
                 />
               )}
+            </Section>
+
+            <Section
+              title={t('Шошго')}
+              text={t('Жагсаалт, газрын зургийг шүүхэд. Бүлгээс ялгаатай нь эрхэд нөлөөлөхгүй.')}
+            >
+              <div className="nm-field">
+                <label className="nm-sr" htmlFor="unit-tags">
+                  {t('Шошго')}
+                </label>
+                <TagInput
+                  id="unit-tags"
+                  value={v.tags}
+                  known={loaded.tags}
+                  onChange={(x) => {
+                    set('tags', x);
+                  }}
+                />
+              </div>
             </Section>
 
             {loaded.defs.length > 0 ? (

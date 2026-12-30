@@ -21,6 +21,7 @@ const records: UnitRecord[] = [
     plate_number: '1234 УБА',
     make: 'Toyota',
     model: 'Prius',
+    tags: ['Уурхай'],
     custom_fields: { company: 'Медиум Тээвэр' },
   },
   { id: id(2), name: 'Машин 2', plate_number: '5521УНА' },
@@ -44,6 +45,13 @@ const states: UnitState[] = [
 
 describe('машинуудын жагсаалт', () => {
   const rows = sortRows(buildRows(records, states));
+
+  it('шошгоор шүүх, хайх', () => {
+    const names = (q: string, tag?: string) => filterRows(rows, q, 'all', tag).map((r) => r.rec.name);
+    expect(names('', 'уурхай')).toEqual(['Машин 10']);
+    expect(names('уурх')).toEqual(['Машин 10']);
+    expect(names('экск', 'уурхай')).toEqual([]);
+  });
 
   it('төлөв: явж буй, зогссон, холболтгүй, огт холбогдоогүй; төлөвгүй машин — огт холбогдоогүй', () => {
     expect(rows.map((r) => [r.rec.name, r.status])).toEqual([

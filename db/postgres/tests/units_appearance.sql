@@ -56,6 +56,15 @@ SELECT pg_temp.expect_error($$UPDATE units SET ignition_sensor = NULL
 SELECT pg_temp.expect_ok($$UPDATE units SET icon = NULL, color = NULL
   WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, 'icon/өнгийг арилгах');
 
+-- Шошго (20270310000100).
+SELECT pg_temp.expect_true((SELECT tags = '{}' FROM units WHERE id = 'a5000000-0000-7000-8000-000000000101'), 'шошго анхдагч хоосон');
+SELECT pg_temp.expect_ok($$UPDATE units SET tags = '{Хөргүүртэй,Түрээсийн}'
+  WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, 'шошго');
+SELECT pg_temp.expect_error($$UPDATE units SET tags = array_fill('x'::text, ARRAY[11])
+  WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, '23514', '11 шошго');
+SELECT pg_temp.expect_error($$UPDATE units SET tags = ARRAY[NULL::text]
+  WHERE id = 'a5000000-0000-7000-8000-000000000101'$$, '23514', 'NULL шошго');
+
 -- Аялал, зогсолтын босго (20270126000100).
 SELECT pg_temp.expect_true(
   (SELECT stop_min_minutes = 5 AND stop_speed_kmh = 3 FROM units WHERE id = 'a5000000-0000-7000-8000-000000000101'),
