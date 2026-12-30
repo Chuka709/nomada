@@ -4,6 +4,7 @@ import static mn.nomada.stream.TestRecords.at;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +30,7 @@ import org.apache.kafka.streams.test.TestRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class DedupeTopologyTest {
 
@@ -39,8 +41,10 @@ class DedupeTopologyTest {
   private TestOutputTopic<String, byte[]> dlq;
 
   @BeforeEach
-  void setUp() {
+  void setUp(@TempDir Path state) {
     Properties props = new Properties();
+    // Ердийн хавтсанд тасарсан өмнөх ажиллуулалтын төлөв үлдэж болно.
+    props.put(StreamsConfig.STATE_DIR_CONFIG, state.toString());
     props.put(StreamsConfig.APPLICATION_ID_CONFIG, "test-" + UUID.randomUUID());
     props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:9092");
     driver =

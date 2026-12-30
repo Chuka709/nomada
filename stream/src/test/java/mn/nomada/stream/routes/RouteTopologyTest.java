@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
@@ -27,6 +28,7 @@ import org.apache.kafka.streams.TopologyTestDriver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** telemetry.clean → route.events: чанар, өөр байгууллага, төлөв цэвэрлэх, эвдэрсэн маршрут. */
 class RouteTopologyTest {
@@ -42,8 +44,10 @@ class RouteTopologyTest {
   private TestOutputTopic<String, byte[]> out;
 
   @BeforeEach
-  void start() {
+  void start(@TempDir Path state) {
     Properties p = new Properties();
+    // Ердийн хавтсанд тасарсан өмнөх ажиллуулалтын төлөв үлдэж болно.
+    p.put(StreamsConfig.STATE_DIR_CONFIG, state.toString());
     p.put(StreamsConfig.APPLICATION_ID_CONFIG, "routes-test");
     p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "unused:9092");
     driver = new TopologyTestDriver(RouteTopology.build(book, stats), p, TestRecords.T0);
