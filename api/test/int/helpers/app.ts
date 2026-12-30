@@ -25,7 +25,18 @@ export interface TestResponse {
   rawPayload: Buffer;
 }
 
+/** Апп хүлээж авсан хүсэлт: аль хаяг бодитоор дуудагдсаныг тест өөрөө шалгана (bola). */
+export interface TracedCall {
+  /** `GET /v1/units/:unit_id` */
+  route: string;
+  url: string;
+  status: number;
+  /** Token-ий эзэн; токенгүй бол null. */
+  sub: string | null;
+}
+
 export interface TestApp {
+  trace: TracedCall[];
   post(
     url: string,
     user?: TestUser,
@@ -41,7 +52,7 @@ export interface TestApp {
   ): Promise<TestResponse>;
   put(
     url: string,
-    user: TestUser,
+    user: TestUser | undefined,
     body: unknown,
     extra?: Record<string, string>,
   ): Promise<TestResponse>;
@@ -88,6 +99,17 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
   const app = moduleRef.createNestApplication<NestFastifyApplication>(createHttpAdapter());
   await app.init();
   const fastify = app.getHttpAdapter().getInstance();
+  const trace: TracedCall[] = [];
+  fastify.addHook('onResponse', (req, reply, done) => {
+    const claims = req.headers.authorization?.split('.')[1];
+    trace.push({
+      route: `${req.method} ${req.routeOptions.url ?? ''}`,
+      url: req.url,
+      status: reply.statusCode,
+      sub: claims ? (JSON.parse(Buffer.from(claims, 'base64url').toString()) as { sub: string }).sub : null,
+    });
+    done();
+  });
   await fastify.ready();
 
   const token = (u: TestUser) =>
@@ -107,6 +129,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       .sign(pair.privateKey);
 
   return {
+    trace,
     async get(url, user, extra) {
       const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       return fastify.inject({ method: 'GET', url, headers });
@@ -121,7 +144,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       return fastify.inject({ method: 'PATCH', url, headers, payload: body as Record<string, unknown> });
     },
     async put(url, user, body, extra) {
-      const headers = { authorization: `Bearer ${await token(user)}`, ...extra };
+      const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       return fastify.inject({ method: 'PUT', url, headers, payload: body as Record<string, unknown> });
     },
     async delete(url, user) {

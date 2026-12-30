@@ -181,6 +181,9 @@ describe('зураг', () => {
     expect(sent.map((r) => r.statusCode)).toEqual([200, 200]);
     expect(sent[0]?.json()).toEqual(sent[1]?.json());
     expect(sent[0]?.json()).toMatchObject({ body: null, photo: true });
+    // Өөр жолооч ижил ID-аар бичсэн ч энэ яриа, зургийг хөндөхгүй.
+    const other = await api.put(`/v1/my/messages/${id}?${q}`, two.as, Buffer.concat([JPEG, Buffer.from('өөр')]), image);
+    expect(other.statusCode).toBe(409);
     const got = await api.get(`/v1/chats/${one.id}/messages/${id}/photo`, boss);
     expect(got.rawPayload.equals(JPEG)).toBe(true);
     expect(got.headers).toMatchObject({ 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=3600' });
