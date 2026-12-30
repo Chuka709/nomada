@@ -16,7 +16,7 @@ const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs
 const t = buildSeed().find((s) => s.groups.length > 3) as TenantSeed;
 const foreign = buildSeed().find((s) => s.tenant.id !== t.tenant.id) as TenantSeed;
 const NIL = '00000000-0000-4000-8000-000000000000';
-const READ = API_KEY_SCOPES.filter((s) => s.endsWith(':read') && s !== 'orders:read');
+const READ = API_KEY_SCOPES.filter((s) => s.endsWith(':read') && s !== 'orders:read' && s !== 'drivers:read'); // жолооч: state-extras.int.test.ts
 const user = (login: string) => {
   const u = t.users.find((x) => x.email.startsWith(`${login}@`));
   if (!u) throw new Error(login);

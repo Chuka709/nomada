@@ -263,7 +263,7 @@ describe('API түлхүүр', () => {
     const r = await enter({ ...as(), ip: '::ffff:192.0.2.7' });
     expect(r.req.principal).toEqual({
       tenantId: T, userId: 'k1', sub: 'api-key:k1', email: '', displayName: 'ERP', role: { id: 'k1', name: 'API', builtin: null }, unitAccess: 'all',
-      permissions: ['positions.view'], modules: ['integration'], flags: ['languages'], tenantStatus: 'active', apiKey: { id: 'k1', name: 'ERP' },
+      permissions: ['positions.view'], modules: ['integration'], flags: ['languages'], tenantStatus: 'active', apiKey: { id: 'k1', name: 'ERP', scopes: ['units:read', 'tracks:read'] },
     });
     expect(r.queries.map((q) => [q.tenant, q.params])).toEqual([[T, [T, hashApiKey(key), '192.0.2.7']]]);
     expect(r.actor).toEqual({ kind: 'api_key', id: 'k1', name: 'ERP' });

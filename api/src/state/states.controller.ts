@@ -18,6 +18,7 @@ import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal
 import { DatabaseService } from '../db/database.service';
 import { ClickHouseStates } from './clickhouse-states';
 import { LatestSensors, type SensorValues } from './latest-sensors';
+import { loadDrivers, MAX_ADDRESS_UNITS, withAddresses, withDriver } from './state-extras';
 import { StateStore, StateUnavailableError, type RawState } from './state-store';
 import { toUnitState, type UnitState } from './unit-state';
 
@@ -46,7 +47,9 @@ function decodeCursor(cursor: string): string {
   return id;
 }
 
-const ListQuery = z.object({
+const flag = z.enum(['true', 'false']).transform((v) => v === 'true');
+const UnitQuery = z.object({ address: flag.default(false) });
+const ListQuery = UnitQuery.extend({
   group_id: z
     .string()
     .transform((v) => v.toLowerCase())
@@ -55,6 +58,13 @@ const ListQuery = z.object({
   after: z.string().max(512).optional(),
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
+
+/** Хаяг нь цэг бүрд сангийн ажил: том хуудсанд хэдэн секунд болно. */
+function checkAddressPage(q: { address: boolean; limit: number }): void {
+  if (q.address && q.limit > MAX_ADDRESS_UNITS) {
+    throw new BadRequestException(`limit: address=true үед ${String(MAX_ADDRESS_UNITS)}-аас ихгүй`);
+  }
+}
 
 const InactiveQuery = ListQuery.extend({
   inactive_days: z.coerce.number().int().min(1).max(365).default(3),
@@ -155,21 +165,28 @@ export class StatesController {
   async one(
     @CurrentPrincipal() p: Principal,
     @Param('unit_id') unitParam: string,
+    @Query() query: unknown,
     @Res({ passthrough: true }) res: ReplyHeaders,
   ): Promise<StateView> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const id = unitParam.toLowerCase();
     if (!UUID.test(id)) throw new BadRequestException('unit_id: UUID биш');
-    const { unit, shown } = await this.db.withTenant(p.tenantId, async (tx) => {
+    const q = UnitQuery.safeParse(query);
+    if (!q.success) throw new BadRequestException('address');
+    const { unit, shown, drivers } = await this.db.withTenant(p.tenantId, async (tx) => {
       const [row] = await tx.query<{ ignition_sensor: string }>(UNIT_SQL, [p.tenantId, p.userId, id]);
       if (!row) throw new NotFoundException();
-      return { unit: row, shown: await LatestSensors.shown(tx, p.tenantId, [id]) };
+      return { unit: row, shown: await LatestSensors.shown(tx, p.tenantId, [id]), drivers: await loadDrivers(tx, p, [id]) };
     });
     const [[raw], sensors] = await Promise.all([
       this.states(p.tenantId, [id], res),
       this.sensors.forUnit(p.tenantId, id, shown, unit.ignition_sensor !== 'none'),
     ]);
-    return withValues(withSensor(toUnitState(id, raw ?? { pos: null, seenMs: null }, Date.now()), unit), sensors);
+    const state = withDriver(
+      withValues(withSensor(toUnitState(id, raw ?? { pos: null, seenMs: null }, Date.now()), unit), sensors),
+      drivers,
+    );
+    return q.data.address ? ((await withAddresses(this.db, p.tenantId, [state]))[0] ?? state) : state;
   }
 
   /** OpenAPI `listStates`: хэрэглэгчийн харах эрхтэй машинуудын сүүлийн төлөв (газрын зургийн эхний төлөв). */
@@ -185,10 +202,11 @@ export class StatesController {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const parsed = ListQuery.safeParse(query);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
+    checkAddressPage(parsed.data);
     const { group_id: groupId, after, limit } = parsed.data;
     const afterId = after === undefined ? null : decodeCursor(after);
 
-    const { rows, shown } = await this.db.withTenant(p.tenantId, async (tx) => {
+    const { rows, shown, drivers } = await this.db.withTenant(p.tenantId, async (tx) => {
       const found = await tx.query<{ id: string; ignition_sensor: string }>(PAGE_SQL, [
         p.tenantId,
         p.userId,
@@ -196,7 +214,12 @@ export class StatesController {
         afterId,
         limit + 1,
       ]);
-      return { rows: found, shown: await LatestSensors.shown(tx, p.tenantId, found.slice(0, limit).map((r) => r.id)) };
+      const ids = found.slice(0, limit).map((r) => r.id);
+      return {
+        rows: found,
+        shown: await LatestSensors.shown(tx, p.tenantId, ids),
+        drivers: await loadDrivers(tx, p, ids),
+      };
     });
     const units = rows.slice(0, limit);
     const page = units.map((r) => r.id);
@@ -208,13 +231,17 @@ export class StatesController {
     const configured = new Set(shown.map((s) => s.unit_id));
     const now = Date.now();
     const last = page.at(-1);
-    return {
-      data: units.map((u, i) =>
+    const data = units.map((u, i) =>
+      withDriver(
         withValues(
           withSensor(toUnitState(u.id, raw[i] ?? { pos: null, seenMs: null }, now), u),
           values.get(u.id) ?? (configured.has(u.id) ? undefined : {}),
         ),
+        drivers,
       ),
+    );
+    return {
+      data: parsed.data.address ? await withAddresses(this.db, p.tenantId, data) : data,
       next_cursor: rows.length > limit && last !== undefined ? encodeCursor(last) : null,
     };
   }
@@ -236,6 +263,7 @@ export class StatesController {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
     const parsed = InactiveQuery.safeParse(query);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
+    checkAddressPage(parsed.data);
     const { group_id: groupId, after, limit, inactive_days: days } = parsed.data;
     let cursor = after === undefined ? null : decodeCursor(after);
 
@@ -273,6 +301,11 @@ export class StatesController {
         }
       }
     }
-    return { data: found, next_cursor: more && cursor !== null ? encodeCursor(cursor) : null };
+    const drivers = await this.db.withTenant(p.tenantId, (tx) => loadDrivers(tx, p, found.map((s) => s.unit_id)));
+    const data = found.map((s) => withDriver(s, drivers));
+    return {
+      data: parsed.data.address ? await withAddresses(this.db, p.tenantId, data) : data,
+      next_cursor: more && cursor !== null ? encodeCursor(cursor) : null,
+    };
   }
 }

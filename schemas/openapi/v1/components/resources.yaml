@@ -992,7 +992,8 @@ components:
           type:
             - string
             - 'null'
-          description: Ойролцоох хаяг (geocoding), байхгүй бол `null`.
+          description: |
+            `position`-ийн хаяг: дүүрэг, хороо, гудамж. Олдоогүй, байршилгүй бол `null`. Зөвхөн `address=true` гэж асуухад ирнэ.
         connection:
           type: object
           required:
@@ -1015,7 +1016,9 @@ components:
           allOf:
             - $ref: './common.yaml#/components/schemas/Timestamp'
         driver_id:
-          description: Оноогдсон жолооч. Дэлгэрэнгүйг `drivers:read` scope-оор (хувь хүний мэдээлэл).
+          description: |
+            Одоо оноогдсон жолооч, байхгүй бол `null`. Түлхүүрт `drivers:read` эрх байхгүй бол талбар ирэхгүй. Нэр,
+            утас: `GET /drivers/{driver_id}`.
           oneOf:
             - $ref: './common.yaml#/components/schemas/Uuid'
             - type: 'null'

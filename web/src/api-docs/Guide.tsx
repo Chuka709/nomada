@@ -16,6 +16,7 @@ const SCOPES: Record<string, string> = {
   'tracks:read': 'Явсан зам',
   'trips:read': 'Аялал, зогсоол',
   'events:read': 'Анхааруулга',
+  'drivers:read': 'Жолооч (хувь хүний мэдээлэл), төлөвт `driver_id`',
   'geofences:read': 'Геозон, геозоны бүлэг унших',
   'geofences:write': 'Геозон үүсгэх, засах, устгах',
   'orders:read': 'Захиалга унших',

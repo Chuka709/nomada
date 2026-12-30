@@ -282,7 +282,7 @@ export class AuthGuard implements CanActivate {
       modules,
       flags: row.flags.filter(isFlag),
       tenantStatus: status,
-      apiKey: { id: row.id, name: row.name },
+      apiKey: { id: row.id, name: row.name, scopes: row.scopes },
     };
     setActor({ kind: 'api_key', id: row.id, name: row.name });
     return true;

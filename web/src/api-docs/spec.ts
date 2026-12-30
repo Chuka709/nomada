@@ -202,6 +202,7 @@ export const GROUPS: readonly { title: string; tags: readonly string[] }[] = [
   { title: 'Сүүлийн төлөв', tags: ['States'] },
   { title: 'Зам, аялал', tags: ['History'] },
   { title: 'Анхааруулга', tags: ['Events'] },
+  { title: 'Жолооч', tags: ['Drivers'] },
   { title: 'Геозон', tags: ['Geofences'] },
   { title: 'Захиалга', tags: ['Orders'] },
 ];

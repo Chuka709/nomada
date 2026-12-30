@@ -11,7 +11,7 @@ const ROOT = join(here, '../../schemas/openapi/v1/openapi.yaml');
 const OUT = join(here, '../src/api-docs/openapi.json');
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 /** Түлхүүртэй программистад хамаагүй өгүүлбэр: хүний эрх, дотоод баримт, аль сангаас уншсан. */
-const INTERNAL = /positions\.view|orders\.manage|docs\/|ADR|Valkey|ClickHouse|listStates|drivers:read|\(P2\)|Хоёулаа боломжгүй|API түлхүүрт `[a-z]+:[a-z]+`/;
+const INTERNAL = /positions\.view|orders\.manage|docs\/|ADR|Valkey|ClickHouse|listStates|\(P2\)|Хоёулаа боломжгүй|API түлхүүрт `[a-z]+:[a-z]+`/;
 
 const clean = (text) =>
   text

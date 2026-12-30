@@ -30,6 +30,10 @@
    "description": "Геозон."
   },
   {
+   "name": "Drivers",
+   "description": "Жолооч, машинд оноолт."
+  },
+  {
    "name": "Orders",
    "description": "Захиалга (хүргэлт)."
   }
@@ -336,6 +340,14 @@
       "ApiKey": []
      }
     ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/UnitIdPath"
+     },
+     {
+      "$ref": "#/components/parameters/WithAddress"
+     }
+    ],
     "responses": {
      "200": {
       "description": "OK",
@@ -362,12 +374,7 @@
      "429": {
       "$ref": "#/components/responses/TooManyRequests"
      }
-    },
-    "parameters": [
-     {
-      "$ref": "#/components/parameters/UnitIdPath"
-     }
-    ]
+    }
    }
   },
   "/states": {
@@ -392,6 +399,9 @@
      },
      {
       "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/WithAddress"
      }
     ],
     "responses": {
@@ -470,6 +480,9 @@
      },
      {
       "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/WithAddress"
      }
     ],
     "responses": {
@@ -1337,6 +1350,155 @@
     ]
    }
   },
+  "/drivers": {
+   "get": {
+    "x-api-key-scope": "drivers:read",
+    "tags": [
+     "Drivers"
+    ],
+    "operationId": "listDrivers",
+    "summary": "Жолоочийн жагсаалт",
+    "description": "Нэрээр. Хувь хүний мэдээлэл: утас, үнэмлэхийн дугаар орно. Бүлгээр хязгаарласан түлхүүрт тэр бүлгийн ба харагдах машинд одоо оноогдсон жолооч л.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "active",
+        "archived"
+       ],
+       "default": "active"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "description": "Нэр, утас (зай, зураасгүй ч болно), үнэмлэхийн дугаар, `external_id`.",
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     {
+      "name": "assigned",
+      "in": "query",
+      "description": "Одоо машинд оноогдсон эсэх.",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "name": "licence_expires_within",
+      "in": "query",
+      "description": "Үнэмлэхийн хугацаа энэ хоногийн дотор дуусах (дууссаныг оруулна).",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 365
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 1024
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DriverPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/drivers/{driver_id}": {
+   "get": {
+    "x-api-key-scope": "drivers:read",
+    "tags": [
+     "Drivers"
+    ],
+    "operationId": "getDriver",
+    "summary": "Жолоочийн мэдээлэл",
+    "description": "Машинд одоо хэн яваа нь төлөвийн `driver_id`-д бий; нэр, утсыг эндээс авна. Харагдахгүй жолооч 404.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Driver"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "driver_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   }
+  },
   "/orders": {
    "get": {
     "x-api-key-scope": "orders:read",
@@ -2028,6 +2190,15 @@
     "schema": {
      "$ref": "#/components/schemas/Uuid"
     }
+   },
+   "WithAddress": {
+    "name": "address",
+    "in": "query",
+    "description": "`true` бол байршил бүрийн хаягийг `address`-д өгнө. Удаан тул хуудсанд ≤ 200 машин (`limit`), давбал 400.",
+    "schema": {
+     "type": "boolean",
+     "default": false
+    }
    }
   },
   "schemas": {
@@ -2697,6 +2868,212 @@
      "failed",
      "skipped"
     ]
+   },
+   "Driver": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "phone",
+     "licence_classes",
+     "licence_expires_on",
+     "status",
+     "photo_id",
+     "group",
+     "assignment",
+     "custom_fields",
+     "created_at",
+     "updated_at"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "external_id": {
+      "$ref": "#/components/schemas/ExternalId"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "phone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "licence_number": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "licence_classes": {
+      "description": "Үнэмлэхийн ангилал.",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "pattern": "^[A-Z][A-Z0-9]{0,2}$"
+      }
+     },
+     "licence_expires_on": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date"
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 2000
+     },
+     "custom_fields": {
+      "type": "object",
+      "description": "Байгууллагын нэмэлт талбарын утга (`/driver-fields`).",
+      "maxProperties": 50,
+      "additionalProperties": {
+       "type": [
+        "string",
+        "number",
+        "boolean"
+       ]
+      }
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "active",
+       "archived"
+      ]
+     },
+     "photo_id": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Uuid"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "group": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "id",
+         "name"
+        ],
+        "properties": {
+         "id": {
+          "$ref": "#/components/schemas/Uuid"
+         },
+         "name": {
+          "type": "string"
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "assignment": {
+      "description": "Одоогийн оноолт.",
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "id",
+         "started_at",
+         "unit"
+        ],
+        "properties": {
+         "id": {
+          "$ref": "#/components/schemas/Uuid"
+         },
+         "started_at": {
+          "$ref": "#/components/schemas/Timestamp"
+         },
+         "unit": {
+          "description": "`null` — танд харагдахгүй машин.",
+          "oneOf": [
+           {
+            "$ref": "#/components/schemas/DriverUnit"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "created_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "updated_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     }
+    }
+   },
+   "DriverPage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+       "$ref": "#/components/schemas/Driver"
+      }
+     },
+     "next_cursor": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   },
+   "DriverUnit": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "plate_number"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "name": {
+      "type": "string"
+     },
+     "plate_number": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
    },
    "ExternalId": {
     "type": [
@@ -4546,7 +4923,7 @@
        "string",
        "null"
       ],
-      "description": "Ойролцоох хаяг (geocoding), байхгүй бол `null`."
+      "description": "`position`-ийн хаяг: дүүрэг, хороо, гудамж. Олдоогүй, байршилгүй бол `null`. Зөвхөн `address=true` гэж асуухад ирнэ."
      },
      "connection": {
       "type": "object",
@@ -4583,7 +4960,7 @@
       ]
      },
      "driver_id": {
-      "description": "Оноогдсон жолооч.",
+      "description": "Одоо оноогдсон жолооч, байхгүй бол `null`. Түлхүүрт `drivers:read` эрх байхгүй бол талбар ирэхгүй. Нэр, утас: `GET /drivers/{driver_id}`.",
       "oneOf": [
        {
         "$ref": "#/components/schemas/Uuid"

@@ -20,7 +20,7 @@ export interface Principal {
   /** tenants.status (docs/07): active биш бол guard ихэнх endpoint-ийг хаана (`AllowInactiveTenant`). */
   tenantStatus: TenantStatus;
   /** API түлхүүрээр нэвтэрсэн: `userId` нь түлхүүрийн id. Хүний хүсэлтэд байхгүй. */
-  apiKey?: { id: string; name: string };
+  apiKey?: { id: string; name: string; scopes: readonly string[] };
   /** Дэмжлэгийн ажилтан энэ хэрэглэгчээр харж байна (ADR-0030): зөвхөн `@SupportView()` endpoint. */
   supportView?: { id: string; staffName: string; expiresAt: Date };
   /** Энэ хүсэлтийн Keycloak session. */

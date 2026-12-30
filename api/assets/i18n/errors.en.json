@@ -63,6 +63,7 @@
 "actor_id буруу": "actor_id is invalid",
 "actor_kind буруу": "actor_kind is invalid",
 "add эсвэл remove өгнө үү": "give add or remove",
+"address=true үед {0}-аас ихгүй": "with address=true, no more than {0}",
 "after буруу": "after is invalid",
 "application/pdf, image/jpeg, image/png эсвэл image/webp илгээнэ": "Send application/pdf, image/jpeg, image/png or image/webp",
 "before, after-ийн нэгийг л өгнө": "use only one of before and after",
