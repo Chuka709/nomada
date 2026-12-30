@@ -35,3 +35,7 @@ schemas/gen/
 
 # Python
 __pycache__/
+
+# Mutation тест (Stryker)
+.stryker-tmp/
+reports/mutation/

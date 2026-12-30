@@ -93,3 +93,40 @@ spotless {
         target("src/**/*.java")
     }
 }
+
+// Mutation тест (docs/14): кодод алдаа оруулж, тест барьж байгааг хэмжинэ. ./gradlew mutation; тайлан build/reports/mutation.
+val pitest = configurations.create("pitest")
+
+dependencies {
+    "pitest"(libs.pitest.cli)
+    "pitest"(libs.pitest.junit5)
+}
+
+tasks.register<JavaExec>("mutation") {
+    description = "Чухал модулийн mutation тест (PIT)"
+    group = "verification"
+    dependsOn(tasks.testClasses)
+    classpath = pitest + sourceSets.test.get().runtimeClasspath
+    mainClass = "org.pitest.mutationtest.commandline.MutationCoverageReport"
+    val targets =
+        listOf(
+            "mn.nomada.gateway.pipeline.FrameGate*",
+            "mn.nomada.gateway.pipeline.ProtocolPipeline*",
+            "mn.nomada.gateway.pipeline.DeviceResolver*",
+            "mn.nomada.gateway.kafka.KafkaRecordSink*",
+        )
+    args(
+        "--targetClasses", targets.joinToString(","),
+        "--targetTests", "mn.nomada.gateway.*Test",
+        "--excludedClasses", "*Test,*Test$*",
+        // Docker, RocksDB, fuzz ашигладаг тест mutant бүрд давтахад хэт удаан.
+        "--excludedTestClasses", "*EndToEndTest,*FuzzTest,*ArchitectureTest",
+        "--sourceDirs", "src/main/java",
+        "--reportDir", layout.buildDirectory.dir("reports/mutation").get().asFile.path,
+        "--outputFormats", "HTML,XML",
+        "--timestampedReports=false",
+        "--threads", System.getProperty("mutation.threads") ?: "2",
+        // Гацсан mutant бүрд JVM шинээр асдаг: хөнгөн тохиргоогүй бол компьютерийг дүүргэнэ.
+        "--jvmArgs", "-Xmx512m,-XX:+UseSerialGC,-XX:TieredStopAtLevel=1",
+    )
+}

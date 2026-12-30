@@ -10,6 +10,7 @@ make dev-sim N=200                          # симулятор → gateway (50
 ./scripts/dev/gateway-e2e.sh 1000 --duration=30s   # симулятор → gateway → Kafka, алдагдал/Kafka-гийн тоог шалгана
 ./gradlew check                             # compile (Error Prone + NullAway, -Werror) + Spotless + тест (Docker байвал Kafka-тай)
 ./gradlew spotlessApply                     # формат
+./gradlew mutation                          # ACK логикийн mutation тест (docs/14), дараа нь ../scripts/ci/mutation-score.py
 build/install/gateway/bin/gateway run --help
 build/install/gateway/bin/gateway register --count=1000 [--imei-base=…] [--tenant=<uuid> --unit-ids=<файл>] [--inactive|--delete]   # зөвхөн local dev
 ```

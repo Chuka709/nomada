@@ -87,6 +87,20 @@ describe('дахин тооцоо', () => {
 });
 
 describe('zoneDistanceM', () => {
+  const shared = JSON.parse(readFileSync(join(__dirname, '../../../schemas/alert-rules/zones.json'), 'utf8')) as {
+    within_m: number;
+    zones: Record<string, Zone>;
+    cases: { name: string; zone: string; lat: number; lon: number; m: number | null }[];
+  };
+  it.each(shared.cases)('хуваалцсан жишээ: $zone, $name', ({ zone, lat, lon, m }) => {
+    const shape = shared.zones[zone];
+    if (!shape) throw new Error(zone);
+    const got = zoneDistanceM(toShape(shape), { lat, lon }, shared.within_m);
+    if (m === null) expect(got).toBe(Infinity);
+    else if (m === 0) expect(got).toBe(0);
+    else expect(Math.abs(got - m)).toBeLessThan(Math.max(0.5, m * 0.01));
+  });
+
   const at = (lat: number, lon: number) => ({ lat, lon });
   const base = { radius_m: null, width_m: null };
   it('нүхтэй олон өнцөгт: дотор 0, нүхэнд ба гадна ирмэг хүртэлх зай', () => {

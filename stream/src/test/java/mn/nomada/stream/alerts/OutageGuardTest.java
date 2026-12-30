@@ -45,4 +45,34 @@ class OutageGuardTest {
     g.remove(1);
     assertFalse(g.outage(T));
   }
+
+  /** «Зэрэг» нь ±3 минут, хоёр захыг оруулна. */
+  @Test
+  void togetherMeansWithinThreeMinutesInclusive() {
+    long m3 = 3 * 60_000;
+    assertTrue(guard(0, List.of(T - m3, T, T + m3)).outage(T));
+    assertFalse(guard(0, List.of(T - m3 - 1, T, T + m3)).outage(T));
+    assertFalse(guard(0, List.of(T - m3, T, T + m3 + 1)).outage(T));
+  }
+
+  /** Яг ижил миллисекундэд тасарсан машин бүр тоологдоно (gateway унахад ийм болдог). */
+  @Test
+  void sameInstantIsCountedOnceEach() {
+    long m3 = 3 * 60_000;
+    List<Long> edge = List.of(T - m3, T - m3, T - m3, T - m3, T - m3);
+    assertTrue(guard(4, edge).outage(T));
+    assertFalse(guard(5, edge).outage(T));
+    List<Long> late = List.of(T + m3 + 1, T + m3 + 1, T + m3 + 1, T + m3 + 1, T + m3 + 1);
+    assertFalse(guard(0, late).outage(T));
+  }
+
+  /** Босго: 20 машин ба 20%-иас олон, эсвэл 3 машин ба талаас олон. */
+  @Test
+  void thresholdsAreStrict() {
+    assertFalse(guard(80, together(20)).outage(T));
+    assertTrue(guard(79, together(20)).outage(T));
+    assertFalse(guard(60, together(19)).outage(T));
+    assertFalse(guard(3, together(3)).outage(T));
+    assertTrue(guard(2, together(3)).outage(T));
+  }
 }
