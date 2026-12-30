@@ -5,7 +5,7 @@ import { t as tr } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 import { ReportCharts } from './ReportCharts';
 import ReportMap, { type Focus } from './ReportMap';
-import { cellText, dateTime, errorText, isNumeric, number, period, pointOf } from './report-format';
+import { cellText, dateTime, errorText, isNumeric, number, period, pointOf, scopeText } from './report-format';
 import { downloadFile, getPage, type ReportPage, type ReportRun, type ReportTable } from './reports-api';
 
 type View = 'table' | 'chart' | 'map';
@@ -58,7 +58,7 @@ export function ReportResult({
     <section className="rep-run" aria-labelledby="rep-title">
       <header className="nm-pagehead rep-run__head">
         <div>
-          <h1 id="rep-title">{run.scope_label}</h1>
+          <h1 id="rep-title">{scopeText(run.scope_label)}</h1>
           <p className="nm-muted rep-run__meta">
             {tr(
               '{0} · {1} машин · {2}{3}',

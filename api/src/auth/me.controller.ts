@@ -3,12 +3,10 @@ import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
 import type { Flag } from '../access/flags';
 import type { Module } from '../access/modules';
+import { type Language, LANGUAGES } from '../i18n/t';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { AllowInactiveTenant, CurrentPrincipal, type Principal, SupportView, type TenantStatus } from './principal';
-
-export const LANGUAGES = ['mn', 'en', 'ru'] as const;
-export type Language = (typeof LANGUAGES)[number];
 
 /** OpenAPI `MyPreferences`. */
 export interface PreferencesView {

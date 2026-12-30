@@ -1,5 +1,6 @@
 // Тайлангийн хүснэгтүүд: багана нэг удаа тодорхойлогдож, вэб, XLSX, CSV бүгд үүнээс зурна.
 import type { Module } from '../access/modules';
+import { MN, type T } from '../i18n/t';
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, type StopRule, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
 import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from './driver-tables';
@@ -83,6 +84,7 @@ const STOP = [
   ...spot('point', 'Газар', 'Координат'),
 ];
 
+/** Нэр нь монгол, `#` тэмдэглэгээтэй байж болно: харуулахад `tableDefs`. */
 export const DEFS: Record<TableKey, TableDef> = {
   summary: {
     title: 'Хураангуй',
@@ -135,7 +137,7 @@ export const DEFS: Record<TableKey, TableDef> = {
       ...UNIT,
       c('zone', 'Геозон', 'text'),
       c('start', 'Орсон', 'time'),
-      c('end', 'Гарсан', 'time'),
+      c('end', 'Гарсан#геозон', 'time'),
       c('duration', 'Дотор байсан', 'duration'),
       c('km', 'Дотор туулсан, км', 'km'),
       c('note', 'Тайлбар', 'text'),
@@ -197,7 +199,7 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('state', 'Төлөв', 'text'),
       c('since', 'Зогссон цаг', 'time'),
       c('speed', 'Хурд, км/ц', 'speed'),
-      c('ignition', 'Асаалт', 'text'),
+      c('ignition', 'Асаалт#мэдрэгч', 'text'),
       ...spot('point', 'Газар', 'Координат'),
       c('note', 'Тайлбар', 'text'),
     ],
@@ -209,13 +211,13 @@ export const DEFS: Record<TableKey, TableDef> = {
       ...UNIT,
       c('date', 'Өдөр', 'date'),
       c('plan_start', 'Гарах цаг', 'time'),
-      c('start', 'Гарсан', 'time'),
+      c('start', 'Гарсан#маршрут', 'time'),
       c('plan_end', 'Дуусах цаг', 'time'),
       c('end', 'Дууссан', 'time'),
       c('diff', 'Зөрүү, мин', 'int'),
       c('plan_km', 'Төлөвлөсөн, км', 'km'),
       c('km', 'Явсан, км', 'km'),
-      c('stops', 'Цэг', 'int'),
+      c('stops', 'Цэг#тоо', 'int'),
       c('visited', 'Очсон', 'int'),
       c('on_time', 'Цагтаа', 'int'),
       c('late', 'Хоцорсон', 'int'),
@@ -281,7 +283,7 @@ export const DEFS: Record<TableKey, TableDef> = {
     sum: [],
   },
   sensors: {
-    title: 'Мэдрэгч',
+    title: 'Мэдрэгч#хүснэгт',
     columns: [
       ...UNIT,
       c('sensor', 'Мэдрэгч', 'text'),
@@ -301,6 +303,12 @@ export const DEFS: Record<TableKey, TableDef> = {
     sum: [],
   },
 };
+
+/** Хүснэгт, баганын нэр өгсөн хэлээр. */
+export const tableDefs = (t: T): Record<TableKey, TableDef> =>
+  Object.fromEntries(
+    TABLES.map((k) => [k, { ...DEFS[k], title: t(DEFS[k].title), columns: DEFS[k].columns.map((x) => ({ ...x, label: t(x.label) })) }]),
+  ) as Record<TableKey, TableDef>;
 
 export interface ReportUnit {
   id: string;
@@ -359,6 +367,8 @@ export interface Extras {
   chat: readonly ChatRow[];
   /** Тайлангийн төгсгөл, гэхдээ одоогоос хойш биш: ирээгүй цагийг «тасарсан» гэж тооцохгүй. */
   until: number;
+  /** Нүдний бичвэрийн хэл. */
+  t: T;
 }
 
 const IGNITION_NOTE: Record<IgnitionFault, string> = {
@@ -433,7 +443,7 @@ export function unitRows(
   };
   if (wanted.has('trips')) out.trips = s.trips.map(tripRow);
   if (wanted.has('unfinished_trips')) {
-    out.unfinished_trips = s.trips.flatMap((t) => (t.cut === null ? [] : [[...tripRow(t), CUT[t.cut]]]));
+    out.unfinished_trips = s.trips.flatMap((t) => (t.cut === null ? [] : [[...tripRow(t), x.t(CUT[t.cut])]]));
   }
   if (wanted.has('stops')) {
     out.stops = s.stops.map((r) => {
@@ -454,16 +464,16 @@ export function unitRows(
     });
   }
   if (wanted.has('geofence_visits')) {
-    out.geofence_visits = x.visits(p).map((v) => [...who, v.zone, at(v.i0), at(v.i1), spanMs(p, v), km(kmOf(v)), visitNote(v)]);
+    out.geofence_visits = x.visits(p).map((v) => [...who, v.zone, at(v.i0), at(v.i1), spanMs(p, v), km(kmOf(v)), visitNote(v, x.t)]);
   }
-  if (wanted.has('engine_hours')) out.engine_hours = engineRows(u, p, s, zone, days);
+  if (wanted.has('engine_hours')) out.engine_hours = engineRows(u, p, s, zone, days, x.t);
   if (wanted.has('connection')) {
     out.connection = gaps(p, x.bad, days[0] ?? 0, x.until).map((g) => {
       const moved = g.i0 !== null && g.i1 !== null ? distanceM(p, g.i0, g.i1) : 0;
       return [
         ...who, g.i0 === null ? null : g.from, g.i1 === null ? null : g.to, g.to - g.from,
-        g.moving ? 'Явж байсан' : g.i0 === null || g.i1 === null ? null : 'Зогсож байсан',
-        gapNote(g),
+        g.moving ? x.t('Явж байсан') : g.i0 === null || g.i1 === null ? null : x.t('Зогсож байсан'),
+        gapNote(g, x.t),
         moved >= MOVED_MIN_M ? km(moved / 1000) : null,
         ...(g.i0 === null ? [null, null] : point(p, g.i0)), ...(g.i1 === null ? [null, null] : point(p, g.i1)),
       ];
@@ -471,45 +481,44 @@ export function unitRows(
   }
   if (wanted.has('events')) {
     out.events = x.alerts.map((a) => [
-      ...who, a.rule, SEVERITY[a.severity] ?? a.severity, a.start, a.end, a.end === null ? null : a.end - a.start,
+      ...who, a.rule, x.t(SEVERITY[a.severity] ?? a.severity), a.start, a.end, a.end === null ? null : a.end - a.start,
       speed(a.maxSpeed), ...spotAt(a.lat, a.lon), a.acknowledgedAt, a.acknowledgedBy,
     ]);
   }
-  if (wanted.has('routes')) out.routes = routeRows(who, x.routes, p, cum, days[0] ?? 0, days.at(-1) ?? 0);
-  if (wanted.has('route_stops')) out.route_stops = routeStopRows(who, x.routes);
-  if (wanted.has('sensors')) out.sensors = sensorRows(who, x.sensors, (d) => zone.date(days[d] ?? 0));
+  if (wanted.has('routes')) out.routes = routeRows(who, x.routes, p, cum, days[0] ?? 0, days.at(-1) ?? 0, x.t);
+  if (wanted.has('route_stops')) out.route_stops = routeStopRows(who, x.routes, x.t);
+  if (wanted.has('sensors')) out.sensors = sensorRows(who, x.sensors, (d) => zone.date(days[d] ?? 0), x.t);
   if (wanted.has('driver_assignments')) {
-    out.driver_assignments = assignmentRows(who, x.assignments, p, s, days[0] ?? 0, days.at(-1) ?? 0, x.until);
+    out.driver_assignments = assignmentRows(who, x.assignments, p, s, days[0] ?? 0, days.at(-1) ?? 0, x.until, x.t);
   }
-  if (wanted.has('chat')) out.chat = chatRows(who, x.chat);
+  if (wanted.has('chat')) out.chat = chatRows(who, x.chat, x.t);
   if (wanted.has('last_data')) out.last_data = [lastRow(u, p, s, x)];
   return out;
 }
 
-function visitNote(v: Visit): string | null {
-  if (v.fromStart && v.toEnd) return 'Бүх хугацаанд дотор';
-  if (v.fromStart) return 'Хугацааны эхэнд дотор байсан';
-  return v.toEnd ? 'Дотор хэвээр' : null;
+function visitNote(v: Visit, t: T): string | null {
+  if (v.fromStart && v.toEnd) return t('Бүх хугацаанд дотор');
+  if (v.fromStart) return t('Хугацааны эхэнд дотор байсан');
+  return v.toEnd ? t('Дотор хэвээр') : null;
 }
 /** GPS-гүй бичлэг хааяа нэг ирсэн бол үндсэн шалтгаан нь холбоо тасарсан: дунджаар үүнээс ойр ирвэл л GPS-ийнх. */
 const NO_FIX_EVERY_MS = 60 * 60_000;
-function gapNote(g: Gap): string {
+function gapNote(g: Gap, t: T): string {
   const parts: string[] = [];
-  if (g.i0 === null && g.i1 === null) parts.push('Энэ хугацаанд байршил ирээгүй');
-  else if (g.i0 === null) parts.push('Хугацааны эхнээс');
-  else if (g.i1 === null) parts.push('Хараахан сэргээгүй');
-  const n = `${String(g.noFix)} бичлэг`;
-  if (g.noFix === 0) parts.push('Мэдээлэл ирээгүй');
-  else if (g.noFix * NO_FIX_EVERY_MS >= g.to - g.from) parts.push(`GPS байршил тогтоогоогүй (${n})`);
-  else parts.push(`Мэдээлэл бараг ирээгүй (GPS-гүй ${n})`);
+  if (g.i0 === null && g.i1 === null) parts.push(t('Энэ хугацаанд байршил ирээгүй'));
+  else if (g.i0 === null) parts.push(t('Хугацааны эхнээс'));
+  else if (g.i1 === null) parts.push(t('Хараахан сэргээгүй'));
+  if (g.noFix === 0) parts.push(t('Мэдээлэл ирээгүй'));
+  else if (g.noFix * NO_FIX_EVERY_MS >= g.to - g.from) parts.push(t('GPS байршил тогтоогоогүй ({0} бичлэг)', g.noFix));
+  else parts.push(t('Мэдээлэл бараг ирээгүй (GPS-гүй {0} бичлэг)', g.noFix));
   return parts.join('. ');
 }
 
 /** Өдөр бүрээр: шөнө дамнасан үеийг хоёр өдөрт хуваана. Мэдрэгч нь ашиглагдахгүй бол шалтгаантай ганц мөр. */
-function engineRows(u: ReportUnit, p: Points, s: Segments, zone: Zone, days: readonly number[]): Row[] {
+function engineRows(u: ReportUnit, p: Points, s: Segments, zone: Zone, days: readonly number[], t: T): Row[] {
   if (p.length === 0) return [];
   const fault = ignitionFault(p, u.ignition);
-  if (fault) return [[u.name, u.plate, null, null, null, null, null, null, null, IGNITION_NOTE[fault]]];
+  if (fault) return [[u.name, u.plate, null, null, null, null, null, null, null, t(IGNITION_NOTE[fault])]];
   const list: { d: number; first: number; last: number; moving: number; idle: number; starts: number }[] = [];
   let d = 0;
   let before = Number.NaN;
@@ -541,7 +550,7 @@ function lastRow(u: ReportUnit, p: Points, s: Segments, x: Extras): Row {
   const lastBad = x.bad.at(-1) ?? null;
   const i = p.length - 1;
   if (i < 0) {
-    return [...who, null, null, null, null, null, null, null, null, lastBad === null ? 'Энэ хугацаанд мэдээлэл ирээгүй' : 'GPS байршил тогтоогоогүй'];
+    return [...who, null, null, null, null, null, null, null, null, x.t(lastBad === null ? 'Энэ хугацаанд мэдээлэл ирээгүй' : 'GPS байршил тогтоогоогүй')];
   }
   const t = p.t[i] ?? 0;
   const v = p.speed[i] ?? Number.NaN;
@@ -549,10 +558,10 @@ function lastRow(u: ReportUnit, p: Points, s: Segments, x: Extras): Row {
   const stopped = stop?.i1 === i;
   const ign = ignitionFault(p, u.ignition) === null ? p.ign[i] : -1;
   return [
-    ...who, t, Math.max(0, x.until - t), stopped ? 'Зогссон' : v >= u.stop_speed ? 'Явж байсан' : 'Түр зогссон',
+    ...who, t, Math.max(0, x.until - t), x.t(stopped ? 'Зогссон' : v >= u.stop_speed ? 'Явж байсан' : 'Түр зогссон'),
     stopped ? (p.t[stop.i0] ?? null) : null, Number.isNaN(v) ? null : round(v, 1),
-    ign === 1 ? 'Асаалттай' : ign === 0 ? 'Унтраалттай' : null, ...point(p, i),
-    lastBad !== null && lastBad > t ? 'Үүнээс хойш GPS байршил тогтоогоогүй' : null,
+    ign === 1 ? x.t('Асаалттай') : ign === 0 ? x.t('Унтраалттай') : null, ...point(p, i),
+    lastBad !== null && lastBad > t ? x.t('Үүнээс хойш GPS байршил тогтоогоогүй') : null,
   ];
 }
 
@@ -560,7 +569,10 @@ function lastRow(u: ReportUnit, p: Points, s: Segments, x: Extras): Row {
 export class Totals {
   readonly #sum: number[];
   #any = false;
-  constructor(private readonly def: TableDef) {
+  constructor(
+    private readonly def: TableDef,
+    private readonly t: T = MN,
+  ) {
     this.#sum = def.columns.map(() => 0);
   }
   add(row: Row): void {
@@ -577,7 +589,7 @@ export class Totals {
     const at = (key: string): number => this.#sum[this.def.columns.findIndex((x) => x.key === key)] ?? 0;
     return this.def.columns.map((col, i) => {
       const v = this.#sum[i] ?? 0;
-      if (i === 0) return 'Нийт';
+      if (i === 0) return this.t('Нийт');
       if (col.key === 'max') return round(v, 1);
       if (col.key === 'avg') return average(at('km') - at('silent_km'), at('drive') || at('duration') - at('silent'), null);
       if (!this.def.sum.includes(col.key)) return null;

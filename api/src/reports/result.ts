@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LANGUAGES } from '../i18n/t';
 import type { Cell } from './tables';
 
 /** Дэлгэцийн нэг хуудас = S3-ийн нэг объект: API тайлан бүхэлд нь уншихгүй. */
@@ -35,6 +36,8 @@ export type SensorChart = z.infer<typeof SensorChart>;
 
 /** `report_runs.result`. Багана нь кодод (`DEFS`) биш энд хадгалагдана: хуучин тайлан шинэ хувилбарт ч зөв уншигдана. */
 export const ReportResult = z.object({
+  /** Хүснэгт, багана, тайлбар, файлын хэл: гаргах үед захиалагчийн сонгосон. */
+  language: z.enum(LANGUAGES).default('mn'),
   units: z.number(),
   units_hidden: z.number(),
   units_without_data: z.number(),

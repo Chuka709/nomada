@@ -1,5 +1,6 @@
 // «Маршрутын биелэлт», «Маршрутын цэг» (M07, ADR-0021): төлөвлөсөн ба бодит цаг, зай, хүргэлт.
 import { z } from 'zod';
+import type { T } from '../i18n/t';
 import type { Points } from './segments';
 
 const time = z.iso.datetime({ offset: true }).transform((v) => Date.parse(v));
@@ -73,7 +74,7 @@ function distances(r: RouteRow, p: Points, cum: Float64Array, from: number, to: 
   return [legs.reduce<number>((a, m) => a + (m ?? 0), 0) / 1000, (cum[j] ?? 0) - (cum[i] ?? 0)];
 }
 
-export function routeRows(who: readonly Cell[], list: readonly RouteRow[], p: Points, cum: Float64Array, from: number, to: number): Cell[][] {
+export function routeRows(who: readonly Cell[], list: readonly RouteRow[], p: Points, cum: Float64Array, from: number, to: number, t: T): Cell[][] {
   return list.map((r) => {
     const visited = count(r, (s) => s.arrived !== null);
     const all = r.stops.length > 0 && visited === r.stops.length;
@@ -86,12 +87,12 @@ export function routeRows(who: readonly Cell[], list: readonly RouteRow[], p: Po
       km && Math.round(km[0] * 100) / 100, km && Math.round(km[1] * 100) / 100,
       r.stops.length, visited, count(r, onTime), count(r, isLate),
       count(r, (s) => s.delivered), count(r, (s) => s.failed), count(r, (s) => s.proofs),
-      [r.planned ? null : 'Төлөвлөсөн цаг тооцоологдоогүй', open > 0 ? `Дуусаагүй захиалга ${String(open)}` : null].filter((x) => x !== null).join('. ') || null,
+      [r.planned ? null : t('Төлөвлөсөн цаг тооцоологдоогүй'), open > 0 ? t('Дуусаагүй захиалга {0}', open) : null].filter((x) => x !== null).join('. ') || null,
     ];
   });
 }
 
-export function routeStopRows(who: readonly Cell[], list: readonly RouteRow[]): Cell[][] {
+export function routeStopRows(who: readonly Cell[], list: readonly RouteRow[], t: T): Cell[][] {
   return list.flatMap((r) => {
     let seen: number | null = null;
     return r.stops.map((s, i) => {
@@ -100,18 +101,18 @@ export function routeStopRows(who: readonly Cell[], list: readonly RouteRow[]): 
       seen = max([seen, s.arrived]);
       const plan = r.planned ? s.plan_arrive : null;
       const result = [
-        s.delivered > 0 ? `Хүргэсэн ${String(s.delivered)}` : null,
-        s.failed > 0 ? `Амжилтгүй ${String(s.failed)}` : null,
-        s.open > 0 ? `Дуусаагүй ${String(s.open)}` : null,
+        s.delivered > 0 ? t('Хүргэсэн {0}', s.delivered) : null,
+        s.failed > 0 ? t('Амжилтгүй {0}', s.failed) : null,
+        s.open > 0 ? t('Дуусаагүй {0}', s.open) : null,
       ].filter((x) => x !== null);
       return [
         ...who, r.date, i + 1, s.name ?? s.address, s.orders, plan, s.arrived,
         plan === null || s.arrived === null ? null : minutes(s.arrived - plan),
         s.to, isLate(s) ? Math.max(1, minutes((s.arrived ?? 0) - (s.to ?? 0))) : null, s.departed,
         s.service_s * 1000, s.arrived === null || s.departed === null ? null : s.departed - s.arrived,
-        s.arrived === null ? null : s.manual ? 'Гараар' : 'GPS',
-        result.length > 0 ? result.join(', ') : s.drops === 0 && s.arrived !== null ? 'Ачих цэгт очсон' : null,
-        s.arrived === null ? 'Очсон нь бүртгэгдээгүй' : early ? 'Дараалал зөрсөн' : null,
+        s.arrived === null ? null : s.manual ? t('Гараар') : 'GPS',
+        result.length > 0 ? result.join(', ') : s.drops === 0 && s.arrived !== null ? t('Ачих цэгт очсон') : null,
+        s.arrived === null ? t('Очсон нь бүртгэгдээгүй') : early ? t('Дараалал зөрсөн') : null,
       ];
     });
   });

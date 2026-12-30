@@ -1,6 +1,7 @@
 // Мэдрэгчийн хүснэгт, график (M05, ADR-0025, 3-р PR). ClickHouse түүхий утгыг өдөр, тохируулгын үе, хүснэгтийн хэсэг бүрээр
 // нэгтгэнэ; тохируулга энд `calibrate`-аар. Хэсэг дотор шулуун тул дундаж утгын y нь y-үүдийн дундажтай яг тэнцүү.
 import { z } from 'zod';
+import { MN, type T } from '../i18n/t';
 import { calibrate, type Calibration, SENSOR_KINDS, type SensorKind, type Source, tidy } from '../sensors/sensor';
 import type { SensorChart } from './result';
 import type { Cell, Row } from './tables';
@@ -99,7 +100,7 @@ const CHANGED: ReadonlySet<SensorKind> = new Set(['odometer', 'engine_hours', 'f
 const shown = (v: number): number => (Math.abs(v) >= 1 ? Math.round(v * 100) / 100 : Number(v.toPrecision(3)));
 
 /** Ижил нэгжтэй хоёр ба түүнээс олон савны нийлбэр, бүгд утгатай өдрүүдэд. Бага, их нь өөр мөчид тул нэмэгдэхгүй. */
-function fuelTotal(list: readonly SensorDays[]): Row[] {
+function fuelTotal(list: readonly SensorDays[], t: T): Row[] {
   const tanks = list.filter((s) => s.sensor.kind === 'fuel_level');
   const measure = tanks[0]?.sensor.unit ?? '';
   if (tanks.length < 2 || measure === '' || measure === '%' || tanks.some((s) => s.sensor.unit !== measure)) return [];
@@ -109,7 +110,7 @@ function fuelTotal(list: readonly SensorDays[]): Row[] {
     const add = (pick: (v: NonNullable<SensorDay['value']>) => number): number =>
       same.reduce((s, d) => s + (d.value ? pick(d.value) : 0), 0);
     return [[
-      `Нийт түлш (${String(tanks.length)} сав)`, measure, day,
+      t('Нийт түлш ({0} сав)', tanks.length), measure, day,
       shown(add((v) => v.first)), shown(add((v) => v.last)), shown(tidy(add((v) => v.last - v.first))), null, shown(add((v) => v.avg)), null,
       null, null, null,
     ]];
@@ -117,13 +118,13 @@ function fuelTotal(list: readonly SensorDays[]): Row[] {
 }
 
 /** Машин бүрийн мөр. Мэдрэгчгүй, утга ирээгүй бол шалтгаантай ганц мөр: хоосон хүснэгт «0» гэж ойлгогдохгүй. */
-export function sensorRows(who: Row, list: readonly SensorDays[], date: (day: number) => string): Row[] {
+export function sensorRows(who: Row, list: readonly SensorDays[], date: (day: number) => string, t: T = MN): Row[] {
   const empty = (name: Cell, unit: Cell, note: string): Row => [...who, name, unit, null, null, null, null, null, null, null, null, null, note];
-  if (list.length === 0) return [empty(null, null, 'Мэдрэгч тохируулаагүй')];
+  if (list.length === 0) return [empty(null, null, t('Мэдрэгч тохируулаагүй'))];
   const rows = list.flatMap(({ sensor: s, days }): Row[] => {
     const unit = s.unit || null;
-    if (days.length === 0) return [empty(s.name, unit, 'Энэ хугацаанд утга ирээгүй')];
-    const cell = (v: number): Cell => (s.kind === 'digital' ? (v === 0 ? 'Үгүй' : 'Тийм') : shown(v));
+    if (days.length === 0) return [empty(s.name, unit, t('Энэ хугацаанд утга ирээгүй'))];
+    const cell = (v: number): Cell => (s.kind === 'digital' ? t(v === 0 ? 'Үгүй' : 'Тийм') : shown(v));
     return days.map(({ day, n, excluded, value: v }) => [
       ...who, s.name, unit, date(day),
       ...(v
@@ -132,10 +133,10 @@ export function sensorRows(who: Row, list: readonly SensorDays[], date: (day: nu
             cell(v.min), AVERAGED.has(s.kind) ? shown(v.avg) : null, cell(v.max),
           ]
         : [null, null, null, null, null, null]),
-      n, excluded, v ? null : 'Бүх утга хасагдсан: зөв хүрээнээс гадуур эсвэл унтраалттай үеийнх',
+      n, excluded, v ? null : t('Бүх утга хасагдсан: зөв хүрээнээс гадуур эсвэл унтраалттай үеийнх'),
     ]);
   });
-  return [...rows, ...fuelTotal(list).map(([name = null, unit = null, day, ...rest]) => [...who, name, unit, date(Number(day)), ...rest])];
+  return [...rows, ...fuelTotal(list, t).map(([name = null, unit = null, day, ...rest]) => [...who, name, unit, date(Number(day)), ...rest])];
 }
 
 /** Нэг график нэг мэдрэгч: өөр машины, өөр нэгжтэй утгыг нэг тэнхлэгт тавихгүй. */

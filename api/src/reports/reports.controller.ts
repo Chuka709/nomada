@@ -7,12 +7,13 @@ import { Uuid } from '../alerts/rule-schema';
 import { recordExport } from '../audit/exports';
 import { moduleOff, NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
+import { MN, translator } from '../i18n/t';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { MAX_UNITS, Selection } from './order';
 import { fileKey, PAGE_ROWS, pageKey, ReportResult, RowsSchema, type RunRef } from './result';
-import { type Row, TABLE_MODULE, TABLE_PERMISSION, TABLES } from './tables';
+import { DEFS, type Row, TABLE_MODULE, TABLE_PERMISSION, TABLES } from './tables';
 import { dayCount } from './zone';
 
 // OpenAPI `createReportRun` … `getReportFile` (M03, ADR-0020). Эрх — `reports.view`; тайланг зөвхөн захиалсан хүн үзнэ.
@@ -252,7 +253,7 @@ export class ReportsController {
     ReportsController.allow(p);
     const q = parse(FileQuery, query);
     const run = await this.ready(p, raw);
-    const title = q.format === 'csv' ? run.result.tables.find((t) => t.key === q.table)?.title : 'Тайлан';
+    const title = q.format === 'csv' ? run.result.tables.find((t) => t.key === q.table)?.title : translator(run.result.language)('Тайлан#нэг');
     if (title === undefined) throw new NotFoundException();
     const body = await this.object(fileKey(run.ref, q.format === 'csv' ? `${q.table}.csv` : `report.${q.format}`));
     await this.db.withTenant(p.tenantId, (tx) =>
@@ -262,7 +263,7 @@ export class ReportsController {
         name: run.scope_label,
         details: {
           format: q.format,
-          ...(q.format === 'csv' ? { table: title } : {}),
+          ...(q.format === 'csv' ? { table: MN(DEFS[q.table].title) } : {}),
           from_date: run.from_date,
           to_date: run.to_date,
           units_total: run.units_total,

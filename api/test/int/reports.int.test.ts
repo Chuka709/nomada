@@ -348,6 +348,32 @@ describe('тайлан гаргах', () => {
     }
   });
 
+  it('хэл: `languages` функцтэй байгууллагад захиалагчийнхаар, файлын нэр ч', async () => {
+    const staff = 'fa000000-0000-7000-8000-000000000032';
+    const title = async (): Promise<unknown[]> => {
+      const run = await create(boss);
+      const { result } = await until(boss, run.id, 'done');
+      const file = await api.get(`${RUNS}/${run.id}/file?format=csv&table=trips`, boss);
+      const log = (await api.get(`/v1/audit-log?action=export&object_id=${run.id}`, boss)).json() as { data: { changes: { field: string; new: unknown }[] }[] };
+      return [
+        result?.language, result?.tables[1]?.title, result?.tables[1]?.columns[0]?.label,
+        decodeURIComponent(String(file.headers['content-disposition'])).includes(`''${result?.tables[1]?.title ?? ''} `),
+        log.data[0]?.changes.find((c) => c.field === 'table')?.new,
+      ];
+    };
+    await start();
+    try {
+      await owner.query(`UPDATE users SET language = 'en' WHERE id = $1`, [boss.id]);
+      expect(await title()).toEqual(['mn', 'Аялал', 'Машин', true, 'Аялал']);
+      await owner.query(`INSERT INTO platform.staff (id, idp_subject, email, display_name, role) VALUES ($1, 'kc-rep-lang', 'rep-lang@staff.test', 'x', 'super_admin') ON CONFLICT DO NOTHING`, [staff]);
+      await owner.query(`INSERT INTO tenant_flags (tenant_id, flag, enabled_by) VALUES ($1, 'languages', $2)`, [t.tenant.id, staff]);
+      // Үйлдлийн бүртгэлд хэлээс хамаарахгүй ижил нэр.
+      expect(await title()).toEqual(['en', 'Trips', 'Vehicle', true, 'Аялал']);
+    } finally {
+      await owner.query(`DELETE FROM tenant_flags WHERE tenant_id = $1 AND flag = 'languages'`, [t.tenant.id]);
+      await owner.query('UPDATE users SET language = NULL WHERE id = $1', [boss.id]);
+    }
+  });
   it('мэдээлэлгүй өдөр: хоосон хүснэгт', async () => {
     const run = await create(boss, { from_date: '2026-10-01', to_date: '2026-10-02' });
     await start();
