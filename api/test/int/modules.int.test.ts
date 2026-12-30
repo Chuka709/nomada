@@ -23,7 +23,7 @@ const BASE = [
   'addresses/addresses', 'announcements/announcements', 'audit/audit', 'auth/me', 'billing/billing', 'billing/invoices', 'data-exports/data-export-links', 'data-exports/data-exports', 'devices/device-models', 'devices/devices', 'devices/devices-import',
   'driver-app/activation', 'drivers/driver-assignments', 'drivers/driver-fields', 'drivers/driver-photo', 'drivers/drivers',
   'health/health', 'health/service-status', 'history/coverage', 'history/messages', 'history/track', 'history/trips', 'install/activation', 'install/install', 'install/jobs', 'install/result',
-  'install/work', 'onboarding/onboarding', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/raw-packets', 'realtime/realtime',
+  'install/work', 'onboarding/onboarding', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/connections', 'raw/raw-packets', 'realtime/realtime',
   'sensors/sensors',
   'state/states', 'support-view/support-view', 'support/support', 'units/groups', 'units/unit-archive', 'units/unit-copy', 'units/unit-documents', 'units/unit-fields', 'units/unit-photos', 'units/unit-tags', 'units/unit-templates', 'units/units',
   'users/login-events', 'users/me-mfa', 'users/me-sessions', 'users/mfa-policy',

@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.Topics;
 import mn.nomada.gateway.command.CommandQueue;
+import mn.nomada.gateway.kafka.LogSink;
 import mn.nomada.gateway.protocol.Gt06Spec;
 import mn.nomada.gateway.protocol.ProtocolSpec;
 import mn.nomada.gateway.protocol.TeltonikaSpec;
@@ -50,7 +51,7 @@ class CommandDeliveryTest {
 
   private EmbeddedChannel connect(ProtocolSpec spec) {
     EmbeddedChannel ch = new EmbeddedChannel();
-    new ProtocolPipeline(registry, sink, Teltonika.messages(), stats, queue)
+    new ProtocolPipeline(registry, sink, Teltonika.messages(), stats, queue, LogSink.NONE)
         .addTo(ch.pipeline(), spec);
     return ch;
   }

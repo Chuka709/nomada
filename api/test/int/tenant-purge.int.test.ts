@@ -80,6 +80,7 @@ beforeAll(async () => {
     await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id, record_index, dedupe_hash, has_position)
               SELECT '${t}', '${unit}', now64(3) - number, now64(3), 'ok', 'teltonika', generateUUIDv4(), 0, number, false FROM numbers(25)`);
     await ch(`INSERT INTO raw_packets (tenant_id, unit_id, received_at, packet_id) VALUES ('${t}', '${unit}', now64(3), generateUUIDv4())`);
+    await ch(`INSERT INTO device_connections (tenant_id, unit_id, connected_at, connection_id) VALUES ('${t}', '${unit}', now64(3), generateUUIDv4())`);
     for (const key of [`t/${t}/units/a.jpg`, `reports/${t}/r/1/x.pdf`, `exports/${t}/e/1/z`]) await storage.put(key, Buffer.from('x'), 'text/plain');
     await valkey.set(`test:{${t}}:unit`, '1');
   }
@@ -141,7 +142,7 @@ it('хаасан тухай → баталгаагүй бол хүрэхгүй �
 
   const done = await closing();
   expect(done.error).toBeNull();
-  expect(done.counts).toMatchObject({ accounts: 1, files: 3, positions: 25, raw_packets: 1, rows: { units: 1, users: 1, roles: 1 } });
+  expect(done.counts).toMatchObject({ accounts: 1, files: 3, positions: 25, raw_packets: 1, device_connections: 1, rows: { units: 1, users: 1, roles: 1 } });
   expect([...staff.users.keys()]).toEqual([`own-${O}`]);
   expect(await storage.names(`t/${T}/`)).toEqual([]);
   expect(await valkey.keys(`*${T}*`)).toEqual([]);
@@ -150,6 +151,7 @@ it('хаасан тухай → баталгаагүй бол хүрэхгүй �
   // Нөгөө байгууллага бүрэн хэвээр.
   expect(await ch(`SELECT count() FROM positions WHERE tenant_id = '${O}'`)).toBe('25');
   expect(await ch(`SELECT count() FROM raw_packets WHERE tenant_id = '${O}'`)).toBe('1');
+  expect(await ch(`SELECT count() FROM device_connections WHERE tenant_id = '${O}'`)).toBe('1');
   expect((await owner.query('SELECT 1 FROM units WHERE tenant_id = $1', [O])).rowCount).toBe(1);
   for (const prefix of [`t/${O}/`, `reports/${O}/`, `exports/${O}/`]) expect(await storage.names(prefix)).toHaveLength(1);
   expect(await valkey.keys(`*${O}*`)).toHaveLength(1);
@@ -173,7 +175,7 @@ it('хаасан тухай → баталгаагүй бол хүрэхгүй �
 it('ClickHouse-ийн tenant_id-тай хүснэгт бүр устгалд орно: шинээр нэмбэл энд унана', async () => {
   const tables = await ch(`SELECT DISTINCT table FROM system.columns WHERE database = 'gps' AND name = 'tenant_id' ORDER BY table`);
   // undecoded_packets: 30 хоногийн TTL. Гэрээ зогссоноос хойш шинээр орохгүй тул устгах өдөр хоосон.
-  expect(tables.split('\n')).toEqual([...PURGE_TABLES, 'undecoded_packets']);
+  expect(tables.split('\n')).toEqual([...PURGE_TABLES, 'undecoded_packets'].sort());
 });
 
 it('нөөцөөс сэргээсэн санд устгасан байгууллага буцаж ирвэл мэдэгдэнэ, өөрөө устгахгүй', async () => {

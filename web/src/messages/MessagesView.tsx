@@ -7,7 +7,7 @@ import { toLogin } from '@/shell/to-login';
 import { networkText } from '@/network/network-text';
 import { type Preset, presetRange, PRESETS } from '@/track/track-api';
 import { AuthRequiredError } from '@/units/load-states';
-import { loadUnit, UnitSaveError } from '@/units/unit-form';
+import { canConfigureUnits, loadUnit, UnitSaveError } from '@/units/unit-form';
 import { distance, speedUnit } from '@/ui/units';
 import {
   csvName,
@@ -53,6 +53,7 @@ function delay(m: Message): string {
 export default function MessagesView({ unitId }: { unitId: string }) {
   const id = useId();
   const [name, setName] = useState<string | null>(null);
+  const [canConfigure, setCanConfigure] = useState(false);
   const [preset, setPreset] = useState<Preset | 'custom'>('day');
   const [query, setQuery] = useState<Query | null>(null);
   const [from, setFrom] = useState('');
@@ -74,6 +75,9 @@ export default function MessagesView({ unitId }: { unitId: string }) {
       },
       () => undefined,
     );
+    void canConfigureUnits().then((ok) => {
+      if (!cancelled) setCanConfigure(ok);
+    });
     loadUnit(unitId).then(
       (u) => {
         if (!cancelled) setName(u.name);
@@ -215,6 +219,11 @@ export default function MessagesView({ unitId }: { unitId: string }) {
           <Link href={`/units/network?unit=${encodeURIComponent(unitId)}`} className="nm-btn nm-btn--secondary">
             {t('Сүлжээ')}
           </Link>
+          {canConfigure && (
+            <Link href={`/units/${encodeURIComponent(unitId)}/connections`} className="nm-btn nm-btn--secondary">
+              {t('Холболт')}
+            </Link>
+          )}
           {exp.state === 'busy' ? (
             <button
               type="button"

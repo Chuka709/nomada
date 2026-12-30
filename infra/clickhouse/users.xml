@@ -91,6 +91,7 @@
                 <query>GRANT INSERT ON gps.positions</query>
                 <query>GRANT INSERT ON gps.raw_packets</query>
                 <query>GRANT INSERT ON gps.undecoded_packets</query>
+                <query>GRANT INSERT ON gps.device_connections</query>
             </grants>
         </gps_ingest>
         <!-- Харилцагчийн API: зөвхөн уншина, байгууллага бүрд квоттой (docs/15). -->
@@ -104,6 +105,7 @@
             <grants>
                 <query>GRANT SELECT ON gps.positions</query>
                 <query>GRANT SELECT ON gps.raw_packets</query>
+                <query>GRANT SELECT ON gps.device_connections</query>
                 <query>GRANT SELECT ON gps.undecoded_packets</query>
             </grants>
         </gps_api>
@@ -143,6 +145,7 @@
             <grants>
                 <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.positions</query>
                 <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.raw_packets</query>
+                <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.device_connections</query>
                 <query>GRANT SELECT(database, table, command, is_done, latest_fail_reason) ON system.mutations</query>
             </grants>
         </gps_purge>

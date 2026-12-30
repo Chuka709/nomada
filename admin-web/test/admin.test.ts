@@ -177,7 +177,7 @@ describe('бичвэр', () => {
 
 describe('гэрээ дууссаны устгал', () => {
   it('акт: тэгийг орхино, бусад хүснэгт нийлнэ', () => {
-    const counts = { rows: { units: 5, zones_x: 2, zones_y: 3 }, files: 0, accounts: 1, positions: 9, raw_packets: 0 };
+    const counts = { rows: { units: 5, zones_x: 2, zones_y: 3 }, files: 0, accounts: 1, positions: 9, raw_packets: 0, device_connections: 0 };
     expect(purgedLines(counts)).toEqual([
       ['Машин', 5],
       ['Байршлын бичлэг', 9],

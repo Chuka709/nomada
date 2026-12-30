@@ -322,6 +322,11 @@ function Row({
             {t('Мессеж')}
           </Link>
           {canEdit && (
+            <Link href={`/units/${rec.id}/connections`} className="units-page__track">
+              {t('Холболт')}
+            </Link>
+          )}
+          {canEdit && (
             <Link
               href={`/units/${rec.id}`}
               className="nm-btn nm-btn--secondary nm-btn--sm"

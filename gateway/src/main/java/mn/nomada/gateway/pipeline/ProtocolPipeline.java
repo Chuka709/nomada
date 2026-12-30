@@ -4,6 +4,7 @@ import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.command.CommandQueue;
+import mn.nomada.gateway.kafka.LogSink;
 import mn.nomada.gateway.kafka.RecordSink;
 import mn.nomada.gateway.protocol.ProtocolSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
@@ -33,11 +34,12 @@ public final class ProtocolPipeline {
   private final CommandsManager commandsManager = new CommandsManager();
   private final ConnectionManager connectionManager;
   private final CommandDelivery commands;
+  private final LogSink connectionLog;
 
-  /** Командгүй (тест): хоосон дараалал. */
+  /** Командгүй, холболтын түүхгүй (дахин задлалт, тест). */
   public ProtocolPipeline(
       DeviceRegistry registry, RecordSink sink, Messages messages, Stats stats) {
-    this(registry, sink, messages, stats, new CommandQueue());
+    this(registry, sink, messages, stats, new CommandQueue(), LogSink.NONE);
   }
 
   public ProtocolPipeline(
@@ -45,11 +47,13 @@ public final class ProtocolPipeline {
       RecordSink sink,
       Messages messages,
       Stats stats,
-      CommandQueue commandQueue) {
+      CommandQueue commandQueue,
+      LogSink connectionLog) {
     this.registry = registry;
     this.sink = sink;
     this.messages = messages;
     this.stats = stats;
+    this.connectionLog = connectionLog;
     this.connectionManager = new ConnectionManager(new DeviceResolver(registry));
     this.commands = new CommandDelivery(commandQueue, sink, messages, stats);
     commandQueue.setListener(commands);
@@ -63,7 +67,7 @@ public final class ProtocolPipeline {
     decoder.setStatisticsManager(statisticsManager);
     decoder.setMediaManager(mediaManager);
     decoder.setCommandsManager(commandsManager);
-    FrameGate gate = new FrameGate(spec, registry, sink, messages, stats, commands);
+    FrameGate gate = new FrameGate(spec, registry, sink, messages, stats, commands, connectionLog);
     pipeline.addLast("frame", spec.newFrameDecoder());
     ChannelHandler encoder = spec.newEncoder();
     if (encoder != null) {

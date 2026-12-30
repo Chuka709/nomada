@@ -31,12 +31,15 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.command.CommandQueue;
+import mn.nomada.gateway.kafka.LogSink;
 import mn.nomada.gateway.kafka.RecordSink;
+import mn.nomada.gateway.pipeline.ConnectionTrack;
 import mn.nomada.gateway.pipeline.FrameGate;
 import mn.nomada.gateway.pipeline.Messages;
 import mn.nomada.gateway.pipeline.ProtocolPipeline;
 import mn.nomada.gateway.protocol.ProtocolSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
+import mn.nomada.schemas.device.v1.ConnectionCloseReason;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,7 +71,7 @@ public final class GatewayServer implements AutoCloseable {
 
   public GatewayServer(
       DeviceRegistry registry, RecordSink sink, Messages messages, Stats stats, Duration idle) {
-    this(registry, sink, messages, stats, idle, new CommandQueue());
+    this(registry, sink, messages, stats, idle, new CommandQueue(), LogSink.NONE);
   }
 
   public GatewayServer(
@@ -77,8 +80,9 @@ public final class GatewayServer implements AutoCloseable {
       Messages messages,
       Stats stats,
       Duration idle,
-      CommandQueue commands) {
-    this.protocols = new ProtocolPipeline(registry, sink, messages, stats, commands);
+      CommandQueue commands,
+      LogSink connectionLog) {
+    this.protocols = new ProtocolPipeline(registry, sink, messages, stats, commands, connectionLog);
     this.stats = stats;
     this.idle = idle;
   }
@@ -218,6 +222,10 @@ public final class GatewayServer implements AutoCloseable {
     if (stats.inFlight.get() > 0) {
       LOG.warn("{} фреймийн ACK хүлээлгүй хаалаа (төхөөрөмж дахин илгээнэ)", stats.inFlight.get());
     }
+    for (Channel client : clients) {
+      ConnectionTrack.closing(
+          client, ConnectionCloseReason.CONNECTION_CLOSE_REASON_GATEWAY_RESTART);
+    }
     clients.close().await(5, TimeUnit.SECONDS);
     List<io.netty.util.concurrent.Future<?>> terminations = new ArrayList<>();
     terminations.add(boss.shutdownGracefully(0, 2, TimeUnit.SECONDS));
@@ -262,6 +270,8 @@ public final class GatewayServer implements AutoCloseable {
     @Override
     public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
       if (evt instanceof IdleStateEvent) {
+        ConnectionTrack.closing(
+            ctx.channel(), ConnectionCloseReason.CONNECTION_CLOSE_REASON_IDLE_TIMEOUT);
         ctx.close();
         return;
       }

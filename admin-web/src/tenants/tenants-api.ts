@@ -114,6 +114,7 @@ const Closing = z.object({
     accounts: z.number().default(0),
     positions: z.number().default(0),
     raw_packets: z.number().default(0),
+    device_connections: z.number().default(0),
   }),
   finished_at: z.string().nullable(),
   mails: z.object({ closed: Mails, reminder: Mails, deleted: Mails }),

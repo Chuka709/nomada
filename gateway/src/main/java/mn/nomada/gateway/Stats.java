@@ -36,6 +36,9 @@ public final class Stats {
   public final LongAdder commandsResponded = new LongAdder();
   public final LongAdder commandsFailed = new LongAdder();
 
+  /** Холболтын түүхийн бичигдээгүй мэдээ (ADR-0046). Телеметрт нөлөөгүй. */
+  public final LongAdder connectionEventsDropped = new LongAdder();
+
   private final Recorder ackLatency = new Recorder(TimeUnit.SECONDS.toMicros(120), 3);
   private final Histogram total = new Histogram(TimeUnit.SECONDS.toMicros(120), 3);
   private @Nullable Histogram recycled;
@@ -73,6 +76,11 @@ public final class Stats {
     counter(
         registry, "gateway.commands.responded", commandsResponded, "Хариу ирсэн команд (≤ 5 мин)");
     counter(registry, "gateway.commands.failed", commandsFailed, "Илгээж чадаагүй команд");
+    counter(
+        registry,
+        "gateway.connection.events.dropped",
+        connectionEventsDropped,
+        "Холболтын түүхийн бичигдээгүй мэдээ");
     ackTimer =
         Timer.builder("gateway.ack.latency")
             .description(

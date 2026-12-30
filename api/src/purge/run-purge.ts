@@ -36,7 +36,7 @@ export interface PurgeIo {
   };
   removeState(tenant: string): Promise<void>;
 }
-export const PURGE_TABLES = ['positions', 'raw_packets'] as const;
+export const PURGE_TABLES = ['positions', 'raw_packets', 'device_connections'] as const;
 export type PurgeTable = (typeof PURGE_TABLES)[number];
 
 /**

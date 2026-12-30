@@ -13,6 +13,7 @@ import io.netty.channel.ChannelPromise;
 import io.netty.handler.codec.DecoderException;
 import io.netty.util.AttributeKey;
 import io.netty.util.ReferenceCountUtil;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.channels.ClosedChannelException;
@@ -30,10 +31,12 @@ import java.util.function.BiConsumer;
 import mn.nomada.gateway.Ids;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.Topics;
+import mn.nomada.gateway.kafka.LogSink;
 import mn.nomada.gateway.kafka.RecordSink;
 import mn.nomada.gateway.protocol.ProtocolSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
 import mn.nomada.gateway.registry.RegisteredDevice;
+import mn.nomada.schemas.device.v1.ConnectionCloseReason;
 import mn.nomada.schemas.telemetry.v1.RawPacket;
 import mn.nomada.schemas.telemetry.v1.UndecodedReason;
 import org.jspecify.annotations.Nullable;
@@ -85,11 +88,13 @@ public final class FrameGate extends ChannelDuplexHandler {
   private final Messages messages;
   private final Stats stats;
   private final CommandDelivery commands;
+  private final LogSink connectionLog;
 
   private final ArrayDeque<Pending> queue = new ArrayDeque<>();
   private @Nullable Pending decoding;
   private boolean closed;
   private boolean retiring;
+  private @Nullable ConnectionTrack track;
 
   public FrameGate(
       ProtocolSpec spec,
@@ -97,13 +102,15 @@ public final class FrameGate extends ChannelDuplexHandler {
       RecordSink sink,
       Messages messages,
       Stats stats,
-      CommandDelivery commands) {
+      CommandDelivery commands,
+      LogSink connectionLog) {
     this.spec = spec;
     this.registry = registry;
     this.sink = sink;
     this.messages = messages;
     this.stats = stats;
     this.commands = commands;
+    this.connectionLog = connectionLog;
   }
 
   private static final class Pending {
@@ -115,6 +122,7 @@ public final class FrameGate extends ChannelDuplexHandler {
     boolean abandoned;
     boolean keepWrites = true;
     boolean closeAfter;
+    ConnectionCloseReason closeReason = ConnectionCloseReason.CONNECTION_CLOSE_REASON_DATA_ERROR;
 
     Pending(Frame frame) {
       this.frame = frame;
@@ -125,6 +133,17 @@ public final class FrameGate extends ChannelDuplexHandler {
 
   @SuppressWarnings("ArrayRecordComponent") // value-г харьцуулахгүй
   private record Out(String topic, String key, byte[] value) {}
+
+  @Override
+  public void handlerAdded(ChannelHandlerContext ctx) {
+    track =
+        new ConnectionTrack(
+            spec.getName(),
+            messages,
+            connectionLog,
+            Instant.now(),
+            address(ctx.channel().remoteAddress()));
+  }
 
   /** Traccar decoder-ийн дараа байрлана: гарсан Position-уудыг одоогийн фреймд цуглуулна. */
   public ChannelInboundHandler collector() {
@@ -149,6 +168,8 @@ public final class FrameGate extends ChannelDuplexHandler {
         current.error = cause;
       } else {
         LOG.debug("{}: decoder-ийн гадуурх алдаа", ctx.channel().remoteAddress(), cause);
+        ConnectionTrack.closing(
+            ctx.channel(), ConnectionCloseReason.CONNECTION_CLOSE_REASON_SERVER_ERROR);
         ctx.close();
       }
     }
@@ -215,14 +236,23 @@ public final class FrameGate extends ChannelDuplexHandler {
     online(channel, pending);
   }
 
-  /** Бүртгэлтэй идэвхтэй төхөөрөмжийн холболт: хүлээгдэж буй командыг илгээнэ (ADR-0015). */
+  /**
+   * Бүртгэлтэй идэвхтэй төхөөрөмжийн холболт: түүхэнд тэмдэглэж (ADR-0046), хүлээгдэж буй командыг
+   * илгээнэ (ADR-0015).
+   */
   private void online(Channel channel, Pending pending) {
     DeviceSession session = channel.attr(ConnectionManager.SESSION).get();
     if (session == null || closed || pending.closeAfter) {
       return;
     }
     RegisteredDevice device = registry.find(session.getUniqueId());
-    if (device != null && device.active() && !retiring) {
+    if (device == null || !device.active()) {
+      return;
+    }
+    if (track != null) {
+      track.frame(device, pending.positions.size(), pending.frame.receivedAt());
+    }
+    if (!retiring) {
       commands.online(channel, spec, session.getUniqueId());
     }
   }
@@ -244,6 +274,7 @@ public final class FrameGate extends ChannelDuplexHandler {
         // Traccar татгалзсан хариугаа (Teltonika: 0) бичсэн — түүнийг илгээгээд хаана. Өмнө нь өөр
         // IMEI-ээр нэвтэрсэн холболт бол shim сессийг цэвэрлэсэн (тэр төхөөрөмжид хамааруулахгүй).
         pending.closeAfter = true;
+        pending.closeReason = ConnectionCloseReason.CONNECTION_CLOSE_REASON_DEVICE_REJECTED;
         RawPacket raw = messages.raw(pending.frame, spec.getName(), rejection.identifier(), null);
         return List.of(undecoded(raw, rejection.reason(), "device.registry"));
       }
@@ -264,6 +295,7 @@ public final class FrameGate extends ChannelDuplexHandler {
     RegisteredDevice device = registry.find(session.getUniqueId());
     if (device == null || !device.active()) {
       // Холбогдсоны дараа registry-ээс хасагдсан/идэвхгүй болсон.
+      pending.closeReason = ConnectionCloseReason.CONNECTION_CLOSE_REASON_DEVICE_REJECTED;
       return reject(
           pending,
           session,
@@ -439,6 +471,8 @@ public final class FrameGate extends ChannelDuplexHandler {
           "{}: Kafka-д бичиж чадсангүй — ACK-гүй хаана (төхөөрөмж дахин илгээнэ): {}",
           ctx.channel().remoteAddress(),
           error.toString());
+      ConnectionTrack.closing(
+          ctx.channel(), ConnectionCloseReason.CONNECTION_CLOSE_REASON_SERVER_ERROR);
       abandonAll();
       ctx.close();
       return;
@@ -466,6 +500,7 @@ public final class FrameGate extends ChannelDuplexHandler {
         drop(pending);
       }
       if (pending.closeAfter) {
+        ConnectionTrack.closing(ctx.channel(), pending.closeReason);
         abandonAll();
         ctx.writeAndFlush(Unpooled.EMPTY_BUFFER).addListener(ChannelFutureListener.CLOSE);
         return;
@@ -482,6 +517,8 @@ public final class FrameGate extends ChannelDuplexHandler {
         ctx.channel().config().setAutoRead(true);
       }
     } else if (retiring) {
+      ConnectionTrack.closing(
+          ctx.channel(), ConnectionCloseReason.CONNECTION_CLOSE_REASON_GATEWAY_RESTART);
       ctx.writeAndFlush(Unpooled.EMPTY_BUFFER).addListener(ChannelFutureListener.CLOSE);
     }
   }
@@ -571,18 +608,36 @@ public final class FrameGate extends ChannelDuplexHandler {
     }
   }
 
+  /** Traccar decoder эсвэл сервер хаав: шалтгаанаа хэлээгүй бол манай тал. */
+  @Override
+  public void close(ChannelHandlerContext ctx, ChannelPromise promise) {
+    ConnectionTrack.closing(
+        ctx.channel(), ConnectionCloseReason.CONNECTION_CLOSE_REASON_SERVER_ERROR);
+    ctx.close(promise);
+  }
+
   @Override
   public void channelInactive(ChannelHandlerContext ctx) throws Exception {
     abandonAll();
     commands.offline(ctx.channel());
+    if (track != null) {
+      track.closed(ctx.channel(), Instant.now());
+    }
     super.channelInactive(ctx);
   }
 
   @Override
   public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
     if (cause instanceof DecoderException && !closed) {
+      ConnectionTrack.closing(
+          ctx.channel(), ConnectionCloseReason.CONNECTION_CLOSE_REASON_DATA_ERROR);
       recordFramingError(ctx, cause);
     } else {
+      ConnectionTrack.closing(
+          ctx.channel(),
+          cause instanceof IOException
+              ? ConnectionCloseReason.CONNECTION_CLOSE_REASON_NETWORK_ERROR
+              : ConnectionCloseReason.CONNECTION_CLOSE_REASON_SERVER_ERROR);
       LOG.debug("{}: {}", ctx.channel().remoteAddress(), cause.toString());
     }
     ctx.close();

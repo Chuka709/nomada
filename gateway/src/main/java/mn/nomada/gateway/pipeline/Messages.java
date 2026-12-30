@@ -13,6 +13,7 @@ import mn.nomada.gateway.registry.RegisteredDevice;
 import mn.nomada.schemas.device.v1.CommandResultStatus;
 import mn.nomada.schemas.device.v1.DeviceCommand;
 import mn.nomada.schemas.device.v1.DeviceCommandResult;
+import mn.nomada.schemas.device.v1.DeviceConnection;
 import mn.nomada.schemas.telemetry.v1.DeviceTimeStatus;
 import mn.nomada.schemas.telemetry.v1.ParamValue;
 import mn.nomada.schemas.telemetry.v1.RawPacket;
@@ -102,6 +103,15 @@ public final class Messages {
         .setGatewayInstance(gatewayInstance)
         .setSite(site)
         .build();
+  }
+
+  DeviceConnection.Builder connection(RegisteredDevice device) {
+    return DeviceConnection.newBuilder()
+        .setTenantId(device.tenantId())
+        .setUnitId(device.unitId())
+        .setDeviceIdentifier(device.identifier())
+        .setGatewayInstance(gatewayInstance)
+        .setSite(site);
   }
 
   static boolean hasValidCoordinates(Position position) {

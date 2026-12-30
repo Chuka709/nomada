@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonGenerator;
 import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
@@ -170,7 +171,11 @@ public final class RawPacketRows {
     g.writeStringField("trace_id", p.getTraceId());
   }
 
-  private static JsonGenerator generator(OutputStream out) throws IOException {
+  static String time(Instant instant) {
+    return TIME.format(instant);
+  }
+
+  static JsonGenerator generator(OutputStream out) throws IOException {
     JsonGenerator g = JSON.createGenerator(out);
     g.configure(JsonGenerator.Feature.AUTO_CLOSE_TARGET, false);
     return g;
