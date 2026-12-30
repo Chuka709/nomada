@@ -1,5 +1,6 @@
 'use client';
 // Нэг жолооч: зураг, холбоо барих, үнэмлэх, одоогийн машин, оноолтын түүх.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { localTime } from '@/messages/messages-api';
@@ -120,7 +121,7 @@ export default function DriverDetail({
   return (
     <div className="geo__form">
       <header className="geo__head">
-        <h2>{active || !driver ? 'Жолооч' : 'Ажлаас гарсан жолооч'}</h2>
+        <h2>{active || !driver ? t('Жолооч#нэг') : t('Ажлаас гарсан жолооч')}</h2>
         <div className="geo__headbtns">
           {driver && canManage && (
             <button
@@ -130,13 +131,13 @@ export default function DriverDetail({
                 onEdit(driver);
               }}
             >
-              Засах
+              {t('Засах')}
             </button>
           )}
           <button
             type="button"
             className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-            aria-label="Хаах"
+            aria-label={t('Хаах')}
             onClick={onClose}
           >
             ✕
@@ -151,7 +152,7 @@ export default function DriverDetail({
       {!driver || !facts ? (
         !error && (
           <p className="nm-muted geo__pad" role="status">
-            Ачаалж байна…
+            {t('Ачаалж байна…')}
           </p>
         )
       ) : (
@@ -162,7 +163,7 @@ export default function DriverDetail({
               <p className="drv-name">{driver.name}</p>
               {driver.group && <p className="nm-muted">{driver.group.name}</p>}
               <Link className="drv-link" href={`/chat?driver=${driver.id}`}>
-                Чат нээх
+                {t('Чат нээх')}
               </Link>
               {canManage && (
                 <div className="drv-photo">
@@ -178,7 +179,7 @@ export default function DriverDetail({
                     }}
                   />
                   <button type="button" className="drv-link" disabled={busy} onClick={() => file.current?.click()}>
-                    {driver.photo_id ? 'Зураг солих' : 'Зураг нэмэх'}
+                    {driver.photo_id ? t('Зураг солих') : t('Зураг нэмэх')}
                   </button>
                   {driver.photo_id && (
                     <button
@@ -189,7 +190,7 @@ export default function DriverDetail({
                         run(removePhoto(driver.id));
                       }}
                     >
-                      Арилгах
+                      {t('Арилгах')}
                     </button>
                   )}
                 </div>
@@ -200,12 +201,12 @@ export default function DriverDetail({
             {notice}
           </p>
           {active && (
-            <section className="drv-unit" aria-label="Одоогийн машин">
+            <section className="drv-unit" aria-label={t('Одоогийн машин')}>
               {driver.assignment ? (
                 <>
                   <div>
-                    <b>{driver.assignment.unit?.name ?? 'Өөр бүлгийн машин'}</b>
-                    <small className="nm-muted nm-num">{at(driver.assignment.started_at)}-аас</small>
+                    <b>{driver.assignment.unit?.name ?? t('Өөр бүлгийн машин')}</b>
+                    <small className="nm-muted nm-num">{t('{0}-аас', at(driver.assignment.started_at))}</small>
                   </div>
                   {canManage && driver.assignment.unit && (
                     <div className="drv-unit__btns">
@@ -214,10 +215,10 @@ export default function DriverDetail({
                         className="nm-btn nm-btn--ghost nm-btn--sm"
                         disabled={busy}
                         onClick={() => {
-                          if (driver.assignment) run(endAssignment(driver.assignment.id), 'Машинаас чөлөөлөгдлөө.');
+                          if (driver.assignment) run(endAssignment(driver.assignment.id), t('Машинаас чөлөөлөгдлөө.'));
                         }}
                       >
-                        Чөлөөлөх
+                        {t('Чөлөөлөх')}
                       </button>
                       <button
                         type="button"
@@ -226,14 +227,14 @@ export default function DriverDetail({
                           setDialog('assign');
                         }}
                       >
-                        Солих
+                        {t('Солих')}
                       </button>
                     </div>
                   )}
                 </>
               ) : (
                 <>
-                  <span className="nm-muted">Машин оноогоогүй</span>
+                  <span className="nm-muted">{t('Машин оноогоогүй')}</span>
                   {canManage && (
                     <button
                       type="button"
@@ -242,7 +243,7 @@ export default function DriverDetail({
                         setDialog('assign');
                       }}
                     >
-                      Машин оноох
+                      {t('Машин оноох')}
                     </button>
                   )}
                 </>
@@ -252,7 +253,7 @@ export default function DriverDetail({
           <dl className="nm-dl">
             {facts.phone && (
               <>
-                <dt>Утас</dt>
+                <dt>{t('Утас')}</dt>
                 <dd>
                   {phoneNumbers(facts.phone).map((p, i) => (
                     <span key={p.href}>
@@ -265,13 +266,13 @@ export default function DriverDetail({
             )}
             {facts.licence && (
               <>
-                <dt>Үнэмлэх</dt>
+                <dt>{t('Үнэмлэх')}</dt>
                 <dd>{[driver.licence_classes.join(', '), driver.licence_number].filter(Boolean).join(' · ') || '—'}</dd>
               </>
             )}
             {driver.licence_expires_on && (
               <>
-                <dt>Дуусах өдөр</dt>
+                <dt>{t('Дуусах өдөр')}</dt>
                 <dd>
                   <LicenceExpiry day={driver.licence_expires_on} withDate />
                 </dd>
@@ -280,10 +281,10 @@ export default function DriverDetail({
             {custom.map((d) => (
               <CustomRow key={d.key} label={d.label} value={formatCustom(d, driver.custom_fields[d.key])} />
             ))}
-            {driver.external_id && <CustomRow label="Код" value={driver.external_id} />}
+            {driver.external_id && <CustomRow label={t('Код')} value={driver.external_id} />}
             {driver.note && (
               <>
-                <dt>Тэмдэглэл</dt>
+                <dt>{t('Тэмдэглэл')}</dt>
                 <dd className="ord-text">{driver.note}</dd>
               </>
             )}
@@ -300,17 +301,17 @@ export default function DriverDetail({
             </IfModule>
           )}
           <section className="ord-sec">
-            <h3>Жолоодсон машин</h3>
+            <h3>{t('Жолоодсон машин')}</h3>
             {history?.data.length === 0 ? (
-              <p className="nm-muted drv-none">Түүх алга</p>
+              <p className="nm-muted drv-none">{t('Түүх алга')}</p>
             ) : (
               <ol className="ord-history">
                 {history?.data.map((a) => (
                   <li key={a.id}>
                     <div>{a.unit.name}</div>
                     <small className="nm-muted nm-num">
-                      {at(a.started_at)} – {a.ended_at ? at(a.ended_at) : 'одоо'}
-                      {a.source === 'app' && ' · аппаас'}
+                      {at(a.started_at)} – {a.ended_at ? at(a.ended_at) : t('одоо')}
+                      {a.source === 'app' && t(' · аппаас')}
                     </small>
                   </li>
                 ))}
@@ -340,7 +341,7 @@ export default function DriverDetail({
                     });
                 }}
               >
-                Өмнөхийг харах
+                {t('Өмнөхийг харах')}
               </button>
             )}
           </section>
@@ -355,7 +356,7 @@ export default function DriverDetail({
               setDialog('delete');
             }}
           >
-            Бүрэн устгах
+            {t('Бүрэн устгах')}
           </button>
           {active ? (
             <button
@@ -365,7 +366,7 @@ export default function DriverDetail({
                 setDialog('archive');
               }}
             >
-              Ажлаас гарсан
+              {t('Ажлаас гарсан')}
             </button>
           ) : (
             <button
@@ -373,10 +374,10 @@ export default function DriverDetail({
               className="nm-btn nm-btn--secondary"
               disabled={busy}
               onClick={() => {
-                run(saveDriver(driver.id, { status: 'active' }), 'Идэвхтэй жолоочдод буцаалаа.');
+                run(saveDriver(driver.id, { status: 'active' }), t('Идэвхтэй жолоочдод буцаалаа.'));
               }}
             >
-              Ажилд буцаах
+              {t('Ажилд буцаах')}
             </button>
           )}
         </footer>
@@ -395,9 +396,11 @@ export default function DriverDetail({
       )}
       {driver && dialog === 'archive' && (
         <Confirm
-          title={`${driver.name} ажлаас гарсан уу?`}
-          text="Одоогийн машинаас чөлөөлөгдөж, жагсаалтаас нуугдана. Жолоодсон түүх үлдэнэ, дараа нь ажилд буцааж болно."
-          action="Тийм, гарсан"
+          title={t('{0} ажлаас гарсан уу?', driver.name)}
+          text={t(
+            'Одоогийн машинаас чөлөөлөгдөж, жагсаалтаас нуугдана. Жолоодсон түүх үлдэнэ, дараа нь ажилд буцааж болно.',
+          )}
+          action={t('Тийм, гарсан')}
           run={() => saveDriver(driver.id, { status: 'archived' })}
           onError={onError}
           onClose={closeDialog}
@@ -409,9 +412,11 @@ export default function DriverDetail({
       )}
       {driver && dialog === 'delete' && (
         <Confirm
-          title={`${driver.name}: бүрэн устгах уу?`}
-          text="Хувийн мэдээлэл, зураг, жолоодсон түүх бүгд устна. Буцаах боломжгүй. Ажлаас гарсан хүнийг «Ажлаас гарсан» гэж тэмдэглэхэд хангалттай."
-          action="Бүрэн устгах"
+          title={t('{0}: бүрэн устгах уу?', driver.name)}
+          text={t(
+            'Хувийн мэдээлэл, зураг, жолоодсон түүх бүгд устна. Буцаах боломжгүй. Ажлаас гарсан хүнийг «Ажлаас гарсан» гэж тэмдэглэхэд хангалттай.',
+          )}
+          action={t('Бүрэн устгах')}
           run={() => deleteDriver(driver.id)}
           onError={onError}
           onClose={closeDialog}

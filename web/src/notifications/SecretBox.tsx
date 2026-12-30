@@ -1,6 +1,7 @@
 'use client';
 
 // Нэг л удаа харагдах нууц утга: сонгох, хуулах.
+import { t } from '@/i18n/t';
 import { useState } from 'react';
 
 export function SecretBox({ value }: { value: string }) {
@@ -23,12 +24,12 @@ export function SecretBox({ value }: { value: string }) {
             );
           }}
         >
-          {copied ? 'Хуулсан' : 'Хуулах'}
+          {copied ? t('Хуулсан') : t('Хуулах')}
         </button>
       </div>
       {copied === false && (
         <p className="uf-dialog__error" role="alert">
-          Хуулж чадсангүй. Гараар сонгож хуулна уу
+          {t('Хуулж чадсангүй. Гараар сонгож хуулна уу')}
         </p>
       )}
     </>

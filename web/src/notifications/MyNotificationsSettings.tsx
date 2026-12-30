@@ -1,6 +1,8 @@
 'use client';
 
 // Тохиргоо → Миний мэдэгдэл: и-мэйл, Telegram, түвшин, чимээгүй цаг. Өөрчлөлт бүр шууд хадгалагдана.
+import { rich } from '@/i18n/rich';
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Severity } from '@/alerts/rules-api';
@@ -26,9 +28,9 @@ const LINK_POLL_MS = 3_000;
 const TEST_POLL_MS = 1_000;
 const TEST_TRIES = 20;
 const SEVERITY_HINT: Record<Severity, string> = {
-  info: 'Бүх анхааруулга',
-  warning: 'Анхааруулга ба ноцтой',
-  critical: 'Зөвхөн ноцтой',
+  info: t('Бүх анхааруулга'),
+  warning: t('Анхааруулга ба ноцтой'),
+  critical: t('Зөвхөн ноцтой'),
 };
 
 export default function MyNotificationsSettings() {
@@ -70,7 +72,7 @@ export default function MyNotificationsSettings() {
     const timer = setInterval(() => {
       if (Date.now() > Date.parse(link.expires_at)) {
         setLink(null);
-        setNotice({ text: 'Холбоосын хугацаа дууслаа. Дахин холбоно уу', bad: true });
+        setNotice({ text: t('Холбоосын хугацаа дууслаа. Дахин холбоно уу'), bad: true });
         return;
       }
       getMine().then(
@@ -78,7 +80,7 @@ export default function MyNotificationsSettings() {
           if (!alive.current || !m.telegram.linked) return;
           setMine(m);
           setLink(null);
-          setNotice({ text: 'Telegram холбогдлоо' });
+          setNotice({ text: t('Telegram холбогдлоо') });
         },
         () => undefined,
       );
@@ -103,7 +105,7 @@ export default function MyNotificationsSettings() {
     run(async () => {
       setMine(next);
       setMine(await saveMine(next));
-      setNotice({ text: 'Хадгаллаа' });
+      setNotice({ text: t('Хадгаллаа') });
     });
   const test = async (channel: UserChannel) => {
     setTesting(channel);
@@ -115,13 +117,13 @@ export default function MyNotificationsSettings() {
         if (r && r.status !== 'pending') {
           setNotice(
             r.status === 'sent'
-              ? { text: 'Туршилтын мэдэгдэл илгээгдлээ. Ирсэн эсэхийг шалгана уу' }
+              ? { text: t('Туршилтын мэдэгдэл илгээгдлээ. Ирсэн эсэхийг шалгана уу') }
               : { text: deliveryText(r), bad: true },
           );
           return;
         }
       }
-      setNotice({ text: 'Туршилт дараалалд байна, удахгүй очно' });
+      setNotice({ text: t('Туршилт дараалалд байна, удахгүй очно') });
     });
     setTesting(null);
   };
@@ -130,9 +132,9 @@ export default function MyNotificationsSettings() {
     <section className="settings-main nt" aria-labelledby="nt-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="nt-title">Миний мэдэгдэл</h1>
+          <h1 id="nt-title">{t('Миний мэдэгдэл')}</h1>
           <p className="nm-muted">
-            Таны харах эрхтэй машины анхааруулгыг хаашаа илгээхийг сонгоно. Энэ тохиргоо зөвхөн танд хамаарна.
+            {t('Таны харах эрхтэй машины анхааруулгыг хаашаа илгээхийг сонгоно. Энэ тохиргоо зөвхөн танд хамаарна.')}
           </p>
         </div>
       </header>
@@ -140,12 +142,12 @@ export default function MyNotificationsSettings() {
         {notice?.text}
       </p>
       {block && <TenantBlockedNotice block={block} />}
-      {!block && !mine && failed === null && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && !mine && failed === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && !mine && failed !== null && (
         <div className="nm-empty" role="alert">
           <p>{failed}</p>
           <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
-            Дахин оролдох
+            {t('Дахин оролдох')}
           </button>
         </div>
       )}
@@ -154,12 +156,12 @@ export default function MyNotificationsSettings() {
           <div className="nt-card">
             <div className="nt-row">
               <div>
-                <h2>И-мэйл</h2>
+                <h2>{t('И-мэйл')}</h2>
                 <p className="nm-muted">{mine.email.address}</p>
               </div>
               <Switch
                 on={mine.email.enabled}
-                label="И-мэйл мэдэгдэл"
+                label={t('И-мэйл мэдэгдэл')}
                 disabled={busy}
                 onToggle={() => void save({ ...mine, email: { ...mine.email, enabled: !mine.email.enabled } })}
               />
@@ -171,7 +173,7 @@ export default function MyNotificationsSettings() {
                 disabled={busy}
                 onClick={() => void test('email')}
               >
-                {testing === 'email' ? 'Илгээж байна…' : 'Туршиж үзэх'}
+                {testing === 'email' ? t('Илгээж байна…') : t('Туршиж үзэх')}
               </button>
             </div>
           </div>
@@ -182,16 +184,16 @@ export default function MyNotificationsSettings() {
                 <h2>Telegram</h2>
                 <p className="nm-muted">
                   {!mine.telegram.available
-                    ? 'Энэ системд Telegram тохируулагдаагүй байна'
+                    ? t('Энэ системд Telegram тохируулагдаагүй байна')
                     : mine.telegram.linked
-                      ? `Холбогдсон: ${mine.telegram.name ?? 'Telegram'}`
-                      : 'Утсанд шууд ирнэ. Холбоход нэг минут болно'}
+                      ? t('Холбогдсон: {0}', mine.telegram.name ?? 'Telegram')
+                      : t('Утсанд шууд ирнэ. Холбоход нэг минут болно')}
                 </p>
               </div>
               {mine.telegram.linked && (
                 <Switch
                   on={mine.telegram.enabled}
-                  label="Telegram мэдэгдэл"
+                  label={t('Telegram мэдэгдэл')}
                   disabled={busy}
                   onToggle={() =>
                     void save({ ...mine, telegram: { ...mine.telegram, enabled: !mine.telegram.enabled } })
@@ -208,7 +210,7 @@ export default function MyNotificationsSettings() {
                     disabled={busy}
                     onClick={() => void test('telegram')}
                   >
-                    {testing === 'telegram' ? 'Илгээж байна…' : 'Туршиж үзэх'}
+                    {testing === 'telegram' ? t('Илгээж байна…') : t('Туршиж үзэх')}
                   </button>
                 )}
                 <button
@@ -219,11 +221,11 @@ export default function MyNotificationsSettings() {
                     void run(async () => {
                       await removeLink();
                       await refresh();
-                      setNotice({ text: 'Telegram салгалаа' });
+                      setNotice({ text: t('Telegram салгалаа') });
                     })
                   }
                 >
-                  Салгах
+                  {t('Салгах')}
                 </button>
               </div>
             )}
@@ -240,15 +242,19 @@ export default function MyNotificationsSettings() {
                     })
                   }
                 >
-                  Telegram холбох
+                  {t('Telegram холбох')}
                 </button>
               </div>
             )}
             {link && (
               <div className="nt-link">
                 <p>
-                  Доорх товчоор Telegram-ыг нээгээд <span className="nm-strong">Start</span> дарна уу. Холбоос 10 минут
-                  хүчинтэй, зөвхөн танд зориулагдсан тул бусдад бүү дамжуулаарай.
+                  {rich(
+                    t(
+                      'Доорх товчоор Telegram-ыг нээгээд {0} дарна уу. Холбоос 10 минут хүчинтэй, зөвхөн танд зориулагдсан тул бусдад бүү дамжуулаарай.',
+                    ),
+                    <span className="nm-strong">Start</span>,
+                  )}
                 </p>
                 <div className="nt-actions">
                   <a
@@ -257,7 +263,7 @@ export default function MyNotificationsSettings() {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Telegram нээх
+                    {t('Telegram нээх')}
                   </a>
                   <button
                     type="button"
@@ -268,15 +274,15 @@ export default function MyNotificationsSettings() {
                           setCopied(true);
                         },
                         () => {
-                          setNotice({ text: 'Хуулж чадсангүй', bad: true });
+                          setNotice({ text: t('Хуулж чадсангүй'), bad: true });
                         },
                       );
                     }}
                   >
-                    {copied ? 'Хуулсан' : 'Холбоос хуулах'}
+                    {copied ? t('Хуулсан') : t('Холбоос хуулах')}
                   </button>
                   <span className="nm-muted" role="status">
-                    Холбогдохыг хүлээж байна…
+                    {t('Холбогдохыг хүлээж байна…')}
                   </span>
                 </div>
               </div>
@@ -284,11 +290,11 @@ export default function MyNotificationsSettings() {
           </div>
 
           <div className="nt-card">
-            <h2>Ямар үед</h2>
+            <h2>{t('Ямар үед')}</h2>
             <label className="nt-row">
               <span>
-                Түвшин
-                <span className="nm-muted nt-sub">Үүнээс доош түвшнийх зөвхөн анхааруулгын төвд харагдана</span>
+                {t('Түвшин')}
+                <span className="nm-muted nt-sub">{t('Үүнээс доош түвшнийх зөвхөн анхааруулгын төвд харагдана')}</span>
               </span>
               <select
                 className="nm-select"
@@ -305,15 +311,18 @@ export default function MyNotificationsSettings() {
             </label>
             <div className="nt-row">
               <span>
-                Чимээгүй цаг
+                {t('Чимээгүй цаг')}
                 <span className="nm-muted nt-sub">
-                  Энэ хооронд мэдэгдэл илгээхгүй. SOS дохио үргэлж ирнэ. {zoneLabel(mine.timezone, now)} цагаар.{' '}
-                  <Link href="/settings/preferences">Цагийн бүс солих</Link>
+                  {t(
+                    'Энэ хооронд мэдэгдэл илгээхгүй. SOS дохио үргэлж ирнэ. {0} цагаар.',
+                    zoneLabel(mine.timezone, now),
+                  )}{' '}
+                  <Link href="/settings/preferences">{t('Цагийн бүс солих')}</Link>
                 </span>
               </span>
               <Switch
                 on={mine.quiet_hours !== null}
-                label="Чимээгүй цаг"
+                label={t('Чимээгүй цаг')}
                 disabled={busy}
                 onToggle={() => void save({ ...mine, quiet_hours: mine.quiet_hours ? null : DEFAULT_QUIET })}
               />
@@ -334,7 +343,9 @@ export default function MyNotificationsSettings() {
             onTest={() => void test('push')}
           />
           <p className="nm-muted nt-foot">
-            Минутад 5-аас олон анхааруулга гарвал нэг мессежид нэгтгэнэ. Түвшнийг анхааруулгын дүрэм бүрд тохируулна.
+            {t(
+              'Минутад 5-аас олон анхааруулга гарвал нэг мессежид нэгтгэнэ. Түвшнийг анхааруулгын дүрэм бүрд тохируулна.',
+            )}
           </p>
         </>
       )}
@@ -364,7 +375,7 @@ function QuietHours({
     >
       {(['from', 'to'] as const).map((k) => (
         <label key={k} className="nt-time">
-          <span className="nm-muted">{k === 'from' ? 'Эхлэх' : 'Дуусах'}</span>
+          <span className="nm-muted">{k === 'from' ? t('Эхлэх#цаг') : t('Дуусах#цаг')}</span>
           <input
             type="time"
             className="nm-input nm-num"
@@ -378,7 +389,7 @@ function QuietHours({
       ))}
       {changed && (
         <button type="submit" className="nm-btn nm-btn--primary nm-btn--sm" disabled={disabled || !valid}>
-          Хадгалах
+          {t('Хадгалах')}
         </button>
       )}
     </form>

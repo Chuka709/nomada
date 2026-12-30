@@ -1,6 +1,7 @@
 'use client';
 
 // Дүрмийн маягт: загвар → нөхцөл → машин → цаг → мэдэгдэл; баруун талд түүхээр туршсан дүн.
+import { t as tr } from '@/i18n/t';
 import { type ReactNode, type SyntheticEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type Geofence, listGeofences } from '@/geofences/geofence-api';
 import { type GeofenceGroup, listGeofenceGroups } from '@/geofences/geofence-groups-api';
@@ -106,7 +107,7 @@ export function RuleEditor({
       buildTree(lists?.groups ?? []).map((n) => ({
         id: n.group.id,
         name: n.group.name,
-        note: `${String(n.group.unit_count)} машин`,
+        note: tr('{0} машин', String(n.group.unit_count)),
         depth: n.depth,
       })),
     [lists],
@@ -125,7 +126,7 @@ export function RuleEditor({
   if (listError !== null) {
     return (
       <section className="settings-main" aria-labelledby={titleId}>
-        <Head id={titleId} title={rule ? 'Дүрэм засах' : 'Дүрэм нэмэх'} onBack={onClose} />
+        <Head id={titleId} title={rule ? tr('Дүрэм засах') : tr('Дүрэм нэмэх')} onBack={onClose} />
         <div className="nm-empty" role="alert">
           <p>{listError}</p>
           <button
@@ -136,7 +137,7 @@ export function RuleEditor({
               setAttempt((n) => n + 1);
             }}
           >
-            Дахин оролдох
+            {tr('Дахин оролдох')}
           </button>
         </div>
       </section>
@@ -145,8 +146,8 @@ export function RuleEditor({
   if (form === null) {
     return (
       <section className="settings-main" aria-labelledby={titleId}>
-        <Head id={titleId} title="Дүрэм нэмэх" onBack={onClose}>
-          Аль тохиолдолд анхааруулга авах вэ? Загвар сонгоод дараагийн алхамд нарийвчилна.
+        <Head id={titleId} title={tr('Дүрэм нэмэх')} onBack={onClose}>
+          {tr('Аль тохиолдолд анхааруулга авах вэ? Загвар сонгоод дараагийн алхамд нарийвчилна.')}
         </Head>
         <ul className="ar-templates">
           {TEMPLATES.map((t) => (
@@ -186,9 +187,9 @@ export function RuleEditor({
   const shown =
     lists?.units.find((u) => form.scope.unit_ids.includes(u.id)) ?? (form.scope.all ? lists?.units[0] : undefined);
   const sample = {
-    unit: shown?.name ?? 'Приус',
-    plate: shown ? (shown.plate_number ?? shown.name) : '1234 УБА',
-    place: lists?.zones[0]?.name ?? 'Төв агуулах',
+    unit: shown?.name ?? tr('Приус'),
+    plate: shown ? (shown.plate_number ?? shown.name) : tr('1234 УБА'),
+    place: lists?.zones[0]?.name ?? tr('Төв агуулах'),
     time: '14:05',
   };
   const setConditions = (conditions: Condition[]) => {
@@ -241,13 +242,13 @@ export function RuleEditor({
 
   return (
     <section className="settings-main ar-editor" aria-labelledby={titleId}>
-      <Head id={titleId} title={rule ? 'Дүрэм засах' : 'Дүрэм нэмэх'} onBack={onClose} />
+      <Head id={titleId} title={rule ? tr('Дүрэм засах') : tr('Дүрэм нэмэх')} onBack={onClose} />
       <div className="ar-cols">
         <form ref={formRef} onSubmit={submit} noValidate>
           <fieldset className="ar-sec">
-            <legend>Ямар үед</legend>
+            <legend>{tr('Ямар үед')}</legend>
             {form.conditions.length > 1 && (
-              <div className="nm-segmented" role="group" aria-label="Нөхцөлүүдийг хослуулах">
+              <div className="nm-segmented" role="group" aria-label={tr('Нөхцөлүүдийг хослуулах')}>
                 {(['all', 'any'] as const).map((m) => (
                   <button
                     key={m}
@@ -257,7 +258,7 @@ export function RuleEditor({
                       set({ match: m });
                     }}
                   >
-                    {m === 'all' ? 'Бүгд зэрэг биелэхэд' : 'Аль нэг нь биелэхэд'}
+                    {m === 'all' ? tr('Бүгд зэрэг биелэхэд') : tr('Аль нэг нь биелэхэд')}
                   </button>
                 ))}
               </div>
@@ -271,12 +272,12 @@ export function RuleEditor({
                       <button
                         type="button"
                         className="nm-btn nm-btn--ghost nm-btn--sm"
-                        aria-label={`«${CONDITION_LABEL[c.type]}» нөхцөлийг хасах`}
+                        aria-label={tr('«{0}» нөхцөлийг хасах', CONDITION_LABEL[c.type])}
                         onClick={() => {
                           setConditions(form.conditions.filter((_, k) => k !== i));
                         }}
                       >
-                        Хасах
+                        {tr('Хасах')}
                       </button>
                     )}
                   </div>
@@ -295,7 +296,7 @@ export function RuleEditor({
             </ul>
             {unused.length > 0 && (
               <div className="ar-add">
-                <span className="nm-muted">Нөхцөл нэмэх:</span>
+                <span className="nm-muted">{tr('Нөхцөл нэмэх:')}</span>
                 {unused.map((t) => (
                   <button
                     key={t}
@@ -312,8 +313,8 @@ export function RuleEditor({
             )}
             {!urgent && !offline && (
               <DurationField
-                label="Хэр удаан үргэлжилбэл"
-                hint="0 бол шууд мэдэгдэнэ"
+                label={tr('Хэр удаан үргэлжилбэл')}
+                hint={tr('0 бол шууд мэдэгдэнэ')}
                 value={form.min_duration_s}
                 onChange={(min_duration_s) => {
                   set({ min_duration_s });
@@ -323,20 +324,20 @@ export function RuleEditor({
           </fieldset>
 
           <fieldset className="ar-sec">
-            <legend>Аль машинд</legend>
-            <div className="nm-segmented" role="group" aria-label="Хамрах машин">
+            <legend>{tr('Аль машинд')}</legend>
+            <div className="nm-segmented" role="group" aria-label={tr('Хамрах машин')}>
               {[true, false].map((all) => (
                 <button
                   key={String(all)}
                   type="button"
                   aria-pressed={form.scope.all === all}
                   disabled={all && !allowAll}
-                  title={all && !allowAll ? 'Танд бүх машиныг харах эрх алга' : undefined}
+                  title={all && !allowAll ? tr('Танд бүх машиныг харах эрх алга') : undefined}
                   onClick={() => {
                     set({ scope: { all, unit_ids: [], group_ids: [] } });
                   }}
                 >
-                  {all ? 'Бүх машин' : 'Сонгосон машин, бүлэг'}
+                  {all ? tr('Бүх машин') : tr('Сонгосон машин, бүлэг')}
                 </button>
               ))}
             </div>
@@ -344,8 +345,8 @@ export function RuleEditor({
               <>
                 {groupOptions.length > 0 && (
                   <PickList
-                    label="Бүлэг"
-                    hint="Дэд бүлэг болон дараа нэмэгдэх машин ч хамаарна"
+                    label={tr('Бүлэг')}
+                    hint={tr('Дэд бүлэг болон дараа нэмэгдэх машин ч хамаарна')}
                     options={groupOptions}
                     value={form.scope.group_ids}
                     onChange={(group_ids) => {
@@ -354,7 +355,7 @@ export function RuleEditor({
                   />
                 )}
                 <PickList
-                  label="Машин"
+                  label={tr('Машин')}
                   options={lists ? unitOptions : null}
                   value={form.scope.unit_ids}
                   onChange={(unit_ids) => {
@@ -368,7 +369,7 @@ export function RuleEditor({
 
           {!offline && (
             <fieldset className="ar-sec">
-              <legend>Хэзээ</legend>
+              <legend>{tr('Хэзээ')}</legend>
               <ScheduleFields
                 value={form.schedule}
                 error={errors.schedule}
@@ -380,8 +381,8 @@ export function RuleEditor({
           )}
 
           <fieldset className="ar-sec">
-            <legend>Анхааруулга</legend>
-            <Field label="Дүрмийн нэр" error={errors.name}>
+            <legend>{tr('Анхааруулга')}</legend>
+            <Field label={tr('Дүрмийн нэр')} error={errors.name}>
               {(id, invalid) => (
                 <input
                   id={id}
@@ -404,8 +405,8 @@ export function RuleEditor({
               }}
             />
             <div className="nm-field">
-              <span className="nm-field__label">Түвшин</span>
-              <div className="nm-segmented" role="group" aria-label="Түвшин">
+              <span className="nm-field__label">{tr('Түвшин')}</span>
+              <div className="nm-segmented" role="group" aria-label={tr('Түвшин')}>
                 {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
                   <button
                     key={s}
@@ -422,11 +423,11 @@ export function RuleEditor({
               </div>
             </div>
             {urgent ? (
-              <p className="nm-muted ar-note">Энэ анхааруулгыг хүлээлгэхгүй, тохиолдол бүрд мэдэгдэнэ.</p>
+              <p className="nm-muted ar-note">{tr('Энэ анхааруулгыг хүлээлгэхгүй, тохиолдол бүрд мэдэгдэнэ.')}</p>
             ) : (
               <DurationField
-                label="Дахин мэдэгдэх завсар"
-                hint="Нэг машинд анхааруулга дууссанаас хойш энэ хугацаанд давтан мэдэгдэхгүй"
+                label={tr('Дахин мэдэгдэх завсар')}
+                hint={tr('Нэг машинд анхааруулга дууссанаас хойш энэ хугацаанд давтан мэдэгдэхгүй')}
                 value={form.cooldown_s}
                 onChange={(cooldown_s) => {
                   set({ cooldown_s });
@@ -442,10 +443,10 @@ export function RuleEditor({
           )}
           <div className="ar-bar">
             <button type="submit" className="nm-btn nm-btn--primary" disabled={busy !== null}>
-              {busy === 'save' ? 'Хадгалж байна…' : 'Хадгалах'}
+              {busy === 'save' ? tr('Хадгалж байна…') : tr('Хадгалах')}
             </button>
             <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-              Болих
+              {tr('Болих')}
             </button>
           </div>
         </form>
@@ -476,7 +477,7 @@ function Head({
   return (
     <header className="ar-head">
       <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm" onClick={onBack}>
-        ← Дүрмүүд
+        {tr('← Дүрмүүд')}
       </button>
       <h1 id={id}>{title}</h1>
       {children && <p className="nm-muted">{children}</p>}
@@ -502,7 +503,7 @@ function ConditionFields({
   switch (c.type) {
     case 'speed':
       return (
-        <Field label="Хурдны хязгаар, км/ц" error={errors.speed}>
+        <Field label={tr('Хурдны хязгаар, км/ц')} error={errors.speed}>
           {(id, invalid) => (
             <input
               id={id}
@@ -522,7 +523,7 @@ function ConditionFields({
     case 'geofence':
       return (
         <>
-          <div className="nm-segmented" role="group" aria-label="Геозонтой харьцах байдал">
+          <div className="nm-segmented" role="group" aria-label={tr('Геозонтой харьцах байдал')}>
             {(['inside', 'outside'] as const).map((s) => (
               <button
                 key={s}
@@ -532,13 +533,13 @@ function ConditionFields({
                   onChange({ ...c, state: s });
                 }}
               >
-                {s === 'inside' ? 'Дотор орвол' : 'Гадна гарвал'}
+                {s === 'inside' ? tr('Дотор орвол') : tr('Гадна гарвал')}
               </button>
             ))}
           </div>
           {zoneGroups.length > 0 && (
             <PickList
-              label="Геозоны бүлэг"
+              label={tr('Геозоны бүлэг')}
               options={zoneGroups}
               value={c.geofence_group_ids}
               onChange={(geofence_group_ids) => {
@@ -547,10 +548,10 @@ function ConditionFields({
             />
           )}
           <PickList
-            label="Геозон"
+            label={tr('Геозон')}
             options={zones}
             max={500}
-            empty="Геозон алга. Эхлээд «Геозон» цэсэнд зурна уу"
+            empty={tr('Геозон алга. Эхлээд «Геозон» цэсэнд зурна уу')}
             value={c.geofence_ids}
             onChange={(geofence_ids) => {
               onChange({ ...c, geofence_ids });
@@ -562,11 +563,11 @@ function ConditionFields({
     case 'sensor':
       return <SensorFields c={c} error={errors.sensor} sensors={sensors} onChange={onChange} />;
     case 'stopped':
-      return <p className="nm-muted ar-note">Машин нэг газар (100 м дотор) зогссон үед</p>;
+      return <p className="nm-muted ar-note">{tr('Машин нэг газар (100 м дотор) зогссон үед')}</p>;
     case 'ignition':
       return (
         <>
-          <div className="nm-segmented" role="group" aria-label="Асаалт">
+          <div className="nm-segmented" role="group" aria-label={tr('Асаалт')}>
             {[true, false].map((on) => (
               <button
                 key={String(on)}
@@ -576,35 +577,37 @@ function ConditionFields({
                   onChange({ ...c, on });
                 }}
               >
-                {on ? 'Асаалттай' : 'Унтраалттай'}
+                {on ? tr('Асаалттай') : tr('Унтраалттай')}
               </button>
             ))}
           </div>
-          <p className="nm-muted ar-note">Асаалтын мэдрэгч холбоогүй машинд ажиллахгүй</p>
+          <p className="nm-muted ar-note">{tr('Асаалтын мэдрэгч холбоогүй машинд ажиллахгүй')}</p>
         </>
       );
     case 'moving':
-      return <p className="nm-muted ar-note">Машин хөдөлсөн үед. 5 минутаас удаан зогсвол дууссанд тооцно</p>;
+      return <p className="nm-muted ar-note">{tr('Машин хөдөлсөн үед. 5 минутаас удаан зогсвол дууссанд тооцно')}</p>;
     case 'towing':
       return (
         <p className="nm-muted ar-note">
-          Хөдөлгүүр унтраалттай байхад 200 м-ээс хол шилжвэл. Асаалтын утас холбоогүй машинд ажиллахгүй
+          {tr('Хөдөлгүүр унтраалттай байхад 200 м-ээс хол шилжвэл. Асаалтын утас холбоогүй машинд ажиллахгүй')}
         </p>
       );
     case 'power_cut':
       return (
         <p className="nm-muted ar-note">
-          Төхөөрөмж машины тэжээлээс салсан үед. Дотоод зайтай, тэжээлээ хэмждэг эсвэл дохио өгдөг төхөөрөмжид ажиллана
+          {tr(
+            'Төхөөрөмж машины тэжээлээс салсан үед. Дотоод зайтай, тэжээлээ хэмждэг эсвэл дохио өгдөг төхөөрөмжид ажиллана',
+          )}
         </p>
       );
     case 'sos':
-      return <p className="nm-muted ar-note">Төхөөрөмжид SOS товч холбосон байх шаардлагатай</p>;
+      return <p className="nm-muted ar-note">{tr('Төхөөрөмжид SOS товч холбосон байх шаардлагатай')}</p>;
     case 'offline':
       return (
         <>
           <DurationField
-            label="Явж байхад"
-            hint="Сүлжээгүй замд богино хугацаагаар тасрах нь хэвийн"
+            label={tr('Явж байхад')}
+            hint={tr('Сүлжээгүй замд богино хугацаагаар тасрах нь хэвийн')}
             value={c.moving_min * 60}
             max={MAX_MOVING_MIN * 60}
             units={LONG_UNITS}
@@ -613,8 +616,8 @@ function ConditionFields({
             }}
           />
           <DurationField
-            label="Зогсож байхад"
-            hint="Зарим төхөөрөмж зогсоход цөөн мэдээлэл илгээдэг"
+            label={tr('Зогсож байхад')}
+            hint={tr('Зарим төхөөрөмж зогсоход цөөн мэдээлэл илгээдэг')}
             value={c.stopped_min * 60}
             max={MAX_STOPPED_MIN * 60}
             units={LONG_UNITS}
@@ -629,9 +632,9 @@ function ConditionFields({
 }
 
 const UNITS = [
-  { s: 1, label: 'секунд' },
-  { s: 60, label: 'минут' },
-  { s: 3600, label: 'цаг' },
+  { s: 1, label: tr('секунд') },
+  { s: 60, label: tr('минут') },
+  { s: 3600, label: tr('цаг') },
 ];
 const LONG_UNITS = UNITS.slice(1);
 const MAX_S = 86_400;
@@ -664,7 +667,11 @@ function DurationField({
     onChange(parsed(raw, u) ?? NaN);
   };
   return (
-    <Field label={label} hint={hint} error={invalid ? `Бүхэл тоо, ${String(max / 3600)} цагаас ихгүй` : undefined}>
+    <Field
+      label={label}
+      hint={hint}
+      error={invalid ? tr('Бүхэл тоо, {0} цагаас ихгүй', String(max / 3600)) : undefined}
+    >
       {(id) => (
         <span className="ar-duration">
           <input
@@ -680,7 +687,7 @@ function DurationField({
           />
           <select
             className="nm-select"
-            aria-label={`${label}: нэгж`}
+            aria-label={tr('{0}: нэгж', label)}
             value={unit}
             onChange={(e) => {
               apply(text, Number(e.target.value));
@@ -713,7 +720,7 @@ function ScheduleFields({
   };
   return (
     <>
-      <div className="nm-segmented" role="group" aria-label="Идэвхтэй цаг">
+      <div className="nm-segmented" role="group" aria-label={tr('Идэвхтэй цаг')}>
         <button
           type="button"
           aria-pressed={value === null}
@@ -721,7 +728,7 @@ function ScheduleFields({
             onChange(null);
           }}
         >
-          Үргэлж
+          {tr('Үргэлж')}
         </button>
         <button
           type="button"
@@ -730,12 +737,12 @@ function ScheduleFields({
             if (value === null) onChange([{ days: [1, 2, 3, 4, 5], from: '08:00', to: '18:00' }]);
           }}
         >
-          Тодорхой цагт
+          {tr('Тодорхой цагт')}
         </button>
       </div>
       {windows.map((w, i) => (
         <div key={i} className="ar-window">
-          <div className="ar-days" role="group" aria-label="Өдөр">
+          <div className="ar-days" role="group" aria-label={tr('Өдөр')}>
             {DAY_LABEL.map((d, k) => (
               <button
                 key={d}
@@ -758,7 +765,7 @@ function ScheduleFields({
             <input
               type="time"
               className="nm-input nm-num"
-              aria-label="Эхлэх цаг"
+              aria-label={tr('Эхлэх цаг')}
               value={w.from}
               onChange={(e) => {
                 patch(i, { from: e.target.value });
@@ -768,7 +775,7 @@ function ScheduleFields({
             <input
               type="time"
               className="nm-input nm-num"
-              aria-label="Дуусах цаг"
+              aria-label={tr('Дуусах цаг')}
               value={w.to}
               onChange={(e) => {
                 patch(i, { to: e.target.value });
@@ -782,12 +789,14 @@ function ScheduleFields({
                   onChange(windows.filter((_, k) => k !== i));
                 }}
               >
-                Хасах
+                {tr('Хасах')}
               </button>
             )}
           </span>
-          {w.from > w.to && w.to !== '' && <span className="nm-field__hint">Дараагийн өдрийн {w.to} хүртэл</span>}
-          {w.from === w.to && w.from !== '' && <span className="nm-field__hint">Бүтэн 24 цаг</span>}
+          {w.from > w.to && w.to !== '' && (
+            <span className="nm-field__hint">{tr('Дараагийн өдрийн {0} хүртэл', w.to)}</span>
+          )}
+          {w.from === w.to && w.from !== '' && <span className="nm-field__hint">{tr('Бүтэн 24 цаг')}</span>}
         </div>
       ))}
       {error && <span className="nm-field__error">{error}</span>}
@@ -799,7 +808,7 @@ function ScheduleFields({
             onChange([...windows, { days: [6, 7], from: '00:00', to: '00:00' }]);
           }}
         >
-          Цаг нэмэх
+          {tr('Цаг нэмэх')}
         </button>
       )}
     </>

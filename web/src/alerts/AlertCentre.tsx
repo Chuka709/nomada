@@ -2,6 +2,7 @@
 
 // Анхааруулгын төв (дизайн систем: ScreenAlerts): зүүн талд жагсаалт, баруун талд дэлгэрэнгүй. Нээлттэй хуудсанд шинэ
 // анхааруулга өөрөө нэмэгдэнэ; хүлээн авах, хариуцуулах, тайлбар бичих нь `geofences.edit` эрхтэй хүнд.
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,14 +33,14 @@ const REFRESH_MS = 30_000;
 /** API-ийн нэг хүсэлтийн хязгаар. */
 const MAX_SELECTED = 200;
 const TABS: { key: StatusFilter; label: string }[] = [
-  { key: 'new', label: 'Шинэ' },
-  { key: 'acknowledged', label: 'Хүлээн авсан' },
-  { key: 'all', label: 'Бүгд' },
+  { key: 'new', label: tr('Шинэ#олон') },
+  { key: 'acknowledged', label: tr('Хүлээн авсан') },
+  { key: 'all', label: tr('Бүгд') },
 ];
 const EMPTY: Record<StatusFilter, string> = {
-  new: 'Хүлээн аваагүй анхааруулга алга',
-  acknowledged: 'Хүлээн авсан анхааруулга алга',
-  all: 'Анхааруулга алга',
+  new: tr('Хүлээн аваагүй анхааруулга алга'),
+  acknowledged: tr('Хүлээн авсан анхааруулга алга'),
+  all: tr('Анхааруулга алга'),
 };
 
 interface Filter {
@@ -83,7 +84,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
       if (err.status === 401) toLogin();
       return err.message;
     }
-    return 'Алдаа гарлаа. Дахин оролдоно уу';
+    return tr('Алдаа гарлаа. Дахин оролдоно уу');
   }, []);
 
   /** `quiet` — ард нь шинэчлэхэд: алдаа гарвал одоогийн жагсаалт хэвээр. */
@@ -166,8 +167,8 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
       setNotice({
         text:
           done.length === ids.length
-            ? `${String(done.length)} анхааруулга хүлээн авлаа`
-            : `${String(done.length)} анхааруулга хүлээн авлаа. Бусдыг нь өөр хүн аль хэдийн хүлээн авсан`,
+            ? tr('{0} анхааруулга хүлээн авлаа', String(done.length))
+            : tr('{0} анхааруулга хүлээн авлаа. Бусдыг нь өөр хүн аль хэдийн хүлээн авсан', String(done.length)),
       });
       acknowledged(ids);
     } catch (err) {
@@ -190,10 +191,10 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
   const chosen = pending.filter((a) => checked.has(a.id));
   return (
     <div className={selected ? 'al has-detail' : 'al'}>
-      <section className="al-inbox" aria-label="Анхааруулгууд">
-        <h1 className="nm-sr">Анхааруулга</h1>
+      <section className="al-inbox" aria-label={tr('Анхааруулгууд')}>
+        <h1 className="nm-sr">{tr('Анхааруулга')}</h1>
         <div className="al-inbox__head">
-          <div className="nm-segmented" role="group" aria-label="Төлөв">
+          <div className="nm-segmented" role="group" aria-label={tr('Төлөв')}>
             {TABS.map((t) => (
               <button
                 key={t.key}
@@ -208,18 +209,18 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
             ))}
           </div>
           <Link className="nm-btn nm-btn--ghost nm-btn--sm" href="/settings/alert-rules">
-            Дүрмүүд
+            {tr('Дүрмүүд')}
           </Link>
           <div className="al-filters">
             <select
               className="nm-select"
-              aria-label="Дүрэм"
+              aria-label={tr('Дүрэм')}
               value={filter.rule}
               onChange={(e) => {
                 patch({ rule: e.target.value });
               }}
             >
-              <option value="">Бүх дүрэм</option>
+              <option value="">{tr('Бүх дүрэм')}</option>
               {rules.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -228,13 +229,13 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
             </select>
             <select
               className="nm-select"
-              aria-label="Түвшин"
+              aria-label={tr('Түвшин')}
               value={filter.severity}
               onChange={(e) => {
                 patch({ severity: e.target.value as Filter['severity'] });
               }}
             >
-              <option value="">Бүх түвшин</option>
+              <option value="">{tr('Бүх түвшин')}</option>
               {(['critical', 'warning', 'info'] as const).map((s) => (
                 <option key={s} value={s}>
                   {SEVERITY_LABEL[s]}
@@ -243,7 +244,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
             </select>
             <select
               className="nm-select"
-              aria-label="Хугацаа"
+              aria-label={tr('Хугацаа')}
               value={filter.period}
               onChange={(e) => {
                 patch({ period: e.target.value as Period });
@@ -271,7 +272,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                   setChecked(new Set(e.target.checked ? pending.map((a) => a.id) : []));
                 }}
               />
-              {chosen.length > 0 ? `${String(chosen.length)} сонгосон` : 'Бүгдийг сонгох'}
+              {chosen.length > 0 ? tr('{0} сонгосон', String(chosen.length)) : tr('Бүгдийг сонгох')}
             </label>
             <button
               type="button"
@@ -279,7 +280,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
               disabled={busy || chosen.length === 0}
               onClick={() => void acknowledge(chosen.map((a) => a.id))}
             >
-              Хүлээн авах
+              {tr('Хүлээн авах')}
             </button>
           </div>
         )}
@@ -287,12 +288,12 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
           {notice?.text}
         </p>
         <div className="al-scroll">
-          {load.state === 'loading' && <p className="nm-muted al-loading">Ачаалж байна…</p>}
+          {load.state === 'loading' && <p className="nm-muted al-loading">{tr('Ачаалж байна…')}</p>}
           {load.state === 'error' && (
             <div className="nm-empty" role="alert">
               <p>{load.message}</p>
               <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh(false)}>
-                Дахин оролдох
+                {tr('Дахин оролдох')}
               </button>
             </div>
           )}
@@ -301,8 +302,8 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
               <p className="nm-strong">{EMPTY[filter.status]}</p>
               <p className="nm-muted">
                 {filter.severity || filter.rule
-                  ? 'Шүүлтүүрээ өөрчилж үзнэ үү.'
-                  : 'Асаалттай дүрмийн нөхцөл биелэхэд энд гарч ирнэ.'}
+                  ? tr('Шүүлтүүрээ өөрчилж үзнэ үү.')
+                  : tr('Асаалттай дүрмийн нөхцөл биелэхэд энд гарч ирнэ.')}
               </p>
             </div>
           )}
@@ -314,7 +315,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                     <input
                       type="checkbox"
                       className="nm-check"
-                      aria-label={`${a.rule_name}, ${a.unit.name} сонгох`}
+                      aria-label={tr('{0}, {1} сонгох', a.rule_name, a.unit.name)}
                       checked={checked.has(a.id)}
                       onChange={(e) => {
                         const next = new Set(checked);
@@ -348,7 +349,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                         !a.message && sensorsText(a),
                         !a.route_id && lengthText(a),
                         speedText(a),
-                        a.recomputed ? 'дахин тооцсон' : a.late ? 'хожуу мэдсэн' : '',
+                        a.recomputed ? tr('дахин тооцсон') : a.late ? tr('хожуу мэдсэн') : '',
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -356,7 +357,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                   </span>
                   <span className="al-item__time nm-num">
                     <time dateTime={a.fired_at}>{whenText(a.fired_at, now)}</time>
-                    {a.acknowledged_at && <span className="al-ack">Хүлээн авсан</span>}
+                    {a.acknowledged_at && <span className="al-ack">{tr('Хүлээн авсан')}</span>}
                     {a.assignee && <span>{a.assignee.name}</span>}
                   </span>
                 </button>
@@ -370,7 +371,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
               disabled={busy}
               onClick={() => void more()}
             >
-              Цааш ачаалах
+              {tr('Цааш ачаалах')}
             </button>
           )}
         </div>
@@ -387,8 +388,8 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
           onError={handle}
         />
       ) : (
-        <section className="al-detail al-detail--none" aria-label="Дэлгэрэнгүй">
-          <p className="nm-muted">Жагсаалтаас анхааруулга сонгоно уу</p>
+        <section className="al-detail al-detail--none" aria-label={tr('Дэлгэрэнгүй')}>
+          <p className="nm-muted">{tr('Жагсаалтаас анхааруулга сонгоно уу')}</p>
         </section>
       )}
     </div>

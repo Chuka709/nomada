@@ -1,4 +1,5 @@
 // Жолоочийн аппын эрх (ADR-0022, `/v1/drivers/{id}/app-access`). Харах — `drivers.view`, өөрчлөх — `drivers.manage`.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 import { localTime } from '@/messages/messages-api';
@@ -40,20 +41,20 @@ const when = (iso: string): string => localTime(iso).slice(0, 16);
 export function accessText(a: AppAccess): { title: string; detail: string } {
   switch (a.status) {
     case 'none':
-      return { title: 'Эрх нээгээгүй', detail: 'Жолооч өөрийн маршрутаа утаснаасаа харна.' };
+      return { title: t('Эрх нээгээгүй'), detail: t('Жолооч өөрийн маршрутаа утаснаасаа харна.') };
     case 'invited':
       return {
-        title: 'PIN тавихыг хүлээж байна',
-        detail: a.invite_expires_at ? `Холбоос ${when(a.invite_expires_at)} хүртэл` : 'Холбоос илгээсэн',
+        title: t('PIN тавихыг хүлээж байна'),
+        detail: a.invite_expires_at ? t('Холбоос {0} хүртэл', when(a.invite_expires_at)) : t('Холбоос илгээсэн'),
       };
     case 'expired':
-      return { title: 'Холбоосын хугацаа дууссан', detail: 'Жолооч PIN тавиагүй. Шинэ холбоос гаргана уу.' };
+      return { title: t('Холбоосын хугацаа дууссан'), detail: t('Жолооч PIN тавиагүй. Шинэ холбоос гаргана уу.') };
     case 'active':
       return {
-        title: a.locked ? 'Түр түгжигдсэн' : 'Идэвхтэй',
+        title: a.locked ? t('Түр түгжигдсэн') : t('Идэвхтэй#эрх'),
         detail: a.locked
-          ? 'PIN 5 удаа буруу орсон. 15 минутын дараа өөрөө тайлагдана.'
-          : `${a.login ?? ''}${a.activated_at ? ` · ${when(a.activated_at)}-аас` : ''}`,
+          ? t('PIN 5 удаа буруу орсон. 15 минутын дараа өөрөө тайлагдана.')
+          : `${a.login ?? ''}${a.activated_at ? t(' · {0}-аас', when(a.activated_at)) : ''}`,
       };
   }
 }

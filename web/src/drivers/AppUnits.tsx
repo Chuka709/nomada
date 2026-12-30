@@ -1,5 +1,6 @@
 'use client';
 // Жолооч аппаасаа өөрөө сонгож болох машин. Анхнаасаа хоосон: зөвхөн диспетчер онооно.
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { PickList, type PickOption } from '@/alerts/PickList';
 import { Dialog } from '@/ui/dialogs';
@@ -57,7 +58,7 @@ export default function AppUnits({
             setOpen(true);
           }}
         >
-          Сонгох
+          {t('Сонгох')}
         </button>
       )}
       {open && (
@@ -121,22 +122,23 @@ function ChoiceDialog({
     };
   }, [load, onError]);
   return (
-    <Dialog title={`${driver.name}: аппаас сонгох машин`} onClose={onClose}>
+    <Dialog title={t('{0}: аппаас сонгох машин', driver.name)} onClose={onClose}>
       <div className="nm-dialog__body uf-dialog__fields">
         <p className="nm-muted">
-          Жолооч эдгээрээс аль машинд суусан, буусан гэдгээ утаснаасаа бүртгэнэ. Ганц машинтай бол нэвтрэхэд нь
-          автоматаар онооно. Суусан машиныхаа маршрут, харилцагчийн утас, хаягийг харна.
+          {t(
+            'Жолооч эдгээрээс аль машинд суусан, буусан гэдгээ утаснаасаа бүртгэнэ. Ганц машинтай бол нэвтрэхэд нь автоматаар онооно. Суусан машиныхаа маршрут, харилцагчийн утас, хаягийг харна.',
+          )}
         </p>
         <PickList
-          label="Машин"
+          label={t('Машин')}
           options={options}
           value={ids}
           max={MAX_APP_UNITS}
-          empty="Машин бүртгээгүй"
+          empty={t('Машин бүртгээгүй')}
           onChange={setIds}
         />
         {value.hidden > 0 && (
-          <p className="nm-muted">Танд харагдахгүй {value.hidden} машин зөвшөөрөгдсөн хэвээр үлдэнэ.</p>
+          <p className="nm-muted">{t('Танд харагдахгүй {0} машин зөвшөөрөгдсөн хэвээр үлдэнэ.', value.hidden)}</p>
         )}
         {error && (
           <p className="nm-field__error" role="alert">
@@ -146,7 +148,7 @@ function ChoiceDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-          Болих
+          {t('Болих')}
         </button>
         <button
           type="button"
@@ -161,7 +163,7 @@ function ChoiceDialog({
             });
           }}
         >
-          {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+          {busy ? t('Хадгалж байна…') : t('Хадгалах')}
         </button>
       </div>
     </Dialog>

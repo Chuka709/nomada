@@ -1,11 +1,12 @@
 'use client';
 
 // Дүрмийг сүүлийн 7 хоногийн түүхээр туршсан дүн.
+import { localeTag, t } from '@/i18n/t';
 import { dateTime, userZone } from '@/ui/zone';
 import { durationText, verdict } from './rule-form';
 import type { Preview } from './rules-api';
 
-const number = (n: number): string => n.toLocaleString('mn-MN', { maximumFractionDigits: n < 10 ? 1 : 0 });
+const number = (n: number): string => n.toLocaleString(localeTag(), { maximumFractionDigits: n < 10 ? 1 : 0 });
 const when = (iso: string): string => dateTime(Date.parse(iso), userZone()).slice(5, 16);
 
 const SHOWN_UNITS = 8;
@@ -29,17 +30,17 @@ export function PreviewPanel({
   onRun: () => void;
 }) {
   return (
-    <aside className="ar-preview" aria-label="Түүхээр турших">
-      <h2>Түүхээр турших</h2>
-      <p className="nm-muted">Сүүлийн 7 хоногт энэ дүрэм байсан бол хэдэн анхааруулга гарах байсан бэ?</p>
-      {byGaps && <p className="nm-muted">Төхөөрөмж дараа нь нөхөж илгээсэн бол тасарсан нь энд харагдахгүй.</p>}
+    <aside className="ar-preview" aria-label={t('Түүхээр турших')}>
+      <h2>{t('Түүхээр турших')}</h2>
+      <p className="nm-muted">{t('Сүүлийн 7 хоногт энэ дүрэм байсан бол хэдэн анхааруулга гарах байсан бэ?')}</p>
+      {byGaps && <p className="nm-muted">{t('Төхөөрөмж дараа нь нөхөж илгээсэн бол тасарсан нь энд харагдахгүй.')}</p>}
       <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" disabled={disabled} onClick={onRun}>
-        {busy ? 'Тооцож байна…' : result ? 'Дахин турших' : 'Турших'}
+        {busy ? t('Тооцож байна…') : result ? t('Дахин турших') : t('Турших')}
       </button>
       <div aria-live="polite">
         {result && (
           <div className={stale ? 'ar-result is-stale' : 'ar-result'}>
-            {stale && <p className="ar-stale">Дүрэм өөрчлөгдсөн. Дахин туршина уу</p>}
+            {stale && <p className="ar-stale">{t('Дүрэм өөрчлөгдсөн. Дахин туршина уу')}</p>}
             <Result r={result} />
           </div>
         )}
@@ -54,12 +55,12 @@ function Result({ r }: { r: Preview }) {
     return (
       <p className="nm-muted">
         {r.units_total === 0
-          ? 'Энэ дүрэмд хамаарах машин алга.'
+          ? t('Энэ дүрэмд хамаарах машин алга.')
           : r.units_without_sensor === r.units_total
-            ? 'Эдгээр машинд ийм мэдрэгч алга: дүрэм ажиллахгүй.'
+            ? t('Эдгээр машинд ийм мэдрэгч алга: дүрэм ажиллахгүй.')
             : r.units_without_sensor > 0
-              ? 'Ийм мэдрэгчтэй машинуудад сүүлийн 7 хоногт мэдээлэл ирээгүй байна.'
-              : 'Эдгээр машинд сүүлийн 7 хоногт мэдээлэл ирээгүй байна.'}
+              ? t('Ийм мэдрэгчтэй машинуудад сүүлийн 7 хоногт мэдээлэл ирээгүй байна.')
+              : t('Эдгээр машинд сүүлийн 7 хоногт мэдээлэл ирээгүй байна.')}
       </p>
     );
   }
@@ -69,34 +70,41 @@ function Result({ r }: { r: Preview }) {
   return (
     <>
       <p className="ar-big">
-        <strong className="nm-num">{number(r.alerts_total)}</strong> анхааруулга
+        <strong className="nm-num">{number(r.alerts_total)}</strong> {t('анхааруулга')}
       </p>
       <p className="nm-muted">
-        {number(r.units_checked)} машин, 7 хоног
-        {r.alerts_total > 0 && ` · өдөрт дунджаар ${number(v.perDay)}`}
+        {t(
+          '{0} машин, 7 хоног{1}',
+          number(r.units_checked),
+          r.alerts_total > 0 && t(' · өдөрт дунджаар {0}', number(v.perDay)),
+        )}
       </p>
       {r.units_checked < r.units_total && (
         <p className="nm-muted">
-          Нийт {number(r.units_total)} машинаас {number(r.units_checked)}-ийг тооцсон.
+          {t('Нийт {0} машинаас {1}-ийг тооцсон.', number(r.units_total), number(r.units_checked))}
         </p>
       )}
       {r.units_without_ignition > 0 && (
         <p className="nm-muted">
-          {number(r.units_without_ignition)} машинд асаалт холбогдоогүй бололтой тул энэ нөхцөл ажиллахгүй.
+          {t('{0} машинд асаалт холбогдоогүй бололтой тул энэ нөхцөл ажиллахгүй.', number(r.units_without_ignition))}
         </p>
       )}
       {r.units_without_sensor > 0 && (
-        <p className="nm-muted">{number(r.units_without_sensor)} машинд ийм мэдрэгч алга: энэ нөхцөл ажиллахгүй.</p>
+        <p className="nm-muted">
+          {t('{0} машинд ийм мэдрэгч алга: энэ нөхцөл ажиллахгүй.', number(r.units_without_sensor))}
+        </p>
       )}
       {v.noisy && (
         <p className="ar-noisy">
-          Хэт олон байна: хүмүүс анзаарахаа болино. Хязгаар, үргэлжлэх хугацаа эсвэл завсрыг ихэсгээрэй.
+          {t('Хэт олон байна: хүмүүс анзаарахаа болино. Хязгаар, үргэлжлэх хугацаа эсвэл завсрыг ихэсгээрэй.')}
         </p>
       )}
-      {r.alerts_total === 0 && <p className="nm-muted">Нэг ч удаа биелээгүй. Нөхцөл хэт хатуу эсэхийг шалгаарай.</p>}
+      {r.alerts_total === 0 && (
+        <p className="nm-muted">{t('Нэг ч удаа биелээгүй. Нөхцөл хэт хатуу эсэхийг шалгаарай.')}</p>
+      )}
       {top.length > 0 && (
         <>
-          <h3>Машинаар</h3>
+          <h3>{t('Машинаар')}</h3>
           <ul className="ar-bars">
             {top.slice(0, SHOWN_UNITS).map((u) => (
               <li key={u.unit_id}>
@@ -106,8 +114,8 @@ function Result({ r }: { r: Preview }) {
               </li>
             ))}
           </ul>
-          {top.length > SHOWN_UNITS && <p className="nm-muted">ба өөр {top.length - SHOWN_UNITS} машин</p>}
-          <h3>Сүүлийн жишээ</h3>
+          {top.length > SHOWN_UNITS && <p className="nm-muted">{t('ба өөр {0} машин', top.length - SHOWN_UNITS)}</p>}
+          <h3>{t('Сүүлийн жишээ')}</h3>
           <ul className="ar-examples">
             {r.examples.slice(0, SHOWN_EXAMPLES).map((e) => (
               <li key={`${e.unit_id}${e.started_at}`}>
@@ -116,9 +124,9 @@ function Result({ r }: { r: Preview }) {
                 <span className="nm-muted">
                   {[
                     e.ended_at === null
-                      ? 'үргэлжилж буй'
+                      ? t('үргэлжилж буй')
                       : durationText((Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000),
-                    e.max_speed_kmh !== null && e.max_speed_kmh > 0 ? `дээд ${String(e.max_speed_kmh)} км/ц` : '',
+                    e.max_speed_kmh !== null && e.max_speed_kmh > 0 ? t('дээд {0} км/ц', String(e.max_speed_kmh)) : '',
                   ]
                     .filter(Boolean)
                     .join(' · ')}

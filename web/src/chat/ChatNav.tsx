@@ -1,6 +1,7 @@
 'use client';
 
 // Дээд цэсний «Чат» холбоос: уншаагүй ярианы тоо. Дохио агуулгагүй бөгөөд алдагдаж болзошгүй тул үе үе асууж нөхнө.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { GeofencesError, VIEW_ONLY } from '@/geofences/geofence-api';
@@ -82,9 +83,9 @@ export function ChatNav({ current }: { current: boolean }) {
   if (hidden) return null;
   return (
     <Link href="/chat" aria-current={current ? 'page' : undefined}>
-      Чат
+      {t('Чат')}
       {count > 0 && (
-        <span className="nm-navcount chat-count" aria-label={`${String(count)} уншаагүй яриа`}>
+        <span className="nm-navcount chat-count" aria-label={t('{0} уншаагүй яриа', String(count))}>
           {count > 99 ? '99+' : count}
         </span>
       )}

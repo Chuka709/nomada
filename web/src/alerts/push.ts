@@ -1,4 +1,5 @@
 // Энэ хөтчийн push бүртгэл (M02): Nomada хаалттай байхад ч анхааруулга хүрнэ. Харуулах нь `public/alert-sw.js`-д.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { addPushDevice, getMine, removePushDevice } from '@/notifications/notifications-api';
 
@@ -65,13 +66,13 @@ async function active(r: ServiceWorkerRegistration): Promise<void> {
   if (r.active || !sw) return;
   await new Promise<void>((done, fail) => {
     const timer = setTimeout(() => {
-      fail(new Error('service worker идэвхжсэнгүй'));
+      fail(new Error(t('service worker идэвхжсэнгүй')));
     }, READY_MS);
     sw.addEventListener('statechange', () => {
       if (sw.state !== 'activated' && sw.state !== 'redundant') return;
       clearTimeout(timer);
       if (sw.state === 'activated') done();
-      else fail(new Error('service worker суусангүй'));
+      else fail(new Error(t('service worker суусангүй')));
     });
   });
 }
@@ -89,7 +90,7 @@ export async function enablePush(publicKey: string, user: string, session?: stri
   }
   sub ??= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   const { endpoint, keys } = sub.toJSON();
-  if (!endpoint || !keys?.['p256dh'] || !keys['auth']) throw new Error('push: бүртгэл дутуу');
+  if (!endpoint || !keys?.['p256dh'] || !keys['auth']) throw new Error(t('push: бүртгэл дутуу'));
   const id = await addPushDevice({ endpoint, p256dh: keys['p256dh'], auth: keys['auth'] });
   write({ id, user, at: Date.now(), ...(session ? { session } : {}) });
 }

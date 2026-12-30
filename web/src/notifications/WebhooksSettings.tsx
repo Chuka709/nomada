@@ -1,6 +1,8 @@
 'use client';
 
 // Тохиргоо → Webhook: анхааруулга, захиалгын мэдээг ERP зэрэг гадны систем рүү илгээх, хүргэлтийн бүртгэл, дахин илгээх (docs/16).
+import { rich } from '@/i18n/rich';
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { SEVERITY_LABEL } from '@/alerts/rule-form';
@@ -31,12 +33,12 @@ import { useSettingsErrors } from './use-settings-errors';
 const LOG_POLL_MS = 3_000;
 const isAlert = (e: string): boolean => e.startsWith('alert.');
 const ORDER_EVENT_SHORT: Record<string, string> = {
-  'order.status_changed': 'төлөв',
-  'order.arrived': 'очсон',
-  'order.delivered': 'хүргэсэн',
+  'order.status_changed': t('төлөв'),
+  'order.arrived': t('очсон'),
+  'order.delivered': t('хүргэсэн'),
 };
 const orderEventsText = (events: readonly string[]): string =>
-  `Захиалга: ${events.flatMap((e) => ORDER_EVENT_SHORT[e] ?? []).join(', ')}`;
+  t('Захиалга: {0}', events.flatMap((e) => ORDER_EVENT_SHORT[e] ?? []).join(', '));
 type Open =
   | { what: 'edit'; hook: Webhook | null }
   | { what: 'secret'; name: string; secret: string }
@@ -78,7 +80,9 @@ export default function WebhooksSettings() {
     setBusy(true);
     try {
       await updateWebhook(h.id, { enabled: !h.enabled });
-      setNotice({ text: `«${h.name}» webhook-ийг ${h.enabled ? 'унтраалаа' : 'асаалаа'}` });
+      setNotice({
+        text: h.enabled ? t('«{0}» webhook-ийг унтраалаа', h.name) : t('«{0}» webhook-ийг асаалаа', h.name),
+      });
     } catch (err) {
       setNotice({ text: handle(err), bad: true });
     }
@@ -93,8 +97,9 @@ export default function WebhooksSettings() {
         <div>
           <h1 id="wh-title">Webhook</h1>
           <p className="nm-muted">
-            Анхааруулга гарах, захиалгын төлөв өөрчлөгдөх бүрд ERP, TMS систем рүү тань автоматаар мэдээлнэ. Бүх машиных
-            илгээгдэнэ.
+            {t(
+              'Анхааруулга гарах, захиалгын төлөв өөрчлөгдөх бүрд ERP, TMS систем рүү тань автоматаар мэдээлнэ. Бүх машиных илгээгдэнэ.',
+            )}
           </p>
         </div>
         {hooks !== null && !block && (
@@ -105,7 +110,7 @@ export default function WebhooksSettings() {
               show({ what: 'edit', hook: null });
             }}
           >
-            Webhook нэмэх
+            {t('Webhook нэмэх')}
           </button>
         )}
       </header>
@@ -113,21 +118,23 @@ export default function WebhooksSettings() {
         {notice?.text}
       </p>
       {block && <TenantBlockedNotice block={block} />}
-      {!block && hooks === null && failed === null && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && hooks === null && failed === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && hooks === null && failed !== null && (
         <div className="nm-empty" role="alert">
-          <p>{failed.forbidden ? 'Webhook-ийг байгууллагын эзэн тохируулна' : failed.text}</p>
+          <p>{failed.forbidden ? t('Webhook-ийг байгууллагын эзэн тохируулна') : failed.text}</p>
           {!failed.forbidden && (
             <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
           )}
         </div>
       )}
       {!block && hooks?.length === 0 && (
         <div className="nm-empty">
-          <p className="nm-strong">Webhook алга</p>
-          <p className="nm-muted">Хүлээн авах системийнхээ https хаягийг нэмээд, туршилтын мэдээ илгээж шалгаарай.</p>
+          <p className="nm-strong">{t('Webhook алга')}</p>
+          <p className="nm-muted">
+            {t('Хүлээн авах системийнхээ https хаягийг нэмээд, туршилтын мэдээ илгээж шалгаарай.')}
+          </p>
         </div>
       )}
       {!block && hooks !== null && hooks.length > 0 && (
@@ -135,11 +142,11 @@ export default function WebhooksSettings() {
           <table className="nm-table uf-table ar-table">
             <thead>
               <tr>
-                <th>Хүлээн авагч</th>
-                <th>Юуг илгээх</th>
-                <th>Төлөв</th>
+                <th>{t('Хүлээн авагч')}</th>
+                <th>{t('Юуг илгээх')}</th>
+                <th>{t('Төлөв')}</th>
                 <th>
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{t('Үйлдэл')}</span>
                 </th>
               </tr>
             </thead>
@@ -151,22 +158,24 @@ export default function WebhooksSettings() {
                     <span className="nm-muted ar-table__text wh-url">{h.url}</span>
                     {h.auto_disabled_at ? (
                       <span className="wh-bad">
-                        3 хоног хариу өгөөгүй тул {whenText(h.auto_disabled_at, now)}-д автоматаар унтраасан
+                        {t('3 хоног хариу өгөөгүй тул {0}-д автоматаар унтраасан', whenText(h.auto_disabled_at, now))}
                       </span>
                     ) : (
                       h.enabled &&
                       h.failing_since && (
-                        <span className="wh-bad">{whenText(h.failing_since, now)}-оос хойш хариу өгөхгүй байна</span>
+                        <span className="wh-bad">
+                          {t('{0}-оос хойш хариу өгөхгүй байна', whenText(h.failing_since, now))}
+                        </span>
                       )
                     )}
                   </td>
                   <td>
                     {h.events.some(isAlert) && (
                       <>
-                        Анхааруулга{' '}
+                        {t('Анхааруулга')}{' '}
                         <span className={`ar-sev is-${h.min_severity}`}>
                           {SEVERITY_LABEL[h.min_severity]}
-                          {h.min_severity === 'critical' ? '' : ' ба дээш'}
+                          {h.min_severity === 'critical' ? '' : t(' ба дээш')}
                         </span>
                       </>
                     )}
@@ -185,16 +194,16 @@ export default function WebhooksSettings() {
                       onClick={() => void toggle(h)}
                     >
                       <span aria-hidden="true" />
-                      {h.enabled ? 'Асаалттай' : 'Унтраалттай'}
+                      {h.enabled ? t('Асаалттай') : t('Унтраалттай')}
                     </button>
                   </td>
                   <td className="is-num uf-table__actions">
                     {(
                       [
-                        ['log', 'Бүртгэл'],
-                        ['edit', 'Засах'],
-                        ['rotate', 'Түлхүүр солих'],
-                        ['delete', 'Устгах'],
+                        ['log', t('Бүртгэл')],
+                        ['edit', t('Засах')],
+                        ['rotate', t('Түлхүүр солих')],
+                        ['delete', t('Устгах')],
                       ] as const
                     ).map(([what, label]) => (
                       <button
@@ -225,7 +234,7 @@ export default function WebhooksSettings() {
             void refresh();
             if (secret === null) {
               setOpen(null);
-              setNotice({ text: `«${h.name}» webhook-ийг хадгаллаа` });
+              setNotice({ text: t('«{0}» webhook-ийг хадгаллаа', h.name) });
             } else setOpen({ what: 'secret', name: h.name, secret });
           }}
         />
@@ -235,9 +244,11 @@ export default function WebhooksSettings() {
       )}
       {open?.what === 'rotate' && (
         <Confirm
-          title={`«${open.hook.name}» түлхүүрийг солих уу?`}
-          text="Хуучин түлхүүр шууд хүчингүй болно. Хүлээн авах системдээ шинэ түлхүүрийг оруулах хүртэл гарын үсгийн шалгалт амжилтгүй болно."
-          action="Солих"
+          title={t('«{0}» түлхүүрийг солих уу?', open.hook.name)}
+          text={t(
+            'Хуучин түлхүүр шууд хүчингүй болно. Хүлээн авах системдээ шинэ түлхүүрийг оруулах хүртэл гарын үсгийн шалгалт амжилтгүй болно.',
+          )}
+          action={t('Солих')}
           run={() => rotateSecret(open.hook.id)}
           onDone={(secret) => {
             setOpen({ what: 'secret', name: open.hook.name, secret });
@@ -248,13 +259,13 @@ export default function WebhooksSettings() {
       )}
       {open?.what === 'delete' && (
         <Confirm
-          title={`«${open.hook.name}» webhook-ийг устгах уу?`}
-          text="Хүргэлтийн бүртгэл хамт устаж, дахин илгээхгүй. Буцаах боломжгүй."
-          action="Устгах"
+          title={t('«{0}» webhook-ийг устгах уу?', open.hook.name)}
+          text={t('Хүргэлтийн бүртгэл хамт устаж, дахин илгээхгүй. Буцаах боломжгүй.')}
+          action={t('Устгах')}
           run={() => deleteWebhook(open.hook.id)}
           onDone={() => {
             close();
-            setNotice({ text: `«${open.hook.name}» webhook-ийг устгалаа` });
+            setNotice({ text: t('«{0}» webhook-ийг устгалаа', open.hook.name) });
           }}
           onClose={close}
           onError={handle}
@@ -297,7 +308,7 @@ function EditDialog({
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     if (draft.events.length === 0) {
-      setError('Дор хаяж нэг үйл явдал сонгоно уу');
+      setError(t('Дор хаяж нэг үйл явдал сонгоно уу'));
       return;
     }
     setBusy(true);
@@ -315,7 +326,7 @@ function EditDialog({
     }
   };
   return (
-    <Dialog title={hook ? 'Webhook засах' : 'Webhook нэмэх'} onClose={onClose}>
+    <Dialog title={hook ? t('Webhook засах') : t('Webhook нэмэх')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -323,14 +334,14 @@ function EditDialog({
         }}
       >
         <div className="nm-dialog__body uf-dialog__fields ak-form">
-          <Field label="Нэр">
+          <Field label={t('Нэр')}>
             {(id) => (
               <input
                 id={id}
                 className="nm-input"
                 maxLength={100}
                 required
-                placeholder="ERP систем"
+                placeholder={t('ERP систем')}
                 value={draft.name}
                 onChange={(e) => {
                   setDraft({ ...draft, name: e.target.value });
@@ -338,7 +349,7 @@ function EditDialog({
               />
             )}
           </Field>
-          <Field label="Хаяг (URL)" hint="Интернэтээс хандах боломжтой https хаяг">
+          <Field label={t('Хаяг (URL)')} hint={t('Интернэтээс хандах боломжтой https хаяг')}>
             {(id) => (
               <input
                 id={id}
@@ -354,7 +365,7 @@ function EditDialog({
             )}
           </Field>
           <fieldset className="ak-set">
-            <legend className="nm-field__label">Юуг илгээх</legend>
+            <legend className="nm-field__label">{t('Юуг илгээх')}</legend>
             {WEBHOOK_EVENTS.map((e) => (
               <label key={e} className="wh-check">
                 <input
@@ -372,12 +383,12 @@ function EditDialog({
               </label>
             ))}
             <span className="nm-field__hint">
-              Захиалгын мэдээнд харилцагчийн нэр, утас, хаяг орохгүй: захиалгын дугаар, кодоор нь тааруулна
+              {t('Захиалгын мэдээнд харилцагчийн нэр, утас, хаяг орохгүй: захиалгын дугаар, кодоор нь тааруулна')}
             </span>
           </fieldset>
           {draft.events.some(isAlert) && (
             <>
-              <Field label="Анхааруулгын хамгийн бага түвшин">
+              <Field label={t('Анхааруулгын хамгийн бага түвшин')}>
                 {(id) => (
                   <select
                     id={id}
@@ -404,7 +415,7 @@ function EditDialog({
                     setDraft({ ...draft, include_location: e.target.checked });
                   }}
                 />
-                Анхааруулга эхэлсэн байршлыг хамт илгээх
+                {t('Анхааруулга эхэлсэн байршлыг хамт илгээх')}
               </label>
             </>
           )}
@@ -416,10 +427,10 @@ function EditDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-            {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+            {busy ? t('Хадгалж байна…') : t('Хадгалах')}
           </button>
         </div>
       </form>
@@ -429,18 +440,22 @@ function EditDialog({
 
 function SecretDialog({ name, secret, onClose }: { name: string; secret: string; onClose: () => void }) {
   return (
-    <Dialog title={`«${name}» — нууц түлхүүр`} onClose={onClose}>
+    <Dialog title={t('«{0}» — нууц түлхүүр', name)} onClose={onClose}>
       <div className="nm-dialog__body uf-dialog__fields">
-        <p>Түлхүүрийг одоо хуулж, хүлээн авах системдээ хадгална уу. Дахин харуулахгүй.</p>
+        <p>{t('Түлхүүрийг одоо хуулж, хүлээн авах системдээ хадгална уу. Дахин харуулахгүй.')}</p>
         <SecretBox value={secret} />
         <p className="nm-muted">
-          Мессеж бүрийн <code>X-Signature: t=…,v1=…</code> толгойг шалгана: <code>v1</code> нь{' '}
-          <code>t + &quot;.&quot; + биет</code> мөрийн HMAC-SHA256 (энэ түлхүүрээр, hex).
+          {rich(
+            t('Мессеж бүрийн {0} толгойг шалгана: {1} нь {2} мөрийн HMAC-SHA256 (энэ түлхүүрээр, hex).'),
+            <code>X-Signature: t=…,v1=…</code>,
+            <code>v1</code>,
+            <code>{t('t + "." + биет')}</code>,
+          )}
         </p>
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--primary" onClick={onClose}>
-          Хадгалсан, хаах
+          {t('Хадгалсан, хаах')}
         </button>
       </div>
     </Dialog>
@@ -488,27 +503,27 @@ function LogDialog({
   };
   const now = new Date();
   return (
-    <Dialog title={`«${hook.name}» — хүргэлтийн бүртгэл`} wide onClose={onClose}>
+    <Dialog title={t('«{0}» — хүргэлтийн бүртгэл', hook.name)} wide onClose={onClose}>
       <div className="nm-dialog__body">
         {error && (
           <p className="uf-dialog__error" role="alert">
             {error}
           </p>
         )}
-        {rows === null && error === null && <p className="nm-muted">Ачаалж байна…</p>}
+        {rows === null && error === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
         {rows?.length === 0 && (
-          <p className="nm-muted">Одоогоор юу ч илгээгээгүй. «Туршилт илгээх» дарж холболтоо шалгаарай.</p>
+          <p className="nm-muted">{t('Одоогоор юу ч илгээгээгүй. «Туршилт илгээх» дарж холболтоо шалгаарай.')}</p>
         )}
         {rows !== null && rows.length > 0 && (
           <div className="ar-scroll">
             <table className="nm-table uf-table">
               <thead>
                 <tr>
-                  <th>Цаг</th>
-                  <th>Үйл явдал</th>
-                  <th>Үр дүн</th>
+                  <th>{t('Цаг#мөч')}</th>
+                  <th>{t('Үйл явдал')}</th>
+                  <th>{t('Үр дүн')}</th>
                   <th>
-                    <span className="nm-sr">Үйлдэл</span>
+                    <span className="nm-sr">{t('Үйлдэл')}</span>
                   </th>
                 </tr>
               </thead>
@@ -543,9 +558,11 @@ function LogDialog({
                       <span className="nm-muted ar-table__text nm-num">
                         {[
                           d.status === 'sent' && d.response_code !== null ? `HTTP ${String(d.response_code)}` : '',
-                          d.duration_ms !== null ? `${String(d.duration_ms)} мс` : '',
-                          d.attempts > 1 ? `${String(d.attempts)} оролдлого` : '',
-                          d.attempts > 0 && d.next_attempt_at ? `дараагийнх ${whenText(d.next_attempt_at, now)}` : '',
+                          d.duration_ms !== null ? t('{0} мс', String(d.duration_ms)) : '',
+                          d.attempts > 1 ? t('{0} оролдлого', String(d.attempts)) : '',
+                          d.attempts > 0 && d.next_attempt_at
+                            ? t('дараагийнх {0}', whenText(d.next_attempt_at, now))
+                            : '',
                         ]
                           .filter(Boolean)
                           .join(' · ')}
@@ -559,7 +576,7 @@ function LogDialog({
                           disabled={busy}
                           onClick={() => void run(() => retryDelivery(hook.id, d.id))}
                         >
-                          Дахин илгээх
+                          {t('Дахин илгээх')}
                         </button>
                       )}
                     </td>
@@ -577,10 +594,10 @@ function LogDialog({
           disabled={busy}
           onClick={() => void run(() => testWebhook(hook.id))}
         >
-          Туршилт илгээх
+          {t('Туршилт илгээх')}
         </button>
         <button type="button" className="nm-btn nm-btn--primary" onClick={onClose}>
-          Хаах
+          {t('Хаах')}
         </button>
       </div>
     </Dialog>

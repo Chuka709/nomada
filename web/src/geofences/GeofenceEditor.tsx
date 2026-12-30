@@ -1,5 +1,6 @@
 'use client';
 // Геозон үүсгэх/засах самбар. Хэлбэрийг газрын зураг дээр (editor-layer) зурна; төлөв — editorReducer.
+import { t as tr } from '@/i18n/t';
 import { type SyntheticEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { ColorField, GroupsField, LeaveDialog, SizeField } from './fields';
 import {
@@ -31,14 +32,14 @@ import {
 const KINDS: Kind[] = ['polygon', 'circle', 'corridor'];
 
 const HINT: Record<Kind, string> = {
-  polygon: 'Газрын зураг дээр дарж булангуудыг тавина. Эхний цэг дээр дарах эсвэл давхар дарахад дуусна.',
-  circle: 'Газрын зураг дээр дарж төвийг тавина.',
-  corridor: 'Замын дагуу дарж цэгүүд тавина. Давхар дарахад дуусна.',
+  polygon: tr('Газрын зураг дээр дарж булангуудыг тавина. Эхний цэг дээр дарах эсвэл давхар дарахад дуусна.'),
+  circle: tr('Газрын зураг дээр дарж төвийг тавина.'),
+  corridor: tr('Замын дагуу дарж цэгүүд тавина. Давхар дарахад дуусна.'),
 };
 const EDIT_HINT: Record<Kind, string> = {
-  polygon: 'Цэгийг чирж зөөнө. Ирмэгийн дунд цэгийг чирэхэд шинэ булан үүснэ. Del — сонгосон цэгийг устгана.',
-  circle: 'Төвийг чирж зөөнө. Захын цэгийг чирж радиусыг өөрчилнө.',
-  corridor: 'Цэгийг чирж зөөнө. Дунд цэгийг чирэхэд шинэ цэг үүснэ. Del — сонгосон цэгийг устгана.',
+  polygon: tr('Цэгийг чирж зөөнө. Ирмэгийн дунд цэгийг чирэхэд шинэ булан үүснэ. Del — сонгосон цэгийг устгана.'),
+  circle: tr('Төвийг чирж зөөнө. Захын цэгийг чирж радиусыг өөрчилнө.'),
+  corridor: tr('Цэгийг чирж зөөнө. Дунд цэгийг чирэхэд шинэ цэг үүснэ. Del — сонгосон цэгийг устгана.'),
 };
 
 function facts(s: Shape): [string, string][] {
@@ -47,20 +48,20 @@ function facts(s: Shape): [string, string][] {
     if (!first) return [];
     const ring = circleRing(first, s.radius);
     return [
-      ['Талбай', formatArea(Math.PI * s.radius ** 2)],
-      ['Тойргийн урт', formatLength(pathLength(ring, false))],
+      [tr('Талбай'), formatArea(Math.PI * s.radius ** 2)],
+      [tr('Тойргийн урт'), formatLength(pathLength(ring, false))],
     ];
   }
   if (s.kind === 'corridor') {
     return [
-      ['Урт', formatLength(pathLength(s.points, false))],
-      ['Цэг', String(s.points.length)],
+      [tr('Урт'), formatLength(pathLength(s.points, false))],
+      [tr('Цэг#булан'), String(s.points.length)],
     ];
   }
   return [
-    ['Талбай', formatArea(ringArea(s.points))],
-    ['Хүрээ', formatLength(pathLength(s.points, true))],
-    ['Цэг', String(s.points.length)],
+    [tr('Талбай'), formatArea(ringArea(s.points))],
+    [tr('Хүрээ'), formatLength(pathLength(s.points, true))],
+    [tr('Цэг#булан'), String(s.points.length)],
   ];
 }
 
@@ -151,18 +152,18 @@ export default function GeofenceEditor({
     e.preventDefault();
     const n = name.trim();
     const errs: typeof errors = {};
-    if (n === '') errs.name = 'Нэр оруулна уу';
+    if (n === '') errs.name = tr('Нэр оруулна уу');
     // Зураг хөндөөгүй бол шалгахгүй: сервер зөвшөөрсөн хэлбэртэй геозоны нэр, өнгийг засахад саад болохгүй.
     if (drawable && (initial === null || shape.points !== initial.points)) {
       if (!complete) {
         errs.shape =
           shape.kind === 'polygon'
-            ? 'Газрын зураг дээр дор хаяж 3 цэг тавина уу'
+            ? tr('Газрын зураг дээр дор хаяж 3 цэг тавина уу')
             : shape.kind === 'circle'
-              ? 'Газрын зураг дээр төвийг тавина уу'
-              : 'Газрын зураг дээр дор хаяж 2 цэг тавина уу';
+              ? tr('Газрын зураг дээр төвийг тавина уу')
+              : tr('Газрын зураг дээр дор хаяж 2 цэг тавина уу');
       } else if (shape.kind === 'polygon' && selfIntersects(shape.points)) {
-        errs.shape = 'Хүрээ өөрөө огтлолцсон байна. Огтлолцсон булангуудыг зөөнө үү';
+        errs.shape = tr('Хүрээ өөрөө огтлолцсон байна. Огтлолцсон булангуудыг зөөнө үү');
       }
     }
     setErrors(errs);
@@ -214,12 +215,12 @@ export default function GeofenceEditor({
   return (
     <form className="geo__form" onSubmit={submit} noValidate>
       <header className="geo__head">
-        <h1>{geofence ? 'Геозон засах' : 'Шинэ геозон'}</h1>
+        <h1>{geofence ? tr('Геозон засах') : tr('Шинэ геозон')}</h1>
       </header>
       <div className="geo__fields">
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-name`}>
-            Нэр
+            {tr('Нэр')}
           </label>
           <input
             id={`${id}-name`}
@@ -243,7 +244,7 @@ export default function GeofenceEditor({
         {geofence === null && (
           <div className="nm-field">
             <span className="nm-field__label" id={`${id}-kind`}>
-              Хэлбэр
+              {tr('Хэлбэр')}
             </span>
             <div className="nm-segmented" role="group" aria-labelledby={`${id}-kind`}>
               {KINDS.map((k) => (
@@ -266,7 +267,7 @@ export default function GeofenceEditor({
           <>
             {shape.kind === 'circle' && (
               <SizeField
-                label="Радиус (м)"
+                label={tr('Радиус (м)')}
                 value={shape.radius}
                 max={MAX_RADIUS}
                 onChange={(value) => {
@@ -276,7 +277,7 @@ export default function GeofenceEditor({
             )}
             {shape.kind === 'corridor' && (
               <SizeField
-                label="Нийт өргөн (м)"
+                label={tr('Нийт өргөн (м)')}
                 value={shape.width}
                 max={MAX_WIDTH}
                 onChange={(value) => {
@@ -305,7 +306,7 @@ export default function GeofenceEditor({
                   dispatch({ type: 'undo' });
                 }}
               >
-                Буцаах
+                {tr('Буцаах')}
               </button>
               {drawing && shape.kind !== 'circle' && (
                 <button
@@ -316,7 +317,7 @@ export default function GeofenceEditor({
                     dispatch({ type: 'finish' });
                   }}
                 >
-                  Зурж дуусгах
+                  {tr('Зурж дуусгах')}
                 </button>
               )}
               {!drawing && selected !== null && shape.kind !== 'circle' && (
@@ -328,7 +329,7 @@ export default function GeofenceEditor({
                     dispatch({ type: 'remove', index: selected });
                   }}
                 >
-                  Цэг устгах
+                  {tr('Цэг устгах')}
                 </button>
               )}
             </div>
@@ -341,8 +342,9 @@ export default function GeofenceEditor({
         ) : (
           <div className="nm-notice nm-notice--info">
             <div>
-              Энэ геозон олон хэсэгтэй эсвэл дотроо нүхтэй тул хүрээг нь энд засах боломжгүй. Нэр, өнгө, тайлбарыг
-              засна.
+              {tr(
+                'Энэ геозон олон хэсэгтэй эсвэл дотроо нүхтэй тул хүрээг нь энд засах боломжгүй. Нэр, өнгө, тайлбарыг засна.',
+              )}
             </div>
           </div>
         )}
@@ -351,7 +353,7 @@ export default function GeofenceEditor({
         <GroupsField groups={groups} value={member} onChange={setMember} />
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-desc`}>
-            Тайлбар <span className="nm-opt">· заавал биш</span>
+            {tr('Тайлбар')} <span className="nm-opt">{tr('· заавал биш')}</span>
           </label>
           <textarea
             id={`${id}-desc`}
@@ -372,10 +374,10 @@ export default function GeofenceEditor({
       </div>
       <footer className="geo__foot">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={cancel}>
-          Болих
+          {tr('Болих')}
         </button>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-          {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+          {busy ? tr('Хадгалж байна…') : tr('Хадгалах')}
         </button>
       </footer>
       {leaving && (

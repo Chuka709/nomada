@@ -1,4 +1,5 @@
 // «Мэдрэгч» нөхцөлийн талбарууд: аль мэдрэгч, аль тийш, ямар хязгаар.
+import { t } from '@/i18n/t';
 import { Field } from '@/ui/fields';
 import { DIGITAL_LIMIT, sameName } from './rule-form';
 import type { Condition, RuleSensor } from './rules-api';
@@ -21,7 +22,7 @@ export function SensorFields({
     return (
       <>
         <p className="nm-muted ar-note">
-          Мэдрэгч алга. Эхлээд машины хуудасны «Мэдрэгч» хэсэгт нэмээд, бусад машин руу хуулна уу.
+          {t('Мэдрэгч алга. Эхлээд машины хуудасны «Мэдрэгч» хэсэгт нэмээд, бусад машин руу хуулна уу.')}
         </p>
         {error && <span className="nm-field__error">{error}</span>}
       </>
@@ -33,21 +34,21 @@ export function SensorFields({
   const unit = mixed ? '' : (s?.units_of_measure[0] ?? '');
   const options: readonly [SensorCondition['op'], string][] = digital
     ? [
-        ['above', 'Тийм болбол'],
-        ['below', 'Үгүй болбол'],
+        ['above', t('Тийм болбол')],
+        ['below', t('Үгүй болбол')],
       ]
     : [
-        ['below', 'Доош буувал'],
-        ['above', 'Дээш гарвал'],
+        ['below', t('Доош буувал')],
+        ['above', t('Дээш гарвал')],
       ];
   const bad = (part: 'name' | 'value'): string | undefined =>
     (c.name === '') === (part === 'name') ? error : undefined;
   return (
     <>
       <Field
-        label="Мэдрэгч"
+        label={t('Мэдрэгч')}
         error={bad('name')}
-        hint={s && `${String(s.unit_count)} машинд байна. Ийм нэртэй мэдрэгчгүй машинд ажиллахгүй`}
+        hint={s && t('{0} машинд байна. Ийм нэртэй мэдрэгчгүй машинд ажиллахгүй', String(s.unit_count))}
       >
         {(id, invalid) => (
           <select
@@ -64,7 +65,7 @@ export function SensorFields({
               else onChange({ ...c, name, value: digital || name !== c.name ? NaN : c.value });
             }}
           >
-            {c.name === '' && <option value="">{sensors === null ? 'Ачаалж байна…' : 'Сонгоно уу'}</option>}
+            {c.name === '' && <option value="">{sensors === null ? t('Ачаалж байна…') : t('Сонгоно уу')}</option>}
             {c.name !== '' && !s && <option value={c.name}>{c.name}</option>}
             {sensors?.map((x) => (
               <option key={x.name} value={x.name}>
@@ -75,17 +76,19 @@ export function SensorFields({
         )}
       </Field>
       {sensors !== null && c.name !== '' && !s && (
-        <p className="ar-table__warn">Ийм нэртэй мэдрэгчтэй машин алга. Нэр нь солигдсон бол дахин сонгоно уу</p>
+        <p className="ar-table__warn">{t('Ийм нэртэй мэдрэгчтэй машин алга. Нэр нь солигдсон бол дахин сонгоно уу')}</p>
       )}
       {mixed && (
         <p className="ar-table__warn">
-          Машинууд өөр өөр нэгжтэй ({s?.units_of_measure.map((u) => u || 'нэгжгүй').join(', ')}): нэг хязгаар бүгдэд нь
-          тохирохгүй. Доор ижил нэгжтэй машинуудаа сонгоно уу
+          {t(
+            'Машинууд өөр өөр нэгжтэй ({0}): нэг хязгаар бүгдэд нь тохирохгүй. Доор ижил нэгжтэй машинуудаа сонгоно уу',
+            s?.units_of_measure.map((u) => u || t('нэгжгүй')).join(', '),
+          )}
         </p>
       )}
       {c.name !== '' && (
         <div className="ar-limit">
-          <div className="nm-segmented" role="group" aria-label="Хязгаарын чиглэл">
+          <div className="nm-segmented" role="group" aria-label={t('Хязгаарын чиглэл')}>
             {options.map(([op, label]) => (
               <button
                 key={op}
@@ -100,7 +103,7 @@ export function SensorFields({
             ))}
           </div>
           {!digital && (
-            <Field label={unit ? `Хязгаар, ${unit}` : 'Хязгаар'} error={bad('value')}>
+            <Field label={unit ? t('Хязгаар, {0}', unit) : t('Хязгаар')} error={bad('value')}>
               {(id, invalid) => (
                 <input
                   id={id}

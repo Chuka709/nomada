@@ -1,5 +1,6 @@
 'use client';
 // Жолооч нар (M04): хайх, шүүх; баруун талд дэлгэрэнгүй эсвэл маягт.
+import { t as tr } from '@/i18n/t';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -12,10 +13,14 @@ import { type Driver, type DriverAccess, listDrivers, loadDriverAccess, type Tab
 import { LicenceExpiry } from './Licence';
 
 const TABS: { key: Tab; label: string; empty: string }[] = [
-  { key: 'active', label: 'Идэвхтэй', empty: 'Тохирох жолооч алга.' },
-  { key: 'free', label: 'Машингүй', empty: 'Бүх жолооч машинтай байна.' },
-  { key: 'licence', label: 'Үнэмлэх дуусах', empty: '30 хоногийн дотор үнэмлэхийн хугацаа дуусах жолооч алга.' },
-  { key: 'archived', label: 'Ажлаас гарсан', empty: 'Ажлаас гарсан жолооч алга.' },
+  { key: 'active', label: tr('Идэвхтэй'), empty: tr('Тохирох жолооч алга.') },
+  { key: 'free', label: tr('Машингүй'), empty: tr('Бүх жолооч машинтай байна.') },
+  {
+    key: 'licence',
+    label: tr('Үнэмлэх дуусах'),
+    empty: tr('30 хоногийн дотор үнэмлэхийн хугацаа дуусах жолооч алга.'),
+  },
+  { key: 'archived', label: tr('Ажлаас гарсан'), empty: tr('Ажлаас гарсан жолооч алга.') },
 ];
 type Panel = { kind: 'detail'; id: string } | { kind: 'form'; driver: Driver | null } | null;
 
@@ -94,9 +99,11 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
     return (
       <div className="units-page">
         <div className="nm-pagehead">
-          <h1>Жолооч</h1>
+          <h1>{tr('Жолооч')}</h1>
         </div>
-        <p className="nm-muted units-page__msg">Жолоочийн мэдээлэл харах эрх алга. Байгууллагын эзэнд хандана уу.</p>
+        <p className="nm-muted units-page__msg">
+          {tr('Жолоочийн мэдээлэл харах эрх алга. Байгууллагын эзэнд хандана уу.')}
+        </p>
       </div>
     );
   }
@@ -111,14 +118,14 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
         go({ kind: 'form', driver: null });
       }}
     >
-      Жолооч нэмэх
+      {tr('Жолооч нэмэх')}
     </button>
   );
   return (
     <div className={panel ? 'ord has-panel' : 'ord'}>
       <div className="units-page">
         <div className="nm-pagehead">
-          <h1>Жолооч</h1>
+          <h1>{tr('Жолооч')}</h1>
           <div className="units-page__actions">{add}</div>
         </div>
         <div className="nm-toolbar">
@@ -130,8 +137,8 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
             <input
               className="nm-input"
               type="search"
-              placeholder="Нэр, утас, үнэмлэхийн дугаар"
-              aria-label="Жолооч хайх"
+              placeholder={tr('Нэр, утас, үнэмлэхийн дугаар')}
+              aria-label={tr('Жолооч хайх')}
               maxLength={200}
               value={q}
               onChange={(e) => {
@@ -139,7 +146,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
               }}
             />
           </div>
-          <div className="nm-segmented" role="group" aria-label="Шүүх">
+          <div className="nm-segmented" role="group" aria-label={tr('Шүүх')}>
             {TABS.map((t) => (
               <button
                 key={t.key}
@@ -158,35 +165,35 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
           {error ? (
             <div className="nm-notice nm-notice--danger units-page__msg" role="alert">
               <div>
-                <div className="nm-notice__title">Жолоочийг ачаалж чадсангүй</div>
+                <div className="nm-notice__title">{tr('Жолоочийг ачаалж чадсангүй')}</div>
                 {error}
               </div>
             </div>
           ) : !list ? (
             <p className="nm-muted units-page__msg" role="status">
-              Ачаалж байна…
+              {tr('Ачаалж байна…')}
             </p>
           ) : list.data.length === 0 ? (
             pristine ? (
               <div className="units-page__msg">
-                <p className="nm-strong">Жолооч бүртгээгүй байна</p>
+                <p className="nm-strong">{tr('Жолооч бүртгээгүй байна')}</p>
                 <p className="nm-muted">
-                  Жолоочоо бүртгээд машинд оноовол хэн, хэзээ, аль машин жолоодсон нь түүхэнд үлдэнэ.
+                  {tr('Жолоочоо бүртгээд машинд оноовол хэн, хэзээ, аль машин жолоодсон нь түүхэнд үлдэнэ.')}
                 </p>
               </div>
             ) : (
               <p className="nm-muted units-page__msg">
-                {query.trim() === '' ? TABS.find((t) => t.key === tab)?.empty : 'Тохирох жолооч алга.'}
+                {query.trim() === '' ? TABS.find((t) => t.key === tab)?.empty : tr('Тохирох жолооч алга.')}
               </p>
             )
           ) : (
-            <table className="nm-table ord-table drv-table" aria-label="Жолооч">
+            <table className="nm-table ord-table drv-table" aria-label={tr('Жолооч')}>
               <thead>
                 <tr>
-                  <th scope="col">Нэр</th>
-                  <th scope="col">Машин</th>
-                  <th scope="col">Утас</th>
-                  <th scope="col">Үнэмлэх</th>
+                  <th scope="col">{tr('Нэр')}</th>
+                  <th scope="col">{tr('Машин')}</th>
+                  <th scope="col">{tr('Утас')}</th>
+                  <th scope="col">{tr('Үнэмлэх')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -214,7 +221,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
                         d.assignment.unit ? (
                           <div className="ord-clip">{d.assignment.unit.name}</div>
                         ) : (
-                          <span className="nm-muted">Өөр бүлгийн машин</span>
+                          <span className="nm-muted">{tr('Өөр бүлгийн машин')}</span>
                         )
                       ) : (
                         <span className="nm-muted">—</span>
@@ -269,7 +276,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
                     });
                 }}
               >
-                {more ? 'Ачаалж байна…' : 'Дараагийн 100'}
+                {more ? tr('Ачаалж байна…') : tr('Дараагийн 100')}
               </button>
               {moreError && (
                 <p className="nm-field__error" role="alert">
@@ -281,7 +288,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
         </div>
       </div>
       {panel && access && (
-        <aside className="ord__panel" aria-label="Жолоочийн самбар">
+        <aside className="ord__panel" aria-label={tr('Жолоочийн самбар')}>
           {panel.kind === 'detail' ? (
             <DriverDetail
               key={panel.id}

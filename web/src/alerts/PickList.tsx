@@ -1,6 +1,7 @@
 'use client';
 
 // Хайлттай олон сонголт (машин, бүлэг, геозон). Урт жагсаалтын эхний хэсгийг зурна; сонгосон нь үргэлж дээр.
+import { localeTag, t } from '@/i18n/t';
 import { useId, useMemo, useState } from 'react';
 
 export interface PickOption {
@@ -11,7 +12,7 @@ export interface PickOption {
 }
 const SHOWN = 100;
 const SEARCH_FROM = 8;
-const squash = (s: string): string => s.toLocaleLowerCase('mn').replace(/\s+/g, '');
+const squash = (s: string): string => s.toLocaleLowerCase(localeTag()).replace(/\s+/g, '');
 
 export function PickList({
   label,
@@ -19,7 +20,7 @@ export function PickList({
   options,
   value,
   max = 1000,
-  empty = 'Жагсаалт хоосон',
+  empty = t('Жагсаалт хоосон'),
   onChange,
 }: {
   label: string;
@@ -50,10 +51,10 @@ export function PickList({
     <div className="nm-field ar-pick" role="group" aria-labelledby={id}>
       <span className="nm-field__label" id={id}>
         {label}
-        {value.length > 0 && <span className="nm-opt"> · {value.length} сонгосон</span>}
+        {value.length > 0 && <span className="nm-opt"> {t('· {0} сонгосон', value.length)}</span>}
       </span>
       {options === null ? (
-        <span className="nm-muted">Ачаалж байна…</span>
+        <span className="nm-muted">{t('Ачаалж байна…')}</span>
       ) : options.length === 0 ? (
         <span className="nm-muted">{empty}</span>
       ) : (
@@ -62,8 +63,8 @@ export function PickList({
             <input
               type="search"
               className="nm-input"
-              placeholder="Хайх"
-              aria-label={`${label} хайх`}
+              placeholder={t('Хайх')}
+              aria-label={t('{0} хайх', label)}
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
@@ -89,13 +90,13 @@ export function PickList({
               </li>
             ))}
           </ul>
-          {rows.length === 0 && <p className="nm-muted ar-pick__more">Олдсонгүй</p>}
+          {rows.length === 0 && <p className="nm-muted ar-pick__more">{t('Олдсонгүй')}</p>}
           {rows.length > SHOWN && (
-            <p className="nm-muted ar-pick__more">Дахиад {rows.length - SHOWN} байна, хайж нарийсгана уу</p>
+            <p className="nm-muted ar-pick__more">{t('Дахиад {0} байна, хайж нарийсгана уу', rows.length - SHOWN)}</p>
           )}
         </div>
       )}
-      {lost > 0 && <span className="nm-field__hint">{lost} сонголт жагсаалтад алга</span>}
+      {lost > 0 && <span className="nm-field__hint">{t('{0} сонголт жагсаалтад алга', lost)}</span>}
       {hint && <span className="nm-field__hint">{hint}</span>}
     </div>
   );

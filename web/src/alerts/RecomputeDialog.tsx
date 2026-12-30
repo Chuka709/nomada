@@ -1,6 +1,7 @@
 'use client';
 
 // Дүрмийг өнгөрсөн хугацаанд дахин тооцох цонх (M02). Хаасан ч ар талд үргэлжилнэ, дахин нээхэд явцаа харуулна.
+import { t as tr } from '@/i18n/t';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { dateTime, userZone } from '@/ui/zone';
 import { useModal } from '@/ui/use-modal';
@@ -86,24 +87,24 @@ export function RecomputeDialog({
     <dialog ref={ref} className="nm-dialog uf-dialog" aria-labelledby={titleId}>
       <div className="nm-dialog__body ar-recompute">
         <h2 className="nm-dialog__title" id={titleId}>
-          Өнгөрсөн хугацаанд дахин тооцох
+          {tr('Өнгөрсөн хугацаанд дахин тооцох')}
         </h2>
         <p className="nm-muted">«{rule.name}»</p>
         <div aria-live="polite">
-          {run === undefined && <p className="nm-muted">Ачаалж байна…</p>}
+          {run === undefined && <p className="nm-muted">{tr('Ачаалж байна…')}</p>}
           {run && active && (
             <>
               <p className="nm-strong">
                 {run.status === 'queued' || run.units_total === 0
-                  ? 'Дараалалд хүлээж байна…'
-                  : `${String(run.units_total)} машинаас ${String(run.units_done)} тооцсон`}
+                  ? tr('Дараалалд хүлээж байна…')
+                  : tr('{0} машинаас {1} тооцсон', String(run.units_total), String(run.units_done))}
               </p>
               <progress
-                aria-label="Явц"
+                aria-label={tr('Явц')}
                 max={Math.max(1, run.units_total)}
                 value={run.units_total > 0 ? run.units_done : undefined}
               />
-              <p className="nm-muted">Цонхыг хааж болно, тооцоо үргэлжилнэ.</p>
+              <p className="nm-muted">{tr('Цонхыг хааж болно, тооцоо үргэлжилнэ.')}</p>
             </>
           )}
           {run && result && mine && (
@@ -117,8 +118,8 @@ export function RecomputeDialog({
         {run !== undefined && !active && !mine && (
           <>
             <div className="nm-field">
-              <span className="nm-field__label">Хэдэн хоногийн түүхийг</span>
-              <div className="nm-segmented" role="group" aria-label="Хэдэн хоногийн түүхийг">
+              <span className="nm-field__label">{tr('Хэдэн хоногийн түүхийг')}</span>
+              <div className="nm-segmented" role="group" aria-label={tr('Хэдэн хоногийн түүхийг')}>
                 {RECOMPUTE_DAYS.map((d) => (
                   <button
                     key={d}
@@ -128,21 +129,17 @@ export function RecomputeDialog({
                       setDays(d);
                     }}
                   >
-                    {d} хоног
+                    {tr('{0} хоног', d)}
                   </button>
                 ))}
               </div>
             </div>
             <ul className="ar-recompute__notes">
-              <li>Дүрэмд таарахаа больсон анхааруулга жагсаалт, тайлангаас хасагдана</li>
-              <li>Хүлээн авсан, хариуцуулсан, тайлбартай анхааруулга хэвээр үлдэнэ</li>
-              <li>Хэнд ч мэдэгдэл явахгүй</li>
+              <li>{tr('Дүрэмд таарахаа больсон анхааруулга жагсаалт, тайлангаас хасагдана')}</li>
+              <li>{tr('Хүлээн авсан, хариуцуулсан, тайлбартай анхааруулга хэвээр үлдэнэ')}</li>
+              <li>{tr('Хэнд ч мэдэгдэл явахгүй')}</li>
             </ul>
-            {run && result && (
-              <p className="nm-muted">
-                Өмнөх удаа ({span(run)}): {result.text}
-              </p>
-            )}
+            {run && result && <p className="nm-muted">{tr('Өмнөх удаа ({0}): {1}', span(run), result.text)}</p>}
           </>
         )}
         {error && (
@@ -161,7 +158,7 @@ export function RecomputeDialog({
               act(cancelRecompute(rule.id));
             }}
           >
-            Зогсоох
+            {tr('Зогсоох')}
           </button>
         ) : (
           mine && (
@@ -172,7 +169,7 @@ export function RecomputeDialog({
                 setMine(false);
               }}
             >
-              Дахин тооцох
+              {tr('Дахин тооцох')}
             </button>
           )
         )}
@@ -181,7 +178,7 @@ export function RecomputeDialog({
           className={`nm-btn ${active || mine ? 'nm-btn--primary' : 'nm-btn--secondary'}`}
           onClick={onClose}
         >
-          {active || mine ? 'Хаах' : 'Болих'}
+          {active || mine ? tr('Хаах') : tr('Болих')}
         </button>
         {!active && !mine && (
           <button
@@ -197,7 +194,7 @@ export function RecomputeDialog({
               );
             }}
           >
-            {busy ? 'Эхлүүлж байна…' : 'Дахин тооцох'}
+            {busy ? tr('Эхлүүлж байна…') : tr('Дахин тооцох')}
           </button>
         )}
       </div>

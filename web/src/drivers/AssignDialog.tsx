@@ -1,5 +1,6 @@
 'use client';
 // Жолоочийг машинд оноох: машин сонгоно, шаардлагатай бол өмнөх цагаар нөхөж бүртгэнэ. Солигдох хүнийг урьдчилж хэлнэ.
+import { t } from '@/i18n/t';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Dialog } from '@/ui/dialogs';
 import { type BriefUnit, listBriefUnits, matchUnits } from '@/units/groups-api';
@@ -72,28 +73,28 @@ export default function AssignDialog({
     );
   };
   return (
-    <Dialog title={`${driver.name}: машин оноох`} onClose={onClose}>
+    <Dialog title={t('{0}: машин оноох', driver.name)} onClose={onClose}>
       <div className="nm-dialog__body uf-dialog__fields">
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-q`}>
-            Машин
+            {t('Машин')}
           </label>
           {units === null ? (
-            !error && <span className="nm-muted">Ачаалж байна…</span>
+            !error && <span className="nm-muted">{t('Ачаалж байна…')}</span>
           ) : (
             <div className="ar-pick__box drv-pick">
               <input
                 id={`${id}-q`}
                 type="search"
                 className="nm-input"
-                placeholder="Нэр, улсын дугаар"
+                placeholder={t('Нэр, улсын дугаар')}
                 autoFocus
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
                 }}
               />
-              <ul role="radiogroup" aria-label="Машин">
+              <ul role="radiogroup" aria-label={t('Машин')}>
                 {rows.slice(0, SHOWN).map((u) => {
                   const by = current.get(u.id)?.driver;
                   return (
@@ -112,7 +113,7 @@ export default function AssignDialog({
                         <span>{u.name}</span>
                         <span className="nm-muted">
                           {u.id === own
-                            ? 'Одоогийн машин'
+                            ? t('Одоогийн машин')
                             : (by?.name ?? (u.plate_number === u.name ? '' : u.plate_number))}
                         </span>
                       </label>
@@ -120,9 +121,11 @@ export default function AssignDialog({
                   );
                 })}
               </ul>
-              {rows.length === 0 && <p className="nm-muted ar-pick__more">Машин олдсонгүй</p>}
+              {rows.length === 0 && <p className="nm-muted ar-pick__more">{t('Машин олдсонгүй')}</p>}
               {rows.length > SHOWN && (
-                <p className="nm-muted ar-pick__more">Дахиад {rows.length - SHOWN} байна, хайж нарийсгана уу</p>
+                <p className="nm-muted ar-pick__more">
+                  {t('Дахиад {0} байна, хайж нарийсгана уу', rows.length - SHOWN)}
+                </p>
               )}
             </div>
           )}
@@ -139,14 +142,14 @@ export default function AssignDialog({
                 if (!e.target.checked && picked === own) setPicked(null);
               }}
             />
-            Өмнө эхэлсэн, нөхөж бүртгэнэ
+            {t('Өмнө эхэлсэн, нөхөж бүртгэнэ')}
           </label>
           {past && (
             <>
               <input
                 type="datetime-local"
                 className="nm-input nm-num"
-                aria-label="Эхэлсэн огноо, цаг"
+                aria-label={t('Эхэлсэн огноо, цаг')}
                 value={at}
                 aria-invalid={atError ? true : undefined}
                 onChange={(e) => {
@@ -160,7 +163,7 @@ export default function AssignDialog({
                 </span>
               ) : (
                 <span className="nm-field__hint">
-                  Энэ цагаас хойшхи {driver.name} болон машины бусад оноолтыг энэ бүртгэл орлоно.
+                  {t('Энэ цагаас хойшхи {0} болон машины бусад оноолтыг энэ бүртгэл орлоно.', driver.name)}
                 </span>
               )}
             </>
@@ -168,7 +171,7 @@ export default function AssignDialog({
         </div>
         {unit && holder && holder.id !== driver.id && (
           <p className="drv-warn">
-            {unit.name} машиныг одоо {holder.name} жолоодож байна. Оноовол {holder.name} чөлөөлөгдөнө.
+            {t('{0} машиныг одоо {1} жолоодож байна. Оноовол {2} чөлөөлөгдөнө.', unit.name, holder.name, holder.name)}
           </p>
         )}
         {error && (
@@ -179,10 +182,10 @@ export default function AssignDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-          Болих
+          {t('Болих')}
         </button>
         <button type="button" className="nm-btn nm-btn--primary" disabled={!picked || busy} onClick={submit}>
-          {busy ? 'Оноож байна…' : 'Оноох'}
+          {busy ? t('Оноож байна…') : t('Оноох')}
         </button>
       </div>
     </Dialog>

@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Анхааруулгын дүрэм (M02, ADR-0019): жагсаалт, асаах/унтраах, архивлах; маягт нь RuleEditor.
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { canEditGeofences, GeofencesError } from '@/geofences/geofence-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
@@ -29,14 +30,14 @@ type Load =
   | { state: 'ready'; rules: AlertRule[]; total: RuleLoad | null };
 
 function scopeText({ scope }: AlertRule): string {
-  if (scope.all) return 'Бүх машин';
+  if (scope.all) return t('Бүх машин');
   return (
     [
-      scope.group_ids.length > 0 ? `${String(scope.group_ids.length)} бүлэг` : '',
-      scope.unit_ids.length > 0 ? `${String(scope.unit_ids.length)} машин` : '',
+      scope.group_ids.length > 0 ? t('{0} бүлэг', String(scope.group_ids.length)) : '',
+      scope.unit_ids.length > 0 ? t('{0} машин', String(scope.unit_ids.length)) : '',
     ]
       .filter(Boolean)
-      .join(', ') || 'Машин алга'
+      .join(', ') || t('Машин алга')
   );
 }
 
@@ -62,7 +63,7 @@ export default function RulesSettings({ template = null }: { template?: string |
       if (err.status === 401) toLogin();
       return err.message;
     }
-    return 'Алдаа гарлаа. Дахин оролдоно уу';
+    return t('Алдаа гарлаа. Дахин оролдоно уу');
   }, []);
   const refresh = useCallback(
     () =>
@@ -105,7 +106,7 @@ export default function RulesSettings({ template = null }: { template?: string |
     setBusy(r.id);
     try {
       await updateRule(r, { enabled: !r.enabled });
-      setNotice({ text: `«${r.name}» дүрмийг ${r.enabled ? 'унтраалаа' : 'асаалаа'}` });
+      setNotice({ text: r.enabled ? t('«{0}» дүрмийг унтраалаа', r.name) : t('«{0}» дүрмийг асаалаа', r.name) });
     } catch (err) {
       setNotice({ text: handle(err), bad: true });
     }
@@ -129,7 +130,7 @@ export default function RulesSettings({ template = null }: { template?: string |
           const logic = (x: AlertRule): string => JSON.stringify(toLogic(toInput(x)));
           const offer = r.enabled && (editing === 'new' || logic(editing) !== logic(r));
           saved(
-            editing === 'new' ? `«${r.name}» дүрэм нэмэгдлээ` : `«${r.name}» дүрмийг хадгаллаа`,
+            editing === 'new' ? t('«{0}» дүрэм нэмэгдлээ', r.name) : t('«{0}» дүрмийг хадгаллаа', r.name),
             offer ? r : undefined,
           );
         }}
@@ -143,10 +144,11 @@ export default function RulesSettings({ template = null }: { template?: string |
     <section className="settings-main" aria-labelledby="ar-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="ar-title">Анхааруулгын дүрэм</h1>
+          <h1 id="ar-title">{t('Анхааруулгын дүрэм')}</h1>
           <p className="nm-muted">
-            Ямар үед, аль машинд анхааруулга гарахыг тохируулна. Дүрэм хадгалахын өмнө сүүлийн 7 хоногийн түүхээр туршиж
-            болно.
+            {t(
+              'Ямар үед, аль машинд анхааруулга гарахыг тохируулна. Дүрэм хадгалахын өмнө сүүлийн 7 хоногийн түүхээр туршиж болно.',
+            )}
           </p>
         </div>
         {canEdit && load.state === 'ready' && (
@@ -158,7 +160,7 @@ export default function RulesSettings({ template = null }: { template?: string |
               setEditing('new');
             }}
           >
-            Дүрэм нэмэх
+            {t('Дүрэм нэмэх')}
           </button>
         )}
       </header>
@@ -174,28 +176,28 @@ export default function RulesSettings({ template = null }: { template?: string |
               setNotice(null);
             }}
           >
-            Өнгөрсөн хугацаанд дахин тооцох
+            {t('Өнгөрсөн хугацаанд дахин тооцох')}
           </button>
         )}
       </p>
 
       {load.state === 'blocked' && <TenantBlockedNotice block={load.block} />}
-      {load.state === 'loading' && <p className="nm-muted">Ачаалж байна…</p>}
+      {load.state === 'loading' && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {load.state === 'error' && (
         <div className="nm-empty" role="alert">
           <p>{load.message}</p>
           <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
-            Дахин оролдох
+            {t('Дахин оролдох')}
           </button>
         </div>
       )}
       {load.state === 'ready' && rules.length === 0 && (
         <div className="nm-empty">
-          <p className="nm-strong">Дүрэм алга</p>
+          <p className="nm-strong">{t('Дүрэм алга')}</p>
           <p className="nm-muted">
             {canEdit
-              ? '«Дүрэм нэмэх» дарж бэлэн загвараас эхэлнэ үү: хурд хэтрэх, геозонд орох, удаан зогсох…'
-              : 'Байгууллагын эзэн эсвэл паркийн менежер дүрэм үүсгэж болно.'}
+              ? t('«Дүрэм нэмэх» дарж бэлэн загвараас эхэлнэ үү: хурд хэтрэх, геозонд орох, удаан зогсох…')
+              : t('Байгууллагын эзэн эсвэл паркийн менежер дүрэм үүсгэж болно.')}
           </p>
         </div>
       )}
@@ -205,13 +207,13 @@ export default function RulesSettings({ template = null }: { template?: string |
           <table className="nm-table uf-table ar-table">
             <thead>
               <tr>
-                <th>Дүрэм</th>
-                <th>Хамрах машин</th>
-                <th>Түвшин</th>
-                <th>Төлөв</th>
+                <th>{t('Дүрэм')}</th>
+                <th>{t('Хамрах машин')}</th>
+                <th>{t('Түвшин')}</th>
+                <th>{t('Төлөв')}</th>
                 {canEdit && (
                   <th>
-                    <span className="nm-sr">Үйлдэл</span>
+                    <span className="nm-sr">{t('Үйлдэл')}</span>
                   </th>
                 )}
               </tr>
@@ -224,14 +226,18 @@ export default function RulesSettings({ template = null }: { template?: string |
                     <span className="nm-muted ar-table__text">{ruleText(r, sensors ?? [])}</span>
                     {sensors !== null && r.enabled && missingSensors(r, sensors).length > 0 && (
                       <span className="ar-table__warn">
-                        «{missingSensors(r, sensors).join('», «')}» мэдрэгчтэй машин алга. Нэр нь солигдсон эсэхийг
-                        шалгана уу
+                        {t(
+                          '«{0}» мэдрэгчтэй машин алга. Нэр нь солигдсон эсэхийг шалгана уу',
+                          missingSensors(r, sensors).join('», «'),
+                        )}
                       </span>
                     )}
                   </td>
                   <td>
                     {scopeText(r)}
-                    {r.cost !== null && <span className="nm-muted ar-table__text">Ачаалал {costText(r.cost)}</span>}
+                    {r.cost !== null && (
+                      <span className="nm-muted ar-table__text">{t('Ачаалал {0}', costText(r.cost))}</span>
+                    )}
                   </td>
                   <td>
                     <span className={`ar-sev is-${r.severity}`}>{SEVERITY_LABEL[r.severity]}</span>
@@ -243,17 +249,17 @@ export default function RulesSettings({ template = null }: { template?: string |
                         role="switch"
                         className="ar-switch"
                         aria-checked={r.enabled}
-                        aria-label={`«${r.name}» дүрэм`}
+                        aria-label={t('«{0}» дүрэм', r.name)}
                         disabled={busy !== null}
                         onClick={() => void toggle(r)}
                       >
                         <span aria-hidden="true" />
-                        {r.enabled ? 'Асаалттай' : 'Унтраалттай'}
+                        {r.enabled ? t('Асаалттай') : t('Унтраалттай')}
                       </button>
                     ) : r.enabled ? (
-                      'Асаалттай'
+                      t('Асаалттай')
                     ) : (
-                      'Унтраалттай'
+                      t('Унтраалттай')
                     )}
                   </td>
                   {canEdit && (
@@ -268,19 +274,19 @@ export default function RulesSettings({ template = null }: { template?: string |
                               setEditing(r);
                             }}
                           >
-                            Засах
+                            {t('Засах')}
                           </button>
                           {r.enabled && (
                             <button
                               type="button"
                               className="nm-btn nm-btn--ghost nm-btn--sm"
-                              title="Өнгөрсөн хугацаанд дахин тооцох"
+                              title={t('Өнгөрсөн хугацаанд дахин тооцох')}
                               onClick={() => {
                                 setNotice(null);
                                 setRecomputing(r);
                               }}
                             >
-                              Дахин тооцох
+                              {t('Дахин тооцох')}
                             </button>
                           )}
                           <button
@@ -291,11 +297,11 @@ export default function RulesSettings({ template = null }: { template?: string |
                               setArchiving(r);
                             }}
                           >
-                            Архивлах
+                            {t('Архивлах')}
                           </button>
                         </>
                       ) : (
-                        <span className="nm-muted">Зөвхөн харах</span>
+                        <span className="nm-muted">{t('Зөвхөн харах')}</span>
                       )}
                     </td>
                   )}
@@ -321,7 +327,7 @@ export default function RulesSettings({ template = null }: { template?: string |
             setArchiving(null);
           }}
           onDone={() => {
-            saved(`«${archiving.name}» дүрмийг архивлалаа`);
+            saved(t('«{0}» дүрмийг архивлалаа', archiving.name));
           }}
           onError={handle}
         />
@@ -350,10 +356,12 @@ function ArchiveDialog({
     <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          «{rule.name}» дүрмийг архивлах уу?
+          {t('«{0}» дүрмийг архивлах уу?', rule.name)}
         </h2>
         <p className="nm-muted">
-          Жагсаалтаас хасагдаж, дахин анхааруулга гаргахгүй. Буцаах боломжгүй. Түр зогсоох бол дүрмээ унтраана уу.
+          {t(
+            'Жагсаалтаас хасагдаж, дахин анхааруулга гаргахгүй. Буцаах боломжгүй. Түр зогсоох бол дүрмээ унтраана уу.',
+          )}
         </p>
         {error && (
           <p className="uf-dialog__error" role="alert">
@@ -363,7 +371,7 @@ function ArchiveDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
-          Болих
+          {t('Болих')}
         </button>
         <button
           type="button"
@@ -377,7 +385,7 @@ function ArchiveDialog({
             });
           }}
         >
-          {busy ? 'Архивлаж байна…' : 'Архивлах'}
+          {busy ? t('Архивлаж байна…') : t('Архивлах')}
         </button>
       </div>
     </dialog>

@@ -2,6 +2,7 @@
 
 // Дээд цэсний «Анхааруулга» холбоос: хүлээн аваагүй тоо, шинэ анхааруулгын цонх (M02, ADR-0019 §7). Түлхэлт алдагдаж
 // болзошгүй тул (Centrifugo унасан, таб унтсан) тоог, сүүлийн анхааруулгуудыг үе үе асууж нөхнө.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -194,9 +195,9 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
   return (
     <>
       <Link href="/alerts" aria-current={current ? 'page' : undefined}>
-        Анхааруулга
+        {t('Анхааруулга')}
         {count > 0 && (
-          <span className="nm-navcount" aria-label={`${String(count)} хүлээн аваагүй`}>
+          <span className="nm-navcount" aria-label={t('{0} хүлээн аваагүй', String(count))}>
             {count >= COUNT_CAP ? '99+' : count}
           </span>
         )}
@@ -205,7 +206,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
         createPortal(
           <section
             className="al-popups"
-            aria-label="Шинэ анхааруулга"
+            aria-label={t('Шинэ анхааруулга')}
             aria-live="polite"
             onPointerEnter={() => {
               paused.current = true;
@@ -240,7 +241,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
                 <button
                   type="button"
                   className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-                  aria-label={`«${p.rule_name}» мэдэгдлийг хаах`}
+                  aria-label={t('«{0}» мэдэгдлийг хаах', p.rule_name)}
                   onClick={() => {
                     // Дарсан товч алга болоход blur ирэхгүй байж болно.
                     paused.current = false;
@@ -266,7 +267,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
                     );
                   }}
                 >
-                  ба өөр {hidden} анхааруулга
+                  {t('ба өөр {0} анхааруулга', hidden)}
                 </Link>
                 <button
                   type="button"
@@ -281,7 +282,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
                     );
                   }}
                 >
-                  Бүгдийг хаах
+                  {t('Бүгдийг хаах')}
                 </button>
               </div>
             )}

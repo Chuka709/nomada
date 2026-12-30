@@ -1,5 +1,6 @@
 'use client';
 // Геозоны бүлгүүдийг удирдах цонх: жагсаалт → үүсгэх/засах (нэр, геозонууд) → устгах.
+import { t } from '@/i18n/t';
 import { type SyntheticEvent, useId, useState } from 'react';
 import { useModal } from '@/ui/use-modal';
 import { DEFAULT_COLOR, type Geofence, GeofencesError, matchGeofences } from './geofence-api';
@@ -65,45 +66,45 @@ export default function GroupsDialog({
           }}
           onDeleted={async () => {
             await onChanged();
-            back(`«${view.group.name}» устгагдлаа`);
+            back(t('«{0}» устгагдлаа', view.group.name));
           }}
         />
       ) : (
         <>
           <div className="nm-dialog__body">
             <h2 className="nm-dialog__title" id={`${id}-t`}>
-              Геозоны бүлгүүд
+              {t('Геозоны бүлгүүд')}
             </h2>
             <p className="geo-groups__notice" role="status">
               {notice}
             </p>
             {groups.length === 0 ? (
-              <p className="nm-muted">Бүлэг алга.</p>
+              <p className="nm-muted">{t('Бүлэг алга.')}</p>
             ) : (
               <ul className="geo-groups">
                 {groups.map((g) => (
                   <li key={g.id}>
                     <span className="geo__name">{g.name}</span>
-                    <span className="nm-muted nm-num">{counts.get(g.id) ?? 0} геозон</span>
+                    <span className="nm-muted nm-num">{t('{0} геозон', counts.get(g.id) ?? 0)}</span>
                     <button
                       type="button"
                       className="nm-btn nm-btn--ghost nm-btn--sm"
-                      aria-label={`«${g.name}» засах`}
+                      aria-label={t('«{0}» засах', g.name)}
                       onClick={() => {
                         setView({ type: 'edit', group: g });
                       }}
                     >
-                      Засах
+                      {t('Засах')}
                     </button>
                     <button
                       type="button"
                       className="nm-btn nm-btn--ghost nm-btn--sm geo__del"
-                      aria-label={`«${g.name}» устгах`}
+                      aria-label={t('«{0}» устгах', g.name)}
                       onClick={() => {
                         setView({ type: 'delete', group: g });
                       }}
                     >
-                      Устгах
+                      {t('Устгах')}
                     </button>
                   </li>
                 ))}
@@ -112,7 +113,7 @@ export default function GroupsDialog({
           </div>
           <div className="nm-dialog__footer">
             <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-              Хаах
+              {t('Хаах')}
             </button>
             <button
               type="button"
@@ -121,7 +122,7 @@ export default function GroupsDialog({
                 setView({ type: 'edit', group: null });
               }}
             >
-              Шинэ бүлэг
+              {t('Шинэ бүлэг')}
             </button>
           </div>
         </>
@@ -169,7 +170,7 @@ function EditGroup({
     e.preventDefault();
     const n = name.trim();
     if (n === '') {
-      setNameError('Нэр оруулна уу');
+      setNameError(t('Нэр оруулна уу'));
       return;
     }
     const add = [...picked].filter((x) => !before.has(x));
@@ -182,7 +183,7 @@ function EditGroup({
     setError(null);
     try {
       await saveGeofenceGroup(group?.id ?? null, { name: n, add, remove });
-      await onSaved(group ? `«${n}» хадгалагдлаа` : `«${n}» нэмэгдлээ`);
+      await onSaved(group ? t('«{0}» хадгалагдлаа', n) : t('«{0}» нэмэгдлээ', n));
     } catch (err) {
       if (err instanceof GeofencesError && err.status === 409) setNameError(err.message);
       else setError(onError(err));
@@ -194,19 +195,19 @@ function EditGroup({
     <form onSubmit={(e) => void submit(e)} noValidate>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          {group ? 'Бүлэг засах' : 'Шинэ бүлэг'}
+          {group ? t('Бүлэг засах') : t('Шинэ бүлэг')}
         </h2>
         <div className="uf-dialog__fields">
           <div className="nm-field">
             <label className="nm-field__label" htmlFor={`${id}-n`}>
-              Нэр
+              {t('Нэр')}
             </label>
             <input
               id={`${id}-n`}
               className="nm-input"
               maxLength={200}
               autoFocus
-              placeholder="Агуулах, Уурхай, Хориотой бүс…"
+              placeholder={t('Агуулах, Уурхай, Хориотой бүс…')}
               value={name}
               aria-invalid={nameError ? true : undefined}
               aria-describedby={nameError ? `${id}-ne` : undefined}
@@ -224,13 +225,13 @@ function EditGroup({
           {geofences.length > 0 && (
             <div className="nm-field">
               <label className="nm-field__label" htmlFor={`${id}-q`}>
-                Геозонууд <span className="nm-opt nm-num">· {picked.size} сонгосон</span>
+                {t('Геозонууд')} <span className="nm-opt nm-num">{t('· {0} сонгосон', picked.size)}</span>
               </label>
               <input
                 id={`${id}-q`}
                 type="search"
                 className="nm-input"
-                placeholder="Нэр, кодоор хайх"
+                placeholder={t('Нэр, кодоор хайх')}
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -241,7 +242,7 @@ function EditGroup({
                 }}
               />
               {found.length === 0 ? (
-                <p className="nm-muted">«{query.trim()}» олдсонгүй</p>
+                <p className="nm-muted">{t('«{0}» олдсонгүй', query.trim())}</p>
               ) : (
                 <div className="geo-groups__pick">
                   <label className="geo-import__all">
@@ -261,7 +262,7 @@ function EditGroup({
                       }}
                     />
                     <span className="nm-strong nm-num">
-                      {query.trim() ? 'Олдсон бүгд' : 'Бүгд'} ({found.length})
+                      {query.trim() ? t('Олдсон бүгд') : t('Бүгд')} ({found.length})
                     </span>
                   </label>
                   <ul className="geo-import__rows">
@@ -289,7 +290,7 @@ function EditGroup({
                     ))}
                   </ul>
                   {found.length > VISIBLE && (
-                    <p className="nm-field__hint">Эхний {VISIBLE} харагдаж байна. Хайлтаар нарийсгана уу.</p>
+                    <p className="nm-field__hint">{t('Эхний {0} харагдаж байна. Хайлтаар нарийсгана уу.', VISIBLE)}</p>
                   )}
                 </div>
               )}
@@ -304,10 +305,10 @@ function EditGroup({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onCancel} disabled={busy}>
-          Болих
+          {t('Болих')}
         </button>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-          {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+          {busy ? t('Хадгалж байна…') : t('Хадгалах')}
         </button>
       </div>
     </form>
@@ -348,10 +349,10 @@ function DeleteGroup({
     <>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          «{group.name}» бүлгийг устгах уу?
+          {t('«{0}» бүлгийг устгах уу?', group.name)}
         </h2>
         <p className="nm-muted">
-          {count > 0 ? `Доторх ${String(count)} геозон устахгүй, зөвхөн бүлгээс гарна.` : 'Бүлэг хоосон байна.'}
+          {count > 0 ? t('Доторх {0} геозон устахгүй, зөвхөн бүлгээс гарна.', String(count)) : t('Бүлэг хоосон байна.')}
         </p>
         {error && (
           <p className="uf-dialog__error" role="alert">
@@ -361,10 +362,10 @@ function DeleteGroup({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onCancel} autoFocus>
-          Болих
+          {t('Болих')}
         </button>
         <button type="button" className="nm-btn nm-btn--danger" disabled={busy} onClick={() => void run()}>
-          {busy ? 'Устгаж байна…' : 'Устгах'}
+          {busy ? t('Устгаж байна…') : t('Устгах')}
         </button>
       </div>
     </>

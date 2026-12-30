@@ -2,6 +2,7 @@
 // Газрын зураг дээр бүртгэдэг зүйлсийн (геозон, цэг) хуудас, дизайн P6: зүүн самбарт жагсаалт эсвэл засварлагч,
 // баруун талд газрын зураг.
 // Засах эрхгүй (`geofences.edit`) хэрэглэгч зөвхөн харна.
+import { t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import MongoliaMap from '@/map/MongoliaMap';
@@ -94,7 +95,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
       if (err.status === 401) toLogin();
       return err.message;
     }
-    return 'Алдаа гарлаа. Дахин оролдоно уу';
+    return t('Алдаа гарлаа. Дахин оролдоно уу');
   }, []);
   const loaded = useCallback((l: T[]) => {
     setList(l);
@@ -249,7 +250,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
             onCancel={closeEditor}
             onSaved={(g) => {
               setList((l) => [...l.filter((x) => x.id !== g.id), g]);
-              setNotice(mode.item ? `«${g.name}» хадгалагдлаа` : `«${g.name}» нэмэгдлээ`);
+              setNotice(mode.item ? t('«{0}» хадгалагдлаа', g.name) : t('«{0}» нэмэгдлээ', g.name));
               setQuery('');
               if (!inGroup(type.overlay(g).groups, filter)) setPicked(ALL);
               setSelected(g.id);
@@ -284,7 +285,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                     type="button"
                     className="nm-btn nm-btn--secondary nm-btn--sm"
                     disabled={!map}
-                    title="KML, KMZ, GeoJSON файлаас нэмэх"
+                    title={t('KML, KMZ, GeoJSON файлаас нэмэх')}
                     onClick={() => {
                       setNotice(null);
                       setSelected(null);
@@ -292,7 +293,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                       setMode({ type: 'import' });
                     }}
                   >
-                    Импорт
+                    {t('Импорт')}
                   </button>
                   <button
                     type="button"
@@ -310,7 +311,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
             <p className="geo__notice" role="status" aria-live="polite">
               {notice}
             </p>
-            {load.state === 'loading' && <p className="nm-muted geo__pad">Ачаалж байна…</p>}
+            {load.state === 'loading' && <p className="nm-muted geo__pad">{t('Ачаалж байна…')}</p>}
             {load.state === 'error' && (
               <div className="nm-empty" role="alert">
                 <p>{load.message}</p>
@@ -322,15 +323,15 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                     type.list().then(loaded, failed);
                   }}
                 >
-                  Дахин оролдох
+                  {t('Дахин оролдох')}
                 </button>
               </div>
             )}
             {load.state === 'ready' && list.length === 0 && (
               <div className="nm-empty">
-                <p className="nm-strong">{type.title} алга</p>
+                <p className="nm-strong">{t('{0} алга', type.title)}</p>
                 <p className="nm-muted">
-                  {canEdit ? type.empty : 'Байгууллагын эзэн, паркийн менежер эсвэл диспетчер нэмж болно.'}
+                  {canEdit ? type.empty : t('Байгууллагын эзэн, паркийн менежер эсвэл диспетчер нэмж болно.')}
                 </p>
               </div>
             )}
@@ -353,20 +354,20 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                       {groups.length > 0 && (
                         <select
                           className="nm-select"
-                          aria-label="Бүлгээр шүүх"
+                          aria-label={t('Бүлгээр шүүх')}
                           value={filter}
                           onChange={(e) => {
                             setPicked(e.target.value);
                             setSelected(null);
                           }}
                         >
-                          <option value={ALL}>Бүх бүлэг</option>
+                          <option value={ALL}>{t('Бүх бүлэг')}</option>
                           {groups.map((g) => (
                             <option key={g.id} value={g.id}>
                               {g.name} ({counts.get(g.id) ?? 0})
                             </option>
                           ))}
-                          <option value={NONE}>Бүлэггүй ({counts.get(NONE) ?? 0})</option>
+                          <option value={NONE}>{t('Бүлэггүй ({0})', counts.get(NONE) ?? 0)}</option>
                         </select>
                       )}
                       {canEdit && (
@@ -377,7 +378,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                             setManaging(true);
                           }}
                         >
-                          {groups.length > 0 ? 'Бүлгүүд' : 'Бүлэг үүсгэх'}
+                          {groups.length > 0 ? t('Бүлгүүд') : t('Бүлэг үүсгэх')}
                         </button>
                       )}
                     </div>
@@ -412,7 +413,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                             {g.description && <p>{g.description}</p>}
                             {g.external_id && (
                               <p className="nm-muted">
-                                Код: <code>{g.external_id}</code>
+                                {t('Код:')} <code>{g.external_id}</code>
                               </p>
                             )}
                             {canEdit && (
@@ -425,7 +426,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                                     edit(g);
                                   }}
                                 >
-                                  Засах
+                                  {t('Засах')}
                                 </button>
                                 <button
                                   type="button"
@@ -435,7 +436,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                                     setDeleting(g);
                                   }}
                                 >
-                                  Устгах
+                                  {t('Устгах')}
                                 </button>
                               </div>
                             )}
@@ -447,12 +448,12 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
                 </ul>
                 {found.length === 0 && (
                   <p className="nm-muted geo__pad">
-                    {query.trim() ? `«${query.trim()}» олдсонгүй` : 'Энэ бүлэгт геозон алга'}
+                    {query.trim() ? t('«{0}» олдсонгүй', query.trim()) : t('Энэ бүлэгт геозон алга')}
                   </p>
                 )}
                 {found.length > VISIBLE_ROWS && (
                   <p className="nm-muted geo__pad">
-                    {found.length}-аас эхний {VISIBLE_ROWS}. Хайлтаар нарийсгана уу.
+                    {t('{0}-аас эхний {1}. Хайлтаар нарийсгана уу.', found.length, VISIBLE_ROWS)}
                   </p>
                 )}
               </>
@@ -481,7 +482,7 @@ export function MapItemsView<T extends MapItem>({ type }: { type: MapItemType<T>
           onDone={() => {
             setList((l) => l.filter((x) => x.id !== deleting.id));
             setSelected(null);
-            setNotice(`«${deleting.name}» устгагдлаа`);
+            setNotice(t('«{0}» устгагдлаа', deleting.name));
             closeDelete();
           }}
         />
@@ -525,9 +526,9 @@ function DeleteDialog({
     <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          «{name}» — устгах уу?
+          {t('«{0}» — устгах уу?', name)}
         </h2>
-        <p className="nm-muted">Буцаах боломжгүй.</p>
+        <p className="nm-muted">{t('Буцаах боломжгүй.')}</p>
         {error && (
           <p className="uf-dialog__error" role="alert">
             {error}
@@ -536,7 +537,7 @@ function DeleteDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
-          Болих
+          {t('Болих')}
         </button>
         <button
           type="button"
@@ -555,7 +556,7 @@ function DeleteDialog({
             });
           }}
         >
-          {busy ? 'Устгаж байна…' : 'Устгах'}
+          {busy ? t('Устгаж байна…') : t('Устгах')}
         </button>
       </div>
     </dialog>

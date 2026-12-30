@@ -1,24 +1,25 @@
 // Дүрмийн маягтын төлөв, загвар, шалгалт, товч тайлбар (UI-гүй, тестлэгдэнэ).
+import { localeTag, t as tr } from '@/i18n/t';
 import type { AlertRule, Condition, Preview, RuleInput, RuleSensor, RuleLogic, Severity, Window } from './rules-api';
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
-  info: 'Мэдээлэл',
-  warning: 'Анхааруулга',
-  critical: 'Ноцтой',
+  info: tr('Мэдээлэл#түвшин'),
+  warning: tr('Анхааруулга#түвшин'),
+  critical: tr('Ноцтой'),
 };
 export const CONDITION_LABEL: Record<Condition['type'], string> = {
-  speed: 'Хурд хэтэрсэн',
-  geofence: 'Геозон',
-  stopped: 'Зогссон',
-  ignition: 'Асаалт',
-  moving: 'Хөдөлгөөн',
-  towing: 'Чирэх',
-  power_cut: 'Тэжээл тасрах',
-  sos: 'SOS товч',
-  offline: 'Холболт тасрах',
-  sensor: 'Мэдрэгч',
+  speed: tr('Хурд хэтэрсэн'),
+  geofence: tr('Геозон#нэг'),
+  stopped: tr('Зогссон'),
+  ignition: tr('Асаалт'),
+  moving: tr('Хөдөлгөөн'),
+  towing: tr('Чирэх'),
+  power_cut: tr('Тэжээл тасрах'),
+  sos: tr('SOS товч'),
+  offline: tr('Холболт тасрах'),
+  sensor: tr('Мэдрэгч'),
 };
-export const DAY_LABEL = ['Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя', 'Ня'] as const;
+export const DAY_LABEL = [tr('Да'), tr('Мя'), tr('Лх'), tr('Пү'), tr('Ба'), tr('Бя'), tr('Ня')] as const;
 
 export const newCondition = (type: Condition['type']): Condition => {
   switch (type) {
@@ -92,52 +93,58 @@ const zone = (state: 'inside' | 'outside'): Condition => ({
 export const TEMPLATES: readonly Template[] = [
   {
     key: 'speed',
-    title: 'Хурд хэтрэх',
-    text: 'Тогтоосон хурдаас хэтэрч, хэсэг хугацаанд үргэлжилбэл',
-    rule: { ...base, name: 'Хурд хэтэрсэн', conditions: [newCondition('speed')], min_duration_s: 30 },
+    title: tr('Хурд хэтрэх'),
+    text: tr('Тогтоосон хурдаас хэтэрч, хэсэг хугацаанд үргэлжилбэл'),
+    rule: { ...base, name: tr('Хурд хэтэрсэн'), conditions: [newCondition('speed')], min_duration_s: 30 },
   },
   {
     key: 'enter',
-    title: 'Геозонд орох',
-    text: 'Агуулах, хил, хориотой бүс зэрэг газарт ороход',
-    rule: { ...base, name: 'Геозонд орсон', severity: 'info', conditions: [zone('inside')] },
+    title: tr('Геозонд орох'),
+    text: tr('Агуулах, хил, хориотой бүс зэрэг газарт ороход'),
+    rule: { ...base, name: tr('Геозонд орсон'), severity: 'info', conditions: [zone('inside')] },
   },
   {
     key: 'leave',
-    title: 'Геозоноос гарах',
-    text: 'Зөвшөөрсөн бүсээс гарахад',
-    rule: { ...base, name: 'Геозоноос гарсан', conditions: [zone('outside')] },
+    title: tr('Геозоноос гарах'),
+    text: tr('Зөвшөөрсөн бүсээс гарахад'),
+    rule: { ...base, name: tr('Геозоноос гарсан'), conditions: [zone('outside')] },
   },
   {
     key: 'stop',
-    title: 'Удаан зогсох',
-    text: 'Нэг газар тогтоосон хугацаанаас удаан зогсоход',
-    rule: { ...base, name: 'Удаан зогссон', conditions: [newCondition('stopped')], min_duration_s: 2 * 3600 },
+    title: tr('Удаан зогсох'),
+    text: tr('Нэг газар тогтоосон хугацаанаас удаан зогсоход'),
+    rule: { ...base, name: tr('Удаан зогссон'), conditions: [newCondition('stopped')], min_duration_s: 2 * 3600 },
   },
   {
     key: 'idle',
-    title: 'Сул зогсолт',
-    text: 'Хөдөлгүүр асаалттай зогсож, түлш зарцуулахад',
+    title: tr('Сул зогсолт'),
+    text: tr('Хөдөлгүүр асаалттай зогсож, түлш зарцуулахад'),
     rule: {
       ...base,
-      name: 'Сул зогсолт',
+      name: tr('Сул зогсолт'),
       conditions: [newCondition('stopped'), { type: 'ignition', on: true }],
       min_duration_s: 10 * 60,
     },
   },
   {
     key: 'ignition',
-    title: 'Асах, унтрах',
-    text: 'Хөдөлгүүр асах эсвэл унтрах үед',
-    rule: { ...base, name: 'Хөдөлгүүр ассан', severity: 'info', conditions: [newCondition('ignition')], cooldown_s: 0 },
+    title: tr('Асах, унтрах'),
+    text: tr('Хөдөлгүүр асах эсвэл унтрах үед'),
+    rule: {
+      ...base,
+      name: tr('Хөдөлгүүр ассан'),
+      severity: 'info',
+      conditions: [newCondition('ignition')],
+      cooldown_s: 0,
+    },
   },
   {
     key: 'after-hours',
-    title: 'Ажлын бус цагт явах',
-    text: 'Шөнө, амралтын өдөр машин хөдөлбөл',
+    title: tr('Ажлын бус цагт явах'),
+    text: tr('Шөнө, амралтын өдөр машин хөдөлбөл'),
     rule: {
       ...base,
-      name: 'Ажлын бус цагт явсан',
+      name: tr('Ажлын бус цагт явсан'),
       conditions: [newCondition('moving')],
       min_duration_s: 60,
       schedule: [
@@ -148,17 +155,17 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     key: 'offline',
-    title: 'Холболт тасрах',
-    text: 'Төхөөрөмжөөс мэдээлэл ирэхээ больвол',
-    rule: { ...base, name: 'Холболт тасарсан', conditions: [newCondition('offline')] },
+    title: tr('Холболт тасрах'),
+    text: tr('Төхөөрөмжөөс мэдээлэл ирэхээ больвол'),
+    rule: { ...base, name: tr('Холболт тасарсан'), conditions: [newCondition('offline')] },
   },
   {
     key: 'power',
-    title: 'Тэжээл тасрах',
-    text: 'Төхөөрөмжийг салгах, аккумуляторыг авахад',
+    title: tr('Тэжээл тасрах'),
+    text: tr('Төхөөрөмжийг салгах, аккумуляторыг авахад'),
     rule: {
       ...base,
-      name: 'Тэжээл тасарсан',
+      name: tr('Тэжээл тасарсан'),
       severity: 'critical',
       conditions: [newCondition('power_cut')],
       cooldown_s: 0,
@@ -166,20 +173,20 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     key: 'towing',
-    title: 'Чирэх, ачих',
-    text: 'Хөдөлгүүр унтраалттай байхад машин шилжвэл',
-    rule: { ...base, name: 'Машиныг чирсэн', severity: 'critical', conditions: [newCondition('towing')] },
+    title: tr('Чирэх, ачих'),
+    text: tr('Хөдөлгүүр унтраалттай байхад машин шилжвэл'),
+    rule: { ...base, name: tr('Машиныг чирсэн'), severity: 'critical', conditions: [newCondition('towing')] },
   },
   {
     key: 'sensor',
-    title: 'Мэдрэгчийн хязгаар',
-    text: 'Хүчдэл, температур, түлш зэрэг утга хязгаараас гарахад',
-    rule: { ...base, name: 'Мэдрэгчийн хязгаар', conditions: [newCondition('sensor')], min_duration_s: 5 * 60 },
+    title: tr('Мэдрэгчийн хязгаар'),
+    text: tr('Хүчдэл, температур, түлш зэрэг утга хязгаараас гарахад'),
+    rule: { ...base, name: tr('Мэдрэгчийн хязгаар'), conditions: [newCondition('sensor')], min_duration_s: 5 * 60 },
   },
   {
     key: 'sos',
-    title: 'SOS товч',
-    text: 'Жолооч яаралтай тусламжийн товч дарвал',
+    title: tr('SOS товч'),
+    text: tr('Жолооч яаралтай тусламжийн товч дарвал'),
     rule: { ...base, name: 'SOS', severity: 'critical', conditions: [newCondition('sos')], cooldown_s: 0 },
   },
 ];
@@ -219,25 +226,25 @@ const within = (v: number, min: number, max: number): boolean => Number.isIntege
 /** Энэ мэдрэгчийн нөхцөлийн алдаа: хэд хэдэн мэдрэгчтэй дүрэмд аль нь буруу болохыг ялгана. */
 export function sensorError(c: Condition, all: readonly Condition[]): string | undefined {
   if (c.type !== 'sensor') return undefined;
-  if (c.name === '') return 'Мэдрэгч сонгоно уу';
-  if (!Number.isFinite(c.value)) return 'Хязгаарыг тоогоор оруулна уу';
-  if (Math.abs(c.value) > 1e12) return 'Хязгаар хэт их байна';
+  if (c.name === '') return tr('Мэдрэгч сонгоно уу');
+  if (!Number.isFinite(c.value)) return tr('Хязгаарыг тоогоор оруулна уу');
+  if (Math.abs(c.value) > 1e12) return tr('Хязгаар хэт их байна');
   const twin = all.some((x) => x !== c && x.type === 'sensor' && x.op === c.op && sameName(x.name, c.name));
-  return twin ? 'Нэг мэдрэгчийг нэг чиглэлд хоёр удаа хязгаарласан байна' : undefined;
+  return twin ? tr('Нэг мэдрэгчийг нэг чиглэлд хоёр удаа хязгаарласан байна') : undefined;
 }
 
 /** Нэр нь туршихад хамаагүй. */
 export function validate(r: RuleInput): Errors {
   const e: Errors = {};
-  if (r.name.trim() === '') e.name = 'Нэр оруулна уу';
-  else if (r.name.trim().length > 200) e.name = '200 тэмдэгтээс ихгүй';
-  if (r.conditions.length === 0) e.conditions = 'Дор хаяж нэг нөхцөл нэмнэ үү';
+  if (r.name.trim() === '') e.name = tr('Нэр оруулна уу');
+  else if (r.name.trim().length > 200) e.name = tr('200 тэмдэгтээс ихгүй');
+  if (r.conditions.length === 0) e.conditions = tr('Дор хаяж нэг нөхцөл нэмнэ үү');
   for (const c of r.conditions) {
     if (c.type === 'speed' && !(Number.isInteger(c.over_kmh) && c.over_kmh >= 1 && c.over_kmh <= 300)) {
-      e.speed = '1–300 км/ц';
+      e.speed = tr('1–300 км/ц');
     }
     if (c.type === 'geofence' && c.geofence_ids.length + c.geofence_group_ids.length === 0) {
-      e.geofence = 'Геозон эсвэл бүлэг сонгоно уу';
+      e.geofence = tr('Геозон эсвэл бүлэг сонгоно уу');
     }
     if (c.type === 'sensor') {
       const wrong = sensorError(c, r.conditions);
@@ -247,66 +254,74 @@ export function validate(r: RuleInput): Errors {
       c.type === 'offline' &&
       !(within(c.moving_min, 5, MAX_MOVING_MIN) && within(c.stopped_min, 5, MAX_STOPPED_MIN))
     ) {
-      e.offline = 'Явж байхад 5 минутаас 24 цаг, зогсож байхад 5 минутаас 7 хоног';
+      e.offline = tr('Явж байхад 5 минутаас 24 цаг, зогсож байхад 5 минутаас 7 хоног');
     }
   }
-  if (Number.isNaN(r.min_duration_s + r.cooldown_s)) e.duration = 'Бүхэл тоо, 24 цагаас ихгүй';
+  if (Number.isNaN(r.min_duration_s + r.cooldown_s)) e.duration = tr('Бүхэл тоо, 24 цагаас ихгүй');
   if (!r.scope.all && r.scope.unit_ids.length + r.scope.group_ids.length === 0)
-    e.scope = 'Машин эсвэл бүлэг сонгоно уу';
-  if (r.schedule?.some((w) => w.days.length === 0)) e.schedule = 'Цаг бүрд дор хаяж нэг өдөр сонгоно уу';
-  else if (r.schedule?.some((w) => w.from === '' || w.to === '')) e.schedule = 'Эхлэх, дуусах цагаа оруулна уу';
+    e.scope = tr('Машин эсвэл бүлэг сонгоно уу');
+  if (r.schedule?.some((w) => w.days.length === 0)) e.schedule = tr('Цаг бүрд дор хаяж нэг өдөр сонгоно уу');
+  else if (r.schedule?.some((w) => w.from === '' || w.to === '')) e.schedule = tr('Эхлэх, дуусах цагаа оруулна уу');
   return e;
 }
 
 export function durationText(s: number): string {
   const parts: string[] = [];
   const [h, m, sec] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), Math.round(s % 60)];
-  if (h > 0) parts.push(`${String(h)} цаг`);
-  if (m > 0) parts.push(`${String(m)} мин`);
-  if (sec > 0 && h === 0) parts.push(`${String(sec)} сек`);
-  return parts.join(' ') || '0 сек';
+  if (h > 0) parts.push(tr('{0} цаг', String(h)));
+  if (m > 0) parts.push(tr('{0} мин', String(m)));
+  if (sec > 0 && h === 0) parts.push(tr('{0} сек', String(sec)));
+  return parts.join(' ') || tr('0 сек');
 }
 
 /** `sensors`: мэдрэгчийн нэгж, төрлийг мэдэхэд; ачаалагдаагүй бол нэгжгүй. */
 export function conditionText(c: Condition, sensors: readonly RuleSensor[] = []): string {
   switch (c.type) {
     case 'speed':
-      return `${String(c.over_kmh)} км/ц-ээс хурдан`;
+      return tr('{0} км/ц-ээс хурдан', String(c.over_kmh));
     case 'geofence': {
       const [n, g] = [c.geofence_ids.length, c.geofence_group_ids.length];
-      const what = [n > 0 ? `${String(n)} геозон` : '', g > 0 ? `${String(g)} бүлэг геозон` : '']
+      const what = [n > 0 ? tr('{0} геозон', String(n)) : '', g > 0 ? tr('{0} бүлэг геозон', String(g)) : '']
         .filter(Boolean)
         .join(', ');
-      return `${what || 'геозон'}: ${c.state === 'inside' ? 'дотор' : 'гадна'}`;
+      return `${what || tr('геозон')}: ${c.state === 'inside' ? tr('дотор') : tr('гадна')}`;
     }
     case 'stopped':
-      return 'зогссон';
+      return tr('зогссон');
     case 'ignition':
-      return c.on ? 'асаалттай' : 'унтраалттай';
+      return c.on ? tr('асаалттай') : tr('унтраалттай');
     case 'moving':
-      return 'хөдөлсөн';
+      return tr('хөдөлсөн');
     case 'towing':
-      return 'унтраалттай байхад шилжсэн';
+      return tr('унтраалттай байхад шилжсэн');
     case 'power_cut':
-      return 'тэжээл тасарсан';
+      return tr('тэжээл тасарсан');
     case 'sos':
-      return 'SOS товч дарсан';
+      return tr('SOS товч дарсан');
     case 'sensor': {
       const s = sensors.find((x) => sameName(x.name, c.name));
       if (s?.kind === 'digital' && c.value === DIGITAL_LIMIT)
-        return `«${c.name}»: ${c.op === 'above' ? 'тийм' : 'үгүй'}`;
+        return `«${c.name}»: ${c.op === 'above' ? tr('тийм') : tr('үгүй')}`;
       const unit = s?.units_of_measure.length === 1 ? s.units_of_measure[0] : '';
       return `«${c.name}» ${c.op === 'above' ? '>' : '<'} ${String(c.value).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
     }
     case 'offline':
-      return `мэдээлэл ирээгүй: явж байхад ${durationText(c.moving_min * 60)}, зогсож байхад ${durationText(c.stopped_min * 60)}`;
+      return tr(
+        'мэдээлэл ирээгүй: явж байхад {0}, зогсож байхад {1}',
+        durationText(c.moving_min * 60),
+        durationText(c.stopped_min * 60),
+      );
   }
 }
 /** Жагсаалтын хоёр дахь мөр: «80 км/ц-ээс хурдан · 30 сек-ээс удаан». */
 export function ruleText(r: RuleLogic, sensors: readonly RuleSensor[] = []): string {
-  const text = r.conditions.map((c) => conditionText(c, sensors)).join(r.match === 'all' ? ' ба ' : ' эсвэл ');
-  const first = text.charAt(0).toLocaleUpperCase('mn') + text.slice(1);
-  return [first, r.min_duration_s > 0 ? `${durationText(r.min_duration_s)} үргэлжилбэл` : '', scheduleText(r.schedule)]
+  const text = r.conditions.map((c) => conditionText(c, sensors)).join(r.match === 'all' ? tr(' ба ') : tr(' эсвэл '));
+  const first = text.charAt(0).toLocaleUpperCase(localeTag()) + text.slice(1);
+  return [
+    first,
+    r.min_duration_s > 0 ? tr('{0} үргэлжилбэл', durationText(r.min_duration_s)) : '',
+    scheduleText(r.schedule),
+  ]
     .filter(Boolean)
     .join(' · ');
 }
@@ -314,9 +329,9 @@ export function ruleText(r: RuleLogic, sensors: readonly RuleSensor[] = []): str
 export function daysText(days: readonly number[]): string {
   const sorted = [...days].sort((a, b) => a - b);
   const key = sorted.join('');
-  if (key === '1234567') return 'Өдөр бүр';
-  if (key === '12345') return 'Ажлын өдөр';
-  if (key === '67') return 'Амралтын өдөр';
+  if (key === '1234567') return tr('Өдөр бүр');
+  if (key === '12345') return tr('Ажлын өдөр');
+  if (key === '67') return tr('Амралтын өдөр');
   return sorted.map((d) => DAY_LABEL[d - 1] ?? '').join(', ');
 }
 export function scheduleText(s: readonly Window[] | null): string {

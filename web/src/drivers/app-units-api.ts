@@ -1,4 +1,5 @@
 // Жолооч аппаасаа сонгож болох машин (`/v1/drivers/{id}/app-units`). Харах — `drivers.view`, өөрчлөх — `drivers.manage`.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
@@ -18,11 +19,12 @@ export const setAppUnits = async (id: string, units: string[], fetchFn: typeof f
 const NAMES = 3;
 export function choiceText(c: AppUnits): { title: string; detail: string } {
   const n = c.data.length + c.hidden;
-  if (n === 0) return { title: 'Машинаа сонгох эрхгүй', detail: 'Зөвхөн диспетчер машин онооно.' };
+  if (n === 0) return { title: t('Машинаа сонгох эрхгүй'), detail: t('Зөвхөн диспетчер машин онооно.') };
   const names = c.data.slice(0, NAMES).map((u) => u.name);
   const more = n - names.length;
   return {
-    title: `${n} машинаас сонгоно`,
-    detail: names.length === 0 ? 'Өөр бүлгийн машин' : `${names.join(', ')}${more > 0 ? `, бусад ${more}` : ''}`,
+    title: t('{0} машинаас сонгоно', n),
+    detail:
+      names.length === 0 ? t('Өөр бүлгийн машин') : `${names.join(', ')}${more > 0 ? t(', бусад {0}', more) : ''}`,
   };
 }
