@@ -6,7 +6,7 @@ import { createPool } from '../../src/db/pool';
 import { startApp, type TestApp, type TestResponse, type TestUser } from './helpers/app';
 import { type DeclaredRoute, declaredRoutes } from './helpers/routes';
 
-const T = 'e7000000-0000-7000-8000-0000000000a1';
+const T = 'e7000000-0000-7000-8000-00000000de1a';
 const nobody: TestUser = { tenantId: T, idpSubject: 'deny-nobody' };
 const NIL = '00000000-0000-4000-8000-000000000000';
 
