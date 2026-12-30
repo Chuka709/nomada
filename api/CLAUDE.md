@@ -40,6 +40,7 @@ pnpm db:seed                 # make dev-seed-ээр дуудагдана (script
 - DI-г `@Inject(TOKEN)`-оор тодорхой бич: `emitDecoratorMetadata` ашиглахгүй (tsx/Vitest SWC-гүй ажиллана).
 - Шинэ endpoint бүрд tenant тусгаарлалтын integration тест (`test/int/`), `/tenant-isolation-review`.
   ID авдаг замыг `bola.int.test.ts`-д өөр tenant-ийн жинхэнэ ID-аар дуудна (404, эзэнд нь 404 биш): дутуу бол тест унана.
+  GET дотор ижил SQL давтагдвал тест унана (N+1, `test/int/helpers/repeated-queries.ts`): мөр бүрд бус нэг асуулгаар унш.
   Эрх шаарддаггүй замыг `deny-by-default.int.test.ts`-ийн OPEN-д шалтгаантай нэмнэ. Админ endpoint `@RequireStaff`-гүй бол хаалттай.
 - Нэвтрэлт: глобал `AuthGuard` (src/auth) — endpoint бүр анхдагчаар Bearer token шаардана; `@Public()` зөвхөн probe-д.
   Tenant-ийг зөвхөн `@CurrentPrincipal()`-аас ав (token-ийн `tenant_id` + санд идэвхтэй хэрэглэгч) — query/body/header-ээс

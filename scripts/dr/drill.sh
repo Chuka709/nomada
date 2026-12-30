@@ -444,7 +444,7 @@ arc_fp(){ sql pg -d "$1" -f - < "$ROOT/infra/backup/pg-fingerprint.sql" | grep '
 arc_has(){ local l; l="$(arc list)" && grep -qx "$1" <<<"$l"; }
 arc_hasnt(){ local l; l="$(arc list)" && ! grep -qx "$1" <<<"$l"; }
 drill_archive(){ # урт хугацааны архив (ADR-0026): хуваарь өөрөө хийсэн файлаас
-  local m t key ver days private finance
+  local m t key ver days private finance tmp
   m="$(date -u +%Y-%m)"; key="archive/finance/$m.sql.gz.bin"
   info "   урт хугацааны архив"
   arc_has "finance $m" && arc_has "monthly $m" || die "энэ сарын архив алга"
@@ -488,7 +488,9 @@ drill_archive(){ # урт хугацааны архив (ADR-0026): хуваар
   arc run >/dev/null
   arc_hasnt "monthly $(date -u -d "$m-01 -13 months" +%Y-%m)" && arc_has "finance $(date -u -d "$m-01 -13 months" +%Y-%m)" \
     && arc_hasnt "finance $(date -u -d "$m-01 -120 months" +%Y-%m)" && arc_has "finance $m" && arc_has "monthly $m" || die "архивын хугацаа буруу: $(arc list | paste -sd' ')"
-  [ -z "$(sch exec -T backup sh -c 'ls -d /state/archive-tmp.* 2>/dev/null' || true)" ] || die "шифргүй түр файл үлдсэн"
+  # Түгжээн дор: хуваарь архивыг 8 секунд тутам эхлүүлдэг тул ажиллаж байгаагийнх нь түр хавтас үлдэгдэл биш.
+  tmp="$(sch exec -T backup flock -w 60 /state/archive.lock find /state -maxdepth 1 -name 'archive-tmp.*')" || die "архивын түгжээ суларсангүй"
+  [ -z "$tmp" ] || die "шифргүй түр файл үлдсэн"
   ok "Хугацаа дууссаныг л хасав"
 }
 drill_schedule(){

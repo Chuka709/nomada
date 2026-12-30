@@ -6,12 +6,14 @@ on:
     paths:
       - 'admin-web/**'
       - 'web/src/**'
+      - 'web/scripts/check-bundle.mjs'
       - '.github/workflows/admin-web.yml'
   push:
     branches: [main]
     paths:
       - 'admin-web/**'
       - 'web/src/**'
+      - 'web/scripts/check-bundle.mjs'
 
 permissions:
   contents: read
@@ -52,3 +54,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Эхний JS-ийн хэмжээ (docs/15)
+        run: pnpm size
