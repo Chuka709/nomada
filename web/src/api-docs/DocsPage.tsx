@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Language } from '@/i18n/t';
 import { Logo } from '@/shell/Logo';
 import { LanguagePicker } from './LanguagePicker';
+import { MenuScroll } from './MenuScroll';
 import { GROUPS, inGroup } from './spec';
 import type { Say } from './text';
 
@@ -23,7 +24,7 @@ export function DocsPage(o: { say: Say; lang: Language; current: string; childre
         </a>
       </header>
       <div className="dv-body">
-        <nav className="dv-nav" aria-label={say('Баримтын цэс')}>
+        <MenuScroll key={o.current} label={say('Баримтын цэс')}>
           <details open={false}>
             <summary>{say('Цэс')}</summary>
             <Menu {...o} />
@@ -31,7 +32,7 @@ export function DocsPage(o: { say: Say; lang: Language; current: string; childre
           <div className="dv-nav__wide">
             <Menu {...o} />
           </div>
-        </nav>
+        </MenuScroll>
         <main className="dv-main">{o.children}</main>
       </div>
     </div>

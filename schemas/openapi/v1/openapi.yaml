@@ -9793,6 +9793,7 @@ paths:
       tags: [Orders]
       operationId: createOrder
       summary: Захиалга үүсгэх
+      x-api-key-description: "`external_id` заавал (үгүй бол 400). Хариу алдагдвал дахин илгээхэд хоёр захиалга үүсэхгүй: 409 ирнэ."
       description: |
         Эрх `orders.manage`.
         API түлхүүрт `orders:write`. `external_id` заавал (400).

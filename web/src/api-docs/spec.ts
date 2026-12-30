@@ -59,6 +59,8 @@ export interface Field {
   values: string[];
   initial: string | null;
   range: string | null;
+  /** `range` нь тэмдэгтийн тоо. */
+  chars: boolean;
   children: Field[];
 }
 export interface Operation {
@@ -146,6 +148,7 @@ function fieldOf(name: string, raw: Schema, required: boolean): Field {
     values,
     initial: s.default === undefined || s.default === null ? null : JSON.stringify(s.default).replaceAll('"', ''),
     range: range(s),
+    chars: s.maxLength !== undefined && s.maximum === undefined,
     children: fieldsOf(item),
   };
 }

@@ -1117,7 +1117,7 @@
     ],
     "operationId": "createOrder",
     "summary": "Захиалга үүсгэх",
-    "description": "`external_id` заавал (400).",
+    "description": "`external_id` заавал (үгүй бол 400). Хариу алдагдвал дахин илгээхэд хоёр захиалга үүсэхгүй: 409 ирнэ.",
     "security": [
      {
       "ApiKey": []

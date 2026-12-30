@@ -116,7 +116,7 @@ function Fields({ fields, say, input = false }: { fields: readonly Field[]; say:
             </span>
             {input && f.required && <b>{say('заавал')}</b>}
             {!input && !f.required && <span>{say('байхгүй байж болно')}</span>}
-            {f.range !== null && <span>{f.range}</span>}
+            {f.range !== null && <span>{f.chars ? say('{0} тэмдэгт', f.range) : f.range}</span>}
             {f.initial !== null && <span>{say('анхдагч {0}', f.initial)}</span>}
           </p>
           {f.text !== null && (

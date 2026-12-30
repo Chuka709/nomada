@@ -45,6 +45,7 @@
   max-height: calc(100dvh - 56px);
   padding: var(--space-6) var(--space-4) var(--space-10) var(--space-6);
   overflow-y: auto;
+  scrollbar-width: thin;
 }
 .dv-nav details {
   display: none;
@@ -182,7 +183,11 @@
   background: var(--surface-sunken);
   font: 400 13px/20px var(--font-mono);
   overflow: auto;
+  scrollbar-width: thin;
   tab-size: 2;
+}
+.dv-code + .dv-list {
+  margin-top: var(--space-4);
 }
 .dv-code .is-text {
   color: var(--brand);
@@ -262,8 +267,24 @@
   position: sticky;
   top: calc(56px + var(--space-6));
   align-self: start;
+  display: flex;
+  flex-direction: column;
   max-height: calc(100dvh - 56px - 2 * var(--space-6));
-  overflow-y: auto;
+}
+/* Хоёр самбар дэлгэцэд багтаж, код нь дотроо гүйнэ. */
+.dv-op__code .dv-panel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 120px;
+}
+.dv-op__code .dv-panel:not(:last-child) {
+  flex-shrink: 0;
+  max-height: 55dvh;
+}
+.dv-op__code .dv-code {
+  flex: 1 1 auto;
+  max-height: none;
 }
 .dv-path {
   font-size: 15px;
@@ -337,6 +358,12 @@
     position: static;
     max-height: none;
   }
+  .dv-op__code .dv-panel:not(:last-child) {
+    max-height: none;
+  }
+  .dv-op__code .dv-code {
+    max-height: 520px;
+  }
 }
 @media (max-width: 860px) {
   .dv-top {
@@ -369,6 +396,13 @@
   .dv-main {
     padding: var(--space-6) var(--space-4) 64px;
     border: 0;
+  }
+  .dv-panel figcaption:has(.dv-tabs) .dv-panel__title {
+    flex-basis: 100%;
+    padding-top: var(--space-2);
+  }
+  .dv-tabs {
+    margin-inline: calc(-1 * var(--space-2)) auto;
   }
   .dv-tabs button,
   .dv-copy {
