@@ -1,7 +1,9 @@
 package mn.nomada.gateway.registry;
 
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 import mn.nomada.schemas.device.v1.DeviceRegistryEntry;
 import org.jspecify.annotations.Nullable;
 
@@ -20,6 +22,11 @@ public final class DeviceRegistry {
 
   public int size() {
     return devices.size();
+  }
+
+  /** Төхөөрөмж бүртгэлтэй байгууллагууд. */
+  public Set<String> tenants() {
+    return devices.values().stream().map(RegisteredDevice::tenantId).collect(Collectors.toSet());
   }
 
   /**

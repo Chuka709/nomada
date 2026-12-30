@@ -124,6 +124,9 @@ public final class RawPacketRows {
                     u.hasFailedAt()
                         ? Records.instant(u.getFailedAt())
                         : Records.instant(p.getReceivedAt())));
+            if (u.hasResolvedAt()) {
+              g.writeStringField("resolved_at", TIME.format(Records.instant(u.getResolvedAt())));
+            }
             writePacket(g, p);
             g.writeEndObject();
           }

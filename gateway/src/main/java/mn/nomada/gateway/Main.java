@@ -39,6 +39,7 @@ import mn.nomada.gateway.protocol.TeltonikaSpec;
 import mn.nomada.gateway.protocol.WialonSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
 import mn.nomada.gateway.registry.RegistryLoader;
+import mn.nomada.gateway.reprocess.ReprocessCommand;
 import mn.nomada.gateway.server.GatewayServer;
 import mn.nomada.schemas.device.v1.DeviceRegistryEntry;
 import org.apache.kafka.clients.producer.KafkaProducer;
@@ -55,11 +56,14 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.ITypeConverter;
 import picocli.CommandLine.Option;
 
-/** Gateway: {@code run} (сервер) ба {@code register} (dev: симуляторын IMEI-г бүртгэх). */
+/**
+ * Gateway: {@code run} (сервер), {@code reprocess} (задраагүй пакетыг дахин задлах, ADR-0044),
+ * {@code register} (dev: симуляторын IMEI-г бүртгэх).
+ */
 @Command(
     name = "gateway",
     mixinStandardHelpOptions = true,
-    subcommands = {Main.Run.class, Main.Register.class},
+    subcommands = {Main.Run.class, Main.Register.class, ReprocessCommand.class},
     description = "Nomada gateway (M08): төхөөрөмж → decode → Kafka (acks=all) → ACK.")
 public final class Main implements Runnable {
 

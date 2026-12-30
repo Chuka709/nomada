@@ -158,6 +158,11 @@ public final class FrameGate extends ChannelDuplexHandler {
 
   @Override
   public void channelRead(ChannelHandlerContext ctx, Object msg) {
+    if (msg instanceof Frame stored) {
+      // Хадгалсан пакетыг дахин задлах (Redecoder): id, цаг нь анхныхаараа.
+      receive(ctx, Unpooled.wrappedBuffer(stored.payload()), stored);
+      return;
+    }
     if (!(msg instanceof ByteBuf buf)) {
       ctx.fireChannelRead(msg);
       return;
@@ -166,18 +171,24 @@ public final class FrameGate extends ChannelDuplexHandler {
       buf.release();
       return;
     }
+    Instant now = Instant.now();
+    receive(
+        ctx,
+        buf,
+        new Frame(
+            ByteBufUtil.getBytes(buf),
+            now,
+            System.nanoTime(),
+            Ids.uuidV7(now.toEpochMilli()).toString(),
+            Ids.traceId(),
+            address(ctx.channel().remoteAddress())));
+  }
+
+  /** {@code buf} нь фреймийн байт; decoder (эсвэл энэ арга) чөлөөлнө. */
+  private void receive(ChannelHandlerContext ctx, ByteBuf buf, Frame frame) {
     stats.frames.increment();
     Channel channel = ctx.channel();
-    Instant now = Instant.now();
-    Pending pending =
-        new Pending(
-            new Frame(
-                ByteBufUtil.getBytes(buf),
-                now,
-                System.nanoTime(),
-                Ids.uuidV7(now.toEpochMilli()).toString(),
-                Ids.traceId(),
-                address(channel.remoteAddress())));
+    Pending pending = new Pending(frame);
     queue.add(pending);
     stats.inFlight.incrementAndGet();
 

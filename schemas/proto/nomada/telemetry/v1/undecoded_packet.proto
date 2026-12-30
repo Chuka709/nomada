@@ -20,6 +20,9 @@ message UndecodedPacket {
   // Decoder-ийн хувилбар (дахин боловсруулах эсэхийг шийдэхэд).
   string decoder_version = 4;
   google.protobuf.Timestamp failed_at = 5;
+  // Decoder зассаны дараа бүрэн задалж, бичлэгийг нь telemetry.decoded-д нөхсөн цаг (ADR-0044,
+  // `gateway reprocess`). Бусад талбар нь анхныхаараа; хоосон бол задраагүй хэвээр.
+  google.protobuf.Timestamp resolved_at = 6;
 }
 
 enum UndecodedReason {

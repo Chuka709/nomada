@@ -107,6 +107,12 @@ public interface ProtocolSpec extends Protocol {
     return command;
   }
 
+  /**
+   * Хадгалсан ганц фреймийг дахин задлахын өмнө (ADR-0044) холболтын төлөвийг фреймээс нь сэргээнэ:
+   * нэвтрэлт нь хадгалагдаагүй. {@code checkIntegrity}-ээс өмнө дуудагдана.
+   */
+  default void restore(Channel channel, byte[] frame) {}
+
   /** Өгөгдөлгүй амьд байх дохио (raw.packets-д бичихгүй). */
   boolean isKeepalive(byte[] frame);
 }

@@ -61,7 +61,11 @@ beforeAll(async () => {
     ('${medium.tenant.id}', '${a.id}', '${ago(30_000)}', '${pid(99)}', '1', 'gt06', 'tcp', 'FFFF', ''),
     ('${medium.tenant.id}', '${m.id}', '${ago(30_000)}', '${pid(98)}', '2', 'gt06', 'tcp', 'EEEE', '')`);
   await ch(`INSERT INTO undecoded_packets (tenant_id, unit_id, received_at, packet_id, device_identifier, protocol, transport, payload_hex, reason, detail) VALUES
-    ('${small.tenant.id}', '${a.id}', '${ago(3 * 60_000)}', '${pid(3)}', '352098110100013', 'teltonika', 'tcp', '000F3A', 'parse_error', 'CRC')`);
+    ('${small.tenant.id}', '${a.id}', '${ago(3 * 60_000)}', '${pid(3)}', '352098110100013', 'teltonika', 'tcp', '000F3A', 'parse_error', 'CRC'),
+    ('${small.tenant.id}', '${a.id}', '${ago(2 * 60_000)}', '${pid(2)}', '352098110100012', 'teltonika', 'tcp', '000F2A', 'parse_error', '')`);
+  // 2-р пакетыг дараа нь дахин задалж нөхсөн (ADR-0044).
+  await ch(`INSERT INTO undecoded_packets (tenant_id, unit_id, received_at, packet_id, device_identifier, protocol, transport, payload_hex, reason, resolved_at) VALUES
+    ('${small.tenant.id}', '${a.id}', '${ago(2 * 60_000)}', '${pid(2)}', '352098110100012', 'teltonika', 'tcp', '000F2A', 'parse_error', now64(3))`);
   app = await startApp();
   chDown = await startApp({ CLICKHOUSE_URL: DEAD_CH });
 }, 120_000);
@@ -86,6 +90,7 @@ describe('GET /v1/units/{unit_id}/raw-packets', () => {
     const page = res.json() as Page;
     expect(page.data.map((d) => d.packet_id)).toEqual([pid(1), pid(2), pid(3)]);
     expect(page.data[0]).toMatchObject({ payload_hex: '000F1A', size_bytes: 3, undecoded: null });
+    expect(page.data[1]?.undecoded, 'нөхсөн пакет').toBeNull();
     expect(page.data[2]?.undecoded).toMatchObject({ reason: 'parse_error' });
     expect(page.next_cursor).not.toBeNull();
     const next = await app.get(

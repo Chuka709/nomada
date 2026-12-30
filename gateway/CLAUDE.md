@@ -52,6 +52,12 @@ JAZZER_FUZZ=1 JAZZER_INSTRUMENTATION_INCLUDES='org.traccar.**:mn.nomada.**' \
 | Нэвтэрсэн холболт дээр бүртгэлгүй өөр IMEI | `raw.undecoded` (шинэ IMEI-ээр); өмнөх сесс цэвэрлэгдэнэ | Traccar-ийн татгалзал, дараа нь хаана |
 | Фреймийн хил эвдэрсэн (хэт урт, сөрөг урт) | `raw.undecoded` (PARSE_ERROR, хоосон payload — байтыг салгах боломжгүй) | ACK-гүй шууд хаана |
 
+## Дахин задлах (`gateway reprocess`, ADR-0044)
+- `raw.undecoded`-ийн PARSE_ERROR, INVALID_VALUE, UNSUPPORTED_FORMAT пакетыг энэ хувилбарын decoder-оор `FrameGate`-ээр дахин дамжуулна
+  (`Redecoder`); эзэн, `packet_id`, `server_time` нь анхныхаараа. Анхдагч dry-run. Runbook: `infra/runbooks/undecoded-reprocess.md`.
+- Шинэ протокол: `Protocols`-д нэмнэ. Фреймээс өөр холболтын төлөв (Wialon 2.0 шиг) хэрэгтэй бол `ProtocolSpec.restore`; `RedecoderTest`
+  шууд ирсэнтэй нь тулгана.
+
 ## Протокол бүрийн онцлог
 | Протокол | Фрейм | Бүрэн бүтэн байдал (манай, Traccar шалгадаггүй) | Төхөөрөмжид хариу |
 |---|---|---|---|
