@@ -54,6 +54,7 @@ describe('HTTP хэмжүүр', () => {
       throw new Error('x');
     });
     app.get('/healthz', () => 'ok');
+    app.post('/v1/upload', () => 'ok');
     app.get('/v1/hang', () => new Promise(() => undefined));
     await app.listen({ port: 0, host: '127.0.0.1' });
     closers.push(() => app.close());
@@ -109,6 +110,15 @@ describe('HTTP хэмжүүр', () => {
     req.destroy();
     await vi.waitFor(() => { expect(http.requests.lines().join()).toContain('route="/v1/hang",code="timeout"} 1'); });
     expect(http.slo.lines().slice(1)).toEqual(['api_slo_requests_total{result="ok"} 0', 'api_slo_requests_total{result="error"} 1']);
+    // Биеэ илгээж дуусаагүй байхдаа сүлжээ нь тасарсан утас манай алдаа биш.
+    spy.mockImplementation(now);
+    const upload = request({ port, host: '127.0.0.1', path: '/v1/upload', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': '100' } });
+    upload.on('error', () => undefined);
+    upload.write('{');
+    await new Promise((r) => setTimeout(r, 50));
+    spy.mockImplementation(() => now() + 6_000);
+    upload.destroy();
+    await vi.waitFor(() => { expect(http.requests.lines().join()).toContain('route="/v1/upload",code="aborted"} 1'); });
     spy.mockRestore();
   });
 });

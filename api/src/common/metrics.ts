@@ -83,7 +83,8 @@ export class HttpMetrics {
     adapter.getInstance().addHook('onRequest', (req, reply, done) => {
       const started = performance.now();
       reply.raw.once('close', () => {
-        this.#record(req.method, req.routeOptions.url ?? 'unknown', reply.raw, performance.now() - started);
+        // Биеэ илгээж дуусаагүй салсан (сүлжээ муу утас зураг илгээх) нь манай саатал биш.
+        this.#record(req.method, req.routeOptions.url ?? 'unknown', reply.raw, req.raw.complete ? performance.now() - started : 0);
       });
       done();
     });
