@@ -170,6 +170,11 @@ export class AuthGuard implements CanActivate {
     if (row.touch) await this.db.withTenant(verified.tenantId, (tx) => tx.query(SEEN_SQL, [verified.tenantId, row.id]));
     const principal = toPrincipal(verified.tenantId, verified.sub, row, verified.sessionId);
     req.principal = principal;
+    // Вэб үүгээр чиглүүлэгчийн cookie тавина (ADR-0041). Дэмжлэгийн харах горимд өгөхгүй: ажилтны хөтөч харилцагчийн цагираг руу шилжихгүй.
+    if (!driver) {
+      const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown }>();
+      res.header('X-Nomada-Ring', principal.flags.includes('early_release') ? 'early' : 'stable');
+    }
     setActor({ kind: 'user', id: principal.userId, name: principal.displayName || principal.email });
     this.needActive(ctx, principal);
     return true;

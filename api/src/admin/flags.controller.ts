@@ -12,7 +12,7 @@ interface FlagRow {
   tenants: { id: string; name: string }[];
 }
 export interface AdminFlag extends Omit<FlagDefinition, 'removeBy'>, Omit<FlagRow, 'key'> {
-  remove_by: string;
+  remove_by: string | null;
   /** Арилгах өдөр нь өнгөрсөн (Улаанбаатарын өдрөөр). */
   overdue: boolean;
 }
@@ -39,10 +39,10 @@ export class AdminFlagsController {
     const rows = new Map((await this.#query<FlagRow>(LIST_SQL, [staff.staffId])).map((r) => [r.key, r]));
     const now = today(Date.now());
     return {
-      items: FLAGS.map(({ removeBy, ...f }) => ({
+      items: (FLAGS as readonly FlagDefinition[]).map(({ removeBy, ...f }) => ({
         ...f,
         remove_by: removeBy,
-        overdue: removeBy < now,
+        overdue: removeBy !== null && removeBy < now,
         everyone: rows.get(f.key)?.everyone ?? false,
         tenants: rows.get(f.key)?.tenants ?? [],
       })),

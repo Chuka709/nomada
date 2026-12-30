@@ -1,0 +1,21 @@
+# Хувилбар сонгогчийг local-д асаах (`make dev-release-router`, docs/17). Бодит байршуулалтын савлагаа биш.
+# RELEASE_HOST: Docker Desktop-ийн хост. `host.docker.internal` нь IPv6 хаягтай ч ирдэг, тэр нь WSL руу хүрдэггүй. Linux дээр 172.17.0.1.
+name: nomada-release
+services:
+  router:
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    user: "${RELEASE_UID:-1000}"
+    environment:
+      STABLE_WEB: ${RELEASE_HOST:-192.168.65.254}:3010
+      CANARY_WEB: ${RELEASE_HOST:-192.168.65.254}:3011
+      STABLE_API: ${RELEASE_HOST:-192.168.65.254}:3110
+      CANARY_API: ${RELEASE_HOST:-192.168.65.254}:3120
+    ports:
+      - "127.0.0.1:${ROUTER_WEB_PORT:-3000}:8080"
+      - "127.0.0.1:${ROUTER_API_PORT:-3130}:8081"
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${RELEASE_DATA:-./data}:/srv/release
+    tmpfs:
+      - /etc/nginx/conf.d:uid=${RELEASE_UID:-1000}
+    mem_limit: 128m

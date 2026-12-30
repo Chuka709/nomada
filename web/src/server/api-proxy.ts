@@ -62,6 +62,8 @@ export interface ProxyResult {
   response: Response;
   /** Шинэчлэгдсэн эсвэл устгах session cookie. */
   cookie: CookieSpec | undefined;
+  /** Байгууллага нь шинэ хувилбарыг эрт авах эсэх (ADR-0041). API хариу өгөөгүй, нэвтрээгүй бол мэдэхгүй. */
+  early?: boolean;
 }
 
 export interface ProxyRequest {
@@ -153,6 +155,7 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
     clearTimeout(timer);
   }
 
+  const ring = upstream.headers.get('x-nomada-ring');
   const out = new Headers({ 'cache-control': 'no-store' });
   for (const h of PASS_HEADERS) {
     const v = upstream.headers.get(h);
@@ -169,5 +172,6 @@ export async function proxy(env: ServerEnv, req: ProxyRequest, fetchFn: typeof f
       headers: out,
     }),
     cookie,
+    ...(ring === null ? {} : { early: ring === 'early' }),
   };
 }

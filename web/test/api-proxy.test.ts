@@ -1,6 +1,8 @@
+import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 import { proxy, upstreamUrl, type ProxyRequest } from '@/server/api-proxy';
 import { parseServerEnv } from '@/server/env';
+import { proxyRoute } from '@/server/proxy-route';
 import { sessionCookie, type Session } from '@/server/session';
 
 const env = parseServerEnv({
@@ -201,5 +203,33 @@ describe('API proxy', () => {
     expect(r.response.headers.get('cache-control')).toBe('no-store');
     expect((await post(10 * 1024 * 1024 + 1)).response.status).toBe(413);
     expect((await post(300 * 1024, 'application/json')).response.status).toBe(413);
+  });
+});
+
+describe('хувилбарын цагираг (ADR-0041)', () => {
+  const asked = async (ring: string | null, cookie = '', target = env): Promise<string | null> => {
+    const f = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{}', { headers: ring ? { 'x-nomada-ring': ring } : {} }));
+    const s = await sessionCookie(env, session());
+    const req = new NextRequest('http://localhost:3000/api/v1/states', {
+      headers: { cookie: `${s.name}=${s.value}; ${cookie}` },
+    });
+    const res = await proxyRoute(target, 'GET', req, ['states']);
+    f.mockRestore();
+    expect(res.headers.get('x-nomada-ring')).toBeNull();
+    return res.headers.get('set-cookie');
+  };
+
+  it('байгууллагын тохиргоо өөрчлөгдөхөд л cookie тавьж, арилгана', async () => {
+    expect(await asked('early')).toMatch(/^nomada_ring=early; Path=\/; .*HttpOnly; SameSite=lax/i);
+    expect(await asked('early', 'nomada_ring=early')).toBeNull();
+    expect(await asked('stable', 'nomada_ring=early')).toMatch(/^nomada_ring=; Path=\/; .*Max-Age=0/i);
+    expect(await asked('stable')).toBeNull();
+  });
+
+  it('API хэлээгүй (хуучин хувилбар, саатал) бол хөндөхгүй; админ вэбд хэзээ ч тавихгүй', async () => {
+    expect(await asked(null, 'nomada_ring=early')).toBeNull();
+    expect(await asked('early', '', { ...env, realm: { ...env.realm, tenantless: true } })).toBeNull();
   });
 });

@@ -56,8 +56,10 @@ export function FlagsView() {
             Хариуцагч: {f.owner}.{' '}
             {f.overdue ? (
               <span className="ad-warn">Кодоос арилгах хугацаа {f.remove_by}-нд өнгөрсөн</span>
-            ) : (
+            ) : f.remove_by ? (
               `Кодоос арилгах хугацаа: ${f.remove_by}`
+            ) : (
+              'Байнгын тохиргоо.'
             )}
           </p>
           {f.tenants.length > 0 && (

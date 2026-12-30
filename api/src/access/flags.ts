@@ -8,8 +8,8 @@ export interface FlagDefinition {
   /** Арилгах үүрэгтэй хэсэг. */
   owner: string;
   added: string;
-  /** Энэ өдрөөс өмнө кодоос арилгана: нэмснээс хойш 180 хоног хүртэл. */
-  removeBy: string;
+  /** Энэ өдрөөс өмнө кодоос арилгана: нэмснээс хойш 180 хоног хүртэл. `null` — байнгын тохиргоо (ADR-0041). */
+  removeBy: string | null;
 }
 
 export const FLAGS = [
@@ -20,6 +20,14 @@ export const FLAGS = [
     owner: 'Вэб',
     added: '2026-12-30',
     removeBy: '2027-06-01',
+  },
+  {
+    key: 'early_release',
+    title: 'Шинэ хувилбарыг эрт авах',
+    about: 'Шинэ хувилбар гарахад эдгээр байгууллага түрүүлж ашиглана. Алдаа гарвал өмнөх хувилбар руу автоматаар буцна. Эхлээд өөрийн байгууллага, дараа нь зөвшөөрсөн харилцагч',
+    owner: 'Байршуулалт',
+    added: '2026-12-30',
+    removeBy: null,
   },
 ] as const satisfies readonly FlagDefinition[];
 export type Flag = (typeof FLAGS)[number]['key'];

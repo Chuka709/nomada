@@ -1,0 +1,77 @@
+# Хувилбар сонгогч (ADR-0041): хүсэлт бүрийг одоогийн (stable) эсвэл шинэ (canary) хувилбар руу. Үе шатыг файлаар заана
+# (`early`, `all`), nginx хүсэлт бүрд шалгадаг тул шилжих, буцахад reload, холболт таслах шаардлагагүй.
+
+# max_fails=0: нэг тасалдлын дараа nginx серверийг 10 секунд хаасан гэж үзэж бүх хүсэлтэд 502 өгөхгүй.
+upstream web_stable { server ${STABLE_WEB} max_fails=0; keepalive 32; }
+upstream web_canary { server ${CANARY_WEB} max_fails=0; keepalive 32; }
+upstream api_stable { server ${STABLE_API} max_fails=0; keepalive 32; }
+upstream api_canary { server ${CANARY_API} max_fails=0; keepalive 32; }
+
+# Хянагч үүнийг уншина: хаяг, хэрэглэгч, байгууллага бичихгүй.
+log_format release '$msec $ring $status $request_time $upstream_header_time';
+
+map $http_upgrade $connection_upgrade { default upgrade; '' ''; }
+
+server_tokens off;
+proxy_http_version 1.1;
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection $connection_upgrade;
+proxy_connect_timeout 3s;
+# Вэбийн FILE_TIMEOUT_MS (120 с)-ээс урт: алдааг вэб өөрөө хариулна.
+proxy_read_timeout 130s;
+# Бичих хүсэлтийг хоёр дахь удаа илгээхгүй.
+proxy_next_upstream off;
+# Session cookie 4 КБ хүртэл.
+proxy_buffer_size 16k;
+proxy_buffers 8 16k;
+large_client_header_buffers 4 16k;
+# Хэдэн ГБ экспортыг диск рүү хуулахгүй.
+proxy_max_temp_file_size 0;
+client_max_body_size 12m;
+
+server {
+  listen 8080;
+
+  set $ring stable;
+  set $other canary;
+  set $want "off-$cookie_nomada_ring";
+  if (-f /srv/release/early) { set $want "on-$cookie_nomada_ring"; }
+  if ($want = "on-early") { set $ring canary; }
+  if (-f /srv/release/all) { set $ring canary; }
+  if ($ring = canary) { set $other stable; }
+
+  access_log /srv/release/log/access.log release;
+
+  location / {
+    proxy_pass http://web_$ring;
+  }
+
+  # Нээлттэй хуудас хувилбар солигдсоны дараа өмнөхийнхөө файлыг асууна: нэр нь агуулгаар тогтдог тул нөгөөгөөс нь өгч болно.
+  # Логт орохгүй: олон жижиг файл алдааны хувь, саатлыг сулруулна.
+  location /_next/static/ {
+    access_log off;
+    proxy_pass http://web_$ring;
+    proxy_intercept_errors on;
+    error_page 404 = @other;
+  }
+  location @other {
+    access_log off;
+    proxy_pass http://web_$other;
+  }
+}
+
+# Гадны системийн API (түлхүүрээр): байгууллагыг эндээс мэдэхгүй тул цөөн байгууллагын үед одоогийн хувилбарт үлдэнэ.
+server {
+  listen 8081;
+
+  set $ring stable;
+  if (-f /srv/release/all) { set $ring canary; }
+
+  access_log /srv/release/log/access.log release;
+
+  location / {
+    proxy_pass http://api_$ring;
+  }
+}

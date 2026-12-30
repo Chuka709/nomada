@@ -157,6 +157,12 @@ describe('ажилтан', () => {
     expect(r.actor).toEqual({ kind: 'user', id: 'u1', name: 'Бат' });
   });
 
+  it('хувилбарын цагираг (ADR-0041): зөвхөн вэбийн ажилтанд, байгууллагынх нь тохиргоогоор', async () => {
+    expect((await enter()).sent).toEqual({ 'X-Nomada-Ring': 'stable' });
+    expect((await enter({ rows: { user: { ...user, flags: ['early_release'] } } })).sent).toEqual({ 'X-Nomada-Ring': 'early' });
+    expect((await enter({ rows: { user: null } })).sent).toEqual({});
+  });
+
   it('имэйлгүй бол хоосон мөр; нэргүй бол бүртгэлд имэйл', async () => {
     expect((await enter({ rows: { user: { ...user, display_name: '' } } })).actor).toEqual({ kind: 'user', id: 'u1', name: 'a@b.test' });
     expect((await enter({ rows: { user: { ...user, email: null } } })).req.principal?.email).toBe('');

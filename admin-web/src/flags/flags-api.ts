@@ -7,7 +7,7 @@ const Flag = z.object({
   title: z.string(),
   about: z.string(),
   owner: z.string(),
-  remove_by: z.string(),
+  remove_by: z.string().nullable(),
   overdue: z.boolean(),
   everyone: z.boolean(),
   tenants: z.array(z.object({ id: z.string(), name: z.string() })),
