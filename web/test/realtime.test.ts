@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { connectRealtime, type RealtimeStatus } from '@/realtime/connect';
 import { PositionBuffer } from '@/realtime/position-buffer';
-import { parsePublication } from '@/realtime/positions';
+import { parseNoFix, parsePublication } from '@/realtime/positions';
 import { fetchRealtimeToken, RealtimeForbiddenError } from '@/realtime/realtime-token';
 import { AuthRequiredError } from '@/units/load-states';
 import { statusOf } from '@/units/unit-state';
@@ -107,18 +107,22 @@ describe('store.expire', () => {
     expect(calls).toBe(1);
 
     // Дахин мессеж ирвэл онлайн болно.
-    store.getState().upsert(
-      parsePublication({ positions: [pos(U2, '2026-12-15T10:06:00Z', { server_time: '2026-12-15T10:06:00Z' })] }),
-    );
+    store
+      .getState()
+      .upsert(
+        parsePublication({ positions: [pos(U2, '2026-12-15T10:06:00Z', { server_time: '2026-12-15T10:06:00Z' })] }),
+      );
     const back = store.getState().units.get(U2);
     expect(back && statusOf(back)).toBe('moving');
   });
 
   it('төхөөрөмжийн цаг хойшилсон шинэ мессеж: байршил хэвээр, гэхдээ онлайн хэвээр', () => {
     const store = createUnitsStore();
-    store.getState().upsert(
-      parsePublication({ positions: [pos(U1, '2026-12-15T10:00:00Z', { server_time: '2026-12-15T10:00:00Z' })] }),
-    );
+    store
+      .getState()
+      .upsert(
+        parsePublication({ positions: [pos(U1, '2026-12-15T10:00:00Z', { server_time: '2026-12-15T10:00:00Z' })] }),
+      );
     store.getState().upsert(
       parsePublication({
         positions: [pos(U1, '2026-12-15T09:00:00Z', { server_time: '2026-12-15T10:20:00Z', lat: 1 })],
@@ -133,10 +137,68 @@ describe('store.expire', () => {
     store.subscribe(() => {
       calls += 1;
     });
-    store.getState().upsert(
-      parsePublication({ positions: [pos(U1, '2026-12-15T09:00:00Z', { server_time: '2026-12-15T10:20:00Z' })] }),
-    );
+    store
+      .getState()
+      .upsert(
+        parsePublication({ positions: [pos(U1, '2026-12-15T09:00:00Z', { server_time: '2026-12-15T10:20:00Z' })] }),
+      );
     expect(calls).toBe(0);
+  });
+
+  it('GPS дохио алдах: 5 минут үргэлжилбэл «GPS-гүй», байршил нь хэвээр; байршил ирэхэд сэргэнэ', () => {
+    const store = createUnitsStore();
+    const status = () => {
+      const u = store.getState().units.get(U1);
+      return u && statusOf(u);
+    };
+    const lost = (time: string) =>
+      parseNoFix({ positions: [], no_fix: [{ unit_id: U1, device_time: time, server_time: time }, { unit_id: 'x' }] });
+    store.getState().upsert(parsePublication({ positions: [pos(U1, '2026-12-15T10:00:00Z')] }));
+    store.getState().noFix(lost('2026-12-15T09:59:00Z'));
+    expect(store.getState().units.get(U1)?.no_fix_since).toBeUndefined();
+    store.getState().noFix(lost('2026-12-15T10:01:00Z'));
+    expect(status()).toBe('moving');
+    store.getState().noFix(lost('2026-12-15T10:06:00Z'));
+    expect(status()).toBe('no_gps');
+    expect(store.getState().units.get(U1)).toMatchObject({
+      position: { lat: 47.9 },
+      no_fix_since: '2026-12-15T10:01:00Z',
+      connection: { status: 'online', last_message_at: '2026-12-15T10:06:00Z' },
+    });
+    // Дохио алдахаас өмнөх цэг хоцорч ирэв.
+    store.getState().upsert(parsePublication({ positions: [pos(U1, '2026-12-15T10:00:30Z')] }));
+    expect(status()).toBe('no_gps');
+    expect(store.getState().units.get(U1)?.device_time).toBe('2026-12-15T10:00:30Z');
+    // Мэдээлэл огт ирэхээ больвол «холболтгүй» нь илүү чухал.
+    store.getState().expire(Date.parse('2026-12-15T10:30:00Z'));
+    expect(status()).toBe('offline');
+    store.getState().upsert(parsePublication({ positions: [pos(U1, '2026-12-15T10:31:00Z')] }));
+    expect(status()).toBe('moving');
+    expect(parseNoFix({ positions: [] })).toEqual([]);
+    expect(parseNoFix(null)).toEqual([]);
+  });
+
+  it('суулттай: зогссон, асаалттай; асаалтын утасгүй машинд хэзээ ч биш', () => {
+    const store = createUnitsStore();
+    const status = (id: string) => {
+      const u = store.getState().units.get(id);
+      return u && statusOf(u);
+    };
+    const idle = { speed_kmh: 0, ignition: true };
+    store.getState().upsert(
+      parsePublication({
+        positions: [pos(U1, '2026-12-15T10:00:00Z', idle), pos(U2, '2026-12-15T10:00:00Z', idle)],
+      }),
+    );
+    expect([status(U1), status(U2)]).toEqual(['idle', 'idle']);
+    store.getState().setInfo([{ id: U2, name: 'Утасгүй', ignition_sensor: 'none' }]);
+    expect([status(U1), status(U2)]).toEqual(['idle', 'stopped']);
+    store.getState().upsert(parsePublication({ positions: [pos(U2, '2026-12-15T10:01:00Z', idle)] }));
+    expect(status(U2)).toBe('stopped');
+    store
+      .getState()
+      .upsert(parsePublication({ positions: [pos(U1, '2026-12-15T10:01:00Z', { speed_kmh: 0, ignition: false })] }));
+    expect(status(U1)).toBe('stopped');
   });
 
   it('server_time-гүй бол хүлээж авсан цаг, API-ийн last_message_at-гүй бол device_time', () => {
@@ -168,7 +230,9 @@ describe('fetchRealtimeToken', () => {
     let method = '';
     const ok: typeof fetch = (_u, init) => {
       method = init?.method ?? '';
-      return Promise.resolve(Response.json({ token: 't', url: 'ws://localhost:8000/connection/websocket', channels: ['units:x'] }));
+      return Promise.resolve(
+        Response.json({ token: 't', url: 'ws://localhost:8000/connection/websocket', channels: ['units:x'] }),
+      );
     };
     await expect(fetchRealtimeToken(ok)).resolves.toMatchObject({ token: 't' });
     expect(method).toBe('POST');
@@ -177,7 +241,9 @@ describe('fetchRealtimeToken', () => {
   it('401 → нэвтрэх, 403 → эрхгүй, хэлбэр буруу → алдаа', async () => {
     await expect(fetchRealtimeToken(respond(401))).rejects.toBeInstanceOf(AuthRequiredError);
     await expect(fetchRealtimeToken(respond(403))).rejects.toBeInstanceOf(RealtimeForbiddenError);
-    await expect(fetchRealtimeToken(respond(200, { token: 't', url: 'http://x', channels: [] }))).rejects.toThrow(/хэлбэр/);
+    await expect(fetchRealtimeToken(respond(200, { token: 't', url: 'http://x', channels: [] }))).rejects.toThrow(
+      /хэлбэр/,
+    );
   });
 });
 

@@ -26,6 +26,7 @@ const Condition = z.discriminatedUnion(
     z.strictObject({ type: z.literal('towing') }),
     z.strictObject({ type: z.literal('power_cut') }),
     z.strictObject({ type: z.literal('sos') }),
+    z.strictObject({ type: z.literal('gps_lost') }),
     z.strictObject({
       type: z.literal('sensor'),
       name: z.string().trim().min(1, { error: 'name: мэдрэгч сонгоно уу' }).max(60, { error: 'name: 60 тэмдэгтээс ихгүй' }),

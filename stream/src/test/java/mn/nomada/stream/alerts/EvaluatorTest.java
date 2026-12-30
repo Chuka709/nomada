@@ -114,8 +114,20 @@ class EvaluatorTest {
                             ? null
                             : v.isNumber() ? new Sensor.Reading(v.asDouble()) : Sensor.Reading.NONE;
                       };
-                  if (p.get(1).isNull()) {
-                    Evaluator.signal(s, TENANT, UNIT, t, t, signals, sensors, rules, out);
+                  boolean noFix = p.get(1).asDouble() == 0 && p.get(2).asDouble() == 0;
+                  if (p.get(1).isNull() || noFix) {
+                    Evaluator.signal(
+                        s,
+                        TENANT,
+                        UNIT,
+                        t,
+                        t,
+                        p.get(4).isNull() ? null : p.get(4).asBoolean(),
+                        noFix && !p.get(1).isNull(),
+                        signals,
+                        sensors,
+                        rules,
+                        out);
                   } else {
                     Evaluator.step(
                         s,
@@ -215,10 +227,33 @@ class EvaluatorTest {
     // Саяхных бол одоо үргэлжилж буй анхааруулга.
     e.clear();
     Evaluator.signal(
-        s, TENANT, UNIT, now - 60_000, now, sos, Evaluator.Sensors.ABSENT, List.of(r), e::add);
+        s,
+        TENANT,
+        UNIT,
+        now - 60_000,
+        now,
+        null,
+        false,
+        sos,
+        Evaluator.Sensors.ABSENT,
+        List.of(r),
+        e::add);
     assertEquals(1, e.size());
     assertFalse(e.getFirst().hasEndedAt());
     assertFalse(e.getFirst().getLate());
+  }
+
+  /** Өмнөх хувилбарын бичсэн төлөвт GPS-ийн талбар байхгүй: уншигдаж, дохиотой гэж тооцогдоно. */
+  @Test
+  void readsStateWrittenWithoutGpsField() {
+    UnitState s = new UnitState();
+    s.lastT = 5;
+    s.noFixAt = 7;
+    byte[] bytes = s.toBytes();
+    assertEquals(7, UnitState.fromBytes(bytes).noFixAt);
+    UnitState old = UnitState.fromBytes(java.util.Arrays.copyOf(bytes, bytes.length - Long.BYTES));
+    assertEquals(5, old.lastT);
+    assertEquals(Long.MIN_VALUE, old.noFixAt);
   }
 
   @Test

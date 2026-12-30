@@ -150,6 +150,8 @@
   "Нөхцөл биелж эхэлсэн (төхөөрөмжийн цагаар).": "When the condition began (device time).",
   "Одоо орсон маршрут.": "The route the order is on now.",
   "Одоогийн төлөвт энэ үйлдлийг хийх боломжгүй, эсвэл `external_id` давхардсан.": "The operation is not possible in the current state, or the `external_id` is already in use.",
+  "GPS дохиогүй эхний бичлэгийн цаг (төхөөрөмжийнх). Сүүлийн бичлэг байршилтай бол `null`. `position` нь дохио алдахын өмнөх байршил хэвээр байна.": "Time of the first record without a GPS signal (device time). `null` if the last record has a position. `position` keeps the position from before the signal was lost.",
+  "GPS дохиогүй бичлэг 5 минутаас удаан ирсээр байна: `position` хуучирсан, `moving` нь `false`. Холболт тасарсныг `connection.status` харуулна.": "Records without a GPS signal have been arriving for more than 5 minutes: `position` is out of date and `moving` is `false`. `connection.status` shows a lost connection.",
   "Ойролцоох хаяг (geocoding), байхгүй бол `null`.": "Nearby address (geocoding), `null` if there is none.",
   "Олдсонгүй. Өөр байгууллагын, эсвэл түлхүүрт зөвшөөрөгдөөгүй нөөцөд мөн `404` буцаана (байгаа эсэхийг задруулахгүй).": "Not found. Something of another organization, or outside the key's access, also gives `404` (the answer does not reveal that it exists).",
   "Оноогдсон жолооч.": "The assigned driver.",

@@ -1,5 +1,5 @@
 // Valkey-ийн сүүлийн төлөв (stream/…/ValkeySink.java-гийн бичдэг): `unit_state:{tenant}:unit` hash —
-// `pos` (JSON), `device_ms`, `seen_ms`. API зөвхөн уншина. Command бүр timeout-тай, offline queue-гүй:
+// `pos` (JSON), `device_ms`, `seen_ms`, `nofix_from`, `nofix_ms`. API зөвхөн уншина. Command бүр timeout-тай, offline queue-гүй:
 // Valkey унтарсан бол хүсэлт хүлээлгүй шууд 503 (CLAUDE.md: гадагш дуудлага бүр timeout-той).
 import { Inject, Injectable, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import Redis from 'iovalkey';
@@ -11,6 +11,9 @@ const MAX_KEYS = 1_000;
 export interface RawState {
   pos: string | null;
   seenMs: string | null;
+  /** Сүүлийн байршлаас хойших GPS дохиогүй эхний ба сүүлийн бичлэг (төхөөрөмжийн цаг, мс). */
+  noFixFrom?: string | null;
+  noFixMs?: string | null;
 }
 
 export class StateUnavailableError extends Error {
@@ -55,8 +58,13 @@ export class StateStore implements OnApplicationBootstrap, OnModuleDestroy {
   async getMany(tenantId: string, unitIds: readonly string[]): Promise<RawState[]> {
     if (unitIds.length === 0) return [];
     if (unitIds.length > MAX_KEYS) throw new RangeError(`StateStore.getMany: ${String(unitIds.length)} > ${String(MAX_KEYS)}`);
-    const rows = await this.hmget(unitIds.map((id) => [stateKey(tenantId, id), ['pos', 'seen_ms']]));
-    return rows.map(([pos, seenMs]) => ({ pos: pos ?? null, seenMs: seenMs ?? null }));
+    const rows = await this.hmget(unitIds.map((id) => [stateKey(tenantId, id), ['pos', 'seen_ms', 'nofix_from', 'nofix_ms']]));
+    return rows.map(([pos, seenMs, noFixFrom, noFixMs]) => ({
+      pos: pos ?? null,
+      seenMs: seenMs ?? null,
+      noFixFrom: noFixFrom ?? null,
+      noFixMs: noFixMs ?? null,
+    }));
   }
 
   /** Машин бүрийн хүссэн параметрүүдийн талбар (`paramsKey`), асуусан дарааллаар. ACL-ийг дуудагч шалгасан байна. */

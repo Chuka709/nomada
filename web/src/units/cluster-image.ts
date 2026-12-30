@@ -1,6 +1,5 @@
-// Бүлгийн бөмбөлгийн зураг: дотор нь гадаргуу өнгө, хүрээ нь «явж байна / зогссон / холболтгүй» машины
-// харьцааг харуулах 3 өнгийн цагираг. Харьцааг 12 хэсэгт бөөрөнхийлдөг тул зургийн тоо хязгаартай
-// (≤ 91 хослол × 3 хэмжээ) — `styleimagemissing`-ээр хэрэгтэй үед нь л зурна.
+// Бүлгийн бөмбөлгийн зураг: дотор нь гадаргуу өнгө, хүрээ нь төлөв бүрийн машины харьцааг харуулах цагираг.
+// Харьцааг 12 хэсэгт бөөрөнхийлдөг тул зургийн тоо хязгаартай — `styleimagemissing`-ээр хэрэгтэй үед нь л зурна.
 import type { Map as MlMap } from 'maplibre-gl';
 
 const PREFIX = 'cluster-ring:';
@@ -10,26 +9,33 @@ export const CLUSTER_SIZES = [30, 38, 46] as const;
 const RATIO = 2;
 const RING = 4;
 
-export interface RingColors {
-  moving: string;
-  stopped: string;
-  offline: string;
-  surface: string;
-}
+/** Цагирагийн хэсгүүд, дарааллаараа; үлдсэн нь холболтгүй. */
+export const RING_STATUSES = ['moving', 'idle', 'stopped', 'no_gps'] as const;
+type RingStatus = (typeof RING_STATUSES)[number];
 
-/** `cluster-ring:<явж буй хэсэг>:<зогссон хэсэг>:<хэмжээний шат>` — 12 хэсгээс, үлдсэн нь холболтгүй. */
-export function parseRingId(id: string): { moving: number; stopped: number; size: number } | null {
+export type RingColors = Record<RingStatus | 'offline' | 'surface', string>;
+export type RingSpec = Record<RingStatus, number> & { size: number };
+
+/** `cluster-ring:<RING_STATUSES бүрийн хэсэг>:<хэмжээний шат>` — 12 хэсгээс, үлдсэн нь холболтгүй. */
+export function parseRingId(id: string): RingSpec | null {
   if (!id.startsWith(PREFIX)) return null;
   const parts = id.slice(PREFIX.length).split(':').map(Number);
-  const [moving, stopped, size] = parts;
-  if (parts.length !== 3 || moving === undefined || stopped === undefined || size === undefined) return null;
-  if (![moving, stopped, size].every((n) => Number.isInteger(n) && n >= 0)) return null;
-  if (size >= CLUSTER_SIZES.length || moving > RING_SLOTS) return null;
-  // Бөөрөнхийлөлтөөс болж нийлбэр 12-оос хэтэрч болно — зогссоныг багасгана.
-  return { moving, stopped: Math.min(stopped, RING_SLOTS - moving), size };
+  const [moving, idle, stopped, noGps, size] = parts;
+  if (parts.length !== RING_STATUSES.length + 1 || !parts.every((n) => Number.isInteger(n) && n >= 0)) return null;
+  if (moving === undefined || idle === undefined || stopped === undefined || noGps === undefined) return null;
+  if (size === undefined || size >= CLUSTER_SIZES.length || Math.max(moving, idle, stopped, noGps) > RING_SLOTS)
+    return null;
+  // Бөөрөнхийлөлтөөс болж нийлбэр 12-оос хэтэрч болно — хамгийн олон хэсэгтэйгээс нь хасна.
+  const spec: RingSpec = { moving, idle, stopped, no_gps: noGps, size };
+  let over = moving + idle + stopped + noGps - RING_SLOTS;
+  for (; over > 0; over -= 1) {
+    const most = RING_STATUSES.reduce((a, b) => (spec[b] > spec[a] ? b : a));
+    spec[most] -= 1;
+  }
+  return spec;
 }
 
-/** Feature-ийн property-гоос зургийн ID гаргах MapLibre expression (clusterProperties: moving, stopped). */
+/** Feature-ийн property-гоос зургийн ID гаргах MapLibre expression (clusterProperties: RING_STATUSES). */
 export function ringImageExpression(): unknown[] {
   const slots = (prop: string): unknown[] => [
     'to-string',
@@ -38,15 +44,12 @@ export function ringImageExpression(): unknown[] {
   return [
     'concat',
     PREFIX,
-    slots('moving'),
-    ':',
-    slots('stopped'),
-    ':',
+    ...RING_STATUSES.flatMap((s) => [slots(s), ':']),
     ['step', ['get', 'point_count'], '0', 10, '1', 100, '2'],
   ];
 }
 
-function draw(spec: { moving: number; stopped: number; size: number }, c: RingColors): ImageData | null {
+function draw(spec: RingSpec, c: RingColors): ImageData | null {
   const d = CLUSTER_SIZES[spec.size];
   if (d === undefined) return null;
   const px = d * RATIO;
@@ -61,11 +64,8 @@ function draw(spec: { moving: number; stopped: number; size: number }, c: RingCo
   ctx.beginPath();
   ctx.arc(r, r, r - 0.5, 0, Math.PI * 2);
   ctx.fill();
-  const segs: [number, string][] = [
-    [spec.moving, c.moving],
-    [spec.stopped, c.stopped],
-    [RING_SLOTS - spec.moving - spec.stopped, c.offline],
-  ];
+  const segs: [number, string][] = RING_STATUSES.map((s) => [spec[s], c[s]]);
+  segs.push([RING_SLOTS - RING_STATUSES.reduce((n, s) => n + spec[s], 0), c.offline]);
   ctx.lineWidth = RING;
   let start = -Math.PI / 2;
   for (const [n, color] of segs) {

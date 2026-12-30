@@ -9,6 +9,7 @@ export const SPAN = `tenant_id = {tenant:UUID} AND (${FIX} OR {signals:Bool})
    AND device_time >= fromUnixTimestamp64Milli({from:Int64}) AND device_time < fromUnixTimestamp64Milli({to:Int64})`;
 const POINTS_SQL = `SELECT toUnixTimestamp64Milli(device_time) AS t, latitude AS lat, longitude AS lon,
     speed_kmh AS spd, ignition AS ign, ${FIX} AS fix,
+    has_position AND (quality IN ('NO_FIX', 'OUT_OF_RANGE') OR (quality = '' AND NOT valid)) AS lost,
     multiIf(NOT {signals:Bool}, NULL, mapContains(params_float, 'power'), params_float['power'],
       mapContains(params_float, 'pwr_ext'), params_float['pwr_ext'],
       mapContains(params_int, 'power'), toFloat64(params_int['power']),
@@ -32,6 +33,7 @@ const PointRow = z.object({
   spd: z.union([z.null(), num]),
   ign: z.union([z.null(), Bool]),
   fix: Bool,
+  lost: Bool,
   pwr: z.union([z.null(), num]),
   alarm: z.string(),
   vals: z.array(z.union([z.null(), num])),

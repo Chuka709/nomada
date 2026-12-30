@@ -19,12 +19,13 @@ export const UnitInfo = z.object({
   icon: z.string().nullable().optional(),
   color: z.string().nullable().optional(),
   active: z.boolean().optional(),
+  ignition_sensor: z.string().optional(),
   group_ids: z.array(z.string()).optional(),
 });
 export type UnitInfo = z.infer<typeof UnitInfo>;
 
 const Page = z.object({ data: z.array(z.unknown()), next_cursor: z.string().nullable() });
-const FIELDS = 'name,plate_number,type,icon,color,active,group_ids';
+const FIELDS = 'name,plate_number,type,icon,color,active,group_ids,ignition_sensor';
 
 /** `icon` хоосон бол төрлөөс (API-ийн `type`) анхдагч icon — дизайн системийн IconPicker-тэй ижил. */
 const TYPE_ICON: Record<string, string> = {

@@ -13,7 +13,7 @@ import { UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { followUnit } from '@/units/follow';
 import { iconOf } from '@/units/unit-info';
-import { lastSeenMs, statusOf } from '@/units/unit-state';
+import { isLive, lastSeenMs, statusOf } from '@/units/unit-state';
 import { attachUnitsLayer, type UnitsLayer } from '@/units/units-layer';
 import { formatAge } from '@/units/units-list';
 import type { UnitsStore } from '@/units/units-store';
@@ -114,7 +114,7 @@ export function UnitWindow({
 
   const name = info?.name ?? unitId.slice(0, 8);
   const status = !state || state.connection.status === 'never_connected' ? 'never' : statusOf(state);
-  const online = status === 'moving' || status === 'stopped';
+  const online = isLive(status);
   const seen = state ? lastSeenMs(state) : null;
 
   return (

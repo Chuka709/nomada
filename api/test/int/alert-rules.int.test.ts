@@ -376,6 +376,27 @@ describe('/v1/alert-rules/preview', () => {
     expect(off.examples[0]).toMatchObject({ started_at: new Date(base + 120_000).toISOString(), ended_at: null });
   });
 
+  it('GPS дохио алдсан: NO_FIX, 0/0 бичлэг; байршил агуулаагүй мессеж биш', async () => {
+    const base = Math.floor(Date.now() / 60_000) * 60_000 - 3_000_000;
+    const time = (s: number): string => new Date(base + s * 1000).toISOString().replace('T', ' ').replace('Z', '');
+    await ch(`DELETE FROM positions WHERE tenant_id = '${t.tenant.id}' AND unit_id = '${seen.id}' AND device_time >= '${time(0)}'`);
+    const row = (s: number, quality: string): string =>
+      `('${t.tenant.id}', '${seen.id}', '${time(s)}', '${time(s)}', 'ok', 'teltonika', '019b0000-0000-7000-8003-${String(s).padStart(12, '0')}', 0,
+        ${String(quality !== 'NO_POSITION')}, ${quality === 'OUT_OF_RANGE' || quality === 'NO_POSITION' ? '0, 0' : '47.9, 106.9'}, 0, ${String(quality === 'OK')}, true, '${quality}')`;
+    const rows = [[0, 'OK'], [30, 'NO_POSITION'], [60, 'NO_FIX'], [300, 'OUT_OF_RANGE'], [600, 'NO_FIX'], [700, 'OK']] as const;
+    await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id,
+      record_index, has_position, latitude, longitude, speed_kmh, valid, ignition, quality) VALUES ${rows.map(([s, q]) => row(s, q)).join(',')}`);
+    const lost = { scope: { all: false, unit_ids: [seen.id] }, conditions: [{ type: 'gps_lost' }], min_duration_s: 300 };
+    const r = await run(lost);
+    expect(r.alerts_total).toBe(1);
+    expect(r.examples[0]).toMatchObject({
+      started_at: new Date(base + 60_000).toISOString(),
+      ended_at: new Date(base + 700_000).toISOString(),
+      lat: 47.9,
+    });
+    expect((await run({ ...lost, min_duration_s: 900 })).alerts_total).toBe(0);
+  });
+
   it('мэдрэгчийн хязгаар: машин бүрийн өөрийн тохируулгаар; нэрс харагдах машинаас', async () => {
     const base = Math.floor(Date.now() / 60_000) * 60_000 - 600_000;
     const stamp = (s: number): string => new Date(base + s * 1000).toISOString().replace('T', ' ').replace('Z', '');

@@ -137,6 +137,42 @@ class CentrifugoSinkTest {
   }
 
   @Test
+  void sendsUnitsWithoutFixSeparately() throws Exception {
+    String unit2 = "44444444-4444-4444-8444-444444444444";
+    TelemetryRecord.Builder lost =
+        at(4).setUnitId(unit2).setQuality(PositionQuality.POSITION_QUALITY_NO_FIX);
+    Stats stats = new Stats();
+    sink(stats)
+        .handle(
+            batch(
+                List.of(
+                    ok(3).build(),
+                    lost.build(),
+                    at(5)
+                        .setUnitId(unit2)
+                        .setQuality(PositionQuality.POSITION_QUALITY_OUT_OF_RANGE)
+                        .build(),
+                    at(6)
+                        .setUnitId(unit2)
+                        .setQuality(PositionQuality.POSITION_QUALITY_NO_POSITION)
+                        .build())));
+
+    JsonNode commands = bodies.get(0).path("commands");
+    assertEquals(2, commands.size());
+    JsonNode publish = commands.get(1).path("publish");
+    assertEquals("units:" + TENANT, publish.path("channel").asText());
+    // Хуучин веб `positions`-ийг л уншина: байх ёстой, хоосон.
+    assertEquals(0, publish.path("data").path("positions").size());
+    assertTrue(publish.path("data").path("positions").isArray());
+    JsonNode noFix = publish.path("data").path("no_fix");
+    assertEquals(1, noFix.size());
+    assertEquals(unit2, noFix.get(0).path("unit_id").asText());
+    assertEquals(T0.plusSeconds(5).toString(), noFix.get(0).path("device_time").asText());
+    assertFalse(noFix.get(0).has("lat"));
+    assertEquals(1, stats.rtPositions.sum());
+  }
+
+  @Test
   void skipsPositionsOlderThanMaxAge() throws Exception {
     Stats stats = new Stats();
     // server_time = T0 − 40 сек + 0.3 — 30 сек-ийн хязгаараас хуучин (сэргэсний дараах хуримтлал).

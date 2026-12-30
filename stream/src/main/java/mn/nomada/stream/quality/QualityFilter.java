@@ -94,6 +94,15 @@ public final class QualityFilter {
     this.config = config;
   }
 
+  /**
+   * GPS дохиогүй бичлэг: fix хүчингүй эсвэл байршил нь 0/0. Байршил огт агуулаагүй мессеж
+   * (heartbeat) GPS-ийн тухай юу ч хэлэхгүй тул хамаарахгүй.
+   */
+  public static boolean lostFix(TelemetryRecord r) {
+    return r.getQuality() == PositionQuality.POSITION_QUALITY_NO_FIX
+        || r.getQuality() == PositionQuality.POSITION_QUALITY_OUT_OF_RANGE;
+  }
+
   public Result check(TelemetryRecord record, @Nullable State last) {
     if (!record.hasPosition()) {
       return new Result(PositionQuality.POSITION_QUALITY_NO_POSITION, null);

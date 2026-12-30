@@ -13,6 +13,7 @@ import mn.nomada.schemas.telemetry.v1.PositionQuality;
 import mn.nomada.schemas.telemetry.v1.TelemetryRecord;
 import mn.nomada.stream.Records;
 import mn.nomada.stream.Topics;
+import mn.nomada.stream.quality.QualityFilter;
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.streams.KeyValue;
 import org.apache.kafka.streams.StreamsBuilder;
@@ -242,7 +243,18 @@ public final class AlertTopology {
           };
       if (!fix) {
         var unused =
-            Evaluator.signal(state, tenant, unit, deviceT, serverT, signals, sensors, rules, emit);
+            Evaluator.signal(
+                state,
+                tenant,
+                unit,
+                deviceT,
+                serverT,
+                ignition,
+                QualityFilter.lostFix(t),
+                signals,
+                sensors,
+                rules,
+                emit);
         states.put(unit, state.rules.isEmpty() && rules.isEmpty() ? null : state.toBytes());
         return;
       }

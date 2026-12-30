@@ -35,12 +35,15 @@ describe('filterSide', () => {
     expect(run().ids).toBe('badc');
   });
   it('төлөв: огт холбогдоогүй нь холболтгүйд; тоо төлөв сонгоход өөрчлөгдөхгүй', () => {
-    const counts = { all: 4, moving: 1, stopped: 1, offline: 2 };
+    const counts = { all: 4, moving: 1, idle: 0, stopped: 1, no_gps: 0, offline: 2 };
     expect(run({ status: 'offline' })).toEqual({ ids: 'dc', counts });
     expect(run({ status: 'moving' })).toEqual({ ids: 'a', counts });
   });
   it('хайлт: зай, том жижиг үсэг хамаагүй, дугаараар; тоо хайлтыг дагана', () => {
-    expect(run({ text: ' 1234уба ' })).toEqual({ ids: 'a', counts: { all: 1, moving: 1, stopped: 0, offline: 0 } });
+    expect(run({ text: ' 1234уба ' })).toEqual({
+      ids: 'a',
+      counts: { all: 1, moving: 1, idle: 0, stopped: 0, no_gps: 0, offline: 0 },
+    });
     expect(run({ text: 'машин1' }).ids).toBe('d');
   });
   it('бүлэг: бүлэггүй машин хасагдана', () => {

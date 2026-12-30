@@ -12206,6 +12206,7 @@ components:
         - $ref: '#/components/schemas/AlertTowingCondition'
         - $ref: '#/components/schemas/AlertPowerCutCondition'
         - $ref: '#/components/schemas/AlertSosCondition'
+        - $ref: '#/components/schemas/AlertGpsLostCondition'
         - $ref: '#/components/schemas/AlertOfflineCondition'
         - $ref: '#/components/schemas/AlertSensorCondition'
       discriminator:
@@ -12219,6 +12220,7 @@ components:
           towing: '#/components/schemas/AlertTowingCondition'
           power_cut: '#/components/schemas/AlertPowerCutCondition'
           sos: '#/components/schemas/AlertSosCondition'
+          gps_lost: '#/components/schemas/AlertGpsLostCondition'
           offline: '#/components/schemas/AlertOfflineCondition'
           sensor: '#/components/schemas/AlertSensorCondition'
     AlertSpeedCondition:
@@ -12320,6 +12322,18 @@ components:
         type:
           type: string
           const: sos
+    AlertGpsLostCondition:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: |
+        GPS дохио алдсан: бичлэг ирж байгаа ч байршил нь хүчингүй. Эхний ийм бичлэгээс эхэлж, хүчинтэй байршил ирэхэд
+        дуусна. Байршил огт агуулаагүй мессеж нөлөөлөхгүй. Ганц нэг дохиогүй бичлэг элбэг тул `min_duration_s`-ийг 300-аас
+        багагүй байлгахыг зөвлөнө.
+      properties:
+        type:
+          type: string
+          const: gps_lost
     AlertSensorCondition:
       type: object
       additionalProperties: false

@@ -53,7 +53,15 @@ describe('машинуудын жагсаалт', () => {
       ['Экскаватор', 'offline'],
     ]);
     expect(buildRows([{ id: id(9), name: 'x' }], [])[0]?.status).toBe('never');
-    expect(countByStatus(rows)).toEqual({ all: 4, moving: 1, stopped: 1, offline: 1, never: 1 });
+    expect(countByStatus(rows)).toEqual({
+      all: 4,
+      moving: 1,
+      idle: 0,
+      stopped: 1,
+      no_gps: 0,
+      offline: 1,
+      never: 1,
+    });
   });
 
   it('хайлт: нэр, дугаар (зайгүй ч), марк, нэмэлт талбарын текст; төлөвтэй хамт', () => {

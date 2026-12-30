@@ -10,7 +10,11 @@ import { isUnitIconKey, UNIT_COLORS, UNIT_ICON_CATEGORIES, UNIT_ICONS, unitColor
 // WCAG 2.x харьцангуй гэрэлтэлт ба ялгарал.
 function luminance(hex: string): number {
   const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const [r, g, b] = ch.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+  const [r, g, b] = ch.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [
+    number,
+    number,
+    number,
+  ];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 function contrast(a: string, b: string): number {
@@ -56,8 +60,12 @@ describe('unit visuals', () => {
       ['get', 'status'],
       'moving',
       '#111111',
+      'idle',
+      '#a65a05',
       'stopped',
       '#222222',
+      'no_gps',
+      '#8b2fa0',
       '#6b736d',
     ]);
   });

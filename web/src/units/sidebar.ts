@@ -5,7 +5,7 @@ import type { UnitInfo } from './unit-info';
 import { type UnitState, statusOf } from './unit-state';
 import type { ListStatus } from './units-list';
 
-export const SIDE_FILTERS = ['all', 'moving', 'stopped', 'offline'] as const;
+export const SIDE_FILTERS = ['all', 'moving', 'idle', 'stopped', 'no_gps', 'offline'] as const;
 /** `offline` — холболтгүй ба огт холбогдоогүй хоёулаа. */
 export type SideFilter = (typeof SIDE_FILTERS)[number];
 
@@ -47,7 +47,7 @@ export function filterSide(
   q: SideQuery,
 ): { rows: SideRow[]; counts: Record<SideFilter, number> } {
   const needle = squash(q.text);
-  const counts: Record<SideFilter, number> = { all: 0, moving: 0, stopped: 0, offline: 0 };
+  const counts: Record<SideFilter, number> = { all: 0, moving: 0, idle: 0, stopped: 0, no_gps: 0, offline: 0 };
   const rows: SideRow[] = [];
   for (const u of units) {
     if (needle !== '' && !u.haystack.includes(needle)) continue;

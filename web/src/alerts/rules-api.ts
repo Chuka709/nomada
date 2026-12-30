@@ -17,6 +17,7 @@ export const Condition = z.discriminatedUnion('type', [
   z.object({ type: z.literal('towing') }),
   z.object({ type: z.literal('power_cut') }),
   z.object({ type: z.literal('sos') }),
+  z.object({ type: z.literal('gps_lost') }),
   z.object({ type: z.literal('sensor'), name: z.string(), op: z.enum(['above', 'below']), value: z.number() }),
   z.object({ type: z.literal('offline'), moving_min: z.number(), stopped_min: z.number() }),
 ]);

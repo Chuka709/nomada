@@ -96,6 +96,9 @@ final class UnitState {
   /** Хожуу ирсэн хуучин SOS: давтан дохиог нь нэгтгэнэ. */
   long oldSosAt = Long.MIN_VALUE;
 
+  /** GPS дохиогүй эхний бичлэг; хүчинтэй байршил ирмэгц арилна. */
+  long noFixAt = Long.MIN_VALUE;
+
   final Map<UUID, RuleState> rules = new HashMap<>();
 
   byte[] toBytes() {
@@ -155,6 +158,8 @@ final class UnitState {
           }
         }
       }
+      // Төгсгөлд нэмсэн талбарыг өмнөх хувилбар уншихгүй орхино: FORMAT хэвээр тул буцаж болно.
+      out.writeLong(noFixAt);
     } catch (IOException e) {
       throw new UncheckedIOException(e); // санах ойд бичихэд гарахгүй
     }
@@ -219,6 +224,9 @@ final class UnitState {
           }
         }
         s.rules.put(id, r);
+      }
+      if (in.available() >= Long.BYTES) {
+        s.noFixAt = in.readLong();
       }
       return s;
     } catch (IOException e) {

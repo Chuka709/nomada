@@ -12,6 +12,7 @@ export type Condition =
   | { type: 'towing' }
   | { type: 'power_cut' }
   | { type: 'sos' }
+  | { type: 'gps_lost' }
   | SensorCondition
   | OfflineCondition;
 /** Мэдрэгчийн утга хязгаараас их, бага. Мэдрэгчийг машин бүрд нэрээр нь олно (том, жижиг үсэг ялгахгүй). */
@@ -60,6 +61,8 @@ export interface Point {
   alarm?: string | null;
   /** false — хүчинтэй байршилгүй: `lat`, `lon`, `spd`-г тооцохгүй, зөвхөн дохио. */
   fix?: boolean;
+  /** GPS дохиогүйгээс байршилгүй (`fix: false`); heartbeat зэрэг байршил агуулаагүй мессеж биш. */
+  lost?: boolean;
   /** Мэдрэгчийн нөхцөл бүрийн хэмжилт, дарааллаараа. undefined — параметр нь ирээгүй, null — утгагүй. */
   sensors?: readonly (number | null | undefined)[];
 }
@@ -107,7 +110,7 @@ const SOS_ALARMS = new Set(['sos', 'help me']);
 const CUT_ALARMS = new Set(['powercut', 'removing', 'ac alarm']);
 const RESTORED_ALARM = 'powerrestored';
 export const usesSignals = (rule: RuleSpec): boolean =>
-  rule.conditions.some((c) => c.type === 'sos' || c.type === 'power_cut' || c.type === 'offline' || c.type === 'sensor');
+  rule.conditions.some((c) => ['sos', 'power_cut', 'gps_lost', 'offline', 'sensor'].includes(c.type));
 
 const RAD = Math.PI / 180;
 function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -205,6 +208,7 @@ export function* evaluateSteps(
   let powerLow = false;
   let cutAt = -Infinity;
   let sosAt = -Infinity;
+  let noFix = false;
 
   const close = (t: number): void => {
     if (open) {
@@ -241,6 +245,8 @@ export function* evaluateSteps(
           return (powerWorks && powerLow) || p.t - cutAt < CUT_HOLD_MS;
         case 'sos':
           return p.t - sosAt < SOS_HOLD_MS;
+        case 'gps_lost':
+          return noFix;
         case 'sensor':
           return beyond(c) !== null;
         case 'offline':
@@ -299,6 +305,11 @@ export function* evaluateSteps(
       });
       seen = raw.t;
     }
+    if (raw.fix === false && !again) {
+      if (raw.ign !== null) ignition = raw.ign;
+      ignitionWorks ||= ignition === true;
+      noFix ||= raw.lost === true;
+    }
     if (raw.fix === false || again) {
       if (useSignals) apply(raw, prev);
       continue;
@@ -309,6 +320,7 @@ export function* evaluateSteps(
       close(prev.t);
       speed = null;
     }
+    noFix = false;
     if (p.spd !== null) speed = p.spd;
     if (p.ign !== null) ignition = p.ign;
     ignitionWorks ||= ignition === true;

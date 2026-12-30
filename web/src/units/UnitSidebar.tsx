@@ -12,7 +12,7 @@ import { speedText } from '@/ui/units';
 import { buildTree, type Group, listGroups, subtreeOf } from './groups-api';
 import { filterSide, SIDE_FILTERS, type SideFilter, type SideRow, sideUnits, visibleRange } from './sidebar';
 import { iconOf } from './unit-info';
-import { lastSeenMs } from './unit-state';
+import { isLive, lastSeenMs } from './unit-state';
 import type { UnitsView } from './units-layer';
 import { formatAge } from './units-list';
 import type { UnitsStore } from './units-store';
@@ -25,7 +25,9 @@ const REFRESH_MS = 1000;
 const FILTER_LABEL: Record<SideFilter, string> = {
   all: t('Бүгд'),
   moving: UNIT_STATUS_LABEL.moving,
+  idle: UNIT_STATUS_LABEL.idle,
   stopped: UNIT_STATUS_LABEL.stopped,
+  no_gps: UNIT_STATUS_LABEL.no_gps,
   offline: UNIT_STATUS_LABEL.offline,
 };
 
@@ -334,7 +336,7 @@ function Row({
   const { info, state, status } = r;
   const course = state?.position?.course_deg ?? 0;
   const picked = pick !== null && typeof pick === 'object' ? pick : null;
-  const live = status === 'moving' || status === 'stopped';
+  const live = isLive(status);
   const seen = state ? lastSeenMs(state) : null;
   return (
     <button

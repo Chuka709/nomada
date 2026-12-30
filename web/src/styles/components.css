@@ -130,7 +130,7 @@
 
 /* ---------- Status glyph + badge ----------
    Shape carries the meaning, colour reinforces it: arrow = moving (rotated by course), circle = idle,
-   square = stopped, ring = offline, dashed ring = never connected. Readable at 10px, no inner details. */
+   square = stopped, cross = no GPS signal, ring = offline, dashed ring = never connected. Readable at 10px, no inner details. */
 .nm-glyph {
   display: inline-block;
   flex: none;
@@ -151,6 +151,10 @@
   background: var(--status-stopped);
   border-radius: 3px;
   transform: scale(0.8);
+}
+.nm-glyph[data-status='no_gps'] {
+  background: var(--status-no-gps);
+  clip-path: polygon(22% 4%, 50% 32%, 78% 4%, 96% 22%, 68% 50%, 96% 78%, 78% 96%, 50% 68%, 22% 96%, 4% 78%, 32% 50%, 4% 22%);
 }
 .nm-glyph[data-status='offline'],
 .nm-glyph[data-status='never'] {
@@ -732,7 +736,7 @@ button.nm-select:hover {
 /* ---------- Status filter: fleet summary that filters ---------- */
 .nm-statusfilter {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-md);
@@ -821,6 +825,12 @@ svg.nm-ui {
   background: var(--status-stopped);
   border-radius: 28%;
 }
+/* No GPS: connected, but the position is old. Outlined like offline, in its own colour. */
+.nm-unitbadge[data-status='no_gps'] {
+  background: var(--surface-raised);
+  color: var(--ink-muted);
+  box-shadow: inset 0 0 0 1.5px var(--status-no-gps);
+}
 .nm-unitbadge[data-status='offline'],
 .nm-unitbadge[data-status='never'] {
   background: var(--surface-raised);
@@ -880,6 +890,10 @@ svg.nm-ui {
   background: var(--unit-color);
 }
 /* Stale units fade: the colour stays recognisable, but nothing stale looks live. */
+/* Байршил нь хуучин, харин төлөв нь анхаарал татах ёстой: зөвхөн icon бүдгэрнэ. */
+.nm-unitbadge[data-color][data-status='no_gps'] > svg {
+  opacity: 0.5;
+}
 .nm-unitbadge[data-color][data-status='offline'],
 .nm-unitbadge[data-color][data-status='never'] {
   opacity: 0.6;

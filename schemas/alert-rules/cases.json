@@ -1,5 +1,5 @@
 {
-  "$comment": "Анхааруулгын дүрмийн лавлах жишээ (ADR-0019). API-ийн түүхээр турших (api/src/alerts/evaluate.ts) ба stream-ийн шалгагч хоёулаа давна. points: [секунд, өргөрөг, уртраг, хурд км/ц, асаалт, тэжээл В?, дохио?, мэдрэгч?]; мэдрэгч — мэдрэгчийн нөхцөл бүрийн утга дарааллаараа, null — параметр нь ирээгүй, \"-\" — утгагүй (хүрээнээс гадуур, асаалтгүй); секунд — start-аас, өргөрөг null — байршилгүй бичлэг. until: «одоо» (холболт тасрах). expect: [эхэлсэн, мэдэгдсэн, дууссан] секунд, null — үргэлжилж буй.",
+  "$comment": "Анхааруулгын дүрмийн лавлах жишээ (ADR-0019). API-ийн түүхээр турших (api/src/alerts/evaluate.ts) ба stream-ийн шалгагч хоёулаа давна. points: [секунд, өргөрөг, уртраг, хурд км/ц, асаалт, тэжээл В?, дохио?, мэдрэгч?]; мэдрэгч — мэдрэгчийн нөхцөл бүрийн утга дарааллаараа, null — параметр нь ирээгүй, \"-\" — утгагүй (хүрээнээс гадуур, асаалтгүй); секунд — start-аас, өргөрөг null — байршилгүй бичлэг, 0, 0 — GPS дохиогүй бичлэг. until: «одоо» (холболт тасрах). expect: [эхэлсэн, мэдэгдсэн, дууссан] секунд, null — үргэлжилж буй.",
   "timezone": "Asia/Ulaanbaatar",
   "start": "2026-12-14T00:00:00Z",
   "zones": {
@@ -256,6 +256,36 @@
       "rule": {"match": "all", "conditions": [{"type": "sensor", "name": "Хүчдэл", "op": "below", "value": 22}, {"type": "ignition", "on": true}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
       "points": [[0, 47.9, 106.9, 60, true, null, "", [28]], [60, 47.9, 106.9, 60, false, null, "", [0.4]], [120, 47.9, 106.9, 60, true, null, "", [21]], [180, 47.9, 106.9, 60, true, null, "", [28]]],
       "expect": [[120, 120, 180]]
+    },
+    {
+      "name": "GPS: 5 минут дохиогүй бол мэдэгдэж, байршил сэргэхэд дуусна",
+      "rule": {"match": "all", "conditions": [{"type": "gps_lost"}], "schedule": null, "min_duration_s": 300, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 60, true], [60, 0, 0, 0, true], [200, 0, 0, 0, true], [400, 0, 0, 0, true], [500, 47.9, 106.9, 30, true]],
+      "expect": [[60, 360, 500]]
+    },
+    {
+      "name": "GPS: ганц дохиогүй бичлэг анхааруулга биш",
+      "rule": {"match": "all", "conditions": [{"type": "gps_lost"}], "schedule": null, "min_duration_s": 300, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 60, true], [60, 0, 0, 0, true], [120, 47.9, 106.9, 60, true], [600, 0, 0, 0, true], [660, 47.9, 106.9, 60, true]],
+      "expect": []
+    },
+    {
+      "name": "GPS: байршилгүй мессеж дохио алдсан гэсэн үг биш, эхэлснийг нь дуусгахгүй",
+      "rule": {"match": "all", "conditions": [{"type": "gps_lost"}], "schedule": null, "min_duration_s": 0, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, null], [60, null, null, null, null], [120, 0, 0, 0, null], [180, null, null, null, null], [240, 47.9, 106.9, 0, null]],
+      "expect": [[120, 120, 240]]
+    },
+    {
+      "name": "GPS: анхнаасаа байршилгүй машинд ч",
+      "rule": {"match": "all", "conditions": [{"type": "gps_lost"}], "schedule": null, "min_duration_s": 300, "cooldown_s": 0},
+      "points": [[0, 0, 0, null, null], [400, 0, 0, null, null]],
+      "expect": [[0, 300, null]]
+    },
+    {
+      "name": "GPS ба асаалт: дохиогүй бичлэгийн асаалтаар унтраахад дуусна",
+      "rule": {"match": "all", "conditions": [{"type": "gps_lost"}, {"type": "ignition", "on": true}], "schedule": null, "min_duration_s": 60, "cooldown_s": 0},
+      "points": [[0, 47.9, 106.9, 0, false], [60, 0, 0, 0, false], [120, 0, 0, 0, true], [200, 0, 0, 0, true], [300, 0, 0, 0, false], [400, 0, 0, 0, false]],
+      "expect": [[120, 180, 300]]
     }
   ]
 }

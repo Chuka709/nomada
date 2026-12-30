@@ -134,6 +134,9 @@ final class Evaluator {
             raw.signals(),
             raw.sensors());
     signals(s, p.t(), p.signals());
+    if (p.t() >= s.noFixAt) {
+      s.noFixAt = Long.MIN_VALUE;
+    }
     long prevT = s.lastT;
     boolean gap = prevT != Long.MIN_VALUE && p.t() - prevT > GAP_MS;
     if (speed != null) {
@@ -196,8 +199,11 @@ final class Evaluator {
   }
 
   /**
-   * Хүчинтэй байршилгүй бичлэг: зөвхөн SOS, тэжээл, мэдрэгч. Байрлал нь сүүлийн мэдэгдсэн.
+   * Хүчинтэй байршилгүй бичлэг: зөвхөн SOS, тэжээл, мэдрэгч, GPS дохио. Байрлал нь сүүлийн
+   * мэдэгдсэн.
    *
+   * @param ignition мэдээлэлгүй бол null: өмнөх утга хэвээр
+   * @param noFix GPS дохиогүйгээс байршилгүй ({@code QualityFilter.lostFix})
    * @return false — хуучин бичлэг
    */
   static boolean signal(
@@ -206,6 +212,8 @@ final class Evaluator {
       String unit,
       long t,
       long serverT,
+      @Nullable Boolean ignition,
+      boolean noFix,
       Signals signals,
       Sensors sensors,
       List<Rule> rules,
@@ -218,6 +226,13 @@ final class Evaluator {
     }
     signals(s, t, signals);
     s.lastSignalT = t;
+    if (ignition != null) {
+      s.ignition = ignition;
+      s.ignitionWorks |= ignition;
+    }
+    if (noFix && s.noFixAt == Long.MIN_VALUE) {
+      s.noFixAt = t;
+    }
     Spot at = s.last;
     Point p =
         new Point(
@@ -607,6 +622,7 @@ final class Evaluator {
       case Rule.Condition.PowerCut v ->
           (s.powerWorks && s.powerLow) || within(t, s.cutAt, CUT_HOLD_MS);
       case Rule.Condition.Sos v -> within(t, s.sosAt, SOS_HOLD_MS);
+      case Rule.Condition.GpsLost v -> s.noFixAt != Long.MIN_VALUE;
       case Rule.Condition.Sensor v -> beyond(v, r.sensors[v.slot()], t);
       case Rule.Condition.Offline v -> false;
     };
