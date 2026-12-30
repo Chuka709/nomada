@@ -80,7 +80,7 @@ beforeAll(async () => {
     await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id, record_index, dedupe_hash, has_position)
               SELECT '${t}', '${unit}', now64(3) - number, now64(3), 'ok', 'teltonika', generateUUIDv4(), 0, number, false FROM numbers(25)`);
     await ch(`INSERT INTO raw_packets (tenant_id, unit_id, received_at, packet_id) VALUES ('${t}', '${unit}', now64(3), generateUUIDv4())`);
-    await ch(`INSERT INTO device_connections (tenant_id, unit_id, connected_at, connection_id) VALUES ('${t}', '${unit}', now64(3), generateUUIDv4())`);
+    await ch(`INSERT INTO device_connections (tenant_id, unit_id, connected_at, last_seen_at, connection_id) VALUES ('${t}', '${unit}', now64(3), now64(3), generateUUIDv4())`);
     for (const key of [`t/${t}/units/a.jpg`, `reports/${t}/r/1/x.pdf`, `exports/${t}/e/1/z`]) await storage.put(key, Buffer.from('x'), 'text/plain');
     await valkey.set(`test:{${t}}:unit`, '1');
   }

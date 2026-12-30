@@ -30,5 +30,6 @@
 ## Үр дагавар
 - Kafka удаан зогсвол тэр үеийн холболтын зарим мэдээ алга болно. Байршлын өгөгдөлд нөлөөгүй.
 - `last_message_at` нээлттэй холболтод 10–20 минут хоцорно.
-- Гарах дараалал: topic (`seed.sh`; production-д deploy) → ClickHouse migration ба хэрэглэгчийн эрх → stream → gateway → PostgreSQL migration → API → вэб.
+- Гарах дараалал: topic (`seed.sh`; production-д deploy) → ClickHouse migration ба хэрэглэгчийн эрх → PostgreSQL migration → purge → stream →
+  gateway → API → вэб. Purge нь gateway-ээс өмнө: эс бөгөөс тэр завсарт устгасан байгууллагын түүх 30 хүртэл хоног үлдэнэ.
   Эргүүлэхэд урвуугаар; хүснэгт, topic үлдэж болно.

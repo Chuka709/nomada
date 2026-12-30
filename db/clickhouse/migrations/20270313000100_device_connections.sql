@@ -3,6 +3,7 @@
 -- харагдах тул асуулга connection_id-аар нэгтгэж argMax(…, sequence) авна.
 -- disconnected_at NULL: нээлттэй, эсвэл gateway гэнэт унаж хаагдсан мэдээ ирээгүй (last_seen_at-аас мэднэ).
 -- TTL нь last_seen_at-аар: сараас удаан тасраагүй холболт нээлттэй байхдаа устахгүй.
+-- compat-test: test/int/tenant-purge.int.test.ts tenant_id-тай хүснэгтийг яг тоолдог; хуучин purge үед шинэ хүснэгт хоосон (ADR-0046, гарах дараалал)
 
 -- migrate:up
 CREATE TABLE device_connections
