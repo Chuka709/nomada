@@ -4,6 +4,7 @@ import type { AuditPurgeDb } from '../notify/audit-purge';
 import type { LoginEventDb, LoginRealm } from '../notify/login-collector';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
+import type { Language } from '../i18n/t';
 import { type Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, type Outcome, ReportMail, SupportMail } from '../notify/types';
 import { assertSafeFunctionLogin } from './platform-login';
 
@@ -20,6 +21,11 @@ export interface Backlog {
   pending: number;
   oldest_s: number;
 }
+
+/** Мөр бүрийг хүлээн авагчийн хэлтэй нь (ADR-0032). */
+const mailsWithLanguage = (claim: string): string => `SELECT c.*, app.mail_language('email', c.tenant_id, c.email) AS language FROM app.${claim} c`;
+/** `message_id` нь энэ claim-ээр сая олгогдсон: функц VOLATILE тул харна. */
+const CLAIM_ALERTS = "SELECT c.*, app.mail_language('alert', c.tenant_id, c.message_id::text) AS language FROM app.claim_notifications($1, $2) c";
 
 /**
  * Хүргэгч процессын сан (ADR-0019 §7): бүх tenant-ийн дарааллыг авдаг тул withTenant()-гүй, зөвхөн `gps_notify`-д
@@ -51,7 +57,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   }
 
   async claim(channel: Channel, limit: number): Promise<Message[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_notifications($1, $2)', [channel, limit]);
+    const { rows } = await this.#pool.query(CLAIM_ALERTS, [channel, limit]);
     return rows.map((r) => Message.parse(r));
   }
 
@@ -66,7 +72,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   }
 
   async claimReports(limit: number): Promise<ReportMail[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_report_mails($1)', [limit]);
+    const { rows } = await this.#pool.query(mailsWithLanguage('claim_report_mails($1)'), [limit]);
     return rows.map((r) => ReportMail.parse(r));
   }
 
@@ -78,7 +84,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   }
 
   async claimInvoices(limit: number): Promise<InvoiceMail[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_invoice_mails($1)', [limit]);
+    const { rows } = await this.#pool.query(mailsWithLanguage('claim_invoice_mails($1)'), [limit]);
     return rows.map((r) => InvoiceMail.parse(r));
   }
 
@@ -97,7 +103,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   }
 
   async claimDocuments(limit: number): Promise<DocumentMail[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_document_mails($1)', [limit]);
+    const { rows } = await this.#pool.query(mailsWithLanguage('claim_document_mails($1)'), [limit]);
     return rows.map((r) => DocumentMail.parse(r));
   }
 
@@ -109,7 +115,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   }
 
   async claimDataExports(limit: number): Promise<DataExportMail[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_data_export_mails($1)', [limit]);
+    const { rows } = await this.#pool.query(mailsWithLanguage('claim_data_export_mails($1)'), [limit]);
     return rows.map((r) => DataExportMail.parse(r));
   }
 
@@ -128,7 +134,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   }
 
   async claimClosings(limit: number): Promise<ClosingMail[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_closing_mails($1)', [limit]);
+    const { rows } = await this.#pool.query('SELECT c.*, app.closing_mail_language(c.id) AS language FROM app.claim_closing_mails($1) c', [limit]);
     return rows.map((r) => ClosingMail.parse(r));
   }
 
@@ -140,7 +146,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
   }
 
   async claimLogins(limit: number): Promise<LoginMail[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_login_mails($1)', [limit]);
+    const { rows } = await this.#pool.query(mailsWithLanguage('claim_login_mails($1)'), [limit]);
     return rows.map((r) => LoginMail.parse(r));
   }
 
@@ -189,13 +195,18 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
     return rows[0]?.t ?? null;
   }
 
+  async language(chat: string): Promise<Language> {
+    const { rows } = await this.#pool.query<{ l: Language | null }>("SELECT app.mail_language('chat', NULL, $1) AS l", [chat]);
+    return rows[0]?.l ?? 'mn';
+  }
+
   async unlink(chat: string): Promise<number> {
     const { rows } = await this.#pool.query<{ n: number }>('SELECT app.unlink_telegram($1) AS n', [chat]);
     return rows[0]?.n ?? 0;
   }
 
   async claimSupport(limit: number, inbox: boolean): Promise<SupportMail[]> {
-    const { rows } = await this.#pool.query('SELECT * FROM app.claim_support_mails($1, $2)', [limit, inbox]);
+    const { rows } = await this.#pool.query(mailsWithLanguage('claim_support_mails($1, $2)'), [limit, inbox]);
     return rows.map((r) => SupportMail.parse(r));
   }
   async finishSupport(m: SupportMail, r: Outcome): Promise<string> {

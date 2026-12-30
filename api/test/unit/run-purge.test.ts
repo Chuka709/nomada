@@ -76,7 +76,7 @@ describe('байгууллага устгах дараалал', () => {
 
 it('и-мэйл: өдөр байгууллагын цагаар, холбоос, архивын 12 сар', () => {
   const m = {
-    id: '1', message_id: 'closing-1', attempt: 1, email: 'a@b.mn', organization: 'Алтай', timezone: 'Asia/Ulaanbaatar',
+    id: '1', message_id: 'closing-1', language: 'mn' as const, attempt: 1, email: 'a@b.mn', organization: 'Алтай', timezone: 'Asia/Ulaanbaatar',
     purge_after: new Date('2027-01-28T20:00:00Z'), finished_at: new Date('2027-01-29T20:00:00Z'),
   };
   const closed = composeClosing({ ...m, kind: 'closed' }, 'https://w');

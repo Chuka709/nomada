@@ -121,7 +121,7 @@ describe('илгээх', () => {
       return { id, endpoint: br.endpoint, p256dh: Buffer.from(br.p256dh, 'base64url').toString('base64'), auth: Buffer.from(br.auth, 'base64url').toString('base64') };
     });
     const m: Message = {
-      message_id: 'm', tenant_id: 't', event: 'test', urgent: false, total: 1, target: { timezone: 'Asia/Ulaanbaatar', devices }, items: [],
+      message_id: 'm', tenant_id: 't', language: 'mn', event: 'test', urgent: false, total: 1, target: { timezone: 'Asia/Ulaanbaatar', devices }, items: [],
     };
     const dropped: string[] = [];
     const run = (codes: Record<string, number>) =>

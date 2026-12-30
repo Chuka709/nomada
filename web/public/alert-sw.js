@@ -16,7 +16,7 @@ async function show(data) {
     body: text(data.body, ''),
     // Далд хуудас ижил tag-аар түрүүлж харуулсан бол чимээгүй солигдоно: хоёр удаа гарахгүй.
     tag: text(data.tag, 'nomada'),
-    lang: 'mn',
+    lang: text(data.lang, 'mn'),
     icon: '/apple-icon.png',
     requireInteraction: data.severity === 'critical',
     data: { path: text(data.path, '/alerts') },

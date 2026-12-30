@@ -16,7 +16,7 @@ const doc = (x: Partial<InvoiceDoc> = {}): InvoiceDoc => ({
 });
 const pages = (b: Buffer): number => b.toString('latin1').match(/\/Type \/Page\b/g)?.length ?? 0;
 const mail = (kind: InvoiceMail['kind'], d = doc(), outstanding = d.total): InvoiceMail => ({
-  tenant_id: 't', invoice_id: 'i', kind, user_id: 'u', attempt: 1, queued_at: new Date(0), email: 'a@b.test', name: 'А', outstanding, doc: d, message_id: 'm',
+  tenant_id: 't', invoice_id: 'i', kind, user_id: 'u', attempt: 1, queued_at: new Date(0), email: 'a@b.test', name: 'А', outstanding, doc: d, message_id: 'm', language: 'mn',
 });
 
 describe('нэхэмжлэлийн файл', () => {

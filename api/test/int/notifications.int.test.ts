@@ -224,6 +224,26 @@ describe('миний мэдэгдэл', () => {
     expect(own.deliveries.map((d) => d.recipient)).toEqual([limited.displayName]);
   });
 
+  it('хүлээн авагчийн хэлээр: `languages` функцтэй байгууллагад, хэлээ сольсны дараа шууд', async () => {
+    const staff = 'fa000000-0000-7000-8000-000000000033';
+    await owner.query(`INSERT INTO platform.staff (id, idp_subject, email, display_name, role) VALUES ($1, 'kc-mail-lang', 'mail-lang@staff.test', 'x', 'super_admin') ON CONFLICT DO NOTHING`, [staff]);
+    await owner.query(`INSERT INTO tenant_flags (tenant_id, flag, enabled_by) VALUES ($1, 'languages', $2)`, [t.tenant.id, staff]);
+    await owner.query(`UPDATE users SET language = 'en' WHERE id = $1`, [limited.id]);
+    try {
+      for (const who of [limited, boss]) {
+        await api.put(ME, who, settings());
+        expect((await api.post(`${ME}/test`, who, { channel: 'email' })).statusCode).toBe(202);
+      }
+      await soon(() => { expect(mails).toHaveLength(2); });
+      const to = (email: string): string => mails.find((m) => m.includes(email)) ?? '';
+      expect(to(limited.email)).toContain('Subject: Test notification');
+      expect(to(boss.email)).not.toContain('Test notification');
+    } finally {
+      await owner.query(`DELETE FROM tenant_flags WHERE tenant_id = $1 AND flag = 'languages'`, [t.tenant.id]);
+      await owner.query('UPDATE users SET language = NULL WHERE id = $1', [limited.id]);
+    }
+  });
+
   it('туршилт: үр дүн харагдана, 15 с-д нэг', async () => {
     expect((await api.post(`${ME}/test`, boss, { channel: 'email' })).statusCode).toBe(202);
     await soon(async () => { expect((await me()).email.last_test).toMatchObject({ status: 'sent' }); });
