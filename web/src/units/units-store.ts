@@ -57,6 +57,12 @@ interface UnitsState {
 
 const timeOf = (u: UnitState): number => (u.device_time ? Date.parse(u.device_time) : 0);
 
+/** Дохио алдахаас өмнөх цэг хоцорч ирсэн: байршил нь шинэчлэгдэнэ, дохиогүй хэвээр. API-ийн хариу өөрөө мэднэ. */
+const stillLost = (u: UnitState, prev: UnitState | undefined): UnitState =>
+  prev?.no_fix_since && u.no_fix_since === undefined && Date.parse(prev.no_fix_since) > timeOf(u)
+    ? { ...u, no_fix_since: prev.no_fix_since, gps_lost: prev.gps_lost, moving: u.moving && !prev.gps_lost }
+    : u;
+
 export const createUnitsStore = () =>
   createStore<UnitsState>()((set, get) => ({
     units: new Map(),
@@ -78,7 +84,7 @@ export const createUnitsStore = () =>
         const prev = (next ?? cur).get(u.unit_id);
         if (!prev?.position || timeOf(u) >= timeOf(prev)) {
           next ??= new Map(cur);
-          next.set(u.unit_id, wired(u, info));
+          next.set(u.unit_id, stillLost(wired(u, info), prev));
           continue;
         }
         // Хуучин цэг (давтагдсан эсвэл төхөөрөмжийн цаг хойшилсон): байршлыг солихгүй, гэхдээ шинэ мессеж бол

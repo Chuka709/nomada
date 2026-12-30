@@ -165,6 +165,10 @@ describe('store.expire', () => {
       no_fix_since: '2026-12-15T10:01:00Z',
       connection: { status: 'online', last_message_at: '2026-12-15T10:06:00Z' },
     });
+    // Дохио алдахаас өмнөх цэг хоцорч ирэв.
+    store.getState().upsert(parsePublication({ positions: [pos(U1, '2026-12-15T10:00:30Z')] }));
+    expect(status()).toBe('no_gps');
+    expect(store.getState().units.get(U1)?.device_time).toBe('2026-12-15T10:00:30Z');
     // Мэдээлэл огт ирэхээ больвол «холболтгүй» нь илүү чухал.
     store.getState().expire(Date.parse('2026-12-15T10:30:00Z'));
     expect(status()).toBe('offline');
