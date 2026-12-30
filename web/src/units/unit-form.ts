@@ -1,6 +1,7 @@
 // Машин бүртгэх/засах маягт (M06, дизайн систем: ScreenUnitForm): маягтын утга ↔ API (`POST /v1/units`,
 // `PATCH /v1/units/{id}`). Маягт бүх утгыг текстээр хадгална; илгээхдээ API-ийн төрөлд хөрвүүлж шалгана.
 // Засахад зөвхөн өөрчлөгдсөн талбарыг (хоосолсныг `null`) илгээнэ — өөр хүний зэрэг хийсэн засварыг дарахгүй.
+import { httpText } from '@/ui/http-text';
 import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS } from './load-states';
@@ -286,7 +287,7 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
   }
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const fallback = res.status === 403 ? tr('Машин засах эрх танд алга') : `HTTP ${String(res.status)}`;
+    const fallback = res.status === 403 ? tr('Машин засах эрх танд алга') : httpText(res.status);
     throw new UnitSaveError(messageOf(body) ?? fallback, res.status);
   }
   return body;

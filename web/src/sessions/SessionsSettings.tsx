@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Нэвтэрсэн төхөөрөмж: өөрийн нээлттэй нэвтрэлтүүд, танихгүйг нь гаргах.
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { Switch } from '@/notifications/Switch';
@@ -48,7 +49,7 @@ export default function SessionsSettings() {
     setNotice(null);
     try {
       await endSession(s.id);
-      setNotice({ text: `${deviceName(s)} төхөөрөмжөөс гаргалаа` });
+      setNotice({ text: t('{0} төхөөрөмжөөс гаргалаа', deviceName(s)) });
     } catch (err) {
       // Аль хэдийн гарсан: жагсаалт шинэчлэгдэхэд алга болно.
       setNotice({ text: handle(err), bad: !(err instanceof GeofencesError && err.status === 404) });
@@ -63,7 +64,7 @@ export default function SessionsSettings() {
     try {
       await setNewDeviceMail(on);
       setList((l) => l && { ...l, new_device_mail: on });
-      setNotice({ text: on ? 'И-мэйл мэдэгдлийг асаалаа' : 'И-мэйл мэдэгдлийг унтраалаа' });
+      setNotice({ text: on ? t('И-мэйл мэдэгдлийг асаалаа') : t('И-мэйл мэдэгдлийг унтраалаа') });
     } catch (err) {
       setNotice({ text: handle(err), bad: true });
     }
@@ -76,8 +77,8 @@ export default function SessionsSettings() {
     <section className="settings-main nt" aria-labelledby="ss-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="ss-title">Нэвтэрсэн төхөөрөмж</h1>
-          <p className="nm-muted">Таны бүртгэлээр Nomada нээлттэй байгаа хөтчүүд.</p>
+          <h1 id="ss-title">{t('Нэвтэрсэн төхөөрөмж')}</h1>
+          <p className="nm-muted">{t('Таны бүртгэлээр Nomada нээлттэй байгаа хөтчүүд.')}</p>
         </div>
       </header>
       <p className={`settings-main__notice${notice?.bad ? ' is-bad' : ''}`} role="status" aria-live="polite">
@@ -110,11 +111,11 @@ export default function SessionsSettings() {
             <div className="nt-card">
               <div className="nt-row">
                 <span>
-                  Бусад бүх төхөөрөмжөөс гарах
+                  {t('Бусад бүх төхөөрөмжөөс гарах')}
                   <span className="nm-muted nt-sub">
                     {push > 0
-                      ? `${String(push)} хөтөч анхааруулгын мэдэгдэл авч байна. Тэдгээр ч зогсоно`
-                      : 'Зөвхөн энэ төхөөрөмж нэвтэрсэн хэвээр үлдэнэ'}
+                      ? t('{0} хөтөч анхааруулгын мэдэгдэл авч байна. Тэдгээр ч зогсоно', String(push))
+                      : t('Зөвхөн энэ төхөөрөмж нэвтэрсэн хэвээр үлдэнэ')}
                   </span>
                 </span>
                 <button
@@ -125,7 +126,7 @@ export default function SessionsSettings() {
                     setAsking(true);
                   }}
                 >
-                  Бүгдийг гаргах
+                  {t('Бүгдийг гаргах')}
                 </button>
               </div>
             </div>
@@ -133,24 +134,25 @@ export default function SessionsSettings() {
           <div className="nt-card">
             <div className="nt-row">
               <span>
-                Шинэ төхөөрөмжөөс нэвтрэхэд и-мэйл авах
+                {t('Шинэ төхөөрөмжөөс нэвтрэхэд и-мэйл авах')}
                 <span className="nm-muted nt-sub">
-                  Урьд нэвтэрч байгаагүй хөтчөөс нэвтрэхэд илгээнэ. Нууц цонх ч шинэд тооцогдоно
+                  {t('Урьд нэвтэрч байгаагүй хөтчөөс нэвтрэхэд илгээнэ. Нууц цонх ч шинэд тооцогдоно')}
                 </span>
               </span>
               <Switch
                 on={list.new_device_mail}
-                label="Шинэ төхөөрөмжөөс нэвтрэхэд и-мэйл авах"
+                label={t('Шинэ төхөөрөмжөөс нэвтрэхэд и-мэйл авах')}
                 disabled={busy !== null}
                 onToggle={() => void toggleMail(!list.new_device_mail)}
               />
             </div>
           </div>
           <div className="nt-card">
-            <h2>Танихгүй төхөөрөмж байна уу?</h2>
+            <h2>{t('Танихгүй төхөөрөмж байна уу?')}</h2>
             <p>
-              Гаргаад нууц үгээ солино уу. Эндээс гараад, нэвтрэх хуудасны «Нууц үгээ мартсан уу?» холбоосоор шинэ нууц
-              үг тавина.
+              {t(
+                'Гаргаад нууц үгээ солино уу. Эндээс гараад, нэвтрэх хуудасны «Нууц үгээ мартсан уу?» холбоосоор шинэ нууц үг тавина.',
+              )}
             </p>
           </div>
         </>
@@ -162,7 +164,7 @@ export default function SessionsSettings() {
           }}
           onDone={() => {
             setAsking(false);
-            setNotice({ text: 'Бусад бүх төхөөрөмжөөс гаргалаа' });
+            setNotice({ text: t('Бусад бүх төхөөрөмжөөс гаргалаа') });
             void load();
           }}
           onError={handle}
@@ -190,10 +192,12 @@ function EndOthers({
     <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          Бусад бүх төхөөрөмжөөс гарах уу?
+          {t('Бусад бүх төхөөрөмжөөс гарах уу?')}
         </h2>
         <p className="nm-muted">
-          Тэдгээр дээр дахин нэвтрэх шаардлагатай болно. Хадгалаагүй ажил алдагдаж, анхааруулгын мэдэгдэл очихоо болино.
+          {t(
+            'Тэдгээр дээр дахин нэвтрэх шаардлагатай болно. Хадгалаагүй ажил алдагдаж, анхааруулгын мэдэгдэл очихоо болино.',
+          )}
         </p>
         {error && (
           <p className="uf-dialog__error" role="alert">
@@ -203,7 +207,7 @@ function EndOthers({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose} autoFocus>
-          Болих
+          {t('Болих')}
         </button>
         <button
           type="button"
@@ -217,7 +221,7 @@ function EndOthers({
             });
           }}
         >
-          {busy ? 'Гаргаж байна…' : 'Бүгдийг гаргах'}
+          {busy ? t('Гаргаж байна…#төхөөрөмж') : t('Бүгдийг гаргах')}
         </button>
       </div>
     </dialog>

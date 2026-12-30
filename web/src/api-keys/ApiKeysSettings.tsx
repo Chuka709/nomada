@@ -1,6 +1,8 @@
 'use client';
 
 // Тохиргоо → API түлхүүр: TMS, ERP зэрэг гадны систем захиалгаа шууд илгээх, унших (docs/16, ADR-0021 §8).
+import { rich } from '@/i18n/rich';
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { PickList } from '@/alerts/PickList';
@@ -75,10 +77,11 @@ export default function ApiKeysSettings() {
     <section className="settings-main" aria-labelledby="ak-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="ak-title">API түлхүүр</h1>
+          <h1 id="ak-title">{t('API түлхүүр')}</h1>
           <p className="nm-muted">
-            ERP, TMS систем тань энэ түлхүүрээр машины байршил, зам, анхааруулгыг уншиж, захиалгаа шууд илгээнэ. Систем
-            бүрд тусдаа түлхүүр үүсгэвэл нэгийг нь цуцлахад бусад нь хэвийн ажиллана.
+            {t(
+              'ERP, TMS систем тань энэ түлхүүрээр машины байршил, зам, анхааруулгыг уншиж, захиалгаа шууд илгээнэ. Систем бүрд тусдаа түлхүүр үүсгэвэл нэгийг нь цуцлахад бусад нь хэвийн ажиллана.',
+            )}
           </p>
         </div>
         {keys !== null && !block && (
@@ -89,7 +92,7 @@ export default function ApiKeysSettings() {
               show({ what: 'edit', key: null });
             }}
           >
-            Түлхүүр үүсгэх
+            {t('Түлхүүр үүсгэх')}
           </button>
         )}
       </header>
@@ -97,21 +100,21 @@ export default function ApiKeysSettings() {
         {notice}
       </p>
       {block && <TenantBlockedNotice block={block} />}
-      {!block && keys === null && failed === null && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && keys === null && failed === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && failed !== null && (
         <div className="nm-empty" role="alert">
-          <p>{failed.forbidden ? 'API түлхүүрийг байгууллагын эзэн удирдана' : failed.text}</p>
+          <p>{failed.forbidden ? t('API түлхүүрийг байгууллагын эзэн удирдана') : failed.text}</p>
           {!failed.forbidden && (
             <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
           )}
         </div>
       )}
       {!block && keys?.length === 0 && (
         <div className="nm-empty">
-          <p className="nm-strong">API түлхүүр алга</p>
-          <p className="nm-muted">Nomada-г өөр системтэй холбохгүй бол энэ хэсэг хэрэггүй.</p>
+          <p className="nm-strong">{t('API түлхүүр алга')}</p>
+          <p className="nm-muted">{t('Nomada-г өөр системтэй холбохгүй бол энэ хэсэг хэрэггүй.')}</p>
         </div>
       )}
       {!block && keys !== null && keys.length > 0 && (
@@ -119,12 +122,12 @@ export default function ApiKeysSettings() {
           <table className="nm-table uf-table ar-table">
             <thead>
               <tr>
-                <th>Түлхүүр</th>
-                <th>Эрх</th>
-                <th>Төлөв</th>
-                <th>30 хоногийн хэрэглээ</th>
+                <th>{t('Түлхүүр#нэг')}</th>
+                <th>{t('Эрх')}</th>
+                <th>{t('Төлөв')}</th>
+                <th>{t('30 хоногийн хэрэглээ')}</th>
                 <th>
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{t('Үйлдэл')}</span>
                 </th>
               </tr>
             </thead>
@@ -150,23 +153,25 @@ export default function ApiKeysSettings() {
                     <button
                       type="button"
                       className="ak-use nm-num"
-                      aria-label={`${k.name}: ${count(k.usage_30d.requests)} хүсэлт, хэрэглээг харах`}
+                      aria-label={t('{0}: {1} хүсэлт, хэрэглээг харах', k.name, count(k.usage_30d.requests))}
                       onClick={() => {
                         show({ what: 'usage', key: k });
                       }}
                     >
-                      {count(k.usage_30d.requests)} хүсэлт
+                      {t('{0} хүсэлт', count(k.usage_30d.requests))}
                     </button>
                     {k.usage_30d.errors > 0 && (
-                      <span className="wh-bad ar-table__text nm-num">{count(k.usage_30d.errors)} алдаатай</span>
+                      <span className="wh-bad ar-table__text nm-num">
+                        {t('{0} алдаатай', count(k.usage_30d.errors))}
+                      </span>
                     )}
                   </td>
                   <td className="is-num uf-table__actions">
                     {(
                       [
-                        ['edit', 'Засах'],
-                        ['rotate', 'Солих'],
-                        ['revoke', 'Цуцлах'],
+                        ['edit', t('Засах')],
+                        ['rotate', t('Солих')],
+                        ['revoke', t('Цуцлах#түлхүүр')],
                       ] as const
                     )
                       .filter(([what]) => what !== 'rotate' || k.status !== 'expired')
@@ -202,7 +207,7 @@ export default function ApiKeysSettings() {
           }}
           onSaved={(k) => {
             close();
-            setNotice(`«${k.name}» түлхүүрийг хадгаллаа`);
+            setNotice(t('«{0}» түлхүүрийг хадгаллаа', k.name));
           }}
         />
       )}
@@ -219,43 +224,45 @@ export default function ApiKeysSettings() {
         />
       )}
       {open?.what === 'secret' && (
-        <Dialog key={open.made.key} title={`«${open.made.api_key.name}» — API түлхүүр`} onClose={close}>
+        <Dialog key={open.made.key} title={t('«{0}» — API түлхүүр', open.made.api_key.name)} onClose={close}>
           <div className="nm-dialog__body uf-dialog__fields">
-            <p>Түлхүүрийг одоо хуулж, системдээ хадгална уу. Дахин харуулахгүй.</p>
+            <p>{t('Түлхүүрийг одоо хуулж, системдээ хадгална уу. Дахин харуулахгүй.')}</p>
             <SecretBox value={open.made.key} />
             <p className="nm-muted">
-              Хүсэлт бүрийн <code>X-API-Key</code> толгойд өгнө.
+              {rich(t('Хүсэлт бүрийн {0} толгойд өгнө.'), <code>X-API-Key</code>)}
               {open.made.api_key.scopes.includes('states:read') && (
-                <>
-                  {' '}
-                  Бүх машины сүүлийн байршлыг <code>GET /v1/states</code> нэг хүсэлтээр буцаана.
-                </>
+                <> {rich(t('Бүх машины сүүлийн байршлыг {0} нэг хүсэлтээр буцаана.'), <code>GET /v1/states</code>)}</>
               )}
               {open.made.api_key.scopes.includes('orders:write') && (
                 <>
                   {' '}
-                  Захиалгуудаа <code>POST /v1/orders/batch</code> руу илгээнэ: <code>external_id</code> нь ижил бол
-                  шинэчилж, давхардуулахгүй.
+                  {rich(
+                    t('Захиалгуудаа {0} руу илгээнэ: {1} нь ижил бол шинэчилж, давхардуулахгүй.'),
+                    <code>POST /v1/orders/batch</code>,
+                    <code>external_id</code>,
+                  )}
                 </>
               )}
             </p>
           </div>
           <div className="nm-dialog__footer">
             <button type="button" className="nm-btn nm-btn--primary" onClick={close}>
-              Хадгалсан, хаах
+              {t('Хадгалсан, хаах')}
             </button>
           </div>
         </Dialog>
       )}
       {open?.what === 'revoke' && (
         <Confirm
-          title={`«${open.key.name}» түлхүүрийг цуцлах уу?`}
-          text="Энэ түлхүүрийг ашигладаг систем шууд холбогдохоо болино. Буцаах боломжгүй. Илгээсэн захиалгууд хэвээр үлдэнэ."
-          action="Түлхүүрийг цуцлах"
+          title={t('«{0}» түлхүүрийг цуцлах уу?', open.key.name)}
+          text={t(
+            'Энэ түлхүүрийг ашигладаг систем шууд холбогдохоо болино. Буцаах боломжгүй. Илгээсэн захиалгууд хэвээр үлдэнэ.',
+          )}
+          action={t('Түлхүүрийг цуцлах')}
           run={() => revokeApiKey(open.key.id)}
           onDone={() => {
             close();
-            setNotice(`«${open.key.name}» түлхүүрийг цуцаллаа`);
+            setNotice(t('«{0}» түлхүүрийг цуцаллаа', open.key.name));
           }}
           onClose={close}
           onError={handle}
@@ -268,28 +275,30 @@ export default function ApiKeysSettings() {
 function limitsText(k: ApiKey): string {
   const groups =
     k.groups === null
-      ? 'Бүх машин'
+      ? t('Бүх машин')
       : k.groups.length === 0
-        ? 'Бүлэг нь устсан тул машин харахгүй'
-        : `Бүлэг: ${k.groups.map((g) => g.name).join(', ')}`;
+        ? t('Бүлэг нь устсан тул машин харахгүй')
+        : t('Бүлэг: {0}', k.groups.map((g) => g.name).join(', '));
   return k.allowed_ips.length === 0 ? groups : `${groups} · IP: ${k.allowed_ips.join(', ')}`;
 }
 
 function KeyStatus({ k, now }: { k: ApiKey; now: Date }) {
-  const used = k.last_used_at ? `Сүүлд ${whenText(k.last_used_at, now)}` : 'Ашиглаж эхлээгүй';
+  const used = k.last_used_at ? t('Сүүлд {0}', whenText(k.last_used_at, now)) : t('Ашиглаж эхлээгүй');
   return (
     <>
-      {k.status === 'active' && 'Идэвхтэй'}
-      {k.status === 'expired' && <span className="wh-bad">Хугацаа дууссан. Засаж сунгана</span>}
-      {k.status === 'idle' && <span className="wh-bad">90 хоног ашиглаагүй тул зогссон. Солиод дахин ашиглана</span>}
+      {k.status === 'active' && t('Идэвхтэй#түлхүүр')}
+      {k.status === 'expired' && <span className="wh-bad">{t('Хугацаа дууссан. Засаж сунгана')}</span>}
+      {k.status === 'idle' && (
+        <span className="wh-bad">{t('90 хоног ашиглаагүй тул зогссон. Солиод дахин ашиглана')}</span>
+      )}
       <span className="nm-muted ar-table__text nm-num ak-nowrap">{used}</span>
       {k.last_used_ip && <span className="nm-muted ar-table__text nm-num">{k.last_used_ip}</span>}
       {k.status === 'active' && k.expires_at && (
-        <span className="nm-muted ar-table__text nm-num">{whenText(k.expires_at, now)} хүртэл хүчинтэй</span>
+        <span className="nm-muted ar-table__text nm-num">{t('{0} хүртэл хүчинтэй', whenText(k.expires_at, now))}</span>
       )}
       {k.previous_expires_at && (
         <span className="nm-muted ar-table__text nm-num">
-          Хуучин түлхүүр {whenText(k.previous_expires_at, now)} хүртэл ажиллана
+          {t('Хуучин түлхүүр {0} хүртэл ажиллана', whenText(k.previous_expires_at, now))}
         </span>
       )}
     </>
@@ -340,7 +349,7 @@ function EditDialog({
       buildTree(groups).map((n) => ({
         id: n.group.id,
         name: n.group.name,
-        note: `${String(n.group.unit_count)} машин`,
+        note: t('{0} машин', String(n.group.unit_count)),
         depth: n.depth,
       })),
     [groups],
@@ -349,15 +358,15 @@ function EditDialog({
   const submit = async () => {
     const list = parseIps(ips);
     if (scopes.length === 0) {
-      setError('Дор хаяж нэг эрх сонгоно уу');
+      setError(t('Дор хаяж нэг эрх сонгоно уу'));
       return;
     }
     if (!all && groupIds.length === 0) {
-      setError('Дор хаяж нэг бүлэг сонгоно уу');
+      setError(t('Дор хаяж нэг бүлэг сонгоно уу'));
       return;
     }
     if (list.length > MAX_IPS) {
-      setError(`IP хаяг ${String(MAX_IPS)}-оос олон байж болохгүй`);
+      setError(t('IP хаяг {0}-оос олон байж болохгүй', String(MAX_IPS)));
       return;
     }
     setBusy(true);
@@ -380,7 +389,7 @@ function EditDialog({
   };
 
   return (
-    <Dialog title={apiKey ? 'API түлхүүр засах' : 'API түлхүүр үүсгэх'} onClose={onClose}>
+    <Dialog title={apiKey ? t('API түлхүүр засах') : t('API түлхүүр үүсгэх')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -388,14 +397,14 @@ function EditDialog({
         }}
       >
         <div className="nm-dialog__body uf-dialog__fields ak-form">
-          <Field label="Нэр" hint="Аль систем ашиглахыг бичнэ. Түүхэнд энэ нэрээр харагдана">
+          <Field label={t('Нэр')} hint={t('Аль систем ашиглахыг бичнэ. Түүхэнд энэ нэрээр харагдана')}>
             {(id) => (
               <input
                 id={id}
                 className="nm-input"
                 maxLength={100}
                 required
-                placeholder="ERP систем"
+                placeholder={t('ERP систем')}
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -404,8 +413,8 @@ function EditDialog({
             )}
           </Field>
           <fieldset className="ak-set">
-            <legend className="nm-field__label">Эрх</legend>
-            <p className="nm-muted ak-note">Системд хэрэгтэйг нь л сонгоно уу</p>
+            <legend className="nm-field__label">{t('Эрх')}</legend>
+            <p className="nm-muted ak-note">{t('Системд хэрэгтэйг нь л сонгоно уу')}</p>
             {SCOPE_GROUPS.map((g) => (
               <div key={g.title} role="group" aria-label={g.title} className="ak-scopes">
                 <span className="ak-scopes__title">{g.title}</span>
@@ -426,7 +435,7 @@ function EditDialog({
             ))}
           </fieldset>
           <fieldset className="ak-set">
-            <legend className="nm-field__label">Аль машин</legend>
+            <legend className="nm-field__label">{t('Аль машин')}</legend>
             <div className="nm-segmented">
               {[true, false].map((v) => (
                 <button
@@ -437,23 +446,23 @@ function EditDialog({
                     setAll(v);
                   }}
                 >
-                  {v ? 'Бүх машин' : 'Сонгосон бүлэг'}
+                  {v ? t('Бүх машин') : t('Сонгосон бүлэг')}
                 </button>
               ))}
             </div>
             {!all && (
               <PickList
-                label="Бүлэг"
-                hint="Дэд бүлгийн машин ч орно. Геозон, машинд оноогоогүй захиалга үргэлж харагдана"
+                label={t('Бүлэг#олон')}
+                hint={t('Дэд бүлгийн машин ч орно. Геозон, машинд оноогоогүй захиалга үргэлж харагдана')}
                 options={options}
                 value={groupIds}
                 max={MAX_GROUPS}
-                empty="Бүлэг үүсгээгүй байна"
+                empty={t('Бүлэг үүсгээгүй байна')}
                 onChange={setGroupIds}
               />
             )}
           </fieldset>
-          <Field label="Хүчинтэй хугацаа" hint="90 хоног огт ашиглаагүй түлхүүр өөрөө зогсоно">
+          <Field label={t('Хүчинтэй хугацаа')} hint={t('90 хоног огт ашиглаагүй түлхүүр өөрөө зогсоно')}>
             {(id) => (
               <select
                 id={id}
@@ -465,21 +474,21 @@ function EditDialog({
               >
                 {apiKey && (
                   <option value="keep">
-                    Хэвээр ({apiKey.expires_at ? whenText(apiKey.expires_at, new Date()) : 'хугацаагүй'})
+                    {t('Хэвээр ({0})', apiKey.expires_at ? whenText(apiKey.expires_at, new Date()) : t('хугацаагүй'))}
                   </option>
                 )}
                 {(['90', '365', 'never'] as const).map((e) => (
                   <option key={e} value={e}>
-                    {apiKey && e !== 'never' ? `Өнөөдрөөс ${EXPIRY_LABEL[e]}` : EXPIRY_LABEL[e]}
+                    {apiKey && e !== 'never' ? t('Өнөөдрөөс {0}', EXPIRY_LABEL[e]) : EXPIRY_LABEL[e]}
                   </option>
                 ))}
               </select>
             )}
           </Field>
           <Field
-            label="Зөвшөөрөх IP хаяг"
+            label={t('Зөвшөөрөх IP хаяг')}
             optional
-            hint="Мөр бүрд нэг хаяг эсвэл сүлжээ. Хоосон бол хаанаас ч холбогдоно"
+            hint={t('Мөр бүрд нэг хаяг эсвэл сүлжээ. Хоосон бол хаанаас ч холбогдоно')}
           >
             {(id) => (
               <textarea
@@ -503,10 +512,10 @@ function EditDialog({
         )}
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-            {busy ? 'Хадгалж байна…' : apiKey ? 'Хадгалах' : 'Үүсгэх'}
+            {busy ? t('Хадгалж байна…') : apiKey ? t('Хадгалах') : t('Үүсгэх')}
           </button>
         </div>
       </form>
@@ -529,9 +538,9 @@ function RotateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <Dialog title={`«${apiKey.name}» түлхүүрийг солих уу?`} onClose={onClose}>
+    <Dialog title={t('«{0}» түлхүүрийг солих уу?', apiKey.name)} onClose={onClose}>
       <div className="nm-dialog__body uf-dialog__fields">
-        <p className="nm-muted">Шинэ түлхүүр гарна. Эрх, хязгаар, хугацаа нь хэвээр.</p>
+        <p className="nm-muted">{t('Шинэ түлхүүр гарна. Эрх, хязгаар, хугацаа нь хэвээр.')}</p>
         <label className="wh-check">
           <input
             type="checkbox"
@@ -541,15 +550,17 @@ function RotateDialog({
               setKeep(e.target.checked);
             }}
           />
-          Хуучин түлхүүрийг 7 хоног зэрэг ажиллуулах
+          {t('Хуучин түлхүүрийг 7 хоног зэрэг ажиллуулах')}
         </label>
         <p className="nm-muted">
           {keep
-            ? 'Системдээ шинэ түлхүүрийг оруулж амжтал холболт тасрахгүй.'
-            : 'Хуучин түлхүүр шууд хүчингүй болно. Түлхүүр алдагдсан бол ингэж солино.'}
+            ? t('Системдээ шинэ түлхүүрийг оруулж амжтал холболт тасрахгүй.')
+            : t('Хуучин түлхүүр шууд хүчингүй болно. Түлхүүр алдагдсан бол ингэж солино.')}
         </p>
         {keep && apiKey.previous_expires_at && (
-          <p className="nm-muted">Өмнө нь сольсон түлхүүр одоо ч ажиллаж байгаа. Дахин солиход тэр нь шууд зогсоно.</p>
+          <p className="nm-muted">
+            {t('Өмнө нь сольсон түлхүүр одоо ч ажиллаж байгаа. Дахин солиход тэр нь шууд зогсоно.')}
+          </p>
         )}
         {error && (
           <p className="uf-dialog__error" role="alert">
@@ -559,7 +570,7 @@ function RotateDialog({
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-          Болих
+          {t('Болих')}
         </button>
         <button
           type="button"
@@ -573,7 +584,7 @@ function RotateDialog({
             });
           }}
         >
-          Солих
+          {t('Солих')}
         </button>
       </div>
     </Dialog>

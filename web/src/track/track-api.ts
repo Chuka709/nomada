@@ -1,6 +1,7 @@
 // M01 «Трек»: `/v1/units/{id}/track`-аас цэгүүдийг cursor-оор татаж, тоглуулагчид хэрэгтэй багц массив болгоно
 // (250k цэгт объект биш — Float64Array). Хугацааны хүрээ, статистик, тоглуулагчийн байрлалын тооцоо энд —
 // React-гүй, тестлэгдэхүйц.
+import { httpText } from '@/ui/http-text';
 import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { addDays, dateTime, userZone, zonedMs } from '@/ui/zone';
@@ -93,7 +94,7 @@ export async function getTrackJson(
         ? tr('Машин олдсонгүй эсвэл харах эрх танд алга')
         : res.status === 503
           ? unavailable
-          : `HTTP ${String(res.status)}`;
+          : httpText(res.status);
     throw new TrackError(messageOf(body) ?? fallback, res.status);
   }
   return body;

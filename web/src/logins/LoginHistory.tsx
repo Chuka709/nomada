@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Нэвтрэлтийн түүх (M09): ажилтан, жолооч хэзээ, хаанаас нэвтэрсэн, амжилтгүй оролдлого. Зөвхөн уншина.
+import { t } from '@/i18n/t';
 import { useEffect, useState } from 'react';
 import { dayTitle } from '@/audit/audit-text';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -80,10 +81,11 @@ export default function LoginHistory({ who }: { who: string }) {
     <section className="settings-main" aria-labelledby="lh-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="lh-title">Нэвтрэлтийн түүх</h1>
+          <h1 id="lh-title">{t('Нэвтрэлтийн түүх')}</h1>
           <p className="nm-muted">
-            Ажилтан, жолооч хэзээ, хаанаас нэвтэрсэн, хэн нэвтрэх гэж оролдоод чадаагүй. 90 хоног хадгална. Жолоочийн
-            апп нэг нэвтэрснээ удаан санадаг тул аппаа нээх бүрд бичигдэхгүй.
+            {t(
+              'Ажилтан, жолооч хэзээ, хаанаас нэвтэрсэн, хэн нэвтрэх гэж оролдоод чадаагүй. 90 хоног хадгална. Жолоочийн апп нэг нэвтэрснээ удаан санадаг тул аппаа нээх бүрд бичигдэхгүй.',
+            )}
           </p>
         </div>
       </header>
@@ -91,17 +93,17 @@ export default function LoginHistory({ who }: { who: string }) {
         <div className="au-filters lh-filters" role="search">
           <select
             className="nm-select"
-            aria-label="Хэн"
+            aria-label={t('Хэн')}
             value={filter.who}
             onChange={(e) => {
               patch({ who: e.target.value });
             }}
           >
-            <option value="">Бүх хүн</option>
-            <option value="kind:staff">Бүх ажилтан</option>
-            <option value="kind:driver">Бүх жолооч</option>
-            {driver && <option value={driver}>{driverName ?? 'Сонгосон жолооч'}</option>}
-            <optgroup label="Ажилтан">
+            <option value="">{t('Бүх хүн')}</option>
+            <option value="kind:staff">{t('Бүх ажилтан')}</option>
+            <option value="kind:driver">{t('Бүх жолооч')}</option>
+            {driver && <option value={driver}>{driverName ?? t('Сонгосон жолооч')}</option>}
+            <optgroup label={t('Ажилтан#олон')}>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.display_name || u.email}
@@ -111,19 +113,19 @@ export default function LoginHistory({ who }: { who: string }) {
           </select>
           <select
             className="nm-select"
-            aria-label="Үр дүн"
+            aria-label={t('Үр дүн')}
             value={filter.result}
             onChange={(e) => {
               patch({ result: e.target.value as LoginFilter['result'] });
             }}
           >
-            <option value="">Бүх оролдлого</option>
-            <option value="success">Нэвтэрсэн</option>
-            <option value="failure">Нэвтэрч чадаагүй</option>
+            <option value="">{t('Бүх оролдлого')}</option>
+            <option value="success">{t('Нэвтэрсэн')}</option>
+            <option value="failure">{t('Нэвтэрч чадаагүй')}</option>
           </select>
           <select
             className="nm-select"
-            aria-label="Хугацаа"
+            aria-label={t('Хугацаа')}
             value={filter.days}
             onChange={(e) => {
               patch({ days: DAYS.find((d) => String(d) === e.target.value) ?? 30 });
@@ -131,7 +133,7 @@ export default function LoginHistory({ who }: { who: string }) {
           >
             {DAYS.map((d) => (
               <option key={d} value={d}>
-                Сүүлийн {d} хоног
+                {t('Сүүлийн {0} хоног', d)}
               </option>
             ))}
           </select>
@@ -141,7 +143,7 @@ export default function LoginHistory({ who }: { who: string }) {
         block={block}
         loading={list === null}
         failed={failed}
-        forbidden="Нэвтрэлтийн түүхийг байгууллагын эзэн харна"
+        forbidden={t('Нэвтрэлтийн түүхийг байгууллагын эзэн харна')}
         retry={() => {
           setVersion((v) => v + 1);
         }}
@@ -150,9 +152,11 @@ export default function LoginHistory({ who }: { who: string }) {
         <>
           {list.data.length === 0 && (
             <div className="nm-empty">
-              <p className="nm-strong">Бичлэг алга</p>
+              <p className="nm-strong">{t('Бичлэг алга')}</p>
               <p className="nm-muted">
-                {filter.who || filter.result ? 'Шүүлтээ өөрчилж үзнэ үү.' : 'Энэ хугацаанд хэн ч нэвтрээгүй байна.'}
+                {filter.who || filter.result
+                  ? t('Шүүлтээ өөрчилж үзнэ үү.')
+                  : t('Энэ хугацаанд хэн ч нэвтрээгүй байна.')}
               </p>
             </div>
           )}
@@ -174,7 +178,7 @@ export default function LoginHistory({ who }: { who: string }) {
                 disabled={more.busy}
                 onClick={() => void loadMore(list)}
               >
-                {more.busy ? 'Ачаалж байна…' : 'Өмнөхийг харах'}
+                {more.busy ? t('Ачаалж байна…') : t('Өмнөхийг харах')}
               </button>
               {more.error !== '' && <span role="alert">{more.error}</span>}
             </div>
@@ -196,13 +200,11 @@ function Row({ a }: { a: Attempt }) {
       <div className="au-item__body">
         <p className="au-item__title">
           <span className="nm-strong">{e.user.name || e.user.email}</span>
-          {e.user.driver_id && <span className="nm-tag">Жолооч</span>}
+          {e.user.driver_id && <span className="nm-tag">{t('Жолооч#нэг')}</span>}
           <span className={e.failure === null ? 'nm-muted' : 'lh-failed'}>{resultText(e)}</span>
         </p>
         {a.count > 1 && (
-          <p className="nm-muted">
-            {a.count} удаа{a.since !== a.time && `, ${a.since} цагаас хойш`}
-          </p>
+          <p className="nm-muted">{t('{0} удаа{1}', a.count, a.since !== a.time && t(', {0} цагаас хойш', a.since))}</p>
         )}
       </div>
       <div className="au-item__who">

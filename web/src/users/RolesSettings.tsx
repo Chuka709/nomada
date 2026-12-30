@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Үүрэг (M09): анхны үүргүүд өөрчлөгдөхгүй, байгууллага өөрийн үүргийг эрхүүдээс угсарна.
+import { t } from '@/i18n/t';
 import { useState } from 'react';
 import { Confirm, Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
@@ -45,10 +46,11 @@ export default function RolesSettings() {
     <section className="settings-main" aria-labelledby="ro-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="ro-title">Үүрэг</h1>
+          <h1 id="ro-title">{t('Үүрэг')}</h1>
           <p className="nm-muted">
-            Үүрэг нь хүн юу хийж чадахыг тодорхойлно. Анхны үүргүүд өөрчлөгдөхгүй; өөр хослол хэрэгтэй бол хуулж
-            өөрийнхөө үүргийг үүсгэнэ.
+            {t(
+              'Үүрэг нь хүн юу хийж чадахыг тодорхойлно. Анхны үүргүүд өөрчлөгдөхгүй; өөр хослол хэрэгтэй бол хуулж өөрийнхөө үүргийг үүсгэнэ.',
+            )}
           </p>
         </div>
         {ready && (
@@ -59,7 +61,7 @@ export default function RolesSettings() {
               show({ what: 'edit', role: null, from: null });
             }}
           >
-            Үүрэг үүсгэх
+            {t('Үүрэг үүсгэх')}
           </button>
         )}
       </header>
@@ -70,7 +72,7 @@ export default function RolesSettings() {
         block={block}
         loading={data === null}
         failed={failed}
-        forbidden="Үүргүүдийг байгууллагын эзэн удирдана"
+        forbidden={t('Үүргүүдийг байгууллагын эзэн удирдана')}
         retry={() => void refresh()}
       />
       {ready && (
@@ -78,11 +80,11 @@ export default function RolesSettings() {
           <table className="nm-table uf-table ar-table">
             <thead>
               <tr>
-                <th>Үүрэг</th>
-                <th>Эрх</th>
-                <th className="is-num">Хүн</th>
+                <th>{t('Үүрэг#нэг')}</th>
+                <th>{t('Эрх')}</th>
+                <th className="is-num">{t('Хүн')}</th>
                 <th>
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{t('Үйлдэл')}</span>
                 </th>
               </tr>
             </thead>
@@ -92,7 +94,7 @@ export default function RolesSettings() {
                   <td>
                     <span className="nm-strong">{r.name}</span>
                     <span className="nm-muted ar-table__text">
-                      {r.builtin === null ? 'Өөрийн үүрэг' : 'Анхны үүрэг'}
+                      {r.builtin === null ? t('Өөрийн үүрэг') : t('Анхны үүрэг')}
                     </span>
                   </td>
                   <td className="us-perms">{permissionsText(r.permissions)}</td>
@@ -102,34 +104,34 @@ export default function RolesSettings() {
                       <button
                         type="button"
                         className="nm-btn nm-btn--ghost nm-btn--sm"
-                        aria-label={`Засах: ${r.name}`}
+                        aria-label={t('Засах: {0}', r.name)}
                         onClick={() => {
                           show({ what: 'edit', role: r, from: null });
                         }}
                       >
-                        Засах
+                        {t('Засах')}
                       </button>
                     )}
                     <button
                       type="button"
                       className="nm-btn nm-btn--ghost nm-btn--sm"
-                      aria-label={`Хуулах: ${r.name}`}
+                      aria-label={t('Хуулах: {0}', r.name)}
                       onClick={() => {
                         show({ what: 'edit', role: null, from: r });
                       }}
                     >
-                      Хуулах
+                      {t('Хуулах')}
                     </button>
                     {r.editable && r.users === 0 && (
                       <button
                         type="button"
                         className="nm-btn nm-btn--ghost nm-btn--sm uf-table__del"
-                        aria-label={`Устгах: ${r.name}`}
+                        aria-label={t('Устгах: {0}', r.name)}
                         onClick={() => {
                           show({ what: 'remove', role: r });
                         }}
                       >
-                        Устгах
+                        {t('Устгах')}
                       </button>
                     )}
                   </td>
@@ -147,18 +149,18 @@ export default function RolesSettings() {
           onClose={close}
           onError={handle}
           onSaved={(r) => {
-            done(`«${r.name}» үүргийг хадгаллаа`);
+            done(t('«{0}» үүргийг хадгаллаа', r.name));
           }}
         />
       )}
       {open?.what === 'remove' && (
         <Confirm
-          title={`«${open.role.name}» үүргийг устгах уу?`}
-          text="Энэ үүрэгтэй хүн алга. Дараа нь дахин үүсгэж болно."
-          action="Үүргийг устгах"
+          title={t('«{0}» үүргийг устгах уу?', open.role.name)}
+          text={t('Энэ үүрэгтэй хүн алга. Дараа нь дахин үүсгэж болно.')}
+          action={t('Үүргийг устгах')}
           run={() => removeRole(open.role.id)}
           onDone={() => {
-            done(`«${open.role.name}» үүргийг устгалаа`);
+            done(t('«{0}» үүргийг устгалаа', open.role.name));
           }}
           onClose={close}
           onError={handle}
@@ -192,7 +194,7 @@ function RoleDialog({
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     if (picked.length === 0) {
-      setError('Дор хаяж нэг эрх сонгоно уу');
+      setError(t('Дор хаяж нэг эрх сонгоно уу'));
       return;
     }
     setBusy(true);
@@ -205,7 +207,10 @@ function RoleDialog({
     }
   };
   return (
-    <Dialog title={role ? 'Үүрэг засах' : from ? `«${from.name}» үүргээс хуулах` : 'Үүрэг үүсгэх'} onClose={onClose}>
+    <Dialog
+      title={role ? t('Үүрэг засах') : from ? t('«{0}» үүргээс хуулах', from.name) : t('Үүрэг үүсгэх')}
+      onClose={onClose}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -213,14 +218,14 @@ function RoleDialog({
         }}
       >
         <div className="nm-dialog__body uf-dialog__fields ak-form us-form">
-          <Field label="Нэр">
+          <Field label={t('Нэр')}>
             {(id) => (
               <input
                 id={id}
                 className="nm-input"
                 maxLength={100}
                 required
-                placeholder="Ээлжийн ахлах"
+                placeholder={t('Ээлжийн ахлах')}
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -229,7 +234,7 @@ function RoleDialog({
             )}
           </Field>
           {role && role.users > 0 && (
-            <p className="nm-muted">Энэ үүрэгтэй {role.users} хүний эрх хадгалмагц өөрчлөгдөнө.</p>
+            <p className="nm-muted">{t('Энэ үүрэгтэй {0} хүний эрх хадгалмагц өөрчлөгдөнө.', role.users)}</p>
           )}
           {PERMISSION_GROUPS.map((g) => (
             <fieldset key={g.title} className="ak-set">
@@ -248,7 +253,7 @@ function RoleDialog({
                   <span>
                     {i.label}
                     <span className="nm-muted ar-table__text">
-                      {mine.includes(i.id) ? i.note : 'Танд энэ эрх байхгүй тул олгох боломжгүй'}
+                      {mine.includes(i.id) ? i.note : t('Танд энэ эрх байхгүй тул олгох боломжгүй')}
                     </span>
                   </span>
                 </label>
@@ -263,10 +268,10 @@ function RoleDialog({
         )}
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-            {busy ? 'Хадгалж байна…' : role ? 'Хадгалах' : 'Үүсгэх'}
+            {busy ? t('Хадгалж байна…') : role ? t('Хадгалах') : t('Үүсгэх')}
           </button>
         </div>
       </form>
