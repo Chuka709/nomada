@@ -160,4 +160,16 @@ describe('үйлдлийн бүртгэл', () => {
     const now = Date.parse('2026-12-23T02:00:00Z');
     expect(d.map((x) => dayTitle(x.day, TZ, now))).toEqual(['Өнөөдөр', 'Өчигдөр']);
   });
+
+  it('дэмжлэгийн харалт: хэн, хэнээр, ямар шалтгаанаар', () => {
+    const e = entry({
+      actor: { kind: 'support', id: null, name: 'Дорж' },
+      action: 'create',
+      object: { type: 'support_view', id: 's', name: 'Бат' },
+      changes: [{ field: 'reason', new: 'Хүсэлт 12' }],
+    });
+    expect(actorText(e.actor)).toContain('Дорж');
+    expect(actionText(e)).toContain('хэрэглэгчээр нэвтэрч харсан');
+    expect(lines(e, TZ)).toEqual([{ label: 'Шалтгаан', value: { from: null, to: 'Хүсэлт 12' } }]);
+  });
 });

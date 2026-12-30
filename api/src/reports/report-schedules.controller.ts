@@ -5,7 +5,7 @@ import {
 import { z } from 'zod';
 import { Uuid } from '../alerts/rule-schema';
 import { NeedsModule } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 
@@ -128,6 +128,7 @@ export class ReportSchedulesController {
     if (!p.permissions.includes('reports.view')) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get('recipients')
   @Header('Cache-Control', 'no-store')
   async recipients(@CurrentPrincipal() p: Principal): Promise<{ data: Person[] }> {
@@ -138,6 +139,7 @@ export class ReportSchedulesController {
     return { data: data.map((x) => ({ ...x, me: x.id === p.userId })) };
   }
 
+  @SupportView()
   @Get('schedules')
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: ScheduleView[] }> {

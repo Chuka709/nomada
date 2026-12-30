@@ -6431,6 +6431,10 @@ label.rt-free__row {
 .app:has(> .news-bar) {
   grid-template-rows: var(--topbar-height) auto minmax(0, 1fr);
 }
+/* Дэмжлэгийн харах горим ба зарлал зэрэг. */
+.app:has(> .news-bar ~ .news-bar) {
+  grid-template-rows: var(--topbar-height) auto auto minmax(0, 1fr);
+}
 .news-bar {
   position: relative;
   z-index: 5;

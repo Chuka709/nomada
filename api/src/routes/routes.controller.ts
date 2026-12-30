@@ -20,7 +20,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import type { OrderStatus } from '../orders/order-data';
@@ -527,6 +527,7 @@ export class RoutesController {
     if (!p.permissions.includes('orders.manage')) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(
@@ -542,6 +543,7 @@ export class RoutesController {
     return { data, next_cursor: rows.length > q.limit ? (data.at(-1)?.id ?? null) : null };
   }
 
+  @SupportView()
   @Get(':route_id')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('route_id') raw: string): Promise<RouteView> {

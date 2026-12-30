@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import { MapMatcher, MapMatcherUnavailableError } from '../routing/map-matcher';
@@ -152,6 +152,7 @@ export class TrackController {
   private readonly log = new Logger(TrackController.name);
 
   /** OpenAPI `getUnitTrack`: `device_time`-аар өсөхөөр. */
+  @SupportView()
   @Get()
   @AllowApiKey('tracks:read')
   @Header('Cache-Control', 'no-store')
@@ -182,6 +183,7 @@ export class TrackController {
   }
 
   /** OpenAPI `getUnitMatchedTrack` (ADR-0018): зам дээр тааруулсан зураас, таараагүй хэсэг GPS-ээр. Хадгалахгүй. */
+  @SupportView()
   @Get('matched')
   @Header('Cache-Control', 'no-store')
   async matched(

@@ -18,7 +18,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError, escapeParam } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -164,6 +164,7 @@ export class SensorsController {
   private readonly log = new Logger(SensorsController.name);
 
   /** OpenAPI `listUnitSensors`. */
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal, @Param('unit_id') unitParam: string): Promise<{ data: SensorView[]; timezone: string }> {
@@ -236,6 +237,7 @@ export class SensorsController {
   }
 
   /** OpenAPI `suggestUnitSensors`: сүүлийн мессежээс хойш 7 хоногт бодитоор ирсэн параметр ба танигдсан мэдрэгч. */
+  @SupportView()
   @Get('suggestions')
   @Header('Cache-Control', 'no-store')
   async suggestions(
@@ -263,6 +265,7 @@ export class SensorsController {
   }
 
   /** OpenAPI `getUnitSensorSeries`. */
+  @SupportView()
   @Get(':sensor_id/series')
   @Header('Cache-Control', 'no-store')
   async saved(

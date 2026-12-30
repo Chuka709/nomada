@@ -16,6 +16,7 @@ import { ClosingSection } from './ClosingSection';
 import { DataExportSection } from './DataExportSection';
 import { HistorySection } from './HistorySection';
 import { LimitField } from './LimitField';
+import { SupportViewSection } from './SupportViewSection';
 import { StatusTag } from './StatusTag';
 import { monthText, nearLimit, STATUS_EFFECT, STATUS_LABEL, timezoneLabel } from './tenant-text';
 import {
@@ -43,6 +44,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
   const canBilling = useCan('billing.view');
   const canInstall = useCan('installations.manage');
   const canExport = useCan('data_exports.send');
+  const canView = useCan('support_view.start');
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
@@ -178,6 +180,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
       {canBilling && !locked && <ModulesSection tenant={id} onChanged={changed} />}
       {canBilling && <InvoicesSection tenant={id} name={t.name} onChanged={changed} />}
       {canInstall && !locked && <JobsSection tenant={id} customerWeb={customerWeb} onChanged={changed} />}
+      {canView && !locked && <SupportViewSection tenant={id} onChanged={changed} />}
       {canExport && !locked && <DataExportSection tenant={id} onChanged={changed} />}
       <HistorySection key={version} tenant={id} />
 

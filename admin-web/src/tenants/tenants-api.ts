@@ -85,6 +85,16 @@ export const sendDataExport = async (id: string, reason: string): Promise<'sent'
       body: { reason },
     })
   ).result;
+const ViewUser = z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), role: z.string() });
+export type ViewUser = z.infer<typeof ViewUser>;
+export const listViewUsers = async (id: string): Promise<ViewUser[]> =>
+  (await call(z.object({ items: z.array(ViewUser) }), path(id, '/support-view/users'))).items;
+/** Нэг удаагийн холбоос (ADR-0030). */
+export const createSupportView = (id: string, user: string, reason: string): Promise<{ url: string }> =>
+  call(z.object({ url: z.url({ protocol: /^https?$/ }) }), path(id, '/support-view'), {
+    method: 'POST',
+    body: { user_id: user, reason },
+  });
 const Mails = z.object({ sent: z.number(), failed: z.number(), pending: z.number() }).optional();
 const Closing = z.object({
   tenant_id: z.string(),

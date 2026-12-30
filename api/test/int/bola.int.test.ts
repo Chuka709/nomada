@@ -71,6 +71,9 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/data-exports': 'tenant',
   'POST /v1/data-exports': 'tenant',
   'GET /v1/data-exports/:export_id/file': 'tenant',
+  // Холбоосын байгууллагаас өөрт нээгдэхгүй: support-view.int.test.ts.
+  'POST /v1/support-view/open': 'tenant',
+  'POST /v1/support-view/end': 'tenant',
   'POST /v1/data-export-links/check': 'tenant',
   'POST /v1/data-export-links/file': 'tenant',
   'GET /v1/device-models': 'scoped',

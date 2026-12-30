@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { Selection } from './order';
@@ -87,6 +87,7 @@ export class ReportTemplatesController {
     if (!p.permissions.includes('reports.view')) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: TemplateView[] }> {

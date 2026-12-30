@@ -14,7 +14,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage } from '../storage/object-storage';
@@ -148,6 +148,7 @@ export class UnitArchiveController {
     @Inject(ObjectStorage) private readonly storage: ObjectStorage,
   ) {}
 
+  @SupportView()
   @Get('archived-units')
   @Header('Cache-Control', 'no-store')
   async list(

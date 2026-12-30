@@ -1,6 +1,7 @@
 // GPRS команд (M08, ADR-0015): `/api/v1/me`, машины төхөөрөмж → загварын сангийн командууд, командын түүх,
 // илгээх, цуцлах. Бүгд BFF proxy-оор; хариуны хэлбэрийг zod-оор шалгана, хүсэлт бүр timeout-той.
 import { z } from 'zod';
+import { isViewOnly } from '@/geofences/geofence-api';
 import { AuthRequiredError } from '@/units/load-states';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -93,6 +94,7 @@ async function request(fetchFn: Fetch, path: string, init: RequestInit, what: st
     }
   }
   if (!res.ok) {
+    if (isViewOnly(body)) throw new CommandsError(`${what}: дэмжлэгийн харах горимд хаалттай`);
     if (res.status === 403) throw new CommandsError(`${what}: эрх хүрэхгүй`);
     throw new CommandsError(`${what}: ${apiMessage(body) ?? `HTTP ${String(res.status)}`}`);
   }

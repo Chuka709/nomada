@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { AllowInactiveTenant, CurrentPrincipal, type Principal } from '../auth/principal';
+import { AllowInactiveTenant, CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { parse } from '../drivers/shared';
 
@@ -49,6 +49,7 @@ export class AnnouncementsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
   /** Сүүлийн 50, шинээсээ. */
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: AnnouncementView[] }> {
@@ -56,6 +57,7 @@ export class AnnouncementsController {
   }
 
   /** Хуудас бүрд: дээд талын зурвас, цэсний тоо. */
+  @SupportView()
   @Get('active')
   @Header('Cache-Control', 'no-store')
   async active(@CurrentPrincipal() p: Principal): Promise<{ unread: number; banners: Banner[] }> {

@@ -1,7 +1,7 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { parse, pathId } from '../drivers/shared';
@@ -58,6 +58,7 @@ export class RolesController {
     @Inject(UserIdp) private readonly idp: UserIdp,
   ) {}
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: RoleView[] }> {

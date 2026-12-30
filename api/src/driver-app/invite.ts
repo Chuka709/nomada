@@ -3,10 +3,10 @@ import { createHash, randomBytes } from 'node:crypto';
 // Жолооч (ADR-0022 §2), суурилуулагчийн (ADR-0023 §2) нэг удаагийн холбоос ба PIN-ий дүрэм.
 
 export const INVITE_TTL_H = 24;
-// Угтвар (`drv_` жолооч, `ins_` суурилуулагч, `exp_` өгөгдөл татах) + base64url(байгууллагын id 16 байт + санамсаргүй 32 байт), API түлхүүртэй ижил бүтэц: id нь нууц биш, RLS-ийн
+// Угтвар (`drv_` жолооч, `ins_` суурилуулагч, `exp_` өгөгдөл татах, `spl_` дэмжлэгийн харах холбоос, `sup_` түүний session) + base64url(байгууллагын id 16 байт + санамсаргүй 32 байт), API түлхүүртэй ижил бүтэц: id нь нууц биш, RLS-ийн
 // дотор хайхад л хэрэгтэй.
-type InviteKind = 'drv' | 'ins' | 'exp';
-const FORMAT = /^(drv|ins|exp)_[A-Za-z0-9_-]{64}$/;
+type InviteKind = 'drv' | 'ins' | 'exp' | 'spl' | 'sup';
+const FORMAT = /^(drv|ins|exp|spl|sup)_[A-Za-z0-9_-]{64}$/;
 const hashOf = (token: string): Buffer => createHash('sha256').update(token).digest();
 
 export function newInvite(tenantId: string, kind: InviteKind = 'drv'): { token: string; hash: Buffer } {

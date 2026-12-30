@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import { readPoints } from '../reports/point-reader';
@@ -101,6 +101,7 @@ export class TripsController {
   }
 
   /** OpenAPI `listUnitTrips`. */
+  @SupportView()
   @Get('units/:unit_id/trips')
   @AllowApiKey('trips:read')
   @Header('Cache-Control', 'no-store')
@@ -116,6 +117,7 @@ export class TripsController {
   }
 
   /** OpenAPI `listTrips`: машинаар нь, дотор нь эхэлсэн цагаар. */
+  @SupportView()
   @Get('trips')
   @AllowApiKey('trips:read')
   @Header('Cache-Control', 'no-store')

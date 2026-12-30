@@ -1,7 +1,7 @@
 // Тайлан (M03, ADR-0020, `/v1/reports/runs`): захиалах, төлөв асуух, мөр унших, файл татах. Эрх — `reports.view`.
 import { z } from 'zod';
 import { ITEM_LABEL, type Module } from '@/billing/module-text';
-import { call, GeofencesError, json, parse } from '@/geofences/geofence-api';
+import { call, GeofencesError, isViewOnly, json, parse, VIEW_ONLY, VIEW_ONLY_TEXT } from '@/geofences/geofence-api';
 
 export const TABLE_GROUPS = [
   {
@@ -320,6 +320,9 @@ export async function downloadFile(
     if (res.ok) return await res.blob();
   } catch {
     throw new GeofencesError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+  }
+  if (res.status === 403 && isViewOnly(await res.json().catch(() => null))) {
+    throw new GeofencesError(VIEW_ONLY_TEXT, VIEW_ONLY);
   }
   if (res.status === 403) throw new GeofencesError('Энэ тайлангийн зарим машиныг харах эрх тань хасагдсан', 403);
   if (res.status === 404) throw new GeofencesError('Файл олдсонгүй. Тайланг дахин гаргана уу', 404);

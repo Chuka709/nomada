@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 // Controller бүр дамжуулах шаардлагагүй тул мартагдахгүй.
 
 export interface Actor {
-  kind: 'user' | 'api_key' | 'installer';
+  kind: 'user' | 'api_key' | 'installer' | 'support';
   id: string;
   name?: string;
 }

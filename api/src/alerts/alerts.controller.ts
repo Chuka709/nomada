@@ -18,7 +18,7 @@ import {
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
 import { AllowApiKey } from '../auth/api-key';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import type { SensorKind } from '../sensors/sensor';
@@ -335,6 +335,7 @@ function assertRoom(a: Locked): void {
 export class AlertsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
+  @SupportView()
   @Get()
   @AllowApiKey('events:read')
   @Header('Cache-Control', 'no-store')
@@ -366,6 +367,7 @@ export class AlertsController {
   }
 
   /** Дээд цэсний тэмдэг. `count` нь COUNT_CAP-д хүрвэл «99+». */
+  @SupportView()
   @Get('count')
   @Header('Cache-Control', 'no-store')
   async count(@CurrentPrincipal() p: Principal): Promise<{ count: number }> {
@@ -388,6 +390,7 @@ export class AlertsController {
     });
   }
 
+  @SupportView()
   @Get(':alert_id')
   @AllowApiKey('events:read')
   @Header('Cache-Control', 'no-store')
@@ -415,6 +418,7 @@ export class AlertsController {
     });
   }
 
+  @SupportView()
   @Get(':alert_id/assignees')
   @Header('Cache-Control', 'no-store')
   async assignees(@CurrentPrincipal() p: Principal, @Param('alert_id') raw: string): Promise<{ data: Person[] }> {

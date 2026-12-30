@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { parseBatch } from '../common/batch';
 import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { fieldDefsForWrite, UNIT_FIELDS } from '../common/field-defs.controller';
@@ -546,6 +546,7 @@ export class UnitsController {
     return view(row, undefined);
   }
 
+  @SupportView()
   @Get()
   @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
@@ -568,6 +569,7 @@ export class UnitsController {
     );
   }
 
+  @SupportView()
   @Get(':unit_id')
   @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')

@@ -19,7 +19,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { conflictMessage, DEVICE_RE, type DeviceRow, installDevice, isUniqueViolation, PROTOCOLS } from './install-device';
@@ -134,6 +134,7 @@ export class DevicesController {
   }
 
   /** OpenAPI `listUnitDevices`: суурилуулалтын түүх, шинээс хуучин руу (идэвхтэй нь эхэнд). */
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(

@@ -273,6 +273,10 @@ it('өгөгдөл татах багц: төлөв, холбоосын байд�
   };
   expect(exportText(e)).toEqual({ status: 'Бэлэн, 1.5 ГБ', links: 'a@x.mn: илгээсэн, b@x.mn: и-мэйл хүрсэнгүй' });
   expect(exportText({ ...e, status: 'running', bytes: null, links: [] }).status).toBe('Бэлдэж байна: 3 / 3 машин');
+  expect(historyText({ action: 'support_view.create', object_id: 'u', before: null, after: { name: 'Бат' } })).toEqual({
+    title: 'Хэрэглэгчээр харах холбоос үүсгэсэн',
+    lines: ['Бат'],
+  });
   expect(historyText({ action: 'data_export.send', object_id: null, before: null, after: null }).title).toContain(
     'холбоос',
   );

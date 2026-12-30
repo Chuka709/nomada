@@ -27,6 +27,8 @@ export const STAFF_PERMISSIONS = [
   'announcements.manage',
   // Туршилтын функцийг байгууллагад асаах, унтраах (ADR-0029).
   'flags.manage',
+  // Хэрэглэгчээр нэвтэрч харах (ADR-0030): зөвхөн унших, эзэнд харагдах бүртгэлтэй.
+  'support_view.start',
   // Модуль ба үнэ (M09, ADR-0024): харах; үнэ, гэрээний үнэ, модуль, хүсэлт шийдэх.
   'billing.view',
   'billing.manage',
@@ -35,7 +37,7 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   super_admin: STAFF_PERMISSIONS,
-  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'announcements.manage', 'flags.manage', 'billing.view'],
+  support: ['unknown_devices.view', 'unknown_devices.assign', 'dlq.view', 'tenants.view', 'installations.manage', 'data_exports.send', 'support_tickets.manage', 'announcements.manage', 'flags.manage', 'support_view.start', 'billing.view'],
   // Суурилуулагч харна; оноолтыг дэмжлэг хийнэ (ADR-0016 §6, platform.assign_device ч шалгана).
   installer: ['unknown_devices.view'],
   // Төлбөр, нэхэмжлэл (M09): лимит, блоклох (зөөлөн блок — docs/07 төлбөрийн урсгал).

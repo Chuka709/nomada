@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { type Module, MODULES } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 
 export interface Price {
@@ -149,6 +149,7 @@ function toItem(r: Row): BillingItem {
 export class BillingController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
+  @SupportView()
   @Get('modules')
   @Header('Cache-Control', 'no-store')
   async overview(@CurrentPrincipal() p: Principal): Promise<BillingOverview> {

@@ -12,6 +12,7 @@ import { ConfigModule } from './config/config.module';
 import { DataExportsModule } from './data-exports/data-exports.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { SupportModule } from './support/support.module';
+import { SupportViewModule } from './support-view/support-view.module';
 import { DbModule } from './db/db.module';
 import { ClickHouseModule } from './clickhouse/clickhouse.module';
 import { HealthController } from './health/health.controller';
@@ -36,7 +37,7 @@ import { ValkeyModule } from './valkey/valkey.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AddressesModule, AuditModule, BillingModule, DataExportsModule, SupportModule, AnnouncementsModule, OnboardingModule, ClickHouseModule, ValkeyModule],
+  imports: [ConfigModule, DbModule, AuthModule, StateModule, RealtimeModule, RawModule, DevicesModule, UnitsModule, HistoryModule, SensorsModule, GeofencesModule, PlacesModule, DriversModule, ChatModule, OrdersModule, RoutesModule, AlertsModule, NotificationsModule, ReportsModule, ApiKeysModule, InstallModule, UsersModule, AddressesModule, AuditModule, BillingModule, DataExportsModule, SupportModule, SupportViewModule, AnnouncementsModule, OnboardingModule, ClickHouseModule, ValkeyModule],
   controllers: [HealthController, ServiceStatusController],
   // Бүх алдаа RFC 9457 Problem (OpenAPI гэрээ).
   providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],

@@ -18,7 +18,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { recordExport } from '../audit/exports';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 
@@ -209,6 +209,7 @@ export class MessagesController {
   private readonly log = new Logger(MessagesController.name);
 
   /** OpenAPI `listUnitMessages`. */
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(
@@ -243,6 +244,7 @@ export class MessagesController {
   }
 
   /** OpenAPI `listUnitMessageParams`: хугацаанд ирсэн параметрийн нэрс — CSV-ийн баганыг урьдчилан мэдэхэд. */
+  @SupportView()
   @Get('params')
   @Header('Cache-Control', 'no-store')
   async params(
@@ -270,6 +272,7 @@ export class MessagesController {
   }
 
   /** OpenAPI `getUnitMessageSeries`: нэг тоон параметрийн график. Байхгүй нэр — хоосон цуваа. */
+  @SupportView()
   @Get('series')
   @Header('Cache-Control', 'no-store')
   async series(
