@@ -56,6 +56,24 @@ CI (`.github/workflows/db.yml`) migration → `db-check` → бүгдийг бу
 - Expand → migrate → contract (docs/14). Том хүснэгтэд `CREATE INDEX CONCURRENTLY` + `lock_timeout`
   (dbmate-д тухайн файлыг `-- migrate:up transaction:false` болгоно).
 
+### Хуучин хувилбартай нийцэх (ADR-0040)
+
+Deploy хийхэд migration эхэлж орж, хуучин код шинэ сантай хэсэг хугацаанд ажиллана. PR бүрд CI хоёр зүйл шалгана:
+
+- `cd api && pnpm migration-compat` — шинэ migration-д устгах, нэр солих, заавал бөглүүлэх, бичилт түгжих үйлдэл бий эсэх.
+- `./scripts/ci/old-code-new-db.sh api|stream` — base-ийн кодын integration тестийг энэ branch-ийн сан дээр ажиллуулна.
+
+| Хийх зүйл | Эхний PR | Гарсны дараах PR |
+|---|---|---|
+| Багана устгах | код уншихаа, бичихээ болино (NOT NULL-ыг авна) | багана устгана |
+| Нэр, төрөл солих | шинэ багана нэмж хоёуланд нь бичнэ, хуучныг нөхнө | шинээс уншиж, дараа нь хуучныг устгана |
+| Заавал бөглөх болгох | код бөглөдөг болно, хуучныг нөхнө | `SET NOT NULL` |
+| Функцийн параметр солих | шинэ функц нэмнэ | хуучныг устгана |
+| Том хүснэгтэд индекс | тусдаа файл: `transaction:false`, нэг `CREATE INDEX CONCURRENTLY` | |
+
+Аюулгүй гэдэг нь тодорхой бол (хуучин код ашиглахаа больсон, хүснэгт жижиг) шинэ migration-ийн `migrate:up` дотор шалтгааныг бичнэ:
+`-- compat: drop-column 1.4 хувилбараас хойш ашиглаагүй`. Ажилласан migration-ийг засахгүй.
+
 ## ClickHouse-ийн дүрэм
 
 - ADR 0001: `ORDER BY (tenant_id, unit_id, device_time)`, сараар partition, TTL.

@@ -21,5 +21,5 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "include": ["src", "test", "vitest.config.mts", "vitest.mutation.config.mts"]
+  "include": ["src", "test", "scripts", "vitest.config.mts", "vitest.mutation.config.mts"]
 }

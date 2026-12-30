@@ -28,6 +28,7 @@
     "test:int": "vitest run --project int",
     "test:perf": "vitest run --project perf",
     "mutation": "mkdir -p .stryker-tmp && ln -sfn ../../schemas .stryker-tmp/schemas && stryker run",
+    "migration-compat": "tsx scripts/migration-compat.ts",
     "db:seed": "tsx src/seed/main.ts"
   },
   "dependencies": {

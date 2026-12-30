@@ -227,7 +227,8 @@ run() { # $1 = pg|ch
   local dir url svc
   case "$1" in
     pg) dir=postgres; svc=postgres
-        url="postgres://${PG_USER:-gps}:${PG_PASSWORD:-gps_local}@postgres:5432/${PG_DB:-gps}?sslmode=disable";;
+        # Түгжээ 5 секундэд чөлөөлөгдөхгүй бол migration зогсоно: ард нь апп-ын бүх хүсэлт дараалахгүй (ADR-0040).
+        url="postgres://${PG_USER:-gps}:${PG_PASSWORD:-gps_local}@postgres:5432/${PG_DB:-gps}?sslmode=disable&lock_timeout=5000";;
     ch) dir=clickhouse; svc=clickhouse
         url="clickhouse://${CH_USER:-gps}:${CH_PASSWORD:-gps_local}@clickhouse:9000/gps";;
   esac
