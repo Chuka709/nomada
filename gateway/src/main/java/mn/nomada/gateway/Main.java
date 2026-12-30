@@ -22,6 +22,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import mn.nomada.gateway.command.CommandLoader;
 import mn.nomada.gateway.command.CommandQueue;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
@@ -153,6 +154,26 @@ public final class Main implements Runnable {
     Duration shutdownTimeout = Duration.ofSeconds(30);
 
     @Option(
+        names = "--drain-delay",
+        description =
+            "SIGTERM-ийн дараа /ready 503 болоод шинэ холболт авсаар байх хугацаа: load balancer"
+                + " мэдэж амжина (анхдагч: ${DEFAULT-VALUE})")
+    Duration drainDelay = Duration.ZERO;
+
+    @Option(
+        names = "--drain-rate",
+        description =
+            "Унтрахдаа секундэд чөлөөлөх холболт, 0 бол бүгдийг нэг дор (анхдагч: ${DEFAULT-VALUE})")
+    int drainRate = 200;
+
+    @Option(
+        names = "--reuse-port",
+        description =
+            "Нэг серверт шинэ, хуучин gateway ижил портыг зэрэг сонсоно (SO_REUSEPORT). Хоёуланд нь"
+                + " өгнө; --instance, --metrics-port өөр байна")
+    boolean reusePort;
+
+    @Option(
         names = "--stats",
         description = "Тоолуурыг логт бичих давтамж (анхдагч: ${DEFAULT-VALUE})")
     Duration statsInterval = Duration.ofSeconds(10);
@@ -169,6 +190,9 @@ public final class Main implements Runnable {
 
     @Override
     public Integer call() throws Exception {
+      if (drainRate < 0) {
+        throw new IllegalArgumentException("--drain-rate сөрөг байж болохгүй");
+      }
       String name = instance.isEmpty() ? hostname() : instance;
       DeviceRegistry registry = new DeviceRegistry();
       Stats stats = new Stats();
@@ -192,8 +216,11 @@ public final class Main implements Runnable {
           new GatewayServer(
               registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle, commands);
       server.bindTo(meters);
+      AtomicBoolean ready = new AtomicBoolean();
       @Nullable MetricsServer metrics =
-          metricsPort > 0 ? MetricsServer.start(meters, metricsHost, metricsPort) : null;
+          metricsPort > 0
+              ? MetricsServer.start(meters, metricsHost, metricsPort, ready::get)
+              : null;
       bindIfEnabled(server, new TeltonikaSpec(), teltonikaPort);
       bindIfEnabled(server, new Gt06Spec(), gt06Port);
       bindIfEnabled(server, new WialonSpec(), wialonPort);
@@ -225,9 +252,13 @@ public final class Main implements Runnable {
           .addShutdownHook(
               new Thread(
                   () -> {
-                    LOG.info(
-                        "Унтарч байна: шинэ холболт хүлээхгүй, хүлээгдэж буй ACK-ийг дуусгана");
+                    LOG.info("Унтарч байна: холболтуудыг чөлөөлж, хүлээгдэж буй ACK-ийг дуусгана");
+                    ready.set(false);
                     try {
+                      Thread.sleep(drainDelay.toMillis());
+                      if (drainRate > 0) {
+                        server.drain(drainRate);
+                      }
                       server.shutdown(shutdownTimeout);
                       producerMetrics.close();
                       sink.close();
@@ -247,6 +278,7 @@ public final class Main implements Runnable {
                     }
                   },
                   "shutdown"));
+      ready.set(true);
       LOG.info(
           "Gateway {} бэлэн (site={}, бүртгэл={}, /metrics={})",
           name,
@@ -260,7 +292,7 @@ public final class Main implements Runnable {
     private void bindIfEnabled(GatewayServer server, ProtocolSpec spec, int port)
         throws InterruptedException {
       if (port > 0) {
-        server.bind(spec, host, port);
+        server.bind(spec, host, port, reusePort);
       }
     }
 

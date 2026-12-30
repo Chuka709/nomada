@@ -10,6 +10,7 @@ on:
       - 'tools/simulator/**'
       - 'scripts/dev/gateway.sh'
       - 'scripts/dev/gateway-e2e.sh'
+      - 'scripts/dev/gateway-roll.sh'
       - 'scripts/dev/simulate.sh'
       - 'scripts/dev/lib.sh'
       - 'infra/local/compose.yaml'
@@ -22,6 +23,7 @@ on:
       - 'tools/simulator/**'
       - 'scripts/dev/gateway.sh'
       - 'scripts/dev/gateway-e2e.sh'
+      - 'scripts/dev/gateway-roll.sh'
       - 'scripts/dev/simulate.sh'
       - 'scripts/dev/lib.sh'
       - 'infra/local/compose.yaml'
@@ -103,7 +105,13 @@ jobs:
           $e2e 1000 --protocol=fifotrack-a03 --duration=15s --interval=1s
           $e2e 500 --protocol=fifotrack-a03 --mode=malformed --share=0.05 --duration=10s --interval=500ms
 
+      - name: Ачаалалтай үед шинээр солих (ADR-0039) — алдагдал, татгалзсан холболт 0
+        working-directory: .
+        env:
+          OUT_DIR: /tmp/gateway-roll
+        run: ./scripts/dev/gateway-roll.sh 1000 --duration=40s
+
       - name: Gateway лог
         if: failure()
         working-directory: .
-        run: cat /tmp/gateway-e2e/gateway.log || true
+        run: cat /tmp/gateway-e2e/gateway.log /tmp/gateway-roll/*.log || true

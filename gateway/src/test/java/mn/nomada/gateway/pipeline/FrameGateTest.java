@@ -349,6 +349,29 @@ class FrameGateTest {
     assertFalse(channel.config().isAutoRead(), "унтрах үед шинэ фрейм уншихгүй");
   }
 
+  @Test
+  void retiringClosesOnlyAfterTheAckIsSent() throws Exception {
+    login();
+    byte[] frame = Teltonika.vectors().get(1);
+    send(frame);
+    channel.pipeline().fireUserEventTriggered(FrameGate.RETIRE);
+    channel.runPendingTasks();
+    assertTrue(channel.isActive(), "Kafka баталгаажаагүй байхад хаахгүй");
+    assertNull(reply());
+    complete();
+    assertArrayEquals(ack(Teltonika.recordCount(frame)), reply());
+    channel.runPendingTasks();
+    assertFalse(channel.isActive());
+  }
+
+  @Test
+  void retiringAnIdleConnectionClosesAtOnce() {
+    login();
+    channel.pipeline().fireUserEventTriggered(FrameGate.RETIRE);
+    channel.runPendingTasks();
+    assertFalse(channel.isActive());
+  }
+
   private UndecodedPacket undecoded(int index) throws InvalidProtocolBufferException {
     return UndecodedPacket.parseFrom(sink.topic(Topics.RAW_UNDECODED).get(index).value());
   }

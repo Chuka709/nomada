@@ -72,6 +72,11 @@ public final class CommandDelivery implements CommandQueue.Listener {
     }
   }
 
+  /** Энэ төхөөрөмжийн илгээсэн командын хариу хараахан ирээгүй эсэх. */
+  boolean inProgress(String identifier) {
+    return queue.inProgress(identifier, Instant.now());
+  }
+
   @Override
   public void queued(String identifier) {
     Connection connection = connections.get(identifier);

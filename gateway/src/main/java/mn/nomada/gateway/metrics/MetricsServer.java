@@ -16,6 +16,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 
 /**
  * Prometheus-ийн {@code GET /metrics} (docs/02 «Хяналт»). JDK-ийн HttpServer — Netty-ийн event
@@ -27,12 +28,17 @@ public final class MetricsServer implements AutoCloseable {
 
   private final PrometheusMeterRegistry registry;
   private final JvmGcMetrics gc = new JvmGcMetrics();
+  private final BooleanSupplier ready;
   private final HttpServer http;
   private final ExecutorService executor;
 
   private MetricsServer(
-      PrometheusMeterRegistry registry, HttpServer http, ExecutorService executor) {
+      PrometheusMeterRegistry registry,
+      BooleanSupplier ready,
+      HttpServer http,
+      ExecutorService executor) {
     this.registry = registry;
+    this.ready = ready;
     this.http = http;
     this.executor = executor;
   }
@@ -56,6 +62,13 @@ public final class MetricsServer implements AutoCloseable {
   /** {@code port == 0} бол санамсаргүй порт (тестэд); {@link #port()}-оор авна. */
   public static MetricsServer start(PrometheusMeterRegistry registry, String host, int port)
       throws IOException {
+    return start(registry, host, port, () -> true);
+  }
+
+  /** {@code ready}: {@code GET /ready} → 200 эсвэл 503 (шинэ холболт хүлээн авах эсэх). */
+  public static MetricsServer start(
+      PrometheusMeterRegistry registry, String host, int port, BooleanSupplier ready)
+      throws IOException {
     HttpServer http = HttpServer.create(new InetSocketAddress(host, port), 0);
     ExecutorService executor =
         Executors.newSingleThreadExecutor(r -> {
@@ -63,9 +76,10 @@ public final class MetricsServer implements AutoCloseable {
           t.setDaemon(true);
           return t;
         });
-    MetricsServer server = new MetricsServer(registry, http, executor);
+    MetricsServer server = new MetricsServer(registry, ready, http, executor);
     server.gc.bindTo(registry);
     http.createContext("/metrics", server::scrape);
+    http.createContext("/ready", server::readiness);
     http.setExecutor(executor);
     http.start();
     return server;
@@ -87,6 +101,12 @@ public final class MetricsServer implements AutoCloseable {
       try (OutputStream out = exchange.getResponseBody()) {
         out.write(body);
       }
+    }
+  }
+
+  private void readiness(HttpExchange exchange) throws IOException {
+    try (exchange) {
+      exchange.sendResponseHeaders(ready.getAsBoolean() ? 200 : 503, -1);
     }
   }
 

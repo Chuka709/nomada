@@ -2,6 +2,7 @@ package mn.nomada.gateway.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,6 +18,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import mn.nomada.gateway.Stats;
 import mn.nomada.gateway.Topics;
 import mn.nomada.gateway.command.CommandQueue;
@@ -133,6 +135,34 @@ class CommandDeliveryTest {
     } finally {
       buf.release();
     }
+  }
+
+  @Test
+  void retiringWaitsForTheReplyAndTakesNoNewCommand() {
+    login();
+    queue.onCommand(command("c1", "teltonika", "getinfo"), Instant.now());
+    channel.runPendingTasks();
+    complete(); // SENT → сокет руу
+    channel.pipeline().fireUserEventTriggered(FrameGate.RETIRE);
+    channel.runPendingTasks();
+    assertTrue(channel.isActive(), "командын хариуг хүлээнэ");
+
+    // Хариу өөр instance-д ирсэн: Kafka-гаар мэдмэгц хаана.
+    queue.onResult(
+        DeviceCommandResult.newBuilder()
+            .setCommandId("c1")
+            .setDeviceIdentifier(Teltonika.IMEI)
+            .setStatus(CommandResultStatus.COMMAND_RESULT_STATUS_RESPONDED)
+            .build());
+    queue.onCommand(command("c2", "teltonika", "getver"), Instant.now());
+    channel.advanceTimeBy(1, TimeUnit.SECONDS);
+    channel.runScheduledPendingTasks();
+    channel.runPendingTasks();
+    assertFalse(channel.isActive());
+    assertEquals(
+        List.of("c1"),
+        results().stream().map(DeviceCommandResult::getCommandId).distinct().toList(),
+        "шинэ командыг дараагийн instance илгээнэ");
   }
 
   @Test
