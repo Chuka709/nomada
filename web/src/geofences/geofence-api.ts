@@ -57,8 +57,11 @@ const BatchErrors = z.object({
   errors: z.array(z.object({ index: z.number().int().min(0), message: z.string() })).min(1),
 });
 
-const isModuleOff = (body: unknown): boolean =>
-  z.object({ code: z.literal('module_not_enabled') }).safeParse(body).success;
+const hasCode = (body: unknown, code: string): boolean => z.object({ code: z.literal(code) }).safeParse(body).success;
+/** Дэмжлэгийн харах горимд хаалттай (ADR-0030). 403 биш: хуудсууд 403-ыг «хэрэглэгчид эрх алга» гэж тайлбарладаг, ажилтныг төөрөгдүүлнэ. */
+export const VIEW_ONLY = 423;
+export const VIEW_ONLY_TEXT = 'Дэмжлэгийн харах горимд хаалттай';
+export const isViewOnly = (body: unknown): boolean => hasCode(body, 'support_view_readonly');
 
 export async function call(
   path: string,
@@ -80,11 +83,12 @@ export async function call(
   if (block) throw new TenantBlockedError(block);
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
+    if (isViewOnly(body)) throw new GeofencesError(VIEW_ONLY_TEXT, VIEW_ONLY);
     const rows = res.status === 422 ? BatchErrors.safeParse(body) : null;
     if (rows?.success) throw new BatchRejected(rows.data.errors);
     const message =
       res.status === 403
-        ? isModuleOff(body)
+        ? hasCode(body, 'module_not_enabled')
           ? 'Энэ модуль байгууллагад тань идэвхгүй байна'
           : 'Харах эсвэл засах эрх танд алга'
         : (messageOf(body) ?? `HTTP ${String(res.status)}`);

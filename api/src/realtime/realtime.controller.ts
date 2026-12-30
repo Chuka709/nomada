@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Header, HttpCode, Inject, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { type Module, moduleOff } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { staffChatChannel } from '../chat/chat-signal';
@@ -52,6 +52,7 @@ export class RealtimeController {
    *
    * `purpose = chat` → «яриа өөрчлөгдлөө» гэсэн агуулгагүй дохио (ADR-0022 §6): эрх `chat.use`, агуулгыг жагсаалтаас уншина.
    */
+  @SupportView()
   @Post('token')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
@@ -59,6 +60,7 @@ export class RealtimeController {
     const parsed = TokenBody.safeParse(body ?? {});
     if (!parsed.success) throw new BadRequestException('purpose: positions | alerts | chat');
     const chat = parsed.data.purpose === 'chat';
+    if (chat && p.supportView) throw new ForbiddenException('дэмжлэгийн харах горимд чат хаалттай');
     if (!p.permissions.includes(chat ? 'chat.use' : 'positions.view')) throw new ForbiddenException();
     const need: Module | null = chat ? 'delivery' : parsed.data.purpose === 'alerts' ? 'alerts' : null;
     if (need && !p.modules.includes(need)) throw moduleOff(need);
@@ -79,7 +81,10 @@ export class RealtimeController {
     }
     const token = await signRealtimeToken(p.userId, channels, {
       hmacSecret: this.env.CENTRIFUGO_TOKEN_HMAC_SECRET,
-      ttlSec: this.env.CENTRIFUGO_TOKEN_TTL_SEC,
+      // Харах горим дууссаны дараа холболт үлдэхгүй.
+      ttlSec: p.supportView
+        ? Math.max(1, Math.min(this.env.CENTRIFUGO_TOKEN_TTL_SEC, Math.floor((p.supportView.expiresAt.getTime() - Date.now()) / 1000)))
+        : this.env.CENTRIFUGO_TOKEN_TTL_SEC,
     });
     return { ...token, url: this.env.CENTRIFUGO_WS_URL };
   }

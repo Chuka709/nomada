@@ -21,6 +21,8 @@ export interface Principal {
   tenantStatus: TenantStatus;
   /** API түлхүүрээр нэвтэрсэн: `userId` нь түлхүүрийн id. Хүний хүсэлтэд байхгүй. */
   apiKey?: { id: string; name: string };
+  /** Дэмжлэгийн ажилтан энэ хэрэглэгчээр харж байна (ADR-0030): зөвхөн `@SupportView()` endpoint. */
+  supportView?: { id: string; staffName: string; expiresAt: Date };
   /** Энэ хүсэлтийн Keycloak session. */
   sessionId?: string;
   /** Жолоочийн аппаар нэвтэрсэн (ADR-0022): `drivers.id`. Ажилтанд байхгүй. */
@@ -67,6 +69,13 @@ export const CurrentPrincipal = createParamDecorator((_: unknown, ctx: Execution
   if (!principal) throw new Error('CurrentPrincipal: guard principal бөглөөгүй');
   return principal;
 });
+
+export const SUPPORT_VIEW = 'nomada:supportView';
+/**
+ * Дэмжлэгийн харах горимд нээлттэй endpoint (ADR-0030). Тэмдэглээгүй бүхэн хаалттай. Зөвхөн юу ч өөрчилдөггүй уншилтад; файл, зураг, чат,
+ * нууц үг ба түлхүүр, IP хаяг буцаадаг endpoint-д бүү тавь.
+ */
+export const SupportView = (): MethodDecorator => SetMetadata(SUPPORT_VIEW, true);
 
 export const FOR_DRIVER = 'nomada:forDriver';
 /**

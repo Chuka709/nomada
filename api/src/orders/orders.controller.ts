@@ -18,7 +18,7 @@ import {
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
 import { NeedsModule } from '../access/modules';
-import { actorOf, CurrentPrincipal, type Principal } from '../auth/principal';
+import { actorOf, CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch } from '../common/batch';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -322,6 +322,7 @@ export class OrdersController {
     if (!p.permissions.includes('orders.manage')) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get()
   @AllowApiKey('orders:read')
   @Header('Cache-Control', 'no-store')
@@ -357,6 +358,7 @@ export class OrdersController {
     };
   }
 
+  @SupportView()
   @Get('summary')
   @AllowApiKey('orders:read')
   @Header('Cache-Control', 'no-store')
@@ -371,6 +373,7 @@ export class OrdersController {
     };
   }
 
+  @SupportView()
   @Get(':order_id')
   @AllowApiKey('orders:read')
   @Header('Cache-Control', 'no-store')

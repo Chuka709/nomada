@@ -18,7 +18,7 @@ import {
 } from '@nestjs/common';
 import type { z } from 'zod';
 import { NeedsModule } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import type { SensorKind } from '../sensors/sensor';
@@ -294,6 +294,7 @@ export class AlertRulesController {
     if (!p.permissions.includes('geofences.edit')) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: AlertRuleView[]; load: RuleLoad | null }> {
@@ -316,6 +317,7 @@ export class AlertRulesController {
   }
 
   /** OpenAPI `listAlertRuleSensors`: дүрэмд сонгох мэдрэгчийн нэрс. */
+  @SupportView()
   @Get('sensors')
   @Header('Cache-Control', 'no-store')
   async sensors(@CurrentPrincipal() p: Principal): Promise<{ data: RuleSensorView[] }> {

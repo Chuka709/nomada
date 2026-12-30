@@ -11,6 +11,7 @@ const TIMEOUT_MS = 10_000;
 const Me = z.object({
   modules: z.array(z.string()),
   session_id: z.string().nullish(),
+  support_view: z.object({ expires_at: z.string() }).nullish(),
   // Хуучин API-д байхгүй: цаг компьютерийн бүсээр үлдэнэ.
   preferences: z.object({ timezone: z.string(), organization_timezone: z.string() }).optional(),
 });
@@ -18,6 +19,7 @@ const Saved = z.array(z.string());
 
 let known: readonly string[] | null = null;
 let session: string | null = null;
+let support: { expires_at: string } | null = null;
 let restored = false;
 let askedAt = 0;
 const listeners = new Set<() => void>();
@@ -69,8 +71,10 @@ export async function refreshModules(fetchFn: typeof fetch = fetch): Promise<voi
     if (p) rememberZones({ user: p.timezone, tenant: p.organization_timezone });
     const was = session;
     session = me.data.session_id ?? null;
+    const viewed = support?.expires_at;
+    support = me.data.support_view ?? null;
     if (known && known.join() === me.data.modules.join()) {
-      if (session !== was) notify();
+      if (session !== was || support?.expires_at !== viewed) notify();
       return;
     }
     known = me.data.modules;
@@ -88,6 +92,10 @@ export async function refreshModules(fetchFn: typeof fetch = fetch): Promise<voi
 
 /** Энэ нэвтрэлт; `null` — хараахан мэдэгдээгүй. */
 export const useSessionId = (): string | null => useSyncExternalStore(subscribe, () => session, unknown);
+
+/** Дэмжлэгийн ажилтан энэ хэрэглэгчээр харж байна (ADR-0030). */
+export const useSupportView = (): { expires_at: string } | null =>
+  useSyncExternalStore(subscribe, () => support, unknown);
 
 /** Асаалттай модулиуд; `null` — хараахан мэдэгдээгүй. */
 export function useModules(): readonly string[] | null {

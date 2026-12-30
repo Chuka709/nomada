@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -341,6 +341,7 @@ export class GroupsController {
     });
   }
 
+  @SupportView()
   @Get()
   @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
@@ -359,6 +360,7 @@ export class GroupsController {
     return { data: page.map(view), next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null };
   }
 
+  @SupportView()
   @Get(':group_id')
   @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')
@@ -370,6 +372,7 @@ export class GroupsController {
     return view(row);
   }
 
+  @SupportView()
   @Get(':group_id/units')
   @AllowApiKey('units:read')
   @Header('Cache-Control', 'no-store')

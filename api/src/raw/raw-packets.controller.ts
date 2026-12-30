@@ -16,7 +16,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 
@@ -108,6 +108,7 @@ export class RawPacketsController {
   private readonly log = new Logger(RawPacketsController.name);
 
   /** OpenAPI `listUnitRawPackets`: шинээс хуучин руу. */
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(

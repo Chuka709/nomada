@@ -2,7 +2,7 @@
 // Нэвтэрсэн хэн ч уншина — нууц мэдээлэлгүй; төхөөрөмж суурилуулах, CSV бэлтгэхэд хэрэгтэй.
 import { BadRequestException, Controller, Get, Inject, NotFoundException, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { DatabaseService } from '../db/database.service';
@@ -47,6 +47,7 @@ export class DeviceModelsController {
   ) {}
 
   /** OpenAPI `listDeviceModels`. */
+  @SupportView()
   @Get()
   async list(@CurrentPrincipal() p: Principal, @Query() query: unknown): Promise<{ data: DeviceModelView[] }> {
     const parsed = ListQuery.safeParse(query);
@@ -59,6 +60,7 @@ export class DeviceModelsController {
   }
 
   /** OpenAPI `getDeviceModel`. */
+  @SupportView()
   @Get(':model_id')
   async get(@CurrentPrincipal() p: Principal, @Param('model_id') id: string): Promise<DeviceModelView> {
     if (id.length > 64 || !ID.test(id)) throw new BadRequestException('model_id: буруу хэлбэр');
@@ -68,6 +70,7 @@ export class DeviceModelsController {
   }
 
   /** OpenAPI `getDeviceSetup`: төхөөрөмжийг манай сервер рүү чиглүүлэх командууд. */
+  @SupportView()
   @Get(':model_id/setup')
   async setup(@CurrentPrincipal() p: Principal, @Param('model_id') id: string): Promise<DeviceSetupView> {
     if (id.length > 64 || !ID.test(id)) throw new BadRequestException('model_id: буруу хэлбэр');

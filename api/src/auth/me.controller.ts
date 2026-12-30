@@ -5,7 +5,7 @@ import type { Flag } from '../access/flags';
 import type { Module } from '../access/modules';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { AllowInactiveTenant, CurrentPrincipal, type Principal, type TenantStatus } from './principal';
+import { AllowInactiveTenant, CurrentPrincipal, type Principal, SupportView, type TenantStatus } from './principal';
 
 /** OpenAPI `MyPreferences`. */
 export interface PreferencesView {
@@ -29,6 +29,7 @@ export interface MeResponse {
   tenant_status: TenantStatus;
   preferences: PreferencesView;
   session_id: string | null;
+  support_view: { staff_name: string; expires_at: Date } | null;
 }
 
 /** IANA нэр л: PostgreSQL `XYZ+7` мэт POSIX бичлэгийг ч зөвшөөрдөг, хөтөч танихгүй. */
@@ -60,6 +61,7 @@ async function preferences(tx: TenantTx, p: Principal): Promise<PreferencesView>
 export class MeController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
+  @SupportView()
   @Get()
   @AllowInactiveTenant()
   @Header('Cache-Control', 'no-store')
@@ -77,6 +79,7 @@ export class MeController {
       tenant_status: p.tenantStatus,
       preferences: await this.db.withTenant(p.tenantId, (tx) => preferences(tx, p)),
       session_id: p.sessionId ?? null,
+      support_view: p.supportView ? { staff_name: p.supportView.staffName, expires_at: p.supportView.expiresAt } : null,
     };
   }
 

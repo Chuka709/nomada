@@ -16,7 +16,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { DRIVER_FIELDS, fieldDefsForWrite } from '../common/field-defs.controller';
 import { DatabaseService } from '../db/database.service';
@@ -214,6 +214,7 @@ export class DriversController {
     @Inject(DriverIdp) private readonly idp: DriverIdp,
   ) {}
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(
@@ -243,6 +244,7 @@ export class DriversController {
     return { data: page.map(view), next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null };
   }
 
+  @SupportView()
   @Get(':driver_id')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('driver_id') raw: string): Promise<DriverView> {

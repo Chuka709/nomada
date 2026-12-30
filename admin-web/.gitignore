@@ -20,6 +20,7 @@ AGENTS.md
 /src/server/same-origin.ts
 /src/server/seal.ts
 /src/server/session.ts
+/src/server/support-view.ts
 /src/announcements/AnnouncementBody.tsx
 /src/api-keys/usage.ts
 /src/announcements/announcement-text.ts

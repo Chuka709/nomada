@@ -22,6 +22,7 @@ import { AdminFlagsController } from './flags.controller';
 import { InstallationsController } from './installations.controller';
 import { AdminInvoicesController } from './invoices.controller';
 import { SupportTicketsController } from './support-tickets.controller';
+import { AdminSupportViewController } from './support-view.controller';
 import { TenantsController } from './tenants.controller';
 import { UndecodedController, UndecodedService } from './undecoded.controller';
 import { AdminUsageController } from './usage.controller';
@@ -102,7 +103,7 @@ export class AdminHealthController {
           clientId: env.ADMIN_USER_IDP_CLIENT_ID,
           clientSecret: env.ADMIN_USER_IDP_CLIENT_SECRET,
           timeoutMs: env.ADMIN_USER_IDP_TIMEOUT_MS,
-          webUrl: env.ADMIN_WEB_URL,
+          webUrl: env.WEB_URL,
           webClientId: env.ADMIN_WEB_CLIENT_ID,
         }),
     },
@@ -124,7 +125,7 @@ export class AdminHealthController {
     { provide: APP_GUARD, useClass: AdminAuthGuard },
     { provide: APP_FILTER, useClass: ProblemFilter },
   ],
-  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController, AdminAnnouncementsController, AdminUsageController, AdminFlagsController],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController, AdminAnnouncementsController, AdminUsageController, AdminFlagsController, AdminSupportViewController],
   exports: [PlatformDbService],
 })
 export class AdminModule {}

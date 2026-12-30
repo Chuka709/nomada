@@ -28,6 +28,7 @@ const FILES = [
   'src/server/same-origin.ts',
   'src/server/seal.ts',
   'src/server/session.ts',
+  'src/server/support-view.ts',
   'src/shell/AccountMenu.tsx',
   'src/shell/Logo.tsx',
   'src/shell/to-login.ts',

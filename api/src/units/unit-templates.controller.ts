@@ -15,7 +15,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { applySettings, assertFound, type CopyView, Id, isSelected, lockUnits, NOTHING, readSettings, SELECTION, type Selection, UnitIds, type UnitSettings } from './unit-settings';
@@ -89,6 +89,7 @@ function templateId(raw: string): string {
 export class UnitTemplatesController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: UnitTemplate[] }> {
@@ -97,6 +98,7 @@ export class UnitTemplatesController {
     return { data: rows.map((r) => ({ ...r, updated_at: r.updated_at.toISOString() })) };
   }
 
+  @SupportView()
   @Get(':template_id')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('template_id') raw: string): Promise<UnitTemplateDetail> {

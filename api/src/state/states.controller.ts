@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { ClickHouseStates } from './clickhouse-states';
 import { LatestSensors, type SensorValues } from './latest-sensors';
@@ -148,6 +148,7 @@ export class StatesController {
   }
 
   /** OpenAPI `getUnitState`: нэг машины сүүлийн төлөв. Харах эрхгүй, өөр tenant-ийн машин 404. */
+  @SupportView()
   @Get('units/:unit_id/state')
   @AllowApiKey('states:read')
   @Header('Cache-Control', 'no-store')
@@ -172,6 +173,7 @@ export class StatesController {
   }
 
   /** OpenAPI `listStates`: хэрэглэгчийн харах эрхтэй машинуудын сүүлийн төлөв (газрын зургийн эхний төлөв). */
+  @SupportView()
   @Get('states')
   @AllowApiKey('states:read')
   @Header('Cache-Control', 'no-store')
@@ -222,6 +224,7 @@ export class StatesController {
    * `inactive_days`-аас удаан мессеж ирүүлээгүй (эсвэл огт холбогдоогүй) машинууд. Сервер талд шүүдэг тул нэг хуудас
    * `limit`-ээс цөөн байж болно — `next_cursor` байгаа бол үргэлжлүүлнэ (хүсэлт бүр ≤ INACTIVE_SCAN_MAX машин шалгана).
    */
+  @SupportView()
   @Get('states/inactive')
   @AllowApiKey('states:read')
   @Header('Cache-Control', 'no-store')

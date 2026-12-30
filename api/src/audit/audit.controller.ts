@@ -1,7 +1,7 @@
 import { Controller, Get, Header, Inject, Query } from '@nestjs/common';
 import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { parse } from '../drivers/shared';
 import { manage } from '../users/access';
@@ -38,6 +38,8 @@ const OBJECTS = {
   report: 'reports.view',
   unit_messages: 'positions.view',
   data_export: null,
+  // Дэмжлэгийн ажилтан хэрэглэгчээр нэвтэрч харсан (ADR-0030).
+  support_view: null,
   route: 'orders.manage',
   module: null,
   // Тэмдэглэл, татгалзсан шалтгаан.
@@ -117,6 +119,7 @@ export interface AuditEntry {
 export class AuditController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(

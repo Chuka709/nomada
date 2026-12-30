@@ -12,6 +12,7 @@ info:
 
     ## Дүрмүүд
     - Байгууллагад асаагаагүй модулийн endpoint `403`, `code: module_not_enabled` (`GET /me` → `modules`).
+    - Дэмжлэгийн харах горимд (`GET /me` → `support_view`) зөвшөөрөөгүй endpoint `403`, `code: support_view_readonly`.
     - JSON, UTF-8, gzip. Цаг ISO 8601 UTC. Нэгж талбарын нэрэнд (`speed_kmh`).
     - ID нь UUID; нөөц бүр харилцагчийн `external_id`-тай.
     - Хуудаслалт: `?after=<cursor>`, хариуд `next_cursor` (OFFSET байхгүй), хуудас ≤ 1000.
@@ -5838,6 +5839,46 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './components/common.yaml#/components/responses/NotFound'
+  /support-view/open:
+    post:
+      tags: [Support]
+      operationId: openSupportView
+      summary: Дэмжлэгийн харах холбоосыг нээх
+      description: |
+        Нэвтрэлтгүй, нэг удаа (ADR-0030). Nomada-гийн ажилтан хэрэглэгчээр нэвтэрч харна: 1 цаг, зөвхөн унших. Байгууллагын үйлдлийн
+        бүртгэлд `support_view` болж бичигдэнэ. Хариуны `token` нь Bearer token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/resources.yaml#/components/schemas/SupportViewToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/SupportViewSession'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '410':
+          $ref: '#/components/responses/SupportViewLinkGone'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /support-view/end:
+    post:
+      tags: [Support]
+      operationId: endSupportView
+      summary: Дэмжлэгийн харах горимыг дуусгах
+      responses:
+        '204':
+          description: Дууссан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
   /data-export-links/check:
     post:
       tags: [DataExports]
@@ -5933,7 +5974,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, unit_template, unit_document, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, route, module, module_request]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, unit_template, unit_document, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, support_view, route, module, module_request]
         - name: object_id
           in: query
           schema:
@@ -11364,6 +11405,12 @@ paths:
 
 components:
   responses:
+    SupportViewLinkGone:
+      description: Холбоос хүчингүй (хугацаа дууссан, нээгдсэн, буруу)
+      content:
+        application/problem+json:
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Problem'
     DataExportLinkGone:
       description: Холбоос хүчингүй (хугацаа дууссан, шинээр солигдсон, буруу). Шалтгааныг ялгахгүй
       content:

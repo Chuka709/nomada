@@ -20,7 +20,7 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { type DocumentType, sniffDocument } from '../common/image';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -186,6 +186,7 @@ export class UnitDocumentsController {
   ) {}
 
   /** Эрт дуусах нь эхэндээ, хугацаагүй нь төгсгөлд. */
+  @SupportView()
   @Get('unit-documents')
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal, @Query() query: unknown): Promise<{ data: UnitDocument[]; next_cursor: string | null }> {
@@ -206,6 +207,7 @@ export class UnitDocumentsController {
     };
   }
 
+  @SupportView()
   @Get('unit-documents/summary')
   @Header('Cache-Control', 'no-store')
   async summary(@CurrentPrincipal() p: Principal): Promise<{ expired: number; expiring: number }> {

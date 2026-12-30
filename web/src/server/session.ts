@@ -18,6 +18,8 @@ const SessionSchema = z.object({
   atExp: z.number().int(),
   sub: z.string().min(1),
   email: z.string(),
+  /** Дэмжлэгийн ажилтан хэрэглэгчээр харж байна (ADR-0030): `at` нь Keycloak-ийнх биш, сунгахгүй. */
+  support: z.literal(true).optional(),
 });
 export type Session = z.infer<typeof SessionSchema>;
 

@@ -1,7 +1,7 @@
 import { Controller, Get, Header, Inject, Logger } from '@nestjs/common';
 import type { Permission } from '../access/builtin-roles';
 import type { Module } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { ClickHouseStates } from '../state/clickhouse-states';
 import { StateStore, StateUnavailableError } from '../state/state-store';
@@ -56,6 +56,7 @@ export class OnboardingController {
     @Inject(ClickHouseStates) private readonly history: ClickHouseStates,
   ) {}
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async steps(@CurrentPrincipal() p: Principal): Promise<{ data: OnboardingStep[] }> {

@@ -13,7 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { lockAssignments, need, parse, pathId, refuseHiddenUnit, requireDriver } from './shared';
 
@@ -109,6 +109,7 @@ function decodeCursor(cursor: string): z.infer<typeof Cursor> {
 export class DriverAssignmentsController {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(

@@ -18,7 +18,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { parse, pathId } from '../drivers/shared';
@@ -138,6 +138,7 @@ export class UsersController {
     @Inject(DeviceSessions) private readonly sessions: DeviceSessions,
   ) {}
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: UserView[] }> {
@@ -147,6 +148,7 @@ export class UsersController {
   }
 
   /** `mfa`: хоёр шатлалт асаалттай эсэх; нэвтрэлтийн үйлчилгээ хариу өгөхгүй бол `null`. */
+  @SupportView()
   @Get(':user_id')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('user_id') raw: string): Promise<UserView & { mfa: boolean | null }> {

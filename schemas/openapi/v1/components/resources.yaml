@@ -80,6 +80,16 @@ components:
         session_id:
           description: Энэ нэвтрэлт (`GET /me/sessions`-ийн `id`). `null` — токенд session байхгүй.
           type: [string, 'null']
+        support_view:
+          description: Nomada-гийн ажилтан энэ хэрэглэгчээр харж байна (ADR-0030, зөвхөн унших). Энгийн нэвтрэлтэд `null`.
+          type: [object, 'null']
+          required: [staff_name, expires_at]
+          properties:
+            staff_name:
+              type: string
+            expires_at:
+              type: string
+              format: date-time
     ServiceState:
       description: '`ok` — хэвийн; `slow` — удааширсан; `down` — ажиллахгүй; `unknown` — шалгах боломжгүй.'
       type: string
@@ -253,6 +263,30 @@ components:
           description: Энэ хүртэл татагдана.
           type: [string, 'null']
           format: date-time
+    SupportViewToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 200
+    SupportViewSession:
+      type: object
+      required: [token, expires_at, user_id, email, name]
+      properties:
+        token:
+          description: Bearer token. Сунгахгүй.
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        user_id:
+          $ref: './common.yaml#/components/schemas/Uuid'
+        email:
+          type: [string, 'null']
+        name:
+          type: string
     DataExportToken:
       type: object
       additionalProperties: false

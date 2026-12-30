@@ -14,6 +14,8 @@ export interface DeclaredRoute {
   driver: boolean;
   /** `@AllowApiKey('…')` — түлхүүрт нээлттэй scope; үгүй бол хаалттай. */
   keyScope: string | null;
+  /** `@SupportView()` — дэмжлэгийн харах горимд нээлттэй. */
+  supportView: boolean;
   /** `@Public()` — нэвтрэлтгүй. */
   open: boolean;
 }
@@ -43,7 +45,7 @@ export function declaredRoutes(): DeclaredRoute[] {
     for (const m of body.matchAll(/@(Get|Post|Patch|Delete|Put)\((?:'([^']*)')?\)/g)) {
       const path = `/${[base, m[2] ?? ''].filter((s) => s !== '').join('/')}`;
       // Ижил method-ийн decorator-ууд: өмнөх, дараах дараалсан `@` мөрүүд.
-      const before = /(?:^[ ]*@.*\n)*[ ]*$/m.exec(body.slice(0, m.index).split('\n\n').at(-1) ?? '')?.[0] ?? '';
+      const before = /(?:(?<=^|\n)[ ]*@.*\n)*[ ]*$/.exec(body.slice(0, m.index).split('\n\n').at(-1) ?? '')?.[0] ?? '';
       const after = /^(?:.*\n)(?:[ ]*@.*\n)*/.exec(body.slice(m.index))?.[0] ?? '';
       out.push({
         file: relative(root, f),
@@ -52,6 +54,7 @@ export function declaredRoutes(): DeclaredRoute[] {
         module,
         driver: src.includes('@ForDriver()'),
         keyScope: /@AllowApiKey\('([^']*)'\)/.exec(before + after)?.[1] ?? null,
+        supportView: (before + after).includes('@SupportView()'),
         open: /@Public\(\)/.test(before + after) || /@Public\(\)\n(?:@.*\n)*(?:export )?class/.test(src),
       });
     }

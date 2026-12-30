@@ -23,6 +23,7 @@ PRIVATE=(
   public.device_commands                                                  # командад төхөөрөмжийн нууц үг байж болно
   public.alert_deliveries public.outbox
   public.support_tickets public.support_messages public.support_mails     # чөлөөт бичвэр, хувийн мэдээлэлтэй байж болно
+  public.support_views                                                    # холбоос, session-ий hash
   platform.tenant_closing_mails                                           # илгээх хүртлээ л хаягтай
 )
 FINANCE=(

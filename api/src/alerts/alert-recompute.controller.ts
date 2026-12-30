@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import { loadEditable } from './alert-rules.controller';
 import { Uuid } from './rule-schema';
@@ -128,6 +128,7 @@ export class AlertRecomputeController {
     });
   }
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async last(@CurrentPrincipal() p: Principal, @Param('rule_id') raw: string): Promise<{ data: RecomputeView | null }> {

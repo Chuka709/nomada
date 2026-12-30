@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { CreateFieldBody, type FieldDef, fieldKey, MAX_FIELDS, UpdateFieldBody } from './custom-fields';
@@ -96,6 +96,7 @@ export abstract class FieldDefsController {
     if (!p.permissions.includes(perm)) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: FieldDef[] }> {

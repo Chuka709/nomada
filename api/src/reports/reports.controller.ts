@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { Uuid } from '../alerts/rule-schema';
 import { recordExport } from '../audit/exports';
 import { moduleOff, NeedsModule } from '../access/modules';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
@@ -184,6 +184,7 @@ export class ReportsController {
     });
   }
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: RunView[] }> {
@@ -192,6 +193,7 @@ export class ReportsController {
     return { data: rows.map((r) => view(r, p)) };
   }
 
+  @SupportView()
   @Get(':run_id')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('run_id') raw: string): Promise<RunView> {
@@ -210,6 +212,7 @@ export class ReportsController {
     return view(row, p);
   }
 
+  @SupportView()
   @Get(':run_id/tables/:table')
   @Header('Cache-Control', 'no-store')
   async table(
@@ -230,6 +233,7 @@ export class ReportsController {
   }
 
   /** Машинуудын замын тойм. Бүтэн зам харагддаг тул `/units/{id}/track`-тай ижил `positions.view` эрх. */
+  @SupportView()
   @Get(':run_id/map')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/json; charset=utf-8')

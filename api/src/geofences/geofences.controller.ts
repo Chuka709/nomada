@@ -21,7 +21,7 @@ import {
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
 import { AllowApiKey } from '../auth/api-key';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
@@ -224,6 +224,7 @@ export class GeofencesController {
     if (!p.permissions.includes('geofences.edit')) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get()
   @AllowApiKey('geofences:read')
   @Header('Cache-Control', 'no-store')
@@ -249,6 +250,7 @@ export class GeofencesController {
     return { data: page.map(view), next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null };
   }
 
+  @SupportView()
   @Get(':geofence_id')
   @AllowApiKey('geofences:read')
   @Header('Cache-Control', 'no-store')

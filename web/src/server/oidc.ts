@@ -87,4 +87,4 @@ export async function endSession(env: ServerEnv, s: Session): Promise<void> {
 }
 
 /** access token дуусахад 30 сек-ээс бага үлдсэн бол refresh хийнэ. */
-export const needsRefresh = (s: Session, nowSec = Date.now() / 1000): boolean => s.atExp - nowSec < 30;
+export const needsRefresh = (s: Session, nowSec = Date.now() / 1000): boolean => !s.support && s.atExp - nowSec < 30;

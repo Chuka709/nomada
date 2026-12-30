@@ -6,6 +6,7 @@ import { AnnouncementBar } from '@/announcements/AnnouncementBar';
 import { ChatNav } from '@/chat/ChatNav';
 import type { Module } from '@/billing/module-text';
 import { SupportNav } from '@/support/SupportNav';
+import { SupportViewBar } from '@/support-view/SupportViewBar';
 import { AccountMenu } from './AccountMenu';
 import { Logo } from './Logo';
 import { LogoutForm } from './LogoutForm';
@@ -89,6 +90,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
           </LogoutForm>
         </AccountMenu>
       </header>
+      <SupportViewBar email={email} />
       <AnnouncementBar />
     </>
   );

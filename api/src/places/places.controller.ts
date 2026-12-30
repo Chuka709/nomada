@@ -17,7 +17,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentPrincipal, type Principal } from '../auth/principal';
+import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { checkCustomFields, customFieldsInput } from '../common/custom-fields';
 import { fieldDefsForWrite, PLACE_FIELDS } from '../common/field-defs.controller';
@@ -204,6 +204,7 @@ export class PlacesController {
     if (!p.permissions.includes('geofences.edit')) throw new ForbiddenException();
   }
 
+  @SupportView()
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(
@@ -227,6 +228,7 @@ export class PlacesController {
     return { data: page.map(view), next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null };
   }
 
+  @SupportView()
   @Get(':place_id')
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('place_id') raw: string): Promise<PlaceView> {

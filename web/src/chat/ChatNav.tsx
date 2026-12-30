@@ -3,7 +3,7 @@
 // Дээд цэсний «Чат» холбоос: уншаагүй ярианы тоо. Дохио агуулгагүй бөгөөд алдагдаж болзошгүй тул үе үе асууж нөхнө.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { GeofencesError } from '@/geofences/geofence-api';
+import { GeofencesError, VIEW_ONLY } from '@/geofences/geofence-api';
 import { connectChannel } from '@/realtime/connect-channel';
 import { TenantBlockedError } from '@/units/load-states';
 import { countUnread } from './chat-api';
@@ -33,7 +33,10 @@ export function ChatNav({ current }: { current: boolean }) {
         if (life.stopped) return;
         setCount(n);
       } catch (err) {
-        if (err instanceof TenantBlockedError || (err instanceof GeofencesError && [401, 403].includes(err.status))) {
+        if (
+          err instanceof TenantBlockedError ||
+          (err instanceof GeofencesError && [401, 403, VIEW_ONLY].includes(err.status))
+        ) {
           life.stopped = true;
           disconnect?.();
           if (err instanceof GeofencesError && err.status === 403) setHidden(true);

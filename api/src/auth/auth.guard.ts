@@ -25,9 +25,11 @@ import {
   type Installer,
   IS_PUBLIC,
   type Principal,
+  SUPPORT_VIEW,
   TENANT_STATUSES,
   type TenantStatus,
 } from './principal';
+import { parseInvite } from '../driver-app/invite';
 import { KeyUsage } from './key-usage';
 import { RateLimiter } from './rate-limiter';
 import { InvalidTokenError, TokenVerifier, TokenVerifierUnavailableError } from './token-verifier';
@@ -42,6 +44,7 @@ export const NO_TENANT = '00000000-0000-0000-0000-000000000000';
 
 // Scheme-ийн нэр том, жижиг үсэг ялгахгүй (RFC 7235); token-ийн тэмдэгт нь хатуу.
 const BEARER = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
+const SUPPORT_BEARER = /^Bearer (sup_[A-Za-z0-9_-]{64})$/;
 const KNOWN = new Set<string>(PERMISSIONS);
 
 interface UserRow {
@@ -67,7 +70,7 @@ const FLAGS_SQL = `ARRAY(SELECT f.flag::text FROM tenant_flags f WHERE f.tenant_
                 UNION SELECT g.key::text FROM app.feature_flags g WHERE g.everyone ORDER BY 1) AS flags`;
 // Идэвхтэй хэрэглэгч л. RLS + tenant_id шүүлтүүр: token-ий tenant-аас өөр tenant-ийн мөр хэзээ ч олдохгүй.
 // `kind` — token-ийн realm: нэг realm-ийн `sub` нөгөө төрлийн хэрэглэгч болохгүй.
-const USER_SQL = `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
+const userSql = (who: 'idp_subject = $2' | 'id = $2::uuid'): string => `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
        ARRAY(SELECT rp.permission::text FROM role_permissions rp
               WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions,
        t.status AS tenant_status, ${MODULES_SQL}, ${FLAGS_SQL},
@@ -77,12 +80,21 @@ const USER_SQL = `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name,
   FROM users u JOIN roles r ON r.tenant_id = u.tenant_id AND r.id = u.role_id
        JOIN tenants t ON t.id = u.tenant_id
        LEFT JOIN drivers d ON d.tenant_id = u.tenant_id AND d.user_id = u.id AND d.status = 'active'
- WHERE u.tenant_id = $1 AND u.idp_subject = $2 AND u.status = 'active' AND u.kind = $3`;
+ WHERE u.tenant_id = $1 AND u.${who} AND u.status = 'active' AND u.kind = $3`;
+const USER_SQL = userSql('idp_subject = $2');
+const VIEWED_USER_SQL = userSql('id = $2::uuid');
+const SUPPORT_VIEW_SQL = 'SELECT id::text, user_id::text, staff_name, expires_at FROM app.support_view($1)';
 
 // «Сүүлд орсон» (M09): зэрэг ирсэн хүсэлтүүд нэг мөрийг хүлээхгүй.
 const SEEN_SQL = `UPDATE users SET last_seen_at = now()
  WHERE tenant_id = $1 AND id = (SELECT x.id FROM users x WHERE x.tenant_id = $1 AND x.id = $2::uuid FOR NO KEY UPDATE SKIP LOCKED)`;
 
+interface ViewRow {
+  id: string;
+  user_id: string;
+  staff_name: string;
+  expires_at: Date;
+}
 interface KeyRow {
   id: string;
   name: string;
@@ -132,6 +144,8 @@ export class AuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
     if (req.headers['x-api-key'] !== undefined) return this.apiKey(ctx, req);
     const header = req.headers.authorization;
+    const support = typeof header === 'string' ? SUPPORT_BEARER.exec(header)?.[1] : undefined;
+    if (support) return this.supportView(ctx, req, support);
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (!token) throw unauthorized(ctx);
 
@@ -157,14 +171,41 @@ export class AuthGuard implements CanActivate {
     const principal = toPrincipal(verified.tenantId, verified.sub, row, verified.sessionId);
     req.principal = principal;
     setActor({ kind: 'user', id: principal.userId, name: principal.displayName || principal.email });
+    this.needActive(ctx, principal);
+    return true;
+  }
+
+  /** Дэмжлэгийн ажилтан хэрэглэгчээр харж байна (ADR-0030): эрх, бүлэг, модуль нь хэрэглэгчийнх, зөвхөн тэмдэглэсэн endpoint. */
+  private async supportView(ctx: ExecutionContext, req: AuthRequest, token: string): Promise<boolean> {
+    const session = parseInvite(token, 'sup');
+    if (!session) throw unauthorized(ctx, 'invalid_token');
+    const { tenantId } = session;
+    const [view] = await this.db.withTenant(tenantId, (tx) => tx.query<ViewRow>(SUPPORT_VIEW_SQL, [session.hash]));
+    if (!view) throw unauthorized(ctx, 'invalid_token');
+    if (!this.marked(ctx, SUPPORT_VIEW)) {
+      throw closed('support_view_readonly', 'Дэмжлэгийн харах горимд энэ үйлдлийг хийх боломжгүй');
+    }
+    const [row] = await this.db.withTenant(tenantId, (tx) => tx.query<UserRow>(VIEWED_USER_SQL, [tenantId, view.user_id, 'staff', null]));
+    // Хэрэглэгчийг хаасан бол горим ч дуусна.
+    if (!row) throw unauthorized(ctx, 'invalid_token');
+    const principal = {
+      ...toPrincipal(tenantId, `support-view:${view.id}`, row),
+      supportView: { id: view.id, staffName: view.staff_name, expiresAt: view.expires_at },
+    };
+    req.principal = principal;
+    setActor({ kind: 'support', id: view.id, name: view.staff_name });
+    this.needActive(ctx, principal);
+    return true;
+  }
+
+  private needActive(ctx: ExecutionContext, p: Principal): void {
     if (
-      principal.tenantStatus !== 'active' &&
+      p.tenantStatus !== 'active' &&
       !this.reflector.getAllAndOverride<boolean>(ALLOW_INACTIVE_TENANT, [ctx.getHandler(), ctx.getClass()])
     ) {
-      throw tenantBlocked(principal.tenantStatus);
+      throw tenantBlocked(p.tenantStatus);
     }
-    this.needModule(ctx, principal.modules);
-    return true;
+    this.needModule(ctx, p.modules);
   }
 
   private needModule(ctx: ExecutionContext, modules: readonly Module[]): void {
