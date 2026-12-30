@@ -101,7 +101,7 @@ SELECT pg_temp.expect_eq(app.module_active(:A, 'reports')::text, 'true', 'сар
 SELECT platform.set_module(:FIN, :A, 'reports', true, 'цуцлалтаа буцаав');
 SELECT pg_temp.expect_eq((SELECT (ends_on IS NULL AND enabled_at = now())::text FROM tenant_modules WHERE tenant_id = :A AND module = 'reports'), 'true', 'цуцлалтыг буцаасан');
 -- Өнгөрсөн сард илгээсэн цуцлах хүсэлт: хоцорч баталсан ч энэ сар бодогдохгүй, шууд унтарна.
-INSERT INTO module_requests (tenant_id, module, action, requested_at) VALUES (:A, 'delivery', 'cancel', now() - interval '1 month');
+INSERT INTO module_requests (tenant_id, module, action, requested_at) VALUES (:A, 'delivery', 'cancel', (pg_temp.mon(0) - 1)::timestamptz);
 SELECT platform.decide_module_request(:FIN, pg_temp.req('delivery'), true, 'хоцорсон');
 SELECT pg_temp.expect_eq(app.module_active(:A, 'delivery')::text || ' ' || pg_temp.billed(0), 'false alerts,commands,integration,reports', 'хоцорсон батлалт илүү сар нэхэмжлэхгүй');
 SELECT app.open_billing_month();
