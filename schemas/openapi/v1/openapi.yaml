@@ -14277,7 +14277,7 @@ components:
           type: integer
           format: int64
         unit_count:
-          description: Өгөгдөл нь гарсан машины тоо, давхардалгүй.
+          description: Өгөгдөл нь гарсан машины тоо, давхардалгүй. Явсан замын хоосон хариу ч машинтайгаа тоологдоно.
           type: integer
         ips:
           description: Хаанаас уншсан, 20 хүртэл.
