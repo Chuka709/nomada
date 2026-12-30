@@ -44,6 +44,14 @@ dev-status:        ## Нийтийн төлөвийн хуудас :3400 (status
 	@test -f status/.env || cp status/.env.example status/.env
 	cd status && node --env-file=.env src/main.ts
 
+.PHONY: dev-release-router dev-release-watch
+dev-release-router: ## Хувилбар сонгогч :3000 вэб, :3130 API (ADR-0041); хуучин нь :3010, :3110, шинэ нь :3011, :3120
+	mkdir -p release/data/log
+	RELEASE_UID=$$(id -u) docker compose -f release/compose.yaml up -d
+
+dev-release-watch: ## Хувилбарын хянагч: шинэ хувилбар алдаатай бол буцаана
+	cd release && node src/main.ts watch
+
 dev-down:          ## Зогсоох (өгөгдөл хадгалагдана)
 	$(COMPOSE) --profile all --profile map down
 

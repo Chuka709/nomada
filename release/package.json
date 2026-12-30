@@ -1,0 +1,26 @@
+{
+  "name": "@nomada/release",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Шинэ хувилбарыг цөөн байгууллагаас эхлүүлж гаргах, алдаанд буцаах (ADR-0041)",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "watch": "node src/main.ts watch",
+    "release": "node src/main.ts",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "test": "node --test test/*.test.ts",
+    "test:router": "node --test test/router.docker.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}
