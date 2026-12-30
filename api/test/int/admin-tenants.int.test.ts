@@ -219,6 +219,35 @@ describe('/admin/v1/tenants', () => {
     expect(theirs).toEqual(['support|create|active', 'support|update|soft_blocked']);
   });
 
+  it('утсаа гээсэн эзэн: зөвхөн super_admin, шалтгаантай; апп салж, гарч, холбоос очно; байгууллагын бүртгэлд', async () => {
+    const { id } = (await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'TN утас', unit_limit: 1, modules: [], reason: 'гэрээ #79' })).json<{ id: string }>();
+    created.push(id);
+    expect((await call('POST', `/admin/v1/tenants/${id}/owner`, STAFF.super.sub, { email: 'lost@tn.test', name: 'Бат', reason: 'гэрээ #79' })).statusCode).toBe(201);
+    const u = [...idp.users.values()].find((x) => x.username === 'lost@tn.test');
+    if (!u) throw new Error('эзэн алга');
+    Object.assign(u, { otp: true, requiredActions: [], links: [] });
+    const reset = (email = 'lost@tn.test', who: string = STAFF.super.sub, reason = 'утсаар баталсан', tenant = id) =>
+      call('POST', `/admin/v1/tenants/${tenant}/owner/reset-mfa`, who, { email, reason });
+    expect((await reset(undefined, STAFF.support.sub)).statusCode).toBe(403);
+    expect((await reset(undefined, undefined, '')).statusCode).toBe(400);
+    expect((await reset('other@tn.test')).statusCode).toBe(404);
+    expect((await reset(undefined, undefined, undefined, '00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
+    expect(u).toMatchObject({ otp: true, logouts: 0 });
+    idp.down = true;
+    expect((await reset()).statusCode).toBe(503);
+    idp.down = false;
+    idp.mailDown = true;
+    expect((await reset()).json()).toEqual({ email_sent: false });
+    idp.mailDown = false;
+    Object.assign(u, { otp: true, requiredActions: [], logouts: 0 });
+    expect((await reset()).json()).toEqual({ email_sent: true });
+    expect(u).toMatchObject({ otp: false, logouts: 1, requiredActions: ['CONFIGURE_TOTP'], links: [['UPDATE_PASSWORD', 'CONFIGURE_TOTP']] });
+    const log = await owner(async (c) => (await c.query<{ k: string; n: string }>(
+      `SELECT actor_kind AS k, changes->'mfa_reset'->>'new' AS n FROM audit_log WHERE tenant_id = $1 AND changes ? 'mfa_reset' ORDER BY id DESC LIMIT 1`, [id])).rows);
+    expect(log).toEqual([{ k: 'support', n: 'утсаар баталсан' }]);
+    idp.users.clear();
+  });
+
   it('анхны эзэн: зөвхөн super_admin; үүрэгтэй нь үүсэж, хоёр шатлалттай урина; буруу хаягийг солино; эзэнтэйд хаалттай', async () => {
     const { id } = (await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'TN эзэн', unit_limit: 1, modules: [], reason: 'гэрээ #78' })).json<{ id: string }>();
     created.push(id);

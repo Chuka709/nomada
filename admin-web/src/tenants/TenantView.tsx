@@ -23,6 +23,7 @@ import {
   getTenant,
   inviteOwner,
   listClosings,
+  resetOwnerMfa,
   type Status,
   STATUSES,
   type TenantDetail,
@@ -46,15 +47,18 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
   const canExport = useCan('data_exports.send');
   const canView = useCan('support_view.start');
   const [open, setOpen] = useState<Open>(null);
+  const [lost, setLost] = useState<{ name: string; email: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
 
   const close = () => {
     setOpen(null);
+    setLost(null);
   };
   const changed = useCallback(
     (text: string) => {
       setOpen(null);
+      setLost(null);
       setNotice(text);
       setVersion((n) => n + 1);
       reload();
@@ -147,6 +151,18 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
                   <span className="nm-muted">
                     {o.status !== 'active' ? 'Хаагдсан' : o.joined ? 'Нэвтэрсэн' : 'Урилга хүлээж байна'}
                   </span>
+                  {canInvite && !locked && o.status === 'active' && o.joined && o.email && (
+                    <button
+                      type="button"
+                      className="nm-btn nm-btn--secondary nm-btn--sm"
+                      onClick={() => {
+                        setNotice('');
+                        setLost({ name: o.name, email: o.email ?? '' });
+                      }}
+                    >
+                      Хоёр шатлалтыг сэргээх
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -188,6 +204,7 @@ export function TenantView({ id, customerWeb }: { id: string; customerWeb: strin
       {open === 'rules' && <RuleLimitDialog tenant={t} onClose={close} onDone={changed} />}
       {open === 'status' && <StatusDialog tenant={t} onClose={close} onDone={changed} />}
       {open === 'owner' && <OwnerDialog tenant={t} onClose={close} onDone={changed} />}
+      {lost && <LostPhoneDialog tenant={t} owner={lost} onClose={close} onDone={changed} />}
     </div>
   );
 }
@@ -324,6 +341,40 @@ function StatusDialog({ tenant: t, onClose, onDone }: DialogProps) {
   );
 }
 
+function LostPhoneDialog({
+  tenant: t,
+  owner,
+  onClose,
+  onDone,
+}: DialogProps & { owner: { name: string; email: string } }) {
+  const [reason, setReason] = useState('');
+  return (
+    <FormDialog
+      title={`${owner.name}: хоёр шатлалтыг сэргээх`}
+      action="Сэргээх"
+      onClose={onClose}
+      submit={async () => {
+        const r = await resetOwnerMfa(t.id, { email: owner.email, reason });
+        onDone(
+          r.email_sent
+            ? `Хуучин аппыг салгаж, ${owner.email} хаяг руу холбоос илгээлээ`
+            : 'Хуучин аппыг салгалаа. И-мэйл явсныг баталж чадсангүй: ирсэн эсэхийг асууж, ирээгүй бол дахин илгээнэ үү',
+        );
+      }}
+    >
+      <p className="nm-muted">
+        Байгууллагад нь өөр удирдах хүн байвал тэр хүн сэргээнэ. Бүртгэлтэй утас руу нь залгаж, өөрөө мөн эсэхийг
+        баталсны дараа л үргэлжлүүлнэ үү.
+      </p>
+      <p className="nm-muted">
+        Бүх төхөөрөмжөөсөө гарч, гээсэн утсанд мэдэгдэл очихоо болино. Нууц үг, шинэ утасны аппаа тохируулах холбоос{' '}
+        {owner.email} хаяг руу очно. Шалтгаан байгууллагын үйлдлийн бүртгэлд харагдана.
+      </p>
+      <ReasonField value={reason} onChange={setReason} />
+    </FormDialog>
+  );
+}
+
 function OwnerDialog({ tenant: t, onClose, onDone }: DialogProps) {
   const [name, setName] = useState(t.owners[0]?.name ?? '');
   const [email, setEmail] = useState(t.owners[0]?.email ?? '');
@@ -338,7 +389,7 @@ function OwnerDialog({ tenant: t, onClose, onDone }: DialogProps) {
         onDone(
           r.email_sent
             ? `Урилгыг ${email.trim()} хаяг руу илгээлээ`
-            : 'Бүртгэл үүссэн ч и-мэйл явсангүй. «Дахин урих»-аар дахин илгээнэ үү',
+            : 'Бүртгэл үүслээ. И-мэйл явсныг баталж чадсангүй: ирээгүй бол «Дахин урих»-аар дахин илгээнэ үү',
         );
       }}
     >

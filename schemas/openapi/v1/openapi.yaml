@@ -280,6 +280,34 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /me/mfa:
+    get:
+      tags: [Me]
+      operationId: getMyMfa
+      summary: Миний хоёр шатлалт нэвтрэлт
+      description: Асаах нь вэбийн нэвтрэх хуудсаар явагдана. Салгахыг байгууллагын админ хийнэ (`resetUserMfa`).
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, required]
+                properties:
+                  enabled:
+                    description: Баталгаажуулах апп холбосон эсэх. `null` — нэвтрэлтийн үйлчилгээ хариу өгсөнгүй.
+                    type: [boolean, 'null']
+                  required:
+                    description: Эрх нь эсвэл байгууллагын бодлого шаарддаг.
+                    type: boolean
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /me/sessions/{session_id}:
     parameters:
       - name: session_id
@@ -6172,6 +6200,92 @@ paths:
           $ref: './components/common.yaml#/components/responses/Forbidden'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /mfa-policy:
+    get:
+      tags: [Users]
+      operationId: getMfaPolicy
+      summary: Хоёр шатлалт нэвтрэлтийн бодлого
+      description: Эрх — `users.manage` ба бүх машиныг харах.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/MfaPolicy'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    put:
+      tags: [Users]
+      operationId: setMfaPolicy
+      summary: Бүх ажилтанд заавал болгох, болиулах
+      description: |
+        Эрх — `users.manage` ба бүх машиныг харах. Асаахын өмнө дуудагч өөрөө хоёр шатлалттай байна (409). Асаасны дараа `remaining` 0 болтол
+        `applyMfaPolicy` дуудна. Болиулахад холбосон аппууд салахгүй. `users.manage`, `commands.send` эрхэд үргэлж заавал.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [everyone]
+              properties:
+                everyone:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/MfaPolicy'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+
+  /mfa-policy/apply:
+    post:
+      tags: [Users]
+      operationId: applyMfaPolicy
+      summary: Бодлогыг дараагийн хэсэг хүнд хэрэгжүүлэх
+      description: |
+        Нэг дуудлагад 20 хүртэл хүн. Апп холбоогүй хүн бүх төхөөрөмжөөсөө гарч, дахин нэвтрэхдээ холбоно. Дахин дуудахад аюулгүй.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './components/resources.yaml#/components/schemas/MfaPolicy'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
+
   /roles:
     get:
       tags: [Users]

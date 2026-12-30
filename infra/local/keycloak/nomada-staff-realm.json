@@ -17,9 +17,45 @@
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 28800,
   "otpPolicyType": "totp",
-  "otpPolicyAlgorithm": "HmacSHA256",
+  "otpPolicyAlgorithm": "HmacSHA1",
   "otpPolicyDigits": 6,
   "otpPolicyPeriod": 30,
+  "browserFlow": "nomada staff browser",
+  "authenticationFlows": [
+    {
+      "alias": "nomada staff browser",
+      "description": "Нууц үг, дараа нь баталгаажуулах аппын код. Апп холбоогүй бол нэвтрэхийн өмнө холбуулна (ADR-0038)",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE", "priority": 10, "authenticatorFlow": false },
+        { "flowAlias": "nomada staff forms", "requirement": "ALTERNATIVE", "priority": 20, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "nomada staff forms",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-username-password-form", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "authenticator": "auth-otp-form", "requirement": "REQUIRED", "priority": 20, "authenticatorFlow": false }
+      ]
+    },
+    {
+      "id": "019b8a10-5c00-7000-8000-00000000f001",
+      "alias": "nomada staff dev cli",
+      "description": "Зөвхөн local: scripts/dev/token.sh кодгүйгээр token авна",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "direct-grant-validate-username", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "authenticator": "direct-grant-validate-password", "requirement": "REQUIRED", "priority": 20, "authenticatorFlow": false }
+      ]
+    }
+  ],
   "clients": [
     {
       "clientId": "gps-admin",
@@ -55,6 +91,7 @@
       "publicClient": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
+      "authenticationFlowBindingOverrides": { "direct_grant": "019b8a10-5c00-7000-8000-00000000f001" },
       "protocolMappers": [
         {
           "name": "gps-admin-api audience",

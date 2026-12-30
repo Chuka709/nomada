@@ -36,6 +36,13 @@ python3 infra/keycloak/tools/globe_svg.py countries-50m.json infra/keycloak/them
   и-мэйлд нэвтэрсэн хүн хоёр дахь шатыг давж чадахгүй.
 - `delete_credential` үйлдэл унтраалттай: хэрэглэгч аппаа өөрөө салгахгүй, байгууллагын админ салгана.
 
+## Манай ажилтны хоёр шатлалт (ADR-0038)
+
+- `nomada-staff` realm-ийн `browserFlow` = `nomada staff browser`: нууц үгийн дараа код **заавал**. Апп холбоогүй хүн тэр дор нь холбож байж орно.
+- OTP нь `HmacSHA1`: Google Authenticator зэрэг олон апп SHA-256-г үл тоож, буруу код гаргадаг.
+- Аль хэдийн үүссэн local realm-д: `infra/local/keycloak/enable-staff-mfa.sh` (дахин ажиллуулж болно). SHA-256-аар холбосон апп хэвээр ажиллана.
+- `nomada staff dev cli` урсгал, `gps-admin-dev-cli` client зөвхөн local-д. Production realm-д **үүсгэхгүй**.
+
 ## Нэвтрэлтийн түүх (M09)
 
 - `gps`, `nomada-drivers`, `nomada-installers` realm тус бүрд: `eventsEnabled=true`, `eventsExpiration=604800` (7 хоног), `enabledEventTypes=["LOGIN","LOGIN_ERROR"]`.

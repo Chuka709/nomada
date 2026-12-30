@@ -13,7 +13,7 @@ const NIL = '00000000-0000-4000-8000-000000000000';
 const OPEN = new Set([
   // Нэвтэрсэн хүний өөрийн мэдээлэл, тохиргоо, төхөөрөмж.
   'GET /v1/me', 'PUT /v1/me/preferences',
-  'GET /v1/me/sessions', 'PUT /v1/me/sessions/current', 'PUT /v1/me/sessions/mail', 'DELETE /v1/me/sessions', 'DELETE /v1/me/sessions/:session_id',
+  'GET /v1/me/mfa', 'GET /v1/me/sessions', 'PUT /v1/me/sessions/current', 'PUT /v1/me/sessions/mail', 'DELETE /v1/me/sessions', 'DELETE /v1/me/sessions/:session_id',
   'GET /v1/me/notifications', 'PUT /v1/me/notifications', 'POST /v1/me/notifications/telegram-link', 'DELETE /v1/me/notifications/telegram-link',
   'POST /v1/me/notifications/push-devices', 'DELETE /v1/me/notifications/push-devices/:device_id', 'POST /v1/me/notifications/test',
   // Бүх хэрэглэгчид адил: зарлал, төхөөрөмжийн лавлах, эхлэх алхам (эрхээр нь шүүгдэнэ).

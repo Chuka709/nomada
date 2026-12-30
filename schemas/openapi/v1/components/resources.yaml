@@ -295,6 +295,18 @@ components:
         token:
           type: string
           maxLength: 200
+    MfaPolicy:
+      type: object
+      required: [everyone, remaining]
+      properties:
+        everyone:
+          description: Бүх ажилтанд заавал.
+          type: boolean
+        remaining:
+          description: Шаардлагыг хараахан тавиагүй хүний тоо.
+          type: integer
+          minimum: 0
+
     MySession:
       type: object
       required: [id, current, browser, os, mobile, ip, started_at, last_seen_at]

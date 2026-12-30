@@ -90,6 +90,26 @@ describe('Keycloak local realm', () => {
     }
   });
 
+  it('манай ажилтны realm: вэбээр кодгүй нэвтрэхгүй; кодгүй token зөвхөн local CLI-д', () => {
+    const r = JSON.parse(readFileSync(join(__dirname, '../../../infra/local/keycloak/nomada-staff-realm.json'), 'utf8')) as {
+      browserFlow: string;
+      otpPolicyAlgorithm: string;
+      authenticationFlows: { id?: string; alias: string; authenticationExecutions: { authenticator?: string; flowAlias?: string; requirement: string }[] }[];
+      clients: { clientId: string; directAccessGrantsEnabled: boolean; authenticationFlowBindingOverrides?: Record<string, string> }[];
+    };
+    const steps = (alias: string) =>
+      r.authenticationFlows.find((f) => f.alias === alias)?.authenticationExecutions.map((e) => `${e.authenticator ?? e.flowAlias ?? ''}:${e.requirement}`);
+    expect(steps(r.browserFlow)).toEqual(['auth-cookie:ALTERNATIVE', 'nomada staff forms:ALTERNATIVE']);
+    expect(steps('nomada staff forms')).toEqual(['auth-username-password-form:REQUIRED', 'auth-otp-form:REQUIRED']);
+    // Google Authenticator зэрэг олон апп SHA-256-г үл тоож, буруу код гаргана.
+    expect(r.otpPolicyAlgorithm).toBe('HmacSHA1');
+    const cli = r.authenticationFlows.find((f) => f.alias === 'nomada staff dev cli')?.id;
+    expect(r.clients.map((c) => [c.clientId, c.directAccessGrantsEnabled, c.authenticationFlowBindingOverrides])).toEqual([
+      ['gps-admin', false, undefined],
+      ['gps-admin-dev-cli', true, { direct_grant: cli }],
+    ]);
+  });
+
   it('хэрэглэгч баталгаажуулах аппаа өөрөө салгахгүй; нууц үгээ имэйлээр сэргээнэ', () => {
     expect(realm.requiredActions.find((a) => a.alias === 'delete_credential')?.enabled).toBe(false);
     expect(realm.requiredActions.find((a) => a.alias === 'CONFIGURE_TOTP')?.enabled).toBe(true);

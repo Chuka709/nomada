@@ -55,6 +55,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/me': 'scoped',
   'PUT /v1/me/preferences': 'tenant',
   // Бусдын session: me-sessions.int.test.ts (Keycloak-ийн орлуулагчтай).
+  'GET /v1/me/mfa': 'tenant',
   'GET /v1/me/sessions': 'tenant',
   'PUT /v1/me/sessions/current': 'tenant',
   'PUT /v1/me/sessions/mail': 'tenant',
@@ -205,6 +206,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/reports/templates': 'tenant',
   'PUT /v1/reports/templates/:template_id': 'tenant',
   'DELETE /v1/reports/templates/:template_id': 'tenant',
+  // Байгууллага нь зөвхөн токеноос: mfa-policy.int.test.ts.
+  'GET /v1/mfa-policy': 'tenant',
+  'PUT /v1/mfa-policy': 'tenant',
+  'POST /v1/mfa-policy/apply': 'tenant',
   'GET /v1/users': 'tenant',
   'GET /v1/users/:user_id': 'tenant',
   'POST /v1/users': 'tenant',
