@@ -212,6 +212,8 @@ route.stops (outbox relay, compacted) ─► RouteBook (санах ой) ┘
 - Sink idempotent байх ёстой (at-least-once). Шинэ sink нэмэхэд тусдаа consumer group.
 - `quality`, `dedupe_hash`-ийн утгыг өөрчлөх нь гэрээ — schemas, ADR.
 - Тест: `./gradlew check` (TopologyTestDriver; ClickHouse, Valkey — Testcontainers, Docker байхгүй бол алгасна).
+- Анхааруулга, геозон, зогсолт, цэгийн чанар өөрчилбөл `./gradlew mutation` (docs/14). Геозоны зайн жишээ `schemas/alert-rules/zones.json`-ийг
+  API-тай хуваалцана.
 
 ## Метрик (Prometheus)
 - `GET :9401/metrics` (`--metrics-port`, `--metrics-host`; local-д 127.0.0.1). Хоцрогдол бүгд gateway хүлээн

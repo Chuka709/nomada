@@ -21,7 +21,7 @@ const SQL_INTERPOLATION = [
 ];
 
 export default tseslint.config(
-  { ignores: ['dist/', 'coverage/', 'eslint.config.mjs'] },
+  { ignores: ['dist/', 'coverage/', '.stryker-tmp/', 'reports/', 'eslint.config.mjs', 'stryker.config.mjs'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {

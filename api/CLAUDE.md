@@ -7,6 +7,7 @@ pnpm dev                     # .env.example-ийг .env болгоод (make dev
 pnpm lint && pnpm typecheck
 pnpm test                    # unit (Docker-гүй)
 pnpm test:int                # Testcontainers: postgis + dbmate + PgBouncer (make test-int ч мөн)
+pnpm mutation                # эрх, тооцооны mutation тест (docs/14), ~10 мин; дараа нь ../scripts/ci/mutation-score.py
 pnpm db:seed                 # make dev-seed-ээр дуудагдана (scripts/dev/seed.sh-ийн гэрээ)
 ```
 

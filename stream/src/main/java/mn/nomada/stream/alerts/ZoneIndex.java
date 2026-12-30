@@ -29,6 +29,11 @@ final class ZoneIndex {
     return zones.isEmpty();
   }
 
+  /** Санасан нүдний тоо. */
+  int cachedCells() {
+    return cells.size();
+  }
+
   /** Хамгийн ойрын геозон хүртэлх зай; аль нэгэнд нь дотор бол 0, бүгд хол бол хязгааргүй. */
   double distanceM(double lat, double lon) {
     long x = (long) Math.floor(lon / CELL_DEG);

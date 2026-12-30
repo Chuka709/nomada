@@ -21,7 +21,7 @@
 | JUnit 5 + jqwik | Property тест: дурын байт → decoder унахгүй, зөвхөн алдаа буцаана |
 | Jazzer (fuzz) | Decoder бүрийг CI-д шөнө бүр fuzz хийнэ |
 | JMH | Халуун замын (decode, serialize) микро benchmark, regression > 10% бол CI улаан |
-| PIT (mutation) | gateway-ийн ACK логик, stream-ийн аялал/геозон тооцоо — mutation score ≥ 70% |
+| PIT (mutation) | gateway-ийн ACK логик, stream-ийн анхааруулга, геозон, зогсолт, цэгийн чанар: файл бүр ≥ 70% (доорх «Mutation тест») |
 
 Netty-ийн дүрэм:
 - Event loop thread дээр blocking хийхгүй (сан, HTTP, `Thread.sleep`, `synchronized` доторх I/O). Удаан ажлыг тусдаа executor-т.
@@ -35,7 +35,7 @@ Netty-ийн дүрэм:
 - Хилийн бүх оролтыг runtime схемээр шалгана (HTTP body, query, webhook, env, Kafka мессеж). DTO-д зөвшөөрөгдсөн талбарыг **жагсааж** бичнэ — үл мэдэгдэх талбарыг хаяна (mass assignment-аас хамгаална).
 - Санд хандах **ганц хаалга**: `withTenant(tenantId, fn)` — transaction нээж `set_config('app.tenant_id', …, true)` тавина. Үүнийг тойрсон шууд pool хэрэглээг lint дүрмээр хориглоно.
 - ClickHouse асуулгыг зөвхөн `TelemetryRepository`-оор: `tenant_id` + зөвшөөрөгдсөн `unit_id` жагсаалт параметрээр заавал орно. Тэмдэгт мөр залгаж SQL үүсгэхгүй.
-- Тест: Vitest/Jest + Testcontainers (жинхэнэ PostgreSQL, ClickHouse, Kafka). Санг mock хийхгүй. Stryker mutation: эрх, тариф, тооцооны модульд ≥ 70%.
+- Тест: Vitest/Jest + Testcontainers (жинхэнэ PostgreSQL, ClickHouse, Kafka). Санг mock хийхгүй. Stryker mutation: эрх, тооцооны модульд файл бүр ≥ 70% (доорх «Mutation тест»).
 - Web: Server Component анхдагч; газрын зургийн төлөв React state-д биш (store + MapLibre source). Bundle-ийн төсөв: `docs/15-performance.md`.
 
 ## SQL ба migration
@@ -49,6 +49,20 @@ Netty-ийн дүрэм:
 - Conventional Commits; PR бүр модуль (`Mxx`) болон үе шатыг заана.
 - Хамрах хүрээ: шинэ кодод мөрийн coverage ≥ 80%, гэхдээ **гол хэмжүүр нь mutation score** (чухал модульд).
 - Тест улайвал тестийг сулруулж ногоолгохгүй. Тест өөрчлөх бол PR-д шалтгааныг бич.
+
+## Mutation тест
+Кодод зориуд алдаа оруулж («mutant»: `>` → `>=`, нөхцөлийг урвуулах, дуудлагыг хасах), тест унаж байгааг хэмжинэ. Унаагүй бол тэр мөрийг тест ажиллуулдаг ч шалгадаггүй гэсэн үг.
+
+```bash
+cd stream && ./gradlew mutation      # gateway ч мөн; тайлан build/reports/mutation/index.html
+cd api && pnpm mutation              # тайлан api/reports/mutation/mutation.html
+scripts/ci/mutation-score.py stream/build/reports/mutation/mutations.xml   # эсвэл api/reports/mutation/mutation.json
+```
+- Шөнө бүр `mutation-nightly.yml`. Босго **файл бүрд** 70%: нийлбэр дүнд сайн файл муугаа нууна. Тест огт хүрээгүй mutant-ыг алдсанд тооцно.
+- Модулийн жагсаалт: `stream/build.gradle.kts`, `gateway/build.gradle.kts`, `api/stryker.config.mjs`. Эрх, мөнгө, анхааруулга, тайлангийн тоо шийддэг шинэ файлыг нэмнэ.
+- Дүн багасвал mutant бүрийг ангил: жинхэнэ цоорхой бол тест нэм; үр дүн өөрчлөхгүй (кэш, хурдасгагч шүүлт, яг хязгаар дээрх `>`/`>=`) бол үлдээ. Тоо өсгөх гэж хэрэгжилтийг давтсан тест бүү бич.
+- Хамрахгүй зүйл: **тариф, нэхэмжлэлийн тооцоо SQL функцэд** тул `db/postgres/tests` шалгана, mutation дүн алга. Docker хэрэгтэй тест (integration, topology) энд ажиллахгүй. Файл ачаалахад бодогддог тогтмол, алдааны бичвэрийг өөрчлөхгүй.
+- Нэг дор олон JVM асаадаг: `-Dmutation.threads`-ийг компьютерийн цөмийн гуравны нэгээс бүү хэтрүүл.
 
 ## Agent-д зориулсан нэмэлт дүрэм
 - TDD: эхлээд унах тест, дараа нь код. `fixtures/`-ийг agent өөрчлөхгүй (deny дүрэм).

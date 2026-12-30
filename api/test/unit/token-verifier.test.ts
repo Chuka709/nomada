@@ -102,6 +102,43 @@ describe('TokenVerifier', () => {
     await rejects(noSub);
   });
 
+  it('exp, iat заавал; sub хоосон, хэт урт бол татгалзана', async () => {
+    const make = (over: { exp?: false; iat?: false; sub?: string }) => {
+      const jwt = new SignJWT({ typ: 'Bearer', tenant_id: TENANT }).setProtectedHeader({ alg: 'RS256', kid: 'k1' });
+      jwt.setSubject(over.sub ?? 'x').setIssuer(ISS).setAudience('gps-api');
+      if (over.iat !== false) jwt.setIssuedAt();
+      if (over.exp !== false) jwt.setExpirationTime('5m');
+      return jwt.sign(key);
+    };
+    expect((await verifier.verify(await make({ sub: 'a'.repeat(255) }))).sub).toHaveLength(255);
+    // Хугацаагүй token мөнхөд хүчинтэй байх байсан.
+    await rejects(make({ exp: false }));
+    await rejects(make({ iat: false }));
+    await rejects(make({ sub: '' }));
+    await rejects(make({ sub: 'a'.repeat(256) }));
+  });
+
+  it('зөв гарын үсэгтэй ч хэт урт бол татгалзана', async () => {
+    await rejects(sign({ claims: { x: 'a'.repeat(MAX_TOKEN_LENGTH) } }));
+  });
+
+  it('sid: зөвхөн зөв хэлбэртэйг авна', async () => {
+    expect((await verifier.verify(await sign({ claims: { sid: 'a1b2c3d4-e5f6' } }))).sessionId).toBe('a1b2c3d4-e5f6');
+    for (const sid of ['../../admin', 'богино', 42]) expect(await verifier.verify(await sign({ claims: { sid } }))).not.toHaveProperty('sessionId');
+  });
+
+  it('байгууллагагүй realm: tenant_id-тай token-ийг татгалзана', async () => {
+    expect(await verifier.verifyTenantless(await sign({ claims: { tenant_id: undefined } }))).toEqual({ sub: '019b76f1-8b67-7a22-b92c-b0c7f4610b41' });
+    await expect(verifier.verifyTenantless(await sign())).rejects.toBeInstanceOf(InvalidTokenError);
+  });
+
+  it('issued: зөвхөн issuer-ээр, эвдэрхий ба хэт урт token-д false', async () => {
+    expect(verifier.issued(await sign({ signer: otherKey }))).toBe(true);
+    expect(verifier.issued(await sign({ iss: 'http://localhost:8180/realms/other' }))).toBe(false);
+    expect(verifier.issued('a.b.c')).toBe(false);
+    expect(verifier.issued(await sign({ claims: { x: 'a'.repeat(MAX_TOKEN_LENGTH) } }))).toBe(false);
+  });
+
   it('хэт урт эсвэл хоосон token-ийг parse хийхгүй', async () => {
     await rejects('');
     await rejects('a'.repeat(MAX_TOKEN_LENGTH + 1));

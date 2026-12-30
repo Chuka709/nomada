@@ -16,6 +16,9 @@ archunit = "1.5.1"
 # Decoder fuzz (docs/14): шөнө бүр .github/workflows/gateway-fuzz.yml.
 jazzer = "0.30.0"
 testcontainers = "2.0.2"
+# Mutation тест (docs/14): шөнө бүр .github/workflows/mutation-nightly.yml.
+pitest = "1.31.1"
+pitest-junit5 = "1.2.3"
 errorprone = "2.53.0"
 nullaway = "0.14.4"
 google-java-format = "2.0.0"
@@ -50,6 +53,8 @@ nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 commons-codec = { module = "commons-codec:commons-codec", version.ref = "commons-codec" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 jakarta-inject = { module = "jakarta.inject:jakarta.inject-api", version.ref = "jakarta-inject" }
+pitest-cli = { module = "org.pitest:pitest-command-line", version.ref = "pitest" }
+pitest-junit5 = { module = "org.pitest:pitest-junit5-plugin", version.ref = "pitest-junit5" }
 
 [plugins]
 errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }

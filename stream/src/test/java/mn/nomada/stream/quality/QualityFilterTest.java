@@ -126,4 +126,23 @@ class QualityFilterTest {
       return mn.nomada.stream.TestRecords.T0.plusSeconds(seconds).toEpochMilli();
     }
   }
+
+  /** Хол байгаа нь хангалтгүй: тэр хугацаанд 300 км/ц-ээс хурдан явсан бол л үсрэлт. */
+  @Test
+  void jumpIsDecidedBySpeedNotDistance() {
+    // 0.01° өргөрөг ≈ 1112 м: 14 секундэд 286 км/ц, 13 секундэд 308 км/ц.
+    assertEquals(PositionQuality.POSITION_QUALITY_OK, feed(at(0, 47.9, 106.9).build()));
+    assertEquals(PositionQuality.POSITION_QUALITY_OK, feed(at(14, 47.91, 106.9).build()));
+    assertEquals(PositionQuality.POSITION_QUALITY_JUMP, feed(at(27, 47.92, 106.9).build()));
+    // 10 минутын чимээгүйн дараа 20 км зөрсөн нь хэвийн.
+    assertEquals(PositionQuality.POSITION_QUALITY_OK, feed(at(614, 48.09, 106.9).build()));
+  }
+
+  /** 500 м хүртэлх савлалтыг хурдаар шүүхгүй: ижил секундэд хоёр цэг ирж болно. */
+  @Test
+  void shortHopsAreNeverJumps() {
+    assertEquals(PositionQuality.POSITION_QUALITY_OK, feed(at(0, 47.9, 106.9).build()));
+    assertEquals(PositionQuality.POSITION_QUALITY_OK, feed(at(0, 47.9044, 106.9).build()));
+    assertEquals(PositionQuality.POSITION_QUALITY_JUMP, feed(at(0, 47.909, 106.9).build()));
+  }
 }

@@ -357,4 +357,42 @@ class FrameGateTest {
   void vectorsAreLoaded() throws IOException {
     assertTrue(Teltonika.vectors().size() >= 30);
   }
+
+  /** Нэг фрейм Kafka-д бичигдээгүй бол түүний араас амжилттай бичигдсэн фрейм ч ACK авахгүй. */
+  @Test
+  void failureDropsEveryQueuedAck() throws Exception {
+    login();
+    send(Teltonika.vectors().get(1));
+    int first = sink.sent.size();
+    send(Teltonika.vectors().get(1));
+    for (FakeSink.Sent later : sink.sent.subList(first, sink.sent.size())) {
+      later.future().complete(null);
+    }
+    channel.runPendingTasks();
+    assertNull(reply(), "өмнөх фрейм хүлээгдэж байна");
+    assertEquals(2, stats.inFlight.get());
+
+    sink.sent.get(0).future().completeExceptionally(new IllegalStateException("kafka"));
+    channel.runPendingTasks();
+    assertNull(reply());
+    assertFalse(channel.isActive());
+    assertEquals(0, stats.inFlight.get());
+    assertEquals(2, stats.droppedAcks.sum());
+    assertEquals(1, stats.kafkaFailures.sum());
+  }
+
+  /** Хяналтын тоо: ACK өгсөн фрейм, бичлэг. */
+  @Test
+  void countsFramesRecordsAndAcks() throws Exception {
+    login();
+    byte[] frame = Teltonika.vectors().get(1);
+    send(frame);
+    complete();
+    assertArrayEquals(ack(Teltonika.recordCount(frame)), reply());
+    assertEquals(2, stats.frames.sum(), "нэвтрэлт ба өгөгдөл");
+    assertEquals(Teltonika.recordCount(frame), stats.records.sum());
+    assertEquals(2, stats.acked.sum());
+    assertEquals(0, stats.droppedAcks.sum());
+    assertEquals(0, stats.undecoded.sum());
+  }
 }
