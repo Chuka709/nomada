@@ -130,6 +130,8 @@ services:
       - ./clickhouse/config.d:/etc/clickhouse-server/config.d:ro
       # Файлаар mount хийнэ: entrypoint CLICKHOUSE_USER-ийн тохиргоог users.d/-д бичдэг тул хавтас бичигдэх ёстой.
       - ./clickhouse/users.d/dev-profile.xml:/etc/clickhouse-server/users.d/dev-profile.xml:ro
+      # Харилцагчийн API-ийн хэрэглэгч: зөвхөн уншина, байгууллага бүрд квоттой (docs/15).
+      - ./clickhouse/users.d/gps-api.xml:/etc/clickhouse-server/users.d/gps-api.xml:ro
       # Админ API-ийн хэрэглэгч (ADR-0016): зөвхөн undecoded_packets-ийг уншина.
       - ./clickhouse/users.d/gps-admin.xml:/etc/clickhouse-server/users.d/gps-admin.xml:ro
       # Тайлан гаргагчийн хэрэглэгч (ADR-0020): зөвхөн positions, нөөцийн хязгаартай.

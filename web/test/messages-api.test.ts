@@ -106,6 +106,11 @@ describe('loadMessages', () => {
     await expect(call(json({}, 503))).rejects.toThrow('түр ажиллахгүй');
     await expect(call(json({ data: [{}], next_cursor: null }))).rejects.toThrow('хэлбэр буруу');
   });
+  it('429, 422 → API-ийн тайлбар; тайлбаргүй бол ерөнхий мэдээлэл', async () => {
+    await expect(call(json({ detail: 'Түр дууслаа' }, 429))).rejects.toThrow('Түр дууслаа');
+    await expect(call(json({ detail: 'Хугацааг богиносгоно уу' }, 422))).rejects.toThrow('богиносгоно');
+    await expect(call(json({}, 429))).rejects.toThrow('HTTP 429');
+  });
 });
 
 describe('туслах', () => {

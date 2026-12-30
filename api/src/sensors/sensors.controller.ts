@@ -16,11 +16,11 @@ import {
   Patch,
   Post,
   Query,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError, escapeParam } from '../clickhouse/clickhouse-client';
+import { historyError } from '../history/history-error';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { acceptLanguage } from '../i18n/errors';
@@ -347,8 +347,7 @@ export class SensorsController {
       return await this.ch.query(sql, params, row);
     } catch (err) {
       if (!(err instanceof ClickHouseUnavailableError)) throw err;
-      this.log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
-      throw new ServiceUnavailableException();
+      throw historyError(err, this.log);
     }
   }
 }

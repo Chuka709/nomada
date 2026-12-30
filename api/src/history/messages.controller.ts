@@ -14,12 +14,12 @@ import {
   Param,
   Post,
   Query,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { recordExport } from '../audit/exports';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
+import { historyError } from './history-error';
 import { DatabaseService } from '../db/database.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -348,8 +348,7 @@ export class MessagesController {
       return await this.ch.query(sql, params, row);
     } catch (err) {
       if (!(err instanceof ClickHouseUnavailableError)) throw err;
-      this.log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
-      throw new ServiceUnavailableException();
+      throw historyError(err, this.log);
     }
   }
 }

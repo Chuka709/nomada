@@ -14,6 +14,7 @@ import { CLICKHOUSE_OPTIONS, ClickHouseClient, type ClickHouseOptions } from './
         user: env.CLICKHOUSE_USER,
         password: env.CLICKHOUSE_PASSWORD,
         timeoutMs: env.CLICKHOUSE_TIMEOUT_MS,
+        perTenant: env.CLICKHOUSE_TENANT_PARALLEL,
       }),
     },
     ClickHouseClient,

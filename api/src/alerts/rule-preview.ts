@@ -7,12 +7,12 @@ import {
   Inject,
   Injectable,
   Logger,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { Principal } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
+import { historyError } from '../history/history-error';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { type Episode, evaluateSteps, usesSignals } from './evaluate';
@@ -123,8 +123,7 @@ export class RulePreview {
       return await this.#run(p, rule, check);
     } catch (err) {
       if (err instanceof ClickHouseUnavailableError) {
-        this.#log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
-        throw new ServiceUnavailableException('Түүхийг түр унших боломжгүй байна');
+        throw historyError(err, this.#log);
       }
       throw err;
     } finally {

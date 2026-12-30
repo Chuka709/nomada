@@ -2758,6 +2758,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
 
   /units/{unit_id}/sensors/preview:
     parameters:
@@ -2793,6 +2795,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
 
   /units/{unit_id}/sensors/{sensor_id}/series:
     parameters:
@@ -2839,6 +2843,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/NotFound'
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
 
   /units/{unit_id}/devices:
     parameters:
@@ -3333,6 +3339,8 @@ paths:
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
         '503':
           description: Түүхий мессежийн сан түр боломжгүй — дахин оролдоно уу.
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
 
   /units/{unit_id}/trips:
     parameters:

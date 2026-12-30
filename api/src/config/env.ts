@@ -89,9 +89,11 @@ const EnvSchema = z.object({
   // Valkey унтарсан үед сүүлийн төлөвийг эндээс (docs/12). HTTP интерфэйс; production-д зөвхөн унших хэрэглэгч.
   CLICKHOUSE_URL: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8123'),
   CLICKHOUSE_DATABASE: z.string().regex(/^\w+$/).default('gps'),
-  CLICKHOUSE_USER: z.string().min(1).default('gps'),
+  CLICKHOUSE_USER: z.string().min(1).default('gps_api'),
   CLICKHOUSE_PASSWORD: z.string().default(''),
   CLICKHOUSE_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(3_000),
+  // Нэг байгууллагын зэрэг явах түүхийн асуулга (процесс бүрд): илүү нь дараалалд хүлээнэ.
+  CLICKHOUSE_TENANT_PARALLEL: z.coerce.number().int().min(1).max(100).default(8),
   CLICKHOUSE_STATE_LOOKBACK_DAYS: z.coerce.number().int().min(1).max(730).default(30),
   // Объект сан (ADR-0007): зөвхөн S3 API. Local: SeaweedFS (`make dev-up-storage`).
   S3_ENDPOINT: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:8333'),

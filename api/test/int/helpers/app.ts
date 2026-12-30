@@ -80,7 +80,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
         DATABASE_URL: inject('appUrl'),
         VALKEY_URL: inject('valkeyUrl'),
         CLICKHOUSE_URL: inject('clickhouseUrl'),
-        CLICKHOUSE_PASSWORD: 'gps_ch_test',
+        CLICKHOUSE_PASSWORD: 'gps_api_ch_local',
         S3_ENDPOINT: inject('s3Url'),
         S3_CREATE_BUCKET: 'true',
         OIDC_ISSUER: ISS,

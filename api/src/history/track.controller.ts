@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
+import { historyError } from './history-error';
 import { DatabaseService } from '../db/database.service';
 import { MapMatcher, MapMatcherUnavailableError } from '../routing/map-matcher';
 import { matchTrack } from './matched-track';
@@ -260,8 +261,7 @@ export class TrackController {
       return { unitId, q, rows, ignitionKnown, unit };
     } catch (err) {
       if (err instanceof ClickHouseUnavailableError) {
-        this.log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
-        throw new ServiceUnavailableException();
+        throw historyError(err, this.log);
       }
       throw err;
     }
