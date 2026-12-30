@@ -85,8 +85,20 @@ UPDATE user_notification_settings SET quiet_from = ((now() AT TIME ZONE 'Asia/Ul
 SELECT pg_temp.expect_eq(pg_temp.alert(70), 'created', 'өөр цагийн бүстэй хүнтэй анхааруулга');
 SELECT pg_temp.expect_eq((SELECT status FROM alert_deliveries WHERE user_id = 'da000000-0000-7000-8000-000000000302'), 'pending',
   'чимээгүй цаг хүний өөрийн цагийн бүсээр');
-SELECT pg_temp.expect_eq((SELECT string_agg(DISTINCT target ->> 'timezone', ',') FROM app.claim_notifications('email', 10)
-                           WHERE target ->> 'email' = 'u2@hur.test'), 'Asia/Tokyo', 'мэдэгдлийн цаг хүний бүсээр');
+-- Хэл (ADR-0032): claim-тэй нэг асуулгад, процессын эрхээр. `languages` функцгүй бол монгол.
+UPDATE users SET language = 'ru' WHERE id = 'da000000-0000-7000-8000-000000000302';
+UPDATE users SET language = 'en' WHERE id = 'da000000-0000-7000-8000-000000000301';
+SELECT pg_temp.expect_eq(app.mail_language('email', :T, 'u2@hur.test'), 'mn', 'хэл: функцгүй байгууллагад монгол');
+INSERT INTO platform.staff (id, idp_subject, email, display_name, role) VALUES ('da000000-0000-7000-8000-0000000000f1', 'kc-hur', 'hur@staff.test', 'x', 'super_admin');
+INSERT INTO tenant_flags (tenant_id, flag, enabled_by) VALUES (:T, 'languages', 'da000000-0000-7000-8000-0000000000f1');
+SET LOCAL ROLE gps_notify;
+SELECT pg_temp.expect_eq((SELECT string_agg(DISTINCT (target ->> 'timezone') || ' ' || app.mail_language('alert', tenant_id, message_id::text), ',')
+                            FROM app.claim_notifications('email', 10) WHERE target ->> 'email' = 'u2@hur.test'), 'Asia/Tokyo ru', 'мэдэгдлийн цаг хүний бүсээр, хүний хэлээр');
+SELECT pg_temp.expect_eq(concat_ws(' ', app.mail_language('email', :T, 'u2@hur.test'), app.mail_language('email', :B, 'u2@hur.test'), app.mail_language('email', :T, NULL),
+                                   app.mail_language('chat', NULL, '111'), app.mail_language('chat', NULL, '999')), 'ru mn mn en mn', 'хэл: хаягаар, өөр байгууллагад үгүй, чатаар');
+RESET ROLE;
+DELETE FROM tenant_flags WHERE tenant_id = :T;
+UPDATE users SET language = NULL WHERE tenant_id = :T;
 SELECT pg_temp.expect_eq((SELECT string_agg(DISTINCT target ->> 'timezone', ',') FROM app.claim_notifications('webhook', 10)),
   'Asia/Ulaanbaatar', 'webhook байгууллагын бүсээр');
 SELECT pg_temp.expect_error($$UPDATE users SET timezone = 'Mars/Base' WHERE id = 'da000000-0000-7000-8000-000000000302'$$,

@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { InvoiceDoc } from '../billing/invoice-files';
+import { LANGUAGES } from '../i18n/t';
+
+/** Хүлээн авагчийн хэл, илгээх мөчид (`app.mail_language`). */
+const language = z.enum(LANGUAGES).catch('mn');
 
 // `app.claim_notifications()`-ийн мөр (db/postgres/migrations/20261231000100_alert_delivery.sql).
 export const CHANNELS = ['email', 'telegram', 'webhook', 'push'] as const;
@@ -48,6 +52,7 @@ export type Item = z.infer<typeof Item>;
 export const Message = z.object({
   message_id: z.string(),
   tenant_id: z.string(),
+  language,
   event: z.enum(['triggered', 'resolved', 'test', 'webhook_disabled', 'order_status_changed', 'order_arrived', 'order_delivered']),
   urgent: z.boolean(),
   /** Нэгтгэсэн анхааруулгын бүх тоо; `items`-д сүүлийн 10 нь. */
@@ -90,6 +95,7 @@ export type Send = (m: Message) => Promise<Outcome>;
 export const ReportMail = z
   .object({
     tenant_id: z.string(),
+    language,
     id: z.string(),
     attempt: z.number().int(),
     email: z.string(),
@@ -108,6 +114,7 @@ export type ReportMail = z.infer<typeof ReportMail>;
 export const InvoiceMail = z
   .object({
     tenant_id: z.string(),
+    language,
     invoice_id: z.string(),
     kind: z.enum(['issued', 'due_soon', 'overdue']),
     user_id: z.string(),
@@ -126,6 +133,7 @@ export type InvoiceMail = z.infer<typeof InvoiceMail>;
 export const DocumentMail = z
   .object({
     tenant_id: z.string(),
+    language,
     user_id: z.string(),
     day: z.string(),
     attempt: z.number().int(),
@@ -151,6 +159,7 @@ export type DocumentMail = z.infer<typeof DocumentMail>;
 export const LoginMail = z
   .object({
     tenant_id: z.string(),
+    language,
     user_id: z.string(),
     session_id: z.string(),
     attempt: z.number().int(),
@@ -168,6 +177,7 @@ export type LoginMail = z.infer<typeof LoginMail>;
 export const DataExportMail = z
   .object({
     tenant_id: z.string(),
+    language,
     export_id: z.string(),
     user_id: z.string(),
     attempt: z.number().int(),
@@ -187,6 +197,7 @@ export const ClosingMail = z
   .object({
     id: z.string(),
     kind: z.enum(['closed', 'reminder', 'deleted']),
+    language,
     attempt: z.number().int(),
     email: z.string(),
     organization: z.string(),
@@ -201,6 +212,7 @@ export type ClosingMail = z.infer<typeof ClosingMail>;
 export const SupportMail = z
   .object({
     tenant_id: z.string(),
+    language,
     id: z.string(),
     attempt: z.number().int(),
     kind: z.enum(['inbox', 'reply']),

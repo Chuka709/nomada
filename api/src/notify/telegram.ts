@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { type Language, translator } from '../i18n/t';
 import { compose, plain } from './messages';
 import type { Outcome, Send } from './types';
 
@@ -92,6 +93,8 @@ export function telegramSender(o: TelegramOptions): Send {
 export interface TelegramLinks {
   link(codeHash: Buffer, chat: string, name: string): Promise<string | null>;
   unlink(chat: string): Promise<number>;
+  /** Холбогдсон хүнийх; танихгүй чатад монгол. */
+  language(chat: string): Promise<Language>;
 }
 
 export const codeHash = (code: string): Buffer => createHash('sha256').update(code).digest();
@@ -108,16 +111,19 @@ export async function handleUpdate(
   const chat = String(msg.chat.id);
   const [command, code = ''] = (msg.text ?? '').trim().split(/\s+/, 2);
   if (command === '/stop') {
+    // Салгасны дараа хэнийх нь мэдэгдэхгүй.
+    const t = translator(await links.language(chat));
     await links.unlink(chat);
-    await reply(chat, 'Мэдэгдлийг зогсоолоо. Дахин холбох бол Nomada-гийн мэдэгдлийн тохиргооноос эхэлнэ үү.');
+    await reply(chat, t('Мэдэгдлийг зогсоолоо. Дахин холбох бол Nomada-гийн мэдэгдлийн тохиргооноос эхэлнэ үү.'));
   } else if (command === '/start') {
     const name = [msg.chat.first_name, msg.chat.last_name].filter(Boolean).join(' ') || (msg.chat.username ?? 'Telegram');
     const tenant = /^[\w-]{20,64}$/.test(code) ? await links.link(codeHash(code), chat, name) : null;
+    const t = translator(await links.language(chat));
     await reply(
       chat,
       tenant === null
-        ? 'Холбоос хүчингүй эсвэл хугацаа нь дууссан байна. Nomada → Тохиргоо → Миний мэдэгдэл хэсгээс шинээр авна уу.'
-        : `Холбогдлоо. «${tenant}» байгууллагын анхааруулга энд ирнэ. Зогсоох бол /stop гэж бичнэ үү.`,
+        ? t('Холбоос хүчингүй эсвэл хугацаа нь дууссан байна. Nomada → Тохиргоо → Миний мэдэгдэл хэсгээс шинээр авна уу.')
+        : t('Холбогдлоо. «{0}» байгууллагын анхааруулга энд ирнэ. Зогсоох бол /stop гэж бичнэ үү.', tenant),
     );
   }
 }

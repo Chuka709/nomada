@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { type Catalog, catalog, MN, translator } from '../../src/i18n/t';
 
 /** Энд бичсэн монгол бичвэр бүр түлхүүр: `t('…')` эсвэл `t(НЭР[x])`-ээр гарна. Залгасан (`${}`) монгол бичвэр байж болохгүй. */
-const DONE = ['tables', 'run-report', 'charts', 'pdf', 'files', 'driver-tables', 'route-tables', 'sensor-table'].map((f) => `reports/${f}.ts`);
+const DONE = ['tables', 'run-report', 'charts', 'pdf', 'files', 'driver-tables', 'route-tables', 'sensor-table'].map((f) => `reports/${f}.ts`).concat('notify/messages.ts');
 /** Бусад файл дахь `t('…')`. */
-const ALSO = ['reports/reports.controller.ts'];
+const ALSO = ['reports/reports.controller.ts', 'notify/email-sender.ts', 'notify/telegram.ts'];
 const CYRILLIC = /[\u0400-\u04FF]/;
 const keys = new Set<string>();
 const glued: string[] = [];
@@ -19,7 +19,7 @@ for (const f of [...DONE, ...ALSO]) {
     if (ts.isVariableStatement(n) && (ts.getLeadingCommentRanges(text, n.pos) ?? []).some((c) => text.slice(c.pos, c.end).includes('i18n-raw'))) return;
     if (ts.isStringLiteralLike(n) && CYRILLIC.test(n.text)) {
       const call = n.parent;
-      if (DONE.includes(f) || (ts.isCallExpression(call) && call.expression.getText(sf).startsWith('translator('))) keys.add(n.text);
+      if (DONE.includes(f) || (ts.isCallExpression(call) && /^(t|translator\(.*\))$/s.test(call.expression.getText(sf)))) keys.add(n.text);
     }
     if ((ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) && DONE.includes(f) && CYRILLIC.test(n.text)) glued.push(`${f}: ${n.text}`);
     ts.forEachChild(n, visit);

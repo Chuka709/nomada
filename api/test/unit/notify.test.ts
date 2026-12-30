@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
+import type { Language } from '../../src/i18n/t';
 import { compose, composePush, composeReport, html, plain, webhookBody } from '../../src/notify/messages';
 import { guardedLookup, isPublicIp, webhookUrlProblem } from '../../src/notify/net-guard';
 import { loadNotifyEnv } from '../../src/notify/notify-env';
@@ -35,6 +36,7 @@ const item = (x: Partial<Item> = {}): Item => ({
 const message = (x: Partial<Message> = {}): Message => ({
   message_id: 'm1',
   tenant_id: 't1',
+  language: 'mn',
   event: 'triggered',
   urgent: false,
   total: 1,
@@ -46,7 +48,7 @@ const message = (x: Partial<Message> = {}): Message => ({
 describe('хөтчийн мэдэгдэл', () => {
   it('нэг анхааруулга: дүрэм, машин, мэдрэгч эсвэл өөрийн текст; байршилгүй', () => {
     expect(composePush(message())).toEqual({
-      title: 'Хурд <80> — Приус (1234УБА)', body: 'Ноцтой · 14:05', tag: 'a1', path: '/alerts?id=a1', severity: 'critical', test: false,
+      title: 'Хурд <80> — Приус (1234УБА)', body: 'Ноцтой · 14:05', tag: 'a1', path: '/alerts?id=a1', severity: 'critical', test: false, lang: 'mn',
     });
     const own = composePush(message({ items: [item({ message: 'Хурдаа сааруул' })] }));
     expect(own).toMatchObject({ title: 'Хурд <80>', body: 'Хурдаа сааруул\nПриус (1234УБА) · Ноцтой · 14:05' });
@@ -170,7 +172,7 @@ describe('агуулга', () => {
   });
   it('хуваарьт тайлан: гарсан, гараагүй', () => {
     const r = {
-      message_id: 'r1', id: 'r1', tenant_id: 't', attempt: 1, email: 'a@x.mn', name: 'А', schedule_name: 'Өглөөний <гүйлт>',
+      message_id: 'r1', id: 'r1', tenant_id: 't', language: 'mn' as const, attempt: 1, email: 'a@x.mn', name: 'А', schedule_name: 'Өглөөний <гүйлт>',
       scope_label: 'Бүх машин', from_date: '2026-12-22', to_date: '2026-12-22', units: 5, done: true,
     };
     const ok = composeReport(r, WEB);
@@ -181,6 +183,18 @@ describe('агуулга', () => {
     const bad = composeReport({ ...r, done: false, from_date: '2026-12-15', scope_label: '2885', units: 1 }, WEB);
     expect(bad.subject).toBe('Тайлан гарсангүй: Өглөөний <гүйлт>, 2026-12-15 – 2026-12-22');
     expect(plain(bad)).toContain('Машин: 2885\n');
+  });
+  it('хүлээн авагчийн хэлээр: гарчиг, мөр, холбоос; дүрэм, машины нэр хэвээр', () => {
+    const volt = { name: 'Volt', kind: 'voltage', unit: 'V', op: 'below' as const, limit: 11, value: 10.5 };
+    const en = message({ language: 'en', items: [item({ rule_name: 'Speed', unit_name: 'Truck', plate_number: null, sensors: [volt, { ...volt, kind: 'digital', value: 1 }] })] });
+    const t = compose(en, WEB);
+    expect([t.subject, ...t.lines]).toEqual([
+      'Critical: Speed — Truck', 'Vehicle: Truck', 'Severity: Critical', 'Time: 2026-12-22 14:05', 'Volt: 10.5 V (limit 11 V)', 'Volt: yes', 'Top speed: 96 km/h',
+    ]);
+    expect(html(t, { label: 'x', url: WEB }, 'en')).toContain('<html lang="en">');
+    expect(composePush(en)).toMatchObject({ lang: 'en', body: 'Volt: 10.5 V · Volt: yes\nCritical · 14:05' });
+    const ru = message({ language: 'ru', total: 21, items: Array.from({ length: 10 }, () => item()) });
+    expect([compose(ru, WEB).subject, compose(ru, WEB).lines[10], composePush(ru).title]).toEqual(['21 новое оповещение', 'и ещё 11', '21 новое оповещение']);
   });
   it('нэгтгэсэн, зогссон webhook, туршилт', () => {
     const many = compose(message({ total: 12, items: Array.from({ length: 10 }, () => item()) }), WEB);
@@ -245,8 +259,9 @@ describe('Telegram', () => {
     const link = vi.fn((hash: Buffer) => Promise.resolve(hash.equals(codeHash(code)) ? 'Хүр' : null));
     const unlink = vi.fn(() => Promise.resolve(1));
     const said: string[] = [];
+    let lang: Language = 'mn';
     const go = (text: string, type?: string): Promise<void> =>
-      handleUpdate(update(text, type), { link, unlink }, (_, t) => {
+      handleUpdate(update(text, type), { link, unlink, language: () => Promise.resolve(lang) }, (_, t) => {
         said.push(t);
         return Promise.resolve();
       });
@@ -262,6 +277,9 @@ describe('Telegram', () => {
     expect(link).toHaveBeenCalledTimes(2);
     await go('/stop');
     expect(unlink).toHaveBeenCalledWith('7');
+    lang = 'en';
+    await go('/stop');
+    expect(said.pop()).toContain('Notifications are off');
   });
 
   it('хариуг ангилна, токен алдаанд гарахгүй', async () => {

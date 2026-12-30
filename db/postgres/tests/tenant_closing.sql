@@ -55,6 +55,8 @@ INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol)
 INSERT INTO unit_groups (id, tenant_id, name, parent_id) VALUES
   ('dd000000-0000-7000-8000-000000000501', :A, 'Эцэг', NULL), ('dd000000-0000-7000-8000-000000000502', :A, 'Хүүхэд', 'dd000000-0000-7000-8000-000000000501');
 INSERT INTO unit_group_members (tenant_id, group_id, unit_id) VALUES (:A, 'dd000000-0000-7000-8000-000000000502', 'dd000000-0000-7000-8000-000000000101');
+INSERT INTO tenant_flags (tenant_id, flag, enabled_by) VALUES (:A, 'languages', :SUPER);
+UPDATE users SET language = 'en' WHERE tenant_id = :A;
 INSERT INTO invoices (id, tenant_id, kind) VALUES ('dd000000-0000-7000-8000-000000000601', :A, 'manual');
 
 SET LOCAL ROLE gps_platform;
@@ -152,7 +154,7 @@ SELECT pg_temp.expect_eq((SELECT count(*)::text FROM units WHERE tenant_id = :B)
   || (SELECT count(*)::text FROM devices WHERE tenant_id = :B), '311', 'өөр байгууллага хөндөгдөөгүй');
 SELECT pg_temp.expect_eq((SELECT string_agg(action, ',' ORDER BY id) FROM platform.audit_log WHERE tenant_id = :A AND action ~ 'purge'), 'tenant.purge,tenant.purged', 'манай түүхэнд үлдэнэ');
 SET LOCAL ROLE gps_notify;
-SELECT pg_temp.expect_eq((SELECT string_agg(kind || ' ' || email, ',') FROM app.claim_closing_mails(10) WHERE organization = 'Хаагдах ХХК'), 'deleted boss0@closing.test', 'устгасны дараа эзэнд акт');
+SELECT pg_temp.expect_eq((SELECT string_agg(kind || ' ' || email || ' ' || app.closing_mail_language(id), ',') FROM app.claim_closing_mails(10) WHERE organization = 'Хаагдах ХХК'), 'deleted boss0@closing.test en', 'устгасны дараа эзэнд акт, түүний хэлээр');
 RESET ROLE;
 
 -- ---------- Эрх ----------
