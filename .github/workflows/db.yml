@@ -8,6 +8,8 @@ on:
       - 'db/**'
       - 'infra/backup/archive.sh'
       - 'scripts/dev/db-*.sh'
+      - 'scripts/ci/old-code-new-db.sh'
+      - 'api/scripts/migration-compat.ts'
       - 'scripts/dev/lib.sh'
       - 'infra/local/compose.yaml'
       - 'infra/local/clickhouse/**'
@@ -54,3 +56,65 @@ jobs:
       - name: Лог (алдаа гарвал)
         if: failure()
         run: docker compose -f infra/local/compose.yaml --profile telemetry logs --tail=200 postgres clickhouse
+
+  # ADR-0040: deploy хийхэд хуучин код шинэ сантай хэсэг хугацаанд зэрэг ажиллана.
+  compat:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: api/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: api/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: api
+      - name: Шинэ migration хуучин кодыг эвдэх үйлдэлгүй
+        working-directory: api
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: pnpm --silent migration-compat "$BASE"
+
+  old-code:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [api, stream]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: matrix.part == 'api'
+        with:
+          package_json_file: api/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.part == 'api'
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: api/pnpm-lock.yaml
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.part == 'stream'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: matrix.part == 'stream'
+      - name: Хуучин кодын тест шинэ сан дээр
+        env:
+          BASE: origin/${{ github.base_ref }}
+          PART: ${{ matrix.part }}
+        run: ./scripts/ci/old-code-new-db.sh "$PART" "$BASE"
