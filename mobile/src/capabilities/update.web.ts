@@ -38,7 +38,9 @@ const covers = (worker: ServiceWorker): Promise<boolean> =>
         port1.close();
         resolve(e.data === true);
       };
-      const scripts = [...document.scripts].map((s) => new URL(s.src).pathname);
+      // Хөтчийн өргөтгөлийн нэмсэн скриптийг тооцохгүй.
+      const own = `${window.location.origin}/m/`;
+      const scripts = [...document.scripts].filter((s) => s.src.startsWith(own)).map((s) => new URL(s.src).pathname);
       worker.postMessage({ type: 'covers', scripts }, [port2]);
     }),
   );
