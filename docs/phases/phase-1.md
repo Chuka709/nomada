@@ -21,7 +21,7 @@
 - [ ] Аюулгүй байдал ба нөөцлөлт: MFA, RLS, pgBackRest PITR, ClickHouse BACKUP, Object Lock, сар бүрийн сэргээх туршилт — *local-д сэргээлт батлагдсан (`make dr-drill`, 2026-12-24); production-д хуваарь асаах, MFA бодлого бэлэн (ADR-0038), production realm-д тавих*
 
 ## Байршуулалт, бодит төхөөрөмж
-- [ ] Бодит GPS-ийн туршилт, дэд домэйн, дараа нь тусдаа домэйн: [phase-1-rollout.md](phase-1-rollout.md)
+- [ ] Бодит GPS-ийн туршилт, дэд домэйн, дараа нь тусдаа домэйн: [phase-1-rollout.md](phase-1-rollout.md); байршуулалтын төлөвлөгөө: [phase-1-deploy.md](phase-1-deploy.md)
 
 ## Гарц шалгуур
 - [ ] 2–3 пилот харилцагч (≥ 2,000 машин) 30 хоног тогтвортой
