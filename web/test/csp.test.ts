@@ -13,6 +13,7 @@ const ENV = {
   SESSION_SECRET: 'x'.repeat(32),
   APP_URL: 'https://app.example',
   REALTIME_ORIGIN: 'wss://rt.example',
+  API_PUBLIC_URL: 'https://api.example',
 };
 
 afterEach(() => vi.unstubAllEnvs());
@@ -61,6 +62,7 @@ describe('хуудасны CSP', () => {
   it('production-д бодит цагийн хаяг мартагдвал асахгүй', () => {
     expect(parseServerEnv(ENV).REALTIME_ORIGIN).toBe('wss://rt.example');
     expect(() => parseServerEnv({ ...ENV, REALTIME_ORIGIN: undefined })).toThrow(/REALTIME_ORIGIN/);
+    expect(() => parseServerEnv({ ...ENV, API_PUBLIC_URL: undefined })).toThrow(/API_PUBLIC_URL/);
     expect(() => parseServerEnv({ ...ENV, REALTIME_ORIGIN: 'wss://rt.example; script-src *' })).toThrow(
       /REALTIME_ORIGIN/,
     );

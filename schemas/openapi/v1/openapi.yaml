@@ -13,12 +13,13 @@ info:
     ## Дүрмүүд
     - Байгууллагад асаагаагүй модулийн endpoint `403`, `code: module_not_enabled` (`GET /me` → `modules`).
     - Дэмжлэгийн харах горимд (`GET /me` → `support_view`) зөвшөөрөөгүй endpoint `403`, `code: support_view_readonly`.
-    - JSON, UTF-8, gzip. Цаг ISO 8601 UTC. Нэгж талбарын нэрэнд (`speed_kmh`).
+    - JSON, UTF-8. Цаг ISO 8601 UTC. Нэгж талбарын нэрэнд (`speed_kmh`).
     - ID нь UUID; нөөц бүр харилцагчийн `external_id`-тай.
     - Хуудаслалт: `?after=<cursor>`, хариуд `next_cursor` (OFFSET байхгүй), хуудас ≤ 1000.
     - Алдаа: RFC 9457 `application/problem+json`, тогтвортой `code`, `trace_id`.
       Хүнд зориулсан `detail`, `errors[].message` нь `Accept-Language`-ийн хэлээр (`mn`, `en`, `ru`; анхдагч `mn`): кодоор нь ялгаж, бичвэрээр нь бүү ялга.
-    - Бичих хүсэлтэд `Idempotency-Key` заавал.
+    - API түлхүүр зөвхөн `x-api-key-scope`-той endpoint-д ажиллана (утга нь шаардах scope); бусад нь 403 `api_key_not_supported`.
+    - Захиалгыг `external_id`-аар нь давхардуулалгүй дахин илгээнэ (`POST /orders/batch`).
     - Хариу бүрд `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; хэтэрвэл `429` + `Retry-After`.
     - Нэмэлт өөрчлөлт (шинэ талбар, шинэ enum утга `type`-д) эвдрэл биш — клиент танихгүй талбарыг алгасна.
     - «Хувийн горим»-ын (ажлын бус цаг) өгөгдөл API-аар гарахгүй.
@@ -585,6 +586,7 @@ paths:
 
   /units:
     get:
+      x-api-key-scope: units:read
       tags: [Units]
       operationId: listUnits
       summary: Машины жагсаалт
@@ -735,6 +737,7 @@ paths:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
     get:
+      x-api-key-scope: units:read
       tags: [Units]
       operationId: getUnit
       summary: Нэг машин
@@ -1889,9 +1892,11 @@ paths:
 
   /groups:
     get:
+      x-api-key-scope: units:read
       tags: [Groups]
       operationId: listGroups
       summary: Бүлгийн жагсаалт
+      x-api-key-description: Нэрээр, дараа нь `id`-аар эрэмбэлсэн. Бүх машин харах түлхүүрт бүх бүлэг, бүлгээр хязгаарласанд зөвхөн тэр бүлгүүд, дэд бүлгүүд нь харагдана.
       description: |
         Нэрээр (дараа нь `id`) эрэмбэлсэн. Эрх `positions.view`. Бүх машин харах эрхтэй хэрэглэгчид байгууллагын бүх
         бүлэг, бүлгээр хязгаарлагдсанд өөрт оноосон бүлэг ба тэдгээрийн дэд бүлгүүд л харагдана.
@@ -1953,6 +1958,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/GroupIdPath'
     get:
+      x-api-key-scope: units:read
       tags: [Groups]
       operationId: getGroup
       summary: Нэг бүлэг
@@ -2041,6 +2047,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/GroupIdPath'
     get:
+      x-api-key-scope: units:read
       tags: [Groups]
       operationId: listGroupUnits
       summary: Бүлгийн машинууд
@@ -2140,10 +2147,11 @@ paths:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
     get:
+      x-api-key-scope: states:read
       tags: [States]
       operationId: getUnitState
       summary: Машины сүүлийн төлөв
-      description: '`positions.view` эрх. Харах эрхгүй, өөр tenant-ийн машин 404.'
+      description: '`positions.view` эрх. Харах эрхгүй, өөр байгууллагын машин 404.'
       security:
         - ApiKey: []
         - OAuth2: [states:read]
@@ -2167,6 +2175,7 @@ paths:
 
   /states:
     get:
+      x-api-key-scope: states:read
       tags: [States]
       operationId: listStates
       summary: Бүлгийн машинуудын сүүлийн төлөв
@@ -2261,12 +2270,13 @@ paths:
 
   /states/inactive:
     get:
+      x-api-key-scope: states:read
       tags: [States]
       operationId: listInactiveStates
       summary: Идэвхгүй машинууд (мессеж ирүүлэхээ больсон)
       description: |
         Идэвхтэй статустай, идэвхтэй төхөөрөмжтэй боловч `inactive_days`-аас удаан мессеж ирүүлээгүй эсвэл огт
-        холбогдоогүй машинууд (M08 — эвдэрсэн, тэжээлгүй төхөөрөмж илрүүлэх). Хугацааг сүүлийн мессеж эсвэл
+        холбогдоогүй машинууд (эвдэрсэн, тэжээлгүй төхөөрөмжийг илрүүлэхэд). Хугацааг сүүлийн мессеж эсвэл
         төхөөрөмж суурилуулсан цагийн аль хожуугаас тоолно — дөнгөж суурилуулсан төхөөрөмж орохгүй. Түр зогсоосон ба
         төхөөрөмжгүй машин орохгүй. Сервер талд шүүдэг тул хуудас `limit`-ээс цөөн (хоосон ч) байж болно: `next_cursor` `null` болтол
         үргэлжлүүлнэ. Эх сурвалж `listStates`-тэй ижил (`X-State-Source`); ClickHouse-оос уншихад сүүлийн 30 хоногоос
@@ -2315,6 +2325,7 @@ paths:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
     get:
+      x-api-key-scope: tracks:read
       tags: [History]
       operationId: getUnitTrack
       summary: Явсан зам
@@ -2855,7 +2866,7 @@ paths:
       summary: Машинд суурилуулсан төхөөрөмжүүд (түүхтэй)
       description: |
         Идэвхтэй нь эхэнд (`removed_at: null`), дараа нь салгасан нь шинээс хуучин руу. `units.configure`
-        эрх; харах эрхгүй, өөр tenant-ийн машин 404.
+        эрх; харах эрхгүй, өөр байгууллагын машин 404.
       security:
         - OAuth2: []
       responses:
@@ -3002,7 +3013,7 @@ paths:
       operationId: listUnitCommands
       summary: Машин руу илгээсэн командын түүх
       description: |
-        Шинээс хуучин руу. `commands.send` эрх; харах эрхгүй, өөр tenant-ийн машин 404. Хугацаа нь дууссан,
+        Шинээс хуучин руу. `commands.send` эрх; харах эрхгүй, өөр байгууллагын машин 404. Хугацаа нь дууссан,
         илгээгдээгүй команд `expired` төлөвтэй.
       security:
         - OAuth2: []
@@ -3346,6 +3357,7 @@ paths:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
     get:
+      x-api-key-scope: trips:read
       tags: [History]
       operationId: listUnitTrips
       summary: Машины аялал, зогсоол
@@ -3391,6 +3403,7 @@ paths:
 
   /trips:
     get:
+      x-api-key-scope: trips:read
       tags: [History]
       operationId: listTrips
       summary: Бүлгийн аялал, зогсоол
@@ -3562,6 +3575,7 @@ paths:
 
   /geofences:
     get:
+      x-api-key-scope: geofences:read
       tags: [Geofences]
       operationId: listGeofences
       summary: Геозоны жагсаалт
@@ -3577,7 +3591,7 @@ paths:
         - $ref: './components/common.yaml#/components/parameters/Limit'
         - name: group_id
           in: query
-          description: Зөвхөн энэ бүлгийн геозон (`/geofence-groups`). Байхгүй бүлэг — хоосон жагсаалт.
+          description: Зөвхөн энэ геозоны бүлгийнх. Байхгүй бүлэг — хоосон жагсаалт.
           schema:
             $ref: './components/common.yaml#/components/schemas/Uuid'
       responses:
@@ -3696,6 +3710,7 @@ paths:
 
   /alerts:
     get:
+      x-api-key-scope: events:read
       tags: [Events]
       operationId: listAlerts
       summary: Анхааруулгын төв
@@ -3838,6 +3853,7 @@ paths:
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
     get:
+      x-api-key-scope: events:read
       tags: [Events]
       operationId: getAlert
       summary: Анхааруулгын дэлгэрэнгүй, түүх
@@ -6885,6 +6901,7 @@ paths:
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
     get:
+      x-api-key-scope: geofences:read
       tags: [Geofences]
       operationId: getGeofence
       summary: Нэг геозон
@@ -9708,6 +9725,7 @@ paths:
 
   /orders:
     get:
+      x-api-key-scope: orders:read
       tags: [Orders]
       operationId: listOrders
       summary: Захиалгын жагсаалт
@@ -9771,9 +9789,11 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
     post:
+      x-api-key-scope: orders:write
       tags: [Orders]
       operationId: createOrder
       summary: Захиалга үүсгэх
+      x-api-key-description: "`external_id` заавал (үгүй бол 400). Хариу алдагдвал дахин илгээхэд хоёр захиалга үүсэхгүй: 409 ирнэ."
       description: |
         Эрх `orders.manage`.
         API түлхүүрт `orders:write`. `external_id` заавал (400).
@@ -9811,6 +9831,7 @@ paths:
 
   /orders/summary:
     get:
+      x-api-key-scope: orders:read
       tags: [Orders]
       operationId: getOrdersSummary
       summary: Нээлттэй захиалгын тоо
@@ -9846,6 +9867,7 @@ paths:
 
   /orders/batch:
     post:
+      x-api-key-scope: orders:write
       tags: [Orders]
       operationId: upsertOrdersBatch
       summary: Захиалга олноор үүсгэх, шинэчлэх (импорт)
@@ -9923,6 +9945,7 @@ paths:
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
     get:
+      x-api-key-scope: orders:read
       tags: [Orders]
       operationId: getOrder
       summary: Нэг захиалга, түүхтэй
@@ -9950,6 +9973,7 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
     patch:
+      x-api-key-scope: orders:write
       tags: [Orders]
       operationId: updateOrder
       summary: Захиалга засах
@@ -9995,9 +10019,11 @@ paths:
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
     post:
+      x-api-key-scope: orders:write
       tags: [Orders]
       operationId: setOrderStatus
       summary: Төлөв солих
+      x-api-key-description: Түлхүүрээр зөвхөн `cancelled` болгоно (бусад нь 403). Замд гарсан захиалгад 409 ирнэ, диспетчер шийднэ.
       description: |
         Эрх `orders.manage`. Боломжгүй шилжилт 409. `failed`-д `reason` заавал. `new` — дууссан захиалгыг дахин нээнэ
         (`failed`-ээс бол `attempt` нэмэгдэнэ; `delivered`-ээс бол `note` заавал). `assigned` нь маршрутаар л тавигдана.
@@ -10120,6 +10146,7 @@ paths:
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
     get:
+      x-api-key-scope: orders:read
       tags: [Orders]
       operationId: getOrderFile
       summary: Баталгааны файл унших
@@ -12302,7 +12329,7 @@ components:
           type: string
           format: date-time
         ended_at:
-          description: null бол үргэлжилж байна.
+          description: "`null` бол үргэлжилж байна."
           type: [string, 'null']
           format: date-time
         location:

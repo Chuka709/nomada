@@ -50,6 +50,8 @@ const Schema = z
   .object({
     APP_URL: httpUrl.default('http://localhost:3000'),
     API_URL: httpUrl.default('http://localhost:3100'),
+    // Харилцагчийн программ шууд дуудах API-ийн нийтийн хаяг: `/developers` баримтын жишээнд.
+    API_PUBLIC_URL: httpUrl.default('http://localhost:3100'),
     OIDC_ISSUER: httpUrl,
     OIDC_CLIENT_ID: z.string().min(1).default('gps-web'),
     // Жолоочийн апп (`/m`). Хоосон бол хаалттай.
@@ -78,6 +80,10 @@ const Schema = z
   .refine((e) => !e.APP_URL.startsWith('https://') || e.REALTIME_ORIGIN.startsWith('wss://'), {
     error: 'production-д wss:// хаяг заавал',
     path: ['REALTIME_ORIGIN'],
+  })
+  .refine((e) => !e.APP_URL.startsWith('https://') || e.API_PUBLIC_URL.startsWith('https://'), {
+    error: 'production-д https:// хаяг заавал',
+    path: ['API_PUBLIC_URL'],
   })
   .refine(
     (e) => !e.DRIVER_OIDC_ISSUER || e.DRIVER_OIDC_ISSUER.startsWith('https://') || isLocal(e.DRIVER_OIDC_ISSUER),

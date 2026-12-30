@@ -7,6 +7,7 @@ on:
       - 'web/**'
       - 'schemas/alert-rules/**'
       - 'schemas/report-segments/**'
+      - 'schemas/openapi/**'
       - '.github/workflows/web.yml'
   push:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - 'web/**'
       - 'schemas/alert-rules/**'
       - 'schemas/report-segments/**'
+      - 'schemas/openapi/**'
 
 permissions:
   contents: read
