@@ -2,6 +2,7 @@
 -- Нэг холболт нээлттэй байх зуур хэдэн удаа шинэчлэгдэнэ: sequence их мөр үлдэнэ. Merge хүртэл бүгд
 -- харагдах тул асуулга connection_id-аар нэгтгэж argMax(…, sequence) авна.
 -- disconnected_at NULL: нээлттэй, эсвэл gateway гэнэт унаж хаагдсан мэдээ ирээгүй (last_seen_at-аас мэднэ).
+-- TTL нь last_seen_at-аар: сараас удаан тасраагүй холболт нээлттэй байхдаа устахгүй.
 
 -- migrate:up
 CREATE TABLE device_connections
@@ -25,7 +26,7 @@ CREATE TABLE device_connections
 ENGINE = ReplacingMergeTree(sequence)
 PARTITION BY toYYYYMMDD(connected_at)
 ORDER BY (tenant_id, unit_id, connected_at, connection_id)
-TTL toDateTime(connected_at) + INTERVAL 30 DAY
+TTL toDateTime(last_seen_at) + INTERVAL 30 DAY
 SETTINGS ttl_only_drop_parts = 1;
 
 -- migrate:down

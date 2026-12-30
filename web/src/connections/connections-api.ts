@@ -1,7 +1,7 @@
 // M08 «Холболтын түүх» (ADR-0046): `/v1/units/{id}/connections`. React-гүй, тестлэгдэхүйц.
 import { t } from '@/i18n/t';
 import { z } from 'zod';
-import { call, parse } from '@/geofences/geofence-api';
+import { call, GeofencesError, parse } from '@/geofences/geofence-api';
 import type { Range } from '@/messages/messages-api';
 
 const Connection = z.object({
@@ -28,7 +28,14 @@ export async function loadConnections(
 ): Promise<ConnectionPage> {
   const q = new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString(), limit: '200' });
   if (after) q.set('after', after);
-  return parse(Page, await call(`units/${encodeURIComponent(unitId)}/connections?${q.toString()}`, {}, fetchFn));
+  try {
+    return parse(Page, await call(`units/${encodeURIComponent(unitId)}/connections?${q.toString()}`, {}, fetchFn));
+  } catch (err) {
+    if (err instanceof GeofencesError && err.status === 404) {
+      throw new GeofencesError(t('Машин олдсонгүй эсвэл харах эрх танд алга'), 404);
+    }
+    throw err;
+  }
 }
 
 const REASONS: Record<string, string> = {
@@ -53,8 +60,21 @@ export const lastedMs = (c: Connection, now: number): number =>
   Math.max(0, (c.state === 'open' ? now : endMs(c)) - Date.parse(c.connected_at));
 
 /**
- * Энэ холболтын өмнө хэр удаан холбоогүй байсан. `older` — түүний өмнөх (жагсаалтад дараагийн) холболт. Хуучин сокет
+ * Энэ холболтын өмнө хэр удаан холбоогүй байсан. Чимээгүй болоод хаагдсан бол сүүлийн мессежээс нь тооцно.
+ * `older` — түүний өмнөх (жагсаалтад дараагийн) холболт. Хуучин сокет
  * хаагдаагүй байхад шинээр холбогдсон бол завсар байгаагүй.
  */
 export const offlineBeforeMs = (c: Connection, older: Connection | undefined): number | null =>
-  older ? Math.max(0, Date.parse(c.connected_at) - endMs(older)) : null;
+  // Өмнөх нь нээлттэй бол сүүлийн мессежийн цаг нь хоцордог: завсрыг таахгүй.
+  older && older.state !== 'open'
+    ? Math.max(
+        0,
+        Date.parse(c.connected_at) -
+          (older.close_reason === 'idle_timeout' ? Date.parse(older.last_message_at) : endMs(older)),
+      )
+    : null;
+
+/** Салахаасаа өмнө чимээгүй байсан: сүүлийн мессежийн цагийг тусад нь хэлэх нь утгатай. */
+export const silentBeforeEnd = (c: Connection): boolean =>
+  c.state === 'lost' ||
+  (c.disconnected_at !== null && Date.parse(c.disconnected_at) - Date.parse(c.last_message_at) >= 60_000);

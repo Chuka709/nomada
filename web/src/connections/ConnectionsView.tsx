@@ -9,7 +9,14 @@ import { duration } from '@/reports/report-format';
 import { toLogin } from '@/shell/to-login';
 import { type Preset, presetRange, PRESETS } from '@/track/track-api';
 import { loadUnit } from '@/units/unit-form';
-import { type Connection, lastedMs, loadConnections, offlineBeforeMs, reasonText } from './connections-api';
+import {
+  type Connection,
+  lastedMs,
+  loadConnections,
+  offlineBeforeMs,
+  reasonText,
+  silentBeforeEnd,
+} from './connections-api';
 
 type Result = { range: Range; rows: Connection[]; next: string | null; error: string | null; at: number };
 
@@ -265,7 +272,7 @@ function Row({ c, older, now }: { c: Connection; older: Connection | undefined; 
       <td className="nm-num">{localTime(c.connected_at)}</td>
       <td className="nm-num">
         {c.state === 'open' ? t('Одоо холбоотой') : c.disconnected_at ? localTime(c.disconnected_at) : <Dash />}
-        {c.state !== 'open' && (
+        {silentBeforeEnd(c) && (
           <small className="msgs__seen">{t('сүүлийн мессеж {0}', localTime(c.last_message_at))}</small>
         )}
       </td>

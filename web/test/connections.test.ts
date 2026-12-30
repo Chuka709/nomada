@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { type Connection, lastedMs, loadConnections, offlineBeforeMs, reasonText } from '@/connections/connections-api';
+import {
+  type Connection,
+  lastedMs,
+  loadConnections,
+  offlineBeforeMs,
+  reasonText,
+  silentBeforeEnd,
+} from '@/connections/connections-api';
 
 const c = (over: Partial<Connection>): Connection => ({
   connection_id: 'a',
@@ -27,6 +34,8 @@ describe('холболтын түүх', () => {
     const later = c({ connected_at: '2026-12-30T10:15:00.000Z' });
     expect(offlineBeforeMs(later, c({}))).toBe(10 * 60_000);
     expect(offlineBeforeMs(c({ connected_at: '2026-12-30T10:03:00.000Z' }), c({}))).toBe(0);
+    expect(offlineBeforeMs(later, c({ close_reason: 'idle_timeout' })), 'чимээгүй болсноос').toBe(11 * 60_000);
+    expect(offlineBeforeMs(later, c({ state: 'open', disconnected_at: null, close_reason: null }))).toBeNull();
     expect(offlineBeforeMs(later, undefined)).toBeNull();
   });
 
@@ -35,6 +44,19 @@ describe('холболтын түүх', () => {
     expect(reasonText(c({ close_reason: 'шинэ' }))).toBe('Тодорхойгүй');
     expect(reasonText(c({ state: 'lost', close_reason: null }))).toBe('Салсан мэдээ ирээгүй');
     expect(reasonText(c({ state: 'open', close_reason: null }))).toBeNull();
+  });
+
+  it('сүүлийн мессежийн цагийг салахаас нь зөрүүтэй үед л хэлнэ', () => {
+    expect(silentBeforeEnd(c({}))).toBe(true);
+    expect(silentBeforeEnd(c({ last_message_at: '2026-12-30T10:04:58.000Z' }))).toBe(false);
+    expect(silentBeforeEnd(c({ state: 'open', disconnected_at: null }))).toBe(false);
+    expect(silentBeforeEnd(c({ state: 'lost', disconnected_at: null }))).toBe(true);
+  });
+
+  it('харагдахгүй машин: ойлгомжтой алдаа', async () => {
+    const f = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({}, { status: 404 })));
+    const range = { from: new Date(0), to: new Date(1) };
+    await expect(loadConnections('u1', range, null, f)).rejects.toThrow('Машин олдсонгүй');
   });
 
   it('хүсэлтийн хаяг, cursor', async () => {
