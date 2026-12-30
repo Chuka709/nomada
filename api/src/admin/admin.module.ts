@@ -12,7 +12,7 @@ import { ProblemFilter } from '../common/problem.filter';
 import { Public } from '../auth/principal';
 import { TokenVerifier } from '../auth/token-verifier';
 import { ADMIN_ENV, type AdminEnv } from './admin-env';
-import { AdminAuthGuard, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal } from './admin-auth.guard';
+import { AdminAuthGuard, AnyStaff, CurrentStaff, STAFF_TOKEN_VERIFIER, type StaffPrincipal } from './admin-auth.guard';
 import { ADMIN_DB_OPTIONS, PlatformDbService, type AdminDbOptions } from '../db/platform-db.service';
 import { ADMIN_CLICKHOUSE, AdminClickHouseClient } from './admin-clickhouse';
 import { UserIdp } from '../idp/user-idp';
@@ -39,6 +39,7 @@ export interface StaffMeResponse {
 
 @Controller('admin/v1/me')
 export class AdminMeController {
+  @AnyStaff()
   @Get()
   @Header('Cache-Control', 'no-store')
   me(@CurrentStaff() s: StaffPrincipal): StaffMeResponse {

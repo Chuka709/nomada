@@ -10,6 +10,7 @@ import type { InstallerUnitView } from '../../src/install/work.controller';
 import { buildSeed, type TenantSeed } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
 import { startApp, type TestApp, type TestUser } from './helpers/app';
+import { declaredRoutes } from './helpers/routes';
 import { type FakeIdp, startFakeIdp } from './helpers/fake-idp';
 
 const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs: 10_000, idleInTxTimeoutMs: 60_000 };
@@ -314,9 +315,18 @@ describe('эрхийн зааг', () => {
       await photo(two.me, one.id, a),
       await finish(two.me, one.id, a, 'x'),
       await api.get(`${base(one.id, a)}/photos/${p}`, two.me),
+      await api.post(`${base(one.id, a)}/photos/${p}/remove`, two.me),
+      await api.post(`${base(one.id, a)}/device/remove`, two.me, {}),
+      await api.post(`${base(one.id, a)}/ignition`, two.me, { wired: true }),
       await api.post(`/v1/install/jobs/${one.id}/finish`, two.me, { note: 'x' }),
       await api.post(`/v1/install/jobs/${one.id}/units`, two.me, { plate_number: 'СУУ 1' }),
     ]) expect(r.statusCode).toBe(404);
+    expect((await api.get(`${base(one.id, a)}/photos/${p}`, one.me)).statusCode, 'өөр хүн устгаагүй').toBe(200);
+    // Ажлын ID авдаг шинэ зам нэмбэл дээрх жагсаалтад оруулна.
+    const refused = new Set(api.trace.filter((c) => c.sub === two.me.idpSubject && c.status === 404).map((c) => c.route));
+    const routes = declaredRoutes().map((r) => `${r.method} ${r.path}`).filter((r) => r.includes('/v1/install/jobs/:job_id'));
+    expect(routes.length).toBeGreaterThan(5);
+    expect(routes.filter((r) => !refused.has(r))).toEqual([]);
     expect((await photo(two.me, two.id, b, p)).json()).toMatchObject({ code: 'photo_taken' });
 
     const rival = user('owner', other);
