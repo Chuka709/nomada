@@ -13,11 +13,11 @@ import {
   NotFoundException,
   Param,
   Query,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
+import { historyError } from '../history/history-error';
 import { DatabaseService } from '../db/database.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -186,8 +186,7 @@ export class RawPacketsController {
       };
     } catch (err) {
       if (err instanceof ClickHouseUnavailableError) {
-        this.log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
-        throw new ServiceUnavailableException();
+        throw historyError(err, this.log);
       }
       throw err;
     }

@@ -11,13 +11,13 @@ import {
   NotFoundException,
   Param,
   Query,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
+import { historyError } from './history-error';
 import { DatabaseService } from '../db/database.service';
 import { readPoints } from '../reports/point-reader';
 import { ReportRejected } from '../reports/rejected';
@@ -176,8 +176,7 @@ export class TripsController {
         throw new UnprocessableEntityException('Энэ хугацаанд хэт олон цэг байна. Хугацааг богиносгоно уу');
       }
       if (err instanceof ClickHouseUnavailableError) {
-        this.#log.warn(`ClickHouse боломжгүй: ${(err.cause as Error | undefined)?.message ?? err.message}`);
-        throw new ServiceUnavailableException();
+        throw historyError(err, this.#log);
       }
       throw err;
     } finally {

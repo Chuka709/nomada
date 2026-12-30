@@ -1,0 +1,53 @@
+<!--
+  Харилцагчийн API-ийн ClickHouse хэрэглэгч (docs/15, docs/05 API4). Зөвхөн түүхийг уншина, бичих эрхгүй.
+  Квот байгууллага бүрд тусдаа: API нь `quota_key`-д tenant_id-г дамжуулна, тоолуур нь серверт тул API-ийн бүх процесст нийтлэг.
+  Энд local-ийн нууц үг; production-д DBA ижил хязгаараар тохируулна, нууц үг Vault-аас.
+-->
+<clickhouse>
+    <profiles>
+        <gps_api>
+            <max_memory_usage>1000000000</max_memory_usage>
+            <max_threads>2</max_threads>
+            <!-- Нэг асуулга: 20,000 машины нэг хоногийн цэг (10 сек тутам) ≈ 170 сая мөр. -->
+            <max_rows_to_read>300000000</max_rows_to_read>
+            <max_execution_time>30</max_execution_time>
+            <constraints>
+                <max_memory_usage><max>1000000000</max></max_memory_usage>
+                <max_rows_to_read><min>1</min><max>300000000</max></max_rows_to_read>
+                <max_execution_time><min>1</min><max>30</max></max_execution_time>
+            </constraints>
+        </gps_api>
+    </profiles>
+    <quotas>
+        <gps_api>
+            <keyed/>
+            <!-- Цагт: 15 минутын цэвэр ажил, 2 тэрбум мөр. -->
+            <interval>
+                <duration>3600</duration>
+                <execution_time>900</execution_time>
+                <read_rows>2000000000</read_rows>
+            </interval>
+            <!-- Хоногт: 2 цагийн цэвэр ажил, 10 тэрбум мөр. -->
+            <interval>
+                <duration>86400</duration>
+                <execution_time>7200</execution_time>
+                <read_rows>10000000000</read_rows>
+            </interval>
+        </gps_api>
+    </quotas>
+    <users>
+        <gps_api>
+            <password>gps_api_ch_local</password>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <profile>gps_api</profile>
+            <quota>gps_api</quota>
+            <grants>
+                <query>GRANT SELECT ON gps.positions</query>
+                <query>GRANT SELECT ON gps.raw_packets</query>
+                <query>GRANT SELECT ON gps.undecoded_packets</query>
+            </grants>
+        </gps_api>
+    </users>
+</clickhouse>

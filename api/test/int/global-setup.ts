@@ -45,6 +45,13 @@ function imageFrom(file: string, re: RegExp): string {
 const PG_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(postgis\/postgis:\S+)/);
 const PGBOUNCER_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(edoburu\/pgbouncer:\S+)/);
 const VALKEY_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(valkey\/valkey:\S+)/);
+const limited = (name: string, quota: string): string => `<${name}><password>${name}</password><networks><ip>::/0</ip></networks>
+  <profile>${name}</profile><quota>${quota}</quota><grants><query>GRANT SELECT ON gps.positions</query></grants></${name}>`;
+const TEST_LIMITS = `<clickhouse>
+  <profiles><test_quota/><test_size><max_rows_to_read>1</max_rows_to_read></test_size></profiles>
+  <quotas><test_quota><keyed/><interval><duration>86400</duration><queries>2</queries></interval></test_quota></quotas>
+  <users>${limited('test_quota', 'test_quota')}${limited('test_size', 'default')}</users>
+</clickhouse>`;
 const CLICKHOUSE_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(clickhouse\/clickhouse-server:\S+)/);
 const S3_IMAGE = imageFrom('infra/local/compose.yaml', /image:\s*(chrislusf\/seaweedfs:\S+)/);
 export const CH_PW = 'gps_ch_test';
@@ -84,6 +91,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
           target: '/etc/clickhouse-server/users.d/gps-admin.xml',
         },
         {
+          source: resolve(REPO, 'infra/local/clickhouse/users.d/gps-api.xml'),
+          target: '/etc/clickhouse-server/users.d/gps-api.xml',
+        },
+        {
           source: resolve(REPO, 'infra/local/clickhouse/users.d/gps-reports.xml'),
           target: '/etc/clickhouse-server/users.d/gps-reports.xml',
         },
@@ -92,6 +103,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
           target: '/etc/clickhouse-server/users.d/gps-purge.xml',
         },
       ])
+      // Хязгаарт хүрэх үеийг шалгах хэрэглэгчид (clickhouse-limits.int.test.ts).
+      .withCopyContentToContainer([{ content: TEST_LIMITS, target: '/etc/clickhouse-server/users.d/test-limits.xml' }])
       .withExposedPorts(8123)
       .withWaitStrategy(Wait.forHttp('/ping', 8123))
       .withStartupTimeout(180_000)

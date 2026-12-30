@@ -123,10 +123,11 @@ export class ProblemFilter implements ExceptionFilter {
       const err = exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
       this.#logger.error(`trace_id=${traceId} ${err}`);
     }
-    host
-      .switchToHttp()
-      .getResponse<Reply>()
-      .status(problem.status)
+    const body: unknown = exception instanceof HttpException ? exception.getResponse() : null;
+    const retry = typeof body === 'object' && body !== null ? (body as { retry_after?: unknown }).retry_after : undefined;
+    const reply = host.switchToHttp().getResponse<Reply>().status(problem.status);
+    if (typeof retry === 'number') reply.header('Retry-After', String(retry));
+    reply
       .header('Content-Type', 'application/problem+json; charset=utf-8')
       .send(problem);
   }

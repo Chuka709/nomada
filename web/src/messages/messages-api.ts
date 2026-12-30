@@ -60,6 +60,8 @@ interface Opts {
   signal?: AbortSignal;
 }
 
+const Detail = z.object({ detail: z.string() });
+
 async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts, send?: object): Promise<T> {
   let res: Response;
   let body: unknown;
@@ -83,6 +85,9 @@ async function getJson<T>(path: string, schema: z.ZodType<T>, opts: Opts, send?:
   const block = await tenantBlockOf(res);
   if (block) throw new TenantBlockedError(block);
   if (!res.ok) {
+    // Хязгаарт хүрсэн (429), хэт олон цэг (422): API хэрэглэгчийн хэлээр юу хийхийг хэлнэ.
+    const limit = res.status === 429 || res.status === 422 ? Detail.safeParse(body).data?.detail : undefined;
+    if (limit) throw new MessagesError(limit);
     throw new MessagesError(
       res.status === 404
         ? t('Машин олдсонгүй эсвэл харах эрх танд алга')
