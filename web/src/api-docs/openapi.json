@@ -1,0 +1,4251 @@
+{
+ "openapi": "3.1.1",
+ "info": {
+  "title": "Nomada API",
+  "version": "1.0.0-draft.1"
+ },
+ "tags": [
+  {
+   "name": "Units",
+   "description": "Машины бүртгэл."
+  },
+  {
+   "name": "Groups",
+   "description": "Машины бүлэг (шаталсан)."
+  },
+  {
+   "name": "States",
+   "description": "Сүүлийн төлөв, бодит хугацаанд ойр."
+  },
+  {
+   "name": "History",
+   "description": "Явсан зам, аялал, зогсоол."
+  },
+  {
+   "name": "Events",
+   "description": "Үйл явдал, анхааруулга."
+  },
+  {
+   "name": "Geofences",
+   "description": "Геозон."
+  },
+  {
+   "name": "Orders",
+   "description": "Захиалга (хүргэлт)."
+  }
+ ],
+ "paths": {
+  "/units": {
+   "get": {
+    "x-api-key-scope": "units:read",
+    "tags": [
+     "Units"
+    ],
+    "operationId": "listUnits",
+    "summary": "Машины жагсаалт",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/GroupId"
+     },
+     {
+      "name": "updated_since",
+      "in": "query",
+      "description": "Энэ цагаас хойш өөрчлөгдсөн (синк хийхэд).",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "external_id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Fields"
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnitPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/units/{unit_id}": {
+   "get": {
+    "x-api-key-scope": "units:read",
+    "tags": [
+     "Units"
+    ],
+    "operationId": "getUnit",
+    "summary": "Нэг машин",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/UnitIdPath"
+     },
+     {
+      "$ref": "#/components/parameters/Fields"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Unit"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/groups": {
+   "get": {
+    "x-api-key-scope": "units:read",
+    "tags": [
+     "Groups"
+    ],
+    "operationId": "listGroups",
+    "summary": "Бүлгийн жагсаалт",
+    "description": "Нэрээр, дараа нь `id`-аар эрэмбэлсэн. Бүх машин харах түлхүүрт бүх бүлэг, бүлгээр хязгаарласанд зөвхөн тэр бүлгүүд, дэд бүлгүүд нь харагдана.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GroupPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/groups/{group_id}": {
+   "get": {
+    "x-api-key-scope": "units:read",
+    "tags": [
+     "Groups"
+    ],
+    "operationId": "getGroup",
+    "summary": "Нэг бүлэг",
+    "description": "Харах эрхгүй эсвэл өөр байгууллагын бүлэг → 404.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Group"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/GroupIdPath"
+     }
+    ]
+   }
+  },
+  "/groups/{group_id}/units": {
+   "get": {
+    "x-api-key-scope": "units:read",
+    "tags": [
+     "Groups"
+    ],
+    "operationId": "listGroupUnits",
+    "summary": "Бүлгийн машинууд",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/GroupIdPath"
+     },
+     {
+      "name": "recursive",
+      "in": "query",
+      "description": "Дэд бүлгүүдийн машиныг оруулах эсэх.",
+      "schema": {
+       "type": "boolean",
+       "default": true
+      }
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnitPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/units/{unit_id}/state": {
+   "get": {
+    "x-api-key-scope": "states:read",
+    "tags": [
+     "States"
+    ],
+    "operationId": "getUnitState",
+    "summary": "Машины сүүлийн төлөв",
+    "description": "Харах эрхгүй, өөр байгууллагын машин 404.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnitState"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/UnitIdPath"
+     }
+    ]
+   }
+  },
+  "/states": {
+   "get": {
+    "x-api-key-scope": "states:read",
+    "tags": [
+     "States"
+    ],
+    "operationId": "listStates",
+    "summary": "Бүлгийн машинуудын сүүлийн төлөв",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/GroupId"
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "headers": {
+       "X-State-Source": {
+        "description": "Төлөвийн эх сурвалж — `valkey` (хэвийн) эсвэл `clickhouse` (кэш боломжгүй, нөөц).",
+        "schema": {
+         "type": "string",
+         "enum": [
+          "valkey",
+          "clickhouse"
+         ]
+        }
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatePage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "503": {
+      "description": "Төлөвийн кэш ба түүхийн сан хоёулаа түр боломжгүй — дахин оролдоно уу."
+     }
+    }
+   }
+  },
+  "/states/inactive": {
+   "get": {
+    "x-api-key-scope": "states:read",
+    "tags": [
+     "States"
+    ],
+    "operationId": "listInactiveStates",
+    "summary": "Идэвхгүй машинууд (мессеж ирүүлэхээ больсон)",
+    "description": "Идэвхтэй статустай, идэвхтэй төхөөрөмжтэй боловч `inactive_days`-аас удаан мессеж ирүүлээгүй эсвэл огт холбогдоогүй машинууд (эвдэрсэн, тэжээлгүй төхөөрөмжийг илрүүлэхэд). Хугацааг сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуугаас тоолно — дөнгөж суурилуулсан төхөөрөмж орохгүй. Түр зогсоосон ба төхөөрөмжгүй машин орохгүй. Сервер талд шүүдэг тул хуудас `limit`-ээс цөөн (хоосон ч) байж болно: `next_cursor` `null` болтол үргэлжлүүлнэ. Мөр бүрд `silent_since` (чимээгүй эхэлсэн цаг) ирнэ.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "inactive_days",
+      "in": "query",
+      "required": false,
+      "description": "Сүүлийн мессежээс хойш өнгөрсөн хоног — үүнээс удаан бол идэвхгүй.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 365,
+       "default": 3
+      }
+     },
+     {
+      "$ref": "#/components/parameters/GroupId"
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "headers": {
+       "X-State-Source": {
+        "description": "Төлөвийн эх сурвалж — `valkey` (хэвийн) эсвэл `clickhouse` (кэш боломжгүй, нөөц).",
+        "schema": {
+         "type": "string",
+         "enum": [
+          "valkey",
+          "clickhouse"
+         ]
+        }
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatePage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "503": {
+      "description": "Төлөвийн кэш ба түүхийн сан хоёулаа түр боломжгүй — дахин оролдоно уу."
+     }
+    }
+   }
+  },
+  "/units/{unit_id}/track": {
+   "get": {
+    "x-api-key-scope": "tracks:read",
+    "tags": [
+     "History"
+    ],
+    "operationId": "getUnitTrack",
+    "summary": "Явсан зам",
+    "description": "Нэг хүсэлтэд ≤ 31 хоног. `simplify` хуудас бүрт тусдаа хийгдэнэ (хуудасны эхний ба сүүлийн цэг үлдэнэ).",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/UnitIdPath"
+     },
+     {
+      "$ref": "#/components/parameters/From"
+     },
+     {
+      "$ref": "#/components/parameters/To"
+     },
+     {
+      "name": "simplify",
+      "in": "query",
+      "description": "Цэгийг хялбарчлах хүлцэл (метр, Douglas–Peucker). 0 бол бүх цэг.",
+      "schema": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 500,
+       "default": 0
+      }
+     },
+     {
+      "name": "include_invalid",
+      "in": "query",
+      "description": "`valid=false` цэгүүдийг оруулах.",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      }
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "Хуудасны цэгийн тоо (трек урт тул бусад жагсаалтаас том). `simplify`-ийн дараа цөөн байж болно.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 10000,
+       "default": 2000
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "`device_time`-аар өсөхөөр эрэмбэлсэн.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TrackPage"
+        }
+       },
+       "application/geo+json": {
+        "schema": {
+         "type": "object",
+         "description": "GeoJSON FeatureCollection (LineString + цэгийн properties)."
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntity"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/units/{unit_id}/trips": {
+   "get": {
+    "x-api-key-scope": "trips:read",
+    "tags": [
+     "History"
+    ],
+    "operationId": "listUnitTrips",
+    "summary": "Машины аялал, зогсоол",
+    "description": "Тайлантай ижил дүрэм: машины зогсолтын босгоос (`stop_min_minutes`, `stop_speed_kmh`) удаан зогсвол `stop`, хооронд нь `trip`. Түүнээс богино нь аяллын `short_stops`. Цэгүүдээс тухай бүрд нь тооцдог: босгыг өөрчилбөл өнгөрсөн хугацаа ч өөрчлөгдөнө, хожуу ирсэн мэдээлэл нэмэгдэнэ.\n\nЦонхны ирмэгт тасарсан мөр: эхлэл нь мэдэгдэхгүй бол `open_start`, төгсгөл нь ирээгүй бол `end_at: null`. Тогтмол татахдаа цонхоо давхцуулж (жишээ нь сүүлийн 48 цагийг өдөр бүр), `open_start: false`, `end_at`-тай мөрийг `id`-аар нь нэмж шинэчилнэ. Хожуу ирсэн мэдээлэл аяллыг хувааж, нийлүүлж болно: өмнө нь авсан, энэ удаа ирээгүй `id`-г тухайн цонхоос хасна. Цонхноос урт зогсолт бүтнээрээ ирэхгүй: түүнд илүү урт цонх өгнө. Харах эрхгүй машин 404.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/UnitIdPath"
+     },
+     {
+      "$ref": "#/components/parameters/From"
+     },
+     {
+      "$ref": "#/components/parameters/To"
+     },
+     {
+      "$ref": "#/components/parameters/TripKind"
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TripPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntity"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "503": {
+      "description": "Түүхийн сан түр боломжгүй — дахин оролдоно уу."
+     }
+    }
+   }
+  },
+  "/trips": {
+   "get": {
+    "x-api-key-scope": "trips:read",
+    "tags": [
+     "History"
+    ],
+    "operationId": "listTrips",
+    "summary": "Бүлгийн аялал, зогсоол",
+    "description": "Харагдах бүх машин, эсвэл бүлгийнх. Машинаар нь, дотор нь эхэлсэн цагаар эрэмбэлнэ. Хуудас `limit`-ээс цөөн, хоосон ч байж болно: `next_cursor` `null` болтол үргэлжлүүлнэ. Харах эрхгүй, байхгүй бүлэг — хоосон.\n\nТайлантай ижил дүрэм: машины зогсолтын босгоос (`stop_min_minutes`, `stop_speed_kmh`) удаан зогсвол `stop`, хооронд нь `trip`. Түүнээс богино нь аяллын `short_stops`. Цэгүүдээс тухай бүрд нь тооцдог: босгыг өөрчилбөл өнгөрсөн хугацаа ч өөрчлөгдөнө, хожуу ирсэн мэдээлэл нэмэгдэнэ.\n\nЦонхны ирмэгт тасарсан мөр: эхлэл нь мэдэгдэхгүй бол `open_start`, төгсгөл нь ирээгүй бол `end_at: null`. Тогтмол татахдаа цонхоо давхцуулж (жишээ нь сүүлийн 48 цагийг өдөр бүр), `open_start: false`, `end_at`-тай мөрийг `id`-аар нь нэмж шинэчилнэ. Хожуу ирсэн мэдээлэл аяллыг хувааж, нийлүүлж болно: өмнө нь авсан, энэ удаа ирээгүй `id`-г тухайн цонхоос хасна. Цонхноос урт зогсолт бүтнээрээ ирэхгүй: түүнд илүү урт цонх өгнө.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/GroupId"
+     },
+     {
+      "$ref": "#/components/parameters/From"
+     },
+     {
+      "$ref": "#/components/parameters/To"
+     },
+     {
+      "$ref": "#/components/parameters/TripKind"
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TripPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntity"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "503": {
+      "description": "Түүхийн сан түр боломжгүй — дахин оролдоно уу."
+     }
+    }
+   }
+  },
+  "/geofences": {
+   "get": {
+    "x-api-key-scope": "geofences:read",
+    "tags": [
+     "Geofences"
+    ],
+    "operationId": "listGeofences",
+    "summary": "Геозоны жагсаалт",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "external_id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "name": "group_id",
+      "in": "query",
+      "description": "Зөвхөн энэ геозоны бүлгийнх. Байхгүй бүлэг — хоосон жагсаалт.",
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GeofencePage"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/alerts": {
+   "get": {
+    "x-api-key-scope": "events:read",
+    "tags": [
+     "Events"
+    ],
+    "operationId": "listAlerts",
+    "summary": "Анхааруулгын төв",
+    "description": "Мэдэгдсэн цагаар (`fired_at`) шинээс хуучин руу. `late` — хоцорч ирсэн мэдээллээс үүссэн, цонхоор мэдэгдээгүй. 13 сар хадгална.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "description": "`new` — хүлээн аваагүй.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "new",
+        "acknowledged",
+        "all"
+       ],
+       "default": "all"
+      }
+     },
+     {
+      "name": "severity",
+      "in": "query",
+      "schema": {
+       "$ref": "#/components/schemas/AlertSeverity"
+      }
+     },
+     {
+      "name": "unit_id",
+      "in": "query",
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     },
+     {
+      "name": "rule_id",
+      "in": "query",
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "description": "`fired_at` ≥ (UTC).",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "description": "`fired_at` < (UTC).",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200,
+       "default": 50
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AlertPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/alerts/{alert_id}": {
+   "get": {
+    "x-api-key-scope": "events:read",
+    "tags": [
+     "Events"
+    ],
+    "operationId": "getAlert",
+    "summary": "Анхааруулгын дэлгэрэнгүй, түүх",
+    "description": "`match`, `conditions` — мэдэгдэх мөч дэх дүрмийнх.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AlertDetail"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "alert_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   }
+  },
+  "/geofences/{geofence_id}": {
+   "get": {
+    "x-api-key-scope": "geofences:read",
+    "tags": [
+     "Geofences"
+    ],
+    "operationId": "getGeofence",
+    "summary": "Нэг геозон",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Geofence"
+        }
+       },
+       "application/geo+json": {
+        "schema": {
+         "type": "object",
+         "description": "GeoJSON Feature (geometry + бусад талбар properties-д)."
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "geofence_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   }
+  },
+  "/orders": {
+   "get": {
+    "x-api-key-scope": "orders:read",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "listOrders",
+    "summary": "Захиалгын жагсаалт",
+    "description": "Шинэ нь эхэндээ.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "description": "Таслалаар хэд хэдэн төлөв.",
+      "schema": {
+       "type": "string"
+      },
+      "example": "new,in_progress"
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "description": "Дугаар, код, харилцагч, утас, хүргэх хаяг, ачаагаар.",
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     {
+      "name": "external_id",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 128
+      }
+     },
+     {
+      "name": "due_from",
+      "in": "query",
+      "description": "Хүргэх цонх нь энэ мөчөөс хойш дуусах.",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "due_to",
+      "in": "query",
+      "description": "Хүргэх цонх нь энэ мөчөөс өмнө эхлэх.",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "missing_location",
+      "in": "query",
+      "description": "Зөвхөн хүргэх хаяг нь газрын зураг дээр тэмдэглэгдээгүй.",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      }
+     },
+     {
+      "$ref": "#/components/parameters/After"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   },
+   "post": {
+    "x-api-key-scope": "orders:write",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "createOrder",
+    "summary": "Захиалга үүсгэх",
+    "description": "`external_id` заавал (400).",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OrderCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Үүссэн.",
+      "headers": {
+       "Location": {
+        "description": "Шинэ захиалгын URL.",
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Order"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/orders/summary": {
+   "get": {
+    "x-api-key-scope": "orders:read",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "getOrdersSummary",
+    "summary": "Нээлттэй захиалгын тоо",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "counts",
+          "missing_location"
+         ],
+         "properties": {
+          "counts": {
+           "type": "object",
+           "description": "Нээлттэй төлөв бүрийн тоо (new, assigned, accepted, in_progress).",
+           "additionalProperties": {
+            "type": "integer"
+           }
+          },
+          "missing_location": {
+           "type": "integer",
+           "description": "Хүргэх хаяг нь тэмдэглэгдээгүй нээлттэй захиалга."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/orders/batch": {
+   "post": {
+    "x-api-key-scope": "orders:write",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "upsertOrdersBatch",
+    "summary": "Захиалга олноор үүсгэх, шинэчлэх (импорт)",
+    "description": "`external_id` нь бүртгэлтэй бол шинэчилнэ (өгөөгүй талбар хэвээр), үгүй бол үүсгэнэ. Нэг удаад ≤ 500. Бүгд эсвэл юу ч үгүй: буруу мөр байвал мөр бүрийн алдааг `index`-тэй нь (422) буцаана. Замд гарсан захиалгын хаяг, ачааг өөрчлөх мөр мөн алдаа. `validate_only` бол юу ч бичихгүй. Мөр бүрд `external_id` заавал: хариу алдагдвал давхардуулалгүй дахин илгээнэ.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "items"
+        ],
+        "properties": {
+         "validate_only": {
+          "type": "boolean",
+          "default": false
+         },
+         "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+           "$ref": "#/components/schemas/OrderCreate"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "`items`-ийн дарааллаар.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "result",
+             "id",
+             "number"
+            ],
+            "properties": {
+             "result": {
+              "type": "string",
+              "enum": [
+               "created",
+               "updated",
+               "unchanged"
+              ]
+             },
+             "id": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "Шалгах горимд шинэ мөрд `null`."
+             },
+             "number": {
+              "type": [
+               "integer",
+               "null"
+              ]
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "422": {
+      "description": "Зарим мөр буруу. Юу ч бичигдээгүй.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/BatchProblem"
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/orders/{order_id}": {
+   "get": {
+    "x-api-key-scope": "orders:read",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "getOrder",
+    "summary": "Нэг захиалга, түүхтэй",
+    "description": "`events` нь сүүлийн 200, `proofs` нь бүх хувилбар; шинэ нь эхэндээ. Ажилтны нэр (`actor`) түлхүүрт `null`.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderDetail"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "order_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   },
+   "patch": {
+    "x-api-key-scope": "orders:write",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "updateOrder",
+    "summary": "Захиалга засах",
+    "description": "`pickup`, `dropoff`-ийг бүтнээр нь өгнө; `from`, `to` (мөн хаяг нь хэвээр бол `location`) өгөөгүй бол хэвээр үлдэнэ. Замд гарсны дараа зөвхөн харилцагч, утас, тэмдэглэл, цагийн цонх (мөн тэмдэглээгүй байсан байршлыг нөхөж); дууссан захиалга өөрчлөгдөхгүй (409).",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OrderPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Шинэчилсэн захиалга.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Order"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "order_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   }
+  },
+  "/orders/{order_id}/status": {
+   "post": {
+    "x-api-key-scope": "orders:write",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "setOrderStatus",
+    "summary": "Төлөв солих",
+    "description": "Түлхүүрээр зөвхөн `cancelled` болгоно (бусад нь 403). Замд гарсан захиалгад 409 ирнэ, диспетчер шийднэ.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OrderStatusChange"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Шинэ төлөвтэй захиалга.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Order"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "order_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   }
+  },
+  "/orders/{order_id}/files/{file_id}": {
+   "get": {
+    "x-api-key-scope": "orders:read",
+    "tags": [
+     "Orders"
+    ],
+    "operationId": "getOrderFile",
+    "summary": "Баталгааны файл унших",
+    "description": "Нийтийн холбоосгүй.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "image/jpeg": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/png": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/webp": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "503": {
+      "description": "Файл хадгалах сан түр ажиллахгүй",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "order_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     },
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "components": {
+  "parameters": {
+   "After": {
+    "name": "after",
+    "in": "query",
+    "description": "Өмнөх хариуны `next_cursor`. Хуудаслалт нь зөвхөн cursor-оор (OFFSET байхгүй).",
+    "schema": {
+     "type": "string",
+     "maxLength": 512
+    }
+   },
+   "Fields": {
+    "name": "fields",
+    "in": "query",
+    "description": "Буцаах талбарууд, таслалаар (`id,name,plate_number`). Хоосон бол бүгд.",
+    "style": "form",
+    "explode": false,
+    "schema": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "From": {
+    "name": "from",
+    "in": "query",
+    "required": true,
+    "description": "Хугацааны эхлэл (UTC, багтана).",
+    "schema": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "GroupId": {
+    "name": "group_id",
+    "in": "query",
+    "description": "Энэ бүлгийн (дэд бүлгүүдийг оруулаад) машинууд.",
+    "schema": {
+     "$ref": "#/components/schemas/Uuid"
+    }
+   },
+   "GroupIdPath": {
+    "name": "group_id",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "$ref": "#/components/schemas/Uuid"
+    }
+   },
+   "Limit": {
+    "name": "limit",
+    "in": "query",
+    "description": "Хуудасны мөрийн тоо.",
+    "schema": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "default": 100
+    }
+   },
+   "To": {
+    "name": "to",
+    "in": "query",
+    "required": true,
+    "description": "Хугацааны төгсгөл (UTC, багтахгүй). `from`-оос ≤ 31 хоног.",
+    "schema": {
+     "type": "string",
+     "format": "date-time"
+    }
+   },
+   "TripKind": {
+    "name": "kind",
+    "in": "query",
+    "description": "Хоосон бол аялал, зогсоол хоёулаа.",
+    "schema": {
+     "type": "string",
+     "enum": [
+      "trip",
+      "stop"
+     ]
+    }
+   },
+   "UnitIdPath": {
+    "name": "unit_id",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "$ref": "#/components/schemas/Uuid"
+    }
+   }
+  },
+  "schemas": {
+   "Alert": {
+    "type": "object",
+    "required": [
+     "id",
+     "rule_id",
+     "rule_name",
+     "severity",
+     "unit",
+     "started_at",
+     "fired_at",
+     "ended_at",
+     "location",
+     "max_speed_kmh",
+     "sensors",
+     "message",
+     "late",
+     "recomputed",
+     "acknowledged_at",
+     "acknowledged_by",
+     "assignee"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "rule_id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "route_id": {
+      "description": "Маршрут хоцрох мэдэгдэл бол тэр маршрут (устсан бол null).",
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "rule_name": {
+      "description": "Мэдэгдэх мөч дэх нэр. Маршрутын мэдэгдэлд тайлбар өгүүлбэр.",
+      "type": "string"
+     },
+     "severity": {
+      "$ref": "#/components/schemas/AlertSeverity"
+     },
+     "unit": {
+      "type": "object",
+      "required": [
+       "id",
+       "name",
+       "plate_number",
+       "type",
+       "icon",
+       "color"
+      ],
+      "properties": {
+       "id": {
+        "$ref": "#/components/schemas/Uuid"
+       },
+       "name": {
+        "type": "string"
+       },
+       "plate_number": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "type": "string"
+       },
+       "icon": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "color": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "started_at": {
+      "description": "Нөхцөл биелж эхэлсэн (төхөөрөмжийн цагаар).",
+      "type": "string",
+      "format": "date-time"
+     },
+     "fired_at": {
+      "description": "Мэдэгдсэн — дүрмийн хамгийн бага хугацаа өнгөрсний дараа.",
+      "type": "string",
+      "format": "date-time"
+     },
+     "ended_at": {
+      "description": "`null` бол үргэлжилж байна.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "location": {
+      "description": "Эхэлсэн байрлал. null — мэдэгдэхгүй (GPS бариагүй байхад SOS дарсан).",
+      "type": [
+       "object",
+       "null"
+      ],
+      "required": [
+       "lat",
+       "lon"
+      ],
+      "properties": {
+       "lat": {
+        "type": "number"
+       },
+       "lon": {
+        "type": "number"
+       }
+      }
+     },
+     "max_speed_kmh": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "sensors": {
+      "description": "Хязгаар давсан мэдрэгчүүд. Мэдрэгчийн нөхцөлгүй дүрэмд хоосон.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AlertSensor"
+      }
+     },
+     "message": {
+      "description": "Дүрмийн өөрийн текст, анхааруулга үүсэх мөчид бөглөсөн. Дүрэмд текст байхгүй бол null.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "examples": [
+       "Приус машин Гараж орчимд 96 км/ц явж байна"
+      ]
+     },
+     "late": {
+      "type": "boolean"
+     },
+     "recomputed": {
+      "description": "Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн; хэнд ч мэдэгдээгүй.",
+      "type": "boolean"
+     },
+     "acknowledged_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "acknowledged_by": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/AlertPerson"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "assignee": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/AlertPerson"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   },
+   "AlertDetail": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Alert"
+     },
+     {
+      "type": "object",
+      "required": [
+       "rule_version",
+       "superseded_at",
+       "match",
+       "conditions",
+       "can_act",
+       "deliveries",
+       "actions"
+      ],
+      "properties": {
+       "rule_version": {
+        "description": "Маршрутын мэдэгдэлд 0.",
+        "type": "integer"
+       },
+       "superseded_at": {
+        "description": "Дахин тооцоход дүрэмд таарахаа больж жагсаалтаас хасагдсан цаг. Хариу өгөх боломжгүй.",
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "date-time"
+       },
+       "match": {
+        "type": "string",
+        "enum": [
+         "all",
+         "any"
+        ]
+       },
+       "conditions": {
+        "description": "AlertRule-ийн `conditions`-тэй ижил хэлбэр.",
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       },
+       "can_act": {
+        "description": "Хүлээн авах, хариуцуулах, тайлбар бичих эрхтэй эсэх.",
+        "type": "boolean"
+       },
+       "deliveries": {
+        "description": "Хэнд, ямар сувгаар мэдэгдсэн. `can_act`-гүй хэрэглэгч зөвхөн өөрийнхийг харна.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "channel",
+          "status",
+          "fallback",
+          "error",
+          "at",
+          "recipient"
+         ],
+         "properties": {
+          "channel": {
+           "type": "string",
+           "enum": [
+            "email",
+            "telegram",
+            "webhook",
+            "push"
+           ]
+          },
+          "status": {
+           "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "fallback": {
+           "description": "Telegram хүргэгдээгүй тул и-мэйлээр илгээсэн.",
+           "type": "boolean"
+          },
+          "error": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "recipient": {
+           "description": "Хэрэглэгч эсвэл webhook-ийн нэр.",
+           "type": "string"
+          }
+         }
+        }
+       },
+       "actions": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "type",
+          "at",
+          "user",
+          "assignee",
+          "comment"
+         ],
+         "properties": {
+          "id": {
+           "$ref": "#/components/schemas/Uuid"
+          },
+          "type": {
+           "type": "string",
+           "enum": [
+            "acknowledged",
+            "assigned",
+            "unassigned",
+            "commented"
+           ]
+          },
+          "at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "user": {
+           "$ref": "#/components/schemas/AlertPerson"
+          },
+          "assignee": {
+           "oneOf": [
+            {
+             "$ref": "#/components/schemas/AlertPerson"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "comment": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "AlertPage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Alert"
+      }
+     },
+     "next_cursor": {
+      "$ref": "#/components/schemas/NextCursor"
+     }
+    }
+   },
+   "AlertPerson": {
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "AlertSensor": {
+    "type": "object",
+    "description": "Мэдэгдэх мөчийн нэр, нэгж, хязгаар. Мэдрэгчийг дараа нь өөрчилсөн ч хэвээр.",
+    "required": [
+     "name",
+     "kind",
+     "unit",
+     "op",
+     "limit",
+     "value"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "examples": [
+       "Тэжээлийн хүчдэл"
+      ]
+     },
+     "kind": {
+      "$ref": "#/components/schemas/UnitSensorKind"
+     },
+     "unit": {
+      "type": "string",
+      "examples": [
+       "В"
+      ]
+     },
+     "op": {
+      "type": "string",
+      "enum": [
+       "above",
+       "below"
+      ]
+     },
+     "limit": {
+      "type": "number",
+      "examples": [
+       22
+      ]
+     },
+     "value": {
+      "type": "number",
+      "description": "Хязгаараас хамгийн их хазайсан утга. Үргэлжилж байхад мэдэгдэх мөчийнх, дууссаны дараа бүх хугацааных.",
+      "examples": [
+       21.4
+      ]
+     }
+    }
+   },
+   "AlertSeverity": {
+    "type": "string",
+    "enum": [
+     "info",
+     "warning",
+     "critical"
+    ]
+   },
+   "BatchProblem": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Problem"
+     },
+     {
+      "type": "object",
+      "required": [
+       "errors"
+      ],
+      "properties": {
+       "errors": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "index",
+          "field",
+          "message"
+         ],
+         "properties": {
+          "index": {
+           "type": "integer",
+           "minimum": 0,
+           "description": "`items` доторх дугаар, 0-ээс."
+          },
+          "field": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "DeliveryProof": {
+    "type": "object",
+    "required": [
+     "id",
+     "version",
+     "current",
+     "attempt",
+     "recipient",
+     "note",
+     "reason",
+     "photos",
+     "signature",
+     "location",
+     "distance_m",
+     "far",
+     "actor",
+     "delivered_at",
+     "recorded_at"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "version": {
+      "type": "integer"
+     },
+     "current": {
+      "type": "boolean",
+      "description": "Хүчинтэй нь. Залруулсан, эсвэл дахин нээсэн захиалгын өмнөх баталгаанд false."
+     },
+     "attempt": {
+      "type": "integer"
+     },
+     "recipient": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "photos": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     "signature": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "location": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "required": [
+       "lat",
+       "lon",
+       "source",
+       "accuracy_m"
+      ],
+      "properties": {
+       "lat": {
+        "type": "number"
+       },
+       "lon": {
+        "type": "number"
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "device",
+         "unit"
+        ],
+        "description": "`device` — илгээсэн төхөөрөмжийнх, `unit` — машины GPS."
+       },
+       "accuracy_m": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      }
+     },
+     "distance_m": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Буулгах цэгээс шулуунаар."
+     },
+     "far": {
+      "type": "boolean",
+      "description": "Цэгийн радиусаас (маршрутгүй бол 200 м) хол. Хүргэлтийг хориглохгүй."
+     },
+     "actor": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "delivered_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "DeliveryProofInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "`recipient`, `photos`, `signature`-ийн дор хаяж нэг нь заавал. Файл нь энэ захиалгад илгээснийх.",
+    "properties": {
+     "recipient": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Хүлээн авсан хүн."
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "photos": {
+      "type": "array",
+      "maxItems": 5,
+      "default": [],
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     "signature": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid",
+      "description": "Гарын үсгийн зургийн файл."
+     },
+     "location": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Илгээж буй төхөөрөмжийн байршил. Өгөөгүй бол машины тухайн үеийн байрлал.",
+      "additionalProperties": false,
+      "required": [
+       "lat",
+       "lon"
+      ],
+      "properties": {
+       "lat": {
+        "type": "number",
+        "minimum": -90,
+        "maximum": 90
+       },
+       "lon": {
+        "type": "number",
+        "minimum": -180,
+        "maximum": 180
+       },
+       "accuracy_m": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "minimum": 0,
+        "maximum": 100000
+       }
+      }
+     }
+    }
+   },
+   "DeliveryStatus": {
+    "description": "`skipped` — чимээгүй цаг, эрхгүй болсон зэрэг шалтгаанаар зориуд илгээгээгүй.",
+    "type": "string",
+    "enum": [
+     "pending",
+     "sent",
+     "failed",
+     "skipped"
+    ]
+   },
+   "ExternalId": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "maxLength": 128,
+    "description": "Харилцагчийн өөрийн систем дэх код (ERP гэх мэт). Байгууллага дотор давтагдахгүй."
+   },
+   "FuelType": {
+    "type": "string",
+    "description": "Түлшний төрөл. Шинэ утга нэмэгдэж болно — танихгүй утгыг `other` гэж үзнэ.",
+    "enum": [
+     "gasoline",
+     "diesel",
+     "lpg",
+     "cng",
+     "electric",
+     "hybrid",
+     "other"
+    ]
+   },
+   "GeoJsonPosition": {
+    "type": "array",
+    "description": "`[lon, lat]`",
+    "minItems": 2,
+    "maxItems": 2,
+    "items": {
+     "type": "number"
+    }
+   },
+   "Geofence": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "geometry",
+     "groups",
+     "created_at",
+     "updated_at"
+    ],
+    "properties": {
+     "groups": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Геозоны бүлгүүд.",
+      "items": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     },
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "external_id": {
+      "$ref": "#/components/schemas/ExternalId"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "polygon",
+       "circle",
+       "corridor"
+      ]
+     },
+     "geometry": {
+      "$ref": "#/components/schemas/GeofenceGeometry"
+     },
+     "radius_m": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "description": "Зөвхөн `circle`-д."
+     },
+     "width_m": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "description": "Зөвхөн `corridor`-д."
+     },
+     "color": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "description": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 2000
+     },
+     "created_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "updated_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     }
+    }
+   },
+   "GeofenceGeometry": {
+    "description": "GeoJSON геометр (WGS84, `[lon, lat]` дараалал). `polygon` → Polygon/MultiPolygon, `circle` → Point + `radius_m`, `corridor` → LineString + `width_m`.",
+    "oneOf": [
+     {
+      "type": "object",
+      "title": "Polygon",
+      "required": [
+       "type",
+       "coordinates"
+      ],
+      "properties": {
+       "type": {
+        "const": "Polygon"
+       },
+       "coordinates": {
+        "type": "array",
+        "items": {
+         "type": "array",
+         "minItems": 4,
+         "items": {
+          "$ref": "#/components/schemas/GeoJsonPosition"
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "object",
+      "title": "MultiPolygon",
+      "required": [
+       "type",
+       "coordinates"
+      ],
+      "properties": {
+       "type": {
+        "const": "MultiPolygon"
+       },
+       "coordinates": {
+        "type": "array",
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "minItems": 4,
+          "items": {
+           "$ref": "#/components/schemas/GeoJsonPosition"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "object",
+      "title": "Point",
+      "required": [
+       "type",
+       "coordinates"
+      ],
+      "properties": {
+       "type": {
+        "const": "Point"
+       },
+       "coordinates": {
+        "$ref": "#/components/schemas/GeoJsonPosition"
+       }
+      }
+     },
+     {
+      "type": "object",
+      "title": "LineString",
+      "required": [
+       "type",
+       "coordinates"
+      ],
+      "properties": {
+       "type": {
+        "const": "LineString"
+       },
+       "coordinates": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+         "$ref": "#/components/schemas/GeoJsonPosition"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "GeofencePage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Geofence"
+      }
+     },
+     "next_cursor": {
+      "$ref": "#/components/schemas/NextCursor"
+     }
+    }
+   },
+   "Group": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "unit_count",
+     "created_at",
+     "updated_at"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "external_id": {
+      "$ref": "#/components/schemas/ExternalId"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "parent_id": {
+      "description": "Дээд бүлэг; `null` бол үндсэн түвшин эсвэл дээд бүлэг нь хэрэглэгчид харагдахгүй.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Uuid"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "unit_count": {
+      "description": "Шууд гишүүн машины тоо (дэд бүлгийнхийг оруулахгүй).",
+      "type": "integer",
+      "minimum": 0
+     },
+     "created_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "updated_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     }
+    }
+   },
+   "GroupPage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Group"
+      }
+     },
+     "next_cursor": {
+      "$ref": "#/components/schemas/NextCursor"
+     }
+    }
+   },
+   "IgnitionSensor": {
+    "type": "string",
+    "description": "Асаалтын утас холбогдсон эсэх. `none` бол төлөвийн `ignition` үргэлж `null`, аялал/зогсолтыг хөдөлгөөнөөр тооцно (төхөөрөмжийн түүхий `ign` параметр хадгалагдсан хэвээр).",
+    "enum": [
+     "connected",
+     "none"
+    ]
+   },
+   "LatLon": {
+    "type": "object",
+    "description": "WGS84.",
+    "required": [
+     "lat",
+     "lon"
+    ],
+    "properties": {
+     "lat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+     },
+     "lon": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+     }
+    }
+   },
+   "NextCursor": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Дараагийн хуудас. `null` бол сүүлийн хуудас."
+   },
+   "Order": {
+    "type": "object",
+    "required": [
+     "id",
+     "number",
+     "external_id",
+     "status",
+     "status_at",
+     "attempt",
+     "customer",
+     "phone",
+     "goods",
+     "weight_kg",
+     "volume_m3",
+     "note",
+     "pickup",
+     "dropoff",
+     "created_at",
+     "updated_at"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "number": {
+      "type": "integer",
+      "description": "Байгууллага дотор дараалсан дугаар."
+     },
+     "status": {
+      "$ref": "#/components/schemas/OrderStatus"
+     },
+     "status_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Хэд дэх оролдлого."
+     },
+     "external_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Танай системийн дугаар; байгууллага дотор давтагдахгүй."
+     },
+     "customer": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "phone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "goods": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "weight_kg": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 1000000
+     },
+     "volume_m3": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 10000
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 2000
+     },
+     "pickup": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/OrderStop"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dropoff": {
+      "$ref": "#/components/schemas/OrderStop"
+     },
+     "route": {
+      "description": "Одоо орсон маршрут.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/OrderRoute"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "OrderCreate": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "dropoff"
+    ],
+    "properties": {
+     "external_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Танай системийн дугаар; байгууллага дотор давтагдахгүй."
+     },
+     "customer": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "phone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "goods": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "weight_kg": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 1000000
+     },
+     "volume_m3": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 10000
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 2000
+     },
+     "pickup": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/OrderStopInput"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dropoff": {
+      "$ref": "#/components/schemas/OrderStopInput"
+     }
+    }
+   },
+   "OrderDetail": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Order"
+     },
+     {
+      "type": "object",
+      "required": [
+       "events",
+       "proofs"
+      ],
+      "properties": {
+       "events": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/OrderEvent"
+        }
+       },
+       "proofs": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/DeliveryProof"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "OrderEvent": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "from_status",
+     "to_status",
+     "attempt",
+     "reason",
+     "note",
+     "changes",
+     "source",
+     "actor",
+     "occurred_at",
+     "recorded_at"
+    ],
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "created",
+       "edited",
+       "status"
+      ]
+     },
+     "from_status": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "to_status": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "attempt": {
+      "type": "integer"
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "changes": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Талбар бүрийн `[өмнөх, дараах]` утга.",
+      "additionalProperties": {
+       "type": "array"
+      }
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "user",
+       "device",
+       "api"
+      ]
+     },
+     "actor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Хийсэн хүний, эсвэл API түлхүүрийн (`source` = `api`) нэр."
+     },
+     "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "OrderFailReason": {
+    "type": "string",
+    "description": "absent — хүлээн авагч байгаагүй; refused — авахаас татгалзсан; address — хаяг олдоогүй; damaged — бараа гэмтсэн; no_time — амжаагүй; other — бусад.",
+    "enum": [
+     "absent",
+     "refused",
+     "address",
+     "damaged",
+     "no_time",
+     "other"
+    ]
+   },
+   "OrderPage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor",
+     "timezone"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Order"
+      }
+     },
+     "next_cursor": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "timezone": {
+      "type": "string",
+      "description": "Байгууллагын цагийн бүс (IANA)."
+     }
+    }
+   },
+   "OrderPatch": {
+    "type": "object",
+    "additionalProperties": false,
+    "minProperties": 1,
+    "properties": {
+     "external_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Танай системийн дугаар; байгууллага дотор давтагдахгүй."
+     },
+     "customer": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "phone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "goods": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "weight_kg": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 1000000
+     },
+     "volume_m3": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 10000
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 2000
+     },
+     "pickup": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/OrderStopInput"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dropoff": {
+      "$ref": "#/components/schemas/OrderStopInput"
+     }
+    }
+   },
+   "OrderRoute": {
+    "type": "object",
+    "required": [
+     "id",
+     "date",
+     "unit_id",
+     "unit_name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "unit_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "unit_name": {
+      "type": "string"
+     }
+    }
+   },
+   "OrderStatus": {
+    "type": "string",
+    "enum": [
+     "new",
+     "assigned",
+     "accepted",
+     "in_progress",
+     "delivered",
+     "failed",
+     "cancelled"
+    ]
+   },
+   "OrderStatusChange": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "status"
+    ],
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "new",
+       "accepted",
+       "in_progress",
+       "delivered",
+       "failed",
+       "cancelled"
+      ]
+     },
+     "reason": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/OrderFailReason"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "action_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid",
+      "description": "Клиент дээр үүсгэсэн дугаар. Давтан илгээхэд хоёр удаа хийгдэхгүй."
+     },
+     "occurred_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "Бодитоор болсон цаг; өгөөгүй бол одоо."
+     },
+     "proof": {
+      "description": "Зөвхөн `delivered`-д.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/DeliveryProofInput"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   },
+   "OrderStop": {
+    "type": "object",
+    "required": [
+     "place_id",
+     "name",
+     "address",
+     "location",
+     "from",
+     "to"
+    ],
+    "properties": {
+     "place_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Бүртгэлтэй цэгийн нэр."
+     },
+     "address": {
+      "type": "string"
+     },
+     "location": {
+      "description": "`null` — газрын зураг дээр тэмдэглэгдээгүй.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/PlaceLocation"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "from": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "to": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    }
+   },
+   "OrderStopInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "`place_id` эсвэл `address`-ийн аль нэг. Цэгийн хаяг, байршлыг хуулж авна.",
+    "properties": {
+     "place_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "address": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 500
+     },
+     "location": {
+      "description": "Зөвхөн `address`-тай хамт.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/PlaceLocation"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "from": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "to": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    }
+   },
+   "PlaceLocation": {
+    "type": "object",
+    "description": "WGS84.",
+    "required": [
+     "lat",
+     "lon"
+    ],
+    "properties": {
+     "lat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+     },
+     "lon": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+     }
+    }
+   },
+   "Position": {
+    "type": "object",
+    "description": "Байршил ба хөдөлгөөн. `valid=false` цэг гүйлтэд тооцогдохгүй.",
+    "required": [
+     "lat",
+     "lon",
+     "valid"
+    ],
+    "properties": {
+     "lat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+     },
+     "lon": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+     },
+     "altitude_m": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "speed_kmh": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0
+     },
+     "course_deg": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 359
+     },
+     "satellites": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0
+     },
+     "hdop": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "valid": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Problem": {
+    "type": "object",
+    "description": "RFC 9457 problem details.",
+    "required": [
+     "type",
+     "title",
+     "status",
+     "code",
+     "trace_id"
+    ],
+    "properties": {
+     "type": {
+      "type": "string",
+      "format": "uri-reference",
+      "examples": [
+       "https://docs.nomada.example/errors/range-too-long"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "status": {
+      "type": "integer"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "instance": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string",
+      "description": "Тогтвортой, машинаар уншигдах код (`range_too_long`, `unit_not_found`)."
+     },
+     "trace_id": {
+      "type": "string",
+      "description": "Дэмжлэгт хандахдаа энэ дугаарыг өгнө."
+     },
+     "errors": {
+      "type": "array",
+      "description": "Талбар тус бүрийн шалгалтын алдаа.",
+      "items": {
+       "type": "object",
+       "required": [
+        "field",
+        "code"
+       ],
+       "properties": {
+        "field": {
+         "type": "string",
+         "examples": [
+          "geometry.coordinates"
+         ]
+        },
+        "code": {
+         "type": "string"
+        },
+        "message": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   },
+   "SensorValue": {
+    "type": "object",
+    "description": "Сүүлийн хэмжилт. `updated_at` нь хэмжсэн цаг; мэдрэгч бүр өөр байж болно.",
+    "required": [
+     "value",
+     "updated_at"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "examples": [
+       "Түлшний түвшин"
+      ]
+     },
+     "kind": {
+      "$ref": "#/components/schemas/UnitSensorKind"
+     },
+     "value": {
+      "type": [
+       "number",
+       "string",
+       "boolean",
+       "null"
+      ],
+      "description": "Тохируулгаар тооцсон утга. `null` — сүүлийн хэмжилт зөв хүрээнээс гадуур."
+     },
+     "unit": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Хэмжих нэгж (`l`, `°C`, `V`, `%`)."
+     },
+     "position": {
+      "type": "integer",
+      "description": "Харуулах дараалал (өсөхөөр)."
+     },
+     "updated_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     }
+    }
+   },
+   "StatePage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/UnitState"
+      }
+     },
+     "next_cursor": {
+      "$ref": "#/components/schemas/NextCursor"
+     }
+    }
+   },
+   "StopMinMinutes": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 120,
+    "default": 5,
+    "description": "Зогсолтын доод хугацаа, минут. Үүнээс удаан хөдлөөгүй бол тайлан, замд зогсолт гэж тооцож, аялал дуусна."
+   },
+   "StopSpeedKmh": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 10,
+    "default": 3,
+    "description": "Үүнээс бага хурдыг хөдөлгөөнгүй гэж үзнэ, км/ц."
+   },
+   "Timestamp": {
+    "type": "string",
+    "format": "date-time",
+    "description": "ISO 8601, UTC (`Z`).",
+    "examples": [
+     "2026-12-13T02:15:00Z"
+    ]
+   },
+   "TrackPage": {
+    "type": "object",
+    "required": [
+     "unit_id",
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "unit_id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TrackPoint"
+      }
+     },
+     "next_cursor": {
+      "$ref": "#/components/schemas/NextCursor"
+     },
+     "stop_rule": {
+      "type": "object",
+      "required": [
+       "min_minutes",
+       "speed_kmh"
+      ],
+      "description": "Машины зогсолтын босго. Замаас зогсолт, аяллыг тайлантай ижлээр тооцоход.",
+      "properties": {
+       "min_minutes": {
+        "$ref": "#/components/schemas/StopMinMinutes"
+       },
+       "speed_kmh": {
+        "$ref": "#/components/schemas/StopSpeedKmh"
+       }
+      }
+     }
+    }
+   },
+   "TrackPoint": {
+    "type": "object",
+    "required": [
+     "device_time",
+     "server_time",
+     "position"
+    ],
+    "properties": {
+     "device_time": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "server_time": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "position": {
+      "$ref": "#/components/schemas/Position"
+     },
+     "ignition": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     }
+    }
+   },
+   "Trip": {
+    "type": "object",
+    "description": "Аялал (`trip`) эсвэл зогсоол (`stop`).",
+    "required": [
+     "id",
+     "unit_id",
+     "kind",
+     "start_at",
+     "start_position"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "unit_id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "trip",
+       "stop"
+      ]
+     },
+     "start_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "end_at": {
+      "description": "Цонхны төгсгөлд дуусаагүй бол `null`.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "open_start": {
+      "type": "boolean",
+      "description": "Цонхны эхний цэгт аль хэдийн эхэлсэн байсан; `start_at` нь тэр цэг, бодит эхлэл өмнө нь байж болно."
+     },
+     "start_position": {
+      "$ref": "#/components/schemas/LatLon"
+     },
+     "end_position": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LatLon"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "start_address": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "end_address": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "duration_s": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Дуусаагүй бол цонхны сүүлийн цэг хүртэл."
+     },
+     "distance_km": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Зөвхөн `trip`-д."
+     },
+     "silent_km": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "`distance_km`-ийн доторх, мэдээлэл ≥ 5 минут тасарсан үед туулсан шулуун зай. Зөвхөн `trip`-д."
+     },
+     "short_stops": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "30 секундээс босго хүртэлх зогсолтын тоо. Зөвхөн `trip`-д."
+     },
+     "max_speed_kmh": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "avg_speed_kmh": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "driver_id": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Uuid"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   },
+   "TripPage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Trip"
+      }
+     },
+     "next_cursor": {
+      "$ref": "#/components/schemas/NextCursor"
+     }
+    }
+   },
+   "Unit": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "type",
+     "active",
+     "group_ids",
+     "created_at",
+     "updated_at"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "external_id": {
+      "$ref": "#/components/schemas/ExternalId"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "plate_number": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Улсын дугаар (`1234УБА`)."
+     },
+     "vin": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 17
+     },
+     "type": {
+      "type": "string",
+      "description": "Шинэ утга нэмэгдэж болно — танихгүй утгыг `other` гэж үзнэ.",
+      "enum": [
+       "car",
+       "truck",
+       "bus",
+       "special",
+       "trailer",
+       "motorcycle",
+       "other"
+      ]
+     },
+     "icon": {
+      "description": "Газрын зураг, жагсаалтын icon. `null` — `type`-аас анхдагч.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/UnitIcon"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "color": {
+      "description": "Машины өнгө (тэмдгийн дугуйн өнгө). `null` — саарал.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/UnitColor"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ignition_sensor": {
+      "$ref": "#/components/schemas/IgnitionSensor"
+     },
+     "make": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64,
+      "description": "Марк (`Toyota`)."
+     },
+     "model": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64,
+      "description": "Загвар (`Land Cruiser 200`)."
+     },
+     "year": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1950,
+      "maximum": 2100,
+      "description": "Үйлдвэрлэсэн он."
+     },
+     "fuel_type": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/FuelType"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "capacity_kg": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 200000,
+      "description": "Ачааны даац, кг."
+     },
+     "stop_min_minutes": {
+      "$ref": "#/components/schemas/StopMinMinutes"
+     },
+     "stop_speed_kmh": {
+      "$ref": "#/components/schemas/StopSpeedKmh"
+     },
+     "active": {
+      "type": "boolean",
+      "description": "false бол өгөгдөл хүлээн авахгүй (төлбөр, түр зогсоолт)."
+     },
+     "group_ids": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     },
+     "custom_fields": {
+      "type": "object",
+      "description": "Байгууллагын тодорхойлсон нэмэлт талбарууд.",
+      "additionalProperties": {
+       "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+       ]
+      }
+     },
+     "created_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "updated_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     }
+    }
+   },
+   "UnitColor": {
+    "type": "string",
+    "enum": [
+     "white",
+     "silver",
+     "black",
+     "red",
+     "orange",
+     "yellow",
+     "green",
+     "teal",
+     "blue",
+     "navy",
+     "purple",
+     "pink",
+     "brown",
+     "beige"
+    ]
+   },
+   "UnitIcon": {
+    "type": "string",
+    "description": "Дизайн системийн icon-ы түлхүүр. Шинэ утга нэмэгдэж болно — танихгүй утгыг `type`-аар харуулна.",
+    "enum": [
+     "car",
+     "suv",
+     "offroad",
+     "minivan",
+     "bus",
+     "truck",
+     "delivery",
+     "semi",
+     "loading",
+     "trailer",
+     "container",
+     "cargo",
+     "excavator",
+     "bulldozer",
+     "tractor",
+     "forklift",
+     "crane-truck",
+     "tower-crane",
+     "fire-truck",
+     "ambulance",
+     "generator",
+     "motorcycle",
+     "moped",
+     "e-scooter",
+     "bicycle",
+     "plane",
+     "helicopter",
+     "drone",
+     "ship",
+     "ferry",
+     "boat",
+     "sailboat",
+     "train",
+     "sleigh",
+     "person",
+     "pedestrian",
+     "horse",
+     "reindeer",
+     "dog",
+     "phone",
+     "pin"
+    ]
+   },
+   "UnitPage": {
+    "type": "object",
+    "required": [
+     "data",
+     "next_cursor"
+    ],
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Unit"
+      }
+     },
+     "next_cursor": {
+      "$ref": "#/components/schemas/NextCursor"
+     }
+    }
+   },
+   "UnitSensorKind": {
+    "type": "string",
+    "enum": [
+     "voltage",
+     "battery",
+     "odometer",
+     "engine_hours",
+     "fuel_level",
+     "temperature",
+     "humidity",
+     "digital",
+     "custom"
+    ]
+   },
+   "UnitState": {
+    "type": "object",
+    "required": [
+     "unit_id",
+     "connection"
+    ],
+    "properties": {
+     "unit_id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "device_time": {
+      "description": "Сүүлийн мессежийн төхөөрөмжийн цаг. Мессеж ирээгүй бол `null`.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "server_time": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "position": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ignition": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "moving": {
+      "type": "boolean"
+     },
+     "address": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Ойролцоох хаяг (geocoding), байхгүй бол `null`."
+     },
+     "connection": {
+      "type": "object",
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "type": "string",
+        "enum": [
+         "online",
+         "offline",
+         "never_connected"
+        ]
+       },
+       "last_message_at": {
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/Timestamp"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     },
+     "silent_since": {
+      "description": "Чимээгүй эхэлсэн цаг: сүүлийн мессеж эсвэл төхөөрөмж суурилуулсан цагийн аль хожуу нь. Зөвхөн `GET /states/inactive`-ийн хариунд ирнэ.",
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       }
+      ]
+     },
+     "driver_id": {
+      "description": "Оноогдсон жолооч.",
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Uuid"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sensors": {
+      "type": "object",
+      "description": "Самбарт харуулах (`show`) мэдрэгчийн сүүлийн утгууд, мэдрэгчийн id-аар. Нэг ч удаа ирээгүй мэдрэгч орохгүй. Талбар бүхэлдээ байхгүй бол утга одоогоор мэдэгдэхгүй; `GET /states/inactive`-д ирэхгүй.",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SensorValue"
+      }
+     }
+    }
+   },
+   "Uuid": {
+    "type": "string",
+    "format": "uuid",
+    "examples": [
+     "0193a6f2-4d2f-7b5c-8e3f-6a9b2c3d4e5f"
+    ]
+   }
+  },
+  "responses": {
+   "BadRequest": {
+    "description": "Хүсэлт буруу (параметр, body-ийн шалгалт).",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Conflict": {
+    "description": "Давхардсан `external_id` эсвэл хувилбарын зөрчил.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Forbidden": {
+    "description": "Эрх (scope) эсвэл машины бүлгийн хүрээ хүрэлцэхгүй.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "NotFound": {
+    "description": "Олдсонгүй. Өөр байгууллагын, эсвэл түлхүүрт зөвшөөрөгдөөгүй нөөцөд мөн `404` буцаана (байгаа эсэхийг задруулахгүй).",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "TooManyRequests": {
+    "description": "Хурдны хязгаар хэтэрсэн.",
+    "headers": {
+     "Retry-After": {
+      "$ref": "#/components/headers/RetryAfter"
+     },
+     "RateLimit-Limit": {
+      "$ref": "#/components/headers/RateLimitLimit"
+     },
+     "RateLimit-Remaining": {
+      "$ref": "#/components/headers/RateLimitRemaining"
+     },
+     "RateLimit-Reset": {
+      "$ref": "#/components/headers/RateLimitReset"
+     }
+    },
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Unauthorized": {
+    "description": "Нэвтрэлт байхгүй эсвэл хүчингүй.",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "UnprocessableEntity": {
+    "description": "Утга зөв форматтай ч дүрэм зөрчсөн (жишээ нь хугацаа 31 хоногоос урт).",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   }
+  },
+  "headers": {
+   "RateLimitLimit": {
+    "description": "Цонхонд зөвшөөрөгдөх хүсэлтийн тоо.",
+    "schema": {
+     "type": "integer"
+    }
+   },
+   "RateLimitRemaining": {
+    "description": "Цонхонд үлдсэн хүсэлт.",
+    "schema": {
+     "type": "integer"
+    }
+   },
+   "RateLimitReset": {
+    "description": "Цонх шинэчлэгдэх хүртэлх секунд.",
+    "schema": {
+     "type": "integer"
+    }
+   },
+   "RetryAfter": {
+    "description": "Дахин оролдох хүртэлх секунд.",
+    "schema": {
+     "type": "integer"
+    }
+   }
+  },
+  "securitySchemes": {
+   "ApiKey": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "X-API-Key"
+   }
+  }
+ }
+}

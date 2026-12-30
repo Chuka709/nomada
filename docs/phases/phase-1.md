@@ -50,4 +50,4 @@
 - [ ] Public REST `/v1` (P1 нөөцүүд), API түлхүүр (scope + бүлгийн хүрээ), rate limit, audit
 - [x] Transactional outbox + webhook dispatcher (гарын үсэг, retry, лог)
 - [x] «Бүлгээр хязгаарласан түлхүүр өөр бүлгийг авч чадахгүй» тест бүх endpoint-д
-- [ ] OpenAPI diff CI-д; баримтын хуудас
+- [x] OpenAPI diff CI-д; баримтын хуудас (`/developers`: түлхүүрээр дуудах 23 үйлдэл, webhook, 3 хэлээр)

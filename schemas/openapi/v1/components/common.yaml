@@ -99,14 +99,14 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Forbidden:
-      description: Scope эсвэл unit бүлгийн эрх хүрэлцэхгүй.
+      description: Эрх (scope) эсвэл машины бүлгийн хүрээ хүрэлцэхгүй.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
       description: |
-        Олдсонгүй. Өөр tenant-ийн, эсвэл түлхүүрт зөвшөөрөгдөөгүй нөөцөд мөн `404`
+        Олдсонгүй. Өөр байгууллагын, эсвэл түлхүүрт зөвшөөрөгдөөгүй нөөцөд мөн `404`
         буцаана (байгаа эсэхийг задруулахгүй).
       content:
         application/problem+json:
@@ -157,7 +157,7 @@ components:
         - string
         - 'null'
       maxLength: 128
-      description: Харилцагчийн өөрийн систем дэх код (ERP гэх мэт). Tenant дотор давтагдахгүй.
+      description: Харилцагчийн өөрийн систем дэх код (ERP гэх мэт). Байгууллага дотор давтагдахгүй.
     Timestamp:
       type: string
       format: date-time
