@@ -272,4 +272,75 @@ class EvaluatorTest {
     assertFalse(r.ready);
     assertEquals(0, run(new UnitState(), List.of(r), point(0, 0), point(1000, 0)).size());
   }
+
+  /** Анхааруулгад хамгийн их хазайсан утга орно; дараагийн анхааруулга өмнөхийн утгыг авахгүй. */
+  @Test
+  void sensorAlertCarriesWorstValue() {
+    for (boolean above : new boolean[] {true, false}) {
+      Rule r =
+          Rule.compile(
+              rule("{\"match\":\"all\",\"conditions\":[{\"type\":\"sensor\",\"name\":\"Дулаан\",\"op\":\""
+                      + (above ? "above" : "below")
+                      + "\",\"value\":0}],\"schedule\":null,\"min_duration_s\":60,\"cooldown_s\":0}")
+                  .build(),
+              List.of(),
+              true);
+      int sign = above ? 1 : -1;
+      double[] values = {-1, 3, 5, 9, 4, -1, 2, 1, -1};
+      UnitState s = new UnitState();
+      List<AlertEvent> out = new ArrayList<>();
+      for (int i = 0; i < values.length; i++) {
+        double v = sign * values[i];
+        long t = 1_800_000_000_000L + i * 40_000L;
+        Evaluator.Sensors sensors =
+            new Evaluator.Sensors() {
+              @Override
+              public Sensor.Reading read(String name) {
+                return new Sensor.Reading(v);
+              }
+
+              @Override
+              public Sensor.Label label(String name) {
+                return new Sensor.Label("Дулаан", "temperature", "°C");
+              }
+            };
+        Evaluator.step(
+            s,
+            TENANT,
+            UNIT,
+            new Evaluator.Point(t, t, 47.9, 106.9, 10.0, null, Signals.NONE, sensors),
+            List.of(r),
+            out::add);
+        s = UnitState.fromBytes(s.toBytes());
+      }
+      // 60 с-ийн босго давах үед 9, эхний анхааруулгын төгсгөлд 9; хоёр дахь нь 60 с хүрээгүй.
+      assertEquals(2, out.size());
+      for (AlertEvent e : out) {
+        assertEquals(1, e.getSensorsCount());
+        assertEquals("Дулаан", e.getSensors(0).getName());
+        assertEquals("temperature", e.getSensors(0).getKind());
+        assertEquals("°C", e.getSensors(0).getUnit());
+        assertEquals(above ? "above" : "below", e.getSensors(0).getOp());
+        assertEquals(0, e.getSensors(0).getLimit());
+        assertEquals(sign * 9, e.getSensors(0).getValue());
+      }
+
+      // Шинэ анхааруулга: өмнөх 9 биш, өөрийнх нь 2.
+      long t1 = 1_800_000_000_000L + values.length * 40_000L;
+      for (int i = 0; i < 3; i++) {
+        long t = t1 + i * 40_000L;
+        double v = sign * (2 - i * 0.5);
+        Evaluator.step(
+            s,
+            TENANT,
+            UNIT,
+            new Evaluator.Point(
+                t, t, 47.9, 106.9, 10.0, null, Signals.NONE, name -> new Sensor.Reading(v)),
+            List.of(r),
+            out::add);
+      }
+      assertEquals(3, out.size());
+      assertEquals(sign * 2, out.get(2).getSensors(0).getValue());
+    }
+  }
 }

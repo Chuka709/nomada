@@ -27,6 +27,7 @@
     "test": "vitest run --project unit",
     "test:int": "vitest run --project int",
     "test:perf": "vitest run --project perf",
+    "mutation": "mkdir -p .stryker-tmp && ln -sfn ../../schemas .stryker-tmp/schemas && stryker run",
     "db:seed": "tsx src/seed/main.ts"
   },
   "dependencies": {
@@ -47,6 +48,8 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@nestjs/testing": "12.6.3",
+    "@stryker-mutator/core": "10.3.0",
+    "@stryker-mutator/vitest-runner": "10.3.0",
     "@types/node": "22.20.8",
     "@types/nodemailer": "8.0.2",
     "@types/pdfkit": "0.17.7",

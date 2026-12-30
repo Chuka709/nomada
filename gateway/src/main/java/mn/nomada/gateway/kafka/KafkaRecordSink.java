@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Metric;
@@ -18,9 +19,19 @@ import org.apache.kafka.common.serialization.StringSerializer;
 /** Producer-ийн тохиргоо docs/15 «Kafka»: acks=all, idempotent, lz4, linger 5 мс. */
 public final class KafkaRecordSink implements RecordSink {
 
-  private final KafkaProducer<String, byte[]> producer;
+  private final Producer<String, byte[]> producer;
 
   public KafkaRecordSink(String bootstrapServers, String clientId) {
+    this(
+        new KafkaProducer<>(
+            config(bootstrapServers, clientId), new StringSerializer(), new ByteArraySerializer()));
+  }
+
+  KafkaRecordSink(Producer<String, byte[]> producer) {
+    this.producer = producer;
+  }
+
+  static Properties config(String bootstrapServers, String clientId) {
     Properties props = new Properties();
     props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
     props.put(ProducerConfig.CLIENT_ID_CONFIG, clientId);
@@ -38,7 +49,7 @@ public final class KafkaRecordSink implements RecordSink {
     props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, "1000");
     // 100k төхөөрөмж × нэг хүлээгдэж буй пакет (~1–2 KB) багтана.
     props.put(ProducerConfig.BUFFER_MEMORY_CONFIG, String.valueOf(256L * 1024 * 1024));
-    this.producer = new KafkaProducer<>(props, new StringSerializer(), new ByteArraySerializer());
+    return props;
   }
 
   /** Metadata-г урьдчилан татаж, анхны send() event loop-ийг блоклохоос сэргийлнэ. */

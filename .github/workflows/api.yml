@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - 'api/**'
+      - 'schemas/alert-rules/**'
+      - 'schemas/report-segments/**'
+      - 'schemas/sensors/**'
       - 'db/postgres/**'
       - 'scripts/dev/db-migrate.sh'
       - 'infra/local/compose.yaml'
@@ -13,6 +16,9 @@ on:
     branches: [main]
     paths:
       - 'api/**'
+      - 'schemas/alert-rules/**'
+      - 'schemas/report-segments/**'
+      - 'schemas/sensors/**'
       - 'db/postgres/**'
       - 'scripts/dev/db-migrate.sh'
       - 'infra/local/compose.yaml'
