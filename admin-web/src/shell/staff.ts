@@ -25,7 +25,7 @@ export const NAV = [
   { href: '/announcements', label: 'Зарлал', need: 'announcements.manage' },
   { href: '/requests', label: 'Модулийн хүсэлт', need: 'billing.view' },
   { href: '/prices', label: 'Үнэ', need: 'billing.view' },
-  { href: '/devices', label: 'Танигдаагүй төхөөрөмж', need: 'unknown_devices.view' },
+  { href: '/devices', label: 'Төхөөрөмж', need: 'unknown_devices.view' },
 ] as const;
 
 export const StaffContext = createContext<Me | null>(null);

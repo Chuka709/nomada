@@ -83,7 +83,7 @@ SELECT pg_temp.expect_error($$SELECT * FROM platform.registered_identifiers(
 SELECT pg_temp.expect_error($$SELECT device_identifier FROM devices$$, '42501', 'gps_platform: devices шууд уншихгүй');
 RESET ROLE;
 SET LOCAL ROLE gps_platform_owner;
-SELECT pg_temp.expect_error($$SELECT sim_phone FROM devices$$, '42501', 'эзэн: devices-ийн бусад багана уншихгүй');
+SELECT pg_temp.expect_error($$SELECT updated_at FROM devices$$, '42501', 'эзэн: devices-ийн бусад багана уншихгүй');
 SELECT pg_temp.expect_error($$UPDATE units SET updated_at = now()$$, '42501', 'эзэн: units-ийг өөрчлөхгүй (зөвхөн түгжинэ)');
 SELECT pg_temp.expect_error($$INSERT INTO outbox (tenant_id, topic, message_key, payload)
     VALUES ('c7000000-0000-7000-8000-0000000000a1', 'unit.groups', 'x', NULL)$$, '42501',

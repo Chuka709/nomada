@@ -18,6 +18,7 @@ import { ADMIN_CLICKHOUSE, AdminClickHouseClient } from './admin-clickhouse';
 import { UserIdp } from '../idp/user-idp';
 import { AdminAnnouncementsController } from './announcements.controller';
 import { AdminBillingController } from './billing.controller';
+import { AdminDevicesController } from './devices.controller';
 import { AdminFlagsController } from './flags.controller';
 import { InstallationsController } from './installations.controller';
 import { AdminInvoicesController } from './invoices.controller';
@@ -126,7 +127,7 @@ export class AdminHealthController {
     { provide: APP_GUARD, useClass: AdminAuthGuard },
     { provide: APP_FILTER, useClass: ProblemFilter },
   ],
-  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController, AdminAnnouncementsController, AdminUsageController, AdminFlagsController, AdminSupportViewController],
+  controllers: [AdminMeController, AdminHealthController, UnknownDevicesController, UndecodedController, TenantsController, AdminBillingController, AdminInvoicesController, InstallationsController, SupportTicketsController, AdminAnnouncementsController, AdminUsageController, AdminDevicesController, AdminFlagsController, AdminSupportViewController],
   exports: [PlatformDbService],
 })
 export class AdminModule {}

@@ -1,6 +1,5 @@
 'use client';
 // Холбогдсон боловч бүртгэлгүй төхөөрөмж: аль харилцагчийн аль машинд хамаарахыг олж онооно.
-import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { UnitPicker } from '@/jobs/UnitPicker';
 import type { Unit } from '@/jobs/jobs-api';
@@ -11,11 +10,11 @@ import { Field } from '@/ui/fields';
 import { FormDialog, ReasonField } from '@/ui/FormDialog';
 import { Problem } from '@/ui/Problem';
 import { whenText } from '@/ui/when';
+import { DeviceNav } from './DeviceNav';
 import { assignDevice, DAYS, type Device, listDevices, MAX_ROWS } from './devices-api';
 
 export function DevicesView() {
   const canAssign = useCan('unknown_devices.assign');
-  const canSeeUndecoded = useCan('dlq.view');
   const [days, setDays] = useState<(typeof DAYS)[number]>(7);
   const load = useCallback(() => listDevices(days), [days]);
   const { data, error, reload } = useLoad(load);
@@ -27,21 +26,15 @@ export function DevicesView() {
 
   return (
     <div className="ad-page">
+      <DeviceNav current="/devices" />
       <header className="ad-head">
         <div>
           <h1>Танигдаагүй төхөөрөмж</h1>
           <p className="nm-muted">Серверт холбогдсон ч аль ч машинд бүртгэлгүй. Өгөгдлийг нь хүлээж авахгүй байна.</p>
         </div>
-        <div className="ad-head__actions">
-          {canSeeUndecoded && (
-            <Link href="/devices/undecoded" className="nm-btn nm-btn--ghost">
-              Задраагүй пакет
-            </Link>
-          )}
-          <button type="button" className="nm-btn nm-btn--secondary" onClick={reload}>
-            Шинэчлэх
-          </button>
-        </div>
+        <button type="button" className="nm-btn nm-btn--secondary" onClick={reload}>
+          Шинэчлэх
+        </button>
       </header>
       <p className="ad-notice" role="status" aria-live="polite">
         {notice}
