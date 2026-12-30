@@ -2613,6 +2613,55 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /network/coverage:
+    get:
+      tags: [History]
+      operationId: getNetworkCoverage
+      summary: Сүлжээний хамрах хүрээ
+      description: |
+        Харах эрхтэй машинуудын явсан газрыг H3 зургаан өнцөгт нүдэнд хувааж, нүд бүрт дохионы хүч, сүлжээгүй болон нөхөж
+        ирсэн цэгийг тоолно. Төхөөрөмж хэлээгүй зүйл `null`. Нэг хүсэлтэд ≤ 31 хоног, ≤ 3 сая цэг (хэтэрвэл 422),
+        ≤ 5000 нүд (хэтэрвэл цэг олонтой нь үлдэж `truncated`). Эрх — `positions.view`.
+      security:
+        - OAuth2: [tracks:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - name: unit_id
+          in: query
+          description: Зөвхөн нэг машин. Харах эрхгүй бол 404.
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: detail
+          in: query
+          description: H3 түвшин. 5 ≈ 17 км, 7 ≈ 2.4 км, 8 ≈ 0.9 км өргөн нүд.
+          schema:
+            type: integer
+            minimum: 4
+            maximum: 9
+            default: 7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkCoverage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
+
   /units/{unit_id}/sensors:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -11909,10 +11958,96 @@ components:
             $ref: '#/components/schemas/UnitMessage'
         next_cursor:
           $ref: './components/common.yaml#/components/schemas/NextCursor'
+    NetworkOperator:
+      type: [object, 'null']
+      description: null — төхөөрөмж хэлээгүй.
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          description: MCC + MNC (жишээ нь `42888`).
+        name:
+          type: [string, 'null']
+          description: Монголын операторын нэр; бусад нь null.
+    NetworkGeneration:
+      type: [string, 'null']
+      description: '`2g`, `3g`, `4g`, `5g`; null — тодорхойгүй.'
+    NetworkCoverage:
+      type: object
+      required: [detail, truncated, summary, operators, cells]
+      properties:
+        detail:
+          type: integer
+        truncated:
+          type: boolean
+        summary:
+          type: object
+          required: [points, units, reported, no_network, late, signal_percent]
+          properties:
+            points:
+              type: integer
+            units:
+              type: integer
+            reported:
+              type: integer
+              description: Сүлжээтэй, сүлжээгүйгээ хэлсэн цэг.
+            no_network:
+              type: integer
+            late:
+              type: integer
+            signal_percent:
+              type: [integer, 'null']
+        operators:
+          type: array
+          description: Цэг олонтой нь эхэнд. Сүлжээгүй үеийн цэг орохгүй.
+          items:
+            type: object
+            required: [operator, generation, points, no_network, late, signal_percent]
+            properties:
+              operator:
+                $ref: '#/components/schemas/NetworkOperator'
+              generation:
+                $ref: '#/components/schemas/NetworkGeneration'
+              points:
+                type: integer
+              no_network:
+                type: integer
+              late:
+                type: integer
+              signal_percent:
+                type: [integer, 'null']
+        cells:
+          type: array
+          items:
+            type: object
+            required: [id, units, ring, points, no_network, late, signal_percent]
+            properties:
+              id:
+                type: string
+                description: H3 индекс.
+              units:
+                type: integer
+              ring:
+                type: array
+                description: Нүдний оройнууд `[lon, lat]`, битүүлээгүй.
+                items:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items:
+                    type: number
+              points:
+                type: integer
+              no_network:
+                type: integer
+              late:
+                type: integer
+              signal_percent:
+                type: [integer, 'null']
     UnitMessage:
       type: object
       description: Нэг `device_time`-тай хэд хэдэн өөр мессеж байж болно.
-      required: [packet_id, record_index, device_time, server_time, protocol, position, quality, ignition, params]
+      required: [packet_id, record_index, device_time, server_time, protocol, position, quality, ignition, late, network, params]
       properties:
         packet_id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -11957,6 +12092,23 @@ components:
         ignition:
           type: [boolean, 'null']
           description: null — мэдэгдэхгүй эсвэл асаалтын утас холбогдоогүй.
+        late:
+          type: boolean
+          description: true — сүлжээгүй байхад хадгалагдсан эсвэл ердийнхөөсөө 10 минутаас илүү хоцорч ирсэн.
+        network:
+          type: object
+          required: [registered, operator, generation, signal_percent]
+          properties:
+            registered:
+              type: [boolean, 'null']
+              description: false — бичих үед сүлжээгүй байсан; null — төхөөрөмж хэлээгүй.
+            operator:
+              $ref: '#/components/schemas/NetworkOperator'
+            generation:
+              $ref: '#/components/schemas/NetworkGeneration'
+            signal_percent:
+              type: [integer, 'null']
+              description: 0–100.
         params:
           type: object
           description: >-

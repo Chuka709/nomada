@@ -32,6 +32,13 @@ const msg = (i: number, params: Message['params'], position = true): Message => 
     : null,
   quality: 'OK',
   ignition: null,
+  late: true,
+  network: {
+    registered: true,
+    operator: { code: '42888', name: 'Unitel' },
+    generation: '2g',
+    signal_percent: 80,
+  },
   params,
 });
 const json = (body: unknown, status = 200): Response =>
@@ -63,8 +70,8 @@ describe('exportCsv', () => {
     const lines = r.parts.join('').split('\r\n');
     expect(lines[0]?.startsWith('\uFEFFЦаг,')).toBe(true);
     expect(lines[0]?.endsWith(',Протокол,pwr_ext,tag')).toBe(true);
-    expect(lines[1]).toMatch(/,47\.9,106\.9,,60\.5,90,9,0\.8,1,OK,,wialon,3\.881,$/);
-    expect(lines[2]).toMatch(/Z,,,,,,,,,OK,,wialon,,"'=HYPERLINK\(""x""\)"$/);
+    expect(lines[1]).toMatch(/,47\.9,106\.9,,60\.5,90,9,0\.8,1,OK,,1,1,Unitel,2G,80,wialon,3\.881,$/);
+    expect(lines[2]).toMatch(/Z,,,,,,,,,OK,,1,1,Unitel,2G,80,wialon,,"'=HYPERLINK\(""x""\)"$/);
     expect(new Set(lines.slice(0, 2).map((l) => l.replace(/"[^"]*"/g, 'x').split(',').length)).size).toBe(1);
     expect([r.rows, r.rowsTruncated, seen]).toEqual([2, false, [1, 2]]);
     expect(urls.at(-1)?.searchParams.get('order')).toBe('asc');

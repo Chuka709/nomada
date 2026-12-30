@@ -43,6 +43,11 @@ it('sensorRows: зөвхөн танигдсан тоон утга, тогтсо�
     { name: 'pwr_ext', label: 'Гадаад тэжээл', value: '28.3 В' },
     { name: 'sat', label: 'Хиймэл дагуул', value: '12' },
   ]);
+  // Шууд холбогдсон төхөөрөмж `power`, `battery` гэж нэрлэдэг; `rssi` нь түүхийгээрээ гарахгүй.
+  expect(sensorRows({ power: 13.6, battery: 3.98, rssi: 4 })).toEqual([
+    { name: 'power', label: 'Гадаад тэжээл', value: '13.6 В' },
+    { name: 'battery', label: 'Дотоод батарей', value: '3.98 В' },
+  ]);
   // Хүчдэлийн мэдрэгч тохируулсан: түүхий параметр давхардахгүй.
   expect(sensorRows({ sat: 12, pwr_ext: 28.3, pwr_int: 4 }, ['voltage']).map((r) => r.name)).toEqual([
     'pwr_int',
