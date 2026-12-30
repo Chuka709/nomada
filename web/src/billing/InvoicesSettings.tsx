@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Нэхэмжлэл: төлөх дүн, данс, өмнөх нэхэмжлэл. Төлбөр хоцорч хязгаарлагдсан үед ч нээлттэй.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -27,10 +28,10 @@ export default function InvoicesSettings({ id }: { id: string | null }) {
 function Failure({ text, forbidden, retry }: { text: string; forbidden: boolean; retry: () => void }) {
   return (
     <div className="nm-empty" role="alert">
-      <p>{forbidden ? 'Нэхэмжлэлийг байгууллагын эзэн, санхүү харна' : text}</p>
+      <p>{forbidden ? t('Нэхэмжлэлийг байгууллагын эзэн, санхүү харна') : text}</p>
       {!forbidden && (
         <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={retry}>
-          Дахин оролдох
+          {t('Дахин оролдох')}
         </button>
       )}
     </div>
@@ -64,12 +65,12 @@ function List() {
     <section className="settings-main" aria-labelledby="in-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="in-title">Нэхэмжлэл</h1>
-          <p className="nm-muted">Сарын эхэнд гарч, төлбөр хариуцсан хүнд и-мэйлээр очно.</p>
+          <h1 id="in-title">{t('Нэхэмжлэл')}</h1>
+          <p className="nm-muted">{t('Сарын эхэнд гарч, төлбөр хариуцсан хүнд и-мэйлээр очно.')}</p>
         </div>
       </header>
       {block && <TenantBlockedNotice block={block} />}
-      {!block && !data && !failed && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && !data && !failed && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && failed && (
         <Failure
           {...failed}
@@ -80,19 +81,19 @@ function List() {
       )}
       {!block && data?.items.length === 0 && (
         <div className="nm-empty">
-          <p>Нэхэмжлэл хараахан гараагүй байна</p>
+          <p>{t('Нэхэмжлэл хараахан гараагүй байна')}</p>
         </div>
       )}
       {!block && data && data.items.length > 0 && (
         <>
           <dl className="bl-sum">
             <div>
-              <dt>Төлөх үлдэгдэл</dt>
+              <dt>{t('Төлөх үлдэгдэл')}</dt>
               <dd>{money(data.outstanding)}</dd>
             </div>
             {data.overdue > 0 && (
               <div className="in-late">
-                <dt>Хугацаа хэтэрсэн</dt>
+                <dt>{t('Хугацаа хэтэрсэн#төлбөр')}</dt>
                 <dd>{money(data.overdue)}</dd>
               </div>
             )}
@@ -101,11 +102,11 @@ function List() {
             <table className="nm-table uf-table in-table">
               <thead>
                 <tr>
-                  <th>Нэхэмжлэл</th>
-                  <th>Төлөх хугацаа</th>
-                  <th className="is-num">Дүн</th>
-                  <th className="is-num">Үлдэгдэл</th>
-                  <th>Төлөв</th>
+                  <th>{t('Нэхэмжлэл#нэг')}</th>
+                  <th>{t('Төлөх хугацаа')}</th>
+                  <th className="is-num">{t('Дүн#мөнгө')}</th>
+                  <th className="is-num">{t('Үлдэгдэл')}</th>
+                  <th>{t('Төлөв')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -127,7 +128,7 @@ function List() {
                 });
               }}
             >
-              Өмнөх нэхэмжлэлүүд
+              {t('Өмнөх нэхэмжлэлүүд')}
             </button>
           )}
         </>
@@ -170,7 +171,7 @@ function Detail({ id }: { id: string }) {
         },
         (err: unknown) => {
           const missing = err instanceof GeofencesError && err.status === 404;
-          setFailed({ text: missing ? 'Ийм нэхэмжлэл алга' : handle(err), forbidden: isForbidden(err) });
+          setFailed({ text: missing ? t('Ийм нэхэмжлэл алга') : handle(err), forbidden: isForbidden(err) });
         },
       ),
     [id, handle],
@@ -191,12 +192,12 @@ function Detail({ id }: { id: string }) {
   };
 
   return (
-    <section className="settings-main in-detail" aria-label="Нэхэмжлэл">
-      <nav className="nm-crumbs" aria-label="Зам">
-        <Link href={PATH}>Нэхэмжлэл</Link>
+    <section className="settings-main in-detail" aria-label={t('Нэхэмжлэл')}>
+      <nav className="nm-crumbs" aria-label={t('Зам#хуудас')}>
+        <Link href={PATH}>{t('Нэхэмжлэл')}</Link>
       </nav>
       {block && <TenantBlockedNotice block={block} />}
-      {!block && !data && !failed && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && !data && !failed && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && !data && failed && <Failure {...failed} retry={() => void load()} />}
       {!block && data && (
         <>
@@ -218,7 +219,7 @@ function Detail({ id }: { id: string }) {
                     save(data, f);
                   }}
                 >
-                  {f === 'pdf' ? 'PDF татах' : 'Excel татах'}
+                  {f === 'pdf' ? t('PDF татах') : t('Excel татах')}
                 </button>
               ))}
             </div>
@@ -231,23 +232,23 @@ function Detail({ id }: { id: string }) {
           <dl className="bl-sum">
             {data.kind !== 'correction' && (
               <div className={data.state === 'overdue' ? 'in-late' : undefined}>
-                <dt>Төлөх үлдэгдэл</dt>
+                <dt>{t('Төлөх үлдэгдэл')}</dt>
                 <dd>{money(Math.max(data.outstanding, 0))}</dd>
               </div>
             )}
             {data.kind !== 'correction' && (
               <div>
-                <dt>Төлөх хугацаа</dt>
+                <dt>{t('Төлөх хугацаа')}</dt>
                 <dd>{data.due_on}</dd>
               </div>
             )}
             <div>
-              <dt>Огноо</dt>
+              <dt>{t('Огноо')}</dt>
               <dd>{data.issued_on}</dd>
             </div>
             {data.doc.corrects && (
               <div>
-                <dt>Залруулсан нэхэмжлэл</dt>
+                <dt>{t('Залруулсан нэхэмжлэл')}</dt>
                 <dd>
                   <Link href={`${PATH}?id=${data.doc.corrects.id}`} className="in-link">
                     {data.doc.corrects.number}
@@ -258,22 +259,22 @@ function Detail({ id }: { id: string }) {
           </dl>
           {data.outstanding > 0 && (
             <div className="in-block">
-              <h2>Төлбөр төлөх</h2>
+              <h2>{t('Төлбөр төлөх')}</h2>
               <PayTo doc={data.doc} />
             </div>
           )}
           <div className="in-block">
-            <h2>Үйлчилгээ</h2>
+            <h2>{t('Үйлчилгээ')}</h2>
             <InvoiceLines doc={data.doc} />
           </div>
           {(data.payments.length > 0 || data.corrections.length > 0) && (
             <div className="in-block">
-              <h2>Төлсөн, залруулсан</h2>
+              <h2>{t('Төлсөн, залруулсан')}</h2>
               <ul className="in-events">
                 {data.corrections.map((c) => (
                   <li key={c.id}>
                     <span>
-                      Залруулга{' '}
+                      {t('Залруулга')}{' '}
                       <Link href={`${PATH}?id=${c.id}`} className="in-link">
                         {c.number}
                       </Link>
@@ -292,7 +293,7 @@ function Detail({ id }: { id: string }) {
               </ul>
             </div>
           )}
-          {data.doc.ebarimt_id && <p className="nm-muted">И-баримт: {data.doc.ebarimt_id}</p>}
+          {data.doc.ebarimt_id && <p className="nm-muted">{t('И-баримт: {0}', data.doc.ebarimt_id)}</p>}
         </>
       )}
     </section>

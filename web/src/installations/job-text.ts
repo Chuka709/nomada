@@ -1,4 +1,5 @@
 // Суурилуулалтын ажлын хэлбэр, төлөвийн бичвэр. Админ вэб (`admin-web/`) мөн ашиглана: энд API дуудахгүй.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { addDays, dateTime, tenantZone } from '@/ui/zone';
 
@@ -35,42 +36,45 @@ export const dayFrom = (now: Date, offset: number, tz = tenantZone()): string =>
 
 /** `when` — цагийг бичвэр болгоно. `bad` — хүн юм хийх шаардлагатай. */
 export function jobStatus(j: Job, when: (iso: string) => string): { title: string; detail: string; bad: boolean } {
-  const until = `${j.expires_on}-ыг дуустал`;
+  const until = t('{0}-ыг дуустал', j.expires_on);
   const closed = j.closed_at ? when(j.closed_at) : '';
   switch (j.status) {
     case 'invited':
       return {
-        title: 'Хүлээж аваагүй',
-        detail: j.invite_expires_at ? `Холбоос ${when(j.invite_expires_at)} хүртэл` : until,
+        title: t('Хүлээж аваагүй'),
+        detail: j.invite_expires_at ? t('Холбоос {0} хүртэл', when(j.invite_expires_at)) : until,
         bad: false,
       };
     case 'link_needed':
       return {
-        title: 'Шинэ холбоос хэрэгтэй',
-        detail: j.detached ? 'Суурилуулагчийн PIN шинэчлэгдсэн' : 'Өмнөх холбоосын хугацаа дууссан',
+        title: t('Шинэ холбоос хэрэгтэй'),
+        detail: j.detached ? t('Суурилуулагчийн PIN шинэчлэгдсэн') : t('Өмнөх холбоосын хугацаа дууссан'),
         bad: true,
       };
     case 'accepted':
       return {
-        title: j.finished_units > 0 ? `${String(j.finished_units)}/${String(j.units.length)} дууссан` : 'Хүлээж авсан',
+        title:
+          j.finished_units > 0
+            ? t('{0}/{1} дууссан', String(j.finished_units), String(j.units.length))
+            : t('Хүлээж авсан'),
         detail: until,
         bad: false,
       };
     case 'expired':
-      return { title: 'Хугацаа дууссан', detail: `${j.expires_on}. Сунгавал үргэлжилнэ`, bad: true };
+      return { title: t('Хугацаа дууссан'), detail: t('{0}. Сунгавал үргэлжилнэ', j.expires_on), bad: true };
     case 'done':
-      return { title: 'Дууссан', detail: closed, bad: false };
+      return { title: t('Дууссан#ажил'), detail: closed, bad: false };
     case 'cancelled':
-      return { title: 'Цуцалсан', detail: closed, bad: false };
+      return { title: t('Цуцалсан#төлөв'), detail: closed, bad: false };
   }
 }
 /** «2885 УБА, 6929 УАК ба өөр 3»; шинэ машины хязгаар. */
 export function jobUnits(j: Pick<Job, 'units' | 'new_unit_limit'>): { names: string; extra: string | null } {
   const shown = j.units.slice(0, 3).map((u) => u.name);
   const rest = j.units.length - shown.length;
-  const extra = j.new_unit_limit > 0 ? `Шинэ машин ${String(j.new_unit_limit)} хүртэл` : null;
-  if (shown.length === 0) return { names: extra ?? 'Машин үлдээгүй', extra: null };
-  return { names: shown.join(', ') + (rest > 0 ? ` ба өөр ${String(rest)}` : ''), extra };
+  const extra = j.new_unit_limit > 0 ? t('Шинэ машин {0} хүртэл', String(j.new_unit_limit)) : null;
+  if (shown.length === 0) return { names: extra ?? t('Машин үлдээгүй'), extra: null };
+  return { names: shown.join(', ') + (rest > 0 ? t(' ба өөр {0}', String(rest)) : ''), extra };
 }
 /** Суурилуулагч ажилд гар хүрч болох үе эхэлсэн: үзэх дүнтэй. */
 export const hasResult = (j: Pick<Job, 'accepted_at'>): boolean => j.accepted_at !== null;

@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Өгөгдлөө татах: байгууллагын бүх өгөгдлийг нэг ZIP болгож бэлдүүлээд татна. Гэрээ зогссон ч нээлттэй.
+import { t as tr } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -68,8 +69,8 @@ export default function DataExportSettings() {
     <section className="settings-main nt" aria-labelledby="de-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="de-title">Өгөгдлөө татах</h1>
-          <p className="nm-muted">Байгууллагын бүх өгөгдлийг нэг ZIP файлаар авна.</p>
+          <h1 id="de-title">{tr('Өгөгдлөө татах')}</h1>
+          <p className="nm-muted">{tr('Байгууллагын бүх өгөгдлийг нэг ZIP файлаар авна.')}</p>
         </div>
       </header>
       {(block !== null || !list) && (
@@ -77,7 +78,7 @@ export default function DataExportSettings() {
           block={block}
           loading={failed === null}
           failed={failed}
-          forbidden="Өгөгдлийг зөвхөн байгууллагын эзэн татна"
+          forbidden={tr('Өгөгдлийг зөвхөн байгууллагын эзэн татна')}
           retry={() => void load()}
         />
       )}
@@ -90,15 +91,17 @@ export default function DataExportSettings() {
           )}
           {list.delete_after && (
             <p className="settings-main__notice is-bad">
-              Гэрээ зогссон. {whenIso(list.delete_after, userZone()).slice(0, 10)}-наас хойш бүх өгөгдөл бүрмөсөн устна.
-              Түүнээс өмнө татаж аваарай. Үргэлжлүүлэн ашиглах бол бидэнтэй холбогдоорой.
+              {tr(
+                'Гэрээ зогссон. {0}-наас хойш бүх өгөгдөл бүрмөсөн устна. Түүнээс өмнө татаж аваарай. Үргэлжлүүлэн ашиглах бол бидэнтэй холбогдоорой.',
+                whenIso(list.delete_after, userZone()).slice(0, 10),
+              )}
             </p>
           )}
           <div className="nt-card" aria-live="polite">
             {latest && latest.status !== 'expired' ? (
               <Latest e={latest} />
             ) : (
-              <p>Бэлдэхэд машины тоо, түүхийн хэмжээнээс шалтгаалж хэдэн минутаас хэдэн цаг болно.</p>
+              <p>{tr('Бэлдэхэд машины тоо, түүхийн хэмжээнээс шалтгаалж хэдэн минутаас хэдэн цаг болно.')}</p>
             )}
             {!pending && (
               <div>
@@ -108,7 +111,7 @@ export default function DataExportSettings() {
                   disabled={busy}
                   onClick={() => void request()}
                 >
-                  {latest?.status === 'ready' ? 'Шинээр бэлдэх' : 'Өгөгдлөө бэлдүүлэх'}
+                  {latest?.status === 'ready' ? tr('Шинээр бэлдэх') : tr('Өгөгдлөө бэлдүүлэх')}
                 </button>
               </div>
             )}
@@ -119,18 +122,19 @@ export default function DataExportSettings() {
             )}
           </div>
           <div className="nt-card">
-            <h2>Багцад орох зүйл</h2>
+            <h2>{tr('Багцад орох зүйл')}</h2>
             <ul className="de-contents">
-              <li>Машин, төхөөрөмж, машины баримтын жагсаалт</li>
-              <li>Жолооч, жолоочийн хуваарилалт</li>
-              <li>Захиалга, маршрутын зогсоол, цэг</li>
-              <li>Анхааруулга</li>
-              <li>Геозон (KML: Google Earth-д нээгдэнэ)</li>
-              <li>Машин бүрийн байршлын түүх, сараар</li>
+              <li>{tr('Машин, төхөөрөмж, машины баримтын жагсаалт')}</li>
+              <li>{tr('Жолооч, жолоочийн хуваарилалт')}</li>
+              <li>{tr('Захиалга, маршрутын зогсоол, цэг')}</li>
+              <li>{tr('Анхааруулга')}</li>
+              <li>{tr('Геозон (KML: Google Earth-д нээгдэнэ)')}</li>
+              <li>{tr('Машин бүрийн байршлын түүх, сараар')}</li>
             </ul>
             <p className="nm-muted">
-              Хүснэгтүүд CSV тул Excel-д шууд нээгдэнэ. Зураг, хавсралт файл, чат, тайлан, нэхэмжлэл орохгүй. Татсан бүр
-              үйлдлийн бүртгэлд үлдэнэ.
+              {tr(
+                'Хүснэгтүүд CSV тул Excel-д шууд нээгдэнэ. Зураг, хавсралт файл, чат, тайлан, нэхэмжлэл орохгүй. Татсан бүр үйлдлийн бүртгэлд үлдэнэ.',
+              )}
             </p>
           </div>
         </>
@@ -143,37 +147,39 @@ function Latest({ e }: { e: DataExport }) {
   if (working(e)) {
     return (
       <>
-        <h2>Өгөгдлийг бэлдэж байна</h2>
+        <h2>{tr('Өгөгдлийг бэлдэж байна')}</h2>
         <progress
           className="de-progress"
           max={Math.max(e.units_total, 1)}
           value={e.units_done}
-          aria-label="Бэлдсэн машин"
+          aria-label={tr('Бэлдсэн машин')}
         />
         <p className="nm-muted">
-          {e.units_total > 0 ? `${String(e.units_done)} / ${String(e.units_total)} машин. ` : ''}
-          Энэ хуудсыг хааж болно, бэлдэлт үргэлжилнэ.
+          {tr(
+            '{0}Энэ хуудсыг хааж болно, бэлдэлт үргэлжилнэ.',
+            e.units_total > 0 ? tr('{0} / {1} машин. ', String(e.units_done), String(e.units_total)) : '',
+          )}
         </p>
       </>
     );
   }
-  if (e.status === 'failed') return <p>Сүүлийн удаа бэлдэж чадсангүй. Дахин оролдоно уу.</p>;
+  if (e.status === 'failed') return <p>{tr('Сүүлийн удаа бэлдэж чадсангүй. Дахин оролдоно уу.')}</p>;
   return (
     <div className="nt-row">
       <span>
-        <h2>Багц бэлэн</h2>
+        <h2>{tr('Багц бэлэн')}</h2>
         <span className="nm-muted nt-sub">
           {[
             e.bytes === null ? '' : sizeText(e.bytes),
-            `${whenIso(e.created_at, userZone())}-ны байдлаар`,
-            e.expires_at ? `${whenIso(e.expires_at, userZone())} хүртэл татна` : '',
+            tr('{0}-ны байдлаар', whenIso(e.created_at, userZone())),
+            e.expires_at ? tr('{0} хүртэл татна', whenIso(e.expires_at, userZone())) : '',
           ]
             .filter(Boolean)
             .join(' · ')}
         </span>
       </span>
       <a className="nm-btn nm-btn--primary" href={fileUrl(e.id)} download>
-        ZIP татах
+        {tr('ZIP татах')}
       </a>
     </div>
   );

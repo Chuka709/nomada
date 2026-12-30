@@ -9,7 +9,7 @@ import { type Catalog, t, translate } from '@/i18n/t';
 
 /** Орчуулж дууссан хэсэг: энд `t`-гүй монгол бичвэр байж болохгүй. */
 const DONE =
-  /^src\/(units|track|map|multi|shell|ui|alerts|notifications|drivers|geofences|places|orders|routes|chat|messages|reports|sensors|commands|settings|users|api-keys|sessions|logins|realtime|addresses|preferences|app)\//;
+  /^src\/(units|track|map|multi|shell|ui|alerts|notifications|drivers|geofences|places|orders|routes|chat|messages|reports|sensors|commands|audit|billing|installations|data-exports|settings|users|api-keys|sessions|logins|realtime|addresses|preferences|app)\//;
 /** Серверийн хариу, жолоочийн апп, хөгжүүлэгчийн хуудас: дараагийн PR-ууд. */
 const LATER = /^src\/app\/(api|auth|dev|m|i18n|support-view\/open)\/|^src\/app\/layout\.tsx$/;
 const CYRILLIC = /[\u0400-\u04FF]/;

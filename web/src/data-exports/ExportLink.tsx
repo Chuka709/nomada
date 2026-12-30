@@ -2,6 +2,7 @@
 
 // И-мэйлээр ирсэн холбоос (`/export#<token>`): нэвтрэхгүйгээр байгууллагын өгөгдлийг татна. Token URL-ийн `#`-ийн ард,
 // татахдаа маягтын биед: серверийн лог, хөтчийн түүхийн хүсэлтэд үлдэхгүй.
+import { t } from '@/i18n/t';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/shell/Logo';
 import { browserZone } from '@/ui/zone';
@@ -33,17 +34,17 @@ export default function ExportLink() {
     <main className="blocked de-link">
       <Logo />
       <div className="blocked__card">
-        {state.is === 'loading' && <p role="status">Холбоосыг шалгаж байна…</p>}
+        {state.is === 'loading' && <p role="status">{t('Холбоосыг шалгаж байна…')}</p>}
         {state.is === 'gone' && (
           <>
-            <h1>Холбоос хүчингүй болсон</h1>
-            <p>Хугацаа нь дууссан эсвэл шинэ холбоосоор солигдсон. Nomada-гийн дэмжлэгээс шинийг аваарай.</p>
+            <h1>{t('Холбоос хүчингүй болсон')}</h1>
+            <p>{t('Хугацаа нь дууссан эсвэл шинэ холбоосоор солигдсон. Nomada-гийн дэмжлэгээс шинийг аваарай.')}</p>
           </>
         )}
         {state.is === 'offline' && (
           <>
-            <h1>Холбогдож чадсангүй</h1>
-            <p>Сүлжээгээ шалгаад дахин оролдоно уу.</p>
+            <h1>{t('Холбогдож чадсангүй')}</h1>
+            <p>{t('Сүлжээгээ шалгаад дахин оролдоно уу.')}</p>
             <button
               type="button"
               className="nm-btn nm-btn--primary blocked__link"
@@ -52,7 +53,7 @@ export default function ExportLink() {
                 setAttempt((n) => n + 1);
               }}
             >
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
           </>
         )}
@@ -60,13 +61,16 @@ export default function ExportLink() {
           <>
             <h1>{state.info.organization}</h1>
             <p>
-              Байгууллагын бүх өгөгдөл нэг ZIP файлд. Хэмжээ: {sizeText(state.info.bytes)}. Холбоос{' '}
-              {whenIso(state.info.expires_at, browserZone())} хүртэл хүчинтэй.
+              {t(
+                'Байгууллагын бүх өгөгдөл нэг ZIP файлд. Хэмжээ: {0}. Холбоос {1} хүртэл хүчинтэй.',
+                sizeText(state.info.bytes),
+                whenIso(state.info.expires_at, browserZone()),
+              )}
             </p>
             <form method="post" action="/export/file">
               <input type="hidden" name="token" value={state.token} />
               <button type="submit" className="nm-btn nm-btn--primary blocked__link">
-                ZIP татах
+                {t('ZIP татах')}
               </button>
             </form>
           </>

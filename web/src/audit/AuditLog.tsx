@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Үйлдлийн бүртгэл (M09): хэн, хэзээ, юуг өөрчилсөн, ямар файл татсан. Зөвхөн уншина.
+import { t as tr } from '@/i18n/t';
 import { useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -89,11 +90,11 @@ export default function AuditLog() {
     <section className="settings-main" aria-labelledby="au-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="au-title">Үйлдлийн бүртгэл</h1>
+          <h1 id="au-title">{tr('Үйлдлийн бүртгэл')}</h1>
           <p className="nm-muted">
-            Байгууллагын тохиргоог хэн, хэзээ, хэрхэн өөрчилсөн, ямар тайлан татсан. Бичлэгийг 1 жил хадгална,
-            засах, устгах боломжгүй.
-            Утас, нууц түлхүүр зэргийн утгыг хадгалахгүй, зөвхөн өөрчилснийг тэмдэглэнэ.
+            {tr(
+              'Байгууллагын тохиргоог хэн, хэзээ, хэрхэн өөрчилсөн, ямар тайлан татсан. Бичлэгийг 1 жил хадгална, засах, устгах боломжгүй. Утас, нууц түлхүүр зэргийн утгыг хадгалахгүй, зөвхөн өөрчилснийг тэмдэглэнэ.',
+            )}
           </p>
         </div>
       </header>
@@ -102,8 +103,8 @@ export default function AuditLog() {
           <input
             type="search"
             className="nm-input"
-            placeholder="Нэрээр хайх"
-            aria-label="Өөрчилсөн зүйлийн нэрээр хайх"
+            placeholder={tr('Нэрээр хайх')}
+            aria-label={tr('Өөрчилсөн зүйлийн нэрээр хайх')}
             maxLength={100}
             value={query}
             onChange={(e) => {
@@ -112,13 +113,13 @@ export default function AuditLog() {
           />
           <select
             className="nm-select"
-            aria-label="Хэн"
+            aria-label={tr('Хэн')}
             value={filter.actor}
             onChange={(e) => {
               patch({ actor: e.target.value });
             }}
           >
-            <option value="">Бүх хүн</option>
+            <option value="">{tr('Бүх хүн')}</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.display_name || u.email}
@@ -132,14 +133,14 @@ export default function AuditLog() {
           </select>
           <select
             className="nm-select"
-            aria-label="Юуг"
+            aria-label={tr('Юуг')}
             value={filter.type}
             onChange={(e) => {
               patch({ type: e.target.value });
             }}
           >
-            <option value="">Бүх төрөл</option>
-            <option value="action:export">Татсан файл</option>
+            <option value="">{tr('Бүх төрөл')}</option>
+            <option value="action:export">{tr('Татсан файл')}</option>
             {Object.entries(OBJECT_LABEL).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
@@ -148,7 +149,7 @@ export default function AuditLog() {
           </select>
           <select
             className="nm-select"
-            aria-label="Хугацаа"
+            aria-label={tr('Хугацаа')}
             value={filter.days}
             onChange={(e) => {
               patch({ days: DAYS.find((d) => String(d) === e.target.value) ?? 30 });
@@ -156,7 +157,7 @@ export default function AuditLog() {
           >
             {DAYS.map((d) => (
               <option key={d} value={d}>
-                {d === 0 ? 'Бүх хугацаа' : `Сүүлийн ${String(d)} хоног`}
+                {d === 0 ? tr('Бүх хугацаа') : tr('Сүүлийн {0} хоног', String(d))}
               </option>
             ))}
           </select>
@@ -166,7 +167,7 @@ export default function AuditLog() {
         block={block}
         loading={list === null}
         failed={failed}
-        forbidden="Үйлдлийн бүртгэлийг байгууллагын эзэн харна"
+        forbidden={tr('Үйлдлийн бүртгэлийг байгууллагын эзэн харна')}
         retry={() => {
           setVersion((v) => v + 1);
         }}
@@ -175,11 +176,11 @@ export default function AuditLog() {
         <>
           {list.data.length === 0 && (
             <div className="nm-empty">
-              <p className="nm-strong">Бичлэг алга</p>
+              <p className="nm-strong">{tr('Бичлэг алга')}</p>
               <p className="nm-muted">
                 {filtered
-                  ? 'Шүүлтээ өөрчилж үзнэ үү.'
-                  : 'Энэ хугацаанд хэн ч тохиргоо өөрчлөөгүй, файл татаагүй байна.'}
+                  ? tr('Шүүлтээ өөрчилж үзнэ үү.')
+                  : tr('Энэ хугацаанд хэн ч тохиргоо өөрчлөөгүй, файл татаагүй байна.')}
               </p>
             </div>
           )}
@@ -201,7 +202,7 @@ export default function AuditLog() {
                 disabled={more.busy}
                 onClick={() => void loadMore(list)}
               >
-                {more.busy ? 'Ачаалж байна…' : 'Өмнөхийг харах'}
+                {more.busy ? tr('Ачаалж байна…') : tr('Өмнөхийг харах')}
               </button>
               {more.error !== '' && <span role="alert">{more.error}</span>}
             </div>
@@ -242,7 +243,7 @@ function Entry({ e, time, tz }: { e: AuditEntry; time: string; tz: string }) {
               setAll(true);
             }}
           >
-            Бусад {rows.length - shown.length} талбар
+            {tr('Бусад {0} талбар', rows.length - shown.length)}
           </button>
         )}
       </div>
@@ -267,9 +268,9 @@ function ChangeRow({ l }: { l: Line }) {
             <span>{l.value.to}</span>
           </>
         )}
-        {l.added && <span className="au-add">Нэмсэн: {l.added}</span>}
-        {l.removed && <span className="au-del">Хассан: {l.removed}</span>}
-        {!l.value && !l.added && !l.removed && <span className="nm-muted">өөрчилсөн</span>}
+        {l.added && <span className="au-add">{tr('Нэмсэн: {0}', l.added)}</span>}
+        {l.removed && <span className="au-del">{tr('Хассан: {0}', l.removed)}</span>}
+        {!l.value && !l.added && !l.removed && <span className="nm-muted">{tr('өөрчилсөн')}</span>}
       </dd>
     </div>
   );

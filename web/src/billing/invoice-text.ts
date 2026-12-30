@@ -1,4 +1,5 @@
 // Нэхэмжлэлийн хэлбэр, нэршил, татах: харилцагчийн вэб, админ вэб хоёул ашиглана (UI-гүй).
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { monthName } from './module-text';
 
@@ -33,16 +34,20 @@ export type InvoiceDoc = z.infer<typeof InvoiceDoc>;
 
 export type InvoiceState = 'draft' | 'skipped' | 'open' | 'overdue' | 'paid' | 'correction';
 export const STATE_LABEL: Record<InvoiceState, string> = {
-  draft: 'Ноорог',
-  skipped: 'Алгассан',
-  open: 'Төлөөгүй',
-  overdue: 'Хугацаа хэтэрсэн',
-  paid: 'Төлсөн',
-  correction: 'Залруулга',
+  draft: t('Ноорог'),
+  skipped: t('Алгассан'),
+  open: t('Төлөөгүй'),
+  overdue: t('Хугацаа хэтэрсэн#төлбөр'),
+  paid: t('Төлсөн'),
+  correction: t('Залруулга'),
 };
-export const METHOD_LABEL: Record<string, string> = { bank: 'Банкны шилжүүлэг', cash: 'Бэлэн', other: 'Бусад' };
+export const METHOD_LABEL: Record<string, string> = {
+  bank: t('Банкны шилжүүлэг'),
+  cash: t('Бэлэн#мөнгө'),
+  other: t('Бусад'),
+};
 export const invoiceTitle = (d: Pick<InvoiceDoc, 'kind' | 'month'>): string =>
-  d.kind === 'correction' ? 'Залруулгын нэхэмжлэл' : d.month ? monthName(d.month) : 'Гар нэхэмжлэл';
+  d.kind === 'correction' ? t('Залруулгын нэхэмжлэл') : d.month ? monthName(d.month) : t('Гар нэхэмжлэл');
 
 export type FileFormat = 'pdf' | 'xlsx';
 /** Файлыг санах ойд татаад хадгална: алдааг хуудсан дээр харуулахын тулд. Буцаах: HTTP код, сүлжээний алдаанд 0. */

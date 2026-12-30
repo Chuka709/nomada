@@ -1,4 +1,5 @@
 // Суурилуулалтын дүн (ADR-0023 §4): машин бүрийн төхөөрөмж, дуусгах үеийн шалгалт, зураг, тайлбар, үйлдлийн бүртгэл.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, parse } from '@/geofences/geofence-api';
 import { Job } from './jobs-api';
@@ -53,43 +54,43 @@ export const loadResult = async (id: string, fetchFn: typeof fetch = fetch): Pro
 export const photoUrl = (job: string, photo: string): string =>
   `/api/v1/${path(job)}/photos/${encodeURIComponent(photo)}`;
 
-export const PHOTO_LABELS = { placement: 'Байрлал', wiring: 'Холболт', plate: 'Улсын дугаар' } as const;
+export const PHOTO_LABELS = { placement: t('Байрлал'), wiring: t('Холболт'), plate: t('Улсын дугаар') } as const;
 
 export type Tone = 'ok' | 'open' | 'none';
 /** Шалгалтын дүн, дуусгах үеийнх. */
 export function checkLines(c: Checks): { title: string; text: string; tone: Tone }[] {
   const tone = (s: string): Tone => (s === 'ok' ? 'ok' : s === 'waiting' ? 'open' : 'none');
-  const gps = c.gps.satellites === null ? 'Тогтсон' : `Тогтсон, ${String(c.gps.satellites)} дагуул`;
+  const gps = c.gps.satellites === null ? t('Тогтсон') : t('Тогтсон, {0} дагуул', String(c.gps.satellites));
   const ignition = {
-    ok: 'Асаах, унтраах ирсэн',
-    not_wired: 'Утас холбоогүй',
-    not_sent: 'Илгээдэггүй',
+    ok: t('Асаах, унтраах ирсэн'),
+    not_wired: t('Утас холбоогүй'),
+    not_sent: t('Илгээдэггүй'),
     waiting: c.ignition.seen_on
-      ? 'Зөвхөн асаасан нь ирсэн'
+      ? t('Зөвхөн асаасан нь ирсэн')
       : c.ignition.seen_off
-        ? 'Зөвхөн унтраасан нь ирсэн'
-        : 'Ирээгүй',
+        ? t('Зөвхөн унтраасан нь ирсэн')
+        : t('Ирээгүй'),
   }[c.ignition.status];
   return [
     {
-      title: 'Холболт',
-      text: c.connection.status === 'ok' ? 'Өгөгдөл ирсэн' : 'Өгөгдөл ирээгүй',
+      title: t('Холболт'),
+      text: c.connection.status === 'ok' ? t('Өгөгдөл ирсэн') : t('Өгөгдөл ирээгүй'),
       tone: tone(c.connection.status),
     },
     {
       title: 'GPS',
-      text: c.gps.status === 'ok' ? gps : 'Байршил ирээгүй',
+      text: c.gps.status === 'ok' ? gps : t('Байршил ирээгүй'),
       tone: c.gps.status === 'ok' ? 'ok' : 'open',
     },
-    { title: 'Асаалт', text: ignition, tone: tone(c.ignition.status) },
+    { title: t('Асаалт'), text: ignition, tone: tone(c.ignition.status) },
     {
-      title: 'Гадаад тэжээл',
+      title: t('Гадаад тэжээл'),
       text:
         c.power.volts !== null
-          ? `${c.power.volts.toFixed(1)} В`
+          ? t('{0} В', c.power.volts.toFixed(1))
           : c.power.status === 'waiting'
-            ? 'Ирээгүй'
-            : 'Илгээдэггүй',
+            ? t('Ирээгүй')
+            : t('Илгээдэггүй'),
       // Мэдээллийн чанартай: дутууд тооцохгүй.
       tone: c.power.status === 'ok' ? 'ok' : 'none',
     },
@@ -97,31 +98,33 @@ export function checkLines(c: Checks): { title: string; text: string; tone: Tone
 }
 export function unitState(u: Pick<UnitResult, 'finished_at' | 'checks' | 'device'>): { text: string; warn: boolean } {
   if (u.finished_at)
-    return u.checks?.complete ? { text: 'Дууссан', warn: false } : { text: 'Дутуу шалгалттай дууссан', warn: true };
-  if (u.device && !u.device.removed_at) return { text: 'Холбосон, дуусгаагүй', warn: true };
-  return { text: 'Хийгээгүй', warn: false };
+    return u.checks?.complete
+      ? { text: t('Дууссан#ажил'), warn: false }
+      : { text: t('Дутуу шалгалттай дууссан'), warn: true };
+  if (u.device && !u.device.removed_at) return { text: t('Холбосон, дуусгаагүй'), warn: true };
+  return { text: t('Хийгээгүй'), warn: false };
 }
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 export function eventText(e: Pick<JobEvent, 'kind' | 'detail'>): string {
   const id = str(e.detail['identifier']);
   switch (e.kind) {
     case 'unit_added':
-      return 'Шинэ машин бүртгэсэн';
+      return t('Шинэ машин бүртгэсэн');
     case 'device_installed':
-      return `${id} холбосон${e.detail['replaced'] ? `, ${str(e.detail['replaced'])}-ийг салгасан` : ''}`;
+      return t('{0} холбосон{1}', id, e.detail['replaced'] ? t(', {0}-ийг салгасан', str(e.detail['replaced'])) : '');
     case 'device_removed':
-      return `${id} салгасан`;
+      return t('{0} салгасан', id);
     case 'ignition_none':
-      return 'Асаалтын утасгүй гэж тэмдэглэсэн';
+      return t('Асаалтын утасгүй гэж тэмдэглэсэн');
     case 'ignition_connected':
-      return 'Асаалтын утас холбосон гэж тэмдэглэсэн';
+      return t('Асаалтын утас холбосон гэж тэмдэглэсэн');
     case 'photo_removed':
-      return 'Зураг устгасан';
+      return t('Зураг устгасан');
     case 'unit_finished':
-      return e.detail['complete'] === false ? 'Машиныг дутуу шалгалттай дуусгасан' : 'Машиныг дуусгасан';
+      return e.detail['complete'] === false ? t('Машиныг дутуу шалгалттай дуусгасан') : t('Машиныг дуусгасан');
     case 'job_finished':
-      return 'Ажлыг дуусгасан';
+      return t('Ажлыг дуусгасан');
     default:
-      return 'Өөрчлөлт хийсэн';
+      return t('Өөрчлөлт хийсэн');
   }
 }
