@@ -17,6 +17,13 @@ CREATE TRIGGER tenants_audit_upd AFTER UPDATE OF name, status, unit_limit, timez
 CREATE POLICY support_mfa_reset_write ON audit_log FOR INSERT TO gps_platform_owner
   WITH CHECK (actor_kind = 'support' AND object_type = 'user' AND action = 'update' AND changes ? 'mfa_reset');
 
+-- Гээсэн утсыг мөн салгана: Keycloak-ийн logout access token, push-ийг зогсоохгүй.
+GRANT SELECT (tenant_id, user_id, revoked_at), UPDATE (revoked_at) ON user_sessions TO gps_platform_owner;
+GRANT SELECT (tenant_id, user_id), DELETE ON user_push_devices, user_devices TO gps_platform_owner;
+CREATE POLICY platform_mfa_reset ON user_sessions TO gps_platform_owner USING (true);
+CREATE POLICY platform_mfa_reset ON user_push_devices TO gps_platform_owner USING (true);
+CREATE POLICY platform_mfa_reset ON user_devices TO gps_platform_owner USING (true);
+
 -- Эзэнд өөрийг нь сэргээх хүн байхгүй байж болно. Бусад ажилтныг эзэн өөрөө сэргээнэ. → Keycloak-ийн `sub`.
 CREATE FUNCTION platform.reset_owner_mfa(p_staff uuid, p_tenant uuid, p_email text, p_reason text) RETURNS text
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -35,6 +42,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'reset_owner_mfa: эзэн олдсонгүй' USING ERRCODE = 'P0002';
   END IF;
+  UPDATE public.user_sessions SET revoked_at = now() WHERE tenant_id = p_tenant AND user_id = v_user.id AND revoked_at IS NULL;
+  DELETE FROM public.user_push_devices WHERE tenant_id = p_tenant AND user_id = v_user.id;
+  DELETE FROM public.user_devices WHERE tenant_id = p_tenant AND user_id = v_user.id;
   PERFORM platform.audit(p_staff, 'tenant.reset_owner_mfa', p_tenant, 'user', v_user.id::text, btrim(p_reason), NULL,
                          jsonb_build_object('email', p_email));
   INSERT INTO public.audit_log (tenant_id, at, txid, actor_kind, actor_name, action, object_type, object_id, object_name, changes)
@@ -52,6 +62,11 @@ REVOKE CREATE ON SCHEMA platform FROM gps_platform_owner;
 -- migrate:down
 DROP FUNCTION platform.reset_owner_mfa(uuid, uuid, text, text);
 DROP POLICY support_mfa_reset_write ON audit_log;
+DROP POLICY platform_mfa_reset ON user_sessions;
+DROP POLICY platform_mfa_reset ON user_push_devices;
+DROP POLICY platform_mfa_reset ON user_devices;
+REVOKE SELECT (tenant_id, user_id, revoked_at), UPDATE (revoked_at) ON user_sessions FROM gps_platform_owner;
+REVOKE SELECT (tenant_id, user_id), DELETE ON user_push_devices, user_devices FROM gps_platform_owner;
 DROP TRIGGER tenants_audit_upd ON tenants;
 CREATE TRIGGER tenants_audit_upd AFTER UPDATE OF name, status, unit_limit, timezone ON tenants FOR EACH ROW
   EXECUTE FUNCTION app.tg_audit_row('tenant', 'id', 'name', '', 'name,status,unit_limit,timezone', '');

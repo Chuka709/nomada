@@ -34,6 +34,11 @@ INSERT INTO users (id, tenant_id, idp_subject, email, display_name, role_id, uni
   ('cc000000-0000-7000-8000-000000000021', 'cc000000-0000-7000-8000-0000000000a1', 'mf-owner', 'o@mf.test', 'Болд', 'cc000000-0000-7000-8000-000000000011', 'all'),
   ('cc000000-0000-7000-8000-000000000022', 'cc000000-0000-7000-8000-0000000000a1', 'mf-viewer', 'v@mf.test', 'Сараа', 'cc000000-0000-7000-8000-000000000012', 'all');
 
+INSERT INTO user_sessions (tenant_id, user_id, session_id)
+  SELECT tenant_id, id, 'mf-' || idp_subject FROM users WHERE tenant_id = 'cc000000-0000-7000-8000-0000000000a1';
+INSERT INTO user_devices (tenant_id, user_id, device_hash) SELECT tenant_id, id, sha256(idp_subject::bytea) FROM users WHERE tenant_id = 'cc000000-0000-7000-8000-0000000000a1';
+INSERT INTO user_push_devices (tenant_id, user_id, endpoint, p256dh, auth)
+  SELECT tenant_id, id, 'https://push.test/' || idp_subject, decode('04' || repeat('00', 64), 'hex'), decode(repeat('00', 16), 'hex') FROM users WHERE tenant_id = 'cc000000-0000-7000-8000-0000000000a1';
 SELECT set_config('app.tenant_id', 'cc000000-0000-7000-8000-0000000000a1', true) \g /dev/null
 SET LOCAL ROLE gps_app;
 UPDATE tenants SET mfa_everyone = true;
@@ -56,6 +61,11 @@ SELECT pg_temp.expect_error($$SELECT pg_temp.reset('1', 'v@mf.test')$$, 'P0002',
 SELECT pg_temp.expect_error($$SELECT pg_temp.reset('1', 'o@mf.test', p_tenant => 'b1')$$, 'P0002', 'өөр байгууллагаар');
 SELECT pg_temp.expect_eq(pg_temp.reset('1', 'o@mf.test'), 'mf-owner', 'Keycloak-ийн id');
 RESET ROLE;
+SELECT pg_temp.expect_eq((SELECT string_agg(session_id || ':' || (revoked_at IS NOT NULL), ',' ORDER BY session_id) FROM user_sessions
+  WHERE tenant_id = 'cc000000-0000-7000-8000-0000000000a1'), 'mf-mf-owner:true,mf-mf-viewer:false', 'зөвхөн эзний session цуцлагдана');
+SELECT pg_temp.expect_eq((SELECT string_agg(endpoint, ',') FROM user_push_devices WHERE tenant_id = 'cc000000-0000-7000-8000-0000000000a1'), 'https://push.test/mf-viewer',
+  'гээсэн утсанд мэдэгдэл очихгүй');
+SELECT pg_temp.expect_eq((SELECT count(*)::text FROM user_devices WHERE tenant_id = 'cc000000-0000-7000-8000-0000000000a1'), '1', 'гээсэн төхөөрөмж танил биш');
 SELECT pg_temp.expect_eq((SELECT concat_ws('|', actor_kind, actor_name, object_name, changes -> 'mfa_reset' ->> 'new') FROM audit_log
   WHERE tenant_id = 'cc000000-0000-7000-8000-0000000000a1' AND changes ? 'mfa_reset'), 'support|Супер|Болд|утсаа гээсэн', 'байгууллагын бүртгэлд');
 SELECT pg_temp.expect_eq((SELECT count(*)::text FROM platform.audit_log WHERE action = 'tenant.reset_owner_mfa'
