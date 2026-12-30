@@ -4,6 +4,7 @@ import { localeTag, t } from '@/i18n/t';
 import Link from 'next/link';
 import { Fragment, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { toLogin } from '@/shell/to-login';
+import { networkText } from '@/network/network-text';
 import { type Preset, presetRange, PRESETS } from '@/track/track-api';
 import { AuthRequiredError } from '@/units/load-states';
 import { loadUnit, UnitSaveError } from '@/units/unit-form';
@@ -31,7 +32,7 @@ const QUALITY: Record<string, string> = {
   JUMP: t('Үсэрсэн'),
   SPEED: t('Хурд бодит бус'),
 };
-const COLS = 9;
+const COLS = 10;
 
 type Query = { range: Range; order: Order };
 type Result = { q: Query; rows: Message[]; next: string | null; error: string | null };
@@ -211,6 +212,9 @@ export default function MessagesView({ unitId }: { unitId: string }) {
           <Link href={`/map?unit=${encodeURIComponent(unitId)}`} className="nm-btn nm-btn--secondary">
             {t('Явсан зам')}
           </Link>
+          <Link href={`/units/network?unit=${encodeURIComponent(unitId)}`} className="nm-btn nm-btn--secondary">
+            {t('Сүлжээ')}
+          </Link>
           {exp.state === 'busy' ? (
             <button
               type="button"
@@ -335,6 +339,7 @@ export default function MessagesView({ unitId }: { unitId: string }) {
                 <th scope="col" className="is-num" title={t('Төхөөрөмж бичсэнээс сервер хүлээн авах хүртэл')}>
                   {t('Хоцролт')}
                 </th>
+                <th scope="col">{t('Сүлжээ')}</th>
                 <th scope="col">{t('Байршил')}</th>
                 <th scope="col" className="is-num">
                   {t('Хурд, {0}', speedUnit())}
@@ -416,6 +421,10 @@ function Row({
         <td className="nm-num">{time}</td>
         <td className="is-num" title={t('Хүлээн авсан: {0}', localTime(m.server_time))}>
           {delay(m)}
+          {m.late && <small className="msgs__late">{t('нөхөж ирсэн')}</small>}
+        </td>
+        <td className={m.network.registered === false ? 'msgs__net msgs__bad' : 'msgs__net'}>
+          {networkText(m.network) ?? <Dash />}
         </td>
         <td className="nm-num">{p ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` : <Dash />}</td>
         <td className="is-num">

@@ -5,7 +5,11 @@ import { formatParam, type SeriesPoint } from '@/messages/messages-api';
 /** Бүх протоколд ижил нэршсэн параметрүүд. `io_*` — төхөөрөмжийн код, утга нь загвараас хамаарна: нэрээр нь үлдээнэ. */
 const KNOWN: Record<string, { label: string; unit?: string }> = {
   pwr_ext: { label: tr('Гадаад тэжээл'), unit: tr('В') },
+  power: { label: tr('Гадаад тэжээл'), unit: tr('В') },
   pwr_int: { label: tr('Дотоод батарей'), unit: tr('В') },
+  battery: { label: tr('Дотоод батарей'), unit: tr('В') },
+  // Протокол бүр өөр хуваарьтай (0–5, 0–31): нэгжгүй түүхий утга.
+  rssi: { label: tr('GSM дохио') },
   gsm: { label: tr('GSM дохио') },
   sat: { label: tr('Хиймэл дагуул') },
 };

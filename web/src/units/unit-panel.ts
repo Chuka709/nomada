@@ -16,9 +16,17 @@ export function daySummary(tr: Track): DaySummary {
 }
 
 /** Ижил зүйлийг хэмжих мэдрэгч тохируулсан бол түүхий параметрийг давхар харуулахгүй. */
-const SAME: Record<string, string> = { pwr_ext: 'voltage', pwr_int: 'battery' };
-/** Диспетчерт хэрэгтэй, бүх протоколд ижил утгатай параметрүүд. Бусад нь «Мессеж» хуудсанд. */
-const SHOWN = ['pwr_ext', 'pwr_int', 'gsm', 'sat'];
+const SAME: Record<string, string> = {
+  pwr_ext: 'voltage',
+  power: 'voltage',
+  pwr_int: 'battery',
+  battery: 'battery',
+};
+/**
+ * Диспетчерт хэрэгтэй, бүх протоколд ижил утгатай параметрүүд: `power`, `battery` шууд холбогдсон төхөөрөмжийнх, `pwr_*`, `gsm`
+ * Wialon-ых. `rssi`-ийн хуваарь протокол бүрд өөр тул хувиар нь «Сүлжээ» мөрөнд. Бусад нь «Мессеж» хуудсанд.
+ */
+const SHOWN = ['pwr_ext', 'power', 'pwr_int', 'battery', 'gsm', 'sat'];
 export function sensorRows(
   params: Message['params'],
   kinds: readonly string[] = [],
