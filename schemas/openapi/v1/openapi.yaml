@@ -7835,7 +7835,7 @@ paths:
         одоо оноогдсон жолооч л.
       security:
         - ApiKey: []
-        - OAuth2: [drivers:read]
+        - OAuth2: []
       parameters:
         - name: status
           in: query
@@ -7942,7 +7942,7 @@ paths:
         Эрх `drivers.view`.
       security:
         - ApiKey: []
-        - OAuth2: [drivers:read]
+        - OAuth2: []
       responses:
         '200':
           description: OK
