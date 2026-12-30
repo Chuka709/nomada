@@ -5,9 +5,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { chatPhotoKey } from '../../src/chat/chat-data';
 import { createPool } from '../../src/db/pool';
+import { installationPhotoKey } from '../../src/install/photos';
+import { loadReportsEnv } from '../../src/reports/reports-env';
+import { fileKey, pageKey } from '../../src/reports/result';
 import { buildSeed, type SeedDevice, type SeedUnit, type TenantSeed, type SeedUser } from '../../src/seed/data';
 import { runSeed } from '../../src/seed/seed';
+import { ObjectStorage } from '../../src/storage/object-storage';
 import { startApp, type TestApp } from './helpers/app';
 import { declaredRoutes } from './helpers/routes';
 
@@ -22,6 +27,9 @@ const window = (): string => {
 
 let owner: Pool;
 let app: TestApp;
+let storage: ObjectStorage;
+/** Халдагчид 404 өгсөн GET-ийг хохирогч тэр даруй давтана: ID нь үнэхээр байгааг батална (санамсаргүй ID ч 404 өгдөг). */
+const seenByVictim = new Set<string>();
 
 const ownerOf = (t: TenantSeed) => {
   const u = t.users.find((x) => x.email.startsWith('owner@'));
@@ -358,6 +366,12 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/unit-fields/:key': 'tenant',
 };
 
+/** 404 өгдөггүй эсвэл энд дуудах боломжгүй зам, шалтгаантай. */
+const ELSEWHERE: Record<string, string> = {
+  'DELETE /v1/me/sessions/:session_id': 'Keycloak-ийн орлуулагч хэрэгтэй: me-sessions.int.test.ts',
+  'DELETE /v1/me/notifications/push-devices/:device_id': 'идемпотент 204; хохирогчийн хөтөч хэвээр үлдсэнийг энд шалгасан',
+};
+
 const PREVIEW = { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z', sources: [{ param: 'power' }] };
 
 async function victimSnapshot(): Promise<unknown> {
@@ -374,7 +388,19 @@ async function victimSnapshot(): Promise<unknown> {
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
-  app = await startApp({ WEBHOOK_SECRET_KEY: Buffer.alloc(32, 5).toString('base64') });
+  storage = new ObjectStorage(loadReportsEnv({ REPORTS_DATABASE_URL: inject('reportsUrl'), S3_ENDPOINT: inject('s3Url'), S3_CREATE_BUCKET: 'true' }));
+  const base = await startApp({ WEBHOOK_SECRET_KEY: Buffer.alloc(32, 5).toString('base64') });
+  app = {
+    ...base,
+    async get(url, user, extra) {
+      const res = await base.get(url, user, extra);
+      if (user === ownerOf(attacker) && res.statusCode === 404) {
+        const route = base.trace.at(-1)?.route ?? '';
+        if ((await base.get(url, ownerOf(victim), extra)).statusCode !== 404) seenByVictim.add(route);
+      }
+      return res;
+    },
+  };
 }, 300_000);
 
 afterAll(async () => {
@@ -868,6 +894,16 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       `INSERT INTO chat_messages (tenant_id, driver_id, seq, id, sender, body, written_at) VALUES ($1, $2, 1, $3, 'driver', 'нууц', now())`,
       [victim.tenant.id, d, m],
     );
+    const T = victim.tenant.id;
+    const [photo, file] = [randomUUID(), randomUUID()];
+    await owner.query(
+      `INSERT INTO chat_messages (tenant_id, driver_id, seq, id, sender, photo_id, photo_type, file_name, file_size, written_at)
+       VALUES ($1, $2, 2, $3, 'driver', $3, 'image/png', NULL, NULL, now()), ($1, $2, 3, $4, 'driver', $4, 'application/pdf', 'нууц.pdf', 4, now())`,
+      [T, d, photo, file],
+    );
+    await owner.query('UPDATE chat_threads SET last_seq = 3, last_driver_seq = 3 WHERE driver_id = $1', [d]);
+    await storage.put(chatPhotoKey(T, d, photo), Buffer.from('png!'), 'image/png');
+    await storage.put(chatPhotoKey(T, d, file), Buffer.from('%PDF'), 'application/pdf');
     const path = `/v1/chats/${d}`;
     expect((await app.get('/v1/chats', v)).json()).toMatchObject({ data: [{ driver: { id: d } }] });
     expect((await app.get('/v1/chats', a)).json()).toMatchObject({ data: [], next_cursor: null });
@@ -876,9 +912,10 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect((await app.post(`${path}/messages`, a, { id: randomUUID(), body: 'x' })).statusCode).toBe(404);
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
     expect((await app.put(`${path}/messages/${randomUUID()}`, a, png, { 'content-type': 'image/png' })).statusCode).toBe(404);
-    expect((await app.get(`${path}/messages/${m}/photo`, a)).statusCode).toBe(404);
+    expect((await app.get(`${path}/messages/${photo}/photo`, a)).statusCode).toBe(404);
+    expect((await app.get(`${path}/messages/${file}/file`, a)).statusCode).toBe(404);
     expect((await app.post(`${path}/read`, a, { seq: 1 })).statusCode).toBe(404);
-    expect((await owner.query('SELECT staff_read_seq::int AS n, last_seq::int AS l FROM chat_threads WHERE driver_id = $1', [d])).rows).toEqual([{ n: 0, l: 1 }]);
+    expect((await owner.query('SELECT staff_read_seq::int AS n, last_seq::int AS l FROM chat_threads WHERE driver_id = $1', [d])).rows).toEqual([{ n: 0, l: 3 }]);
     await owner.query('DELETE FROM drivers WHERE id = $1', [d]);
   });
 
@@ -1013,8 +1050,19 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     const made = await app.post('/v1/reports/runs', v, order);
     expect(made.statusCode, JSON.stringify(made.json())).toBe(202);
     const path = `/v1/reports/runs/${(made.json() as { id: string }).id}`;
-    // Бэлэн мэт болгоно: 409 биш 404 байх ёстой.
-    await owner.query(`UPDATE report_runs SET status = 'done', result = '{"units":1,"units_hidden":0,"units_without_data":0,"tables":[],"map":true}'`);
+    // Бэлэн болгоно: 409 биш 404 байх ёстой, файл нь үнэхээр байна.
+    const result = {
+      units: 1, units_hidden: 0, units_without_data: 0, map: true,
+      tables: [{ key: 'trips', title: 'Аялал', columns: [], rows: 0, total: null }],
+    };
+    const { rows: [run] } = await owner.query<{ id: string; attempts: number }>(
+      `UPDATE report_runs SET status = 'done', result = $1 RETURNING id::text AS id, attempts`,
+      [JSON.stringify(result)],
+    );
+    const ref = { tenant_id: victim.tenant.id, id: run?.id ?? '', attempt: run?.attempts ?? 0 };
+    for (const key of [fileKey(ref, 'map.json'), fileKey(ref, 'report.xlsx'), pageKey(ref, 'trips', 1)]) {
+      await storage.put(key, Buffer.from('[]'), 'application/json');
+    }
     expect({
       order: (await app.post('/v1/reports/runs', a, order)).statusCode,
       list: (await app.get('/v1/reports/runs', a)).json(),
@@ -1243,5 +1291,119 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       expect(JSON.stringify(res.json())).toContain('машин олдсонгүй');
     }
     expect(await victimSnapshot()).toEqual(before);
+  });
+
+  it('дэмжлэгийн хүсэлт, багц, модулийн хүсэлт, нэхэмжлэл: өөр tenant-ийнх → 404, өөрчлөгдөхгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const [ticket, pack, request, invoice] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const T = victim.tenant.id;
+    const body = { id: ticket, subject: 'bola', category: 'problem', body: 'нууц' };
+    expect((await app.post('/v1/support/tickets', v, body)).statusCode).toBe(200);
+    await owner.query(
+      `INSERT INTO data_exports (tenant_id, id, requested_by, status, bytes, finished_at, expires_at)
+       VALUES ($1, $2, $3, 'ready', 1, now(), now() + interval '1 day')`,
+      [T, pack, v.id],
+    );
+    await owner.query(`INSERT INTO module_requests (id, tenant_id, module, action) VALUES ($2, $1, 'alerts', 'cancel')`, [T, request]);
+    const party = JSON.stringify({
+      name: 'V', register_no: '1234567', address: null, phone: null, email: null, bank_name: 'B', bank_account: '1', vat_payer: false,
+    });
+    await owner.query(
+      `INSERT INTO invoices (id, tenant_id, kind, status, number, issued_at, issued_on, due_on, seller, buyer, vat_rate, subtotal, vat, total)
+       VALUES ($2, $1, 'manual', 'issued', 'BOLA-1', now(), current_date, current_date, $3, $3, 0, 100, 0, 100)`,
+      [T, invoice, party],
+    );
+
+    const t = `/v1/support/tickets/${ticket}`;
+    const i = `/v1/billing/invoices/${invoice}`;
+    expect({
+      ticket: (await app.get(t, a)).statusCode,
+      reply: (await app.post(`${t}/messages`, a, { id: randomUUID(), body: 'x' })).statusCode,
+      read: (await app.post(`${t}/read`, a)).statusCode,
+      close: (await app.post(`${t}/close`, a)).statusCode,
+      pack: (await app.get(`/v1/data-exports/${pack}/file`, a)).statusCode,
+      request: (await app.delete(`/v1/billing/module-requests/${request}`, a)).statusCode,
+      invoice: (await app.get(i, a)).statusCode,
+      pdf: (await app.get(`${i}/file?format=xlsx`, a)).statusCode,
+    }).toEqual({ ticket: 404, reply: 404, read: 404, close: 404, pack: 404, request: 404, invoice: 404, pdf: 404 });
+    for (const [url, id] of [['/v1/support/tickets', ticket], ['/v1/data-exports', pack], ['/v1/billing/modules', request], ['/v1/billing/invoices', invoice]] as const) {
+      expect((await app.get(url, v)).rawPayload.toString(), url).toContain(id);
+      const theirs = await app.get(url, a);
+      expect(theirs.statusCode, url).toBe(200);
+      expect(theirs.rawPayload.toString(), url).not.toContain(id);
+    }
+    const { rows } = await owner.query(
+      `SELECT (SELECT status FROM support_tickets WHERE id = $1) AS ticket, (SELECT count(*)::int FROM support_messages WHERE ticket_id = $1) AS messages,
+              (SELECT status FROM module_requests WHERE id = $2) AS request`,
+      [ticket, request],
+    );
+    expect(rows).toEqual([{ ticket: 'open', messages: 1, request: 'pending' }]);
+    const c = await owner.connect();
+    try {
+      // Гарсан нэхэмжлэл устдаггүй (trigger): тестийн мөрийг л trigger-гүй цэвэрлэнэ.
+      await c.query('BEGIN');
+      await c.query('SET LOCAL session_replication_role = replica');
+      await c.query('DELETE FROM invoices WHERE id = $1', [invoice]);
+      await c.query('COMMIT');
+    } finally {
+      c.release();
+    }
+    await owner.query('DELETE FROM support_tickets WHERE id = $1', [ticket]);
+    await owner.query('DELETE FROM data_exports WHERE id = $1', [pack]);
+    await owner.query('DELETE FROM module_requests WHERE id = $1', [request]);
+  });
+
+  it('суурилуулалтын ажил: өөр tenant-ийнх → 404, холбоос гарахгүй, цуцлагдахгүй', async () => {
+    const [v, a] = [ownerOf(victim), ownerOf(attacker)];
+    const [job, photo] = [randomUUID(), randomUUID()];
+    const ids = [victim.tenant.id, job, firstUnitWithDevice(victim).unit.id];
+    await owner.query(
+      `INSERT INTO installation_jobs (tenant_id, id, installer_name, installer_login, expires_at) VALUES ($1, $2, 'V', '99001122', now() + interval '1 day')`,
+      ids.slice(0, 2),
+    );
+    await owner.query('INSERT INTO installation_job_units (tenant_id, job_id, unit_id) VALUES ($1, $2, $3)', ids);
+    await owner.query(
+      `INSERT INTO installation_photos (tenant_id, job_id, unit_id, id, kind, content_type, size_bytes) VALUES ($1, $2, $3, $4, 'plate', 'image/png', 1)`,
+      [...ids, photo],
+    );
+    await storage.put(installationPhotoKey(victim.tenant.id, job, photo), Buffer.from('x'), 'image/png');
+    const before = (await owner.query('SELECT * FROM installation_jobs WHERE id = $1', [job])).rows;
+    const path = `/v1/installation-jobs/${job}`;
+    expect({
+      get: (await app.get(path, a)).statusCode,
+      patch: (await app.patch(path, a, { expires_on: new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10) })).statusCode,
+      invite: (await app.post(`${path}/invite`, a, {})).statusCode,
+      cancel: (await app.post(`${path}/cancel`, a, {})).statusCode,
+      result: (await app.get(`${path}/result`, a)).statusCode,
+      photo: (await app.get(`${path}/photos/${photo}`, a)).statusCode,
+    }).toEqual({ get: 404, patch: 404, invite: 404, cancel: 404, result: 404, photo: 404 });
+    expect((await app.get('/v1/installation-jobs', v)).rawPayload.toString()).toContain(job);
+    expect((await app.get('/v1/installation-jobs', a)).rawPayload.toString()).not.toContain(job);
+    expect((await owner.query('SELECT * FROM installation_jobs WHERE id = $1', [job])).rows).toEqual(before);
+    expect((await owner.query('SELECT 1 FROM installation_invites WHERE job_id = $1', [job])).rowCount).toBe(0);
+    await owner.query('DELETE FROM installation_jobs WHERE id = $1', [job]);
+  });
+
+  // Сүүлд ажиллана: дээрх тестүүдийн бодит хүсэлтийг шалгана.
+  describe('бүрэн байдал', () => {
+    const withId = Object.entries(ROUTES).filter(([r]) => r.includes('/:'));
+
+    it('ID авдаг зам бүрийг өөр tenant-ийн ID-аар бодитоор дуудаж 404 авсан', () => {
+      const sub = ownerOf(attacker).idpSubject;
+      const refused = new Set(app.trace.filter((c) => c.sub === sub && c.status === 404).map((c) => c.route));
+      const missing = withId.filter(([r, kind]) => kind === 'tenant' && !refused.has(r) && !(r in ELSEWHERE)).map(([r]) => r);
+      expect(missing, 'энэ файлд халдлагын тест нэмнэ').toEqual([]);
+      expect(Object.keys(ELSEWHERE).filter((r) => refused.has(r)), 'шаардлагагүй болсон тайлбар').toEqual([]);
+    });
+
+    it('404 авсан GET зам бүрийн объект үнэхээр байсан (эзэнд нь 404 өгөөгүй)', () => {
+      const unproven = withId.filter(([r, kind]) => kind === 'tenant' && r.startsWith('GET ') && !seenByVictim.has(r)).map(([r]) => r);
+      expect(unproven).toEqual([]);
+    });
+
+    it('ID авдаг замыг scoped гэж тэмдэглэх нь зөвхөн жолооч, суурилуулагч, нийтийн лавлахад', () => {
+      const odd = withId.filter(([r, kind]) => kind === 'scoped' && !/^\S+ \/v1\/(my|install|device-models)\//.test(r)).map(([r]) => r);
+      expect(odd).toEqual([]);
+    });
   });
 });

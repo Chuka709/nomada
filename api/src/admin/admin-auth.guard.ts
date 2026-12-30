@@ -41,10 +41,13 @@ interface StaffRow {
 
 const BEARER = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 const REQUIRED = 'nomada:staffPermission';
+const ANY = 'any';
 
 /** Endpoint-д шаардлагатай ажилтны эрх (guard шалгана; байхгүй бол 403). */
 export const RequireStaff = (permission: StaffPermission): MethodDecorator & ClassDecorator =>
   SetMetadata(REQUIRED, permission);
+/** Идэвхтэй ажилтан бүрд нээлттэй (өөрийн мэдээлэл). */
+export const AnyStaff = (): MethodDecorator => SetMetadata(REQUIRED, ANY);
 
 export const CurrentStaff = createParamDecorator((_: unknown, ctx: ExecutionContext): StaffPrincipal => {
   const { staff } = ctx.switchToHttp().getRequest<StaffRequest>();
@@ -96,8 +99,9 @@ export class AdminAuthGuard implements CanActivate {
       role: row.role,
       permissions: permissionsOf(row.role),
     };
-    const required = this.reflector.getAllAndOverride<StaffPermission | undefined>(REQUIRED, targets);
-    if (required && !staff.permissions.includes(required)) throw new ForbiddenException();
+    const required = this.reflector.getAllAndOverride<StaffPermission | typeof ANY | undefined>(REQUIRED, targets);
+    // Эрхээ заагаагүй endpoint хаалттай: мартвал бүх ажилтанд нээгдэхгүй.
+    if (!required || (required !== ANY && !staff.permissions.includes(required))) throw new ForbiddenException();
     req.staff = staff;
     return true;
   }
