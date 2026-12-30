@@ -2,6 +2,7 @@
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { ApiKeyRead, ReadUnit } from '../../src/api-keys/api-key-reads.controller';
+import { READ_KINDS } from '../../src/auth/api-key';
 import { KeyReads } from '../../src/auth/key-reads';
 import { DatabaseService } from '../../src/db/database.service';
 import { createPool } from '../../src/db/pool';
@@ -104,8 +105,12 @@ describe('/v1/api-key-reads', () => {
     // Ирээдүйн төгсгөл уншсан өдрөөр хязгаарлагдана.
     add({ from: at - DAY, to: at + 30 * DAY });
     await log2.flush();
+    // Санд зөвшөөрөөгүй төрөл багцыг бүхэлд нь гацаана.
+    for (const kind of READ_KINDS) add({ kind, at: at - DAY });
+    await log2.flush();
     await pool.end();
-    const { data } = await log(`api_key_id=${key.api_key.id}&kind=trips`);
+    expect(new Set((await log(`api_key_id=${key.api_key.id}&limit=200`)).data.filter((r) => r.day === '2026-03-09').map((r) => r.kind))).toEqual(new Set(READ_KINDS));
+    const data = (await log(`api_key_id=${key.api_key.id}&kind=trips`)).data.filter((r) => r.day !== '2026-03-09');
     expect(data.map((r) => [r.day, r.data_from, r.data_to, r.requests, r.unit_count, r.ips])).toEqual(expect.arrayContaining([
       ['2026-03-11', null, null, 1, 1, ['10.0.0.1']],
       ['2026-03-10', null, null, 2, 2, ['10.0.0.1', '10.0.0.2']],
