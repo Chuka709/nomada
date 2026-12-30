@@ -56,7 +56,9 @@ export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Resp
 
 const ME_TIMEOUT_MS = 3_000;
 const Preferences = z.object({
-  preferences: z.object({ timezone: z.string().min(1), organization_timezone: z.string().min(1),
+  preferences: z.object({
+    timezone: z.string().min(1),
+    organization_timezone: z.string().min(1),
     // Хуучин API-д байхгүй.
     language: z.enum(LANGUAGES).default('mn'),
   }),
