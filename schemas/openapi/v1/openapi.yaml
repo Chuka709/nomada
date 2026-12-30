@@ -833,7 +833,12 @@ paths:
                 add:
                   $ref: './components/resources.yaml#/components/schemas/UnitTags'
                 remove:
-                  $ref: './components/resources.yaml#/components/schemas/UnitTags'
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 30
       responses:
         '200':
           description: OK

@@ -11,7 +11,7 @@ import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { speedText } from '@/ui/units';
 import { buildTree, type Group, listGroups, subtreeOf } from './groups-api';
 import { filterSide, SIDE_FILTERS, type SideFilter, type SideRow, sideUnits, visibleRange } from './sidebar';
-import { countTags } from './tags';
+import { activeTag, countTags } from './tags';
 import { iconOf } from './unit-info';
 import { isLive, lastSeenMs } from './unit-state';
 import type { UnitsView } from './units-layer';
@@ -95,7 +95,7 @@ export default function UnitSidebar({
   const query = useDeferredValue(text);
   const [status, setStatus] = useState<SideFilter>('all');
   const [group, setGroup] = useState('');
-  const [tag, setTag] = useState('');
+  const [tagChoice, setTag] = useState('');
   const [groups, setGroups] = useState<Group[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -121,6 +121,7 @@ export default function UnitSidebar({
 
   const units = useMemo(() => sideUnits(info.values()), [info]);
   const tags = useMemo(() => countTags(units.map((u) => u.info)), [units]);
+  const tag = activeTag(tags, tagChoice);
   const tree = useMemo(() => buildTree(groups), [groups]);
   const inGroups = useMemo(() => (group ? subtreeOf(groups, group) : null), [groups, group]);
   const { rows, counts } = useMemo(

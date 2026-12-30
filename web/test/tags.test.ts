@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addTags, countTags, hasTag } from '@/units/tags';
+import { activeTag, addTags, countTags, hasTag } from '@/units/tags';
 import { loadTags, updateTags } from '@/units/tags-api';
 
 describe('машины шошго', () => {
@@ -12,6 +12,10 @@ describe('машины шошго', () => {
     ]);
     expect(hasTag(['Уурхай'], 'УУРХАЙ')).toBe(true);
     expect(hasTag(undefined, 'x')).toBe(false);
+    // Сүүлчийн машинаас хасагдсан шошгоор шүүсэн хэвээр үлдэхгүй.
+    expect(activeTag(countTags(units), 'УУРХАЙ')).toBe('Уурхай');
+    expect(activeTag(countTags(units), 'Хуучин')).toBe('');
+    expect(activeTag([], '')).toBe('');
   });
 
   it('нэмэх: зай, таслал, давхардал, байгаа бичлэг, хязгаар', () => {

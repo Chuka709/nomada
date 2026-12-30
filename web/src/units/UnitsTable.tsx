@@ -15,7 +15,7 @@ import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { dateTime, userZone } from '@/ui/zone';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
 import { LIST_COLUMNS as MAX_CUSTOM_COLUMNS } from './unit-fields-api';
-import { countTags, MAX_TAG_UNITS } from './tags';
+import { activeTag, countTags, MAX_TAG_UNITS } from './tags';
 import { canConfigureUnits } from './unit-form';
 import { iconOf, loadUnitRows } from './unit-info';
 import {
@@ -69,7 +69,7 @@ export default function UnitsTable() {
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
-  const [tag, setTag] = useState('');
+  const [tagChoice, setTag] = useState('');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [tagging, setTagging] = useState(false);
   const [view, setView] = useState<'type' | 'status'>('type');
@@ -144,8 +144,9 @@ export default function UnitsTable() {
 
   const rows = useMemo<UnitRow[]>(() => (data ? buildRows(data.records, [...units.values()]) : []), [data, units]);
   const counts = useMemo(() => countByStatus(rows), [rows]);
-  const shown = useMemo(() => filterRows(rows, q, status, tag), [rows, q, status, tag]);
   const tags = useMemo(() => countTags(data?.records ?? []), [data]);
+  const tag = activeTag(tags, tagChoice);
+  const shown = useMemo(() => filterRows(rows, q, status, tag), [rows, q, status, tag]);
   // Шүүлтээс гарсан машинд далд үйлдэл хийхгүй.
   const chosen = useMemo(() => shown.filter((r) => picked.has(r.rec.id)).map((r) => r.rec), [shown, picked]);
   const toggle = (id: string): void => {

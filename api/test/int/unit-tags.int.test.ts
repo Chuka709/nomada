@@ -129,6 +129,9 @@ describe('машины шошго', () => {
     const foreign = medium.units[0]?.id;
     expect((await bulk({ unit_ids: [b, foreign], add: ['x'] })).statusCode).toBe(404);
     expect(await tagsOf(b)).toEqual([]);
+    // Олон машины шошгыг зэрэг хасахад 10-аас их байж болно.
+    const many = Array.from({ length: 12 }, (_, i) => `t${String(i)}`);
+    expect((await bulk({ unit_ids: [a, b], remove: many })).json()).toEqual({ updated: 1 });
     expect((await bulk({ unit_ids: [b] })).statusCode).toBe(400);
     expect((await bulk({ unit_ids: [], add: ['x'] })).statusCode).toBe(400);
   });

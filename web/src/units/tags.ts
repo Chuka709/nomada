@@ -30,6 +30,10 @@ export function countTags(units: Iterable<{ tags?: readonly string[] | undefined
 export const hasTag = (tags: readonly string[] | undefined, tag: string): boolean =>
   tags?.some((x) => tagKey(x) === tagKey(tag)) ?? false;
 
+/** Сонгосон шүүлт; тэр шошго хаана ч үлдээгүй бол шүүлтгүй (`<select>`-д харагдахгүй шүүлт үлдэхгүй). */
+export const activeTag = (tags: readonly TagCount[], tag: string): string =>
+  (tag === '' ? undefined : tags.find((c) => tagKey(c.tag) === tagKey(tag)))?.tag ?? '';
+
 /** Бичсэнийг нэмнэ: таслалаар хэд хэдийг зэрэг бичиж болно; байгаа бичлэгийг нь авна, давхардал орохгүй. */
 export function addTags(
   value: readonly string[],

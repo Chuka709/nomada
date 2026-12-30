@@ -13,9 +13,10 @@ import {
 import { z } from 'zod';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
-import { canonicalTags, MAX_TAGS, tagKey, tagList } from './unit-tags';
+import { canonicalTags, MAX_TAGS, tagKey, tagList, tagText } from './unit-tags';
 
 const MAX_UNITS = 1000;
+const MAX_REMOVE = 100;
 const Body_ = z
   .strictObject({
     unit_ids: z
@@ -23,7 +24,8 @@ const Body_ = z
       .min(1, { error: 'unit_ids: машин сонгоно уу' })
       .max(MAX_UNITS, { error: `unit_ids: нэг удаад ${String(MAX_UNITS)} машин` }),
     add: tagList.default([]),
-    remove: tagList.default([]),
+    // Олон машины шошго нийлээд 10-аас их байж болно.
+    remove: z.array(tagText).max(MAX_REMOVE, { error: `remove: нэг удаад ${String(MAX_REMOVE)} шошго` }).default([]),
   })
   .refine((b) => b.add.length + b.remove.length > 0, { error: 'add эсвэл remove өгнө үү' });
 

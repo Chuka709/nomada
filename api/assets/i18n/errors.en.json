@@ -359,6 +359,7 @@
 "нэг мөр байна": "must be a single line",
 "нэг төрлийн нөхцөл давхардсан": "the same type of condition is used twice",
 "нэг удаад {0} машин": "up to {0} vehicles at a time",
+"нэг удаад {0} шошго": "up to {0} tags at a time",
 "нэг удаад {0}-аас ихгүй": "no more than {0} at a time",
 "нэг удаад {0}-аас ихгүй геозон": "no more than {0} geofences at a time",
 "нэг удаад машин × мэдрэгч {0}-аас ихгүй байна": "vehicles × sensors can be no more than {0} at a time",
