@@ -9,9 +9,18 @@ export function Rich({ text }: { text: string }) {
     if (p.startsWith('**')) return <b key={i}>{p.slice(2, -2)}</b>;
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(p);
     if (link) {
+      const [, label, href = ''] = link;
+      // Тохиргоо нэвтрэлт шаардана: нэвтрэх хуудас өөр хаягт тул бүрэн ачаална.
+      if (!href.startsWith('/developers')) {
+        return (
+          <a key={i} href={href}>
+            {label}
+          </a>
+        );
+      }
       return (
-        <Link key={i} href={link[2] ?? ''} prefetch={false}>
-          {link[1]}
+        <Link key={i} href={href} prefetch={false}>
+          {label}
         </Link>
       );
     }

@@ -82,7 +82,7 @@ export default function ApiKeysSettings() {
             {t(
               'ERP, TMS систем тань энэ түлхүүрээр машины байршил, зам, анхааруулгыг уншиж, захиалгаа шууд илгээнэ. Систем бүрд тусдаа түлхүүр үүсгэвэл нэгийг нь цуцлахад бусад нь хэвийн ажиллана.',
             )}{' '}
-            <a href="/developers" target="_blank" rel="noreferrer">
+            <a href="/developers" className="in-link" target="_blank" rel="noreferrer">
               {t('Программистад зориулсан заавар')}
             </a>
           </p>

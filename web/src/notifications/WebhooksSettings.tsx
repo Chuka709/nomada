@@ -100,7 +100,7 @@ export default function WebhooksSettings() {
             {t(
               'Анхааруулга гарах, захиалгын төлөв өөрчлөгдөх бүрд ERP, TMS систем рүү тань автоматаар мэдээлнэ. Бүх машиных илгээгдэнэ.',
             )}{' '}
-            <a href="/developers/webhooks" target="_blank" rel="noreferrer">
+            <a href="/developers/webhooks" className="in-link" target="_blank" rel="noreferrer">
               {t('Программистад зориулсан заавар')}
             </a>
           </p>
