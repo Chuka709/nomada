@@ -41,9 +41,11 @@ export interface UnitState {
   /** GPS дохиогүй эхний бичлэг; сүүлийн бичлэг байршилтай бол null. */
   no_fix_since: string | null;
   gps_lost: boolean;
-  address: null;
+  /** Зөвхөн `address=true` гэж асуухад. */
+  address?: string | null;
   connection: { status: 'online' | 'offline' | 'never_connected'; last_message_at: string | null };
-  driver_id: null;
+  /** Жолоочийг харах эрхгүй бол байхгүй. */
+  driver_id?: string | null;
 }
 
 function parsePos(raw: string | null): z.infer<typeof Pos> | null {
@@ -87,11 +89,9 @@ export function toUnitState(unitId: string, raw: RawState, nowMs: number): UnitS
     moving: status === 'online' && !gpsLost && speed !== null && speed >= MOVING_SPEED_KMH,
     no_fix_since: noFix ? new Date(noFixFrom).toISOString() : null,
     gps_lost: gpsLost,
-    address: null,
     connection: {
       status,
       last_message_at: seenValid ? new Date(seen).toISOString() : null,
     },
-    driver_id: null,
   };
 }

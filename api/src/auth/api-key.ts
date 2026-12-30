@@ -6,8 +6,8 @@ import type { Permission } from '../access/builtin-roles';
 // нууц биш: түлхүүрийг RLS-ийн дотор, тухайн байгууллагын мөрүүдээс хайхад л хэрэгтэй. Санд зөвхөн SHA-256.
 
 export const API_KEY_SCOPES = [
-  'units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read', 'geofences:write',
-  'orders:read', 'orders:write',
+  'units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'drivers:read',
+  'geofences:read', 'geofences:write', 'orders:read', 'orders:write',
 ] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
@@ -18,13 +18,16 @@ export const SCOPE_PERMISSION: Record<ApiKeyScope, Permission> = {
   'tracks:read': 'positions.view',
   'trips:read': 'positions.view',
   'events:read': 'positions.view',
+  'drivers:read': 'drivers.view',
   'geofences:read': 'positions.view',
   'geofences:write': 'geofences.edit',
   'orders:read': 'orders.manage',
   'orders:write': 'orders.manage',
 };
-/** ClickHouse-оос түүх уншдаг хүнд хүсэлт: тусдаа, бага хурдны хязгаартай (`RateLimiter`). */
-export const HEAVY_SCOPES: readonly ApiKeyScope[] = ['tracks:read', 'trips:read'];
+const HEAVY_SCOPES: readonly ApiKeyScope[] = ['tracks:read', 'trips:read'];
+/** Хүнд хүсэлт (ClickHouse-ийн түүх, олон цэгийн хаяг `address=true`): тусдаа, бага хурдны хязгаартай (`RateLimiter`). */
+export const isHeavy = (scope: ApiKeyScope | undefined, query: unknown): boolean =>
+  scope !== undefined && (HEAVY_SCOPES.includes(scope) || (query as { address?: unknown } | undefined)?.address === 'true');
 
 const FORMAT = /^nmd_[A-Za-z0-9_-]{64}$/;
 

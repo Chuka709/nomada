@@ -17,6 +17,14 @@ components:
         minimum: 1
         maximum: 1000
         default: 100
+    WithAddress:
+      name: address
+      in: query
+      description: |
+        `true` бол байршил бүрийн хаягийг `address`-д өгнө. Удаан тул хуудсанд ≤ 200 машин (`limit`), давбал 400.
+      schema:
+        type: boolean
+        default: false
     Fields:
       name: fields
       in: query

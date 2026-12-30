@@ -63,6 +63,7 @@
 "actor_id буруу": "actor_id неверный",
 "actor_kind буруу": "actor_kind неверный",
 "add эсвэл remove өгнө үү": "укажите add или remove",
+"address=true үед {0}-аас ихгүй": "при address=true не более {0}",
 "after буруу": "after неверный",
 "application/pdf, image/jpeg, image/png эсвэл image/webp илгээнэ": "Отправьте application/pdf, image/jpeg, image/png или image/webp",
 "before, after-ийн нэгийг л өгнө": "укажите только before или after",

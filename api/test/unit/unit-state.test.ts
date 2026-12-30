@@ -40,9 +40,7 @@ describe('toUnitState', () => {
       moving: true,
       no_fix_since: null,
       gps_lost: false,
-      address: null,
       connection: { status: 'online', last_message_at: new Date(NOW - 30_000).toISOString() },
-      driver_id: null,
     });
   });
 

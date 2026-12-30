@@ -165,6 +165,9 @@
     "params": {
       "unit_id": "019b76e9-ea43-79a3-b257-2cd6c128c5c7"
     },
+    "query": {
+      "address": true
+    },
     "response": {
       "unit_id": "019b76e9-ea43-79a3-b257-2cd6c128c5c7",
       "device_time": "2026-12-15T13:23:58.041Z",
@@ -186,7 +189,7 @@
         "status": "online",
         "last_message_at": "2026-12-15T13:23:58.612Z"
       },
-      "driver_id": null,
+      "driver_id": "019b76fd-3a10-7d22-a5c8-6e1f0b9d4c37",
       "sensors": {}
     }
   },
@@ -212,12 +215,11 @@
           },
           "ignition": true,
           "moving": true,
-          "address": "БЗД, 26-р хороо, Их Монгол Улсын гудамж",
           "connection": {
             "status": "online",
             "last_message_at": "2026-12-15T13:23:58.612Z"
           },
-          "driver_id": null,
+          "driver_id": "019b76fd-3a10-7d22-a5c8-6e1f0b9d4c37",
           "sensors": {}
         }
       ],
@@ -246,12 +248,11 @@
           },
           "ignition": false,
           "moving": false,
-          "address": "БЗД, 26-р хороо, Их Монгол Улсын гудамж",
           "connection": {
             "status": "offline",
             "last_message_at": "2026-12-15T13:23:58.612Z"
           },
-          "driver_id": null,
+          "driver_id": "019b76fd-3a10-7d22-a5c8-6e1f0b9d4c37",
           "silent_since": "2026-12-15T13:23:58.612Z"
         }
       ],
@@ -988,6 +989,71 @@
   "deleteGeofence": {
     "params": {
       "geofence_id": "019b76fb-1c40-7c11-9d2e-5b0f8a6c3e71"
+    }
+  },
+  "listDrivers": {
+    "query": {
+      "limit": 100
+    },
+    "response": {
+      "data": [
+        {
+          "id": "019b76fd-3a10-7d22-a5c8-6e1f0b9d4c37",
+          "external_id": "EMP-118",
+          "name": "Б. Тэмүүлэн",
+          "phone": "9900 0000",
+          "licence_number": "0000000",
+          "licence_classes": ["B", "C"],
+          "licence_expires_on": "2031-05-20",
+          "note": null,
+          "custom_fields": {},
+          "status": "active",
+          "photo_id": null,
+          "group": null,
+          "assignment": {
+            "id": "019b7710-52e4-7b19-8a3d-c07e21f6b984",
+            "started_at": "2026-12-15T01:02:11.000Z",
+            "unit": {
+              "id": "019b76e9-ea43-79a3-b257-2cd6c128c5c7",
+              "name": "Машин 001",
+              "plate_number": "6045ВАИ"
+            }
+          },
+          "created_at": "2026-12-13T05:33:52.247Z",
+          "updated_at": "2026-12-13T05:33:52.247Z"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  "getDriver": {
+    "params": {
+      "driver_id": "019b76fd-3a10-7d22-a5c8-6e1f0b9d4c37"
+    },
+    "response": {
+      "id": "019b76fd-3a10-7d22-a5c8-6e1f0b9d4c37",
+      "external_id": "EMP-118",
+      "name": "Б. Тэмүүлэн",
+      "phone": "9900 0000",
+      "licence_number": "0000000",
+      "licence_classes": ["B", "C"],
+      "licence_expires_on": "2031-05-20",
+      "note": null,
+      "custom_fields": {},
+      "status": "active",
+      "photo_id": null,
+      "group": null,
+      "assignment": {
+        "id": "019b7710-52e4-7b19-8a3d-c07e21f6b984",
+        "started_at": "2026-12-15T01:02:11.000Z",
+        "unit": {
+          "id": "019b76e9-ea43-79a3-b257-2cd6c128c5c7",
+          "name": "Машин 001",
+          "plate_number": "6045ВАИ"
+        }
+      },
+      "created_at": "2026-12-13T05:33:52.247Z",
+      "updated_at": "2026-12-13T05:33:52.247Z"
     }
   }
 }

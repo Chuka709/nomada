@@ -37,10 +37,16 @@ INSERT INTO api_key_groups VALUES ('a1000000-0000-7000-8000-000000000001', 'a100
 SELECT pg_temp.expect_true((SELECT count(*) = 2 FROM app.visible_unit_ids('a1000000-0000-7000-8000-0000000000a1')), 'бүх машин');
 SELECT pg_temp.expect_true((SELECT array_agg(unit_id) = ARRAY['a1000000-0000-7000-8000-0000000000d1'::uuid] FROM app.visible_unit_ids('a1000000-0000-7000-8000-0000000000a2')), 'бүлгийн (дэд бүлэгтэй) машин л');
 SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM app.visible_unit_ids('a1000000-0000-7000-8000-0000000000a3')), 'хугацаа нь дууссан: юу ч харахгүй');
+SAVEPOINT drivers;
+INSERT INTO drivers (id, tenant_id, name, group_id) VALUES ('a1000000-0000-7000-8000-0000000000e1', 'a1000000-0000-7000-8000-000000000001', 'Бүлгийн', 'a1000000-0000-7000-8000-000000000092'), ('a1000000-0000-7000-8000-0000000000e2', 'a1000000-0000-7000-8000-000000000001', 'Бүлэггүй', NULL);
+SELECT pg_temp.expect_true((SELECT count(*) = 2 FROM app.visible_driver_ids('a1000000-0000-7000-8000-0000000000a1')), 'бүх машины түлхүүр: бүх жолооч');
+SELECT pg_temp.expect_true((SELECT array_agg(driver_id) = ARRAY['a1000000-0000-7000-8000-0000000000e1'::uuid] FROM app.visible_driver_ids('a1000000-0000-7000-8000-0000000000a2')), 'бүлгийн түлхүүр: (дэд) бүлгийн жолооч л');
+SELECT pg_temp.expect_true((SELECT count(*) = 0 FROM app.visible_driver_ids('a1000000-0000-7000-8000-0000000000a3')), 'хугацаа нь дууссан: жолооч харахгүй');
+ROLLBACK TO SAVEPOINT drivers;
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'TMS', sha256('9'), 'dddd', '{orders:read}')$$, '23505', 'нэр давхардахгүй');
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'x', sha256('9'), 'dddd', '{users:manage}')$$, '23514', 'танихгүй scope');
 SAVEPOINT read_scopes;
-INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'Унших', sha256('r'), 'rrrr', '{units:read,states:read,tracks:read,trips:read,events:read,geofences:read,geofences:write}');
+INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'Унших', sha256('r'), 'rrrr', '{units:read,states:read,tracks:read,trips:read,events:read,drivers:read,geofences:read,geofences:write}');
 ROLLBACK TO SAVEPOINT read_scopes;
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000001', 'x', sha256('9'), 'dddd', '{}')$$, '23514', 'scope-гүй');
 SELECT pg_temp.expect_error($$INSERT INTO api_keys (tenant_id, name, key_hash, key_hint, scopes) VALUES ('a1000000-0000-7000-8000-000000000002', 'x', sha256('9'), 'dddd', '{orders:read}')$$, '42501', 'өөр байгууллагад');

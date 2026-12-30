@@ -16,6 +16,7 @@ const SCOPES: Record<string, string> = {
   'tracks:read': 'Явсан зам',
   'trips:read': 'Аялал, зогсоол',
   'events:read': 'Анхааруулга',
+  'drivers:read': 'Жолооч (хувь хүний мэдээлэл), төлөвт `driver_id`',
   'geofences:read': 'Геозон, геозоны бүлэг унших',
   'geofences:write': 'Геозон үүсгэх, засах, устгах',
   'orders:read': 'Захиалга унших',
@@ -192,7 +193,7 @@ export function Guide({ base, say }: { base: string; say: Say }) {
           <td className="is-num">200</td>
         </tr>
         <tr>
-          <td>{say('Үүнээс зам, аялал')}</td>
+          <td>{say('Үүнээс зам, аялал, хаягтай төлөв')}</td>
           <td className="is-num">20</td>
           <td className="is-num">40</td>
         </tr>

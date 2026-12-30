@@ -2285,6 +2285,8 @@ paths:
       security:
         - ApiKey: []
         - OAuth2: [states:read]
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/WithAddress'
       responses:
         '200':
           description: OK
@@ -2319,6 +2321,7 @@ paths:
         - $ref: './components/common.yaml#/components/parameters/GroupId'
         - $ref: './components/common.yaml#/components/parameters/After'
         - $ref: './components/common.yaml#/components/parameters/Limit'
+        - $ref: './components/common.yaml#/components/parameters/WithAddress'
       responses:
         '200':
           description: OK
@@ -2348,7 +2351,7 @@ paths:
       tags: [States]
       operationId: queryStates
       summary: Сонгосон машинуудын сүүлийн төлөв
-      description: Зөвхөн уншина (POST нь урт жагсаалтын тул) — `Idempotency-Key` шаардахгүй.
+      description: Зөвхөн уншина (POST нь урт жагсаалтын тул).
       security:
         - ApiKey: []
         - OAuth2: [states:read]
@@ -2427,6 +2430,7 @@ paths:
         - $ref: './components/common.yaml#/components/parameters/GroupId'
         - $ref: './components/common.yaml#/components/parameters/After'
         - $ref: './components/common.yaml#/components/parameters/Limit'
+        - $ref: './components/common.yaml#/components/parameters/WithAddress'
       responses:
         '200':
           description: OK
@@ -7821,13 +7825,16 @@ paths:
 
   /drivers:
     get:
+      x-api-key-scope: drivers:read
       tags: [Drivers]
       operationId: listDrivers
       summary: Жолоочийн жагсаалт
+      x-api-key-description: "Нэрээр. Хувь хүний мэдээлэл: утас, үнэмлэхийн дугаар орно. Бүлгээр хязгаарласан түлхүүрт тэр бүлгийн ба харагдах машинд одоо оноогдсон жолооч л."
       description: |
         Нэрээр. Эрх `drivers.view`. Бүлгээр хязгаарлагдсан хэрэглэгчид өөрийн бүлгийн ба харагдах машинд
         одоо оноогдсон жолооч л.
       security:
+        - ApiKey: []
         - OAuth2: []
       parameters:
         - name: status
@@ -7926,12 +7933,15 @@ paths:
         schema:
           $ref: './components/common.yaml#/components/schemas/Uuid'
     get:
+      x-api-key-scope: drivers:read
       tags: [Drivers]
       operationId: getDriver
       summary: Жолоочийн мэдээлэл
+      x-api-key-description: "Машинд одоо хэн яваа нь төлөвийн `driver_id`-д бий; нэр, утсыг эндээс авна. Харагдахгүй жолооч 404."
       description: |
         Эрх `drivers.view`.
       security:
+        - ApiKey: []
         - OAuth2: []
       responses:
         '200':
@@ -11873,6 +11883,7 @@ components:
         - `tracks:read` — `/units/{unit_id}/track`
         - `trips:read` — `/trips`, `/units/{unit_id}/trips`
         - `events:read` — `/alerts`, `/alerts/{alert_id}` (унших)
+        - `drivers:read` — `/drivers`, `/drivers/{driver_id}`; төлөвт `driver_id` нэмж ирнэ (хувь хүний мэдээлэл)
         - `geofences:read` — `/geofences`, `/geofences/{geofence_id}`, `/geofence-groups` (унших; машины бүлгээр хязгаарлагдахгүй)
         - `geofences:write` — `/geofences…` үүсгэх, засах, устгах (мөн хязгаарлагдахгүй)
         - `orders:read`, `orders:write` — `/orders…`
@@ -13768,7 +13779,7 @@ components:
                   - type: 'null'
     ApiKeyScope:
       type: string
-      enum: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read', 'geofences:write', 'orders:read', 'orders:write']
+      enum: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'drivers:read', 'geofences:read', 'geofences:write', 'orders:read', 'orders:write']
     User:
       type: object
       required: [id, email, display_name, role, groups, status, invited_at, last_seen_at, created_at, self, editable, mfa_required]
