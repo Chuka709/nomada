@@ -5,6 +5,7 @@ import { localeTag, t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TenantBlockedError } from '@/units/load-states';
+import { distance, distanceText, speedUnit } from '@/ui/units';
 import { COMPARE_COLORS, headAt, MAX_COMPARE, type Pick, timeSpan } from './compare';
 import { attachCompareLayer, type CompareLayer } from './compare-layer';
 import { fitTracks } from './fit';
@@ -291,14 +292,13 @@ function Row({
       <span className="compare__stats nm-num">
         {stats && track && track.length > 0 && (
           <>
-            <b>{t('{0} км/ц', speed === null ? '—' : String(Math.round(speed)))}</b>
+            <b>
+              {speed === null ? '—' : Math.round(distance(speed))} {speedUnit()}
+            </b>
             <small title={track.truncated ? t('Хэт олон цэг — зөвхөн эхний хэсэг') : undefined}>
-              {t(
-                '{0} км{1}{2}',
-                stats.distanceKm.toLocaleString(localeTag(), { maximumFractionDigits: 1 }),
-                stats.maxSpeed !== null && t(' · дээд {0}', String(Math.round(stats.maxSpeed))),
-                track.truncated && t(' · дутуу'),
-              )}
+              {distanceText(stats.distanceKm)}
+              {stats.maxSpeed !== null && t(' · дээд {0}', String(Math.round(distance(stats.maxSpeed))))}
+              {track.truncated && t(' · дутуу')}
             </small>
           </>
         )}

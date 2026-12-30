@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { NextResponse, type NextRequest } from 'next/server';
 import { LANG_COOKIE, LANG_MAX_AGE_SEC, type Language, LANGUAGES, parseLanguage } from '@/i18n/t';
+import { DISTANCE_UNITS, type Units, UNITS_COOKIE, UNITS_MAX_AGE_SEC, unitsCookie, VOLUME_UNITS } from '@/ui/units';
 import { ZONE_COOKIE, ZONE_MAX_AGE_SEC, zoneCookie, type Zones } from '@/ui/zone';
 import { z } from 'zod';
 import { isSecureApp, type ServerEnv } from './env';
@@ -65,6 +66,8 @@ const Preferences = z.object({
     organization_timezone: z.string().min(1),
     // Хуучин API-д байхгүй.
     language: z.enum(LANGUAGES).default('mn'),
+    distance_unit: z.enum(DISTANCE_UNITS).default('km'),
+    volume_unit: z.enum(VOLUME_UNITS).default('l'),
   }),
 });
 /** Эхний хуудас зөв цагаар гарахын тулд; бүтэхгүй бол `null` — нэвтрэлтийг саатуулахгүй, хуудас өөрөө асууна. */
@@ -72,7 +75,7 @@ export async function loadPreferences(
   env: ServerEnv,
   token: string,
   fetchFn: typeof fetch = fetch,
-): Promise<{ zones: Zones; language: Language } | null> {
+): Promise<{ zones: Zones; language: Language; units: Units } | null> {
   try {
     const res = await fetchFn(`${env.API_URL}/v1/me`, {
       headers: { accept: 'application/json', authorization: `Bearer ${token}` },
@@ -85,6 +88,7 @@ export async function loadPreferences(
       ? {
           zones: { user: me.data.preferences.timezone, tenant: me.data.preferences.organization_timezone },
           language: me.data.preferences.language,
+          units: { distance: me.data.preferences.distance_unit, volume: me.data.preferences.volume_unit },
         }
       : null;
   } catch (err) {
@@ -176,6 +180,12 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
       sameSite: 'lax',
       path: '/',
       maxAge: mine ? ZONE_MAX_AGE_SEC : 0,
+    });
+    res.cookies.set(UNITS_COOKIE, mine ? unitsCookie(mine.units) : '', {
+      secure: isSecureApp(env),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: mine ? UNITS_MAX_AGE_SEC : 0,
     });
     res.cookies.set(LANG_COOKIE, mine?.language ?? '', {
       secure: isSecureApp(env),

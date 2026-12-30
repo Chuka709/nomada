@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
 import type { Flag } from '../access/flags';
 import type { Module } from '../access/modules';
+import { DISTANCE_UNITS, type Measures, VOLUME_UNITS } from '../common/measures';
 import { type Language, LANGUAGES } from '../i18n/t';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -16,6 +17,9 @@ export interface PreferencesView {
   organization_timezone: string;
   /** Интерфейсийн хэл (ADR-0031). `languages` функцгүй байгууллагад үргэлж `mn`. */
   language: Language;
+  /** Харуулах нэгж (ADR-0035). Бусад хариу метрээр хэвээр. */
+  distance_unit: Measures['distance'];
+  volume_unit: Measures['volume'];
 }
 
 /** OpenAPI `Me` (schemas/openapi/v1/components/resources.yaml) — гэрээний бусад талбартай адил snake_case. */
@@ -51,12 +55,15 @@ const PreferencesBody = z
   .strictObject({
     timezone: z.string().max(64).refine(isTimezone, { error: 'timezone: IANA нэр (жишээ нь Asia/Hovd) эсвэл null' }).nullable().optional(),
     language: z.enum(LANGUAGES, { error: 'language: mn, en эсвэл ru' }).optional(),
+    distance_unit: z.enum(DISTANCE_UNITS, { error: 'distance_unit: km эсвэл mi' }).optional(),
+    volume_unit: z.enum(VOLUME_UNITS, { error: 'volume_unit: l эсвэл gal' }).optional(),
   })
-  .refine((b) => b.timezone !== undefined || b.language !== undefined, { error: 'timezone эсвэл language заавал' });
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { error: 'timezone, language, distance_unit, volume_unit-ийн аль нэг нь заавал' });
 const GET_SQL = `SELECT coalesce(u.timezone, t.timezone) AS timezone, u.timezone AS own_timezone, t.timezone AS organization_timezone,
-         CASE WHEN $3 THEN coalesce(u.language, 'mn') ELSE 'mn' END AS language
+         CASE WHEN $3 THEN coalesce(u.language, 'mn') ELSE 'mn' END AS language, u.distance_unit, u.volume_unit
     FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = $1 AND u.id = $2`;
-const PUT_SQL = `UPDATE users SET timezone = CASE WHEN $3 THEN $4 ELSE timezone END, language = coalesce($5, language)
+const PUT_SQL = `UPDATE users SET timezone = CASE WHEN $3 THEN $4 ELSE timezone END, language = coalesce($5, language),
+         distance_unit = coalesce($6, distance_unit), volume_unit = coalesce($7, volume_unit)
   WHERE tenant_id = $1 AND id = $2`;
 
 async function preferences(tx: TenantTx, p: Principal): Promise<PreferencesView> {
@@ -97,13 +104,13 @@ export class MeController {
   async setPreferences(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<PreferencesView> {
     const r = PreferencesBody.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
-    const { timezone, language } = r.data;
+    const { timezone, language, distance_unit, volume_unit } = r.data;
     // Монгол руу буцахыг функц унтарсан ч зөвшөөрнө.
     if (language !== undefined && language !== 'mn' && !p.flags.includes('languages'))
       throw new ForbiddenException('Хэлний сонголт танай байгууллагад нээгдээгүй байна');
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
-        await tx.query(PUT_SQL, [p.tenantId, p.userId, timezone !== undefined, timezone ?? null, language ?? null]);
+        await tx.query(PUT_SQL, [p.tenantId, p.userId, timezone !== undefined, timezone ?? null, language ?? null, distance_unit ?? null, volume_unit ?? null]);
         return preferences(tx, p);
       });
     } catch (err) {

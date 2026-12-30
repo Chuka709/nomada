@@ -326,7 +326,7 @@ components:
           format: date-time
     MyPreferences:
       type: object
-      required: [timezone, own_timezone, organization_timezone, language]
+      required: [timezone, own_timezone, organization_timezone, language, distance_unit, volume_unit]
       properties:
         timezone:
           description: Үйлчилж байгаа IANA цагийн бүс — `own_timezone`, хоосон бол `organization_timezone`.
@@ -343,6 +343,14 @@ components:
           description: Вэбийн хэл. `languages` функц нээгдээгүй байгууллагад үргэлж `mn`.
           type: string
           enum: [mn, en, ru]
+        distance_unit:
+          description: Зай, хурдыг харуулах нэгж (`mi` — миль, миль/ц). API-ийн бусад хариу үргэлж метр, км/ц-ээр.
+          type: string
+          enum: [km, mi]
+        volume_unit:
+          description: Литрээр хэмждэг мэдрэгчийг харуулах нэгж (`gal` — АНУ-ын галлон).
+          type: string
+          enum: [l, gal]
     MyPreferencesUpdate:
       description: Дор хаяж нэг талбар, эс бөгөөс 400. Ирээгүй талбар өөрчлөгдөхгүй.
       type: object
@@ -352,6 +360,12 @@ components:
           description: '`mn`-ээс бусад нь `languages` функц нээгдсэн байгууллагад; эс бөгөөс 403.'
           type: string
           enum: [mn, en, ru]
+        distance_unit:
+          type: string
+          enum: [km, mi]
+        volume_unit:
+          type: string
+          enum: [l, gal]
         timezone:
           description: IANA нэр. `null` — байгууллагын цагийн бүс рүү буцаана.
           type: [string, 'null']

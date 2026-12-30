@@ -1,6 +1,5 @@
 {
 "1 МБ-аас бага": "less than 1 MB",
-"200 км/ц-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.": "Speeds above 200 km/h are treated as GPS errors and left out.",
 "GPS байршил тогтоогоогүй": "No GPS fix",
 "GPS байршил тогтоогоогүй ({0} бичлэг)": {
 "one": "No GPS fix ({0} record)",
@@ -18,7 +17,6 @@
 "other": "Check the expiry of {0} documents"
 },
 "{0} болон өөр {1}": "{0} and {1} more",
-"{0} км/ц-ээс дээш, дор хаяж 2 дараалсан цэг.": "Above {0} km/h, at least 2 points in a row.",
 "{0} машин": {
 "one": "{0} vehicle",
 "other": "{0} vehicles"
@@ -52,6 +50,8 @@
 "{0}-ийн өгөгдлийг устгалаа": "The data of {0} has been deleted",
 "{0}-ийн өгөгдөл бэлэн боллоо": "The data of {0} is ready",
 "{0}-нд машин, төхөөрөмж, жолооч, хэрэглэгч, захиалга, зураг, тайлан, байршлын бүх түүхийг ажиллаж байгаа системээс бүрмөсөн устгасан.": "On {0} we permanently deleted the vehicles, devices, drivers, users, orders, photos, reports and all location history from the live system.",
+"{0}-ээс дээш, дор хаяж 2 дараалсан цэг.": "Above {0}, at least 2 points in a row.",
+"{0}-ээс их хурдыг GPS-ийн алдаа гэж үзэж оруулаагүй.": "Speeds above {0} are treated as GPS errors and left out.",
 "{0}: гэрээ зогслоо, өгөгдлөө {1}-наас өмнө татна уу": "{0}: your contract has ended, download your data before {1}",
 "{0}: өгөгдлийг устгасан тухай баталгаа": "{0}: confirmation of data deletion",
 "{0}: өгөгдлөө татах холбоос": "{0}: link to download your data",
@@ -125,7 +125,7 @@
 "Дэлгэрэнгүй": "View details",
 "Дээд хурд": "Top speed",
 "Дээд хурд, км/ц": "Top speed, km/h",
-"Дээд хурд: {0} км/ц": "Top speed: {0} km/h",
+"Дээд хурд: {0}": "Top speed: {0}",
 "Дүрэм": "Rule",
 "Дүрэм: {0}": "Rule: {0}",
 "Жолооч": "Driver",
@@ -293,7 +293,7 @@
 "Хугацааны эхнээс": "From the start of the period",
 "Хугацааны эхэнд дотор байсан": "Already inside at the start of the period",
 "Хураангуй": "Summary",
-"Хурд {0} км/ц-ээс бага, {1} минут ба түүнээс удаан": "Speed below {0} km/h for {1} min or longer",
+"Хурд {0}-ээс бага, {1} минут ба түүнээс удаан": "Speed below {0} for {1} min or longer",
 "Хурд хэтрэлт": "Speeding",
 "Хурд хэтрэлт машинаар": "Speeding by vehicle",
 "Хурд, км/ц": "Speed, km/h",
@@ -341,8 +341,12 @@
 "Явсан хугацаа": "Driving time",
 "Явсан, км": "Driven, km",
 "ба өөр {0}": "and {0} more",
+"галлон": "gal",
 "км": "km",
+"км/ц": "km/h",
 "л": "L",
+"миль": "mi",
+"миль/ц": "mph",
 "тийм": "yes",
 "удаа": "times",
 "цаг": "hours",

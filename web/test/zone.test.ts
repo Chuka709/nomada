@@ -100,7 +100,14 @@ describe('цаг харуулах газрууд сонгосон бүсээр',
 });
 
 describe('тохиргоо унших, хадгалах', () => {
-  const p = { timezone: HOVD, own_timezone: HOVD, organization_timezone: UB, language: 'en' };
+  const p = {
+    timezone: HOVD,
+    own_timezone: HOVD,
+    organization_timezone: UB,
+    language: 'en',
+    distance_unit: 'mi',
+    volume_unit: 'l',
+  };
   const env = { API_URL: 'http://api' } as ServerEnv;
   it('API дуудлага', async () => {
     const f = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ preferences: p })));
@@ -112,7 +119,11 @@ describe('тохиргоо унших, хадгалах', () => {
   });
   it('нэвтрэхэд: амжилттай бол бүс, API унасан эсвэл хуучин бол null', async () => {
     const ok = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ preferences: p })));
-    expect(await loadPreferences(env, 'token', ok)).toEqual({ zones: { user: HOVD, tenant: UB }, language: 'en' });
+    expect(await loadPreferences(env, 'token', ok)).toEqual({
+      zones: { user: HOVD, tenant: UB },
+      language: 'en',
+      units: { distance: 'mi', volume: 'l' },
+    });
     expect(ok.mock.calls[0]?.[0]).toBe('http://api/v1/me');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const bad of [

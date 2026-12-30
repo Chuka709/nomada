@@ -8,6 +8,7 @@ import { COMPARE_COLORS, MAX_COMPARE, type Pick } from '@/track/compare';
 import { MAX_MULTI } from '@/multi/multi';
 import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
+import { speedText } from '@/ui/units';
 import { buildTree, type Group, listGroups, subtreeOf } from './groups-api';
 import { filterSide, SIDE_FILTERS, type SideFilter, type SideRow, sideUnits, visibleRange } from './sidebar';
 import { iconOf } from './unit-info';
@@ -371,7 +372,7 @@ function Row({
         </span>
       </span>
       <span className="nm-unit-row__value">
-        {live ? t('{0} км/ц', String(Math.round(state?.position?.speed_kmh ?? 0))) : '—'}
+        {live ? speedText(state?.position?.speed_kmh ?? 0) : '—'}
         <small>{formatAge(seen, now)}</small>
       </span>
     </button>

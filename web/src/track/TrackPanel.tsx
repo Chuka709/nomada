@@ -8,6 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { addressKey, addressText } from '@/addresses/addresses-api';
 import { useAddresses } from '@/addresses/use-addresses';
 import { TenantBlockedError } from '@/units/load-states';
+import { distance, distanceText, speedText, speedUnit } from '@/ui/units';
 import { fmtDur, fmtTime } from './format';
 import { loadMatched, type MatchedTrack } from './matched-api';
 import { PlayControls, usePlayback } from './playback';
@@ -30,6 +31,9 @@ import { showTrack, type TrackLayer } from './track-layer';
 /** Хурдны графикийн viewBox (SVG нь өргөнөөрөө сунана). */
 const CHART_W = 1000;
 const CHART_H = 32;
+/** Шугамын өнгөний зааг, км/ц (track-layer). */
+const BANDS = [60, 90] as const;
+const band = (i: 0 | 1): number => Math.round(distance(BANDS[i]));
 
 type Load =
   | { kind: 'idle' }
@@ -220,10 +224,10 @@ export default function TrackPanel({
           {track && stats && track.length > 0 && (
             <>
               {t(
-                '{0} км · {1}{2} · {3}{4} цэг{5}',
-                stats.distanceKm.toLocaleString(localeTag(), { maximumFractionDigits: 1 }),
+                '{0} · {1}{2} · {3}{4} цэг{5}',
+                distanceText(stats.distanceKm),
                 fmtDur(stats.durationMs),
-                stats.maxSpeed !== null && t(' · дээд {0} км/ц', String(Math.round(stats.maxSpeed))),
+                stats.maxSpeed !== null && t(' · дээд {0}', speedText(stats.maxSpeed)),
                 stops.length > 0 && t('{0} зогсолт · ', String(stops.length)),
                 track.length.toLocaleString(localeTag()),
                 track.truncated && t(' (хэт олон цэг — эхний хэсэг)'),
@@ -291,7 +295,7 @@ export default function TrackPanel({
           </div>
           <span className="track__now nm-num">
             {fmtTime(cursor)}
-            {headSpeed !== undefined && !Number.isNaN(headSpeed) && t(' · {0} км/ц', String(Math.round(headSpeed)))}
+            {headSpeed !== undefined && !Number.isNaN(headSpeed) && ` · ${speedText(headSpeed)}`}
             {headIgn === 1 ? t(' · асаалттай') : headIgn === 0 ? t(' · унтарсан') : ''}
           </span>
           <SensorLane
@@ -308,13 +312,13 @@ export default function TrackPanel({
         <div className="track__foot">
           <p className="track__legend" aria-label={t('Шугамын өнгө')}>
             <span>
-              <i className="track__sw track__sw--0" /> {t('< 60 км/ц')}
+              <i className="track__sw track__sw--0" /> &lt; {band(0)} {speedUnit()}
             </span>
             <span>
-              <i className="track__sw track__sw--1" /> 60–90
+              <i className="track__sw track__sw--1" /> {band(0)}–{band(1)}
             </span>
             <span>
-              <i className="track__sw track__sw--2" /> &gt; 90
+              <i className="track__sw track__sw--2" /> &gt; {band(1)}
             </span>
             <span>
               <i className="track__dot" /> {t('зогсолт ≥ {0} мин', (track.stopRule ?? DEFAULT_STOP).minMinutes)}

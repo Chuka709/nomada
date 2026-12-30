@@ -1,6 +1,7 @@
 // Мэдрэгчийн хүснэгт, график (M05, ADR-0025, 3-р PR). ClickHouse түүхий утгыг өдөр, тохируулгын үе, хүснэгтийн хэсэг бүрээр
 // нэгтгэнэ; тохируулга энд `calibrate`-аар. Хэсэг дотор шулуун тул дундаж утгын y нь y-үүдийн дундажтай яг тэнцүү.
 import { z } from 'zod';
+import { localUnit, type Measures } from '../common/measures';
 import { MN, type T } from '../i18n/t';
 import { calibrate, type Calibration, SENSOR_KINDS, type SensorKind, type Source, tidy } from '../sensors/sensor';
 import type { SensorChart } from './result';
@@ -90,6 +91,23 @@ export function sensorDays(sensors: readonly ReportSensor[], buckets: readonly B
       };
     });
     return { sensor, days };
+  });
+}
+
+/** Литр, км-ээр тохируулсан мэдрэгчийг хүний нэгж рүү (ADR-0035). Тэгээс эхэлдэг нэгжүүд тул зөрүү, нийлбэр ч зөв. */
+export function localSensors(list: readonly SensorDays[], m: Measures, t: T): SensorDays[] {
+  return list.map((s) => {
+    const { unit, factor } = localUnit(s.sensor.unit, m, t);
+    if (factor === 1 || s.sensor.kind === 'digital') return s;
+    return {
+      sensor: { ...s.sensor, unit },
+      days: s.days.map((d) => {
+        const v = d.value;
+        return v
+          ? { ...d, value: { first: v.first * factor, last: v.last * factor, min: v.min * factor, max: v.max * factor, avg: v.avg * factor } }
+          : d;
+      }),
+    };
   });
 }
 

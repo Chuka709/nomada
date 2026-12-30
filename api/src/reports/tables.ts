@@ -1,5 +1,6 @@
 // Тайлангийн хүснэгтүүд: багана нэг удаа тодорхойлогдож, вэб, XLSX, CSV бүгд үүнээс зурна.
 import type { Module } from '../access/modules';
+import { localUnit, type Measures, METRIC } from '../common/measures';
 import { MN, type T } from '../i18n/t';
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, type StopRule, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
@@ -304,10 +305,28 @@ export const DEFS: Record<TableKey, TableDef> = {
   },
 };
 
-/** Хүснэгт, баганын нэр өгсөн хэлээр. */
-export const tableDefs = (t: T): Record<TableKey, TableDef> =>
+/** Баганын утгыг хүний нэгж рүү (ADR-0035). Хурдны хязгаар нь бүхлээр: миль/ц-аар бичсэн 50 нь 49.7 болж харагдахгүй. */
+const COLUMN_UNIT: Partial<Record<ColumnType, string>> = { km: 'км', speed: 'км/ц' };
+export function localRow(columns: readonly Column[], m: Measures): (row: Row) => Row {
+  if (m.distance === 'km') return (row) => row;
+  const { factor } = localUnit('км', m, MN);
+  return (row) =>
+    row.map((v, i) => {
+      const col = columns[i];
+      if (typeof v !== 'number' || !col || !COLUMN_UNIT[col.type]) return v;
+      return round(v * factor, col.type === 'km' ? 2 : col.key === 'limit' ? 0 : 1);
+    });
+}
+function localLabel(col: Column, m: Measures, t: T): string {
+  const label = t(col.label);
+  const own = COLUMN_UNIT[col.type];
+  return own && m.distance === 'mi' ? label.replace(new RegExp(`${t(own)}$`), localUnit(own, m, t).unit) : label;
+}
+
+/** Хүснэгт, баганын нэр өгсөн хэл, нэгжээр. */
+export const tableDefs = (t: T, m: Measures = METRIC): Record<TableKey, TableDef> =>
   Object.fromEntries(
-    TABLES.map((k) => [k, { ...DEFS[k], title: t(DEFS[k].title), columns: DEFS[k].columns.map((x) => ({ ...x, label: t(x.label) })) }]),
+    TABLES.map((k) => [k, { ...DEFS[k], title: t(DEFS[k].title), columns: DEFS[k].columns.map((x) => ({ ...x, label: localLabel(x, m, t) })) }]),
   ) as Record<TableKey, TableDef>;
 
 export interface ReportUnit {

@@ -209,6 +209,8 @@ INSERT INTO platform.staff (id, idp_subject, email, display_name, role)
 INSERT INTO tenant_flags (tenant_id, flag, enabled_by) VALUES (:T, 'languages', 'ea000000-0000-7000-8000-0000000000f1');
 SET LOCAL ROLE gps_reports;
 SELECT pg_temp.expect_eq(app.report_language(:T, :R, 1), 'ru', 'захиалагчийн хэл');
+SELECT pg_temp.expect_eq(app.report_measures(:T, :R, 1)::text, '{"volume": "l", "distance": "km"}', 'захиалагчийн нэгж');
+SELECT pg_temp.expect_eq(app.report_measures(:T, :R, 2)::text, NULL, 'нэгж: өөр оролдлогынх биш');
 SELECT pg_temp.expect_eq(app.report_language(:T, :R, 2), NULL, 'хэл: өөр оролдлогынх биш');
 SELECT pg_temp.expect_eq(pg_temp.zones(1), 'ГаражPoint', 'сонгосон геозон, өөр tenant-ийнх орохгүй');
 SELECT pg_temp.expect_eq(pg_temp.zones(2), NULL, 'өөр оролдлогынх биш');

@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
+import { METRIC } from '../../src/common/measures';
 import type { Language } from '../../src/i18n/t';
 import { compose, composePush, composeReport, html, plain, webhookBody } from '../../src/notify/messages';
 import { guardedLookup, isPublicIp, webhookUrlProblem } from '../../src/notify/net-guard';
@@ -35,6 +36,7 @@ const item = (x: Partial<Item> = {}): Item => ({
 });
 const message = (x: Partial<Message> = {}): Message => ({
   message_id: 'm1',
+  measures: METRIC,
   tenant_id: 't1',
   language: 'mn',
   event: 'triggered',
@@ -195,6 +197,13 @@ describe('агуулга', () => {
     expect(composePush(en)).toMatchObject({ lang: 'en', body: 'Volt: 10.5 V · Volt: yes\nCritical · 14:05' });
     const ru = message({ language: 'ru', total: 21, items: Array.from({ length: 10 }, () => item()) });
     expect([compose(ru, WEB).subject, compose(ru, WEB).lines[10], composePush(ru).title]).toEqual(['21 новое оповещение', 'и ещё 11', '21 новое оповещение']);
+  });
+  it('хүлээн авагчийн нэгжээр: хурд, литрээр хэмждэг мэдрэгч; өөр нэгж хэвээр', () => {
+    const fuel = { name: 'Түлш', kind: 'fuel_level', unit: 'л', op: 'below' as const, limit: 40, value: 37.9 };
+    const m = message({ measures: { distance: 'mi', volume: 'gal' }, items: [item({ sensors: [fuel, { ...fuel, name: 'Тэжээл', unit: 'В' }] })] });
+    expect(compose(m, WEB).lines.slice(-3)).toEqual(['Түлш: 10.01 галлон (хязгаар 10.57 галлон)', 'Тэжээл: 37.9 В (хязгаар 40 В)', 'Дээд хурд: 60 миль/ц']);
+    expect(composePush(m).body).toContain('Түлш: 10.01 галлон');
+    expect(JSON.parse(webhookBody(m))).toMatchObject({ alert: { sensors: [{ unit: 'л', value: 37.9 }, { unit: 'В' }] } });
   });
   it('нэгтгэсэн, зогссон webhook, туршилт', () => {
     const many = compose(message({ total: 12, items: Array.from({ length: 10 }, () => item()) }), WEB);

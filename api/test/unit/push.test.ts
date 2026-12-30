@@ -2,6 +2,7 @@
 import { createPublicKey, randomBytes } from 'node:crypto';
 import { jwtVerify } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { METRIC } from '../../src/common/measures';
 import { isPushEndpoint } from '../../src/notify/push-endpoint';
 import { alertPushSender, driverPushSender, encryptPush, pushPoster, vapidPublicKey } from '../../src/notify/push-sender';
 import type { DriverPush, Message } from '../../src/notify/types';
@@ -121,7 +122,7 @@ describe('илгээх', () => {
       return { id, endpoint: br.endpoint, p256dh: Buffer.from(br.p256dh, 'base64url').toString('base64'), auth: Buffer.from(br.auth, 'base64url').toString('base64') };
     });
     const m: Message = {
-      message_id: 'm', tenant_id: 't', language: 'mn', event: 'test', urgent: false, total: 1, target: { timezone: 'Asia/Ulaanbaatar', devices }, items: [],
+      message_id: 'm', tenant_id: 't', language: 'mn', measures: METRIC, event: 'test', urgent: false, total: 1, target: { timezone: 'Asia/Ulaanbaatar', devices }, items: [],
     };
     const dropped: string[] = [];
     const run = (codes: Record<string, number>) =>

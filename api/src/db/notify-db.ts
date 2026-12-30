@@ -25,7 +25,7 @@ export interface Backlog {
 /** Мөр бүрийг хүлээн авагчийн хэлтэй нь (ADR-0032). */
 const mailsWithLanguage = (claim: string): string => `SELECT c.*, app.mail_language('email', c.tenant_id, c.email) AS language FROM app.${claim} c`;
 /** `message_id` нь энэ claim-ээр сая олгогдсон: функц VOLATILE тул харна. */
-const CLAIM_ALERTS = "SELECT c.*, app.mail_language('alert', c.tenant_id, c.message_id::text) AS language FROM app.claim_notifications($1, $2) c";
+const CLAIM_ALERTS = "SELECT c.*, app.mail_language('alert', c.tenant_id, c.message_id::text) AS language, app.alert_measures(c.tenant_id, c.message_id) AS measures FROM app.claim_notifications($1, $2) c";
 
 /**
  * Хүргэгч процессын сан (ADR-0019 §7): бүх tenant-ийн дарааллыг авдаг тул withTenant()-гүй, зөвхөн `gps_notify`-д

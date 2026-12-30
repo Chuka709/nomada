@@ -1,5 +1,6 @@
 import { t } from '@/i18n/t';
 import { addDays, dateTime, tenantZone } from '@/ui/zone';
+import { distance, speedUnit, toKmh } from '@/ui/units';
 import type { Cell, Column, ReportRun } from './reports-api';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -83,7 +84,14 @@ export function pointOf(v: Cell): [number, number] | null {
 }
 /** Серверийн хязгаартай ижил: 5–200, бүхэл. */
 export const limitError = (v: string): string | null =>
-  /^\d{1,3}$/.test(v.trim()) && Number(v) >= 5 && Number(v) <= 200 ? null : t('Хурдны хязгаар 5–200 км/ц байна');
+  /^\d{1,3}$/.test(v.trim()) && toKmh(Number(v)) >= 5 && toKmh(Number(v)) <= 200
+    ? null
+    : t(
+        'Хурдны хязгаар {0}–{1} {2} байна',
+        String(Math.round(distance(5))),
+        String(Math.round(distance(200))),
+        speedUnit(),
+      );
 export const period = (r: Pick<ReportRun, 'from_date' | 'to_date'>): string =>
   r.from_date === r.to_date ? r.from_date : `${r.from_date} – ${r.to_date}`;
 

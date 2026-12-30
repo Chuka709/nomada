@@ -6,12 +6,15 @@ import { t } from '@/i18n/t';
 import { useState } from 'react';
 import { number } from '@/reports/report-format';
 import { PhotoViewer } from '@/ui/PhotoViewer';
+import { distance, distanceUnit, feetText, inMiles } from '@/ui/units';
 import { stamp } from './order-time';
 import { type OrderDetail, orderFileUrl, type Proof } from './orders-api';
 
 /** «Цэгээс 1.2 км». 1 км-ээс бага бол метрээр. */
-export const distanceText = (m: number): string =>
-  m < 1000 ? t('{0} м', number(m, 0)) : t('{0} км', number(m / 1000, m < 10_000 ? 1 : 0));
+export function distanceText(m: number): string {
+  if (m < 1000 && !inMiles()) return t('{0} м', number(m, 0));
+  return feetText(m) ?? `${number(distance(m / 1000), m < 10_000 ? 1 : 0)} ${distanceUnit()}`;
+}
 
 export default function ProofSection({ order, tz, onEdit }: { order: OrderDetail; tz: string; onEdit: () => void }) {
   const now = order.proofs.find((p) => p.current);

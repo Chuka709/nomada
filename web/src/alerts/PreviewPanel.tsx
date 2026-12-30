@@ -3,6 +3,7 @@
 // Дүрмийг сүүлийн 7 хоногийн түүхээр туршсан дүн.
 import { localeTag, t } from '@/i18n/t';
 import { dateTime, userZone } from '@/ui/zone';
+import { speedText } from '@/ui/units';
 import { durationText, verdict } from './rule-form';
 import type { Preview } from './rules-api';
 
@@ -126,7 +127,7 @@ function Result({ r }: { r: Preview }) {
                     e.ended_at === null
                       ? t('үргэлжилж буй')
                       : durationText((Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000),
-                    e.max_speed_kmh !== null && e.max_speed_kmh > 0 ? t('дээд {0} км/ц', String(e.max_speed_kmh)) : '',
+                    e.max_speed_kmh !== null && e.max_speed_kmh > 0 ? t('дээд {0}', speedText(e.max_speed_kmh)) : '',
                   ]
                     .filter(Boolean)
                     .join(' · ')}

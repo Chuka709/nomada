@@ -17,6 +17,7 @@ import { type LastValue, lastValues } from '@/sensors/sensor-api';
 import { loadTrack, presetRange, TrackError } from '@/track/track-api';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
+import { distance, distanceUnit, speedUnit } from '@/ui/units';
 import { AuthRequiredError } from './load-states';
 import { iconOf } from './unit-info';
 import { type DaySummary, daySummary, formatHours, sensorRows } from './unit-panel';
@@ -216,15 +217,15 @@ export default function UnitPanel({
                 <span>{t('Хурд')}</span>
                 {/* Холболтгүй машины сүүлийн хурд одоогийнх биш. */}
                 <b>
-                  {status === 'moving' || status === 'stopped' ? Math.round(pos?.speed_kmh ?? 0) : '—'}
-                  <small> {t('км/ц')}</small>
+                  {status === 'moving' || status === 'stopped' ? Math.round(distance(pos?.speed_kmh ?? 0)) : '—'}
+                  <small> {speedUnit()}</small>
                 </b>
               </div>
               <div>
                 <span>{t('Өнөөдөр')}</span>
                 <b>
-                  {dayValue((d) => d.km.toLocaleString(localeTag(), { maximumFractionDigits: 1 }))}
-                  <small> {t('км')}</small>
+                  {dayValue((d) => distance(d.km).toLocaleString(localeTag(), { maximumFractionDigits: 1 }))}
+                  <small> {distanceUnit()}</small>
                 </b>
               </div>
               <div>
