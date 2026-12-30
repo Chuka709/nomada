@@ -20,11 +20,23 @@ let valkey: Redis;
 let app: TestApp;
 const results: string[] = [];
 
-async function ch(sql: string): Promise<void> {
+async function ch(sql: string): Promise<string> {
   const res = await fetch(`${inject('clickhouseUrl')}/?database=gps`, {
     method: 'POST', body: sql, headers: { 'X-ClickHouse-User': 'gps', 'X-ClickHouse-Key': 'gps_ch_test' }, signal: AbortSignal.timeout(120_000),
   });
-  if (!res.ok) throw new Error(await res.text());
+  const text = await res.text();
+  if (!res.ok) throw new Error(text);
+  return text;
+}
+
+/** Олноор оруулсны дараах арын нэгтгэл дуустал: эс бөгөөс тестийн бэлтгэлийг хэмжинэ. */
+async function settled(): Promise<void> {
+  const until = Date.now() + 120_000;
+  for (let quiet = 0; quiet < 3; ) {
+    if (Date.now() > until) throw new Error('ClickHouse-ийн нэгтгэл 2 минутад дуусаагүй');
+    quiet = Number(await ch(`SELECT count() FROM system.merges WHERE table = 'positions'`)) === 0 ? quiet + 1 : 0;
+    await new Promise((done) => setTimeout(done, 1_000));
+  }
 }
 
 /** Халаасны дараа `runs` удаа; p95 нь төсөвт багтах ёстой. `limitMs = null` бол зөвхөн хүснэгтэд бичнэ. */
@@ -84,8 +96,9 @@ beforeAll(async () => {
   await ch(`INSERT INTO positions (${cols}) SELECT ${row(`'${unitId(1)}'`,
     `fromUnixTimestamp64Milli(${String(END - 30 * DAY)} + intDiv(number, 2880) * ${String(DAY)} + (number % 2880) * 10000)`)} FROM numbers(86400)
     SETTINGS max_partitions_per_insert_block = 1000`);
+  await settled();
   app = await startApp();
-}, 300_000);
+}, 420_000);
 
 afterAll(async () => {
   const table = ['| Асуулга | p50, мс | p95, мс | Төсөв, мс |', '|---|---:|---:|---:|', ...results].join('\n');

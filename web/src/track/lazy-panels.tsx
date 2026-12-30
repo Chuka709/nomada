@@ -10,7 +10,13 @@ function LoadFailed({ onClose }: { onClose: () => void }) {
     <section className="nm-panel track" role="alert">
       <div className="track__bar">
         <span className="track__status">{t('Самбар ачаалагдсангүй. Хуудсаа шинэчилнэ үү')}</span>
-        <button type="button" className="nm-btn nm-btn--primary nm-btn--sm" onClick={() => location.reload()}>
+        <button
+          type="button"
+          className="nm-btn nm-btn--primary nm-btn--sm"
+          onClick={() => {
+            location.reload();
+          }}
+        >
           {t('Хуудсыг шинэчлэх')}
         </button>
         <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm" onClick={onClose}>
