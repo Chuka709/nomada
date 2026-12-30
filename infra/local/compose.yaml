@@ -227,6 +227,33 @@ services:
     ports: ["127.0.0.1:3001:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
     mem_limit: 1g
 
+  # Дүрэм, самбарыг компьютер дээр ажиллаж буй процессуудын жинхэнэ хэмжүүрээр шалгана (`make dev-monitoring`, docs/18-slo.md).
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command: ["--config.file=/etc/nomada/prometheus.yaml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=35d"]
+    volumes: ["../monitoring:/etc/nomada:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:9490:9090"]
+    mem_limit: 512m
+
+  grafana:
+    # otel-lgtm-ийн image доторх Grafana дангаараа: Loki, Tempo, Pyroscope асахгүй.
+    profiles: [monitoring]
+    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
+    working_dir: /otel-lgtm/grafana
+    entrypoint: ["./bin/grafana", "server"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PATHS_DATA: /tmp/grafana
+    ports: ["127.0.0.1:3301:3000"]
+    volumes:
+      - ../monitoring/grafana/provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/nomada.yaml:ro
+      - ../monitoring/grafana/datasource.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/nomada.yaml:ro
+      - ../monitoring/grafana/nomada-slo.json:/etc/nomada-dashboards/nomada-slo.json:ro
+    mem_limit: 512m
+
 volumes:
   pg_data:
   kafka_data:

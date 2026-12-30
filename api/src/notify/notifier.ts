@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { Histogram } from '../common/metrics';
 import { NotifyDb } from '../db/notify-db';
 import { LoginEventSource } from '../idp/login-events';
 import { AuditPurge } from './audit-purge';
@@ -44,12 +45,13 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
     throw err;
   }
 
+  const delivery = new Histogram('notify_delivery_seconds', 'channel', [1, 2.5, 5, 10, 30, 60, 300]);
   const workers: Worker[] = [];
   const add = (channel: Channel, send: Send, concurrency: number): void => {
     workers.push(
       new ChannelWorker<Message>(
         { claim: (n) => db.claim(channel, n), finish: (m, r, ms) => db.finish(m.message_id, r, ms) },
-        { channel, send, concurrency, pollMs: env.NOTIFY_POLL_MS, log },
+        { channel, send, concurrency, pollMs: env.NOTIFY_POLL_MS, log, delivery: { histogram: delivery, since: dueSince } },
       ),
     );
   };
@@ -164,7 +166,7 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
     logins.push(new LoginEventCollector(db, { realm, page: (from, first, max) => source.page(from, first, max), pollMs: env.LOGIN_EVENTS_POLL_MS, log }));
   }
   const server = createServer((req, res) => {
-    void respond(req.url ?? '', workers, db, logins, audit).then(({ status, body }) => {
+    void respond(req.url ?? '', workers, db, logins, audit, delivery).then(({ status, body }) => {
       res.writeHead(status, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8' }).end(body);
     });
   });
@@ -196,6 +198,9 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
   };
 }
 
+/** Нэгтгэсэн мэдэгдлийг зориуд хүлээлгэдэг тул хурдны SLO-д зөвхөн ганц анхааруулга орно. */
+export const dueSince = (m: Message): Date | null => (m.total === 1 ? (m.items[0]?.created_at ?? null) : null);
+
 const listen = (server: Server, port: number, host: string): Promise<void> =>
   new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -211,6 +216,7 @@ async function respond(
   db: NotifyDb,
   logins: LoginEventCollector[],
   audit: AuditPurge,
+  delivery: Histogram,
 ): Promise<{ status: number; body: string }> {
   if (url === '/healthz') {
     const stuck = workers.filter((w) => Date.now() - w.lastClaimAt > STUCK_MS).map((w) => w.channel);
@@ -223,7 +229,7 @@ async function respond(
       lines.push(`notify_messages_total{channel="${w.channel}",result="${result}"} ${String(n)}`);
     }
   }
-  lines.push('# TYPE notify_paused gauge');
+  lines.push(...delivery.lines(), '# TYPE notify_paused gauge');
   for (const w of workers) lines.push(`notify_paused{channel="${w.channel}"} ${w.paused ? '1' : '0'}`);
   if (logins.length > 0) {
     lines.push('# TYPE notify_login_events_total counter', ...logins.map((l) => `notify_login_events_total{realm="${l.realm}"} ${String(l.recorded)}`));

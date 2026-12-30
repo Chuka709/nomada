@@ -1,3 +1,4 @@
+import type { Histogram } from '../common/metrics';
 import type { Outcome } from './types';
 
 export interface WorkerDb<M> {
@@ -10,6 +11,8 @@ export interface WorkerOptions<M> {
   concurrency: number;
   pollMs: number;
   log: (level: 'warn' | 'info', text: string) => void;
+  /** SLO: хүргэх ёстой болсон мөчөөс хүргэтэл. `since` null бол (зориуд хүлээлгэсэн) тоолохгүй. */
+  delivery?: { histogram: Histogram; since: (m: M) => Date | null };
 }
 
 const TRIP = 5;
@@ -31,7 +34,9 @@ export class ChannelWorker<M extends { message_id: string }> {
   constructor(
     private readonly db: WorkerDb<M>,
     private readonly o: WorkerOptions<M>,
-  ) {}
+  ) {
+    o.delivery?.histogram.declare(o.channel);
+  }
 
   get channel(): string {
     return this.o.channel;
@@ -98,6 +103,8 @@ export class ChannelWorker<M extends { message_id: string }> {
     try {
       const result = await this.db.finish(m, r, Date.now() - started);
       if (result in this.counts) this.counts[result as keyof typeof this.counts] += 1;
+      const since = result === 'sent' ? this.o.delivery?.since(m) : null;
+      if (since) this.o.delivery?.histogram.observe(this.o.channel, Math.max(0, Date.now() - since.getTime()) / 1000);
       if (!r.ok) {
         this.o.log('info', `${this.o.channel}: ${m.message_id} ${result}: ${r.error}${r.code === null ? '' : ` ${String(r.code)}`}`);
       }

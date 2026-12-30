@@ -29,6 +29,7 @@
 | Хурдны төсөв, тохиргоо (Netty, Kafka, ClickHouse, RLS, газрын зураг) | docs/15-performance.md |
 | Гадны интеграц: public API, webhook, feed, MQTT, ретрансляци | docs/16-integration-api.md |
 | Local орчин: `make dev-up`, профайл, WSL, порт, seed, симулятор | docs/17-local-development.md |
+| SLO, анхааруулгын дүрэм, самбар (`make dev-monitoring`); осол: `infra/runbooks/incident.md` | docs/18-slo.md |
 | Нэр томъёо | docs/glossary-mn.md |
 
 ## Стек (ADR-аар баталсан)

@@ -46,6 +46,12 @@ export class DatabaseService implements OnApplicationBootstrap, OnModuleDestroy 
     return result;
   }
 
+  /** `/metrics`: холболт хүрэлцэж байгаа эсэх. */
+  poolStats(): { totalCount: number; idleCount: number; waitingCount: number } {
+    const { totalCount, idleCount, waitingCount } = this.#pool;
+    return { totalCount, idleCount, waitingCount };
+  }
+
   async onModuleDestroy(): Promise<void> {
     await this.#pool.end();
   }
