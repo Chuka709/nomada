@@ -1,5 +1,6 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
 import type { Permission } from '../access/builtin-roles';
+import type { Flag } from '../access/flags';
 import type { Module } from '../access/modules';
 
 /** Нэвтэрсэн хэрэглэгч: token-ийн `sub` + `tenant_id`-аар санаас уншсан. Үүрэг, эрх нь сангаас. */
@@ -14,6 +15,8 @@ export interface Principal {
   permissions: Permission[];
   /** Байгууллагад асаалттай модуль. Эрхээс тусдаа: үүрэг засахад унтарсан модулийн эрх алдагдахгүй. */
   modules: Module[];
+  /** Асаалттай туршилтын функц (ADR-0029): байгууллагад эсвэл бүгдэд. */
+  flags: Flag[];
   /** tenants.status (docs/07): active биш бол guard ихэнх endpoint-ийг хаана (`AllowInactiveTenant`). */
   tenantStatus: TenantStatus;
   /** API түлхүүрээр нэвтэрсэн: `userId` нь түлхүүрийн id. Хүний хүсэлтэд байхгүй. */

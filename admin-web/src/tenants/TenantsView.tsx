@@ -19,6 +19,7 @@ export function TenantsView() {
   const { data: closings, error: closingsError, reload: reloadClosings } = useLoad(listClosings);
   const purged = new Set(closings?.filter((c) => c.state === 'done').map((c) => c.tenant_id));
   const ready = closings?.filter((c) => c.ready) ?? [];
+  const canFlags = useCan('flags.manage');
   const canCreate = useCan('tenants.create');
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<Status | ''>('');
@@ -38,6 +39,11 @@ export function TenantsView() {
           )}
         </div>
         <div className="ad-head__actions">
+          {canFlags && (
+            <Link href="/flags" className="nm-btn nm-btn--secondary">
+              Туршилтын функц
+            </Link>
+          )}
           <Link href="/usage" className="nm-btn nm-btn--secondary">
             Хэрэглээ
           </Link>
