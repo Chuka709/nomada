@@ -1,6 +1,7 @@
 // M01 «Мессежийн түүх»: `/v1/units/{id}/messages`-аас хуудсаар татах ба CSV болгох. React-гүй, тестлэгдэхүйц.
 import { t } from '@/i18n/t';
 import { z } from 'zod';
+import { MessageNetwork, operatorName } from '@/network/network-text';
 import { dateTime, inputMs, userZone } from '@/ui/zone';
 import { AuthRequiredError, REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from '@/units/load-states';
 import { distance, speedUnit } from '@/ui/units';
@@ -38,6 +39,8 @@ const Message = z.object({
     .nullable(),
   quality: z.string().nullable(),
   ignition: z.boolean().nullable(),
+  late: z.boolean(),
+  network: MessageNetwork,
   params: z.record(z.string(), z.union([z.number(), z.string()])),
 });
 export type Message = z.infer<typeof Message>;
@@ -172,6 +175,11 @@ const head = (): string[] => [
   t('Хүчинтэй'),
   t('Чанар'),
   t('Асаалт'),
+  t('Нөхөж ирсэн'),
+  t('Сүлжээтэй'),
+  t('Оператор'),
+  t('Сүлжээний төрөл'),
+  t('Дохио, %'),
   t('Протокол'),
 ];
 
@@ -193,6 +201,11 @@ export function csvRow(m: Message, params: readonly string[]): string {
     p ? Number(p.valid) : null,
     m.quality,
     m.ignition === null ? null : Number(m.ignition),
+    Number(m.late),
+    m.network.registered === null ? null : Number(m.network.registered),
+    operatorName(m.network.operator),
+    m.network.generation?.toUpperCase() ?? null,
+    m.network.signal_percent,
     m.protocol,
     ...params.map((k) => {
       const v = Object.hasOwn(m.params, k) ? m.params[k] : undefined;

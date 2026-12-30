@@ -139,7 +139,8 @@ curl "$API/v1/trips?from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z&kind=trip&
 - Импорт бүр dry-run горимтой (`?validate_only=true`), мөр бүрийн алдааг буцаана.
 
 ## Хөгжүүлэгчийн туршлага
-- OpenAPI 3.1 — эх сурвалж нь `schemas/`; баримт (Scalar/Redoc) монгол + англи; жишээ бүр curl, TypeScript, Python.
+- OpenAPI 3.1 — эх сурвалж нь `schemas/`. Баримт: вэбийн `/developers`, нэвтрэлтгүй, монгол, англи, орос; жишээ бүр curl, TypeScript, Python. Scalar/Redoc-ийн
+  оронд өөрийн хуудас: CSP-г сулруулахгүй, 301 үйлдлээс зөвхөн `x-api-key-scope`-той нь гарна. `/developers/openapi.json` — Postman, SDK үүсгэгчид.
 - **Sandbox tenant**: симуляторын машинуудтай, бодит өгөгдөлгүй туршилтын орчин + Postman collection.
 - SDK: OpenAPI-аас үүсгэсэн TypeScript, Python (гараар бичихгүй).
 - Changelog, статус хуудас, түлхүүр бүрийн хэрэглээний статистик (хүсэлт, алдаа, хязгаарт хүрсэн тоо).

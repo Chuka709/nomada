@@ -20,6 +20,7 @@ import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { distance, distanceUnit, speedUnit } from '@/ui/units';
 import { AuthRequiredError } from './load-states';
 import { iconOf } from './unit-info';
+import { networkText } from '@/network/network-text';
 import { type DaySummary, daySummary, formatHours, sensorRows } from './unit-panel';
 import { isLive, lastSeenMs, statusOf } from './unit-state';
 import { formatAge } from './units-list';
@@ -72,8 +73,9 @@ export default function UnitPanel({
   const [now, setNow] = useState(() => Date.now());
   // undefined — ачаалж байна, null — татаж чадсангүй.
   const [day, setDay] = useState<DaySummary | null | undefined>(undefined);
-  const [params, setParams] = useState<Message['params']>({});
+  const [last, setLast] = useState<Message | null>(null);
   const [sensors, setSensors] = useState<LastValue[]>([]);
+  const network = last && networkText(last.network);
 
   useEffect(
     () =>
@@ -122,7 +124,7 @@ export default function UnitPanel({
           limit: 1,
         }).then(
           (page) => {
-            if (!signal.aborted) setParams(page.data[0]?.params ?? {});
+            if (!signal.aborted) setLast(page.data[0] ?? null);
           },
           (err: unknown) => {
             if (signal.aborted) return;
@@ -265,8 +267,9 @@ export default function UnitPanel({
                   </dd>
                 </>
               )}
+              {network !== null && <SensorRow label={t('Сүлжээ')} value={network} />}
               {sensorRows(
-                params,
+                last?.params ?? {},
                 sensors.map((s) => s.kind),
               ).map((s) => (
                 <SensorRow key={s.name} label={s.label} value={s.value} />

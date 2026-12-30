@@ -44,7 +44,7 @@ GPS системийн хамгийн сул цэг нь **төхөөрөмжи�
 - Pod: non-root, read-only root FS, `seccomp: RuntimeDefault`, capability-гүй; Pod Security `restricted`.
 - Egress: анхдагчаар хаалттай, зөвшөөрөгдсөн хаягууд (QPay, SMS, FCM/APNs) жагсаалтаар. Жолоочийн PWA ба вэбийн анхааруулгын Web Push (`notify` процесс, 443): `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com` — код дотор мөн хязгаарласан (`api/src/notify/push-endpoint.ts`); агуулга хөтөч хүртэл шифрлэгдсэн (RFC 8291). Жолоочид зөвхөн төрөл; анхааруулгад дүрэм, машин, цаг, жолоочийн нэр, координатгүй.
 - Keycloak: brute-force хамгаалалт, refresh token rotation + reuse илрүүлэлт, админ консол зөвхөн VPN/bastion-оос.
-- Вэб: CSP (nonce), `HttpOnly`+`Secure`+`SameSite` cookie, token-ыг `localStorage`-д хадгалахгүй.
+- Вэб, админ вэб: CSP (хүсэлт бүрд шинэ nonce; `web/src/server/csp.ts`): inline скрипт, `eval`, гадны скрипт, `<style>`, iframe хориотой, холболт зөвхөн газрын зураг ба бодит цагийн хаяг руу. Шинэ гадны хаяг хэрэгтэй бол `proxy.ts`-д нэмнэ. `HttpOnly`+`Secure`+`SameSite` cookie, token-ыг `localStorage`-д хадгалахгүй.
 - Мобайл: token-ыг Keychain/Keystore-д, certificate pinning (солих журамтай), root/jailbreak анхааруулга.
 - Илрүүлэлт: audit log-ийг өөрчлөх боломжгүй хадгалалтад (Object Lock); сэжигтэй үйлдлийн дүрэм (олон tenant-аар 404, бөөн экспорт, шөнийн команд) → анхааруулга.
 - Threat model (STRIDE) — шат бүрийн эхэнд шинэчилнэ; pentest: шат 2-ын төгсгөл, дараа нь жил бүр.

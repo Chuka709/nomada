@@ -158,6 +158,9 @@ export default function UnitsTable() {
           <Link href="/units/silent" className="nm-btn nm-btn--secondary">
             {tr('Мэдээлэл ирээгүй')}
           </Link>
+          <Link href="/units/network" className="nm-btn nm-btn--secondary">
+            {tr('Сүлжээ')}
+          </Link>
           {canEdit ? (
             <>
               <Link href="/units/documents" className="nm-btn nm-btn--secondary">

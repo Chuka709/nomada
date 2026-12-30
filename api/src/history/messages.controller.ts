@@ -21,6 +21,7 @@ import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { historyError } from './history-error';
 import { DatabaseService } from '../db/database.service';
+import { BASELINE_SQL, type MessageNetwork, NETWORK_COLUMNS, networkModels, toNetwork, unitParams } from './network';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_WINDOW_MS = 31 * 24 * 3600 * 1000;
@@ -66,14 +67,16 @@ const VISIBLE_SQL = `
    WHERE v.unit_id = $2::uuid`;
 
 // Тоог текстээр авна: Int64 нь JSON-ы тоонд нарийвчлалаа алдана, NaN/Inf JSON-д байхгүй (toParam).
-const SELECT = `SELECT
+// Ердийн хоцролт нь тоо (JOIN биш): сүүлийн мессежийг авахад бүх хугацааг уншихгүй, эрэмбээрээ зогсоно.
+const SELECT = `WITH (SELECT ifNull(any(b), 0) FROM (${BASELINE_SQL})) AS b SELECT
     toUnixTimestamp64Milli(device_time) AS t, toString(dedupe_hash) AS h, packet_id AS pid, record_index AS ri,
     toUnixTimestamp64Milli(server_time) AS st,
     has_position AS has, latitude AS lat, longitude AS lon, altitude_m AS alt, speed_kmh AS spd, course_deg AS crs,
     satellites AS sats, hdop AS hd, valid AS ok, quality AS q, ignition AS ign, protocol AS proto,
     mapApply((k, v) -> (toString(k), toString(v)), params_float) AS pf,
     mapApply((k, v) -> (toString(k), toString(v)), params_int) AS pi,
-    mapApply((k, v) -> (toString(k), v), params_str) AS ps
+    mapApply((k, v) -> (toString(k), v), params_str) AS ps,
+    ${NETWORK_COLUMNS}
   FROM positions
  WHERE tenant_id = {tenant:UUID} AND unit_id = {unit:UUID}
    AND device_time >= fromUnixTimestamp64Milli({from:Int64}) AND device_time < fromUnixTimestamp64Milli({to:Int64})`;
@@ -135,6 +138,10 @@ const Row = z.object({
   pf: strMap,
   pi: strMap,
   ps: strMap,
+  net_op: num,
+  net_gen: num,
+  net_sig: num,
+  net_late: flag,
 });
 type Row = z.infer<typeof Row>;
 const ParamRow = z.object({ n: z.string(), c: num, num: flag });
@@ -159,6 +166,9 @@ export interface UnitMessage {
   } | null;
   quality: string | null;
   ignition: boolean | null;
+  /** true — сүлжээгүй байхад хадгалагдсан эсвэл ердийнхөөс 10 минутаас илүү хоцорсон (ADR-0036). */
+  late: boolean;
+  network: MessageNetwork;
   params: Record<string, ParamValue>;
 }
 
@@ -192,6 +202,8 @@ const toMessage = (r: Row, ignitionKnown: boolean): UnitMessage => ({
   quality: r.q || null,
   // Утас холбогдоогүй бол дүгнэсэн асаалт бодит биш (track-тай адил); түүхий утга нь `params`-д хэвээр.
   ignition: ignitionKnown ? r.ign : null,
+  late: r.net_late,
+  network: toNetwork(r),
   params: Object.fromEntries([
     ...Object.entries(r.pf).map(([k, v]) => [k, toParam(v, false)] as const),
     ...Object.entries(r.pi).map(([k, v]) => [k, toParam(v, true)] as const),
@@ -220,12 +232,18 @@ export class MessagesController {
     const { unitId, q, from, to } = this.parse(p, unitParam, MessagesQuery, query);
     const after =
       q.after === undefined ? { ms: q.order === 'asc' ? from - 1 : to, hash: '0' } : decodeCursor(q.after, q.order);
-    const ignitionKnown = await this.ignitionKnown(p, unitId);
+    const [ignitionKnown, models] = await this.db.withTenant(p.tenantId, async (tx) => {
+      const [unit] = await tx.query<{ ignition_sensor: string }>(VISIBLE_SQL, [p.userId, unitId]);
+      if (unit === undefined) throw new NotFoundException();
+      return [unit.ignition_sensor !== 'none', await networkModels(tx, [unitId], from, to)] as const;
+    });
     const rows = await this.read(
       q.order === 'asc' ? ASC_SQL : DESC_SQL,
       {
         tenant: p.tenantId,
         unit: unitId,
+        ...unitParams('units', [unitId]),
+        ...models,
         from: String(from),
         to: String(to),
         after: String(after.ms),

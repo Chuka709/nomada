@@ -43,6 +43,15 @@ const config: NextConfig = {
   headers: () =>
     Promise.resolve([
       {
+        // Хуудасны CSP нь nonce-той: `src/proxy.ts`. Доорх `/m/`-ийнх энэ хоёрыг дарж бичнэ.
+        source: '/:path*',
+        headers: [
+          { key: 'x-content-type-options', value: 'nosniff' },
+          // `no-referrer` биш: маягтын POST `Origin: null` болж, «Гарах» 403 авна.
+          { key: 'referrer-policy', value: 'same-origin' },
+        ],
+      },
+      {
         // Нэр нь агуулгын hash-тай. index.html, sw.js нь анхдагчаар (`max-age=0`) дахин шалгагдана.
         source: '/m/_expo/static/:path*',
         headers: [{ key: 'cache-control', value: 'public, max-age=31536000, immutable' }],

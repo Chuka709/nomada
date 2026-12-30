@@ -1529,6 +1529,91 @@ dialog.gu-dialog {
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--border);
 }
+/* Сүлжээний хамрах хүрээ */
+.cov__filters {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.cov .geo__head h1 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+.cov__filters .nm-segmented button {
+  flex: 1;
+  justify-content: center;
+}
+.cov__body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.cov__body h2 {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.cov__sum {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.cov__sum div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.cov__sum dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.cov__sum dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 30px;
+}
+.cov__note {
+  margin: var(--space-3) 0 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.cov__ops th,
+.cov__ops td {
+  padding-inline: 0 var(--space-3);
+}
+.cov__ops :is(th, td):last-child {
+  padding-right: 0;
+}
+.cov__legend {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 18px;
+  list-style: none;
+}
+.cov__legend li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.cov__legend i {
+  flex: none;
+  width: 18px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.cov__legend i.is-hatched {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0 2px, transparent 2px 6px);
+}
 @media (max-width: 800px) {
   .geo {
     grid-template-columns: minmax(0, 1fr);
@@ -1727,6 +1812,14 @@ dialog.gu-dialog {
 }
 .msgs__sort:hover {
   color: var(--brand);
+}
+.msgs__net {
+  white-space: nowrap;
+}
+.msgs__late {
+  display: block;
+  color: var(--warning);
+  white-space: nowrap;
 }
 .msgs__bad {
   color: var(--danger);

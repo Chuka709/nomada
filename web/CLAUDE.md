@@ -44,11 +44,18 @@ Local нэвтрэлт: `owner@small.demo.local` / `demo` (docs/17, Keycloak-и�
 - `t` сервер дээр үргэлж монгол: бичвэртэй компонент `'use client'`, Server Component дотор `<Text k={t('…')} />`.
 - Шинэ хавтас орчуулж дуусмагц `test/i18n.test.ts`-ийн `DONE`-д нэмнэ.
 
+## API баримт (`/developers`)
+- `src/api-docs/openapi.json`-ийг гараар засахгүй: гэрээг засаад `pnpm api-docs`. Түлхүүрт шинэ endpoint нээвэл гэрээнд `x-api-key-scope`,
+  `examples.json`-д жишээ, `texts.{en,ru}.json`-д орчуулга нэмнэ (тест барина). Орчуулга нь `i18n/*.json`-д орохгүй: хөтчид ачаалагдахгүй.
+- Түлхүүр, webhook-ийн зан төлөв (хязгаар, хугацаа, гарын үсэг) өөрчлөгдвөл `Guide.tsx`, `WebhookGuide.tsx`-ийг хамт засна.
+
 ## Дүрэм
 - Газрын зургийн төлөв (машин, байршил) React state-д **биш**: store → `GeoJSONSource.setData`, 1 сек /
   `requestAnimationFrame` тутам нэг удаа багцалж (docs/15). Машиныг HTML marker-аар биш, circle/symbol layer-аар.
 - maplibre-gl, pmtiles-ийг зөвхөн `useEffect` дотор `import()`-оор — эхний JS ≤ 250 KB gzip (docs/15).
 - Гадагш дуудлага бүр timeout-той (`AbortSignal.timeout`), `res.ok` болон хариуны хэлбэрийг шалгана (zod).
 - `NEXT_PUBLIC_*` нь JS-д шингэнэ — нууц хэзээ ч бүү тавь. `process.env.NEXT_PUBLIC_X` (цэгтэй) хэлбэрээр л уншина.
+- CSP (`src/server/csp.ts`, `src/proxy.ts`): inline `<script>`, `<style>`, `eval` ажиллахгүй (`style={…}` болно). Гадны хаяг руу холбогдвол
+  `proxy.ts`-д нэмнэ. `next dev` сул тул production build-ээр (`pnpm build && pnpm start`) шалгана.
 - Хамаарлын хувилбарыг яг бэхэлнэ; `pnpm-workspace.yaml`-ийн `minimumReleaseAge`, `allowBuilds`-ийг сулруулахгүй.
 - eslint 9 (10 биш): `eslint-config-next`-ийн plugin-ууд (react, jsx-a11y, import) 10-ыг хараахан дэмжээгүй.

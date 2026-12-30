@@ -708,7 +708,7 @@ components:
             $ref: './common.yaml#/components/schemas/Uuid'
         custom_fields:
           type: object
-          description: Tenant-ийн тодорхойлсон нэмэлт талбарууд.
+          description: Байгууллагын тодорхойлсон нэмэлт талбарууд.
           additionalProperties:
             type:
               - string
@@ -2291,7 +2291,7 @@ components:
         groups:
           type: array
           maxItems: 200
-          description: Геозоны бүлгүүд (`/geofence-groups`).
+          description: Геозоны бүлгүүд.
           items:
             $ref: './common.yaml#/components/schemas/Uuid'
         id:
