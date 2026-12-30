@@ -1,16 +1,17 @@
 // Модуль, үнийн нэр ба тооцоо: харилцагчийн вэб, админ вэб хоёул ашиглана (UI-гүй, тестлэгдэнэ).
+import { t } from '@/i18n/t';
 export const MODULES = ['alerts', 'reports', 'delivery', 'commands', 'integration'] as const;
 export type Module = (typeof MODULES)[number];
 export const ITEMS = ['unit', ...MODULES] as const;
 export type Item = (typeof ITEMS)[number];
 
 export const ITEM_LABEL: Record<Item, string> = {
-  unit: 'Машин',
-  alerts: 'Анхааруулга',
-  reports: 'Тайлан',
-  delivery: 'Хүргэлт',
-  commands: 'Алсын удирдлага',
-  integration: 'Гадны холболт',
+  unit: t('Машин'),
+  alerts: t('Анхааруулга'),
+  reports: t('Тайлан'),
+  delivery: t('Хүргэлт'),
+  commands: t('Алсын удирдлага'),
+  integration: t('Гадны холболт'),
 };
 export const ITEM_ABOUT: Record<Item, string> = {
   unit: 'Газрын зураг, явсан зам, машин, жолооч, хэрэглэгч',

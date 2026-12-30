@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import ReportsView from '@/reports/ReportsView';
@@ -7,7 +8,7 @@ import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 
-export const metadata: Metadata = { title: 'Тайлан — Nomada' };
+export const generateMetadata = pageTitle(t('Тайлан'));
 export const dynamic = 'force-dynamic';
 
 export default async function ReportsPage({

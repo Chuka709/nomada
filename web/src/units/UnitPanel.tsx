@@ -1,6 +1,7 @@
 'use client';
 // Сонгосон машины самбар (M01, дизайн: ScreenMonitoring): «Тойм» — төлөв, өнөөдрийн зам, мэдрэгч; «Команд».
 // Байршил, хурд store-оос бодит цагаар; өнөөдрийн зам, мэдрэгч хугацаагаар дахин татагдана.
+import { localeTag, t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
 import { useStore } from 'zustand';
@@ -157,7 +158,7 @@ export default function UnitPanel({
   const dayValue = (f: (d: DaySummary) => string): string => (day ? f(day) : day === null ? '—' : '…');
 
   return (
-    <section aria-label={`${name}: дэлгэрэнгүй`} className="nm-panel unit-panel" data-track={trackOpen}>
+    <section aria-label={t('{0}: дэлгэрэнгүй', name)} className="nm-panel unit-panel" data-track={trackOpen}>
       <header className="nm-panel__header">
         <UnitBadge icon={iconOf(info)} color={info?.color} status={status} course={pos?.course_deg ?? 0} />
         <div className="unit-panel__name">
@@ -168,7 +169,7 @@ export default function UnitPanel({
           type="button"
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
           onClick={onClose}
-          aria-label="Хаах"
+          aria-label={t('Хаах')}
         >
           <svg
             viewBox="0 0 16 16"
@@ -184,11 +185,11 @@ export default function UnitPanel({
         </button>
       </header>
       {canCommand && (
-        <div className="unit-panel__tabs" role="group" aria-label="Хэсэг">
+        <div className="unit-panel__tabs" role="group" aria-label={t('Хэсэг')}>
           {(
             [
-              ['overview', 'Тойм'],
-              ['commands', 'Команд'],
+              ['overview', t('Тойм')],
+              ['commands', t('Команд')],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -212,33 +213,33 @@ export default function UnitPanel({
           <>
             <div className="unit-panel__kpis">
               <div>
-                <span>Хурд</span>
+                <span>{t('Хурд')}</span>
                 {/* Холболтгүй машины сүүлийн хурд одоогийнх биш. */}
                 <b>
                   {status === 'moving' || status === 'stopped' ? Math.round(pos?.speed_kmh ?? 0) : '—'}
-                  <small> км/ц</small>
+                  <small> {t('км/ц')}</small>
                 </b>
               </div>
               <div>
-                <span>Өнөөдөр</span>
+                <span>{t('Өнөөдөр')}</span>
                 <b>
-                  {dayValue((d) => d.km.toLocaleString('mn-MN', { maximumFractionDigits: 1 }))}
-                  <small> км</small>
+                  {dayValue((d) => d.km.toLocaleString(localeTag(), { maximumFractionDigits: 1 }))}
+                  <small> {t('км')}</small>
                 </b>
               </div>
               <div>
-                <span title="Өнөөдөр замд явсан хугацаа, зогсолтыг хассан">Замд</span>
+                <span title={t('Өнөөдөр замд явсан хугацаа, зогсолтыг хассан')}>{t('Замд')}</span>
                 <b>{dayValue((d) => formatHours(d.drivingMs))}</b>
               </div>
             </div>
             <UnitDriver unitId={unitId} />
             <dl className="nm-dl">
-              <dt>Төлөв</dt>
+              <dt>{t('Төлөв')}</dt>
               <dd>{UNIT_STATUS_LABEL[status]}</dd>
-              <dt>Сүүлийн мессеж</dt>
+              <dt>{t('Сүүлийн мессеж')}</dt>
               <dd>
                 {seen === null ? (
-                  'Ирээгүй'
+                  t('Ирээгүй')
                 ) : (
                   <>
                     {formatAge(seen, now)}
@@ -248,7 +249,7 @@ export default function UnitPanel({
               </dd>
               {pos && (
                 <>
-                  <dt>Байршил</dt>
+                  <dt>{t('Байршил')}</dt>
                   <dd>
                     <PointAddress key={unitId} at={pos} />
                   </dd>
@@ -272,25 +273,25 @@ export default function UnitPanel({
                   onTrack(!trackOpen);
                 }}
               >
-                Явсан зам
+                {t('Явсан зам')}
               </button>
               <button
                 type="button"
                 className="nm-btn nm-btn--secondary nm-btn--sm"
                 aria-pressed={following}
                 disabled={!pos}
-                title="Газрын зураг машиныг дагаж хөдөлнө. Зургийг чирэхэд зогсоно"
+                title={t('Газрын зураг машиныг дагаж хөдөлнө. Зургийг чирэхэд зогсоно')}
                 onClick={() => {
                   onFollow(!following);
                 }}
               >
-                {following ? 'Дагаж байна' : 'Дагах'}
+                {following ? t('Дагаж байна') : t('Дагах')}
               </button>
               <Link
                 className="nm-btn nm-btn--secondary nm-btn--sm"
                 href={`/units/${encodeURIComponent(unitId)}/messages`}
               >
-                Мессеж
+                {t('Мессеж')}
               </Link>
             </div>
           </>

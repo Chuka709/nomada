@@ -1,5 +1,6 @@
 'use client';
 // Тохиргоо хуулах, загвар хэрэглэх хуудсуудын хамтын хэсэг (M08).
+import { t } from '@/i18n/t';
 import { useId, useMemo, useState } from 'react';
 import { PickList } from '@/alerts/PickList';
 import type { Sensor } from '@/sensors/sensor-api';
@@ -47,7 +48,7 @@ export function UnitPicker({
       {groups.length > 0 && (
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={groupId}>
-            Бүлгээр шүүх
+            {t('Бүлгээр шүүх')}
           </label>
           <select
             id={groupId}
@@ -57,7 +58,7 @@ export function UnitPicker({
               setGroup(e.target.value);
             }}
           >
-            <option value="">Бүх машин</option>
+            <option value="">{t('Бүх машин')}</option>
             {buildTree(groups).map(({ group: g, depth }) => (
               <option key={g.id} value={g.id}>
                 {'\u00a0'.repeat(depth * 3)}
@@ -69,7 +70,7 @@ export function UnitPicker({
       )}
       <fieldset className="uc-pick" disabled={busy}>
         <PickList
-          label="Машин"
+          label={t('Машин')}
           options={candidates.map((u) => ({
             id: u.id,
             name: u.name,
@@ -79,13 +80,16 @@ export function UnitPicker({
           }))}
           value={picked}
           max={MAX_COPY}
-          empty="Энд өөр машин алга"
+          empty={t('Энд өөр машин алга')}
           onChange={onChange}
         />
         {sensors * picked.length > MAX_SENSOR_ROWS && (
           <p className="nm-field__error" role="alert">
-            {sensors} мэдрэгчийг нэг удаад {Math.floor(MAX_SENSOR_ROWS / sensors)} хүртэл машинд хуулна. Машинаа
-            хэсэгчлэн сонгоно уу.
+            {t(
+              '{0} мэдрэгчийг нэг удаад {1} хүртэл машинд хуулна. Машинаа хэсэгчлэн сонгоно уу.',
+              sensors,
+              Math.floor(MAX_SENSOR_ROWS / sensors),
+            )}
           </p>
         )}
         <div className="uc-pick__acts">
@@ -97,7 +101,7 @@ export function UnitPicker({
               onChange([...picked, ...missing.map((u) => u.id)].slice(0, MAX_COPY));
             }}
           >
-            Бүгдийг сонгох ({candidates.length})
+            {t('Бүгдийг сонгох ({0})', candidates.length)}
           </button>
           {picked.length > 0 && (
             <button
@@ -107,7 +111,7 @@ export function UnitPicker({
                 onChange([]);
               }}
             >
-              Сонголтыг арилгах
+              {t('Сонголтыг арилгах')}
             </button>
           )}
         </div>
@@ -143,7 +147,7 @@ export function Options({
               }}
             />
             <span>{o.label}</span>
-            <span className="nm-muted">{o.value ?? 'хоосон'}</span>
+            <span className="nm-muted">{o.value ?? t('хоосон')}</span>
           </label>
         </li>
       ))}
@@ -166,7 +170,7 @@ export function Changes({
   loaded: ChangeContext;
   calibration: boolean;
 }) {
-  if (result.changed.length === 0) return <p className="nm-muted">Сонгосон машинууд аль хэдийн ижил утгатай.</p>;
+  if (result.changed.length === 0) return <p className="nm-muted">{t('Сонгосон машинууд аль хэдийн ижил утгатай.')}</p>;
   const to = new Map(loaded.options.map((o) => [o.key, o.value]));
   const rest = result.changed.length - SHOWN;
   return (
@@ -189,7 +193,7 @@ export function Changes({
           </li>
         ))}
       </ul>
-      {rest > 0 && <p className="nm-muted">Дахиад {rest} машин.</p>}
+      {rest > 0 && <p className="nm-muted">{t('Дахиад {0} машин.', rest)}</p>}
     </div>
   );
 }

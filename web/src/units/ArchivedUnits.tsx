@@ -1,5 +1,6 @@
 'use client';
 // Архивласан машинууд (M06, ADR-0024): хайх, сэргээх, буруу нэмснийг 24 цагт устгах.
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -82,19 +83,19 @@ export default function ArchivedUnits() {
     <div className="units-page">
       <div className="nm-pagehead">
         <h1>
-          <span className="nm-crumbs" aria-label="Зам">
-            <Link href="/units">Машинууд</Link>
+          <span className="nm-crumbs" aria-label={tr('Зам#хуудас')}>
+            <Link href="/units">{tr('Машинууд')}</Link>
             <span aria-hidden="true">/</span>
           </span>{' '}
-          Архив
+          {tr('Архив')}
         </h1>
       </div>
       <div className="nm-toolbar">
         <input
           className="nm-input ar-units__search"
           type="search"
-          placeholder="Нэр, улсын дугаар"
-          aria-label="Архиваас хайх"
+          placeholder={tr('Нэр, улсын дугаар')}
+          aria-label={tr('Архиваас хайх')}
           maxLength={100}
           value={typed}
           onChange={(e) => {
@@ -107,11 +108,11 @@ export default function ArchivedUnits() {
           <div className="nm-notice nm-notice--info ar-units__done" role="status">
             <div>
               <div className="nm-notice__title">
-                <Link href={`/units/${done.unit.id}`}>{done.unit.name}</Link> сэргээгдлээ
+                <Link href={`/units/${done.unit.id}`}>{done.unit.name}</Link> {tr('сэргээгдлээ')}
               </div>
               {done.device
-                ? 'Төхөөрөмж нь буцаж холбогдсон. Жолоочийг дахин онооно уу.'
-                : 'Төхөөрөмж холбогдоогүй байна: Тохиргоо → Суурилуулалтаар холбоно уу. Жолоочийг дахин онооно уу.'}
+                ? tr('Төхөөрөмж нь буцаж холбогдсон. Жолоочийг дахин онооно уу.')
+                : tr('Төхөөрөмж холбогдоогүй байна: Тохиргоо → Суурилуулалтаар холбоно уу. Жолоочийг дахин онооно уу.')}
             </div>
           </div>
         )}
@@ -120,7 +121,7 @@ export default function ArchivedUnits() {
             block={block}
             loading={list === null}
             failed={failed}
-            forbidden="Архивыг машин тохируулах эрхтэй хүн харна"
+            forbidden={tr('Архивыг машин тохируулах эрхтэй хүн харна')}
             retry={() => {
               setVersion((v) => v + 1);
             }}
@@ -128,19 +129,21 @@ export default function ArchivedUnits() {
           {!block && !failed && list?.data.length === 0 && (
             <p className="nm-muted">
               {q.trim()
-                ? 'Хайлтад тохирох машин архивт алга.'
-                : 'Архивласан машин алга. Ашиглахаа больсон машиныг засах хуудаснаас нь архивлавал дараа сараас төлбөрт орохгүй.'}
+                ? tr('Хайлтад тохирох машин архивт алга.')
+                : tr(
+                    'Архивласан машин алга. Ашиглахаа больсон машиныг засах хуудаснаас нь архивлавал дараа сараас төлбөрт орохгүй.',
+                  )}
             </p>
           )}
         </div>
         {!block && !failed && list && list.data.length > 0 && (
-          <table className="nm-table" aria-label="Архивласан машинууд">
+          <table className="nm-table" aria-label={tr('Архивласан машинууд')}>
             <thead>
               <tr>
-                <th scope="col">Машин</th>
-                <th scope="col">Архивласан</th>
+                <th scope="col">{tr('Машин')}</th>
+                <th scope="col">{tr('Архивласан')}</th>
                 <th scope="col">
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{tr('Үйлдэл')}</span>
                 </th>
               </tr>
             </thead>
@@ -165,23 +168,23 @@ export default function ArchivedUnits() {
                         <button
                           type="button"
                           className="nm-btn nm-btn--ghost nm-btn--sm"
-                          aria-label={`${u.name}: устгах`}
+                          aria-label={tr('{0}: устгах', u.name)}
                           onClick={() => {
                             setAsking({ unit: u, what: 'delete' });
                           }}
                         >
-                          Устгах
+                          {tr('Устгах')}
                         </button>
                       )}
                       <button
                         type="button"
                         className="nm-btn nm-btn--secondary nm-btn--sm"
-                        aria-label={`${u.name}: сэргээх`}
+                        aria-label={tr('{0}: сэргээх', u.name)}
                         onClick={() => {
                           setAsking({ unit: u, what: 'restore' });
                         }}
                       >
-                        Сэргээх
+                        {tr('Сэргээх')}
                       </button>
                     </span>
                   </td>
@@ -198,7 +201,7 @@ export default function ArchivedUnits() {
               disabled={more.busy}
               onClick={() => void loadMore(list)}
             >
-              {more.busy ? 'Ачаалж байна…' : 'Өмнөхийг харах'}
+              {more.busy ? tr('Ачаалж байна…') : tr('Өмнөхийг харах')}
             </button>
             {more.error !== '' && <span role="alert">{more.error}</span>}
           </div>
@@ -206,9 +209,9 @@ export default function ArchivedUnits() {
       </div>
       {asking?.what === 'restore' && (
         <Confirm
-          title={`«${asking.unit.name}» сэргээх үү?`}
+          title={tr('«{0}» сэргээх үү?', asking.unit.name)}
           text={RESTORE_TEXT}
-          action="Сэргээх"
+          action={tr('Сэргээх')}
           tone="primary"
           run={() => restoreUnit(asking.unit.id)}
           onDone={(device) => {
@@ -223,9 +226,9 @@ export default function ArchivedUnits() {
       )}
       {asking?.what === 'delete' && (
         <Confirm
-          title={`«${asking.unit.name}» устгах уу?`}
+          title={tr('«{0}» устгах уу?', asking.unit.name)}
           text={DELETE_TEXT}
-          action="Устгах"
+          action={tr('Устгах')}
           run={() => deleteUnit(asking.unit.id)}
           onDone={() => {
             drop(asking.unit.id);

@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг: next/image-ийн optimizer хэрэггүй */
 // Зургийг томруулж үзэх цонх: өмнөх, дараах, (эрхтэй бол) устгах.
+import { t } from '@/i18n/t';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useModal } from './use-modal';
 
@@ -15,7 +16,7 @@ export function PhotoViewer({
   remove,
   onClose,
   onShow,
-  onError = () => 'Алдаа гарлаа. Дахин оролдоно уу',
+  onError = () => t('Алдаа гарлаа. Дахин оролдоно уу'),
 }: {
   photos: readonly ViewerPhoto[];
   index: number;
@@ -62,7 +63,7 @@ export function PhotoViewer({
           {index + 1} / {photos.length}
         </span>
       </h2>
-      <img key={photo.id} src={photo.src} alt={`${name}: зураг ${String(index + 1)}`} />
+      <img key={photo.id} src={photo.src} alt={t('{0}: зураг {1}', name, String(index + 1))} />
       {error && (
         <p className="nm-field__error photo-view__error" role="alert">
           {error}
@@ -90,7 +91,7 @@ export function PhotoViewer({
                 });
             }}
           >
-            {busy ? 'Устгаж байна…' : asking ? 'Тийм, устга' : 'Устгах'}
+            {busy ? t('Устгаж байна…') : asking ? t('Тийм, устга') : t('Устгах')}
           </button>
         )}
         <span className="photo-view__gap" />
@@ -104,7 +105,7 @@ export function PhotoViewer({
                 go(-1);
               }}
             >
-              Өмнөх
+              {t('Өмнөх')}
             </button>
             <button
               type="button"
@@ -114,12 +115,12 @@ export function PhotoViewer({
                 go(1);
               }}
             >
-              Дараах
+              {t('Дараах')}
             </button>
           </>
         )}
         <button ref={closeButton} type="button" className="nm-btn nm-btn--primary nm-btn--sm" onClick={onClose}>
-          Хаах
+          {t('Хаах')}
         </button>
       </div>
     </dialog>

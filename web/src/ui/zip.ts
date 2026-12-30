@@ -1,9 +1,10 @@
 // Zip уншигч (KMZ, XLSX): хөтчийн `DecompressionStream`-ээр, сангүй. Шифрлэсэн, zip64 файлыг дэмжихгүй.
+import { t } from '@/i18n/t';
 const MAX_UNZIPPED = 100 * 1024 * 1024;
 
 export class ZipError extends Error {
   constructor(readonly tooBig = false) {
-    super(tooBig ? 'zip доторх файл хэт том' : 'zip файл гэмтсэн');
+    super(tooBig ? t('zip доторх файл хэт том') : t('zip файл гэмтсэн'));
     this.name = 'ZipError';
   }
 }

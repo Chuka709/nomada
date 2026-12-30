@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/i18n/t';
 import { useCallback, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
@@ -16,7 +17,7 @@ export function useSettingsErrors(): { block: TenantBlock | null; handle: (err: 
       if (err.status === 401) toLogin();
       return err.message;
     }
-    return 'Алдаа гарлаа. Дахин оролдоно уу';
+    return t('Алдаа гарлаа. Дахин оролдоно уу');
   }, []);
   return { block, handle };
 }

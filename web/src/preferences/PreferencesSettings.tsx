@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Цагийн бүс: зөвхөн энэ хүний дэлгэц, мэдэгдэлд. Сонгомогц хадгалагдана.
+import { type Language, LANGUAGE_NAME, LANGUAGES, parseLanguage, rememberLanguage, t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { ListState } from '@/users/ListState';
@@ -16,13 +17,14 @@ import {
   zoneName,
   zoneOffset,
 } from '@/ui/zone';
-import { getPreferences, type Preferences, saveTimezone } from './preferences-api';
+import { getPreferences, type Preferences, saveLanguage, saveTimezone } from './preferences-api';
 
 const TICK_MS = 1_000;
 
 export default function PreferencesSettings() {
   const { block, handle } = useSettingsErrors();
   const [mine, setMine] = useState<Preferences | null>(null);
+  const [canChoose, setCanChoose] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -32,6 +34,7 @@ export default function PreferencesSettings() {
       getPreferences().then(
         (p) => {
           setMine(p);
+          setCanChoose(p.canChooseLanguage);
           setFailed(null);
         },
         (err: unknown) => {
@@ -44,6 +47,19 @@ export default function PreferencesSettings() {
     void load();
   }, [load]);
 
+  const pickLanguage = async (want: Language) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const p = await saveLanguage(want);
+      setMine(p);
+      // Хуудас шинэ хэлээр дахин ачаалагдана.
+      rememberLanguage(p.language);
+    } catch (err) {
+      setNotice({ text: handle(err), bad: true });
+    }
+    setBusy(false);
+  };
   const save = async (timezone: string | null) => {
     setBusy(true);
     setNotice(null);
@@ -51,7 +67,7 @@ export default function PreferencesSettings() {
       const p = await saveTimezone(timezone);
       rememberZones({ user: p.timezone, tenant: p.organization_timezone });
       setMine(p);
-      setNotice({ text: 'Хадгаллаа' });
+      setNotice({ text: t('Хадгаллаа') });
     } catch (err) {
       setNotice({ text: handle(err), bad: true });
     }
@@ -62,8 +78,8 @@ export default function PreferencesSettings() {
     <section className="settings-main nt" aria-labelledby="pf-title">
       <header className="settings-main__head">
         <div>
-          <h1 id="pf-title">Цагийн бүс</h1>
-          <p className="nm-muted">Зөвхөн танд хамаарна. Бусад хэрэглэгчийн дэлгэц өөрчлөгдөхгүй.</p>
+          <h1 id="pf-title">{t('Дэлгэцийн тохиргоо')}</h1>
+          <p className="nm-muted">{t('Зөвхөн танд хамаарна. Бусад хэрэглэгчийн дэлгэц өөрчлөгдөхгүй.')}</p>
         </div>
       </header>
       <p className={`settings-main__notice${notice?.bad ? ' is-bad' : ''}`} role="status" aria-live="polite">
@@ -77,6 +93,30 @@ export default function PreferencesSettings() {
           forbidden=""
           retry={() => void load()}
         />
+      )}
+      {!block && mine && canChoose && (
+        <div className="nt-card">
+          <label className="nt-row">
+            <span>
+              {t('Хэл')}
+              <span className="nm-muted nt-sub">{t('Зарим хэсэг орчуулагдаагүй байгаа тул монголоор харагдана')}</span>
+            </span>
+            <select
+              className="nm-select pf-zone"
+              value={mine.language}
+              disabled={busy}
+              onChange={(e) => {
+                void pickLanguage(parseLanguage(e.target.value));
+              }}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l} value={l} lang={l}>
+                  {LANGUAGE_NAME[l]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       )}
       {!block && mine && <Zone mine={mine} busy={busy} onSave={(z) => void save(z)} />}
     </section>
@@ -107,8 +147,8 @@ function Zone({ mine, busy, onSave }: { mine: Preferences; busy: boolean; onSave
       <div className="nt-card">
         <label className="nt-row">
           <span>
-            Дэлгэцэд харагдах цаг
-            <span className="nm-muted nt-sub">Орон нутгийн салбар, өөр улсаас ажиллаж байгаа бол өөрчилнө</span>
+            {t('Дэлгэцэд харагдах цаг')}
+            <span className="nm-muted nt-sub">{t('Орон нутгийн салбар, өөр улсаас ажиллаж байгаа бол өөрчилнө')}</span>
           </span>
           <select
             className="nm-select pf-zone"
@@ -118,15 +158,15 @@ function Zone({ mine, busy, onSave }: { mine: Preferences; busy: boolean; onSave
               onSave(e.target.value || null);
             }}
           >
-            <option value="">Байгууллагынхаар: {zoneLabel(org, now)}</option>
-            <optgroup label="Монгол">
+            <option value="">{t('Байгууллагынхаар: {0}', zoneLabel(org, now))}</option>
+            <optgroup label={t('Монгол')}>
               {MONGOLIA.map((z) => (
                 <option key={z} value={z}>
                   {zoneLabel(z, now)}
                 </option>
               ))}
             </optgroup>
-            <optgroup label="Бусад">
+            <optgroup label={t('Бусад')}>
               {extra && <option value={extra}>{extra}</option>}
               {others.map((z) => (
                 <option key={z} value={z}>
@@ -138,12 +178,12 @@ function Zone({ mine, busy, onSave }: { mine: Preferences; busy: boolean; onSave
         </label>
         <dl className="pf-now">
           <div>
-            <dt>Таны цаг · {zoneName(tz)}</dt>
+            <dt>{t('Таны цаг · {0}', zoneName(tz))}</dt>
             <dd className="nm-num">{clock(tz)}</dd>
           </div>
           {!same(tz, org) && (
             <div>
-              <dt>Байгууллагын цаг · {zoneName(org)}</dt>
+              <dt>{t('Байгууллагын цаг · {0}', zoneName(org))}</dt>
               <dd className="nm-num">{clock(org)}</dd>
             </div>
           )}
@@ -151,7 +191,11 @@ function Zone({ mine, busy, onSave }: { mine: Preferences; busy: boolean; onSave
         {isZone(local) && !same(local, tz) && (
           <div className="nt-link pf-hint">
             <p>
-              Энэ компьютер {zoneLabel(local, now)} цагаар ажиллаж байна, Nomada {zoneName(tz)} цагаар харуулж байна.
+              {t(
+                'Энэ компьютер {0} цагаар ажиллаж байна, Nomada {1} цагаар харуулж байна.',
+                zoneLabel(local, now),
+                zoneName(tz),
+              )}
             </p>
             <button
               type="button"
@@ -161,18 +205,20 @@ function Zone({ mine, busy, onSave }: { mine: Preferences; busy: boolean; onSave
                 onSave(local === org ? null : local);
               }}
             >
-              {zoneName(local)} цагаар харах
+              {t('{0} цагаар харах', zoneName(local))}
             </button>
           </div>
         )}
       </div>
       <div className="nt-card">
-        <h2>Хаана үйлчлэх вэ</h2>
+        <h2>{t('Хаана үйлчлэх вэ')}</h2>
         <dl className="pf-where">
-          <dt>Таны цагаар</dt>
-          <dd>Газрын зураг, явсан зам, анхааруулга, мессеж, үйлдлийн бүртгэл, чимээгүй цаг, танд ирэх мэдэгдэл</dd>
-          <dt>Байгууллагын цагаар</dt>
-          <dd>Тайлан, захиалга, маршрут, чат. Хүн бүр нэг өдрөөр ажиллахын тулд солигдохгүй</dd>
+          <dt>{t('Таны цагаар')}</dt>
+          <dd>
+            {t('Газрын зураг, явсан зам, анхааруулга, мессеж, үйлдлийн бүртгэл, чимээгүй цаг, танд ирэх мэдэгдэл')}
+          </dd>
+          <dt>{t('Байгууллагын цагаар')}</dt>
+          <dd>{t('Тайлан, захиалга, маршрут, чат. Хүн бүр нэг өдрөөр ажиллахын тулд солигдохгүй')}</dd>
         </dl>
       </div>
     </>

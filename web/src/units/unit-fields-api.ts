@@ -1,15 +1,16 @@
 // Байгууллагын нэмэлт талбарын тодорхойлолт (машин — M06 `/v1/unit-fields`, цэг — M01 `/v1/place-fields`): жагсаах, нэмэх, засах (нэр, сонголт, дараалал),
 // устгах. Түлхүүр ба төрөл үүсгэсний дараа өөрчлөгдөхгүй (API, сан хоёулаа мөрдүүлнэ).
+import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from './load-states';
 import { FieldDef } from './units-list';
 
 export const FIELD_TYPE_LABEL: Record<FieldDef['type'], string> = {
-  text: 'Текст',
-  number: 'Тоо',
-  boolean: 'Тийм / үгүй',
-  date: 'Огноо',
-  select: 'Сонголт',
+  text: t('Текст'),
+  number: t('Тоо'),
+  boolean: t('Тийм / үгүй'),
+  date: t('Огноо'),
+  select: t('Сонголт'),
 };
 export const MAX_FIELDS = 50;
 export const MAX_OPTIONS = 50;
@@ -49,13 +50,13 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
       cache: 'no-store',
     });
   } catch {
-    throw new FieldsError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+    throw new FieldsError(t('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу'), 0);
   }
   const block = await tenantBlockOf(res.clone());
   if (block) throw new TenantBlockedError(block);
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    const fallback = res.status === 403 ? 'Талбар тохируулах эрх танд алга' : `HTTP ${String(res.status)}`;
+    const fallback = res.status === 403 ? t('Талбар тохируулах эрх танд алга') : `HTTP ${String(res.status)}`;
     throw new FieldsError(messageOf(body) ?? fallback, res.status);
   }
   return body;
@@ -69,13 +70,13 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 function parseDef(body: unknown): FieldDef {
   const r = FieldDef.safeParse(body);
-  if (!r.success) throw new FieldsError('Хариуны хэлбэр буруу', 0);
+  if (!r.success) throw new FieldsError(t('Хариуны хэлбэр буруу'), 0);
   return r.data;
 }
 
 function parseList(body: unknown): FieldDef[] {
   const r = z.object({ data: z.array(FieldDef) }).safeParse(body);
-  if (!r.success) throw new FieldsError('Хариуны хэлбэр буруу', 0);
+  if (!r.success) throw new FieldsError(t('Хариуны хэлбэр буруу'), 0);
   return r.data.data;
 }
 
@@ -155,7 +156,7 @@ const CYR: Record<string, string> = {
 
 /** Нэрээс түлхүүр санал болгоно: «Даатгал дуусах» → `daatgal_duusakh`. Хэрэглэгч засаж болно. */
 export function suggestKey(label: string, taken: readonly string[] = []): string {
-  const latin = label.toLocaleLowerCase('mn').replace(/./gu, (c) => CYR[c] ?? c);
+  const latin = label.toLocaleLowerCase(localeTag()).replace(/./gu, (c) => CYR[c] ?? c);
   let key = latin
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')

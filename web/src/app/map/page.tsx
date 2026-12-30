@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import UnitsMap from '@/units/UnitsMap';
@@ -6,7 +7,7 @@ import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 
-export const metadata: Metadata = { title: 'Газрын зураг — Nomada' };
+export const generateMetadata = pageTitle(t('Газрын зураг'));
 // Хэрэглэгч бүрт өөр (session) — build-ийн үед урьдчилан бэлтгэхгүй.
 export const dynamic = 'force-dynamic';
 

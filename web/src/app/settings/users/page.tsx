@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { TopBar } from '@/shell/TopBar';
@@ -7,7 +8,7 @@ import { readSession, SESSION_COOKIE } from '@/server/session';
 import { SettingsNav } from '@/settings/SettingsNav';
 import UsersSettings from '@/users/UsersSettings';
 
-export const metadata: Metadata = { title: 'Хэрэглэгч — Nomada' };
+export const generateMetadata = pageTitle(t('Хэрэглэгч'));
 export const dynamic = 'force-dynamic';
 
 const PATH = '/settings/users';

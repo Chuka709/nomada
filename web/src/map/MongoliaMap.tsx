@@ -5,6 +5,7 @@
 //
 // Машины давхаргыг энд React state-ээр дамжуулахгүй (docs/14): `onReady`-ээр авсан map дээр store шууд
 // `source.setData` хийнэ.
+import { t } from '@/i18n/t';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
@@ -82,7 +83,7 @@ export default function MongoliaMap({
         zoom: z,
         attributionControl: { compact: true },
         cooperativeGestures: small && window.matchMedia('(pointer: coarse)').matches,
-        locale: { 'CooperativeGesturesHandler.MobileHelpText': 'Зургийг хоёр хуруугаар гүйлгэнэ үү' },
+        locale: { 'CooperativeGesturesHandler.MobileHelpText': t('Зургийг хоёр хуруугаар гүйлгэнэ үү') },
       });
       collapseCredit(map);
       if (!small) {
@@ -97,7 +98,7 @@ export default function MongoliaMap({
     })().catch((err: unknown) => {
       if (life.cancelled) return;
       console.error('Газрын зураг ачаалж чадсангүй:', err);
-      setError(err instanceof Error ? err.message : 'Газрын зураг ачаалж чадсангүй');
+      setError(err instanceof Error ? err.message : t('Газрын зураг ачаалж чадсангүй'));
     });
 
     return () => {
@@ -112,7 +113,7 @@ export default function MongoliaMap({
       {error && (
         <div role="alert" className="nm-notice nm-notice--danger map-error map-error--map">
           <div>
-            <div className="nm-notice__title">Газрын зураг ачаалж чадсангүй</div>
+            <div className="nm-notice__title">{t('Газрын зураг ачаалж чадсангүй')}</div>
             {error}
           </div>
         </div>

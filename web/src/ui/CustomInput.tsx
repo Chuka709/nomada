@@ -1,4 +1,5 @@
 // Байгууллагын нэмэлт талбарын оролт: төрлөөсөө хамаарч жагсаалт, огноо, тоо, бичвэр.
+import { t } from '@/i18n/t';
 import type { FieldDef } from '@/units/units-list';
 import { Field } from './fields';
 
@@ -29,12 +30,12 @@ export function CustomInput({
             <option value="">—</option>
             {def.type === 'select' && value !== '' && !(def.options ?? []).includes(value) && (
               // Тохиргооноос хассан сонголт: харагдаж, цэвэрлэх боломжтой байна.
-              <option value={value}>{value} (хасагдсан)</option>
+              <option value={value}>{t('{0} (хасагдсан)', value)}</option>
             )}
             {def.type === 'boolean' ? (
               <>
-                <option value="true">Тийм</option>
-                <option value="false">Үгүй</option>
+                <option value="true">{t('Тийм')}</option>
+                <option value="false">{t('Үгүй')}</option>
               </>
             ) : (
               (def.options ?? []).map((o) => (

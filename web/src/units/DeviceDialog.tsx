@@ -1,5 +1,6 @@
 'use client';
 // Төхөөрөмж суурилуулах, солих, мэдээллийг нь засах цонх. Машины маягт дотроос нээгддэг тул submit-ийг гадагш гаргахгүй.
+import { t } from '@/i18n/t';
 import { type ReactNode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from '@/ui/dialogs';
@@ -92,7 +93,7 @@ export default function DeviceDialog({
         />
       );
     };
-  const title = edit ? 'Төхөөрөмжийн мэдээлэл' : old ? 'Төхөөрөмж солих' : 'Төхөөрөмж суурилуулах';
+  const title = edit ? t('Төхөөрөмжийн мэдээлэл') : old ? t('Төхөөрөмж солих') : t('Төхөөрөмж суурилуулах');
 
   return createPortal(
     <Dialog title={title} onClose={onClose}>
@@ -108,14 +109,15 @@ export default function DeviceDialog({
         <div className="nm-dialog__body">
           {editing.what === 'replace' && (
             <p className="nm-muted">
-              <span className="nm-num">{editing.device.device_identifier}</span> салж, шинэ төхөөрөмж оронд нь орно.
-              Машины замын түүх хэвээр үлдэнэ.
+              {t(
+                '{0} салж, шинэ төхөөрөмж оронд нь орно. Машины замын түүх хэвээр үлдэнэ.',
+                editing.device.device_identifier,
+              )}
             </p>
           )}
           {edit && old && (
             <p className="nm-muted">
-              IMEI <span className="nm-num">{old.device_identifier}</span>. Өөр төхөөрөмж тавьсан бол «Солих»-ыг
-              ашиглана.
+              {t('IMEI {0}. Өөр төхөөрөмж тавьсан бол «Солих»-ыг ашиглана.', old.device_identifier)}
             </p>
           )}
           <div className="uf-dialog__fields">
@@ -125,19 +127,19 @@ export default function DeviceDialog({
                 error={errors.imei}
                 hint={
                   suspiciousImei(v.imei)
-                    ? 'Шалгах орон таарахгүй байна: төхөөрөмжийн шошготой дахин тулгана уу'
-                    : 'Төхөөрөмжийн шошгон дээрх 15 оронтой дугаар'
+                    ? t('Шалгах орон таарахгүй байна: төхөөрөмжийн шошготой дахин тулгана уу')
+                    : t('Төхөөрөмжийн шошгон дээрх 15 оронтой дугаар')
                 }
               >
                 {text('imei', 40)}
               </Field>
             )}
             <Field
-              label="Загвар"
+              label={t('Загвар')}
               error={errors.model}
               hint={
                 chosen
-                  ? `Төхөөрөмжийн тохиргоонд ${String(chosen.port)} портыг оруулна (${chosen.protocol})`
+                  ? t('Төхөөрөмжийн тохиргоонд {0} портыг оруулна ({1})', String(chosen.port), chosen.protocol)
                   : undefined
               }
             >
@@ -154,7 +156,7 @@ export default function DeviceDialog({
                   {/* Сангаас хасагдсан, эсвэл загваргүй бүртгэсэн төхөөрөмжийн утгыг алдахгүй. */}
                   {!(edit && choices.some((m) => m.id === old?.model_id)) && (
                     <option value={edit ? (old?.model_id ?? '') : ''}>
-                      {edit && old ? (old.model ?? 'Тодорхойгүй') : 'Сонгоно уу'}
+                      {edit && old ? (old.model ?? t('Тодорхойгүй')) : t('Сонгоно уу')}
                     </option>
                   )}
                   {vendors.map((vendor) => (
@@ -172,18 +174,18 @@ export default function DeviceDialog({
               )}
             </Field>
             <div className="nm-formgrid">
-              <Field label="SIM-ийн дугаар" optional error={errors.phone}>
+              <Field label={t('SIM-ийн дугаар')} optional error={errors.phone}>
                 {text('phone', 24, true)}
               </Field>
-              <Field label="Оператор" optional error={errors.operator}>
+              <Field label={t('Оператор')} optional error={errors.operator}>
                 {text('operator', 50)}
               </Field>
               <Field
-                label="SIM-ийн ICCID"
+                label={t('SIM-ийн ICCID')}
                 optional
                 wide
                 error={errors.iccid}
-                hint="SIM карт дээрх 89-өөр эхэлсэн урт дугаар"
+                hint={t('SIM карт дээрх 89-өөр эхэлсэн урт дугаар')}
               >
                 {text('iccid', 32, true)}
               </Field>
@@ -197,7 +199,7 @@ export default function DeviceDialog({
                   set({ phone, iccid, operator });
                 }}
               >
-                Хуучин SIM-ийг шилжүүлсэн
+                {t('Хуучин SIM-ийг шилжүүлсэн')}
               </button>
             )}
           </div>
@@ -209,10 +211,10 @@ export default function DeviceDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-            {busy ? 'Хадгалж байна…' : edit ? 'Хадгалах' : old ? 'Солих' : 'Суурилуулах'}
+            {busy ? t('Хадгалж байна…') : edit ? t('Хадгалах') : old ? t('Солих') : t('Суурилуулах')}
           </button>
         </div>
       </form>

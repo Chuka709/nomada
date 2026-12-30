@@ -1,5 +1,6 @@
 'use client';
 // Сонгосон тохиргоог загвар болгож хадгалах: шинэ нэрээр эсвэл одоо байгаагийн агуулгыг солино (M08).
+import { t as tr } from '@/i18n/t';
 import { type SyntheticEvent, useEffect, useId, useState } from 'react';
 import type { Sensor } from '@/sensors/sensor-api';
 import { useModal } from '@/ui/use-modal';
@@ -53,7 +54,7 @@ export default function SaveTemplate({
     e.preventDefault();
     const n = name.trim();
     if (!into && n === '') {
-      setError('Загварын нэр оруулна уу');
+      setError(tr('Загварын нэр оруулна уу'));
       return;
     }
     setBusy(true);
@@ -68,16 +69,18 @@ export default function SaveTemplate({
       <form onSubmit={submit} noValidate>
         <div className="nm-dialog__body">
           <h2 className="nm-dialog__title" id={`${id}-t`}>
-            Загвар болгож хадгалах
+            {tr('Загвар болгож хадгалах')}
           </h2>
           <p className="nm-muted">
-            Сонгосон {keys.length} тохиргооны одоогийн утгыг хадгална. Энэ машин дараа өөрчлөгдөхөд загвар хэвээр
-            үлдэнэ.
+            {tr(
+              'Сонгосон {0} тохиргооны одоогийн утгыг хадгална. Энэ машин дараа өөрчлөгдөхөд загвар хэвээр үлдэнэ.',
+              keys.length,
+            )}
           </p>
           <div className="uf-dialog__fields">
             {list !== null && list.length > 0 && (
               <label className="nm-field">
-                <span className="nm-field__label">Хаана</span>
+                <span className="nm-field__label">{tr('Хаана')}</span>
                 <select
                   className="nm-select"
                   value={target}
@@ -86,10 +89,10 @@ export default function SaveTemplate({
                     setError('');
                   }}
                 >
-                  <option value="">Шинэ загвар</option>
+                  <option value="">{tr('Шинэ загвар')}</option>
                   {list.map((t) => (
                     <option key={t.id} value={t.id}>
-                      «{t.name}» загварыг шинэчлэх
+                      {tr('«{0}» загварыг шинэчлэх', t.name)}
                     </option>
                   ))}
                 </select>
@@ -98,22 +101,24 @@ export default function SaveTemplate({
             {into ? (
               <div>
                 <p className="ut-note">
-                  Загварын агуулга одоогийн сонголтоор бүрэн солигдоно.
-                  {into.units_total > 0 && ' Хэрэглэсэн машинуудад өөрөө тарахгүй, дараа нь та тараана.'}
+                  {tr(
+                    'Загварын агуулга одоогийн сонголтоор бүрэн солигдоно.{0}',
+                    into.units_total > 0 && tr(' Хэрэглэсэн машинуудад өөрөө тарахгүй, дараа нь та тараана.'),
+                  )}
                 </p>
                 {dropped.length > 0 && (
-                  <p className="ut-note ut-note--warn">Загвараас хасагдана: {dropped.join(', ')}.</p>
+                  <p className="ut-note ut-note--warn">{tr('Загвараас хасагдана: {0}.', dropped.join(', '))}</p>
                 )}
               </div>
             ) : (
               <label className="nm-field">
-                <span className="nm-field__label">Нэр</span>
+                <span className="nm-field__label">{tr('Нэр')}</span>
                 <input
                   className="nm-input"
                   value={name}
                   maxLength={100}
                   autoFocus
-                  placeholder="Жишээ нь: Howo 25 тн"
+                  placeholder={tr('Жишээ нь: Howo 25 тн')}
                   onChange={(e) => {
                     setName(e.target.value);
                   }}
@@ -129,10 +134,10 @@ export default function SaveTemplate({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {tr('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy || list === null}>
-            {busy ? 'Хадгалж байна…' : into ? 'Загварыг шинэчлэх' : 'Хадгалах'}
+            {busy ? tr('Хадгалж байна…') : into ? tr('Загварыг шинэчлэх') : tr('Хадгалах')}
           </button>
         </div>
       </form>

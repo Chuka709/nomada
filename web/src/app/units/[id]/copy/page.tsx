@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { TopBar } from '@/shell/TopBar';
@@ -6,7 +7,7 @@ import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 import CopySettings from '@/units/CopySettings';
 
-export const metadata: Metadata = { title: 'Тохиргоо хуулах — Nomada' };
+export const generateMetadata = pageTitle(t('Тохиргоо хуулах'));
 export const dynamic = 'force-dynamic';
 
 // Server Component: нэвтрээгүй бол Keycloak руу. Хуудас өөрөө client компонент; эрхийг API шалгана (403/404).

@@ -1,4 +1,5 @@
 'use client';
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { listExports, whenIso } from '@/data-exports/data-exports-api';
@@ -8,16 +9,16 @@ import { myPermissions } from '@/users/users-api';
 
 const BLOCK_TEXT: Record<TenantBlock, { title: string; body: string }> = {
   soft_blocked: {
-    title: 'Төлбөрийн хугацаа хэтэрсэн',
-    body:
-      'Үйлчилгээ түр хязгаарлагдлаа. Таны төхөөрөмжүүдийн өгөгдөл хадгалагдсаар байгаа тул төлбөр төлөгдсөний ' +
-      'дараа бүх түүх харагдана. Асуух зүйл байвал Nomada-гийн санхүүд хандана уу.',
+    title: tr('Төлбөрийн хугацаа хэтэрсэн'),
+    body: tr(
+      'Үйлчилгээ түр хязгаарлагдлаа. Таны төхөөрөмжүүдийн өгөгдөл хадгалагдсаар байгаа тул төлбөр төлөгдсөний дараа бүх түүх харагдана. Асуух зүйл байвал Nomada-гийн санхүүд хандана уу.',
+    ),
   },
   suspended: {
-    title: 'Байгууллагын гэрээ зогссон',
-    body:
-      'Төхөөрөмжийн шинэ өгөгдөл хүлээн авахгүй байна. Байгууллагын эзэн өмнөх бүх өгөгдлөө татаж авах боломжтой. ' +
-      'Үргэлжлүүлэх бол Nomada-гийн дэмжлэгт хандана уу.',
+    title: tr('Байгууллагын гэрээ зогссон'),
+    body: tr(
+      'Төхөөрөмжийн шинэ өгөгдөл хүлээн авахгүй байна. Байгууллагын эзэн өмнөх бүх өгөгдлөө татаж авах боломжтой. Үргэлжлүүлэх бол Nomada-гийн дэмжлэгт хандана уу.',
+    ),
   },
 };
 
@@ -53,21 +54,21 @@ export function TenantBlockedNotice({ block }: { block: TenantBlock }) {
         <p>{t.body}</p>
         {deleteAfter && (
           <p>
-            <b>{whenIso(deleteAfter, userZone()).slice(0, 10)}-наас хойш бүх өгөгдөл бүрмөсөн устна.</b>
+            <b>{tr('{0}-наас хойш бүх өгөгдөл бүрмөсөн устна.', whenIso(deleteAfter, userZone()).slice(0, 10))}</b>
           </p>
         )}
         {invoices && (
           <Link href="/settings/invoices" className="nm-btn nm-btn--primary blocked__link">
-            Нэхэмжлэл харах
+            {tr('Нэхэмжлэл харах')}
           </Link>
         )}
         {owner && (
           <Link href="/settings/export" className="nm-btn nm-btn--primary blocked__link">
-            Өгөгдлөө татах
+            {tr('Өгөгдлөө татах')}
           </Link>
         )}
         <Link href="/support" className="nm-btn nm-btn--secondary blocked__link">
-          Дэмжлэгт бичих
+          {tr('Дэмжлэгт бичих')}
         </Link>
       </div>
     </div>

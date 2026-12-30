@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import RoutesView from '@/routes/RoutesView';
@@ -7,7 +8,7 @@ import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
 import { readSession, SESSION_COOKIE } from '@/server/session';
 
-export const metadata: Metadata = { title: 'Маршрут — Nomada' };
+export const generateMetadata = pageTitle(t('Маршрут'));
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f-]{36}$/i;

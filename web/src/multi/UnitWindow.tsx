@@ -1,5 +1,6 @@
 'use client';
 // Нэг машины цонх: өөрийн газрын зураг, машинаа дагана, ард нь сүүлийн 30 минутын ул мөр, доор нь хаяг.
+import { t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -125,14 +126,14 @@ export function UnitWindow({
         </h2>
         {online && (
           <span className="mv-win__speed">
-            <b className="nm-num">{Math.round(pos?.speed_kmh ?? 0)}</b> км/ц
+            <b className="nm-num">{Math.round(pos?.speed_kmh ?? 0)}</b> {t('км/ц')}
           </span>
         )}
         <Link
           href={`/map?unit=${encodeURIComponent(unitId)}`}
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-          aria-label={`${name}: дэлгэрэнгүй`}
-          title="Дэлгэрэнгүй"
+          aria-label={t('{0}: дэлгэрэнгүй', name)}
+          title={t('Дэлгэрэнгүй')}
         >
           <svg
             viewBox="0 0 16 16"
@@ -153,8 +154,8 @@ export function UnitWindow({
         <button
           type="button"
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-          aria-label={`${name}: цонхыг хаах`}
-          title="Хаах"
+          aria-label={t('{0}: цонхыг хаах', name)}
+          title={t('Хаах')}
           onClick={() => {
             onRemove(unitId);
           }}
@@ -177,7 +178,7 @@ export function UnitWindow({
           <MongoliaMap compact center={[pos.lon, pos.lat]} zoom={ZOOM} onReady={onReady} />
         ) : (
           <p className="mv-win__none">
-            {status !== 'never' ? 'GPS байршил тогтоогоогүй байна.' : 'Энэ машинаас мэдээлэл ирээгүй байна.'}
+            {status !== 'never' ? t('GPS байршил тогтоогоогүй байна.') : t('Энэ машинаас мэдээлэл ирээгүй байна.')}
           </p>
         )}
         {map && !following && (
@@ -188,7 +189,7 @@ export function UnitWindow({
               setFollowing(true);
             }}
           >
-            Буцааж дагах
+            {t('Буцааж дагах')}
           </button>
         )}
       </div>

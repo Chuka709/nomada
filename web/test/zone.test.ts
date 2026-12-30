@@ -5,7 +5,7 @@ import { presetDates } from '@/reports/report-format';
 import { backdate, expiryOf } from '@/drivers/driver-form';
 import { dayFrom } from '@/installations/job-text';
 import { parseRange } from '@/messages/messages-api';
-import { loadZones } from '@/server/auth-flow';
+import { loadPreferences } from '@/server/auth-flow';
 import type { ServerEnv } from '@/server/env';
 import { getPreferences, saveTimezone } from '@/preferences/preferences-api';
 import { whenText } from '@/ui/when';
@@ -100,11 +100,11 @@ describe('цаг харуулах газрууд сонгосон бүсээр',
 });
 
 describe('тохиргоо унших, хадгалах', () => {
-  const p = { timezone: HOVD, own_timezone: HOVD, organization_timezone: UB };
+  const p = { timezone: HOVD, own_timezone: HOVD, organization_timezone: UB, language: 'en' };
   const env = { API_URL: 'http://api' } as ServerEnv;
   it('API дуудлага', async () => {
     const f = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ preferences: p })));
-    expect(await getPreferences(f)).toEqual(p);
+    expect(await getPreferences(f)).toEqual({ ...p, canChooseLanguage: false });
     const put = vi.fn<typeof fetch>(() => Promise.resolve(Response.json(p)));
     expect(await saveTimezone(null, put)).toEqual(p);
     expect(put.mock.calls[0]?.[0]).toBe('/api/v1/me/preferences');
@@ -112,7 +112,7 @@ describe('тохиргоо унших, хадгалах', () => {
   });
   it('нэвтрэхэд: амжилттай бол бүс, API унасан эсвэл хуучин бол null', async () => {
     const ok = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ preferences: p })));
-    expect(await loadZones(env, 'token', ok)).toEqual({ user: HOVD, tenant: UB });
+    expect(await loadPreferences(env, 'token', ok)).toEqual({ zones: { user: HOVD, tenant: UB }, language: 'en' });
     expect(ok.mock.calls[0]?.[0]).toBe('http://api/v1/me');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const bad of [
@@ -120,6 +120,6 @@ describe('тохиргоо унших, хадгалах', () => {
       () => Promise.resolve(new Response('', { status: 402 })),
       () => Promise.resolve(Response.json({ modules: [] })),
     ])
-      expect(await loadZones(env, 'token', bad)).toBeNull();
+      expect(await loadPreferences(env, 'token', bad)).toBeNull();
   });
 });

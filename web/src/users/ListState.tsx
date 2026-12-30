@@ -1,3 +1,4 @@
+import { t } from '@/i18n/t';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import type { TenantBlock } from '@/units/load-states';
 
@@ -22,11 +23,11 @@ export function ListState({
         <p>{failed.forbidden ? forbidden : failed.text}</p>
         {!failed.forbidden && (
           <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={retry}>
-            Дахин оролдох
+            {t('Дахин оролдох')}
           </button>
         )}
       </div>
     );
   }
-  return loading ? <p className="nm-muted">Ачаалж байна…</p> : null;
+  return loading ? <p className="nm-muted">{t('Ачаалж байна…')}</p> : null;
 }

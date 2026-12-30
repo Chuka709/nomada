@@ -1,5 +1,6 @@
 // Машины бүлэг (M06, `/v1/groups`): жагсаах, үүсгэх, засах, устгах, мод болгох. Харагдах бүлэг ба эрхийг API
 // шийднэ (бүлгээр хязгаарлагдсан хэрэглэгчид зөвхөн өөрийн мод, харагдахгүй дээд бүлэг → `parent_id: null`).
+import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { REQUEST_TIMEOUT_MS, TenantBlockedError, tenantBlockOf } from './load-states';
 
@@ -57,13 +58,13 @@ async function call(path: string, init: RequestInit, fetchFn: typeof fetch): Pro
       cache: 'no-store',
     });
   } catch {
-    throw new GroupsError('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу', 0);
+    throw new GroupsError(t('Сүлжээ эсвэл хугацаа хэтэрсэн. Дахин оролдоно уу'), 0);
   }
   const block = await tenantBlockOf(res.clone());
   if (block) throw new TenantBlockedError(block);
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    const fallback = res.status === 403 ? 'Бүлэг тохируулах эрх танд алга' : `HTTP ${String(res.status)}`;
+    const fallback = res.status === 403 ? t('Бүлэг тохируулах эрх танд алга') : `HTTP ${String(res.status)}`;
     throw new GroupsError(messageOf(body) ?? fallback, res.status);
   }
   return body;
@@ -77,7 +78,7 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body);
-  if (!r.success) throw new GroupsError('Хариуны хэлбэр буруу', 0);
+  if (!r.success) throw new GroupsError(t('Хариуны хэлбэр буруу'), 0);
   return r.data;
 }
 
@@ -168,7 +169,7 @@ export async function removeGroupUnit(id: string, unitId: string, fetchFn: typeo
   await call(`groups/${encodeURIComponent(id)}/units/${encodeURIComponent(unitId)}`, { method: 'DELETE' }, fetchFn);
 }
 
-const unitCollator = new Intl.Collator('mn', { sensitivity: 'base', numeric: true });
+const unitCollator = new Intl.Collator(localeTag(), { sensitivity: 'base', numeric: true });
 
 /** Нэр эсвэл улсын дугаараар хайлт (том жижиг үсэг, зай харгалзахгүй), нэрээр эрэмбэлсэн. */
 export function matchUnits(units: readonly BriefUnit[], q: string): BriefUnit[] {
@@ -191,7 +192,7 @@ export async function loadAccess(fetchFn: typeof fetch = fetch): Promise<Access>
   return { canEdit: false, unitAccess: 'groups' };
 }
 
-const collator = new Intl.Collator('mn', { sensitivity: 'base', numeric: true });
+const collator = new Intl.Collator(localeTag(), { sensitivity: 'base', numeric: true });
 
 /**
  * Модыг дарааллаар (эх, дараа нь дэд бүлгүүд) хавтгай жагсаалт болгоно; ах дүүсийг монгол цагаан толгойгоор.

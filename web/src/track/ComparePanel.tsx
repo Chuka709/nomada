@@ -1,6 +1,7 @@
 'use client';
 // M01: хэд хэдэн машины замыг нэг цагийн шугам дээр зэрэг харах, тоглуулах. Машиныг жагсаалтаас (эсвэл зураг дээр
 // дарж) сонгоход зам нь шууд ачаалагдана. Мөр бүр өөрийн замыг ачаална — нэг нь алдвал бусад нь хэвээр.
+import { localeTag, t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TenantBlockedError } from '@/units/load-states';
@@ -98,12 +99,12 @@ export default function ComparePanel({
   }, [map, picks, tracks, cursor, nameOf]);
 
   return (
-    <section className="nm-panel track compare" aria-label="Зам харьцуулах">
+    <section className="nm-panel track compare" aria-label={t('Зам харьцуулах')}>
       <div className="track__bar">
-        <span className="track__title">Зам харьцуулах</span>
+        <span className="track__title">{t('Зам харьцуулах')}</span>
         <select
           className="nm-select track__period"
-          aria-label="Хугацаа"
+          aria-label={t('Хугацаа')}
           value={period.preset}
           onChange={(e) => {
             choose(e.target.value as Preset);
@@ -123,18 +124,18 @@ export default function ComparePanel({
             choose(period.preset);
           }}
         >
-          Шинэчлэх
+          {t('Шинэчлэх')}
         </button>
         <span className="track__status">
           {picks.length === 0
-            ? `Жагсаалтаас ${String(MAX_COMPARE)} хүртэл машин сонгоно уу`
-            : `${String(picks.length)}/${String(MAX_COMPARE)} машин`}
+            ? t('Жагсаалтаас {0} хүртэл машин сонгоно уу', String(MAX_COMPARE))
+            : t('{0}/{1} машин', String(picks.length), String(MAX_COMPARE))}
         </span>
         <button
           type="button"
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
           onClick={onClose}
-          aria-label="Харьцуулалтыг хаах"
+          aria-label={t('Харьцуулалтыг хаах')}
         >
           <Cross />
         </button>
@@ -151,7 +152,7 @@ export default function ComparePanel({
             max={end}
             step={1000}
             value={cursor}
-            aria-label="Цагийн шугам"
+            aria-label={t('Цагийн шугам')}
             aria-valuetext={fmtTime(cursor)}
             onChange={(e) => {
               pb.setCursor(Number(e.target.value));
@@ -239,10 +240,10 @@ function Row({
         }
         setError(
           err instanceof TenantBlockedError
-            ? 'Байгууллагын эрх түр хаагдсан'
+            ? t('Байгууллагын эрх түр хаагдсан')
             : err instanceof Error
               ? err.message
-              : 'Ачаалж чадсангүй',
+              : t('Ачаалж чадсангүй'),
         );
       },
     );
@@ -281,20 +282,23 @@ function Row({
           {error ? (
             <span className="nm-field__error">{error}</span>
           ) : track ? (
-            'Энэ хугацаанд байршлын мэдээлэл алга'
+            t('Энэ хугацаанд байршлын мэдээлэл алга')
           ) : (
-            `Ачаалж байна… ${count > 0 ? `${count.toLocaleString('mn-MN')} цэг` : ''}`
+            t('Ачаалж байна… {0}', count > 0 ? t('{0} цэг', count.toLocaleString(localeTag())) : '')
           )}
         </span>
       )}
       <span className="compare__stats nm-num">
         {stats && track && track.length > 0 && (
           <>
-            <b>{speed === null ? '—' : String(Math.round(speed))} км/ц</b>
-            <small title={track.truncated ? 'Хэт олон цэг — зөвхөн эхний хэсэг' : undefined}>
-              {stats.distanceKm.toLocaleString('mn-MN', { maximumFractionDigits: 1 })} км
-              {stats.maxSpeed !== null && ` · дээд ${String(Math.round(stats.maxSpeed))}`}
-              {track.truncated && ' · дутуу'}
+            <b>{t('{0} км/ц', speed === null ? '—' : String(Math.round(speed)))}</b>
+            <small title={track.truncated ? t('Хэт олон цэг — зөвхөн эхний хэсэг') : undefined}>
+              {t(
+                '{0} км{1}{2}',
+                stats.distanceKm.toLocaleString(localeTag(), { maximumFractionDigits: 1 }),
+                stats.maxSpeed !== null && t(' · дээд {0}', String(Math.round(stats.maxSpeed))),
+                track.truncated && t(' · дутуу'),
+              )}
             </small>
           </>
         )}
@@ -302,7 +306,7 @@ function Row({
       <button
         type="button"
         className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-        aria-label={`${name}: хасах`}
+        aria-label={t('{0}: хасах', name)}
         onClick={() => {
           onRemove(unitId);
         }}

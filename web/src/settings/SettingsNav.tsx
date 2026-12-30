@@ -1,4 +1,6 @@
+'use client';
 // Тохиргооны зүүн цэс (дизайн систем: ScreenSettings). Зөвхөн бэлэн хуудас — хэсэг нэмэгдэх бүрт энд нэмнэ.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import type { Module } from '@/billing/module-text';
 import { IfModule } from '@/shell/ModuleGate';
@@ -11,42 +13,42 @@ interface Item {
 
 export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] = [
   {
-    group: 'Миний',
+    group: t('Миний'),
     items: [
-      { href: '/settings/preferences', label: 'Цагийн бүс' },
-      { href: '/settings/sessions', label: 'Нэвтэрсэн төхөөрөмж' },
-      { href: '/settings/notifications', label: 'Миний мэдэгдэл', module: 'alerts' },
+      { href: '/settings/preferences', label: t('Дэлгэцийн тохиргоо') },
+      { href: '/settings/sessions', label: t('Нэвтэрсэн төхөөрөмж') },
+      { href: '/settings/notifications', label: t('Миний мэдэгдэл'), module: 'alerts' },
     ],
   },
   {
-    group: 'Байгууллага',
+    group: t('Байгууллага'),
     items: [
-      { href: '/settings/users', label: 'Хэрэглэгч' },
-      { href: '/settings/roles', label: 'Үүрэг' },
-      { href: '/settings/billing', label: 'Модуль, үнэ' },
-      { href: '/settings/invoices', label: 'Нэхэмжлэл' },
-      { href: '/settings/audit', label: 'Үйлдлийн бүртгэл' },
-      { href: '/settings/logins', label: 'Нэвтрэлтийн түүх' },
-      { href: '/settings/export', label: 'Өгөгдлөө татах' },
-      { href: '/settings/groups', label: 'Машины бүлэг' },
-      { href: '/settings/unit-fields', label: 'Машины нэмэлт талбар' },
-      { href: '/settings/unit-templates', label: 'Тохиргооны загвар' },
-      { href: '/settings/driver-fields', label: 'Жолоочийн нэмэлт талбар' },
-      { href: '/settings/place-fields', label: 'Цэгийн нэмэлт талбар' },
+      { href: '/settings/users', label: t('Хэрэглэгч') },
+      { href: '/settings/roles', label: t('Үүрэг') },
+      { href: '/settings/billing', label: t('Модуль, үнэ') },
+      { href: '/settings/invoices', label: t('Нэхэмжлэл') },
+      { href: '/settings/audit', label: t('Үйлдлийн бүртгэл') },
+      { href: '/settings/logins', label: t('Нэвтрэлтийн түүх') },
+      { href: '/settings/export', label: t('Өгөгдлөө татах') },
+      { href: '/settings/groups', label: t('Машины бүлэг') },
+      { href: '/settings/unit-fields', label: t('Машины нэмэлт талбар') },
+      { href: '/settings/unit-templates', label: t('Тохиргооны загвар') },
+      { href: '/settings/driver-fields', label: t('Жолоочийн нэмэлт талбар') },
+      { href: '/settings/place-fields', label: t('Цэгийн нэмэлт талбар') },
     ],
   },
   {
-    group: 'Төхөөрөмж',
-    items: [{ href: '/settings/installations', label: 'Суурилуулалт' }],
+    group: t('Төхөөрөмж'),
+    items: [{ href: '/settings/installations', label: t('Суурилуулалт') }],
   },
   {
-    group: 'Мэдэгдэл',
-    items: [{ href: '/settings/alert-rules', label: 'Анхааруулгын дүрэм', module: 'alerts' }],
+    group: t('Мэдэгдэл'),
+    items: [{ href: '/settings/alert-rules', label: t('Анхааруулгын дүрэм'), module: 'alerts' }],
   },
   {
-    group: 'Гадны систем',
+    group: t('Гадны систем'),
     items: [
-      { href: '/settings/api-keys', label: 'API түлхүүр', module: 'integration' },
+      { href: '/settings/api-keys', label: t('API түлхүүр'), module: 'integration' },
       { href: '/settings/webhooks', label: 'Webhook', module: 'integration' },
     ],
   },
@@ -54,7 +56,7 @@ export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] 
 
 export function SettingsNav({ current }: { current: string }) {
   return (
-    <nav className="settings__nav" aria-label="Тохиргоо">
+    <nav className="settings__nav" aria-label={t('Тохиргоо')}>
       {SETTINGS_NAV.map((g) => (
         <div key={g.group} className="settings__group">
           <div className="settings__grp">{g.group}</div>

@@ -1,5 +1,6 @@
 // Машины бүртгэлийн мэдээлэл (нэр, дугаар, төрөл, icon, өнгө) — `/api/v1/units` (BFF proxy). Төлөвөөс тусдаа:
 // байршил секунд тутам өөрчлөгддөг, бүртгэл ховор. Ачаалж чадахгүй бол газрын зураг анхдагч icon/өнгөөр ажилласаар.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import {
   AuthRequiredError,
@@ -70,14 +71,14 @@ export async function loadUnitRows<T>(
         cache: 'no-store',
       });
     } catch (err) {
-      throw new UnitsInfoError('Машинуудын бүртгэлийг татаж чадсангүй', { cause: err });
+      throw new UnitsInfoError(t('Машинуудын бүртгэлийг татаж чадсангүй'), { cause: err });
     }
     if (res.status === 401) throw new AuthRequiredError();
     const block = await tenantBlockOf(res);
     if (block) throw new TenantBlockedError(block);
-    if (!res.ok) throw new UnitsInfoError(`Машинуудын бүртгэл: HTTP ${String(res.status)}`);
+    if (!res.ok) throw new UnitsInfoError(t('Машинуудын бүртгэл: HTTP {0}', String(res.status)));
     const p = Page.safeParse(await res.json().catch(() => null));
-    if (!p.success) throw new UnitsInfoError('Машинуудын бүртгэл: хариуны хэлбэр буруу');
+    if (!p.success) throw new UnitsInfoError(t('Машинуудын бүртгэл: хариуны хэлбэр буруу'));
     for (const row of p.data.data) {
       const r = schema.safeParse(row);
       if (r.success) out.push(r.data);
@@ -85,7 +86,7 @@ export async function loadUnitRows<T>(
     cursor = p.data.next_cursor;
     if (!cursor) return out;
   }
-  throw new UnitsInfoError(`Машинуудын бүртгэл: ${String(MAX_PAGES)}-аас олон хуудас`);
+  throw new UnitsInfoError(t('Машинуудын бүртгэл: {0}-аас олон хуудас', String(MAX_PAGES)));
 }
 
 export function loadAllUnits(

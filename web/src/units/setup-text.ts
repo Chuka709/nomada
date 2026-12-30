@@ -1,4 +1,5 @@
 // Төхөөрөмжийг тохируулах алхмын бичвэр, команд бэлдэх. Командыг API өгнө (`DeviceSetup`), энд зөвхөн APN-ийг нөхнө.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, parse } from '@/geofences/geofence-api';
 
@@ -21,18 +22,18 @@ export const getDeviceSetup = async (modelId: string, fetchFn: typeof fetch = fe
   parse(Setup, await call(`device-models/${encodeURIComponent(modelId)}/setup`, {}, fetchFn));
 
 const TITLES: Record<string, string> = {
-  apn: 'SIM-ийн APN',
-  server: 'Nomada-гийн серверийн хаяг',
-  backup: 'Нөөц сервер',
-  gprs: 'Дата холболтыг асаах',
-  timezone: 'Цагийг UTC болгох',
-  interval: 'Байршил илгээх завсар',
-  interval_on: 'Илгээх завсар, асаалттай үед',
-  interval_off: 'Илгээх завсар, унтраалттай үед',
-  check: 'Тохиргоог буцааж шалгах',
+  apn: t('SIM-ийн APN'),
+  server: t('Nomada-гийн серверийн хаяг'),
+  backup: t('Нөөц сервер'),
+  gprs: t('Дата холболтыг асаах'),
+  timezone: t('Цагийг UTC болгох'),
+  interval: t('Байршил илгээх завсар'),
+  interval_on: t('Илгээх завсар, асаалттай үед'),
+  interval_off: t('Илгээх завсар, унтраалттай үед'),
+  check: t('Тохиргоог буцааж шалгах'),
 };
 /** API шинэ алхам нэмбэл команд нь нэргүй ч харагдана. */
-export const stepTitle = (key: string): string => TITLES[key] ?? 'Нэмэлт тохиргоо';
+export const stepTitle = (key: string): string => TITLES[key] ?? t('Нэмэлт тохиргоо');
 
 const APN = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/;
 export const validApn = (apn: string): boolean => APN.test(apn.trim());

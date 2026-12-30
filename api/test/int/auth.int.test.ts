@@ -149,15 +149,15 @@ describe('JWT guard', () => {
       app.inject({ method: 'PUT', url: '/v1/me/preferences', headers: { authorization: auth }, payload });
     const org = medium.tenant.timezone;
     const mine = async () => (await get('/v1/me', auth)).json<{ preferences: unknown }>().preferences;
-    expect(await mine()).toEqual({ timezone: org, own_timezone: null, organization_timezone: org });
+    expect(await mine()).toEqual({ timezone: org, own_timezone: null, organization_timezone: org, language: 'mn' });
     try {
       const saved = await put({ timezone: 'Europe/Moscow' });
       expect(saved.statusCode).toBe(200);
-      expect(saved.json()).toEqual({ timezone: 'Europe/Moscow', own_timezone: 'Europe/Moscow', organization_timezone: org });
+      expect(saved.json()).toEqual({ timezone: 'Europe/Moscow', own_timezone: 'Europe/Moscow', organization_timezone: org, language: 'mn' });
       expect(await mine()).toEqual(saved.json());
       const quiet = (await get('/v1/me/notifications', auth)).json<{ timezone: string }>();
       expect(quiet.timezone).toBe('Europe/Moscow');
-      for (const bad of [{ timezone: 'Mars/Base' }, { timezone: 'XYZ+7' }, { timezone: '' }, {}, { timezone: null, x: 1 }]) {
+      for (const bad of [{ timezone: 'Mars/Base' }, { timezone: 'XYZ+7' }, { timezone: '' }, {}, { timezone: null, x: 1 }, { language: 'de' }, { language: null }]) {
         expect((await put(bad)).statusCode, JSON.stringify(bad)).toBe(400);
       }
       expect(await mine()).toEqual(saved.json());

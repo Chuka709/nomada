@@ -1,5 +1,6 @@
 'use client';
 // Тохиргоо хуулах (M08): 1) юуг, 2) аль машинд, 3) юу өөрчлөгдөхийг хараад хуулна.
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -77,7 +78,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
         const status = err instanceof GeofencesError ? err.status : 0;
         const text = handle(err);
         setFailed({
-          text: status === 404 ? 'Машин олдсонгүй эсвэл харах эрх танд алга' : text,
+          text: status === 404 ? tr('Машин олдсонгүй эсвэл харах эрх танд алга') : text,
           forbidden: status === 403,
         });
       },
@@ -126,8 +127,8 @@ export default function CopySettings({ unitId }: { unitId: string }) {
     <div className="unit-form">
       <div className="nm-pagehead">
         <h1>
-          <span className="nm-crumbs" aria-label="Зам">
-            <Link href="/units">Машинууд</Link>
+          <span className="nm-crumbs" aria-label={tr('Зам#хуудас')}>
+            <Link href="/units">{tr('Машинууд')}</Link>
             <span aria-hidden="true">/</span>
             {loaded && (
               <>
@@ -136,7 +137,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
               </>
             )}
           </span>{' '}
-          Тохиргоо хуулах
+          {tr('Тохиргоо хуулах')}
         </h1>
       </div>
       <div className="unit-form__wrap">
@@ -146,7 +147,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
               block={block}
               loading={loaded === null}
               failed={failed}
-              forbidden="Тохиргоо хуулахад машин тохируулах эрх хэрэгтэй"
+              forbidden={tr('Тохиргоо хуулахад машин тохируулах эрх хэрэгтэй')}
               retry={() => {
                 setVersion((n) => n + 1);
               }}
@@ -158,9 +159,9 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             {done !== null && (
               <div className="nm-notice nm-notice--info uc-done" role="status" ref={outcome}>
                 <div>
-                  <div className="nm-notice__title">{done} машинд хууллаа</div>
+                  <div className="nm-notice__title">{tr('{0} машинд хууллаа', done)}</div>
                   <Link href="/units" className="units-page__track">
-                    Машинууд руу буцах
+                    {tr('Машинууд руу буцах')}
                   </Link>
                 </div>
               </div>
@@ -168,19 +169,21 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             {savedAs && (
               <div className="nm-notice nm-notice--info uc-done" role="status" ref={outcome}>
                 <div>
-                  <div className="nm-notice__title">«{savedAs.name}» загварт хадгаллаа</div>
+                  <div className="nm-notice__title">{tr('«{0}» загварт хадгаллаа', savedAs.name)}</div>
                   <Link href={`/settings/unit-templates/${savedAs.id}`} className="units-page__track">
-                    Машинуудад хэрэглэх
+                    {tr('Машинуудад хэрэглэх')}
                   </Link>
                 </div>
               </div>
             )}
             <section className="nm-formsec">
               <div>
-                <h2>Юуг хуулах</h2>
+                <h2>{tr('Юуг хуулах')}</h2>
                 <p>
-                  «{loaded.name}» машины хадгалсан утга. Нэр, дугаар, VIN, бүлэг, төхөөрөмж хуулагдахгүй, хоосон
-                  талбарыг ч хуулахгүй.
+                  {tr(
+                    '«{0}» машины хадгалсан утга. Нэр, дугаар, VIN, бүлэг, төхөөрөмж хуулагдахгүй, хоосон талбарыг ч хуулахгүй.',
+                    loaded.name,
+                  )}
                 </p>
               </div>
               <Options list={loaded.options} keys={keys} busy={busy !== null} onPick={pick} />
@@ -188,8 +191,12 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             {loaded.sensors.length > 0 && (
               <section className="nm-formsec">
                 <div>
-                  <h2>Мэдрэгч</h2>
-                  <p>Ижил нэртэй мэдрэгч байвал засна, байхгүй бол нэмнэ. Тухайн машины бусад мэдрэгч хэвээр үлдэнэ.</p>
+                  <h2>{tr('Мэдрэгч')}</h2>
+                  <p>
+                    {tr(
+                      'Ижил нэртэй мэдрэгч байвал засна, байхгүй бол нэмнэ. Тухайн машины бусад мэдрэгч хэвээр үлдэнэ.',
+                    )}
+                  </p>
                 </div>
                 <div>
                   <Options list={sensorOptions(loaded.sensors)} keys={keys} busy={busy !== null} onPick={pick} />
@@ -208,12 +215,16 @@ export default function CopySettings({ unitId }: { unitId: string }) {
                             });
                           }}
                         />
-                        <span>Тохируулгын хүснэгтийг хамт хуулах</span>
+                        <span>{tr('Тохируулгын хүснэгтийг хамт хуулах')}</span>
                       </label>
                       <p className="nm-muted">
                         {calibration
-                          ? 'Сонгосон машинууд яг ижил сав, ижил мэдрэгчтэй байх ёстой. Тэдний одоогийн хүснэгт солигдоно.'
-                          : 'Савны хүснэгт машин бүрд өөр байдаг. Шинэ мэдрэгч нэгжгүй, самбарт харагдахгүй нэмэгдэнэ: хүснэгтийг нь машин бүрд оруулна уу.'}
+                          ? tr(
+                              'Сонгосон машинууд яг ижил сав, ижил мэдрэгчтэй байх ёстой. Тэдний одоогийн хүснэгт солигдоно.',
+                            )
+                          : tr(
+                              'Савны хүснэгт машин бүрд өөр байдаг. Шинэ мэдрэгч нэгжгүй, самбарт харагдахгүй нэмэгдэнэ: хүснэгтийг нь машин бүрд оруулна уу.',
+                            )}
                       </p>
                     </div>
                   )}
@@ -222,8 +233,8 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             )}
             <section className="nm-formsec">
               <div>
-                <h2>Аль машинд</h2>
-                <p>Нэг удаад {MAX_COPY} хүртэл машин.</p>
+                <h2>{tr('Аль машинд')}</h2>
+                <p>{tr('Нэг удаад {0} хүртэл машин.', MAX_COPY)}</p>
               </div>
               <UnitPicker
                 units={loaded.units.filter((u) => u.id !== unitId)}
@@ -241,11 +252,13 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             {preview && (
               <section className="nm-formsec" aria-live="polite" ref={outcome}>
                 <div>
-                  <h2>Юу өөрчлөгдөх</h2>
+                  <h2>{tr('Юу өөрчлөгдөх')}</h2>
                   <p>
-                    {preview.changed.length} машин өөрчлөгдөнө
-                    {preview.unchanged > 0 ? `, ${String(preview.unchanged)} нь аль хэдийн ижил` : ''}. Өмнөх утгыг
-                    автоматаар буцаахгүй.
+                    {tr(
+                      '{0} машин өөрчлөгдөнө{1}. Өмнөх утгыг автоматаар буцаахгүй.',
+                      preview.changed.length,
+                      preview.unchanged > 0 ? tr(', {0} нь аль хэдийн ижил', String(preview.unchanged)) : '',
+                    )}
                   </p>
                 </div>
                 <Changes result={preview} loaded={loaded} calibration={tables && calibration} />
@@ -261,7 +274,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
           </span>
         )}
         <Link href={`/units/${unitId}`} className="nm-btn nm-btn--secondary">
-          Болих
+          {tr('Болих')}
         </Link>
         <button
           type="button"
@@ -271,7 +284,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             setSaving(true);
           }}
         >
-          Загвар болгож хадгалах
+          {tr('Загвар болгож хадгалах')}
         </button>
         {preview && preview.changed.length > 0 ? (
           <button
@@ -280,7 +293,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             disabled={busy !== null}
             onClick={() => void run(false)}
           >
-            {busy === 'copy' ? 'Хуулж байна…' : `${String(preview.changed.length)} машинд хуулах`}
+            {busy === 'copy' ? tr('Хуулж байна…') : tr('{0} машинд хуулах', String(preview.changed.length))}
           </button>
         ) : (
           <button
@@ -289,7 +302,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             disabled={!ready || !canCheck || preview !== null}
             onClick={() => void run(true)}
           >
-            {busy === 'check' ? 'Шалгаж байна…' : 'Өөрчлөлтийг харах'}
+            {busy === 'check' ? tr('Шалгаж байна…') : tr('Өөрчлөлтийг харах')}
           </button>
         )}
       </div>

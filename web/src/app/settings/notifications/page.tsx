@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { ModuleGate } from '@/shell/ModuleGate';
@@ -8,7 +9,7 @@ import { readSession, SESSION_COOKIE } from '@/server/session';
 import { SettingsNav } from '@/settings/SettingsNav';
 import MyNotificationsSettings from '@/notifications/MyNotificationsSettings';
 
-export const metadata: Metadata = { title: 'Миний мэдэгдэл — Nomada' };
+export const generateMetadata = pageTitle(t('Миний мэдэгдэл'));
 export const dynamic = 'force-dynamic';
 
 const PATH = '/settings/notifications';

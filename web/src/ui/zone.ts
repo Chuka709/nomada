@@ -1,5 +1,6 @@
 // Цагийн бүс (M09). Хоёр төрөл: хэрэглэгчийнх — дэлгэцийн цаг, «өнөөдөр»; байгууллагынх — тайлан, захиалга, маршрутын өдөр.
 // Утгыг cookie-д хадгална: хуудасны эхний зурагдалтаас зөв цагаар гарна. Нэвтрэхэд сервер, дараа нь `/v1/me` бүрт шинэчлэгдэнэ.
+import { t } from '@/i18n/t';
 
 export const ZONE_COOKIE = 'nomada_zone';
 export const ZONE_MAX_AGE_SEC = 365 * 86_400;
@@ -99,7 +100,7 @@ export function rememberZones(z: Zones): void {
   document.cookie = `${ZONE_COOKIE}=${encodeURIComponent(zoneCookie(z))}; path=/; max-age=${String(ZONE_MAX_AGE_SEC)}; samesite=lax${secure}`;
 }
 
-const NAMES: Record<string, string> = { 'Asia/Ulaanbaatar': 'Улаанбаатар', 'Asia/Hovd': 'Ховд' };
+const NAMES: Record<string, string> = { 'Asia/Ulaanbaatar': t('Улаанбаатар'), 'Asia/Hovd': t('Ховд') };
 export const MONGOLIA: readonly string[] = Object.keys(NAMES);
 /** «UTC+8», «UTC+5:30»; хөтөч танихгүй бүс бол нэр нь. */
 export function offsetText(tz: string, now: number): string {

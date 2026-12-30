@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Inject, Put, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, Inject, Put, UnprocessableEntityException } from '@nestjs/common';
 import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
 import type { Flag } from '../access/flags';
@@ -7,12 +7,17 @@ import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { AllowInactiveTenant, CurrentPrincipal, type Principal, SupportView, type TenantStatus } from './principal';
 
+export const LANGUAGES = ['mn', 'en', 'ru'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
 /** OpenAPI `MyPreferences`. */
 export interface PreferencesView {
   /** Үйлчилж байгаа нь: өөрийнх эсвэл байгууллагынх. */
   timezone: string;
   own_timezone: string | null;
   organization_timezone: string;
+  /** Интерфейсийн хэл (ADR-0031). `languages` функцгүй байгууллагад үргэлж `mn`. */
+  language: Language;
 }
 
 /** OpenAPI `Me` (schemas/openapi/v1/components/resources.yaml) — гэрээний бусад талбартай адил snake_case. */
@@ -43,15 +48,21 @@ export function isTimezone(name: string): boolean {
   }
 }
 
-const PreferencesBody = z.strictObject({
-  timezone: z.string().max(64).refine(isTimezone, { error: 'timezone: IANA нэр (жишээ нь Asia/Hovd) эсвэл null' }).nullable(),
-});
-const GET_SQL = `SELECT coalesce(u.timezone, t.timezone) AS timezone, u.timezone AS own_timezone, t.timezone AS organization_timezone
+// Ирээгүй талбар хэвээр үлдэнэ.
+const PreferencesBody = z
+  .strictObject({
+    timezone: z.string().max(64).refine(isTimezone, { error: 'timezone: IANA нэр (жишээ нь Asia/Hovd) эсвэл null' }).nullable().optional(),
+    language: z.enum(LANGUAGES, { error: 'language: mn, en эсвэл ru' }).optional(),
+  })
+  .refine((b) => b.timezone !== undefined || b.language !== undefined, { error: 'timezone эсвэл language заавал' });
+const GET_SQL = `SELECT coalesce(u.timezone, t.timezone) AS timezone, u.timezone AS own_timezone, t.timezone AS organization_timezone,
+         CASE WHEN $3 THEN coalesce(u.language, 'mn') ELSE 'mn' END AS language
     FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = $1 AND u.id = $2`;
-const PUT_SQL = 'UPDATE users SET timezone = $3 WHERE tenant_id = $1 AND id = $2';
+const PUT_SQL = `UPDATE users SET timezone = CASE WHEN $3 THEN $4 ELSE timezone END, language = coalesce($5, language)
+  WHERE tenant_id = $1 AND id = $2`;
 
 async function preferences(tx: TenantTx, p: Principal): Promise<PreferencesView> {
-  const [row] = await tx.query<PreferencesView & Record<string, unknown>>(GET_SQL, [p.tenantId, p.userId]);
+  const [row] = await tx.query<PreferencesView & Record<string, unknown>>(GET_SQL, [p.tenantId, p.userId, p.flags.includes('languages')]);
   if (!row) throw new Error('preferences: нэвтэрсэн хэрэглэгчийн мөр алга');
   return row;
 }
@@ -88,9 +99,13 @@ export class MeController {
   async setPreferences(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<PreferencesView> {
     const r = PreferencesBody.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+    const { timezone, language } = r.data;
+    // Монгол руу буцахыг функц унтарсан ч зөвшөөрнө.
+    if (language !== undefined && language !== 'mn' && !p.flags.includes('languages'))
+      throw new ForbiddenException('Хэлний сонголт танай байгууллагад нээгдээгүй байна');
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
-        await tx.query(PUT_SQL, [p.tenantId, p.userId, r.data.timezone]);
+        await tx.query(PUT_SQL, [p.tenantId, p.userId, timezone !== undefined, timezone ?? null, language ?? null]);
         return preferences(tx, p);
       });
     } catch (err) {

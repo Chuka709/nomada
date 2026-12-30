@@ -1,4 +1,5 @@
 // Нэг машины тохиргоог бусад руу хуулах (M08, `POST /v1/units/{id}/copy-settings`).
+import { localeTag, t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 import type { Sensor } from '@/sensors/sensor-api';
@@ -13,17 +14,17 @@ export const MAX_COPY = 500;
 export const MAX_SENSOR_ROWS = 2000;
 
 export const COPY_FIELDS = [
-  ['type', 'Төрөл'],
-  ['make', 'Марк'],
-  ['model', 'Загвар'],
-  ['year', 'Он'],
-  ['fuel_type', 'Түлш'],
-  ['capacity_kg', 'Даац'],
-  ['stop_min_minutes', 'Зогсолтын доод хугацаа'],
-  ['stop_speed_kmh', 'Хөдөлгөөнгүй гэж үзэх хурд'],
-  ['icon', 'Газрын зургийн дүрс'],
-  ['color', 'Өнгө'],
-  ['ignition_sensor', 'Асаалтын мэдрэгч'],
+  ['type', t('Төрөл')],
+  ['make', t('Марк')],
+  ['model', t('Загвар')],
+  ['year', t('Он')],
+  ['fuel_type', t('Түлш')],
+  ['capacity_kg', t('Даац')],
+  ['stop_min_minutes', t('Зогсолтын доод хугацаа')],
+  ['stop_speed_kmh', t('Хөдөлгөөнгүй гэж үзэх хурд')],
+  ['icon', t('Газрын зургийн дүрс')],
+  ['color', t('Өнгө')],
+  ['ignition_sensor', t('Асаалтын мэдрэгч')],
 ] as const;
 export type CopyField = (typeof COPY_FIELDS)[number][0];
 /** Машин бүрд өөр байж болох тул автоматаар сонгохгүй. */
@@ -43,20 +44,20 @@ export interface CopyOption {
 }
 
 export function valueText(key: string, v: unknown, defs: readonly FieldDef[]): string {
-  if (v === null || v === undefined || v === '') return 'хоосон';
+  if (v === null || v === undefined || v === '') return t('хоосон');
   if (key.startsWith(CUSTOM)) {
     const def = defs.find((d) => d.key === key.slice(CUSTOM.length));
     return def ? formatCustom(def, v) : '—';
   }
-  if (key === 'capacity_kg' && typeof v === 'number') return `${(v / 1000).toLocaleString('mn-MN')} тн`;
+  if (key === 'capacity_kg' && typeof v === 'number') return t('{0} тн', (v / 1000).toLocaleString(localeTag()));
   const s = typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
-  if (key === 'stop_min_minutes') return `${s} мин`;
-  if (key === 'stop_speed_kmh') return `${s} км/ц`;
+  if (key === 'stop_min_minutes') return t('{0} мин', s);
+  if (key === 'stop_speed_kmh') return t('{0} км/ц', s);
   if (key === 'type') return UNIT_TYPES.find(([k]) => k === s)?.[1] ?? s;
   if (key === 'fuel_type') return FUEL_LABEL[s] ?? s;
   if (key === 'color') return UNIT_COLORS.find((c) => c.key === s)?.label ?? s;
   if (key === 'icon') return isUnitIconKey(s) ? UNIT_ICONS[s].label : s;
-  if (key === 'ignition_sensor') return s === 'none' ? 'Холбогдоогүй' : 'Холбогдсон';
+  if (key === 'ignition_sensor') return s === 'none' ? t('Холбогдоогүй') : t('Холбогдсон');
   return s;
 }
 export const labelOf = (key: string, defs: readonly FieldDef[]): string =>
@@ -78,19 +79,19 @@ export const sensorOptions = (sensors: readonly Sensor[]): CopyOption[] =>
   sensors.map((s) => ({
     key: `${SENSOR}${s.id}`,
     label: s.name,
-    value: s.sources.map((x) => x.param).join(', ') + (hasTable(s) ? ' · тохируулгын хүснэгттэй' : ''),
+    value: s.sources.map((x) => x.param).join(', ') + (hasTable(s) ? t(' · тохируулгын хүснэгттэй') : ''),
     preselect: true,
   }));
 export const pickedSensors = (keys: readonly string[], sensors: readonly Sensor[]): Sensor[] =>
   sensors.filter((s) => keys.includes(`${SENSOR}${s.id}`));
 
 const PART_LABEL: Record<string, string> = {
-  kind: 'төрөл',
-  unit: 'нэгж',
-  sources: 'параметр',
-  only_ignition_on: 'асаалтын нөхцөл',
-  calibrations: 'тохируулга',
-  show: 'самбарт харуулах эсэх',
+  kind: t('төрөл'),
+  unit: t('нэгж'),
+  sources: t('параметр'),
+  only_ignition_on: t('асаалтын нөхцөл'),
+  calibrations: t('тохируулга'),
+  show: t('самбарт харуулах эсэх'),
 };
 /** Мэдрэгчийн өөрчлөлт: «Түлш: шинээр нэмнэ». Мэдрэгч биш талбар бол null. */
 export function sensorChange(
@@ -100,13 +101,13 @@ export function sensorChange(
 ): { name: string; text: string } | null {
   if (!c.field.startsWith(SENSOR)) return null;
   const s = sensors.find((x) => `${SENSOR}${x.id}` === c.field);
-  const name = s?.name ?? 'Мэдрэгч';
+  const name = s?.name ?? t('Мэдрэгч');
   if (!Array.isArray(c.from)) {
     const bare = s !== undefined && hasTable(s) && !calibration;
-    return { name, text: bare ? 'шинээр нэмнэ, хүснэгтийг нь дараа оруулна' : 'шинээр нэмнэ' };
+    return { name, text: bare ? t('шинээр нэмнэ, хүснэгтийг нь дараа оруулна') : t('шинээр нэмнэ') };
   }
-  const parts = c.from.map((p) => PART_LABEL[String(p)] ?? 'тохиргоо');
-  return { name, text: `${parts.join(', ')} солигдоно` };
+  const parts = c.from.map((p) => PART_LABEL[String(p)] ?? t('тохиргоо'));
+  return { name, text: t('{0} солигдоно', parts.join(', ')) };
 }
 
 /** Сонгосон бүлэг ба дэд бүлгүүдийн машин. */

@@ -1,5 +1,6 @@
 'use client';
 // Суурь газрын зураг + машины давхарга. Төлөвийг `useLiveUnits` store-д хийнэ; газрын зураг store-ийг шууд сонсоно.
+import { t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -216,15 +217,15 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
                     writePref(LIST_KEY, 'on');
                   }}
                 >
-                  Жагсаалт
+                  {t('Жагсаалт')}
                 </button>
               </div>
             )}
-            <div className="nm-segmented" role="group" aria-label="Машиныг харуулах">
+            <div className="nm-segmented" role="group" aria-label={t('Машиныг харуулах')}>
               {(
                 [
-                  ['type', 'Төрөл'],
-                  ['status', 'Төлөв'],
+                  ['type', t('Төрөл')],
+                  ['status', t('Төлөв')],
                 ] as const
               ).map(([v, label]) => (
                 <button
@@ -243,12 +244,12 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
               <button
                 type="button"
                 aria-pressed={clustered}
-                title="Ойролцоо машинуудыг нэг бөмбөлөг болгож тоог харуулна"
+                title={t('Ойролцоо машинуудыг нэг бөмбөлөг болгож тоог харуулна')}
                 onClick={() => {
                   writePref(CLUSTER_KEY, clustered ? 'off' : 'on');
                 }}
               >
-                Бүлэглэх
+                {t('Бүлэглэх')}
               </button>
             </div>
             <IfModule module="alerts">
@@ -256,7 +257,7 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
             </IfModule>
             <GeofenceToggle map={map} kind="places" />
             <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/multi">
-              Зэрэг харах
+              {t('Зэрэг харах')}
             </Link>
           </div>
         )}
@@ -305,7 +306,7 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
         {error ? (
           <div className="nm-notice nm-notice--danger map-error" role="alert">
             <div>
-              <div className="nm-notice__title">Машинуудыг ачаалж чадсангүй</div>
+              <div className="nm-notice__title">{t('Машинуудыг ачаалж чадсангүй')}</div>
               {error}
             </div>
           </div>

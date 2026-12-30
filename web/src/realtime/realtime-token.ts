@@ -1,5 +1,6 @@
 // Centrifugo-гийн холболтын токен: `POST /api/v1/realtime/token` (BFF proxy → API). Токен 10 мин хүчинтэй,
 // хэрэглэгчийн эрхийн сувгуудад (tenant-ийн эсвэл олгосон бүлгүүдийн, ADR-0011); эрх хүрэхгүй бол API 403.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { AuthRequiredError } from '@/units/load-states';
 
@@ -14,7 +15,7 @@ export type RealtimeToken = z.infer<typeof TokenResponse>;
 
 export class RealtimeForbiddenError extends Error {
   constructor() {
-    super('Бодит цагийн шинэчлэл энэ хэрэглэгчид нээгдээгүй');
+    super(t('Бодит цагийн шинэчлэл энэ хэрэглэгчид нээгдээгүй'));
     this.name = 'RealtimeForbiddenError';
   }
 }
@@ -33,8 +34,8 @@ export async function fetchRealtimeToken(
   });
   if (res.status === 401) throw new AuthRequiredError();
   if (res.status === 403) throw new RealtimeForbiddenError();
-  if (!res.ok) throw new Error(`Бодит цагийн токен: HTTP ${String(res.status)}`);
+  if (!res.ok) throw new Error(t('Бодит цагийн токен: HTTP {0}', String(res.status)));
   const r = TokenResponse.safeParse(await res.json());
-  if (!r.success) throw new Error('Бодит цагийн токен: хариуны хэлбэр буруу');
+  if (!r.success) throw new Error(t('Бодит цагийн токен: хариуны хэлбэр буруу'));
   return r.data;
 }

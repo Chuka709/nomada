@@ -1,6 +1,7 @@
 'use client';
 // Цагийн шугамын доорх мэдрэгчийн мөр: параметр сонгох, график, курсорын мөчийн утга. Тоглуулагчийн grid-ийн
 // гурван нүд болж ордог тул график нь дээрх цагийн шугамтай яг тэгш байрлана.
+import { t } from '@/i18n/t';
 import { useEffect, useMemo, useState } from 'react';
 import { formatParam, loadParams, loadSeries, type SeriesPoint } from '@/messages/messages-api';
 import { AuthRequiredError } from '@/units/load-states';
@@ -66,7 +67,7 @@ export default function SensorLane({
       (err: unknown) => {
         if (ctl.signal.aborted) return;
         if (err instanceof AuthRequiredError) onAuthRequired();
-        else setSeries({ name, error: err instanceof Error ? err.message : 'Ачаалж чадсангүй' });
+        else setSeries({ name, error: err instanceof Error ? err.message : t('Ачаалж чадсангүй') });
       },
     );
     return () => {
@@ -85,7 +86,7 @@ export default function SensorLane({
     <>
       <select
         className="nm-select track__sensor"
-        aria-label="Мэдрэгч"
+        aria-label={t('Мэдрэгч')}
         value={name}
         onChange={(e) => {
           const v = e.target.value;
@@ -97,7 +98,7 @@ export default function SensorLane({
           }
         }}
       >
-        <option value="">Мэдрэгч…</option>
+        <option value="">{t('Мэдрэгч…')}</option>
         {names.map((n) => (
           <option key={n} value={n} title={n}>
             {sensorLabel(n)}
@@ -120,14 +121,18 @@ export default function SensorLane({
               </svg>
             ) : (
               <span className="track__lane-note" role="status">
-                {current && 'error' in current ? current.error : data ? 'Энэ хугацаанд утга алга' : 'Ачаалж байна…'}
+                {current && 'error' in current
+                  ? current.error
+                  : data
+                    ? t('Энэ хугацаанд утга алга')
+                    : t('Ачаалж байна…')}
               </span>
             )}
           </div>
           <span className="track__now nm-num">
             {now === null ? '—' : sensorValue(name, now)}
             {chart && chart.max > chart.min && (
-              <small title="Хугацааны бага – их утга">
+              <small title={t('Хугацааны бага – их утга')}>
                 {formatParam(chart.min)} – {formatParam(chart.max)}
               </small>
             )}

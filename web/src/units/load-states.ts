@@ -1,4 +1,5 @@
 // Хэрэглэгчийн харж болох бүх машины сүүлийн төлөв: `/api/v1/states`-ийг cursor-оор дуустал (BFF proxy).
+import { t } from '@/i18n/t';
 import { parseStates, StatePage, type UnitState } from './unit-state';
 
 export const PAGE_LIMIT = 1000;
@@ -8,7 +9,7 @@ export const REQUEST_TIMEOUT_MS = 15_000;
 
 export class AuthRequiredError extends Error {
   constructor() {
-    super('Нэвтрэх шаардлагатай');
+    super(t('Нэвтрэх шаардлагатай'));
     this.name = 'AuthRequiredError';
   }
 }
@@ -22,7 +23,7 @@ const BLOCK_CODES: Record<string, TenantBlock> = {
 
 export class TenantBlockedError extends Error {
   constructor(readonly block: TenantBlock) {
-    super(block === 'soft_blocked' ? 'Төлбөр хоцорсон' : 'Эрх түдгэлзсэн');
+    super(block === 'soft_blocked' ? t('Төлбөр хоцорсон') : t('Эрх түдгэлзсэн'));
     this.name = 'TenantBlockedError';
   }
 }
@@ -63,26 +64,26 @@ export async function loadAllStates(
         cache: 'no-store',
       });
     } catch (err) {
-      throw new StatesError('Машинуудын байршлыг татаж чадсангүй (сүлжээ эсвэл хугацаа хэтэрсэн)', { cause: err });
+      throw new StatesError(t('Машинуудын байршлыг татаж чадсангүй (сүлжээ эсвэл хугацаа хэтэрсэн)'), { cause: err });
     }
     if (res.status === 401) throw new AuthRequiredError();
     const block = await tenantBlockOf(res);
     if (block) throw new TenantBlockedError(block);
-    if (res.status === 403) throw new StatesError('Машинуудын байршлыг харах эрхгүй байна');
-    if (!res.ok) throw new StatesError(`Машинуудын байршил: HTTP ${String(res.status)}`);
+    if (res.status === 403) throw new StatesError(t('Машинуудын байршлыг харах эрхгүй байна'));
+    if (!res.ok) throw new StatesError(t('Машинуудын байршил: HTTP {0}', String(res.status)));
     let body: unknown;
     try {
       body = await res.json();
     } catch (err) {
-      throw new StatesError('Машинуудын байршил: хариу JSON биш', { cause: err });
+      throw new StatesError(t('Машинуудын байршил: хариу JSON биш'), { cause: err });
     }
     const p = StatePage.safeParse(body);
-    if (!p.success) throw new StatesError('Машинуудын байршил: хариуны хэлбэр буруу');
+    if (!p.success) throw new StatesError(t('Машинуудын байршил: хариуны хэлбэр буруу'));
     const parsed = parseStates(p.data.data);
     states.push(...parsed.states);
     rejected += parsed.rejected;
     cursor = p.data.next_cursor;
     if (!cursor) return { states, rejected };
   }
-  throw new StatesError(`Машинуудын байршил: ${String(MAX_PAGES)}-аас олон хуудас`);
+  throw new StatesError(t('Машинуудын байршил: {0}-аас олон хуудас', String(MAX_PAGES)));
 }

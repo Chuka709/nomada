@@ -1,5 +1,7 @@
+'use client';
 // Дээд цэс (дизайн систем: ScreenMonitoring). Server Component; зөвхөн хэрэглэгчийн цэс client. Цэсэнд зөвхөн бэлэн хуудас гарна:
 // хийгдээгүй хэсэг (Түүх, Тайлан, …) 404 руу хөтлөхгүйн тулд нуугдана, хуудас нэмэгдэх бүрт NAV-д нэмнэ.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
 import { AnnouncementBar } from '@/announcements/AnnouncementBar';
@@ -13,14 +15,14 @@ import { LogoutForm } from './LogoutForm';
 import { IfModule } from './ModuleGate';
 
 export const NAV: readonly { href: string; label: string; module?: Module }[] = [
-  { href: '/map', label: 'Газрын зураг' },
-  { href: '/units', label: 'Машинууд' },
-  { href: '/drivers', label: 'Жолооч' },
-  { href: '/orders', label: 'Захиалга', module: 'delivery' },
-  { href: '/routes', label: 'Маршрут', module: 'delivery' },
-  { href: '/geofences', label: 'Геозон', module: 'alerts' },
-  { href: '/places', label: 'Цэг' },
-  { href: '/reports', label: 'Тайлан', module: 'reports' },
+  { href: '/map', label: t('Газрын зураг') },
+  { href: '/units', label: t('Машинууд') },
+  { href: '/drivers', label: t('Жолооч') },
+  { href: '/orders', label: t('Захиалга'), module: 'delivery' },
+  { href: '/routes', label: t('Маршрут'), module: 'delivery' },
+  { href: '/geofences', label: t('Геозон'), module: 'alerts' },
+  { href: '/places', label: t('Цэг') },
+  { href: '/reports', label: t('Тайлан'), module: 'reports' },
 ];
 
 /** Имэйлээс 2 үсэг (нэр одоогоор session-д байхгүй). */
@@ -37,7 +39,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
     <>
       <header className="nm-topbar">
         <Logo />
-        <nav aria-label="Үндсэн">
+        <nav aria-label={t('Үндсэн')}>
           {NAV.map((n) => {
             const link = (
               <Link key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined}>
@@ -63,8 +65,8 @@ export function TopBar({ current, email }: { current: string; email: string }) {
         <Link
           href="/settings/unit-fields"
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link"
-          aria-label="Тохиргоо"
-          title="Тохиргоо"
+          aria-label={t('Тохиргоо')}
+          title={t('Тохиргоо')}
           aria-current={current.startsWith('/settings') ? 'page' : undefined}
         >
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
@@ -81,11 +83,11 @@ export function TopBar({ current, email }: { current: string; email: string }) {
         <AccountMenu initials={initials(email)}>
           <div className="app-account__who">{email}</div>
           <Link href="/settings/preferences" className="nm-btn nm-btn--ghost nm-btn--sm">
-            Миний тохиргоо
+            {t('Миний тохиргоо')}
           </Link>
           <LogoutForm>
             <button type="submit" className="nm-btn nm-btn--ghost nm-btn--sm">
-              Гарах
+              {t('Гарах')}
             </button>
           </LogoutForm>
         </AccountMenu>

@@ -1,5 +1,6 @@
 'use client';
 // Баримт нэмэх, сунгах, засах цонх. Хавсралт нь хадгалах үед илгээгдэнэ: «Болих» дарвал юу ч өөрчлөгдөхгүй.
+import { t } from '@/i18n/t';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GeofencesError } from '@/geofences/geofence-api';
@@ -34,8 +35,8 @@ export type Editing =
   | { what: 'edit'; doc: UnitDocument };
 
 const TITLE_HINT: Partial<Record<Kind, string>> = {
-  permit: 'Жишээ нь: Хот хооронд, Аюултай ачаа',
-  insurance: 'Хэд хэдэн даатгалтай бол ялгах нэр',
+  permit: t('Жишээ нь: Хот хооронд, Аюултай ачаа'),
+  insurance: t('Хэд хэдэн даатгалтай бол ялгах нэр'),
 };
 const SHOWN = 100;
 
@@ -84,7 +85,7 @@ export default function DocumentDialog({
       setErrors(p.errors);
       return;
     }
-    setBusy('Хадгалж байна…');
+    setBusy(t('Хадгалж байна…'));
     setError(null);
     try {
       const doc = saved ? await updateDocument(saved.id, p.body) : await createDocument(unit.id, p.body);
@@ -98,7 +99,7 @@ export default function DocumentDialog({
         setDropped((d) => d.filter((x) => x !== f));
       }
       for (const [i, f] of staged.entries()) {
-        setBusy(staged.length > 1 ? `Файл ${String(i + 1)}/${String(staged.length)}…` : 'Файл илгээж байна…');
+        setBusy(staged.length > 1 ? t('Файл {0}/{1}…', String(i + 1), String(staged.length)) : t('Файл илгээж байна…'));
         const made = await addFile(doc.id, await prepareFile(f));
         setKept((k) => [...k, made]);
         setStaged((s) => s.filter((x) => x !== f));
@@ -113,8 +114,8 @@ export default function DocumentDialog({
     editing.what === 'edit'
       ? documentName(editing.doc)
       : editing.what === 'renew'
-        ? `${documentName(editing.doc)}: сунгах`
-        : 'Баримт нэмэх';
+        ? t('{0}: сунгах', documentName(editing.doc))
+        : t('Баримт нэмэх');
   const text = (k: 'number' | 'issuer' | 'title', label: string, max: number, hint?: string) => (
     <Field label={label} error={errors[k]} hint={hint}>
       {(id, bad) => (
@@ -175,10 +176,12 @@ export default function DocumentDialog({
         ) : (
           <p className="nm-muted docs-dialog__unit">
             {unit?.name}
-            {editing.what === 'renew' && editing.doc.expires_on ? ` · одоогийн хугацаа: ${editing.doc.expires_on}` : ''}
+            {editing.what === 'renew' && editing.doc.expires_on
+              ? t(' · одоогийн хугацаа: {0}', editing.doc.expires_on)
+              : ''}
           </p>
         )}
-        <Field label="Төрөл">
+        <Field label={t('Төрөл')}>
           {(id) => (
             <select
               id={id}
@@ -198,16 +201,16 @@ export default function DocumentDialog({
           )}
         </Field>
         {((!renewing && (v.kind === 'permit' || v.kind === 'insurance' || v.kind === 'other')) || v.title !== '') &&
-          text('title', 'Баримтын нэр', 100, TITLE_HINT[v.kind])}
+          text('title', t('Баримтын нэр'), 100, TITLE_HINT[v.kind])}
         <div className="docs-dialog__pair">
-          {date('issued_on', 'Олгосон')}
-          {date('expires_on', 'Дуусах', 'Хүчинтэй сүүлийн өдөр')}
+          {date('issued_on', t('Олгосон'))}
+          {date('expires_on', t('Дуусах'), t('Хүчинтэй сүүлийн өдөр'))}
         </div>
         <div className="docs-dialog__pair">
-          {text('number', 'Дугаар', 100)}
-          {text('issuer', 'Олгосон байгууллага', 200)}
+          {text('number', t('Дугаар'), 100)}
+          {text('issuer', t('Олгосон байгууллага'), 200)}
         </div>
-        <Field label="Тэмдэглэл">
+        <Field label={t('Тэмдэглэл')}>
           {(id) => (
             <textarea
               id={id}
@@ -223,44 +226,44 @@ export default function DocumentDialog({
         </Field>
         <div className="nm-field">
           <span className="nm-field__label">
-            Файл <span className="nm-opt">· PDF эсвэл зураг</span>
+            {t('Файл')} <span className="nm-opt">{t('· PDF эсвэл зураг')}</span>
           </span>
           {(kept.length > 0 || staged.length > 0) && (
             <ul className="docs-files">
               {kept.map((f, i) => (
                 <li key={f.id}>
                   <span>
-                    {f.content_type === 'application/pdf' ? 'PDF' : 'Зураг'} {i + 1}
+                    {f.content_type === 'application/pdf' ? 'PDF' : t('Зураг')} {i + 1}
                   </span>
                   <span className="nm-muted nm-num">{fileSize(f.size_bytes)}</span>
                   <button
                     type="button"
                     className="nm-btn nm-btn--ghost nm-btn--sm"
                     disabled={busy !== null}
-                    aria-label={`Хавсралт ${String(i + 1)}-г хасах`}
+                    aria-label={t('Хавсралт {0}-г хасах', String(i + 1))}
                     onClick={() => {
                       setKept(kept.filter((x) => x !== f));
                       setDropped([...dropped, f.id]);
                     }}
                   >
-                    Хасах
+                    {t('Хасах')}
                   </button>
                 </li>
               ))}
               {staged.map((f) => (
                 <li key={`${f.name}-${String(f.lastModified)}-${String(f.size)}`}>
                   <span title={f.name}>{f.name}</span>
-                  <span className="nm-muted">шинэ</span>
+                  <span className="nm-muted">{t('шинэ')}</span>
                   <button
                     type="button"
                     className="nm-btn nm-btn--ghost nm-btn--sm"
                     disabled={busy !== null}
-                    aria-label={`${f.name}: хасах`}
+                    aria-label={t('{0}: хасах', f.name)}
                     onClick={() => {
                       setStaged(staged.filter((x) => x !== f));
                     }}
                   >
-                    Хасах
+                    {t('Хасах')}
                   </button>
                 </li>
               ))}
@@ -279,7 +282,7 @@ export default function DocumentDialog({
                 a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
               const fresh = files.filter((f) => !staged.some((s) => same(s, f)));
               setStaged([...staged, ...fresh.slice(0, room)]);
-              setError(fresh.length > room ? `Нэг баримтад ${String(MAX_FILES)} хүртэл файл хавсаргана` : null);
+              setError(fresh.length > room ? t('Нэг баримтад {0} хүртэл файл хавсаргана', String(MAX_FILES)) : null);
             }}
           />
           {room > 0 && (
@@ -289,14 +292,14 @@ export default function DocumentDialog({
               disabled={busy !== null}
               onClick={() => input.current?.click()}
             >
-              Файл сонгох
+              {t('Файл сонгох')}
             </button>
           )}
         </div>
         {error && (
           <p className="nm-field__error" role="alert">
             {error}
-            {touched && ' Баримт өөрөө хадгалагдсан, файлыг дахин оролдоно уу.'}
+            {touched && t(' Баримт өөрөө хадгалагдсан, файлыг дахин оролдоно уу.')}
           </p>
         )}
       </form>
@@ -310,7 +313,7 @@ export default function DocumentDialog({
               onDelete(editing.doc);
             }}
           >
-            Устгах
+            {t('Устгах')}
           </button>
         )}
         <button
@@ -321,10 +324,10 @@ export default function DocumentDialog({
             onClose(touched);
           }}
         >
-          Болих
+          {t('Болих')}
         </button>
         <button type="submit" form={formId} className="nm-btn nm-btn--primary" disabled={busy !== null || !unit}>
-          {busy ?? (editing.what === 'edit' ? 'Хадгалах' : 'Нэмэх')}
+          {busy ?? (editing.what === 'edit' ? t('Хадгалах') : t('Нэмэх'))}
         </button>
       </div>
     </Dialog>,
@@ -365,21 +368,21 @@ function UnitPick({
   return (
     <div className="nm-field">
       <label className="nm-field__label" htmlFor={`${id}-q`}>
-        Машин
+        {t('Машин')}
       </label>
       {error ? (
         <span className="nm-field__error" role="alert">
           {error}
         </span>
       ) : units === null ? (
-        <span className="nm-muted">Ачаалж байна…</span>
+        <span className="nm-muted">{t('Ачаалж байна…')}</span>
       ) : (
         <div className="ar-pick__box drv-pick docs-dialog__pick">
           <input
             id={`${id}-q`}
             type="search"
             className="nm-input"
-            placeholder="Нэр, улсын дугаар"
+            placeholder={t('Нэр, улсын дугаар')}
             autoFocus
             disabled={locked}
             value={q}
@@ -387,7 +390,7 @@ function UnitPick({
               setQ(e.target.value);
             }}
           />
-          <ul role="radiogroup" aria-label="Машин">
+          <ul role="radiogroup" aria-label={t('Машин')}>
             {rows.slice(0, SHOWN).map((u) => (
               <li key={u.id}>
                 <label>
@@ -407,9 +410,9 @@ function UnitPick({
               </li>
             ))}
           </ul>
-          {rows.length === 0 && <p className="nm-muted ar-pick__more">Машин олдсонгүй</p>}
+          {rows.length === 0 && <p className="nm-muted ar-pick__more">{t('Машин олдсонгүй')}</p>}
           {rows.length > SHOWN && (
-            <p className="nm-muted ar-pick__more">Дахиад {rows.length - SHOWN} байна, хайж нарийсгана уу</p>
+            <p className="nm-muted ar-pick__more">{t('Дахиад {0} байна, хайж нарийсгана уу', rows.length - SHOWN)}</p>
           )}
         </div>
       )}

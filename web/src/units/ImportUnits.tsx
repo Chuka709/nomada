@@ -1,6 +1,7 @@
 'use client';
 // Машин, төхөөрөмжийг Excel/CSV-ээс (M06, M08): файлыг хөтөч дээр уншиж, серверээр шалгуулж, мөр бүрийн дүн, төлбөрийн
 // нэмэлтийг харуулсны дараа л бүртгэнэ. Бүртгэлтэй машиныг таньж дахин үүсгэхгүй тул файлыг дахин оруулж болно.
+import { localeTag, t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
 import { getBilling, perUnit } from '@/billing/billing-api';
@@ -33,12 +34,12 @@ interface Done {
   rest: number;
 }
 const RESULT: Record<UnitResult, string> = {
-  created: 'Шинэ',
-  device_installed: 'Төхөөрөмж нэмнэ',
-  unchanged: 'Бүртгэлтэй',
+  created: t('Шинэ'),
+  device_installed: t('Төхөөрөмж нэмнэ'),
+  unchanged: t('Бүртгэлтэй'),
 };
 const VISIBLE = 300;
-const num = (n: number): string => n.toLocaleString('mn-MN');
+const num = (n: number): string => n.toLocaleString(localeTag());
 
 export default function ImportUnits() {
   const id = useId();
@@ -80,7 +81,7 @@ export default function ImportUnits() {
     setState(null);
     setError(null);
     setDone(null);
-    setWork('Уншиж байна…');
+    setWork(t('Уншиж байна…'));
     try {
       const [sheet, defs, groups, models] = await Promise.all([
         readSheet(f),
@@ -99,7 +100,7 @@ export default function ImportUnits() {
           return r.results;
         },
         (n) => {
-          setWork(`Шалгаж байна… ${num(n)}/${num(total)}`);
+          setWork(t('Шалгаж байна… {0}/{1}', num(n), num(total)));
         },
       );
       setState({ file: f.name, rows, ignored: parsed.ignored, left });
@@ -124,7 +125,7 @@ export default function ImportUnits() {
     const bodies = ready.map((r) => r.body).filter((b) => b !== null);
     const sum: Done = { created: 0, devices: 0, stopped: null, rest: 0 };
     let sent = 0;
-    setWork(`Оруулж байна… 0/${num(bodies.length)}`);
+    setWork(t('Оруулж байна… 0/{0}', num(bodies.length)));
     try {
       for (const chunk of chunks(bodies)) {
         const part = chunk.map((i) => bodies[i]).filter((b) => b !== undefined);
@@ -134,7 +135,7 @@ export default function ImportUnits() {
           if (r !== 'unchanged' && part[k]?.device) sum.devices += 1;
         });
         sent += part.length;
-        setWork(`Оруулж байна… ${num(sent)}/${num(bodies.length)}`);
+        setWork(t('Оруулж байна… {0}/{1}', num(sent), num(bodies.length)));
       }
     } catch (err) {
       sum.stopped = err instanceof BatchRejected ? sentence(err.rows[0]?.message ?? err.message) : messageOf(err);
@@ -171,49 +172,54 @@ export default function ImportUnits() {
     <div className="units-page unit-import">
       <div className="nm-pagehead">
         <h1>
-          <span className="nm-crumbs" aria-label="Зам">
-            <Link href="/units">Машинууд</Link>
+          <span className="nm-crumbs" aria-label={t('Зам#хуудас')}>
+            <Link href="/units">{t('Машинууд')}</Link>
             <span aria-hidden="true">/</span>
           </span>{' '}
-          Файлаас оруулах
+          {t('Файлаас оруулах')}
         </h1>
-        {state && <div className="units-page__actions">{picker('Өөр файл', false)}</div>}
+        {state && <div className="units-page__actions">{picker(t('Өөр файл'), false)}</div>}
       </div>
 
       {allowed === false ? (
         <div className="nm-notice nm-notice--warning units-page__msg" role="alert">
           <div>
-            <div className="nm-notice__title">Машин бүртгэх эрх танд алга</div>
-            Байгууллагынхаа админд хандана уу.
+            <div className="nm-notice__title">{t('Машин бүртгэх эрх танд алга')}</div>
+            {t('Байгууллагынхаа админд хандана уу.')}
           </div>
         </div>
       ) : done ? (
         <section className="unit-import__start" role="status">
-          <h2>{done.stopped === null ? 'Файл орлоо' : 'Дундаа зогслоо'}</h2>
-          <p>
-            {num(done.created)} машин бүртгэж, {num(done.devices)} төхөөрөмж суурилууллаа.
-          </p>
+          <h2>{done.stopped === null ? t('Файл орлоо') : t('Дундаа зогслоо')}</h2>
+          <p>{t('{0} машин бүртгэж, {1} төхөөрөмж суурилууллаа.', num(done.created), num(done.devices))}</p>
           {done.stopped !== null && (
             <p className="nm-field__error" role="alert">
-              {done.stopped}. Үлдсэн {num(done.rest)} мөр ороогүй байж болзошгүй. Ижил файлаа дахин оруулна уу:
-              бүртгэгдсэн машин давхардахгүй.
+              {t(
+                '{0}. Үлдсэн {1} мөр ороогүй байж болзошгүй. Ижил файлаа дахин оруулна уу: бүртгэгдсэн машин давхардахгүй.',
+                done.stopped,
+                num(done.rest),
+              )}
             </p>
           )}
           <div className="units-page__actions">
             <Link href="/units" className="nm-btn nm-btn--primary">
-              Машинууд руу очих
+              {t('Машинууд руу очих')}
             </Link>
-            {picker('Дахин файл оруулах', false)}
+            {picker(t('Дахин файл оруулах'), false)}
           </div>
         </section>
       ) : !state ? (
         <section className="unit-import__start">
-          <h2>Олон машиныг нэг дор бүртгэх</h2>
-          <p>Загварт машин бүрээ нэг мөрөнд бичээд, хадгалсан файлаа сонгоно. Шалгасан дүнг хараад дараа нь оруулна.</p>
+          <h2>{t('Олон машиныг нэг дор бүртгэх')}</h2>
+          <p>
+            {t(
+              'Загварт машин бүрээ нэг мөрөнд бичээд, хадгалсан файлаа сонгоно. Шалгасан дүнг хараад дараа нь оруулна.',
+            )}
+          </p>
           <div className="units-page__actions">
-            {picker(work ?? 'Файл сонгох', true)}
+            {picker(work ?? t('Файл сонгох'), true)}
             <a className="nm-btn nm-btn--secondary" href="/templates/nomada-units.xlsx" download>
-              Загвар татах
+              {t('Загвар татах')}
             </a>
           </div>
           {error && (
@@ -222,56 +228,60 @@ export default function ImportUnits() {
             </p>
           )}
           <dl className="unit-import__help">
-            <dt>Заавал</dt>
-            <dd>«Нэр» эсвэл «Улсын дугаар». Бусад багана хоосон байж болно.</dd>
-            <dt>Төхөөрөмж</dt>
-            <dd>IMEI бичвэл төхөөрөмжийн загварыг хамт бичнэ. IMEI, ICCID баганыг «Text» хэлбэртэй байлгана.</dd>
-            <dt>Бүртгэлтэй машин</dt>
+            <dt>{t('Заавал')}</dt>
+            <dd>{t('«Нэр» эсвэл «Улсын дугаар». Бусад багана хоосон байж болно.')}</dd>
+            <dt>{t('Төхөөрөмж')}</dt>
+            <dd>{t('IMEI бичвэл төхөөрөмжийн загварыг хамт бичнэ. IMEI, ICCID баганыг «Text» хэлбэртэй байлгана.')}</dd>
+            <dt>{t('Бүртгэлтэй машин')}</dt>
             <dd>
-              Код, улсын дугаар, эсвэл нэрээр нь таньж дахин бүртгэхгүй. Мэдээллийг нь өөрчлөхгүй, төхөөрөмжгүй бол л
-              төхөөрөмж нэмнэ.
+              {t(
+                'Код, улсын дугаар, эсвэл нэрээр нь таньж дахин бүртгэхгүй. Мэдээллийг нь өөрчлөхгүй, төхөөрөмжгүй бол л төхөөрөмж нэмнэ.',
+              )}
             </dd>
-            <dt>Файл</dt>
-            <dd>Excel (.xlsx) эсвэл CSV, 5,000 хүртэл мөр. Файл серверт хадгалагдахгүй.</dd>
+            <dt>{t('Файл')}</dt>
+            <dd>{t('Excel (.xlsx) эсвэл CSV, 5,000 хүртэл мөр. Файл серверт хадгалагдахгүй.')}</dd>
           </dl>
         </section>
       ) : (
         <>
           <div className="unit-import__sum">
             <ul className="ord-sum">
-              {created.length > 0 && <li>{num(created.length)} шинэ машин</li>}
-              {devices > 0 && <li>{num(devices)} төхөөрөмж</li>}
-              {known > 0 && <li>{num(known)} бүртгэлтэй, өөрчлөхгүй</li>}
-              {bad.length > 0 && <li className="is-bad">{num(bad.length)} алдаатай, орохгүй</li>}
+              {created.length > 0 && <li>{t('{0} шинэ машин', num(created.length))}</li>}
+              {devices > 0 && <li>{t('{0} төхөөрөмж', num(devices))}</li>}
+              {known > 0 && <li>{t('{0} бүртгэлтэй, өөрчлөхгүй', num(known))}</li>}
+              {bad.length > 0 && <li className="is-bad">{t('{0} алдаатай, орохгүй', num(bad.length))}</li>}
             </ul>
             <span className="nm-muted unit-import__file">{state.file}</span>
             {state.ignored.length > 0 && (
-              <p className="nm-field__hint">Танигдаагүй багана орохгүй: {state.ignored.join(', ')}</p>
+              <p className="nm-field__hint">{t('Танигдаагүй багана орохгүй: {0}', state.ignored.join(', '))}</p>
             )}
             {rows.length > VISIBLE && (
               <p className="nm-field__hint">
-                Нийт {num(rows.length)} мөрийн эхний {num(VISIBLE)}-г харуулав.
+                {t('Нийт {0} мөрийн эхний {1}-г харуулав.', num(rows.length), num(VISIBLE))}
               </p>
             )}
             {over && (
               <p className="nm-field__error" role="alert">
-                Танай байгууллага {num(state.left ?? 0)} машин нэмж болно. Файлд {num(created.length)} шинэ машин байна.
-                Хязгаар нэмүүлэхээр Nomada-д хандах эсвэл мөрийг цөөлнө үү.
+                {t(
+                  'Танай байгууллага {0} машин нэмж болно. Файлд {1} шинэ машин байна. Хязгаар нэмүүлэхээр Nomada-д хандах эсвэл мөрийг цөөлнө үү.',
+                  num(state.left ?? 0),
+                  num(created.length),
+                )}
               </p>
             )}
           </div>
           <div className="units-page__table">
-            <table className="nm-table" aria-label="Файлын мөрүүд">
+            <table className="nm-table" aria-label={t('Файлын мөрүүд')}>
               <thead>
                 <tr>
                   <th scope="col" className="is-num">
-                    Мөр
+                    {t('Мөр')}
                   </th>
-                  <th scope="col">Машин</th>
-                  <th scope="col">Дүн</th>
-                  <th scope="col">Төрөл</th>
-                  <th scope="col">Бүлэг</th>
-                  <th scope="col">Төхөөрөмж</th>
+                  <th scope="col">{t('Машин')}</th>
+                  <th scope="col">{t('Дүн')}</th>
+                  <th scope="col">{t('Төрөл')}</th>
+                  <th scope="col">{t('Бүлэг')}</th>
+                  <th scope="col">{t('Төхөөрөмж')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -296,7 +306,7 @@ export default function ImportUnits() {
                         <span className={r.result === 'unchanged' ? 'nm-muted' : undefined}>{RESULT[r.result]}</span>
                       )}
                     </td>
-                    <td>{r.type || (r.result === 'created' ? 'Суудлын' : <span className="nm-muted">—</span>)}</td>
+                    <td>{r.type || (r.result === 'created' ? t('Суудлын') : <span className="nm-muted">—</span>)}</td>
                     <td>{r.groups || <span className="nm-muted">—</span>}</td>
                     <td>
                       {r.imei ? (
@@ -319,9 +329,12 @@ export default function ImportUnits() {
             <span role="status">
               {work ??
                 (created.length > 0
-                  ? `Нэмсэн сар бүтнээр бодогдоно${price ? `: сард +${money(price * created.length)}, НӨАТ-гүй` : ''}`
+                  ? t(
+                      'Нэмсэн сар бүтнээр бодогдоно{0}',
+                      price ? t(': сард +{0}, НӨАТ-гүй', money(price * created.length)) : '',
+                    )
                   : ready.length === 0
-                    ? 'Оруулах шинэ зүйл алга'
+                    ? t('Оруулах шинэ зүйл алга')
                     : '')}
             </span>
             <button
@@ -332,7 +345,7 @@ export default function ImportUnits() {
                 void submit();
               }}
             >
-              {ready.length > 0 ? `${num(ready.length)} мөр оруулах` : 'Оруулах'}
+              {ready.length > 0 ? t('{0} мөр оруулах', num(ready.length)) : t('Оруулах')}
             </button>
           </footer>
         </>

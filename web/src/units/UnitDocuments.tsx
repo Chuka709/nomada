@@ -1,5 +1,6 @@
 'use client';
 // Машины хуудсан дахь «Баримт бичиг».
+import { t } from '@/i18n/t';
 import { useState } from 'react';
 import { ListState } from '@/users/ListState';
 import DocumentTable from './DocumentTable';
@@ -15,7 +16,7 @@ export default function UnitDocuments({ unit }: { unit: { id: string; name: stri
         block={d.block}
         loading={d.list === null}
         failed={d.failed}
-        forbidden="Баримтыг машин тохируулах эрхтэй хүн харна"
+        forbidden={t('Баримтыг машин тохируулах эрхтэй хүн харна')}
         retry={d.reload}
       />
       {ready && d.list && d.list.data.length > 0 && (
@@ -33,7 +34,7 @@ export default function UnitDocuments({ unit }: { unit: { id: string; name: stri
               d.edit({ what: 'add', unit });
             }}
           >
-            Баримт нэмэх
+            {t('Баримт нэмэх')}
           </button>
           <label className="drv-past">
             <input
@@ -44,7 +45,7 @@ export default function UnitDocuments({ unit }: { unit: { id: string; name: stri
                 setReplaced(e.target.checked);
               }}
             />
-            Сунгагдсан хуучныг харуулах
+            {t('Сунгагдсан хуучныг харуулах')}
           </label>
         </div>
       )}

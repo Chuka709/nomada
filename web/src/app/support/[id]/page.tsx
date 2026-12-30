@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { pageTitle } from '@/i18n/server';
+import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { serverEnv } from '@/server/env';
@@ -6,7 +7,7 @@ import { readSession, SESSION_COOKIE } from '@/server/session';
 import { TopBar } from '@/shell/TopBar';
 import { TicketView } from '@/support/TicketView';
 
-export const metadata: Metadata = { title: 'Дэмжлэг — Nomada' };
+export const generateMetadata = pageTitle(t('Дэмжлэг'));
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
