@@ -17,8 +17,13 @@ export const scriptUrl = (lang: 'en' | 'ru'): string => `/i18n/${lang}.js?v=${VE
 
 export const requestLanguage = async (): Promise<Language> => parseLanguage((await cookies()).get(LANG_COOKIE)?.value);
 
+/** Хөтчид JS илгээхгүй хуудсанд: сервер дээр шууд орчуулна. */
+export async function serverText(): Promise<(key: string) => string> {
+  const lang = await requestLanguage();
+  return (key) => (lang === 'mn' ? key : translate({ lang, text: CATALOGS[lang] }, key, []));
+}
+
 /** `export const generateMetadata = pageTitle(t('Жолооч'))`: сервер дээр `t` түлхүүрээ буцаана. */
 export const pageTitle = (title: string) => async (): Promise<Metadata> => {
-  const lang = await requestLanguage();
-  return { title: `${lang === 'mn' ? title : translate({ lang, text: CATALOGS[lang] }, title, [])} — Nomada` };
+  return { title: `${(await serverText())(title)} — Nomada` };
 };

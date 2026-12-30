@@ -11,10 +11,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import { loadMapStyle } from './load-style';
+import { MAP_BASE } from './map-base';
 import { Map3DControl } from './map3d';
-
-// Next.js зөвхөн `process.env.NEXT_PUBLIC_X` (цэгтэй) хэлбэрийг build-д шингээнэ — [''] биш.
-export const MAP_BASE = process.env.NEXT_PUBLIC_MAP_BASE ?? 'http://localhost:8082/';
 
 interface Props {
   center?: [number, number];

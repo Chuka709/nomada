@@ -9,7 +9,6 @@ const config: NextConfig = {
       {
         source: '/:path*',
         headers: [
-          { key: 'content-security-policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" },
           { key: 'x-content-type-options', value: 'nosniff' },
           // `no-referrer` биш: маягтын POST `Origin: null` болж, «Гарах» 403 авна.
           { key: 'referrer-policy', value: 'same-origin' },
