@@ -261,7 +261,6 @@
   "Үйл явдал болмогц Nomada таны серверт мэдэгдэнэ. Дахин дахин асуух шаардлагагүй.": "Nomada tells your server as soon as something happens. You do not have to keep asking.",
   "Үйлдвэрлэсэн он.": "Year of manufacture.",
   "Үүнээс бага хурдыг хөдөлгөөнгүй гэж үзнэ, км/ц.": "Below this speed the vehicle counts as standing, km/h.",
-  "Үүнээс зам, аялал": "Of these, tracks and trips",
   "Үүссэн.": "Created.",
   "Өгөгдлийн хэлбэр": "Data format",
   "Өдөр тутмын таталт": "Daily download",
@@ -301,5 +300,6 @@
   "Одоогийн оноолт.": "Current assignment.",
   "`null` — танд харагдахгүй машин.": "`null`: a vehicle you cannot see.",
   "Машинд одоо хэн яваа нь төлөвийн `driver_id`-д бий; нэр, утсыг эндээс авна. Харагдахгүй жолооч 404.": "Who drives a vehicle now is in `driver_id` of its state; get the name and phone here. A driver you cannot see returns 404.",
-  "Одоо оноогдсон жолооч, байхгүй бол `null`. Түлхүүрт `drivers:read` эрх байхгүй бол талбар ирэхгүй. Нэр, утас: `GET /drivers/{driver_id}`.": "The driver assigned now, `null` if none. The field is missing if the key has no `drivers:read` scope. Name and phone: `GET /drivers/{driver_id}`."
+  "Одоо оноогдсон жолооч, байхгүй бол `null`. Түлхүүрт `drivers:read` эрх байхгүй бол талбар ирэхгүй. Нэр, утас: `GET /drivers/{driver_id}`.": "The driver assigned now, `null` if none. The field is missing if the key has no `drivers:read` scope. Name and phone: `GET /drivers/{driver_id}`.",
+  "Үүнээс зам, аялал, хаягтай төлөв": "Of these: tracks, trips, states with addresses"
 }

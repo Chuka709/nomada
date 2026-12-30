@@ -49,6 +49,7 @@ interface Setup {
   target?: { cls: abstract new () => unknown; handler: unknown };
   headers?: AuthRequest['headers'];
   ip?: string;
+  query?: unknown;
   rows?: { user?: object | null; key?: object | null; view?: object | null; installer?: object | null };
   /** Token-ийг гаргасан realm. */
   realm?: 'staff' | 'driver' | 'installer';
@@ -85,7 +86,7 @@ async function run(s: Setup) {
   const hit = vi.fn(() => Promise.resolve({ allowed: true, limit: 100, remaining: 99, resetS: 7, ...s.rate }));
   const track = vi.fn();
   const sent: Record<string, string> = {};
-  const req: AuthRequest = { headers: s.headers ?? { authorization: 'Bearer a.b.c' }, ip: s.ip ?? '10.0.0.1' };
+  const req: AuthRequest = { headers: s.headers ?? { authorization: 'Bearer a.b.c' }, ip: s.ip ?? '10.0.0.1', query: s.query };
   const cls = s.target?.cls ?? Sample;
   const ctx = {
     getHandler: () => s.target?.handler ?? Reflect.get(Sample.prototype, s.on ?? 'plain'),
@@ -298,6 +299,8 @@ describe('API түлхүүр', () => {
   it('хурдны хязгаар: хүнд scope тусдаа, хэтэрвэл 429 + Retry-After, ашиглалтын мөр бичихгүй', async () => {
     expect((await enter(as({}, 'heavyKey'))).hit).toHaveBeenCalledWith(T, 'k1', true);
     expect((await enter(as({}, 'plain'))).hit).toHaveBeenCalledWith(T, 'k1', false);
+    expect((await enter({ ...as(), query: { address: 'true' } })).hit).toHaveBeenCalledWith(T, 'k1', true);
+    expect((await enter({ ...as(), query: { address: 'false' } })).hit).toHaveBeenCalledWith(T, 'k1', false);
     const r = await enter({ ...as({ touch: true }), rate: { allowed: false, remaining: 0 } });
     expect([r.status, r.sent['Retry-After'], r.queries.length]).toEqual([429, '7', 1]);
   });

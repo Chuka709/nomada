@@ -39,6 +39,7 @@ export type TenantStatus = (typeof TENANT_STATUSES)[number];
 export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
   ip: string;
+  query?: unknown;
   principal?: Principal;
   installer?: Installer;
 }

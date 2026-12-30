@@ -24,8 +24,10 @@ export const SCOPE_PERMISSION: Record<ApiKeyScope, Permission> = {
   'orders:read': 'orders.manage',
   'orders:write': 'orders.manage',
 };
-/** ClickHouse-оос түүх уншдаг хүнд хүсэлт: тусдаа, бага хурдны хязгаартай (`RateLimiter`). */
-export const HEAVY_SCOPES: readonly ApiKeyScope[] = ['tracks:read', 'trips:read'];
+const HEAVY_SCOPES: readonly ApiKeyScope[] = ['tracks:read', 'trips:read'];
+/** Хүнд хүсэлт (ClickHouse-ийн түүх, олон цэгийн хаяг `address=true`): тусдаа, бага хурдны хязгаартай (`RateLimiter`). */
+export const isHeavy = (scope: ApiKeyScope | undefined, query: unknown): boolean =>
+  scope !== undefined && (HEAVY_SCOPES.includes(scope) || (query as { address?: unknown } | undefined)?.address === 'true');
 
 const FORMAT = /^nmd_[A-Za-z0-9_-]{64}$/;
 

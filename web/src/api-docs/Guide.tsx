@@ -193,7 +193,7 @@ export function Guide({ base, say }: { base: string; say: Say }) {
           <td className="is-num">200</td>
         </tr>
         <tr>
-          <td>{say('Үүнээс зам, аялал')}</td>
+          <td>{say('Үүнээс зам, аялал, хаягтай төлөв')}</td>
           <td className="is-num">20</td>
           <td className="is-num">40</td>
         </tr>

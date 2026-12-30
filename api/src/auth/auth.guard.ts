@@ -16,7 +16,7 @@ import { isFlag } from '../access/flags';
 import { isModule, type Module, moduleOff, NEEDS_MODULE } from '../access/modules';
 import { setActor } from '../common/actor';
 import { DatabaseService } from '../db/database.service';
-import { API_KEY_SCOPE, type ApiKeyScope, HEAVY_SCOPES, parseApiKey, SCOPE_PERMISSION } from './api-key';
+import { API_KEY_SCOPE, type ApiKeyScope, isHeavy, parseApiKey, SCOPE_PERMISSION } from './api-key';
 import {
   ALLOW_INACTIVE_TENANT,
   type AuthRequest,
@@ -251,7 +251,7 @@ export class AuthGuard implements CanActivate {
     if (!row.ip_ok) throw closed('api_key_ip', 'Энэ IP хаягаас түлхүүрийг ашиглах эрхгүй');
 
     const scope = this.reflector.get<ApiKeyScope | undefined>(API_KEY_SCOPE, ctx.getHandler());
-    const rate = await this.limiter.hit(tenantId, row.id, scope !== undefined && HEAVY_SCOPES.includes(scope));
+    const rate = await this.limiter.hit(tenantId, row.id, isHeavy(scope, req.query));
     res.header('RateLimit-Limit', String(rate.limit));
     res.header('RateLimit-Remaining', String(rate.remaining));
     res.header('RateLimit-Reset', String(rate.resetS));
