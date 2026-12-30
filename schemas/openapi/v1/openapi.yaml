@@ -3832,17 +3832,17 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
     post:
+      x-api-key-scope: geofences:write
       tags: [Geofences]
       operationId: createGeofence
       summary: Геозон үүсгэх
+      x-api-key-description: "`external_id` заавал (үгүй бол 400). Хариу алдагдвал дахин илгээхэд хоёр геозон үүсэхгүй: 409 ирнэ. Байгууллагад 10 000 геозон, нэг геозонд 1 000 цэг хүртэл. `corridor`-ийн `width_m` нь замын нийт өргөн. Хүрээ өөрөө огтлолцсон бол 422."
       description: |
-        Эрх `geofences.edit`. Байгууллагад 10 000 геозон, нэг геозонд 1 000 цэг хүртэл. `corridor`-ийн `width_m` —
+        Эрх `geofences.edit`. API түлхүүрт `external_id` заавал (400). Байгууллагад 10 000 геозон, нэг геозонд 1 000 цэг хүртэл. `corridor`-ийн `width_m` —
         замын нийт өргөн (тэнхлэгээс хоёр тийш тал тал нь). Хүрээ өөрөө огтлолцсон бол 422.
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
-      parameters:
-        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -3876,17 +3876,17 @@ paths:
 
   /geofences/batch:
     post:
+      x-api-key-scope: geofences:write
       tags: [Geofences]
       operationId: createGeofencesBatch
       summary: Геозон олноор үүсгэх (файлын импорт)
+      x-api-key-description: "Нэг удаад ≤ 200, мөр бүрд `external_id` заавал. Бүгд эсвэл юу ч үгүй: буруу эсвэл бүртгэлтэй `external_id`-тай мөр байвал юу ч бичихгүй, алдааг `index`-тэй нь (422) буцаана."
       description: |
         Бүгд эсвэл юу ч үгүй: буруу мөр байвал юу ч бичихгүй, мөр бүрийн алдааг `index`-тэй нь (422) буцаана.
-        Эрх `geofences.edit`. Нэг удаад ≤ 200. `external_id` давхардвал мөн 422.
+        Эрх `geofences.edit`. Нэг удаад ≤ 200. `external_id` давхардвал мөн 422. API түлхүүрт мөр бүрд `external_id` заавал.
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
-      parameters:
-        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -7076,9 +7076,11 @@ paths:
 
   /geofence-groups:
     get:
+      x-api-key-scope: geofences:read
       tags: [Geofences]
       operationId: listGeofenceGroups
       summary: Геозоны бүлгүүд
+      x-api-key-description: "Нэрээр эрэмбэлсэн, бүгд нэг хариунд (≤ 200)."
       description: Нэрээр эрэмбэлсэн, бүгд (байгууллагад ≤ 200). Эрх — `positions.view`.
       security:
         - ApiKey: []
@@ -7238,17 +7240,17 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
     patch:
+      x-api-key-scope: geofences:write
       tags: [Geofences]
       operationId: updateGeofence
       summary: Геозон засах
+      x-api-key-description: "Зөвхөн өөрчлөх талбараа илгээнэ. Хэлбэрийг (`kind`) өөрчлөх боломжгүй: геометр одоогийн хэлбэрт таарах ёстой (400). Хүрээ өөрөө огтлолцсон бол 422."
       description: |
         Эрх `geofences.edit`. Хэлбэрийг (`kind`) өөрчлөх боломжгүй: геометр одоогийн хэлбэрт таарах ёстой (400).
         Хүрээ өөрөө огтлолцсон бол 422.
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
-      parameters:
-        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -7280,9 +7282,11 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
     delete:
+      x-api-key-scope: geofences:write
       tags: [Geofences]
       operationId: deleteGeofence
       summary: Геозон устгах
+      x-api-key-description: "Буцаах боломжгүй. Анхааруулгын дүрэмд ашиглагдаж байвал 409: эхлээд дүрмээс хасна."
       description: Эрх `geofences.edit`. Буцаах боломжгүй. Анхааруулгын дүрэмд ашиглагдаж байвал 409.
       security:
         - ApiKey: []
@@ -10617,8 +10621,6 @@ paths:
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
-      parameters:
-        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -10659,8 +10661,6 @@ paths:
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
-      parameters:
-        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -10743,8 +10743,6 @@ paths:
       security:
         - ApiKey: []
         - OAuth2: [geofences:write]
-      parameters:
-        - $ref: './components/common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -11875,7 +11873,8 @@ components:
         - `tracks:read` — `/units/{unit_id}/track`
         - `trips:read` — `/trips`, `/units/{unit_id}/trips`
         - `events:read` — `/alerts`, `/alerts/{alert_id}` (унших)
-        - `geofences:read` — `/geofences`, `/geofences/{geofence_id}` (унших; бүлгээр хязгаарлагдахгүй)
+        - `geofences:read` — `/geofences`, `/geofences/{geofence_id}`, `/geofence-groups` (унших; машины бүлгээр хязгаарлагдахгүй)
+        - `geofences:write` — `/geofences…` үүсгэх, засах, устгах (мөн хязгаарлагдахгүй)
         - `orders:read`, `orders:write` — `/orders…`
 
         Бусад endpoint 403 `api_key_not_supported`, scope дутвал 403 `api_key_scope`. 10 секундэд түлхүүрт ≤ 100,
@@ -13769,7 +13768,7 @@ components:
                   - type: 'null'
     ApiKeyScope:
       type: string
-      enum: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read', 'orders:read', 'orders:write']
+      enum: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read', 'geofences:write', 'orders:read', 'orders:write']
     User:
       type: object
       required: [id, email, display_name, role, groups, status, invited_at, last_seen_at, created_at, self, editable, mfa_required]

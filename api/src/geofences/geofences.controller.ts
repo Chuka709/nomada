@@ -84,6 +84,9 @@ const JOIN_GROUPS_SQL = `INSERT INTO geofence_group_members (tenant_id, group_id
   SELECT $1, x, $2::uuid FROM unnest($3::uuid[]) AS x ON CONFLICT DO NOTHING`;
 const DELETE_SQL = 'DELETE FROM geofences WHERE tenant_id = $1 AND id = $2::uuid RETURNING 1';
 
+/** Түлхүүртэй систем хариуг нь авч чадалгүй дахин илгээхэд давхар геозон үүсэхгүй: 409 (багцад 422) ирнэ. */
+const NO_EXTERNAL_ID = 'external_id: API түлхүүрээр илгээхэд заавал';
+
 const SHAPE = {
   external_id: z.string().trim().min(1).max(128).nullable(),
   name: z.string().trim().min(1, { error: 'name: хоосон байж болохгүй' }).max(200),
@@ -273,6 +276,7 @@ export class GeofencesController {
   }
 
   @Post()
+  @AllowApiKey('geofences:write')
   @HttpCode(201)
   async create(
     @CurrentPrincipal() p: Principal,
@@ -281,6 +285,7 @@ export class GeofencesController {
   ): Promise<GeofenceView> {
     GeofencesController.edit(p);
     const b = parse(CreateBody, body);
+    if (p.apiKey && !b.external_id) throw new BadRequestException(NO_EXTERNAL_ID);
     const bad = kindError(b.kind, b.geometry.type, b.radius_m ?? null, b.width_m ?? null);
     if (bad) throw new BadRequestException(bad);
     try {
@@ -306,12 +311,16 @@ export class GeofencesController {
   }
 
   @Post('batch')
+  @AllowApiKey('geofences:write')
   @HttpCode(201)
   async createMany(@CurrentPrincipal() p: Principal, @Body() body: unknown): Promise<{ data: GeofenceView[] }> {
     GeofencesController.edit(p);
     const items = parseBatch(CreateBody, body, (b) =>
       kindError(b.kind, b.geometry.type, b.radius_m ?? null, b.width_m ?? null),
     );
+    if (p.apiKey) {
+      rejectBatch(items.flatMap((b, index) => (b.external_id ? [] : [{ index, field: 'external_id', message: NO_EXTERNAL_ID }])));
+    }
     try {
       return await this.db.withTenant(p.tenantId, async (tx) => {
         await tx.query(COUNT_LOCK_SQL, [p.tenantId]);
@@ -349,6 +358,7 @@ export class GeofencesController {
   }
 
   @Patch(':geofence_id')
+  @AllowApiKey('geofences:write')
   async update(
     @CurrentPrincipal() p: Principal,
     @Param('geofence_id') raw: string,
@@ -392,6 +402,7 @@ export class GeofencesController {
   }
 
   @Delete(':geofence_id')
+  @AllowApiKey('geofences:write')
   @HttpCode(204)
   async remove(@CurrentPrincipal() p: Principal, @Param('geofence_id') raw: string): Promise<void> {
     GeofencesController.edit(p);

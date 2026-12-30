@@ -802,6 +802,156 @@
       "$ref": "#/components/responses/TooManyRequests"
      }
     }
+   },
+   "post": {
+    "x-api-key-scope": "geofences:write",
+    "tags": [
+     "Geofences"
+    ],
+    "operationId": "createGeofence",
+    "summary": "Геозон үүсгэх",
+    "description": "`external_id` заавал (үгүй бол 400). Хариу алдагдвал дахин илгээхэд хоёр геозон үүсэхгүй: 409 ирнэ. Байгууллагад 10 000 геозон, нэг геозонд 1 000 цэг хүртэл. `corridor`-ийн `width_m` нь замын нийт өргөн. Хүрээ өөрөө огтлолцсон бол 422.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GeofenceCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Үүссэн.",
+      "headers": {
+       "Location": {
+        "description": "Шинэ геозоны URL.",
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Geofence"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntity"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
+  "/geofences/batch": {
+   "post": {
+    "x-api-key-scope": "geofences:write",
+    "tags": [
+     "Geofences"
+    ],
+    "operationId": "createGeofencesBatch",
+    "summary": "Геозон олноор үүсгэх (файлын импорт)",
+    "description": "Нэг удаад ≤ 200, мөр бүрд `external_id` заавал. Бүгд эсвэл юу ч үгүй: буруу эсвэл бүртгэлтэй `external_id`-тай мөр байвал юу ч бичихгүй, алдааг `index`-тэй нь (422) буцаана.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "items"
+        ],
+        "properties": {
+         "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+           "$ref": "#/components/schemas/GeofenceCreate"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Үүссэн, `items`-ийн дарааллаар.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Geofence"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "422": {
+      "description": "Зарим мөр буруу. Юу ч бичигдээгүй.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/BatchProblem"
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
    }
   },
   "/alerts": {
@@ -965,6 +1115,54 @@
     ]
    }
   },
+  "/geofence-groups": {
+   "get": {
+    "x-api-key-scope": "geofences:read",
+    "tags": [
+     "Geofences"
+    ],
+    "operationId": "listGeofenceGroups",
+    "summary": "Геозоны бүлгүүд",
+    "description": "Нэрээр эрэмбэлсэн, бүгд нэг хариунд (≤ 200).",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/GeofenceGroup"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    }
+   }
+  },
   "/geofences/{geofence_id}": {
    "get": {
     "x-api-key-scope": "geofences:read",
@@ -1003,6 +1201,125 @@
      },
      "404": {
       "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "geofence_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   },
+   "patch": {
+    "x-api-key-scope": "geofences:write",
+    "tags": [
+     "Geofences"
+    ],
+    "operationId": "updateGeofence",
+    "summary": "Геозон засах",
+    "description": "Зөвхөн өөрчлөх талбараа илгээнэ. Хэлбэрийг (`kind`) өөрчлөх боломжгүй: геометр одоогийн хэлбэрт таарах ёстой (400). Хүрээ өөрөө огтлолцсон бол 422.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/merge-patch+json": {
+       "schema": {
+        "$ref": "#/components/schemas/GeofencePatch"
+       }
+      },
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GeofencePatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Шинэчилсэн геозон.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Geofence"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntity"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "parameters": [
+     {
+      "name": "geofence_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     }
+    ]
+   },
+   "delete": {
+    "x-api-key-scope": "geofences:write",
+    "tags": [
+     "Geofences"
+    ],
+    "operationId": "deleteGeofence",
+    "summary": "Геозон устгах",
+    "description": "Буцаах боломжгүй. Анхааруулгын дүрэмд ашиглагдаж байвал 409: эхлээд дүрмээс хасна.",
+    "security": [
+     {
+      "ApiKey": []
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Устгасан"
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
      },
      "429": {
       "$ref": "#/components/responses/TooManyRequests"
@@ -2490,6 +2807,61 @@
      }
     }
    },
+   "GeofenceCreate": {
+    "type": "object",
+    "required": [
+     "name",
+     "kind",
+     "geometry"
+    ],
+    "properties": {
+     "groups": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Орох бүлгүүд.",
+      "items": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     },
+     "external_id": {
+      "$ref": "#/components/schemas/ExternalId"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "polygon",
+       "circle",
+       "corridor"
+      ]
+     },
+     "geometry": {
+      "$ref": "#/components/schemas/GeofenceGeometry"
+     },
+     "radius_m": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 100000
+     },
+     "width_m": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 10000
+     },
+     "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 2000
+     }
+    }
+   },
    "GeofenceGeometry": {
     "description": "GeoJSON геометр (WGS84, `[lon, lat]` дараалал). `polygon` → Polygon/MultiPolygon, `circle` → Point + `radius_m`, `corridor` → LineString + `width_m`.",
     "oneOf": [
@@ -2580,6 +2952,38 @@
      }
     ]
    },
+   "GeofenceGroup": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "geofence_count",
+     "created_at",
+     "updated_at"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/components/schemas/Uuid"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "geofence_count": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
    "GeofencePage": {
     "type": "object",
     "required": [
@@ -2595,6 +2999,56 @@
      },
      "next_cursor": {
       "$ref": "#/components/schemas/NextCursor"
+     }
+    }
+   },
+   "GeofencePatch": {
+    "type": "object",
+    "description": "JSON Merge Patch (RFC 7396) — зөвхөн өөрчлөх талбарууд.",
+    "minProperties": 1,
+    "properties": {
+     "groups": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Бүлгүүдийг бүхэлд нь солино; хоосон жагсаалт — бүх бүлгээс хасна.",
+      "items": {
+       "$ref": "#/components/schemas/Uuid"
+      }
+     },
+     "external_id": {
+      "$ref": "#/components/schemas/ExternalId"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "geometry": {
+      "$ref": "#/components/schemas/GeofenceGeometry"
+     },
+     "radius_m": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 100000
+     },
+     "width_m": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 10000
+     },
+     "color": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "description": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 2000
      }
     }
    },

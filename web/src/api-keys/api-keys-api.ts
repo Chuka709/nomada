@@ -10,6 +10,7 @@ export const SCOPES = [
   'trips:read',
   'events:read',
   'geofences:read',
+  'geofences:write',
   'orders:read',
   'orders:write',
 ] as const;
@@ -21,15 +22,17 @@ export const SCOPE_LABEL: Record<Scope, string> = {
   'trips:read': t('Аялал, зогсолт унших'),
   'events:read': t('Анхааруулга унших'),
   'geofences:read': t('Геозон унших'),
+  'geofences:write': t('Геозон нэмэх, засах, устгах'),
   'orders:read': t('Захиалга унших'),
   'orders:write': t('Захиалга нэмэх, засах, цуцлах'),
 };
-/** Маягтын хэсэг: эхнийх нь зөвхөн унших, гадагш өгөх өгөгдөл. */
+/** Маягтын хэсэг: эхнийх нь зөвхөн унших. */
 export const SCOPE_GROUPS: readonly { title: string; scopes: readonly Scope[] }[] = [
   {
     title: t('Машины өгөгдөл'),
-    scopes: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read'],
+    scopes: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read'],
   },
+  { title: t('Геозон'), scopes: ['geofences:read', 'geofences:write'] },
   { title: t('Захиалга'), scopes: ['orders:read', 'orders:write'] },
 ];
 const SHORT: Record<Scope, string> = {
@@ -39,6 +42,7 @@ const SHORT: Record<Scope, string> = {
   'trips:read': t('аялал'),
   'events:read': t('анхааруулга'),
   'geofences:read': t('геозон#олон'),
+  'geofences:write': t('геозон нэмэх, засах, устгах'),
   'orders:read': t('захиалга'),
   'orders:write': t('захиалга нэмэх, засах, цуцлах'),
 };

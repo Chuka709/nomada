@@ -853,5 +853,141 @@
       ],
       "proofs": []
     }
+  },
+  "listGeofenceGroups": {
+    "response": {
+      "data": [
+        {
+          "id": "019b76fa-88d2-7b60-8f13-2c4d9e7a1b05",
+          "name": "Барилгын талбай",
+          "geofence_count": 6,
+          "created_at": "2026-12-13T05:33:52.247Z",
+          "updated_at": "2026-12-13T05:33:52.247Z"
+        }
+      ]
+    }
+  },
+  "createGeofence": {
+    "body": {
+      "external_id": "SITE-7",
+      "name": "Барилгын талбай 7",
+      "kind": "circle",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [106.9176, 47.9184]
+      },
+      "radius_m": 150
+    },
+    "response": {
+      "id": "019b76fb-1c40-7c11-9d2e-5b0f8a6c3e71",
+      "external_id": "SITE-7",
+      "name": "Барилгын талбай 7",
+      "kind": "circle",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [106.9176, 47.9184]
+      },
+      "radius_m": 150,
+      "width_m": null,
+      "color": null,
+      "description": null,
+      "groups": [],
+      "created_at": "2026-12-13T05:33:52.247Z",
+      "updated_at": "2026-12-13T05:33:52.247Z"
+    }
+  },
+  "createGeofencesBatch": {
+    "body": {
+      "items": [
+        {
+          "external_id": "SITE-7",
+          "name": "Барилгын талбай 7",
+          "kind": "circle",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [106.9176, 47.9184]
+          },
+          "radius_m": 150
+        },
+        {
+          "external_id": "SITE-8",
+          "name": "Барилгын талбай 8",
+          "kind": "circle",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [106.8021, 47.9052]
+          },
+          "radius_m": 200
+        }
+      ]
+    },
+    "response": {
+      "data": [
+        {
+          "id": "019b76fb-1c40-7c11-9d2e-5b0f8a6c3e71",
+          "external_id": "SITE-7",
+          "name": "Барилгын талбай 7",
+          "kind": "circle",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [106.9176, 47.9184]
+          },
+          "radius_m": 150,
+          "width_m": null,
+          "color": null,
+          "description": null,
+          "groups": [],
+          "created_at": "2026-12-13T05:33:52.247Z",
+          "updated_at": "2026-12-13T05:33:52.247Z"
+        },
+        {
+          "id": "019b76fb-1c47-7a02-b6d4-91e3f07c25aa",
+          "external_id": "SITE-8",
+          "name": "Барилгын талбай 8",
+          "kind": "circle",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [106.8021, 47.9052]
+          },
+          "radius_m": 200,
+          "width_m": null,
+          "color": null,
+          "description": null,
+          "groups": [],
+          "created_at": "2026-12-13T05:33:52.247Z",
+          "updated_at": "2026-12-13T05:33:52.247Z"
+        }
+      ]
+    }
+  },
+  "updateGeofence": {
+    "params": {
+      "geofence_id": "019b76fb-1c40-7c11-9d2e-5b0f8a6c3e71"
+    },
+    "body": {
+      "radius_m": 250
+    },
+    "response": {
+      "id": "019b76fb-1c40-7c11-9d2e-5b0f8a6c3e71",
+      "external_id": "SITE-7",
+      "name": "Барилгын талбай 7",
+      "kind": "circle",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [106.9176, 47.9184]
+      },
+      "radius_m": 250,
+      "width_m": null,
+      "color": null,
+      "description": null,
+      "groups": [],
+      "created_at": "2026-12-13T05:33:52.247Z",
+      "updated_at": "2026-12-14T02:10:05.318Z"
+    }
+  },
+  "deleteGeofence": {
+    "params": {
+      "geofence_id": "019b76fb-1c40-7c11-9d2e-5b0f8a6c3e71"
+    }
   }
 }

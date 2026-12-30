@@ -78,7 +78,8 @@ describe('API баримт', () => {
     if (op.result.length > 0) {
       expect(e?.response).toBeDefined();
       expect(mismatches(op.result, e?.response, id)).toEqual([]);
-    } else expect(e?.file).toBeDefined();
+    } else if (op.media.length > 0) expect(e?.file).toBeDefined();
+    else expect(e?.response, 'биегүй хариу').toBeUndefined();
     if (op.body.length > 0) expect(mismatches(op.body, e?.body, id)).toEqual([]);
     const names = (where: string) => op.params.filter((p) => p.in === where).map((p) => p.name);
     expect(Object.keys(e?.params ?? {})).toEqual(names('path'));

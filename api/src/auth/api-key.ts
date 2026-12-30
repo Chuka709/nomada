@@ -6,7 +6,8 @@ import type { Permission } from '../access/builtin-roles';
 // нууц биш: түлхүүрийг RLS-ийн дотор, тухайн байгууллагын мөрүүдээс хайхад л хэрэгтэй. Санд зөвхөн SHA-256.
 
 export const API_KEY_SCOPES = [
-  'units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read', 'orders:read', 'orders:write',
+  'units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'geofences:read', 'geofences:write',
+  'orders:read', 'orders:write',
 ] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
@@ -18,6 +19,7 @@ export const SCOPE_PERMISSION: Record<ApiKeyScope, Permission> = {
   'trips:read': 'positions.view',
   'events:read': 'positions.view',
   'geofences:read': 'positions.view',
+  'geofences:write': 'geofences.edit',
   'orders:read': 'orders.manage',
   'orders:write': 'orders.manage',
 };

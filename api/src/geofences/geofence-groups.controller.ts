@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
+import { AllowApiKey } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { guardRuleUse } from '../common/rule-in-use';
 import { DatabaseService } from '../db/database.service';
@@ -115,6 +116,7 @@ export class GeofenceGroupsController {
 
   @SupportView()
   @Get()
+  @AllowApiKey('geofences:read')
   @Header('Cache-Control', 'no-store')
   async list(@CurrentPrincipal() p: Principal): Promise<{ data: GeofenceGroupView[] }> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
