@@ -1,4 +1,5 @@
 // Эхлэх алхам (`GET /v1/onboarding`): сервер бодит өгөгдлөөс тооцно.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, parse } from '@/geofences/geofence-api';
 
@@ -19,51 +20,51 @@ export async function getSteps(fetchFn: typeof fetch = fetch): Promise<Step[]> {
 
 export const STEP: Record<StepKey, { title: string; why: string; action: string; href: string; help: string }> = {
   units: {
-    title: 'Машинаа бүртгэх',
-    why: 'Нэгээр нь эсвэл Excel файлаас олноор нь.',
-    action: 'Машин бүртгэх',
+    title: t('Машинаа бүртгэх'),
+    why: t('Нэгээр нь эсвэл Excel файлаас олноор нь.'),
+    action: t('Машин бүртгэх'),
     href: '/units/new',
     help: 'add-vehicle',
   },
   devices: {
-    title: 'GPS төхөөрөмж холбох',
-    why: 'Машин дээрээ IMEI дугаарыг бүртгэж, төхөөрөмжөө SMS-ээр тохируулна.',
-    action: 'Машинаа сонгох',
+    title: t('GPS төхөөрөмж холбох#алхам'),
+    why: t('Машин дээрээ IMEI дугаарыг бүртгэж, төхөөрөмжөө SMS-ээр тохируулна.'),
+    action: t('Машинаа сонгох'),
     href: '/units',
     help: 'install-device',
   },
   data: {
-    title: 'Эхний мэдээлэл ирэхийг харах',
-    why: 'Машинаа асааж, задгай газар гаргана. Ихэвчлэн хэдхэн минут болно.',
-    action: 'Холболт шалгах',
+    title: t('Эхний мэдээлэл ирэхийг харах'),
+    why: t('Машинаа асааж, задгай газар гаргана. Ихэвчлэн хэдхэн минут болно.'),
+    action: t('Холболт шалгах'),
     href: '/units/silent',
     help: 'no-data',
   },
   users: {
-    title: 'Ажилтнаа урих',
-    why: 'Хүн бүр өөрийн эрхээр нэвтэрч, зөвхөн хэрэгтэй машинаа харна.',
-    action: 'Хэрэглэгч урих',
+    title: t('Ажилтнаа урих'),
+    why: t('Хүн бүр өөрийн эрхээр нэвтэрч, зөвхөн хэрэгтэй машинаа харна.'),
+    action: t('Хэрэглэгч урих'),
     href: '/settings/users',
     help: 'users',
   },
   geofences: {
-    title: 'Эхний геозоноо зурах',
-    why: 'Агуулах, уурхай, хориотой бүсээ тэмдэглэнэ.',
-    action: 'Геозон зурах',
+    title: t('Эхний геозоноо зурах'),
+    why: t('Агуулах, уурхай, хориотой бүсээ тэмдэглэнэ.'),
+    action: t('Геозон зурах'),
     href: '/geofences',
     help: 'geofences',
   },
   alert_rules: {
-    title: 'Анхааруулга тохируулах',
-    why: 'Хурд хэтрэх, бүсээс гарах, холболт тасрахыг шууд мэднэ.',
-    action: 'Дүрэм нэмэх',
+    title: t('Анхааруулга тохируулах'),
+    why: t('Хурд хэтрэх, бүсээс гарах, холболт тасрахыг шууд мэднэ.'),
+    action: t('Дүрэм нэмэх'),
     href: '/settings/alert-rules',
     help: 'alert-rules',
   },
   drivers: {
-    title: 'Жолооч бүртгэх',
-    why: 'Аль машиныг хэн жолоодсон нь түүх, тайланд үлдэнэ.',
-    action: 'Жолооч нэмэх',
+    title: t('Жолооч бүртгэх'),
+    why: t('Аль машиныг хэн жолоодсон нь түүх, тайланд үлдэнэ.'),
+    action: t('Жолооч нэмэх'),
     href: '/drivers',
     help: 'drivers',
   },

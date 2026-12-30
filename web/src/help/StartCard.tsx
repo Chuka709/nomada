@@ -1,5 +1,6 @@
 'use client';
 // Газрын зургийн жагсаалтын дээр: шинэ байгууллага дараагийн алхмаа эндээс олно.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { cardClosed, closeCard, doneCount, getSteps, nextStep, STEP, type Step } from './onboarding-api';
@@ -26,10 +27,10 @@ export function StartCard({ user }: { user: string }) {
   if (!next) return null;
   const done = doneCount(steps);
   return (
-    <section className="start-card" aria-label="Эхлэх алхам">
+    <section className="start-card" aria-label={t('Эхлэх алхам')}>
       <div className="start-card__head">
         <Link href="/support/help">
-          Эхлэх алхам{' '}
+          {t('Эхлэх алхам')}{' '}
           <span className="nm-muted nm-num">
             {done}/{steps.length}
           </span>
@@ -37,8 +38,8 @@ export function StartCard({ user }: { user: string }) {
         <button
           type="button"
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
-          aria-label="Эхлэх алхмыг нуух"
-          title="Нуух. «Дэмжлэг → Тусламж»-аас дахин харна"
+          aria-label={t('Эхлэх алхмыг нуух')}
+          title={t('Нуух. «Дэмжлэг → Тусламж»-аас дахин харна')}
           onClick={() => {
             closeCard(user);
             setSteps([]);

@@ -1,4 +1,5 @@
 'use client';
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -42,8 +43,8 @@ export function TicketList({ statusUrl }: { statusUrl: string | null }) {
       <SupportTabs current="tickets" statusUrl={statusUrl} />
       <header className="sup__head">
         <div>
-          <h1>Дэмжлэг</h1>
-          <p className="nm-muted">Асуулт, доголдол, саналаа бичээрэй. Хариу ирэхэд и-мэйлээр мэдэгдэнэ.</p>
+          <h1>{tr('Дэмжлэг')}</h1>
+          <p className="nm-muted">{tr('Асуулт, доголдол, саналаа бичээрэй. Хариу ирэхэд и-мэйлээр мэдэгдэнэ.')}</p>
         </div>
         <button
           type="button"
@@ -52,7 +53,7 @@ export function TicketList({ statusUrl }: { statusUrl: string | null }) {
             setWriting(true);
           }}
         >
-          Дэмжлэгт бичих
+          {tr('Дэмжлэгт бичих')}
         </button>
       </header>
       {!page && (
@@ -66,8 +67,8 @@ export function TicketList({ statusUrl }: { statusUrl: string | null }) {
       )}
       {page?.data.length === 0 && (
         <div className="nm-empty">
-          <strong>Одоогоор хүсэлт алга</strong>
-          <p>Бичсэн хүсэлт, хариу нь энд хадгалагдана.</p>
+          <strong>{tr('Одоогоор хүсэлт алга')}</strong>
+          <p>{tr('Бичсэн хүсэлт, хариу нь энд хадгалагдана.')}</p>
         </div>
       )}
       {page && page.data.length > 0 && (
@@ -76,10 +77,12 @@ export function TicketList({ statusUrl }: { statusUrl: string | null }) {
             <li key={t.id}>
               <Link href={`/support/${t.id}`} className={t.unread ? 'is-unread' : undefined}>
                 <span className="sup__subject">{t.subject}</span>
-                <span className={`sup__status is-${t.status}`}>{t.unread ? 'Шинэ хариу' : STATUS_LABEL[t.status]}</span>
+                <span className={`sup__status is-${t.status}`}>
+                  {t.unread ? tr('Шинэ хариу') : STATUS_LABEL[t.status]}
+                </span>
                 <span className="sup__meta">
                   №{t.number} · {CATEGORY_LABEL[t.category]}
-                  {t.urgent && ' · Яаралтай'}
+                  {t.urgent && tr(' · Яаралтай')}
                   {!t.mine && ` · ${t.author}`}
                 </span>
                 <time className="sup__when nm-num" dateTime={t.last_at}>
@@ -102,7 +105,7 @@ export function TicketList({ statusUrl }: { statusUrl: string | null }) {
           disabled={busy}
           onClick={() => void load(page.next_cursor)}
         >
-          Өмнөхийг харах
+          {tr('Өмнөхийг харах')}
         </button>
       )}
       {writing && (

@@ -1,5 +1,6 @@
 'use client';
 // Админ вэбээс нээгдэнэ (`/support-view#<token>`). Token-гүй бол горим дууссаны дараах хуудас.
+import { t } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 import { Logo } from '@/shell/Logo';
 import { forgetModules } from '@/shell/modules-store';
@@ -7,13 +8,13 @@ import { forgetModules } from '@/shell/modules-store';
 type State = 'opening' | 'ended' | 'gone' | 'offline';
 
 const TEXT: Record<State, { title: string; body: string }> = {
-  opening: { title: 'Нээж байна…', body: '' },
-  ended: { title: 'Харах горим дууссан', body: 'Дахин харах бол админ вэбээс шалтгаанаа бичиж шинээр нээнэ үү.' },
+  opening: { title: t('Нээж байна…'), body: '' },
+  ended: { title: t('Харах горим дууссан'), body: t('Дахин харах бол админ вэбээс шалтгаанаа бичиж шинээр нээнэ үү.') },
   gone: {
-    title: 'Холбоос хүчингүй болсон',
-    body: 'Холбоос 2 минутын дотор нэг л удаа нээгдэнэ. Админ вэбээс шинийг аваарай.',
+    title: t('Холбоос хүчингүй болсон'),
+    body: t('Холбоос 2 минутын дотор нэг л удаа нээгдэнэ. Админ вэбээс шинийг аваарай.'),
   },
-  offline: { title: 'Холбогдож чадсангүй', body: 'Сүлжээгээ шалгаад админ вэбээс шинэ холбоос аваарай.' },
+  offline: { title: t('Холбогдож чадсангүй'), body: t('Сүлжээгээ шалгаад админ вэбээс шинэ холбоос аваарай.') },
 };
 
 export default function SupportViewEntry() {

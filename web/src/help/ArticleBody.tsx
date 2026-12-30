@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { t } from '@/i18n/t';
 import type { Block } from './articles';
 import { pieces } from './search';
 
@@ -26,7 +27,7 @@ export function ArticleBody({ body }: { body: readonly Block[] }) {
 
 function Line({ text }: { text: string }) {
   return pieces(text).map((p, i) => {
-    if ('label' in p) return <b key={i}>«{p.label}»</b>;
+    if ('label' in p) return <b key={i}>{t('«{0}»', p.label)}</b>;
     if ('href' in p) {
       return (
         <Link key={i} href={p.href}>
