@@ -111,6 +111,7 @@ export function purgedLines(c: Closing['counts']): [string, number][] {
     ...ROWS.map(([t, label]): [string, number] => [label, c.rows[t] ?? 0]),
     ['Байршлын бичлэг', c.positions],
     ['Төхөөрөмжийн түүхий өгөгдөл', c.raw_packets],
+    ['Холболтын түүх', c.device_connections],
     ['Зураг, файл', c.files],
     ['Нэвтрэх бүртгэл', c.accounts],
     ['Бусад бичлэг', other],

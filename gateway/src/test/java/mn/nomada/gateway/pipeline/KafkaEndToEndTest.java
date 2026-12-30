@@ -21,6 +21,7 @@ import mn.nomada.gateway.Topics;
 import mn.nomada.gateway.command.CommandLoader;
 import mn.nomada.gateway.command.CommandQueue;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
+import mn.nomada.gateway.kafka.LogSink;
 import mn.nomada.gateway.protocol.TeltonikaSpec;
 import mn.nomada.gateway.registry.DeviceRegistry;
 import mn.nomada.gateway.registry.RegistryLoader;
@@ -117,7 +118,13 @@ class KafkaEndToEndTest {
         Topics.DEVICE_COMMAND_RESULTS);
     server =
         new GatewayServer(
-            registry, sink, Teltonika.messages(), STATS, GatewayServer.DEFAULT_IDLE, COMMANDS);
+            registry,
+            sink,
+            Teltonika.messages(),
+            STATS,
+            GatewayServer.DEFAULT_IDLE,
+            COMMANDS,
+            LogSink.NONE);
     port = server.bind(new TeltonikaSpec(), "127.0.0.1", 0);
   }
 

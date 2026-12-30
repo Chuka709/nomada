@@ -8,7 +8,7 @@ export interface PurgeAccount {
   kind: string;
   subject: string;
 }
-export type PurgeCount = 'files' | 'accounts' | 'positions' | 'raw_packets';
+export type PurgeCount = 'files' | 'accounts' | 'positions' | 'raw_packets' | 'device_connections';
 
 /** Гэрээ дууссан байгууллагыг устгах дараалал: `purge` процессын login, зөвхөн `gps_purge`-ийн функцүүд. */
 export class PurgeDb {

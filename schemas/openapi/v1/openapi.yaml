@@ -3532,6 +3532,51 @@ paths:
         '422':
           $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
 
+  /units/{unit_id}/connections:
+    parameters:
+      - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
+    get:
+      tags: [Devices]
+      operationId: listUnitConnections
+      summary: Холболтын түүх — хэзээ холбогдож, яагаад салсан
+      description: |
+        Машины төхөөрөмжийн серверт холбогдсон үе бүр, шинээс хуучин руу. 30 хоног хадгалагдана. Цонхноос өмнө
+        холбогдож, цонхонд үргэлжилсэн нь ч орно. `units.configure` эрх; харах эрхгүй, өөр tenant-ийн машин 404.
+        Хэрэглэгчийн token-оор л.
+      security:
+        - OAuth2: []
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/From'
+        - $ref: './components/common.yaml#/components/parameters/To'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: '`connected_at`-аар буурахаар эрэмбэлсэн.'
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceConnectionPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+
   /units/{unit_id}/trips:
     parameters:
       - $ref: './components/common.yaml#/components/parameters/UnitIdPath'
@@ -16869,6 +16914,78 @@ components:
                 description: Баганын нэр; файл/толгойн алдаанд null.
               message:
                 type: string
+    DeviceConnectionPage:
+      type: object
+      required: [unit_id, data, next_cursor]
+      properties:
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceConnection'
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
+    DeviceConnection:
+      type: object
+      required:
+        - connection_id
+        - state
+        - connected_at
+        - disconnected_at
+        - last_message_at
+        - close_reason
+        - messages
+        - records
+        - device_identifier
+        - protocol
+        - remote_address
+        - gateway_instance
+      properties:
+        connection_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        state:
+          type: string
+          enum: [open, closed, lost]
+          description: |
+            `open` — одоо холбоотой. `closed` — салсан. `lost` — салсан мэдээ ирээгүй (сервер гэнэт зогссон), холболт
+            `last_message_at`-аас хойш дууссан.
+        connected_at:
+          type: string
+          format: date-time
+        disconnected_at:
+          type: [string, 'null']
+          format: date-time
+        last_message_at:
+          type: string
+          format: date-time
+          description: |
+            Төхөөрөмжөөс сүүлд мэдээ ирсэн цаг. Нээлттэй холболтод 10–20 минут хоцорч болно.
+        close_reason:
+          type: [string, 'null']
+          description: |
+            device_closed, network_error, idle_timeout, gateway_restart, data_error, device_rejected, server_error,
+            reassigned (шинэ утга нэмэгдэж болно).
+          examples: [idle_timeout]
+        messages:
+          type: integer
+          minimum: 0
+          description: Энэ холболтоор ирсэн багц, амьд байх дохио орно.
+        records:
+          type: integer
+          minimum: 0
+          description: Багцаас задарсан бичлэг.
+        device_identifier:
+          type: string
+          description: IMEI эсвэл протоколын танигч.
+        protocol:
+          type: string
+          examples: [teltonika]
+        remote_address:
+          type: [string, 'null']
+          description: Төхөөрөмжийн IP:порт (NAT-ийн ард бол операторын хаяг).
+        gateway_instance:
+          type: [string, 'null']
     RawPacketPage:
       type: object
       required: [unit_id, data, next_cursor]

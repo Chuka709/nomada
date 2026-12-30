@@ -291,6 +291,45 @@ class SinkIntegrationTest {
     assertEquals(2, stats.undecodedPackets.rows().sum());
   }
 
+  /** Холболтын түүх (ADR-0046): дараалал алдагдсан ч sequence их мөр үлдэнэ. */
+  @Test
+  void clickHouseKeepsTheLatestStateOfAConnection() throws Exception {
+    Stats stats = new Stats();
+    var dlq = new mn.nomada.stream.dlq.RecordingDlqWriter();
+    ClickHouseSink<mn.nomada.schemas.device.v1.DeviceConnection> connections =
+        new ClickHouseSink<>(
+            new ConnectionRows(),
+            stats.connections,
+            chUrl(),
+            "gps",
+            "gps",
+            CH_PASSWORD,
+            Duration.ofSeconds(30),
+            stats,
+            dlq);
+    long now = java.time.Instant.now().getEpochSecond();
+    byte[] open = ConnectionRowsTest.open(now).build().toByteArray();
+    byte[] closed =
+        ConnectionRowsTest.open(now)
+            .setSequence(2)
+            .setMessages(7)
+            .setDisconnectedAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(now + 5))
+            .setCloseReason(
+                mn.nomada.schemas.device.v1.ConnectionCloseReason
+                    .CONNECTION_CLOSE_REASON_NETWORK_ERROR)
+            .build()
+            .toByteArray();
+    String unit = RawPacketRowsTest.UNIT;
+    connections.handle(List.of(new ConsumerRecord<>("device.connections", 0, 1, unit, closed)));
+    connections.handle(List.of(new ConsumerRecord<>("device.connections", 0, 0, unit, open)));
+    assertEquals(
+        "7\tnetwork_error\t" + (now + 5) + "\n",
+        query(
+            "SELECT messages, close_reason, toUnixTimestamp(disconnected_at)"
+                + " FROM device_connections FINAL FORMAT TSV"));
+    assertEquals(0, dlq.written.size());
+  }
+
   /** device_time-ийг ClickHouse-ийн DateTime64(3) хэлбэрээр. */
   static final class ClickHouseRowsTestTime {
     static String of(TelemetryRecord r) {

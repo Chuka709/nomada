@@ -24,7 +24,7 @@ NAME = f"nomada-chusers-{uuid.uuid4().hex[:8]}"
 IMAGE = re.search(r"clickhouse/clickhouse-server:\S+", (ROOT / "infra/local/compose.yaml").read_text("utf8")).group(0)
 DBMATE = re.search(r"ghcr\.io/amacneil/dbmate:[^\s\"'}]+", (ROOT / "scripts/dev/db-migrate.sh").read_text("utf8")).group(0)
 ROLES = ["dba", "migrate", "ingest", "api", "reports", "admin", "purge", "backup"]
-TABLES = ["positions", "raw_packets", "undecoded_packets"]
+TABLES = ["positions", "raw_packets", "undecoded_packets", "device_connections"]
 T1, T2 = "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"
 # Нөөцлөлтийн S3 дискний оронд серверийн дотоод диск.
 DISK = """<clickhouse><storage_configuration><disks><backup_encrypted><type>local</type><path>/var/lib/clickhouse/bk/</path>
@@ -152,6 +152,7 @@ def behaviour(s):
     s.cannot("admin", "түүхий пакет унших", "SELECT count() FROM raw_packets")
 
     s.can("ingest", "хоёр дахь байгууллага", f'INSERT INTO positions FORMAT JSONEachRow {{"tenant_id": "{T2}", "unit_id": "{T2}"}}')
+    s.can("purge", "холболтын түүх устгах", f"ALTER TABLE device_connections DELETE WHERE tenant_id = toUUID('{T1}') SETTINGS mutations_sync = 1")
     s.cannot("purge", "байршил унших", "SELECT latitude FROM positions")
     s.can("purge", "байгууллагын мөр устгах", f"ALTER TABLE positions DELETE WHERE tenant_id = toUUID('{T1}') SETTINGS mutations_sync = 1")
     s.can("purge", "үлдсэнийг тоолох", f"SELECT count() FROM positions WHERE tenant_id = toUUID('{T1}')", "0")

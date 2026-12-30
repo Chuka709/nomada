@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package nomada.device.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "mn.nomada.schemas.device.v1";
+
+// Topic: device.connections. Түлхүүр: unit_id. Retention 7 хоног (ADR-0046).
+// Бүртгэлтэй төхөөрөмжийн нэг TCP холболтын одоогийн байдал. Танигдахад нэг, нээлттэй байх зуур
+// 10 минут тутам, хаагдахад нэг удаа бичнэ; sequence их нь өмнөхөө орлоно.
+// Телеметрээс тусдаа, алдагдаж болно: хаагдсан мэдээ ирээгүй бол last_seen_at-аас мэднэ.
+message DeviceConnection {
+  // UUIDv7. Нэг сокет дээр төхөөрөмж эсвэл машин нь солигдвол шинэ.
+  string connection_id = 1;
+  string tenant_id = 2;
+  string unit_id = 3;
+  string device_identifier = 4;
+  // RawPacket.protocol-тэй ижил.
+  string protocol = 5;
+  google.protobuf.Timestamp connected_at = 6;
+  // Төхөөрөмжөөс сүүлд өгөгдөл (амьд байх дохио орно) ирсэн цаг.
+  google.protobuf.Timestamp last_seen_at = 7;
+  // Хоосон бол нээлттэй.
+  google.protobuf.Timestamp disconnected_at = 8;
+  ConnectionCloseReason close_reason = 9;
+  // Энэ холболтоор ирсэн багц, түүнээс задарсан бичлэг.
+  uint32 messages = 10;
+  uint32 records = 11;
+  uint32 sequence = 12;
+  string gateway_instance = 13;
+  string site = 14;
+  string remote_address = 15;
+}
+
+enum ConnectionCloseReason {
+  CONNECTION_CLOSE_REASON_UNSPECIFIED = 0;
+  // Төхөөрөмж өөрөө хаасан.
+  CONNECTION_CLOSE_REASON_DEVICE_CLOSED = 1;
+  // Сүлжээ тасарсан (reset, timeout).
+  CONNECTION_CLOSE_REASON_NETWORK_ERROR = 2;
+  // Тогтоосон хугацаанд юу ч ирээгүй тул gateway хаасан.
+  CONNECTION_CLOSE_REASON_IDLE_TIMEOUT = 3;
+  // Gateway шинэчлэгдсэн, унтарсан.
+  CONNECTION_CLOSE_REASON_GATEWAY_RESTART = 4;
+  // CRC, фрейм, задлалтын алдаа.
+  CONNECTION_CLOSE_REASON_DATA_ERROR = 5;
+  // Бүртгэлээс хасагдсан эсвэл идэвхгүй болсон.
+  CONNECTION_CLOSE_REASON_DEVICE_REJECTED = 6;
+  // Kafka-д бичиж чадаагүй г.м. манай талын алдаа.
+  CONNECTION_CLOSE_REASON_SERVER_ERROR = 7;
+  // Сокет хэвээр, төхөөрөмжийг өөр машинд шилжүүлсэн эсвэл өөр төхөөрөмж нэвтэрсэн.
+  CONNECTION_CLOSE_REASON_REASSIGNED = 8;
+}

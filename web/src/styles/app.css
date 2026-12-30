@@ -1874,6 +1874,11 @@ dialog.gu-dialog {
   color: var(--warning);
   white-space: nowrap;
 }
+.msgs__seen {
+  display: block;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
 .msgs__bad {
   color: var(--danger);
 }

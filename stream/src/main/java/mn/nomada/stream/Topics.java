@@ -43,6 +43,12 @@ public final class Topics {
   public static final String DEVICE_COMMAND_RESULTS = "device.command.results";
 
   /**
+   * Төхөөрөмжийн холболт ({@code nomada.device.v1.DeviceConnection}, түлхүүр = unit_id; gateway
+   * бичнэ, ADR-0046) — ClickHouse device_connections.
+   */
+  public static final String DEVICE_CONNECTIONS = "device.connections";
+
+  /**
    * Машины мэдрэгчийн тохиргоо ({@code nomada.unit.v1.UnitSensor}, түлхүүр = sensor_id, compacted;
    * ADR-0025).
    */

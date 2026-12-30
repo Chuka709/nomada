@@ -45,6 +45,7 @@ TOPICS=(
   "route.stops"          # явж буй маршрутын цэг, compacted (ADR-0021, nomada.route.v1)
   "route.events"         # цэгт ирсэн/явсан, retention 7 хоног (ADR-0021)
   "device.commands"      # API → gateway команд, retention 7 хоног (ADR-0015, nomada.device.v1)
+  "device.connections"   # төхөөрөмжийн холболт: нээгдсэн, хаагдсан, retention 7 хоног (ADR-0046, nomada.device.v1)
   "device.command.results" # gateway → stream: SENT/RESPONDED/FAILED, retention 7 хоног (ADR-0015)
 )
 # Topic-ийн нэмэлт тохиргоо
@@ -59,6 +60,7 @@ declare -A TOPIC_CONFIG=(
   [route.events]="--config retention.ms=604800000"
   [device.commands]="--config retention.ms=604800000"   # 7 хоног — командын дээд хугацаа
   [device.command.results]="--config retention.ms=604800000"
+  [device.connections]="--config retention.ms=604800000"
   [raw.undecoded]="--config retention.ms=2592000000"   # 30 хоног — decoder зассаны дараа дахин задлах (ADR-0044)
   [stream.dlq]="--config retention.ms=2592000000"   # 30 хоног — шинжилж, дахин боловсруулах хугацаа
 )

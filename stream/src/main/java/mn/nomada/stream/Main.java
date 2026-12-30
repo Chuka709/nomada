@@ -33,6 +33,7 @@ import mn.nomada.stream.sink.BatchingConsumer;
 import mn.nomada.stream.sink.CentrifugoSink;
 import mn.nomada.stream.sink.ClickHouseSink;
 import mn.nomada.stream.sink.CommandStatusSink;
+import mn.nomada.stream.sink.ConnectionRows;
 import mn.nomada.stream.sink.PgSession;
 import mn.nomada.stream.sink.RawPacketRows;
 import mn.nomada.stream.sink.SinkConsumers;
@@ -297,6 +298,23 @@ public final class Main implements Runnable {
             new ClickHouseSink<>(
                 RawPacketRows.UNDECODED,
                 stats.undecodedPackets,
+                clickhouseUrl,
+                clickhouseDb,
+                clickhouseUser,
+                chPassword,
+                Duration.ofSeconds(30),
+                stats,
+                dlqWriter)));
+    sinks.add(
+        new BatchingConsumer(
+            "clickhouse-connections",
+            consumers.group(applicationId + "-clickhouse-connections", chBatch),
+            Topics.DEVICE_CONNECTIONS,
+            chBatch,
+            chLinger,
+            new ClickHouseSink<>(
+                new ConnectionRows(),
+                stats.connections,
                 clickhouseUrl,
                 clickhouseDb,
                 clickhouseUser,

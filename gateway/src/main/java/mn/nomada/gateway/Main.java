@@ -26,6 +26,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import mn.nomada.gateway.command.CommandLoader;
 import mn.nomada.gateway.command.CommandQueue;
 import mn.nomada.gateway.kafka.KafkaRecordSink;
+import mn.nomada.gateway.kafka.LogSink;
+import mn.nomada.gateway.kafka.QueuedLogSink;
 import mn.nomada.gateway.metrics.MetricsServer;
 import mn.nomada.gateway.pipeline.Messages;
 import mn.nomada.gateway.protocol.FifotrackSpec;
@@ -216,9 +218,16 @@ public final class Main implements Runnable {
           Topics.TELEMETRY_DECODED,
           Topics.RAW_UNDECODED,
           Topics.DEVICE_COMMAND_RESULTS);
+      @Nullable QueuedLogSink connectionLog = connectionLog(sink, stats);
       GatewayServer server =
           new GatewayServer(
-              registry, sink, new Messages(site, name, DECODER_VERSION), stats, idle, commands);
+              registry,
+              sink,
+              new Messages(site, name, DECODER_VERSION),
+              stats,
+              idle,
+              commands,
+              connectionLog != null ? connectionLog : LogSink.NONE);
       server.bindTo(meters);
       AtomicBoolean ready = new AtomicBoolean();
       @Nullable MetricsServer metrics =
@@ -264,6 +273,9 @@ public final class Main implements Runnable {
                         server.drain(drainRate);
                       }
                       server.shutdown(shutdownTimeout);
+                      if (connectionLog != null) {
+                        connectionLog.close(Duration.ofSeconds(5));
+                      }
                       producerMetrics.close();
                       sink.close();
                       commandLoader.close();
@@ -291,6 +303,20 @@ public final class Main implements Runnable {
           metrics == null ? "унтраалттай" : metricsHost + ":" + metrics.port());
       stopped.await();
       return 0;
+    }
+
+    /** Topic байхгүй бол түүхгүйгээр ажиллана: төхөөрөмжийн өгөгдөл үүнээс хамаарахгүй. */
+    private static @Nullable QueuedLogSink connectionLog(KafkaRecordSink sink, Stats stats) {
+      try {
+        sink.warmUp(Duration.ofSeconds(5), Topics.DEVICE_CONNECTIONS);
+      } catch (org.apache.kafka.common.KafkaException e) {
+        LOG.warn(
+            "{} topic бэлэн биш, холболтын түүх бичихгүй: {}",
+            Topics.DEVICE_CONNECTIONS,
+            e.toString());
+        return null;
+      }
+      return new QueuedLogSink(sink, stats.connectionEventsDropped);
     }
 
     private void bindIfEnabled(GatewayServer server, ProtocolSpec spec, int port)

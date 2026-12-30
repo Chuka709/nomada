@@ -43,6 +43,9 @@ public final class Stats {
   /** {@code undecoded_packets} (M08). */
   public final Sink undecodedPackets = new Sink();
 
+  /** {@code device_connections} (ADR-0046). */
+  public final Sink connections = new Sink();
+
   public final LongAdder chRows = positions.rows();
   public final LongAdder chSkipped = positions.skipped();
   public final LongAdder chBatches = positions.batches();
@@ -187,6 +190,16 @@ public final class Stats {
         "stream.clickhouse.undecoded.skipped",
         undecodedPackets.skipped(),
         "undecoded_packets-д бичээгүй (DLQ)");
+    counter(
+        registry,
+        "stream.clickhouse.connections.rows",
+        connections.rows(),
+        "device_connections-д бичсэн мөр");
+    counter(
+        registry,
+        "stream.clickhouse.connections.skipped",
+        connections.skipped(),
+        "device_connections-д бичээгүй (DLQ)");
     counter(registry, "stream.valkey.updated", liveUpdated, "Valkey-ийн төлөв шинэчилсэн");
     counter(registry, "stream.valkey.stale", liveStale, "Хуучин байршил (Valkey-д бичээгүй)");
     counter(registry, "stream.centrifugo.positions", rtPositions, "Centrifugo-д явуулсан байршил");

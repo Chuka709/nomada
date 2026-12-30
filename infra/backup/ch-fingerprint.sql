@@ -5,5 +5,6 @@
 SET max_threads = 1, max_block_size = 1024, use_uncompressed_cache = 0;
 SELECT 'positions', _partition_id AS p, count(), sum(cityHash64(formatRowNoNewline('RowBinary', *))) FROM gps.positions GROUP BY p FORMAT TSV;
 SELECT 'raw_packets', _partition_id AS p, count(), sum(cityHash64(formatRowNoNewline('RowBinary', *))) FROM gps.raw_packets GROUP BY p FORMAT TSV;
+SELECT 'device_connections', _partition_id AS p, count(), sum(cityHash64(formatRowNoNewline('RowBinary', *))) FROM gps.device_connections GROUP BY p FORMAT TSV;
 SELECT 'undecoded_packets', _partition_id AS p, count(), sum(cityHash64(formatRowNoNewline('RowBinary', *))) FROM gps.undecoded_packets GROUP BY p FORMAT TSV;
 SELECT 'schema_migrations', _partition_id AS p, count(), sum(cityHash64(formatRowNoNewline('RowBinary', *))) FROM gps.schema_migrations GROUP BY p FORMAT TSV;

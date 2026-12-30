@@ -82,7 +82,7 @@ export interface AdminClosing {
   confirmed_at: Date | null;
   /** Сүүлийн оролдлого зогссон алхам; автоматаар дахин оролдоно. */
   error: string | null;
-  counts: { rows: Record<string, number>; files?: number; accounts?: number; positions?: number; raw_packets?: number };
+  counts: { rows: Record<string, number>; files?: number; accounts?: number; positions?: number; raw_packets?: number; device_connections?: number };
   finished_at: Date | null;
   mails: Partial<Record<'closed' | 'reminder' | 'deleted', { sent: number; failed: number; pending: number }>>;
 }

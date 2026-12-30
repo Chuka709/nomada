@@ -23,5 +23,8 @@ public final class Topics {
    */
   public static final String DEVICE_COMMAND_RESULTS = "device.command.results";
 
+  /** Retention 7 хоног. Түлхүүр: unit_id. {@code nomada.device.v1.DeviceConnection} (ADR-0046). */
+  public static final String DEVICE_CONNECTIONS = "device.connections";
+
   private Topics() {}
 }

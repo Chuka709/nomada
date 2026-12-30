@@ -14,6 +14,7 @@
             <grants>
                 <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.positions</query>
                 <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.raw_packets</query>
+                <query>GRANT SELECT(tenant_id), ALTER DELETE ON gps.device_connections</query>
                 <query>GRANT SELECT(database, table, command, is_done, latest_fail_reason) ON system.mutations</query>
             </grants>
         </gps_purge>

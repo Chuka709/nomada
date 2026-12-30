@@ -29,6 +29,7 @@ make schemas-gen                        # → schemas/gen/{java,ts} (commit хи
 | `telemetry.decoded` | `unit_id` | `nomada.telemetry.v1.TelemetryRecord` |
 | `telemetry.clean` | `unit_id` | `nomada.telemetry.v1.TelemetryRecord` (stream: давхардалгүй, `quality` тавьсан) |
 | `raw.undecoded` | `device_identifier` | `nomada.telemetry.v1.UndecodedPacket` |
+| `device.connections` | `unit_id` | `nomada.device.v1.DeviceConnection` (gateway: холбогдсон, салсан; ADR-0046) |
 | `device.registry` (compacted) | `device_identifier` | `nomada.device.v1.DeviceRegistryEntry`; устгахад tombstone |
 | `unit.sensors` (compacted) | `sensor_id` | `nomada.unit.v1.UnitSensor`; мэдрэгч, машиныг устгахад tombstone |
 | `alert.rules` (compacted) | `rule_id` | `nomada.alert.v1.AlertRule`; унтраах, устгахад tombstone |

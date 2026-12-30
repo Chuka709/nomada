@@ -46,6 +46,7 @@
             <grants>
                 <query>GRANT SELECT ON gps.positions</query>
                 <query>GRANT SELECT ON gps.raw_packets</query>
+                <query>GRANT SELECT ON gps.device_connections</query>
                 <query>GRANT SELECT ON gps.undecoded_packets</query>
             </grants>
         </gps_api>
