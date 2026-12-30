@@ -191,7 +191,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             {loaded.sensors.length > 0 && (
               <section className="nm-formsec">
                 <div>
-                  <h2>{tr('Мэдрэгч')}</h2>
+                  <h2>{tr('Мэдрэгч#олон')}</h2>
                   <p>
                     {tr(
                       'Ижил нэртэй мэдрэгч байвал засна, байхгүй бол нэмнэ. Тухайн машины бусад мэдрэгч хэвээр үлдэнэ.',

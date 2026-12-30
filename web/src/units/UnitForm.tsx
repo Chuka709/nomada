@@ -301,7 +301,10 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
               </Section>
             ) : null}
             {unitId ? (
-              <Section title={t('Мэдрэгч')} text={t('Түлш, хүчдэл, температур зэрэг төхөөрөмжийн илгээдэг хэмжилт.')}>
+              <Section
+                title={t('Мэдрэгч#олон')}
+                text={t('Түлш, хүчдэл, температур зэрэг төхөөрөмжийн илгээдэг хэмжилт.')}
+              >
                 <UnitSensors unitId={unitId} />
               </Section>
             ) : null}

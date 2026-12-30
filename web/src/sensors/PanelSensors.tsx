@@ -1,5 +1,6 @@
 'use client';
 // Газрын зургийн самбар дахь мэдрэгчүүд: сүүлийн утга, хэмжсэн хугацаа; дарахад сүүлийн хэмжилт хүртэлх 24 цагийн график.
+import { t } from '@/i18n/t';
 import { Fragment, useEffect, useId, useState } from 'react';
 import { userZone } from '@/ui/zone';
 import { formatAge } from '@/units/units-list';
@@ -23,7 +24,7 @@ export default function PanelSensors({
   const id = useId();
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <section className="unit-sensors" aria-label="Мэдрэгч">
+    <section className="unit-sensors" aria-label={t('Мэдрэгч')}>
       {list.map((s) => {
         const at = Date.parse(s.updated_at);
         const on = open === s.id;
@@ -39,7 +40,9 @@ export default function PanelSensors({
               }}
             >
               <span>{s.name}</span>
-              <b>{s.value === null ? 'Хүрээнээс гадуур' : valueText(s.value, { kind: s.kind, unit: s.unit ?? '' })}</b>
+              <b>
+                {s.value === null ? t('Хүрээнээс гадуур') : valueText(s.value, { kind: s.kind, unit: s.unit ?? '' })}
+              </b>
               <small>{formatAge(at, now)}</small>
             </button>
             <div id={`${id}-${s.id}`} hidden={!on}>
@@ -66,7 +69,7 @@ function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
         if (!gone) setData(r.data.map((d) => ({ ...d, t: Date.parse(d.time) })));
       },
       (err: unknown) => {
-        if (!gone) setError(err instanceof Error ? err.message : 'График ачаалагдсангүй');
+        if (!gone) setError(err instanceof Error ? err.message : t('График ачаалагдсангүй'));
       },
     );
     return () => {
@@ -80,11 +83,11 @@ function DayChart({ unitId, sensor }: { unitId: string; sensor: LastValue }) {
       </p>
     );
   }
-  if (!data) return <p className="nm-muted">Ачаалж байна…</p>;
-  if (data.length === 0) return <p className="nm-muted">Энэ 24 цагт зөв хүрээнд хэмжилт алга.</p>;
+  if (!data) return <p className="nm-muted">{t('Ачаалж байна…')}</p>;
+  if (data.length === 0) return <p className="nm-muted">{t('Энэ 24 цагт зөв хүрээнд хэмжилт алга.')}</p>;
   return (
     <>
-      <p className="nm-muted">Сүүлийн хэмжилт хүртэлх 24 цаг</p>
+      <p className="nm-muted">{t('Сүүлийн хэмжилт хүртэлх 24 цаг')}</p>
       <HistoryChart data={data} from={from} to={to} tz={userZone()} kind={sensor.kind} unit={sensor.unit ?? ''} />
     </>
   );

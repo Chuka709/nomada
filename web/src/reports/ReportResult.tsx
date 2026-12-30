@@ -1,6 +1,7 @@
 'use client';
 
 // Нэг тайлан: явц, алдаа, эсвэл хүснэгтүүд ба файл татах.
+import { t as tr } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 import { ReportCharts } from './ReportCharts';
 import ReportMap, { type Focus } from './ReportMap';
@@ -9,9 +10,9 @@ import { downloadFile, getPage, type ReportPage, type ReportRun, type ReportTabl
 
 type View = 'table' | 'chart' | 'map';
 const VIEWS: { key: View; label: string }[] = [
-  { key: 'table', label: 'Хүснэгт' },
-  { key: 'chart', label: 'График' },
-  { key: 'map', label: 'Газрын зураг' },
+  { key: 'table', label: tr('Хүснэгт') },
+  { key: 'chart', label: tr('График') },
+  { key: 'map', label: tr('Газрын зураг') },
 ];
 
 export function ReportResult({
@@ -41,7 +42,7 @@ export function ReportResult({
       const url = URL.createObjectURL(await downloadFile(run.id, format, table.key));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${format === 'csv' ? table.title : 'Тайлан'} ${period(run)}.${format}`;
+      a.download = `${format === 'csv' ? table.title : tr('Тайлан#нэг')} ${period(run)}.${format}`;
       a.click();
       setTimeout(() => {
         URL.revokeObjectURL(url);
@@ -59,8 +60,13 @@ export function ReportResult({
         <div>
           <h1 id="rep-title">{run.scope_label}</h1>
           <p className="nm-muted rep-run__meta">
-            {period(run)} · {number(run.units_total, 0)} машин · {run.timezone}
-            {run.schedule_name !== null && ` · «${run.schedule_name}» хуваариар`}
+            {tr(
+              '{0} · {1} машин · {2}{3}',
+              period(run),
+              number(run.units_total, 0),
+              run.timezone,
+              run.schedule_name !== null && tr(' · «{0}» хуваариар', run.schedule_name),
+            )}
           </p>
         </div>
         {table && (
@@ -69,30 +75,30 @@ export function ReportResult({
               type="button"
               className="nm-btn nm-btn--secondary"
               disabled={busy !== null}
-              title={`Зөвхөн «${table.title}» хүснэгт`}
+              title={tr('Зөвхөн «{0}» хүснэгт', table.title)}
               onClick={() => void download('csv')}
             >
-              {busy === 'csv' ? 'Татаж байна…' : 'CSV'}
+              {busy === 'csv' ? tr('Татаж байна…') : 'CSV'}
             </button>
             {run.result?.pdf && (
               <button
                 type="button"
                 className="nm-btn nm-btn--secondary"
                 disabled={busy !== null}
-                title="Хэвлэх хувилбар: график, хүснэгт"
+                title={tr('Хэвлэх хувилбар: график, хүснэгт')}
                 onClick={() => void download('pdf')}
               >
-                {busy === 'pdf' ? 'Татаж байна…' : 'PDF'}
+                {busy === 'pdf' ? tr('Татаж байна…') : 'PDF'}
               </button>
             )}
             <button
               type="button"
               className="nm-btn nm-btn--primary"
               disabled={busy !== null}
-              title="Бүх хүснэгт нэг файлд"
+              title={tr('Бүх хүснэгт нэг файлд')}
               onClick={() => void download('xlsx')}
             >
-              {busy === 'xlsx' ? 'Татаж байна…' : 'Excel татах'}
+              {busy === 'xlsx' ? tr('Татаж байна…') : tr('Excel татах')}
             </button>
           </div>
         )}
@@ -106,7 +112,7 @@ export function ReportResult({
 
       {run.result && table ? (
         <>
-          <div className="rep-run__views" role="group" aria-label="Харагдац">
+          <div className="rep-run__views" role="group" aria-label={tr('Харагдац')}>
             {VIEWS.filter((v) => v.key !== 'map' || run.result?.map).map((v) => (
               <button
                 key={v.key}
@@ -132,7 +138,7 @@ export function ReportResult({
           {view === 'table' && (
             <>
               <div className="rep-run__bar">
-                <div className="nm-segmented" role="group" aria-label="Хүснэгт">
+                <div className="nm-segmented" role="group" aria-label={tr('Хүснэгт')}>
                   {tables.map((t) => (
                     <button
                       key={t.key}
@@ -183,16 +189,19 @@ function Remarks({ run }: { run: ReportRun }) {
     })
     .reduce((a, b) => Math.max(a, b), 0);
   const parts = [
-    ...(r.units_without_data > 0 ? [`${number(r.units_without_data, 0)} машин мэдээлэлгүй`] : []),
-    ...(r.units_hidden > 0 ? [`${number(r.units_hidden, 0)} машины эрх хасагдсан тул ороогүй`] : []),
+    ...(r.units_without_data > 0 ? [tr('{0} машин мэдээлэлгүй', number(r.units_without_data, 0))] : []),
+    ...(r.units_hidden > 0 ? [tr('{0} машины эрх хасагдсан тул ороогүй', number(r.units_hidden, 0))] : []),
   ];
   return (
     <p className="nm-muted rep-run__remarks">
       {parts.join(' · ')}
       {silent > 0 && (
-        <span title="Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, бодит зам үүнээс урт байж болно.">
-          {parts.length > 0 && ' · '}
-          {number(silent, 0)} км-ийг холбоогүй үед туулсан
+        <span
+          title={tr(
+            'Мэдээлэл 5 минутаас удаан тасарсан үед туулсан шулуун зай. Гүйлтэд орсон, бодит зам үүнээс урт байж болно.',
+          )}
+        >
+          {tr('{0}{1} км-ийг холбоогүй үед туулсан', parts.length > 0 && ' · ', number(silent, 0))}
         </span>
       )}
     </p>
@@ -203,23 +212,27 @@ function Waiting({ run, onCancel, onNew }: { run: ReportRun; onCancel: () => voi
   if (run.status === 'queued' || run.status === 'running') {
     return (
       <div className="rep-wait" role="status">
-        <p className="rep-wait__title">{run.status === 'queued' ? 'Дараалалд хүлээж байна' : 'Тооцож байна'}</p>
-        <progress className="rep-wait__bar" max={run.units_total} value={run.units_done} aria-label="Явц" />
+        <p className="rep-wait__title">{run.status === 'queued' ? tr('Дараалалд хүлээж байна') : tr('Тооцож байна')}</p>
+        <progress className="rep-wait__bar" max={run.units_total} value={run.units_done} aria-label={tr('Явц')} />
         <p className="nm-muted">
-          {number(run.units_done, 0)} / {number(run.units_total, 0)} машин. Хуудсаа хааж болно, тайлан хадгалагдана.
+          {tr(
+            '{0} / {1} машин. Хуудсаа хааж болно, тайлан хадгалагдана.',
+            number(run.units_done, 0),
+            number(run.units_total, 0),
+          )}
         </p>
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onCancel}>
-          Цуцлах
+          {tr('Цуцлах#үйлдэл')}
         </button>
       </div>
     );
   }
   return (
     <div className="rep-wait">
-      <p className="rep-wait__title">{run.status === 'cancelled' ? 'Тайланг цуцалсан' : 'Тайлан гарсангүй'}</p>
+      <p className="rep-wait__title">{run.status === 'cancelled' ? tr('Тайланг цуцалсан') : tr('Тайлан гарсангүй')}</p>
       {run.status === 'failed' && <p className="nm-muted">{errorText(run.error)}</p>}
       <button type="button" className="nm-btn nm-btn--secondary" onClick={onNew}>
-        Шинэ тайлан
+        {tr('Шинэ тайлан')}
       </button>
     </div>
   );
@@ -265,7 +278,7 @@ function TableView({
     return (
       <div className="nm-notice nm-notice--danger rep-run__notice" role="alert">
         <div>
-          <div className="nm-notice__title">Хүснэгтийг ачаалж чадсангүй</div>
+          <div className="nm-notice__title">{tr('Хүснэгтийг ачаалж чадсангүй')}</div>
           {error}{' '}
           <button
             type="button"
@@ -275,13 +288,13 @@ function TableView({
               setAttempt((n) => n + 1);
             }}
           >
-            Дахин оролдох
+            {tr('Дахин оролдох')}
           </button>
         </div>
       </div>
     );
   }
-  if (table.rows === 0) return <p className="nm-muted units-page__msg">Энэ хугацаанд бичлэг алга.</p>;
+  if (table.rows === 0) return <p className="nm-muted units-page__msg">{tr('Энэ хугацаанд бичлэг алга.')}</p>;
   const cls = (type: string): string | undefined => (isNumeric(type) ? 'is-num nm-num' : undefined);
   const pages = Math.max(1, shown?.pages ?? 1);
   return (
@@ -328,8 +341,11 @@ function TableView({
       </div>
       <footer className="units-page__foot">
         <span className="nm-muted">
-          {number(table.rows, 0)} мөр · {dateTime(Date.parse(run.expires_at), run.timezone).slice(0, 10)} хүртэл
-          хадгалагдана
+          {tr(
+            '{0} мөр · {1} хүртэл хадгалагдана',
+            number(table.rows, 0),
+            dateTime(Date.parse(run.expires_at), run.timezone).slice(0, 10),
+          )}
         </span>
         {pages > 1 && (
           <span className="units-page__pager">
@@ -341,7 +357,7 @@ function TableView({
                 setPage(page - 1);
               }}
             >
-              Өмнөх
+              {tr('Өмнөх')}
             </button>
             <span className="rep-run__page">
               {page} / {pages}
@@ -354,7 +370,7 @@ function TableView({
                 setPage(page + 1);
               }}
             >
-              Дараах
+              {tr('Дараах')}
             </button>
           </span>
         )}
@@ -379,7 +395,7 @@ function PointCell({
     <button
       type="button"
       className="rep-point"
-      title="Газрын зураг дээр харах"
+      title={tr('Газрын зураг дээр харах')}
       onClick={() => {
         onPoint({ at, name });
       }}

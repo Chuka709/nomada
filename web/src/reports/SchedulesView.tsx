@@ -1,6 +1,7 @@
 'use client';
 
 // Тайлан → Хуваарь: загварыг өдөр, долоо хоног, сар бүр гаргаж и-мэйлээр илгээх (M03, ADR-0020 §5).
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -61,7 +62,11 @@ export default function SchedulesView() {
     setBusy(true);
     try {
       await saveSchedule({ ...toInput(s), enabled: !s.enabled }, s.id);
-      setNotice({ text: `«${s.template_name}» хуваарийг ${s.enabled ? 'унтраалаа' : 'асаалаа'}` });
+      setNotice({
+        text: s.enabled
+          ? t('«{0}» хуваарийг унтраалаа', s.template_name)
+          : t('«{0}» хуваарийг асаалаа', s.template_name),
+      });
     } catch (err) {
       setNotice({ text: handle(err), bad: true });
     }
@@ -73,12 +78,14 @@ export default function SchedulesView() {
   return (
     <section className="settings-main rep-sch" aria-labelledby="sch-title">
       <Link href="/reports" className="rep-sch__back">
-        ← Тайлан
+        {t('← Тайлан')}
       </Link>
       <header className="settings-main__head">
         <div>
-          <h1 id="sch-title">Хуваарьт тайлан</h1>
-          <p className="nm-muted">Хадгалсан загварыг тогтмол гаргаж, бэлэн болмогц и-мэйлээр холбоосыг нь илгээнэ.</p>
+          <h1 id="sch-title">{t('Хуваарьт тайлан')}</h1>
+          <p className="nm-muted">
+            {t('Хадгалсан загварыг тогтмол гаргаж, бэлэн болмогц и-мэйлээр холбоосыг нь илгээнэ.')}
+          </p>
         </div>
         {data !== null && !block && templates.length > 0 && (
           <button
@@ -88,7 +95,7 @@ export default function SchedulesView() {
               show({ what: 'edit', schedule: null });
             }}
           >
-            Хуваарь нэмэх
+            {t('Хуваарь нэмэх')}
           </button>
         )}
       </header>
@@ -96,25 +103,27 @@ export default function SchedulesView() {
         {notice?.text}
       </p>
       {block && <TenantBlockedNotice block={block} />}
-      {!block && data === null && failed === null && <p className="nm-muted">Ачаалж байна…</p>}
+      {!block && data === null && failed === null && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
       {!block && failed !== null && (
         <div className="nm-empty" role="alert">
           <p>{failed}</p>
           <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh()}>
-            Дахин оролдох
+            {t('Дахин оролдох')}
           </button>
         </div>
       )}
       {!block && data !== null && schedules.length === 0 && (
         <div className="nm-empty">
-          <p className="nm-strong">Хуваарь алга</p>
+          <p className="nm-strong">{t('Хуваарь алга')}</p>
           {templates.length > 0 ? (
-            <p className="nm-muted">Жишээ нь өглөө бүр 08:00-д өчигдрийн гүйлтийг и-мэйлээр аваарай.</p>
+            <p className="nm-muted">{t('Жишээ нь өглөө бүр 08:00-д өчигдрийн гүйлтийг и-мэйлээр аваарай.')}</p>
           ) : (
             <>
-              <p className="nm-muted">Эхлээд тайлангийн сонголтоо загвар болгон хадгална. Дараа нь хуваарьт тавина.</p>
+              <p className="nm-muted">
+                {t('Эхлээд тайлангийн сонголтоо загвар болгон хадгална. Дараа нь хуваарьт тавина.')}
+              </p>
               <Link href="/reports" className="nm-btn nm-btn--secondary nm-btn--sm">
-                Загвар үүсгэх
+                {t('Загвар үүсгэх')}
               </Link>
             </>
           )}
@@ -125,12 +134,12 @@ export default function SchedulesView() {
           <table className="nm-table uf-table ar-table">
             <thead>
               <tr>
-                <th>Тайлан</th>
-                <th>Хүлээн авагч</th>
-                <th>Дараагийнх</th>
-                <th>Төлөв</th>
+                <th>{t('Тайлан#нэг')}</th>
+                <th>{t('Хүлээн авагч#олон')}</th>
+                <th>{t('Дараагийнх')}</th>
+                <th>{t('Төлөв')}</th>
                 <th>
-                  <span className="nm-sr">Үйлдэл</span>
+                  <span className="nm-sr">{t('Үйлдэл')}</span>
                 </th>
               </tr>
             </thead>
@@ -149,10 +158,10 @@ export default function SchedulesView() {
                         <li key={r.id}>
                           {r.name}
                           {r.state === 'failed' && <span className="rep-sch__bad"> · {failText(r.error)}</span>}
-                          {r.state === 'pending' && <span className="nm-muted"> · илгээж байна</span>}
+                          {r.state === 'pending' && <span className="nm-muted"> {t('· илгээж байна')}</span>}
                         </li>
                       ))}
-                      {s.recipients.length === 0 && <li className="nm-muted">Хүлээн авагчгүй</li>}
+                      {s.recipients.length === 0 && <li className="nm-muted">{t('Хүлээн авагчгүй')}</li>}
                     </ul>
                   </td>
                   <td className="rep-sch__next">{nextText(s)}</td>
@@ -163,25 +172,25 @@ export default function SchedulesView() {
                         role="switch"
                         className="ar-switch"
                         aria-checked={s.enabled}
-                        aria-label={`«${s.template_name}» хуваарь`}
+                        aria-label={t('«{0}» хуваарь', s.template_name)}
                         disabled={busy}
                         onClick={() => void toggle(s)}
                       >
                         <span aria-hidden="true" />
-                        {s.enabled ? 'Асаалттай' : 'Унтраалттай'}
+                        {s.enabled ? t('Асаалттай') : t('Унтраалттай')}
                       </button>
                     ) : s.enabled ? (
-                      'Асаалттай'
+                      t('Асаалттай')
                     ) : (
-                      'Унтраалттай'
+                      t('Унтраалттай')
                     )}
                   </td>
                   <td className="is-num uf-table__actions">
                     {s.can_edit ? (
                       (
                         [
-                          ['edit', 'Засах'],
-                          ['delete', 'Устгах'],
+                          ['edit', t('Засах')],
+                          ['delete', t('Устгах')],
                         ] as const
                       ).map(([what, label]) => (
                         <button
@@ -203,7 +212,7 @@ export default function SchedulesView() {
                           show({ what: 'leave', schedule: s });
                         }}
                       >
-                        Хүлээн авахаа болих
+                        {t('Хүлээн авахаа болих')}
                       </button>
                     )}
                   </td>
@@ -224,21 +233,21 @@ export default function SchedulesView() {
             close();
             setNotice({
               text: s.enabled
-                ? `Хадгаллаа. Дараагийн тайлан ${nextText(s)}-д илгээгдэнэ`
-                : 'Хадгаллаа. Хуваарь унтраалттай',
+                ? t('Хадгаллаа. Дараагийн тайлан {0}-д илгээгдэнэ', nextText(s))
+                : t('Хадгаллаа. Хуваарь унтраалттай'),
             });
           }}
         />
       )}
       {open?.what === 'delete' && (
         <Confirm
-          title={`«${open.schedule.template_name}» хуваарийг устгах уу?`}
-          text="Цаашид илгээхгүй. Гарсан тайлан, загвар хэвээр үлдэнэ."
-          action="Устгах"
+          title={t('«{0}» хуваарийг устгах уу?', open.schedule.template_name)}
+          text={t('Цаашид илгээхгүй. Гарсан тайлан, загвар хэвээр үлдэнэ.')}
+          action={t('Устгах')}
           run={() => deleteSchedule(open.schedule.id)}
           onDone={() => {
             close();
-            setNotice({ text: 'Хуваарийг устгалаа' });
+            setNotice({ text: t('Хуваарийг устгалаа') });
           }}
           onClose={close}
           onError={handle}
@@ -246,13 +255,13 @@ export default function SchedulesView() {
       )}
       {open?.what === 'leave' && (
         <Confirm
-          title={`«${open.schedule.template_name}» тайланг хүлээн авахаа болих уу?`}
-          text="Танд дахин илгээхгүй. Буцааж нэмүүлэхийг хуваарийн эзнээс хүснэ."
-          action="Хүлээн авахаа болих"
+          title={t('«{0}» тайланг хүлээн авахаа болих уу?', open.schedule.template_name)}
+          text={t('Танд дахин илгээхгүй. Буцааж нэмүүлэхийг хуваарийн эзнээс хүснэ.')}
+          action={t('Хүлээн авахаа болих')}
           run={() => leaveSchedule(open.schedule.id)}
           onDone={() => {
             close();
-            setNotice({ text: 'Танд дахин илгээхгүй' });
+            setNotice({ text: t('Танд дахин илгээхгүй') });
           }}
           onClose={close}
           onError={handle}

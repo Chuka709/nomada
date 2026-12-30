@@ -1,3 +1,4 @@
+import { t } from '@/i18n/t';
 import { addDays, dateTime, tenantZone } from '@/ui/zone';
 import type { Cell, Column, ReportRun } from './reports-api';
 
@@ -36,12 +37,12 @@ export function cellText(v: Cell, col: Column, tz: string): string {
 
 export type Preset = 'today' | 'yesterday' | 'week' | 'month' | 'last_month' | 'custom';
 export const PRESETS: { key: Preset; label: string }[] = [
-  { key: 'yesterday', label: 'Өчигдөр' },
-  { key: 'today', label: 'Өнөөдөр' },
-  { key: 'week', label: 'Сүүлийн 7 хоног' },
-  { key: 'month', label: 'Энэ сар' },
-  { key: 'last_month', label: 'Өнгөрсөн сар' },
-  { key: 'custom', label: 'Өөр хугацаа' },
+  { key: 'yesterday', label: t('Өчигдөр') },
+  { key: 'today', label: t('Өнөөдөр') },
+  { key: 'week', label: t('Сүүлийн 7 хоног') },
+  { key: 'month', label: t('Энэ сар') },
+  { key: 'last_month', label: t('Өнгөрсөн сар') },
+  { key: 'custom', label: t('Өөр хугацаа') },
 ];
 /** Хоёр өдөр хоёулаа орно. Байгууллагын өдрөөр: серверт тайлан мөн түүгээр хуваагдана. */
 export function presetDates(p: Exclude<Preset, 'custom'>, now: Date, tz = tenantZone()): { from: string; to: string } {
@@ -57,9 +58,9 @@ export function presetDates(p: Exclude<Preset, 'custom'>, now: Date, tz = tenant
 export const MAX_DAYS = 93;
 export function dateError(from: string, to: string): string | null {
   const [a, b] = [Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`)];
-  if (Number.isNaN(a) || Number.isNaN(b)) return 'Эхлэх, дуусах өдрөө сонгоно уу';
-  if (b < a) return 'Дуусах өдөр эхлэх өдрөөс өмнө байна';
-  if ((b - a) / 86_400_000 >= MAX_DAYS) return `Нэг тайлан ${String(MAX_DAYS)} хоногоос урт байж болохгүй`;
+  if (Number.isNaN(a) || Number.isNaN(b)) return t('Эхлэх, дуусах өдрөө сонгоно уу');
+  if (b < a) return t('Дуусах өдөр эхлэх өдрөөс өмнө байна');
+  if ((b - a) / 86_400_000 >= MAX_DAYS) return t('Нэг тайлан {0} хоногоос урт байж болохгүй', String(MAX_DAYS));
   return null;
 }
 /** Тэнхлэгийн «цэвэр» алхам (1, 2, 5 × 10ⁿ) ба дээд утга. */
@@ -77,24 +78,24 @@ export function pointOf(v: Cell): [number, number] | null {
 }
 /** Серверийн хязгаартай ижил: 5–200, бүхэл. */
 export const limitError = (v: string): string | null =>
-  /^\d{1,3}$/.test(v.trim()) && Number(v) >= 5 && Number(v) <= 200 ? null : 'Хурдны хязгаар 5–200 км/ц байна';
+  /^\d{1,3}$/.test(v.trim()) && Number(v) >= 5 && Number(v) <= 200 ? null : t('Хурдны хязгаар 5–200 км/ц байна');
 export const period = (r: Pick<ReportRun, 'from_date' | 'to_date'>): string =>
   r.from_date === r.to_date ? r.from_date : `${r.from_date} – ${r.to_date}`;
 
 export const isOpen = (r: ReportRun): boolean => r.status === 'queued' || r.status === 'running';
 export function statusText(r: ReportRun): string {
-  if (r.status === 'queued') return 'Дараалалд';
-  if (r.status === 'running') return `${String(r.units_done)}/${String(r.units_total)} машин`;
-  if (r.status === 'failed') return 'Гарсангүй';
-  if (r.status === 'cancelled') return 'Цуцалсан';
-  return 'Бэлэн';
+  if (r.status === 'queued') return t('Дараалалд');
+  if (r.status === 'running') return t('{0}/{1} машин', String(r.units_done), String(r.units_total));
+  if (r.status === 'failed') return t('Гарсангүй');
+  if (r.status === 'cancelled') return t('Цуцалсан');
+  return t('Бэлэн');
 }
 const ERRORS: Record<string, string> = {
-  no_access: 'Сонгосон машинуудыг харах эрх танд үлдээгүй байна.',
-  timeout: 'Тооцоо хэт удлаа. Хугацаа эсвэл машины тоог багасгаад дахин гаргана уу.',
-  too_many_rows: 'Тайлан хэт том болно. Хугацаа, машины тоо эсвэл хүснэгтээ цөөлнө үү.',
-  too_many_points: 'Нэг машины мэдээлэл хэт олон байна. Хугацааг богиносгоно уу.',
-  unavailable: 'Мэдээллийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин гаргана уу.',
+  no_access: t('Сонгосон машинуудыг харах эрх танд үлдээгүй байна.'),
+  timeout: t('Тооцоо хэт удлаа. Хугацаа эсвэл машины тоог багасгаад дахин гаргана уу.'),
+  too_many_rows: t('Тайлан хэт том болно. Хугацаа, машины тоо эсвэл хүснэгтээ цөөлнө үү.'),
+  too_many_points: t('Нэг машины мэдээлэл хэт олон байна. Хугацааг богиносгоно уу.'),
+  unavailable: t('Мэдээллийн сан түр ажиллахгүй байна. Хэсэг хугацааны дараа дахин гаргана уу.'),
 };
 export const errorText = (code: string | null): string =>
-  ERRORS[code ?? ''] ?? 'Системийн алдаа гарлаа. Дахин гаргаад болохгүй бол тусламж аваарай.';
+  ERRORS[code ?? ''] ?? t('Системийн алдаа гарлаа. Дахин гаргаад болохгүй бол тусламж аваарай.');

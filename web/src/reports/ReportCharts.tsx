@@ -2,6 +2,7 @@
 
 // Тайлангийн график. Утгыг сервер хүснэгтийн мөрөөс тооцсон (PDF-д мөн адил). HTML багана: өргөнийг хэмжих, график сан
 // хэрэггүй. Нарийн утга нь хүснэгтэд байгаа тул дэлгэц уншигчид товч тайлбар хангалттай.
+import { t as tr } from '@/i18n/t';
 import { useState } from 'react';
 import { scale } from '@/sensors/chart-scale';
 import { axisScale, number, sensorValue } from './report-format';
@@ -20,8 +21,9 @@ export function ReportCharts({
   if (charts.length === 0 && sensors.length === 0) {
     return (
       <p className="nm-muted units-page__msg">
-        Харьцуулах өгөгдөл алга. График нь хэд хэдэн өдөр эсвэл машинтай тайланд гарна: «Хураангуй», «Өдрөөр», «Мото
-        цаг», «Хурд хэтрэлт», «Мэдрэгч» хүснэгтийн аль нэгийг сонгоорой.
+        {tr(
+          'Харьцуулах өгөгдөл алга. График нь хэд хэдэн өдөр эсвэл машинтай тайланд гарна: «Хураангуй», «Өдрөөр», «Мото цаг», «Хурд хэтрэлт», «Мэдрэгч» хүснэгтийн аль нэгийг сонгоорой.',
+        )}
       </p>
     );
   }
@@ -57,11 +59,11 @@ export function ReportCharts({
             <span className="rep-chart__legend">
               <span>
                 <i className="rep-chart__swatch rep-range__key" aria-hidden="true" />
-                Бага–их
+                {tr('Бага–их')}
               </span>
               <span>
                 <i className="rep-chart__swatch rep-range__key is-avg" aria-hidden="true" />
-                Дундаж
+                {tr('Дундаж')}
               </span>
             </span>
           </figcaption>
@@ -70,8 +72,10 @@ export function ReportCharts({
       ))}
       {more > 0 && (
         <p className="nm-muted rep-charts__more">
-          Өөр {number(more, 0)} мэдрэгчийн график багтсангүй, утгууд нь «Мэдрэгч» хүснэгтэд бий. Цөөн машин сонговол
-          бүгд гарна.
+          {tr(
+            'Өөр {0} мэдрэгчийн график багтсангүй, утгууд нь «Мэдрэгч» хүснэгтэд бий. Цөөн машин сонговол бүгд гарна.',
+            number(more, 0),
+          )}
         </p>
       )}
     </div>
@@ -94,7 +98,7 @@ function Tip({ chart, at, total, digits }: { chart: ReportChart; at: number; tot
           </span>
         ))}
       <span className="rep-tip__row">
-        {chart.series.length > 1 ? 'Нийт' : chart.series[0]}
+        {chart.series.length > 1 ? tr('Нийт') : chart.series[0]}
         <b>
           {number(total, digits)} {chart.unit}
         </b>
@@ -112,7 +116,14 @@ function DayChart({ chart }: { chart: ReportChart }) {
   const n = chart.labels.length;
   const every = Math.ceil(n / 8);
   const best = totals.indexOf(Math.max(...totals));
-  const label = `${chart.title}: ${String(n)} өдөр. Хамгийн их нь ${chart.labels[best] ?? ''}, ${number(totals[best] ?? 0, digits)} ${chart.unit}.`;
+  const label = tr(
+    '{0}: {1} өдөр. Хамгийн их нь {2}, {3} {4}.',
+    chart.title,
+    String(n),
+    chart.labels[best] ?? '',
+    number(totals[best] ?? 0, digits),
+    chart.unit,
+  );
   return (
     <div className="rep-day" role="img" aria-label={label}>
       <div className="rep-day__axis" aria-hidden="true">
@@ -189,7 +200,16 @@ function SensorChart({ chart: c }: { chart: ReportSensorChart }) {
     <div
       className="rep-day"
       role="img"
-      aria-label={`${c.unit}, ${c.sensor}: ${String(n)} өдөр, бага ${sensorValue(min)}${unit}, их ${sensorValue(max)}${unit}.`}
+      aria-label={tr(
+        '{0}, {1}: {2} өдөр, бага {3}{4}, их {5}{6}.',
+        c.unit,
+        c.sensor,
+        String(n),
+        sensorValue(min),
+        unit,
+        sensorValue(max),
+        unit,
+      )}
     >
       <div className="rep-day__axis" aria-hidden="true">
         {ticks.map((t) => (
@@ -240,9 +260,9 @@ function SensorChart({ chart: c }: { chart: ReportSensorChart }) {
               {day ? (
                 (
                   [
-                    ['Их', day.max],
-                    ['Дундаж', day.avg],
-                    ['Бага', day.min],
+                    [tr('Их'), day.max],
+                    [tr('Дундаж'), day.avg],
+                    [tr('Бага'), day.min],
                   ] as const
                 ).map(([name, v]) => (
                   <span key={name} className="rep-tip__row">
@@ -254,7 +274,7 @@ function SensorChart({ chart: c }: { chart: ReportSensorChart }) {
                   </span>
                 ))
               ) : (
-                <span>Утга ирээгүй</span>
+                <span>{tr('Утга ирээгүй')}</span>
               )}
             </span>
           </div>
@@ -290,7 +310,9 @@ function UnitChart({ chart }: { chart: ReportChart }) {
           );
         })}
       </ul>
-      {chart.more > 0 && <p className="nm-muted rep-chart__more">Өөр {number(chart.more, 0)} машин хүснэгтэд бий.</p>}
+      {chart.more > 0 && (
+        <p className="nm-muted rep-chart__more">{tr('Өөр {0} машин хүснэгтэд бий.', number(chart.more, 0))}</p>
+      )}
     </>
   );
 }

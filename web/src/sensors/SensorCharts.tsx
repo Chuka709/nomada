@@ -1,5 +1,6 @@
 'use client';
 // Мэдрэгчийн хоёр график: бодит түүх (бага–их хэлбэлзэл, сүүлийн утга) ба тохируулгын муруй.
+import { t as tr } from '@/i18n/t';
 import { type PointerEvent, useMemo, useState } from 'react';
 import { dateTime } from '@/reports/report-format';
 import { nearest, paths, type Pt, scale } from './chart-scale';
@@ -62,7 +63,7 @@ export function HistoryChart({
     <div
       className="sn-chart"
       role="img"
-      aria-label={`Бага ${text(view.min)}, их ${text(view.max)}, сүүлд ${text(data.at(-1)?.last ?? 0)}`}
+      aria-label={tr('Бага {0}, их {1}, сүүлд {2}', text(view.min), text(view.max), text(data.at(-1)?.last ?? 0))}
     >
       <div className="sn-chart__axis" aria-hidden="true">
         {view.ticks.map((t) => (
@@ -128,9 +129,9 @@ export function CurveChart({ table, unit }: { table: readonly { x: number; y: nu
   return (
     <figure className="sn-curve">
       <figcaption>
-        Бодит утга{unit && `, ${unit}`} <span className="nm-muted">мэдрэгчийн утгаас хамаарч</span>
+        {tr('Бодит утга{0}', unit && `, ${unit}`)} <span className="nm-muted">{tr('мэдрэгчийн утгаас хамаарч')}</span>
       </figcaption>
-      <div className="sn-chart" role="img" aria-label={`Тохируулгын муруй, ${String(table.length)} цэг`}>
+      <div className="sn-chart" role="img" aria-label={tr('Тохируулгын муруй, {0} цэг', String(table.length))}>
         <div className="sn-chart__axis" aria-hidden="true">
           {ys.ticks.map((t) => (
             <span key={t} style={{ bottom: pct(py(t)) }}>

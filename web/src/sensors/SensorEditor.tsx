@@ -1,6 +1,7 @@
 'use client';
 // Мэдрэгч нэмэх, засах (M05, ADR-0025): таньсан мэдрэгчээс сонгох, эх параметр, бодит түүхээр шалгах, тохируулгын
 // хүснэгт. График нь хадгалахаас өмнөх тохиргоогоор тооцогдоно.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
@@ -41,9 +42,9 @@ import { HistoryChart } from './SensorCharts';
 
 const DAY = 86_400_000;
 const RANGES = [
-  [1, '1 хоног'],
-  [7, '7 хоног'],
-  [30, '30 хоног'],
+  [1, t('1 хоног')],
+  [7, t('7 хоног')],
+  [30, t('30 хоног')],
 ] as const;
 const PREVIEW_DELAY_MS = 500;
 const NO_ERRORS: Errors = { periods: [] };
@@ -72,7 +73,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
         if (gone) return;
         const own = list.data.find((s) => s.id === sensorId);
         if (sensorId && !own) {
-          setFailed({ text: 'Мэдрэгч олдсонгүй. Өөр хүн устгасан байж магадгүй', forbidden: false });
+          setFailed({ text: t('Мэдрэгч олдсонгүй. Өөр хүн устгасан байж магадгүй'), forbidden: false });
           return;
         }
         const initial = own ? fromSensor(own, list.timezone) : EMPTY;
@@ -93,7 +94,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
         const text = handle(err);
         if (status === 401) toLogin();
         setFailed({
-          text: status === 404 ? 'Машин олдсонгүй эсвэл харах эрх танд алга' : text,
+          text: status === 404 ? t('Машин олдсонгүй эсвэл харах эрх танд алга') : text,
           forbidden: status === 403,
         });
       },
@@ -152,11 +153,11 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
   const flat = sources.length > 0 && sources.every((s) => s.min === s.max);
 
   return (
-    <form className="unit-form" onSubmit={(e) => void submit(e)} noValidate aria-label="Мэдрэгч">
+    <form className="unit-form" onSubmit={(e) => void submit(e)} noValidate aria-label={t('Мэдрэгч')}>
       <div className="nm-pagehead">
         <h1>
-          <span className="nm-crumbs" aria-label="Зам">
-            <Link href="/units">Машинууд</Link>
+          <span className="nm-crumbs" aria-label={t('Зам#хуудас')}>
+            <Link href="/units">{t('Машинууд')}</Link>
             <span aria-hidden="true">/</span>
             {loaded && (
               <>
@@ -165,7 +166,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
               </>
             )}
           </span>{' '}
-          {sensorId ? loaded?.initial.name || 'Мэдрэгч' : 'Мэдрэгч нэмэх'}
+          {sensorId ? loaded?.initial.name || t('Мэдрэгч') : t('Мэдрэгч нэмэх')}
         </h1>
       </div>
       <div className="unit-form__wrap">
@@ -175,7 +176,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
               block={block}
               loading={loaded === null}
               failed={failed}
-              forbidden="Мэдрэгч тохируулахад машин тохируулах эрх хэрэгтэй"
+              forbidden={t('Мэдрэгч тохируулахад машин тохируулах эрх хэрэгтэй')}
               retry={() => {
                 setFailed(null);
                 setVersion((n) => n + 1);
@@ -186,14 +187,14 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
           <div className="unit-form__sheet">
             {!sensorId && (
               <Section
-                title="Таньсан мэдрэгч"
-                text="Сүүлийн 7 хоногийн өгөгдлөөс. Сонгоход доорх талбарууд бөглөгдөнө."
+                title={t('Таньсан мэдрэгч')}
+                text={t('Сүүлийн 7 хоногийн өгөгдлөөс. Сонгоход доорх талбарууд бөглөгдөнө.')}
               >
                 {offers.length === 0 ? (
                   <p>
                     {loaded.seen.last_message_at
-                      ? 'Шинээр таньсан мэдрэгч алга. Параметрийг доороос өөрөө сонгоно уу.'
-                      : 'Энэ машинаас мэдээлэл ирээгүй байна. Төхөөрөмж холбогдсоны дараа энд санал гарна.'}
+                      ? t('Шинээр таньсан мэдрэгч алга. Параметрийг доороос өөрөө сонгоно уу.')
+                      : t('Энэ машинаас мэдээлэл ирээгүй байна. Төхөөрөмж холбогдсоны дараа энд санал гарна.')}
                   </p>
                 ) : (
                   <ul className="sn-offers">
@@ -214,7 +215,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                             <b>{s.name}</b>
                             <span className="sn-offers__param">{src?.param}</span>
                             <span className="nm-num">{src && got ? valueText(got.last * src.factor, s) : ''}</span>
-                            {got && got.min === got.max && <span className="sn-flat">Утга өөрчлөгдөөгүй</span>}
+                            {got && got.min === got.max && <span className="sn-flat">{t('Утга өөрчлөгдөөгүй')}</span>}
                           </button>
                         </li>
                       );
@@ -224,9 +225,9 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
               </Section>
             )}
 
-            <Section title="Үндсэн мэдээлэл" text="Энэ нэр, нэгжээр харагдана.">
+            <Section title={t('Үндсэн мэдээлэл')} text={t('Энэ нэр, нэгжээр харагдана.')}>
               <div className="nm-formgrid">
-                <Field label="Нэр" error={errors.name} wide>
+                <Field label={t('Нэр')} error={errors.name} wide>
                   {(id, err) => (
                     <input
                       id={id}
@@ -240,7 +241,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                     />
                   )}
                 </Field>
-                <Field label="Төрөл">
+                <Field label={t('Төрөл')}>
                   {(id) => (
                     <select
                       id={id}
@@ -260,7 +261,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                   )}
                 </Field>
                 {f.kind !== 'digital' && (
-                  <Field label="Хэмжих нэгж" optional hint="л, В, °C, км">
+                  <Field label={t('Хэмжих нэгж')} optional hint={t('л, В, °C, км')}>
                     {(id) => (
                       <input
                         id={id}
@@ -285,27 +286,29 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                   }}
                 />
                 <span>
-                  Газрын зургийн самбарт харуулах
-                  <small>Машин сонгоход сүүлийн утга, хэмжсэн хугацаа гарна</small>
+                  {t('Газрын зургийн самбарт харуулах')}
+                  <small>{t('Машин сонгоход сүүлийн утга, хэмжсэн хугацаа гарна')}</small>
                 </span>
               </label>
             </Section>
 
             <Section
-              title="Өгөгдлийн эх"
-              text="Төхөөрөмж ижил хэмжилтийг өөр нэрээр илгээдэг бол нэмж бичнэ: бичлэг бүрээс дээрээс нь эхэлж олдсоныг авна."
+              title={t('Өгөгдлийн эх')}
+              text={t(
+                'Төхөөрөмж ижил хэмжилтийг өөр нэрээр илгээдэг бол нэмж бичнэ: бичлэг бүрээс дээрээс нь эхэлж олдсоныг авна.',
+              )}
             >
               <datalist id={listId}>
                 {loaded.seen.params.map((p) => (
                   <option key={p.param} value={p.param}>
-                    {`сүүлд ${valueText(p.last, { kind: 'custom', unit: '' })}`}
+                    {t('сүүлд {0}', valueText(p.last, { kind: 'custom', unit: '' }))}
                   </option>
                 ))}
               </datalist>
               <div className="sn-sources">
-                <span className="nm-field__label">Параметр</span>
-                <span className="nm-field__label">Үржүүлэгч</span>
-                <span className="nm-field__label">Сүүлийн утга</span>
+                <span className="nm-field__label">{t('Параметр#нэг')}</span>
+                <span className="nm-field__label">{t('Үржүүлэгч')}</span>
+                <span className="nm-field__label">{t('Сүүлийн утга')}</span>
                 <span />
                 {f.sources.map((s, i) => {
                   const got = seenOf(s.param);
@@ -313,7 +316,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                     <div key={i} className="sn-sources__row">
                       <input
                         className="nm-input"
-                        aria-label={`Параметр ${String(i + 1)}`}
+                        aria-label={t('Параметр {0}', String(i + 1))}
                         list={listId}
                         value={s.param}
                         maxLength={128}
@@ -325,7 +328,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                       />
                       <input
                         className="nm-input nm-num"
-                        aria-label={`Үржүүлэгч ${String(i + 1)}`}
+                        aria-label={t('Үржүүлэгч {0}', String(i + 1))}
                         inputMode="decimal"
                         value={s.factor}
                         aria-invalid={Boolean(errors.sources)}
@@ -337,19 +340,19 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                         {got ? (
                           valueText(got.last, { kind: 'custom', unit: '' })
                         ) : (
-                          <span className="nm-muted">{s.param.trim() ? 'Ирээгүй' : '–'}</span>
+                          <span className="nm-muted">{s.param.trim() ? t('Ирээгүй') : '–'}</span>
                         )}
                       </span>
                       {f.sources.length > 1 ? (
                         <button
                           type="button"
                           className="nm-btn nm-btn--ghost nm-btn--sm"
-                          aria-label={`Параметр ${String(i + 1)}-ийг хасах`}
+                          aria-label={t('Параметр {0}-ийг хасах', String(i + 1))}
                           onClick={() => {
                             set({ sources: f.sources.filter((_, k) => k !== i) });
                           }}
                         >
-                          Хасах
+                          {t('Хасах')}
                         </button>
                       ) : (
                         <span />
@@ -367,12 +370,12 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                     set({ sources: [...f.sources, { param: '', factor: '1' }] });
                   }}
                 >
-                  Өөр нэр нэмэх
+                  {t('Өөр нэр нэмэх')}
                 </button>
               )}
               {flat && (
                 <p className="sn-warn" role="status">
-                  7 хоногт утга нэг ч удаа өөрчлөгдөөгүй. Мэдрэгч холбогдоогүй байж магадгүй.
+                  {t('7 хоногт утга нэг ч удаа өөрчлөгдөөгүй. Мэдрэгч холбогдоогүй байж магадгүй.')}
                 </p>
               )}
               <label className="sn-check">
@@ -385,22 +388,24 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                   }}
                 />
                 <span>
-                  Асаалттай үеийн утгыг л авах
-                  <small>Унтраахад мэдрэгч тэжээлгүй болж 0 илгээдэг бол тэмдэглэнэ</small>
+                  {t('Асаалттай үеийн утгыг л авах')}
+                  <small>{t('Унтраахад мэдрэгч тэжээлгүй болж 0 илгээдэг бол тэмдэглэнэ')}</small>
                 </span>
               </label>
             </Section>
 
             <Section
-              title="Шалгах"
-              text="Доорх тохируулгыг ирсэн өгөгдөлд хэрэглэсэн дүн. Хадгалахаас өмнө шинэчлэгдэнэ."
+              title={t('Шалгах#мэдрэгч')}
+              text={t('Доорх тохируулгыг ирсэн өгөгдөлд хэрэглэсэн дүн. Хадгалахаас өмнө шинэчлэгдэнэ.')}
             >
               <Preview unitId={unitId} f={f} tz={loaded.tz} last={loaded.seen.last_message_at} explain={handle} />
             </Section>
 
             <Section
-              title="Тохируулга"
-              text="Мэдрэгчийн утгыг бодит хэмжээ болгох хүснэгт. Хүчдэл, температур шиг шууд хэмждэг мэдрэгчид хоосон орхино."
+              title={t('Тохируулга')}
+              text={t(
+                'Мэдрэгчийн утгыг бодит хэмжээ болгох хүснэгт. Хүчдэл, температур шиг шууд хэмждэг мэдрэгчид хоосон орхино.',
+              )}
             >
               {f.periods.map((p, i) => (
                 <PeriodEditor
@@ -427,18 +432,19 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                       set({ periods: [...f.periods, emptyPeriod()] });
                     }}
                   >
-                    Мэдрэгч эсвэл сав солигдсон
+                    {t('Мэдрэгч эсвэл сав солигдсон')}
                   </button>
                   <span className="nm-muted">
-                    Сольсон өдрөөс шинэ хүснэгт үйлчилнэ. Алдаа засах бол дээрх хүснэгтээ засна: өнгөрсөн график ч
-                    засагдана.
+                    {t(
+                      'Сольсон өдрөөс шинэ хүснэгт үйлчилнэ. Алдаа засах бол дээрх хүснэгтээ засна: өнгөрсөн график ч засагдана.',
+                    )}
                   </span>
                 </div>
               )}
             </Section>
 
             {sensorId && (
-              <Section title="Устгах" text="Төхөөрөмжөөс ирсэн түүхий өгөгдөл хэвээр үлдэнэ.">
+              <Section title={t('Устгах')} text={t('Төхөөрөмжөөс ирсэн түүхий өгөгдөл хэвээр үлдэнэ.')}>
                 <div className="unit-form__retire">
                   <button
                     type="button"
@@ -447,7 +453,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
                       setRemoving(true);
                     }}
                   >
-                    Мэдрэгч устгах
+                    {t('Мэдрэгч устгах')}
                   </button>
                 </div>
               </Section>
@@ -457,9 +463,9 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
       </div>
       {removing && sensorId && loaded && (
         <Confirm
-          title={`«${loaded.initial.name}» мэдрэгчийг устгах уу?`}
-          text="Нэр, тохируулгын хүснэгт устана. Түүхий өгөгдөл үлдэх тул дахин нэмбэл график нь буцаж харагдана."
-          action="Устгах"
+          title={t('«{0}» мэдрэгчийг устгах уу?', loaded.initial.name)}
+          text={t('Нэр, тохируулгын хүснэгт устана. Түүхий өгөгдөл үлдэх тул дахин нэмбэл график нь буцаж харагдана.')}
+          action={t('Устгах')}
           run={() => deleteSensor(unitId, sensorId)}
           onDone={() => {
             router.push(back);
@@ -474,14 +480,14 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
       <div className="nm-formbar">
         {(saveError || invalid) && (
           <span className="nm-field__error unit-form__barmsg" role="alert">
-            {saveError || 'Улаанаар тэмдэглэсэн талбаруудыг засна уу'}
+            {saveError || t('Улаанаар тэмдэглэсэн талбаруудыг засна уу')}
           </span>
         )}
         <Link href={back} className="nm-btn nm-btn--secondary">
-          Цуцлах
+          {t('Цуцлах')}
         </Link>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={!ready || saving}>
-          {saving ? 'Хадгалж байна…' : sensorId ? 'Хадгалах' : 'Мэдрэгч нэмэх'}
+          {saving ? t('Хадгалж байна…') : sensorId ? t('Хадгалах') : t('Мэдрэгч нэмэх')}
         </button>
       </div>
     </form>
@@ -550,14 +556,14 @@ function Preview({
     };
   }, [key, unitId, explain]);
 
-  if (!last) return <p>Энэ машинаас мэдээлэл ирээгүй тул шалгах өгөгдөл алга.</p>;
-  if (!f.sources[0]?.param.trim()) return <p className="nm-muted">Параметр сонгоход график гарна.</p>;
+  if (!last) return <p>{t('Энэ машинаас мэдээлэл ирээгүй тул шалгах өгөгдөл алга.')}</p>;
+  if (!f.sources[0]?.param.trim()) return <p className="nm-muted">{t('Параметр сонгоход график гарна.')}</p>;
   const data = shown?.series.data.map((d) => ({ t: Date.parse(d.time), min: d.min, max: d.max, last: d.last })) ?? [];
   const s = shown?.series;
   return (
     <div className="sn-preview" aria-busy={key !== '' && shown?.key !== key}>
       <div className="sn-preview__bar">
-        <div className="nm-segmented" role="group" aria-label="Хугацаа">
+        <div className="nm-segmented" role="group" aria-label={t('Хугацаа')}>
           {RANGES.map(([d, label]) => (
             <button
               key={d}
@@ -573,7 +579,7 @@ function Preview({
         </div>
         {s && data.length > 0 && (
           <span className="sn-preview__sum">
-            Бага <b>{valueText(Math.min(...data.map((d) => d.min)), f)}</b> Их{' '}
+            {t('Бага')} <b>{valueText(Math.min(...data.map((d) => d.min)), f)}</b> {t('Их')}{' '}
             <b>{valueText(Math.max(...data.map((d) => d.max)), f)}</b>
           </span>
         )}
@@ -584,21 +590,25 @@ function Preview({
         </p>
       ) : !shown ? (
         <p className="nm-muted" role="status">
-          {key ? 'Тооцож байна…' : 'Улаанаар тэмдэглэсэн талбарыг засмагц график гарна.'}
+          {key ? t('Тооцож байна…') : t('Улаанаар тэмдэглэсэн талбарыг засмагц график гарна.')}
         </p>
       ) : data.length === 0 ? (
         <p role="status">
           {shown.series.records > 0
-            ? 'Бүх бичлэг хасагдлаа. Утгын хүрээ, асаалтын сонголтоо шалгана уу.'
-            : 'Энэ хугацаанд параметр ирээгүй.'}
+            ? t('Бүх бичлэг хасагдлаа. Утгын хүрээ, асаалтын сонголтоо шалгана уу.')
+            : t('Энэ хугацаанд параметр ирээгүй.')}
         </p>
       ) : (
         <HistoryChart data={data} from={shown.from} to={shown.to} tz={tz} kind={f.kind} unit={f.unit.trim()} />
       )}
       {s && s.records > 0 && (
         <p className="nm-muted">
-          {s.records.toLocaleString('en-US').replaceAll(',', '\u00a0')} бичлэг
-          {s.excluded > 0 && `, үүнээс ${s.excluded.toLocaleString('en-US').replaceAll(',', '\u00a0')} нь хасагдсан`}
+          {t(
+            '{0} бичлэг{1}',
+            s.records.toLocaleString('en-US').replaceAll(',', '\u00a0'),
+            s.excluded > 0 &&
+              t(', үүнээс {0} нь хасагдсан', s.excluded.toLocaleString('en-US').replaceAll(',', '\u00a0')),
+          )}
         </p>
       )}
     </div>
