@@ -1,5 +1,6 @@
 'use client';
 // Дээд цэсний «Дэмжлэг»: уншаагүй хариутай хүсэлт, шинэ мэдээний тоо. Хариу минутаар яарахгүй тул 2 минут тутам асууна.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useNews } from '@/announcements/news-store';
@@ -12,9 +13,9 @@ export function SupportNav({ page }: { page: string }) {
   const { unread: news } = useNews();
   const count = replies + news;
   const label = [
-    'Дэмжлэг',
-    ...(replies > 0 ? [`${String(replies)} шинэ хариу`] : []),
-    ...(news > 0 ? [`${String(news)} шинэ мэдээ`] : []),
+    t('Дэмжлэг'),
+    ...(replies > 0 ? [t('{0} шинэ хариу', String(replies))] : []),
+    ...(news > 0 ? [t('{0} шинэ мэдээ', String(news))] : []),
   ].join(', ');
   // Шинэ зүйл байвал шууд түүн рүү; үгүй бол энэ хуудсанд тохирох тусламж руу.
   const href = replies > 0 ? '/support' : news > 0 ? '/support/news' : `/support/help?from=${encodeURIComponent(page)}`;
@@ -44,7 +45,7 @@ export function SupportNav({ page }: { page: string }) {
       href={href}
       className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link sup-nav"
       aria-label={label}
-      title="Дэмжлэг"
+      title={t('Дэмжлэг')}
       aria-current={page === '/support' ? 'page' : undefined}
     >
       <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">

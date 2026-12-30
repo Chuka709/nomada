@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useState } from 'react';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { dateTime, userZone } from '@/ui/zone';
@@ -43,8 +44,8 @@ export function NewsList() {
   if (items.length === 0)
     return (
       <div className="nm-empty">
-        <strong>Одоогоор мэдээ алга</strong>
-        <p>Nomada-д шинэ зүйл нэмэгдэх, засвар хийхээс өмнө энд бичнэ.</p>
+        <strong>{t('Одоогоор мэдээ алга')}</strong>
+        <p>{t('Nomada-д шинэ зүйл нэмэгдэх, засвар хийхээс өмнө энд бичнэ.')}</p>
       </div>
     );
   return (
@@ -60,7 +61,7 @@ export function NewsList() {
           <article aria-label={a.title}>
             <h2>
               {a.title}
-              {a.unread && <span className="news__new">Шинэ</span>}
+              {a.unread && <span className="news__new">{t('Шинэ#мэдээ')}</span>}
             </h2>
             {a.work_from && a.until && <p className="news__work nm-num">{workText(a.work_from, a.until)}</p>}
             <AnnouncementBody text={a.body} />

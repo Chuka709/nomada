@@ -1,11 +1,11 @@
 import { type Article, ARTICLES, type Block } from './articles';
 
 export type Piece = { text: string } | { label: string } | { text: string; href: string };
-/** `[бичиг](/зам)` ба «товч»-ийг салгана. */
+/** `[бичиг](/зам)` ба «товч»-ийг салгана; англи орчуулгад “товч”. */
 export function pieces(line: string): Piece[] {
   const out: Piece[] = [];
   let at = 0;
-  for (const m of line.matchAll(/\[([^\]]+)\]\((\/[^)]*)\)|«([^»]+)»/g)) {
+  for (const m of line.matchAll(/\[([^\]]+)\]\((\/[^)]*)\)|[«“]([^»”]+)[»”]/g)) {
     if (m.index > at) out.push({ text: line.slice(at, m.index) });
     out.push(m[3] === undefined ? { text: m[1] ?? '', href: m[2] ?? '/' } : { label: m[3] });
     at = m.index + m[0].length;
@@ -21,6 +21,7 @@ const plain = (line: string): string =>
   pieces(line)
     .map((p) => ('label' in p ? p.label : p.text))
     .join('');
+// i18n-raw
 const fold = (s: string): string => s.toLowerCase().replaceAll('ё', 'е');
 const INDEX = ARTICLES.map((a) => ({
   a,

@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useNews } from '@/announcements/news-store';
 
@@ -11,17 +12,17 @@ export function SupportTabs({
 }) {
   const { unread } = useNews();
   return (
-    <nav className="sup-tabs" aria-label="Дэмжлэг">
+    <nav className="sup-tabs" aria-label={t('Дэмжлэг')}>
       <Link href="/support/help" aria-current={current === 'help' ? 'page' : undefined}>
-        Тусламж
+        {t('Тусламж')}
       </Link>
       <Link href="/support" aria-current={current === 'tickets' ? 'page' : undefined}>
-        Миний хүсэлт
+        {t('Миний хүсэлт')}
       </Link>
       <Link href="/support/news" aria-current={current === 'news' ? 'page' : undefined}>
-        Шинэ мэдээ
+        {t('Шинэ мэдээ')}
         {unread > 0 && current !== 'news' && (
-          <span className="nm-navcount" aria-label={`${String(unread)} шинэ`}>
+          <span className="nm-navcount" aria-label={t('{0} шинэ', String(unread))}>
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -29,7 +30,7 @@ export function SupportTabs({
       {statusUrl && (
         <a href={statusUrl} target="_blank" rel="noreferrer">
           <span>
-            Системийн төлөв <span aria-hidden="true">↗</span>
+            {t('Системийн төлөв')} <span aria-hidden="true">↗</span>
           </span>
         </a>
       )}

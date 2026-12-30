@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Track } from './StartCard';
@@ -32,10 +33,8 @@ export function StartSteps() {
   return (
     <section className="start" aria-labelledby="start-title">
       <div className="start__head">
-        <h2 id="start-title">Эхлэх алхам</h2>
-        <span className="nm-muted nm-num">
-          {steps.length}-аас {doneCount(steps)} хийсэн
-        </span>
+        <h2 id="start-title">{t('Эхлэх алхам')}</h2>
+        <span className="nm-muted nm-num">{t('{0}-аас {1} хийсэн', steps.length, doneCount(steps))}</span>
       </div>
       <Track steps={steps} />
       <ol>
@@ -44,7 +43,9 @@ export function StartSteps() {
             <Mark done={s.done} />
             <div>
               <Link href={`/support/help/${STEP[s.key].help}`}>{STEP[s.key].title}</Link>
-              {!s.done && <p className="nm-muted">{s.done === null ? 'Одоогоор шалгаж чадсангүй' : STEP[s.key].why}</p>}
+              {!s.done && (
+                <p className="nm-muted">{s.done === null ? t('Одоогоор шалгаж чадсангүй') : STEP[s.key].why}</p>
+              )}
             </div>
             {s.done === false && (
               <Link
@@ -63,7 +64,7 @@ export function StartSteps() {
 
 function Mark({ done }: { done: boolean | null }) {
   return (
-    <svg viewBox="0 0 20 20" width="20" height="20" role="img" aria-label={done ? 'Хийсэн' : 'Хийгээгүй'}>
+    <svg viewBox="0 0 20 20" width="20" height="20" role="img" aria-label={done ? t('Хийсэн') : t('Хийгээгүй#алхам')}>
       <circle cx="10" cy="10" r="7.5" />
       {done && <path d="M6.6 10.2l2.3 2.3 4.5-4.8" />}
     </svg>

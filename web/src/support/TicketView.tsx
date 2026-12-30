@@ -1,4 +1,5 @@
 'use client';
+import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
@@ -52,7 +53,7 @@ export function TicketView({ id }: { id: string }) {
 
   const back = (
     <Link href="/support" className="nm-btn nm-btn--ghost nm-btn--sm sup__back">
-      ← Бүх хүсэлт
+      {tr('← Бүх хүсэлт')}
     </Link>
   );
   if (!ticket) {
@@ -78,7 +79,8 @@ export function TicketView({ id }: { id: string }) {
           <h1>{t.subject}</h1>
           <p className="nm-muted">
             №{t.number} · {CATEGORY_LABEL[t.category]}
-            {t.urgent && ' · Яаралтай'} · <span className={`sup__status is-${t.status}`}>{STATUS_LABEL[t.status]}</span>
+            {t.urgent && tr(' · Яаралтай')} ·{' '}
+            <span className={`sup__status is-${t.status}`}>{STATUS_LABEL[t.status]}</span>
           </p>
         </div>
         {t.status !== 'closed' && (
@@ -98,7 +100,7 @@ export function TicketView({ id }: { id: string }) {
                 });
             }}
           >
-            Асуудал шийдэгдсэн
+            {tr('Асуудал шийдэгдсэн')}
           </button>
         )}
       </header>
@@ -109,8 +111,8 @@ export function TicketView({ id }: { id: string }) {
       )}
       <Thread messages={t.messages.map((m) => ({ ...m, at: m.created_at }))} now={now} />
       <ReplyBox
-        label={t.status === 'closed' ? 'Дахин бичвэл хүсэлт нээгдэнэ' : 'Нэмж бичих'}
-        action="Илгээх"
+        label={t.status === 'closed' ? tr('Дахин бичвэл хүсэлт нээгдэнэ') : tr('Нэмж бичих')}
+        action={tr('Илгээх')}
         send={async (d) => {
           changed(await postMessage(t.id, d));
         }}

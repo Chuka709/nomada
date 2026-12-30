@@ -1,5 +1,6 @@
 'use client';
 // Хүсэлтийн бичилцсэн түүх, хариу бичих хэсэг (харилцагчийн ба админ вэб).
+import { t } from '@/i18n/t';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { whenText } from '@/ui/when';
 import { MAX_BODY } from './ticket-text';
@@ -15,15 +16,15 @@ export interface ThreadMessage {
 
 export function Thread({ messages, now }: { messages: readonly ThreadMessage[]; now: Date }) {
   return (
-    <ol className="nm-thread" aria-label="Бичилцсэн түүх">
+    <ol className="nm-thread" aria-label={t('Бичилцсэн түүх')}>
       {messages.map((m) => (
         <li key={m.id} className={m.internal ? 'is-internal' : m.staff ? 'is-staff' : undefined}>
           <p className="nm-thread__who">
             <span className="nm-strong">{m.author}</span>
             {m.internal ? (
-              <span className="nm-thread__note">Дотоод тэмдэглэл</span>
+              <span className="nm-thread__note">{t('Дотоод тэмдэглэл')}</span>
             ) : (
-              m.staff && <span className="nm-muted">Nomada дэмжлэг</span>
+              m.staff && <span className="nm-muted">{t('Nomada дэмжлэг')}</span>
             )}
             <time className="nm-muted nm-num" dateTime={m.at}>
               {whenText(m.at, now)}
@@ -118,7 +119,7 @@ export function ReplyBox({
       <div className="nm-reply__foot">
         {options}
         <button type="submit" className="nm-btn nm-btn--primary" disabled={busy || !body.trim()}>
-          {busy ? 'Илгээж байна…' : action}
+          {busy ? t('Илгээж байна…') : action}
         </button>
       </div>
     </form>

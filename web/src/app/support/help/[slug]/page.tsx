@@ -1,3 +1,4 @@
+import { pageTitle } from '@/i18n/server';
 import { t } from '@/i18n/t';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
@@ -18,7 +19,7 @@ const find = async (p: Props) => {
   return ARTICLES.find((a) => a.slug === slug);
 };
 export async function generateMetadata(p: Props): Promise<Metadata> {
-  return { title: `${(await find(p))?.title ?? t('Тусламж')} — Nomada` };
+  return pageTitle((await find(p))?.title ?? t('Тусламж'))();
 }
 
 export default async function HelpArticlePage(p: Props) {
@@ -32,7 +33,7 @@ export default async function HelpArticlePage(p: Props) {
     <div className="app">
       <TopBar current="/support" email={session.email || session.sub} />
       <main className="app__body sup-page">
-        <ArticleView article={article} statusUrl={env.STATUS_URL ?? null} />
+        <ArticleView slug={article.slug} statusUrl={env.STATUS_URL ?? null} />
       </main>
     </div>
   );

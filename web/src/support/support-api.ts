@@ -1,4 +1,5 @@
 // Nomada-гийн дэмжлэгт хандах хүсэлт (M09, `/v1/support`).
+import { t as tr } from '@/i18n/t';
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 import type { Draft } from './Thread';
@@ -52,7 +53,7 @@ export async function markRead(id: string, fetchFn: typeof fetch = fetch): Promi
 }
 
 export const STATUS_LABEL = {
-  open: 'Хариу хүлээж байна',
-  answered: 'Хариу ирсэн',
-  closed: 'Дууссан',
+  open: tr('Хариу хүлээж байна'),
+  answered: tr('Хариу ирсэн'),
+  closed: tr('Дууссан#хүсэлт'),
 } as const;

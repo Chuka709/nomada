@@ -1,9 +1,14 @@
 // Зарлалын нийтлэг бичвэр: харилцагчийн вэб, админ вэб хоёулаа.
+import { t } from '@/i18n/t';
 import { dateTime, userZone } from '@/ui/zone';
 
 export const KINDS = ['release', 'notice', 'maintenance'] as const;
 export type Kind = (typeof KINDS)[number];
-export const KIND_LABEL: Record<Kind, string> = { release: 'Шинэчлэл', notice: 'Зарлал', maintenance: 'Засвар' };
+export const KIND_LABEL: Record<Kind, string> = {
+  release: t('Шинэчлэл'),
+  notice: t('Зарлал'),
+  maintenance: t('Засвар'),
+};
 
 /** «2027-01-05 02:00–04:00»; өөр өдөр дуусвал хоёр огноо. */
 export function workText(from: string, until: string, tz = userZone()): string {
