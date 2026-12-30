@@ -111,6 +111,16 @@ public final class WialonSpec implements ProtocolSpec {
         : String.format(Locale.ROOT, "CRC 0x%04X ≠ тооцсон 0x%04X", expected, computed);
   }
 
+  /** 2.0 эсэхийг CRC нь таарч байгаагаар таньна: анх задрахын өмнө CRC-г нь шалгасан. */
+  @Override
+  public void restore(Channel channel, byte[] frame) {
+    channel.attr(VERSION_2).set(true);
+    Line line = parse(new String(frame, StandardCharsets.ISO_8859_1));
+    if (line == null || !CHECKED.contains(line.type()) || checkIntegrity(channel, frame) != null) {
+      channel.attr(VERSION_2).set(false);
+    }
+  }
+
   @Override
   public Object decoderInput(Channel channel, ByteBuf frame) {
     String text = frame.toString(StandardCharsets.UTF_8);

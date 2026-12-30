@@ -59,6 +59,7 @@ declare -A TOPIC_CONFIG=(
   [route.events]="--config retention.ms=604800000"
   [device.commands]="--config retention.ms=604800000"   # 7 хоног — командын дээд хугацаа
   [device.command.results]="--config retention.ms=604800000"
+  [raw.undecoded]="--config retention.ms=2592000000"   # 30 хоног — decoder зассаны дараа дахин задлах (ADR-0044)
   [stream.dlq]="--config retention.ms=2592000000"   # 30 хоног — шинжилж, дахин боловсруулах хугацаа
 )
 
@@ -85,6 +86,9 @@ if service_running kafka; then
     [ "$SECONDS" -ge "$deadline" ] && die "Kafka topic үүссэнгүй: ${missing[*]} — 'make dev-logs' шалгана уу"
     sleep 5
   done
+  # Өмнө нь 7 хоногтой үүссэн topic: --if-not-exists тохиргоог өөрчилдөггүй (ADR-0044).
+  compose exec -T kafka /opt/kafka/bin/kafka-configs.sh --bootstrap-server localhost:9092 --alter \
+    --topic raw.undecoded --add-config retention.ms=2592000000 >/dev/null
   ok "Kafka topic: ${TOPICS[*]} (${KAFKA_PARTITIONS} partition, RF=1)"
 else
   warn "Kafka асаагүй (telemetry профайл) — topic алгаслаа. Хэрэгтэй бол 'make dev-up-telemetry' хийгээд дахин ажиллуулна"

@@ -275,9 +275,20 @@ class SinkIntegrationTest {
     assertEquals(
         "352098110100011\tunknown_device\t00000000-0000-0000-0000-000000000000\n",
         query("SELECT device_identifier, reason, tenant_id FROM undecoded_packets FORMAT TSV"));
+    // Дахин задалж нөхсөн тэмдэглэгээ (ADR-0044) эх мөрийг орлоно.
+    byte[] resolved =
+        mn.nomada.schemas.telemetry.v1.UndecodedPacket.parseFrom(unknown).toBuilder()
+            .setResolvedAt(now)
+            .build()
+            .toByteArray();
+    undecoded.handle(
+        List.of(new ConsumerRecord<>("raw.undecoded", 0, 1, "352098110100011", resolved)));
+    assertEquals(
+        nowSec + "\n",
+        query("SELECT toUnixTimestamp(resolved_at) FROM undecoded_packets FINAL FORMAT TSV"));
     assertEquals(0, dlq.written.size());
     assertEquals(2, stats.rawPackets.rows().sum());
-    assertEquals(1, stats.undecodedPackets.rows().sum());
+    assertEquals(2, stats.undecodedPackets.rows().sum());
   }
 
   /** device_time-ийг ClickHouse-ийн DateTime64(3) хэлбэрээр. */

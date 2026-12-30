@@ -1,5 +1,6 @@
 'use client';
 // Холбогдсон боловч бүртгэлгүй төхөөрөмж: аль харилцагчийн аль машинд хамаарахыг олж онооно.
+import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { UnitPicker } from '@/jobs/UnitPicker';
 import type { Unit } from '@/jobs/jobs-api';
@@ -14,6 +15,7 @@ import { assignDevice, DAYS, type Device, listDevices, MAX_ROWS } from './device
 
 export function DevicesView() {
   const canAssign = useCan('unknown_devices.assign');
+  const canSeeUndecoded = useCan('dlq.view');
   const [days, setDays] = useState<(typeof DAYS)[number]>(7);
   const load = useCallback(() => listDevices(days), [days]);
   const { data, error, reload } = useLoad(load);
@@ -30,9 +32,16 @@ export function DevicesView() {
           <h1>Танигдаагүй төхөөрөмж</h1>
           <p className="nm-muted">Серверт холбогдсон ч аль ч машинд бүртгэлгүй. Өгөгдлийг нь хүлээж авахгүй байна.</p>
         </div>
-        <button type="button" className="nm-btn nm-btn--secondary" onClick={reload}>
-          Шинэчлэх
-        </button>
+        <div className="ad-head__actions">
+          {canSeeUndecoded && (
+            <Link href="/devices/undecoded" className="nm-btn nm-btn--ghost">
+              Задраагүй пакет
+            </Link>
+          )}
+          <button type="button" className="nm-btn nm-btn--secondary" onClick={reload}>
+            Шинэчлэх
+          </button>
+        </div>
       </header>
       <p className="ad-notice" role="status" aria-live="polite">
         {notice}

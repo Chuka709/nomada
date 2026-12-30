@@ -64,12 +64,14 @@ const PAGE_SQL = `SELECT
  FORMAT JSONEachRow`;
 
 // Хуудасны пакетуудын decode хийгдээгүй шалтгаан. Өдрийн partition-оор хязгаарлана.
+// Дахин задалж нөхсөн пакет (ADR-0044) задарсанд тооцогдоно.
 const REASON_SQL = `SELECT toString(packet_id) AS id, any(reason) AS reason, any(detail) AS detail
   FROM undecoded_packets
  WHERE tenant_id = {tenant:UUID} AND unit_id = {unit:UUID}
    AND received_at >= fromUnixTimestamp64Milli({from:Int64}) AND received_at <= fromUnixTimestamp64Milli({to:Int64})
    AND packet_id IN {ids:Array(UUID)}
  GROUP BY packet_id
+HAVING isNull(max(resolved_at))
  FORMAT JSONEachRow`;
 
 const num = z.coerce.number();

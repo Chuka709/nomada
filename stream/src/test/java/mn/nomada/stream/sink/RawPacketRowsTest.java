@@ -87,6 +87,12 @@ class RawPacketRowsTest {
     // failed_at байхгүй бол хүлээн авсан цаг.
     assertEquals("2025-12-16 00:00:00.123", r.get("failed_at").asText());
     assertEquals("undecoded_packets", RawPacketRows.UNDECODED.table());
+    assertNull(r.get("resolved_at"), "задраагүй хэвээр");
+    JsonNode mended =
+        row(
+            RawPacketRows.UNDECODED,
+            u.toBuilder().setResolvedAt(u.getRaw().getReceivedAt()).build());
+    assertEquals("2025-12-16 00:00:00.123", mended.get("resolved_at").asText());
   }
 
   @Test

@@ -141,6 +141,7 @@ beforeAll(async () => {
   adminUrl = u.toString();
 
   const h = 3_600_000;
+  const mended = packet(DECODE_ERR, 'parse_error', 'ruptela', 2 * h, 7, { tenant_id: TENANT, unit_id: UNIT });
   await chExec(
     'INSERT INTO undecoded_packets FORMAT JSONEachRow',
     [
@@ -156,6 +157,13 @@ beforeAll(async () => {
         payload_hex: '000000000000000f08010000',
         detail: 'crc',
       }),
+      // Нөхсөн пакет: эх мөр ба resolved_at-тай хуулбар нь зэрэг байна.
+      mended,
+      JSON.stringify({
+        ...(JSON.parse(mended) as object),
+        resolved_at: new Date().toISOString().replace('T', ' ').replace('Z', ''),
+      }),
+      packet(DECODE_ERR, 'parse_error', 'ruptela', 2 * h, 8, { tenant_id: TENANT, unit_id: UNIT }),
     ].join('\n'),
   );
 });
@@ -285,6 +293,7 @@ describe('GET /admin/v1/undecoded (DLQ)', () => {
     const err = items.find((i) => i.reason === 'decode_error' && i.protocol === 'teltonika');
     expect(err?.packets).toBeGreaterThanOrEqual(1);
     expect(JSON.stringify(items)).not.toContain('payload');
+    expect(items.find((i) => i.protocol === 'ruptela')).toMatchObject({ packets: 2, resolved: 1, devices: 1 });
   });
 
   it('packets: identifier заавал; түүхий байт + tenant, аудит бичигдэнэ', async () => {
@@ -296,6 +305,9 @@ describe('GET /admin/v1/undecoded (DLQ)', () => {
     expect(res.statusCode).toBe(200);
     const [p] = res.json<{ items: { payload_hex: string; tenant_id: string | null; reason: string }[] }>().items;
     expect(p).toMatchObject({ payload_hex: '000000000000000f08010000', tenant_id: TENANT, reason: 'decode_error' });
+    const both = await get(app, `/admin/v1/undecoded/packets?identifier=${DECODE_ERR}&protocol=ruptela`, STAFF.support.sub);
+    const times = both.json<{ items: { resolved_at: string | null }[] }>().items.map((i) => i.resolved_at !== null);
+    expect(times.toSorted()).toEqual([false, true]);
     const unknown = await get(app, `/admin/v1/undecoded/packets?identifier=${UNKNOWN}&limit=1`, STAFF.support.sub);
     expect(unknown.json<{ items: { tenant_id: string | null }[] }>().items[0]?.tenant_id).toBeNull();
 
@@ -307,7 +319,10 @@ describe('GET /admin/v1/undecoded (DLQ)', () => {
           WHERE action = 'dlq.read' AND object_id = $1`,
         [DECODE_ERR],
       );
-      expect(rows).toEqual([{ t: TENANT, s: STAFF.support.id }]);
+      expect(rows).toEqual([
+        { t: TENANT, s: STAFF.support.id },
+        { t: TENANT, s: STAFF.support.id },
+      ]);
     } finally {
       await owner.end();
     }

@@ -105,6 +105,11 @@ SELECT pg_temp.expect_eq((SELECT string_agg(DISTINCT (target ->> 'timezone') || 
   'Asia/Ulaanbaatar', 'webhook байгууллагын бүсээр');
 SELECT pg_temp.expect_error($$UPDATE users SET timezone = 'Mars/Base' WHERE id = 'da000000-0000-7000-8000-000000000302'$$,
   '22023', 'танигдахгүй цагийн бүс хадгалагдахгүй');
+-- Хуучин SOS (ADR-0044): зогсолтын дараа 24 цаг хүртэл мэдэгдэнэ, түүнээс хуучин нь зөвхөн төвд.
+SELECT pg_temp.expect_eq(pg_temp.alert(71, 2, 'critical', '23 hours') || pg_temp.alert(72, 2, 'critical', '25 hours'), 'createdcreated', 'хуучин SOS төвд орно');
+SELECT pg_temp.expect_eq((SELECT string_agg(DISTINCT right(alert_id::text, 2), ',') FROM alert_deliveries
+                           WHERE channel <> 'webhook' AND alert_id::text LIKE '%0007_'
+                             AND right(alert_id::text, 2) IN ('71', '72')), '71', '24 цагаас хуучин SOS хүнд очихгүй');
 DELETE FROM alert_deliveries;
 UPDATE users SET timezone = NULL WHERE id = 'da000000-0000-7000-8000-000000000302';
 UPDATE user_notification_settings SET quiet_from = ((now() AT TIME ZONE 'Asia/Ulaanbaatar') - interval '1 hour')::time,
