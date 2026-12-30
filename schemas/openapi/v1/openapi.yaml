@@ -17,6 +17,7 @@ info:
     - ID нь UUID; нөөц бүр харилцагчийн `external_id`-тай.
     - Хуудаслалт: `?after=<cursor>`, хариуд `next_cursor` (OFFSET байхгүй), хуудас ≤ 1000.
     - Алдаа: RFC 9457 `application/problem+json`, тогтвортой `code`, `trace_id`.
+      Хүнд зориулсан `detail`, `errors[].message` нь `Accept-Language`-ийн хэлээр (`mn`, `en`, `ru`; анхдагч `mn`): кодоор нь ялгаж, бичвэрээр нь бүү ялга.
     - Бичих хүсэлтэд `Idempotency-Key` заавал.
     - Хариу бүрд `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; хэтэрвэл `429` + `Retry-After`.
     - Нэмэлт өөрчлөлт (шинэ талбар, шинэ enum утга `type`-д) эвдрэл биш — клиент танихгүй талбарыг алгасна.

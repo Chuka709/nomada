@@ -254,9 +254,10 @@ async function ruleLoad(tx: TenantTx, tenantId: string): Promise<RuleLoad> {
 async function assertLoad(tx: TenantTx, p: Principal, before: number): Promise<void> {
   const now = await ruleLoad(tx, p.tenantId);
   if (now.cost <= before || now.cost <= now.limit) return;
-  const size = p.unitAccess === 'all' ? ` (${String(now.cost)}, хязгаар ${String(now.limit)})` : '';
   throw new ConflictException(
-    `Дүрмийн ачаалал хязгаараас хэтэрнэ${size}. Дүрмийн машин, геозоныг цөөлөх эсвэл хэрэггүй дүрмээ унтраана уу`,
+    p.unitAccess === 'all'
+      ? `Дүрмийн ачаалал хязгаараас хэтэрнэ (${String(now.cost)}, хязгаар ${String(now.limit)}). Дүрмийн машин, геозоныг цөөлөх эсвэл хэрэггүй дүрмээ унтраана уу`
+      : 'Дүрмийн ачаалал хязгаараас хэтэрнэ. Дүрмийн машин, геозоныг цөөлөх эсвэл хэрэггүй дүрмээ унтраана уу',
   );
 }
 const record = (tx: TenantTx, p: Principal, id: string, rule: RuleInput, archived = false): Promise<unknown> =>

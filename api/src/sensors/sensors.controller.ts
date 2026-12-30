@@ -7,6 +7,7 @@ import {
   ForbiddenException,
   Get,
   Header,
+  Headers,
   HttpCode,
   Inject,
   Logger,
@@ -22,6 +23,8 @@ import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal
 import { ClickHouseClient, ClickHouseUnavailableError, escapeParam } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
+import { acceptLanguage } from '../i18n/errors';
+import { translator } from '../i18n/t';
 import { type Preset, suggest } from './presets';
 import { calibrate, type Calibration, Formula, MAX_SENSORS, MAX_SOURCES, SensorFields, type SensorKind, type Source, tidy } from './sensor';
 
@@ -243,6 +246,7 @@ export class SensorsController {
   async suggestions(
     @CurrentPrincipal() p: Principal,
     @Param('unit_id') unitParam: string,
+    @Headers('accept-language') accept: string | undefined,
   ): Promise<{ last_message_at: string | null; params: Seen[]; suggestions: Preset[] }> {
     const unitId = SensorsController.open(p, unitParam, true);
     await this.db.withTenant(p.tenantId, (tx) => SensorsController.unit(tx, p, unitId));
@@ -250,7 +254,7 @@ export class SensorsController {
     const [last] = await this.read(LAST_SQL, at, LastRow);
     if (!last) return { last_message_at: null, params: [], suggestions: [] };
     const params = await this.read(SEEN_SQL, { ...at, from: String(last.t - LOOK_BACK_MS), to: String(last.t) }, SeenRow);
-    return { last_message_at: new Date(last.t).toISOString(), params, suggestions: suggest(new Set(params.map((x) => x.param))) };
+    return { last_message_at: new Date(last.t).toISOString(), params, suggestions: suggest(new Set(params.map((x) => x.param)), translator(acceptLanguage(accept))) };
   }
 
   /** OpenAPI `previewUnitSensor`: хадгалахаас өмнө бодит түүх дээр шалгана. */

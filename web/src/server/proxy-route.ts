@@ -1,6 +1,7 @@
 // Next-ийн хүсэлт ↔ `proxy()`: ажилтны (`/api/v1/*`) ба жолоочийн (`/m/api/*`) route хоёул үүнийг ашиглана.
 import 'server-only';
 import { NextResponse, type NextRequest } from 'next/server';
+import { LANG_COOKIE, parseLanguage } from '@/i18n/t';
 import { isDocument, isImage, proxy, type ProxyRequest } from './api-proxy';
 import type { ServerEnv } from './env';
 
@@ -18,6 +19,10 @@ export async function proxyRoute(
     headers: req.headers,
     sessionCookie: req.cookies.get(env.realm.sessionCookie)?.value,
     anonymous,
+    // Жолооч, суурилуулагчийн апп, админ вэб одоогоор зөвхөн монгол.
+    ...(env.realm.kind === 'staff' && !env.realm.tenantless
+      ? { language: parseLanguage(req.cookies.get(LANG_COOKIE)?.value) }
+      : {}),
     body: () => {
       const type = req.headers.get('content-type');
       return isImage(type) || isDocument(type) ? req.arrayBuffer() : req.text();

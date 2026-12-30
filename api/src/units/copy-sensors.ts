@@ -119,8 +119,8 @@ export async function applySensors(
     if (changes.length > 0) out.set(t.id, changes);
   }
   if (full.length > 0) {
-    const more = full.length > 5 ? ` болон өөр ${String(full.length - 5)}` : '';
-    throw new BadRequestException(`sensor_ids: ${full.slice(0, 5).join(', ')}${more} машинд ${String(MAX_SENSORS)}-аас олон мэдрэгч болно`);
+    const names = full.slice(0, 5).join(', ') + (full.length > 5 ? ` +${String(full.length - 5)}` : '');
+    throw new BadRequestException(`sensor_ids: ${names} машинд ${String(MAX_SENSORS)}-аас олон мэдрэгч болно`);
   }
   if (!o.write) return out;
   for (let i = 0; i < inserts.length; i += CHUNK) await tx.query(INSERT_SQL, [tenantId, JSON.stringify(inserts.slice(i, i + CHUNK))]);

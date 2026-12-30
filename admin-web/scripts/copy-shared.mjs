@@ -26,6 +26,7 @@ const FILES = [
   'src/server/auth-flow.ts',
   'src/server/oidc.ts',
   'src/server/proxy-route.ts',
+  'src/server/proxy-text.ts',
   'src/server/same-origin.ts',
   'src/server/seal.ts',
   'src/server/session.ts',

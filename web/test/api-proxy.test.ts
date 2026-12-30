@@ -53,6 +53,19 @@ describe('API proxy', () => {
     expect(r.cookie).toBeUndefined();
   });
 
+  it('сонгосон хэлийг дамжуулна, хөтчийнхийг үгүй; өөрийн алдаа ч тэр хэлээр', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({})));
+    const sent = async (over: Partial<ProxyRequest>): Promise<string | null> => {
+      await proxy(env, await req({ headers: new Headers({ 'accept-language': 'de' }), ...over }), fetchFn);
+      return new Headers(fetchFn.mock.lastCall?.[1]?.headers).get('accept-language');
+    };
+    expect([await sent({ language: 'ru' }), await sent({})]).toEqual(['ru', null]);
+    const said = async (over: Partial<ProxyRequest>): Promise<unknown> =>
+      (await proxy(env, await req({ sessionCookie: undefined, ...over }), fetchFn)).response.json();
+    expect(await said({ language: 'en' })).toEqual({ error: { code: 'unauthenticated', message: 'You need to sign in' } });
+    expect(await said({})).toEqual({ error: { code: 'unauthenticated', message: 'Нэвтрэх шаардлагатай' } });
+  });
+
   it('төлөвийн эх сурвалжийг дамжуулна', async () => {
     const fetchFn = vi.fn<typeof fetch>(() =>
       Promise.resolve(Response.json({ data: [] }, { headers: { 'x-state-source': 'clickhouse' } })),

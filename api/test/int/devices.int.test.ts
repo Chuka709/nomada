@@ -126,6 +126,12 @@ describe('/v1/units/{unit_id}/devices', () => {
     // RFC 9457 (OpenAPI Problem): тогтвортой code, trace_id, problem+json.
     expect(other.headers['content-type']).toMatch(/^application\/problem\+json/);
     expect(other.json()).toMatchObject({ status: 409, code: 'conflict', trace_id: expect.any(String) as string });
+    // ADR-0033: `detail` хүсэлтийн хэлээр, `code` хэвээр.
+    const inRussian = await app.post(
+      path(v), user(small, 'owner'), { device_identifier: imei(6), protocol: 'gt06', sim_iccid: '899760123456789012F', replace: true },
+      { 'accept-language': 'ru' },
+    );
+    expect(inRussian.json()).toMatchObject({ status: 409, code: 'conflict', detail: 'эта SIM (ICCID) зарегистрирована за другим устройством' });
     const v2 = (await app.post(path(v), user(small, 'owner'), {
       device_identifier: imei(6),
       protocol: 'gt06',
