@@ -16,7 +16,8 @@ const SCOPES: Record<string, string> = {
   'tracks:read': 'Явсан зам',
   'trips:read': 'Аялал, зогсоол',
   'events:read': 'Анхааруулга',
-  'geofences:read': 'Геозон',
+  'geofences:read': 'Геозон, геозоны бүлэг унших',
+  'geofences:write': 'Геозон үүсгэх, засах, устгах',
   'orders:read': 'Захиалга унших',
   'orders:write': 'Захиалга үүсгэх, засах, цуцлах',
 };

@@ -42,6 +42,8 @@ export function samplesOf(base: string, c: Call): Sample[] {
   const url = callUrl(base, c);
   const has = c.body !== undefined;
   const get = c.method === 'GET';
+  // 204: унших биегүй.
+  const empty = c.method === 'DELETE';
   const curl = [
     `curl ${get ? '' : `-X ${c.method} `}"${url}" \\`,
     `  -H "X-API-Key: $NOMADA_KEY"${has || c.file ? ' \\' : ''}`,
@@ -67,7 +69,11 @@ export function samplesOf(base: string, c: Call): Sample[] {
     ...options,
     '});',
     'if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);',
-    c.file ? `await writeFile('${c.file}', Buffer.from(await res.arrayBuffer()));` : 'const data = await res.json();',
+    ...(c.file
+      ? [`await writeFile('${c.file}', Buffer.from(await res.arrayBuffer()));`]
+      : empty
+        ? []
+        : ['const data = await res.json();']),
   ].join('\n');
 
   const py = { yes: 'True', no: 'False', none: 'None', key: (k: string) => JSON.stringify(k) };
@@ -82,7 +88,11 @@ export function samplesOf(base: string, c: Call): Sample[] {
     '    timeout=30,',
     ')',
     'res.raise_for_status()',
-    ...(c.file ? [`with open("${c.file}", "wb") as f:`, '    f.write(res.content)'] : ['data = res.json()']),
+    ...(c.file
+      ? [`with open("${c.file}", "wb") as f:`, '    f.write(res.content)']
+      : empty
+        ? []
+        : ['data = res.json()']),
   ].join('\n');
   return [
     { id: 'curl', name: 'curl', code: curl },

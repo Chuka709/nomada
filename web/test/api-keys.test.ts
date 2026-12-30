@@ -54,6 +54,7 @@ describe('API түлхүүр', () => {
       'Унших: захиалга',
       'Бичих: захиалга нэмэх, засах, цуцлах',
     ]);
+    expect(scopeLines(['geofences:write'])).toEqual(['Бичих: геозон нэмэх, засах, устгах']);
     expect(scopeLines(['x:read'])).toEqual(['Унших: x:read']);
   });
   it('хэрэглээ: хүсэлт, тоо, хувь, шалтгаан', async () => {

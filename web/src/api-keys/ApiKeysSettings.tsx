@@ -434,6 +434,11 @@ function EditDialog({
                     {SCOPE_LABEL[s]}
                   </label>
                 ))}
+                {g.scopes.includes('geofences:write') && scopes.includes('geofences:write') && (
+                  <p className="nm-muted ak-note">
+                    {t('Энэ эрх машины бүлгээс хамаарахгүй: байгууллагын бүх геозоныг өөрчилнө, устгана.')}
+                  </p>
+                )}
               </div>
             ))}
           </fieldset>

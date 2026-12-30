@@ -270,5 +270,22 @@
   "Өмнөх хариуны `next_cursor`. Хуудаслалт нь зөвхөн cursor-оор (OFFSET байхгүй).": "The `next_cursor` of the previous response.",
   "Өөр хэлбэрээр авах": "Other formats",
   "Энэ шошготой машинууд (том, жижиг үсэг хамаагүй).": "Vehicles with this tag (case-insensitive).",
-  "Машины шошго: шүүхэд хэрэглэх чөлөөт богино үг (`Хөргүүртэй`). Том, жижиг үсгээр ялгаатай нь нэг шошго.": "Vehicle tags: short free words used for filtering (`Refrigerated`). Tags that differ only in letter case are the same tag."
+  "Машины шошго: шүүхэд хэрэглэх чөлөөт богино үг (`Хөргүүртэй`). Том, жижиг үсгээр ялгаатай нь нэг шошго.": "Vehicle tags: short free words used for filtering (`Refrigerated`). Tags that differ only in letter case are the same tag.",
+  "Геозон үүсгэх": "Create a geofence",
+  "Геозон олноор үүсгэх (файлын импорт)": "Create geofences in bulk (file import)",
+  "Геозоны бүлгүүд": "List geofence groups",
+  "Геозон засах": "Update a geofence",
+  "Геозон устгах": "Delete a geofence",
+  "Геозон, геозоны бүлэг унших": "Read geofences and geofence groups",
+  "Геозон үүсгэх, засах, устгах": "Create, update and delete geofences",
+  "`external_id` заавал (үгүй бол 400). Хариу алдагдвал дахин илгээхэд хоёр геозон үүсэхгүй: 409 ирнэ. Байгууллагад 10 000 геозон, нэг геозонд 1 000 цэг хүртэл. `corridor`-ийн `width_m` нь замын нийт өргөн. Хүрээ өөрөө огтлолцсон бол 422.": "`external_id` is required (400 without it). If the response is lost, sending the request again does not create a second geofence: you get 409. Up to 10,000 geofences per organization and 1,000 points per geofence. For a `corridor`, `width_m` is the full width of the road. A boundary that crosses itself gives 422.",
+  "Орох бүлгүүд.": "Groups the geofence belongs to.",
+  "Нэг удаад ≤ 200, мөр бүрд `external_id` заавал. Бүгд эсвэл юу ч үгүй: буруу эсвэл бүртгэлтэй `external_id`-тай мөр байвал юу ч бичихгүй, алдааг `index`-тэй нь (422) буцаана.": "Up to 200 at a time; every item needs an `external_id`. All or nothing: if an item is invalid or its `external_id` is already in use, nothing is saved and the errors come back with their `index` (422).",
+  "Үүссэн, `items`-ийн дарааллаар.": "Created, in the order of `items`.",
+  "Нэрээр эрэмбэлсэн, бүгд нэг хариунд (≤ 200).": "Sorted by name, all in one response (≤ 200).",
+  "Зөвхөн өөрчлөх талбараа илгээнэ. Хэлбэрийг (`kind`) өөрчлөх боломжгүй: геометр одоогийн хэлбэрт таарах ёстой (400). Хүрээ өөрөө огтлолцсон бол 422.": "Send only the fields you want to change. The shape (`kind`) cannot be changed: the geometry must match the current shape (400). A boundary that crosses itself gives 422.",
+  "Шинэчилсэн геозон.": "The updated geofence.",
+  "Бүлгүүдийг бүхэлд нь солино; хоосон жагсаалт — бүх бүлгээс хасна.": "Replaces all groups; an empty list removes the geofence from every group.",
+  "Буцаах боломжгүй. Анхааруулгын дүрэмд ашиглагдаж байвал 409: эхлээд дүрмээс хасна.": "This cannot be undone. If an alert rule uses the geofence you get 409: remove it from the rule first.",
+  "Устгасан": "Deleted"
 }

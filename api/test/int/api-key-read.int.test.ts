@@ -16,7 +16,7 @@ const seedOpts = { appRole: 'gps_app', statementTimeoutMs: 60_000, lockTimeoutMs
 const t = buildSeed().find((s) => s.groups.length > 3) as TenantSeed;
 const foreign = buildSeed().find((s) => s.tenant.id !== t.tenant.id) as TenantSeed;
 const NIL = '00000000-0000-4000-8000-000000000000';
-const READ = API_KEY_SCOPES.filter((s) => !s.startsWith('orders:'));
+const READ = API_KEY_SCOPES.filter((s) => s.endsWith(':read') && s !== 'orders:read');
 const user = (login: string) => {
   const u = t.users.find((x) => x.email.startsWith(`${login}@`));
   if (!u) throw new Error(login);
@@ -52,6 +52,7 @@ const CASES: Record<string, { url: (i: Ids) => string; list?: true; hidden?: fal
   'GET /v1/alerts/:alert_id': { url: (i) => `/v1/alerts/${i.alert}` },
   'GET /v1/geofences': { url: () => '/v1/geofences?limit=1000', list: true, hidden: false },
   'GET /v1/geofences/:geofence_id': { url: (i) => `/v1/geofences/${i.geofence}`, hidden: false },
+  'GET /v1/geofence-groups': { url: () => '/v1/geofence-groups', list: true, hidden: false },
 };
 
 let api: TestApp;
@@ -120,7 +121,7 @@ afterAll(async () => {
 const routes = declaredRoutes();
 
 it('түлхүүрт нээлттэй унших endpoint бүр CASES-д бий', () => {
-  const open = routes.filter((r) => r.keyScope !== null && !r.keyScope.startsWith('orders:'));
+  const open = routes.filter((r) => r.keyScope !== null && (READ as string[]).includes(r.keyScope));
   expect(open.map((r) => `${r.method} ${r.path}`).sort()).toEqual(Object.keys(CASES).sort());
   expect(new Set(open.map((r) => r.keyScope))).toEqual(new Set(READ));
 });
@@ -185,11 +186,16 @@ describe('scope', () => {
     const h = { 'x-api-key': key };
     for (const r of [
       await api.patch(`/v1/units/${seen.unit}`, undefined, { name: 'x' }, h),
-      await api.post('/v1/geofences', undefined, {}, h),
       await api.post('/v1/alerts/acknowledge', undefined, { ids: [seen.alert] }, h),
       await api.post(`/v1/alerts/${seen.alert}/comments`, undefined, { comment: 'x' }, h),
       await api.post(`/v1/units/${seen.unit}/commands`, undefined, {}, h),
     ]) expect([r.statusCode, code(r)]).toEqual([403, 'api_key_not_supported']);
+    for (const r of [
+      await api.post('/v1/geofences', undefined, {}, h),
+      await api.post('/v1/geofences/batch', undefined, { items: [] }, h),
+      await api.patch(`/v1/geofences/${seen.geofence}`, undefined, { name: 'x' }, h),
+      await api.delete(`/v1/geofences/${seen.geofence}`, undefined, h),
+    ]) expect([r.statusCode, code(r)]).toEqual([403, 'api_key_scope']);
   });
 
   it('үүсгэгч өөрт байхгүй эрхийг өгөхгүй, солихгүй', async () => {

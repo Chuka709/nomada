@@ -78,7 +78,8 @@ describe('API баримт', () => {
     if (op.result.length > 0) {
       expect(e?.response).toBeDefined();
       expect(mismatches(op.result, e?.response, id)).toEqual([]);
-    } else expect(e?.file).toBeDefined();
+    } else if (op.media.length > 0) expect(e?.file).toBeDefined();
+    else expect(e?.response, 'биегүй хариу').toBeUndefined();
     if (op.body.length > 0) expect(mismatches(op.body, e?.body, id)).toEqual([]);
     const names = (where: string) => op.params.filter((p) => p.in === where).map((p) => p.name);
     expect(Object.keys(e?.params ?? {})).toEqual(names('path'));
@@ -158,6 +159,9 @@ describe('жишээ код', () => {
     expect(ts).toContain("method: 'POST'");
     expect(python).toContain('"ok": True,');
     expect(python).toContain('"none": None,');
+    // Устгахад хариу хоосон (204): жишээ нь JSON уншихыг оролдвол унана.
+    const gone = samplesOf(BASE, { method: 'DELETE', path: '/x' }).map((s) => s.code);
+    expect(gone.join('\n')).not.toMatch(/json\(\)|data =/);
   });
 
   it('curl-ийн давталт эхний хуудсанд хоосон `after` илгээхгүй', () => {

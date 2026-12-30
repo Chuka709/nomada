@@ -8,11 +8,13 @@ import { IMAGE_TYPES, MAX_FILE_BYTES, MAX_IMAGE_BYTES, OFFICE_TYPES, PDF_TYPE } 
 export function createHttpAdapter(trustedProxies: readonly string[] = []): FastifyAdapter {
   const adapter = new FastifyAdapter({ trustProxy: trustedProxies.length > 0 ? [...trustedProxies] : false });
   const fastify = adapter.getInstance();
-  fastify.addContentTypeParser(
-    'application/merge-patch+json',
-    { parseAs: 'string' },
-    fastify.getDefaultJsonParser('error', 'error'),
-  );
+  const json = fastify.getDefaultJsonParser('error', 'error');
+  fastify.addContentTypeParser('application/merge-patch+json', { parseAs: 'string' }, json);
+  // Олон HTTP сан биегүй DELETE-д ч JSON толгой тавьдаг: түүнээс болж 400 буцаахгүй.
+  adapter.useBodyParser('application/json', false, {}, (req, body, done) => {
+    if (req.method === 'DELETE' && body.length === 0) done(null, undefined);
+    else void json(req, body.toString('utf8'), done);
+  });
   fastify.addContentTypeParser([...IMAGE_TYPES], { parseAs: 'buffer', bodyLimit: MAX_IMAGE_BYTES }, (_req, body, done) => {
     done(null, body);
   });

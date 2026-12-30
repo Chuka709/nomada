@@ -44,7 +44,7 @@ export interface TestApp {
     body?: unknown,
     extra?: Record<string, string>,
   ): Promise<TestResponse>;
-  delete(url: string, user?: TestUser): Promise<TestResponse>;
+  delete(url: string, user?: TestUser, extra?: Record<string, string>): Promise<TestResponse>;
   patch(
     url: string,
     user: TestUser | undefined,
@@ -152,8 +152,8 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
       const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       return fastify.inject({ method: 'PUT', url, headers, payload: body as Record<string, unknown> });
     },
-    async delete(url, user) {
-      const headers = user ? { authorization: `Bearer ${await token(user)}` } : {};
+    async delete(url, user, extra) {
+      const headers = { ...(user ? { authorization: `Bearer ${await token(user)}` } : {}), ...extra };
       return fastify.inject({ method: 'DELETE', url, headers });
     },
     async close() {
