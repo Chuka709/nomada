@@ -64,11 +64,13 @@ it('үүсгэх → код, бүлгээр олох → засах → устг
 
     const edited = await api.patch(`/v1/geofences/${id}`, undefined, { radius_m: 300 }, h);
     expect(edited.json()).toMatchObject({ id, name: 'Талбай 7', radius_m: 300 });
-    expect((await api.delete(`/v1/geofences/${id}`, undefined, h)).statusCode).toBe(204);
+    // Биегүй хүсэлтэд JSON толгой тавьдаг програмууд ч устгаж чадна.
+    const json = { ...h, 'content-type': 'application/json' };
+    expect((await api.delete(`/v1/geofences/${id}`, undefined, json)).statusCode).toBe(204);
     expect((await api.get(`/v1/geofences/${id}`, undefined, h)).statusCode).toBe(404);
 
     const { rows } = await owner.query(
-      `SELECT action, actor_kind, actor_id::text, actor_name FROM audit_log WHERE tenant_id = $1 AND entity_id = $2 ORDER BY id`,
+      `SELECT action, actor_kind, actor_id::text, actor_name FROM audit_log WHERE tenant_id = $1 AND object_type = 'geofence' AND object_id = $2 ORDER BY id`,
       [t.tenant.id, id],
     );
     expect(rows.length).toBeGreaterThanOrEqual(3);

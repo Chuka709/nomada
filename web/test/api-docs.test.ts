@@ -159,6 +159,9 @@ describe('жишээ код', () => {
     expect(ts).toContain("method: 'POST'");
     expect(python).toContain('"ok": True,');
     expect(python).toContain('"none": None,');
+    // Устгахад хариу хоосон (204): жишээ нь JSON уншихыг оролдвол унана.
+    const gone = samplesOf(BASE, { method: 'DELETE', path: '/x' }).map((s) => s.code);
+    expect(gone.join('\n')).not.toMatch(/json\(\)|data =/);
   });
 
   it('curl-ийн давталт эхний хуудсанд хоосон `after` илгээхгүй', () => {
