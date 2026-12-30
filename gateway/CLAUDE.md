@@ -14,7 +14,8 @@ make dev-sim N=200                          # симулятор → gateway (50
 build/install/gateway/bin/gateway run --help
 build/install/gateway/bin/gateway register --count=1000 [--imei-base=…] [--tenant=<uuid> --unit-ids=<файл>] [--inactive|--delete]   # зөвхөн local dev
 ```
-Ctrl-C (SIGTERM): шинэ холболт хүлээхгүй, одоогийн холболтоос шинэ фрейм уншихгүй → Kafka-гийн баталгааг хүлээж буй фреймийн ACK-ийг дуусгана (`--shutdown-timeout`) → хаана.
+SIGTERM (ADR-0039): `/ready` 503 → `--drain-delay` → шинэ холболт хүлээхгүй → холболтуудыг секундэд `--drain-rate`-ээр чөлөөлнө (командын хариуг ≤ 10 сек хүлээж, ACK-ийг явуулаад хаана) → үлдсэн ACK-ийг `--shutdown-timeout` хүртэл дуусгана.
+Ачаалалтай үед солих шалгалт: `./scripts/dev/gateway-roll.sh 1000`. Production-д солих: `infra/runbooks/gateway-rolling.md`.
 
 ## Fuzz (Jazzer, docs/14)
 `DecoderFuzzTest` протокол бүрийн decoder-ийг fuzz хийнэ. Fuzz-ийн байтыг `DecoderFuzz` протоколын **зөв фрейм** (урт, CRC/checksum, бүртгэлтэй IMEI, бодит codec/команд) болгодог — эс бөгөөс санамсаргүй байт CRC-ийн шалгалтад л зогсоод Traccar-т хүрэхгүй. Дунд нь эвдэрсэн байт, Kafka-гийн баталгаа ба алдааг холино. Алдаа гэж тооцох зүйл: pipeline-ийн төгсгөлд exception хүрэх; Kafka-д protobuf-аар задрахгүй, хүрээнээс гадуур координаттай, unit/tenant-гүй, шалтгаангүй undecoded бичлэг; бүх баталгаа ирсний дараа `autoRead=false`-оор гацсан холболт; чөлөөлөгдөөгүй оролтын `ByteBuf`.

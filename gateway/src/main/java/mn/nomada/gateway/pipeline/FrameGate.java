@@ -16,12 +16,14 @@ import io.netty.util.ReferenceCountUtil;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.channels.ClosedChannelException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
@@ -65,6 +67,18 @@ public final class FrameGate extends ChannelDuplexHandler {
    */
   public static final AttributeKey<Boolean> DRAINING = AttributeKey.valueOf("nomada.draining");
 
+  /**
+   * Холболтыг чөлөөлөх (rolling deploy, ADR-0039): шинэ команд авахгүй, илгээсэн командын хариуг
+   * {@link #COMMAND_REPLY_WAIT} хүртэл хүлээж, хүлээгдэж буй ACK-ийг явуулаад хаана. Төхөөрөмж шинэ
+   * instance-д дахин холбогдоно.
+   */
+  public static final Object RETIRE = new Object();
+
+  /** Чөлөөлөх үед командын хариуг хүлээх дээд хугацаа. */
+  public static final Duration COMMAND_REPLY_WAIT = Duration.ofSeconds(10);
+
+  private static final Duration COMMAND_REPLY_POLL = Duration.ofMillis(250);
+
   private final ProtocolSpec spec;
   private final DeviceRegistry registry;
   private final RecordSink sink;
@@ -75,6 +89,7 @@ public final class FrameGate extends ChannelDuplexHandler {
   private final ArrayDeque<Pending> queue = new ArrayDeque<>();
   private @Nullable Pending decoding;
   private boolean closed;
+  private boolean retiring;
 
   public FrameGate(
       ProtocolSpec spec,
@@ -196,7 +211,7 @@ public final class FrameGate extends ChannelDuplexHandler {
       return;
     }
     RegisteredDevice device = registry.find(session.getUniqueId());
-    if (device != null && device.active()) {
+    if (device != null && device.active() && !retiring) {
       commands.online(channel, spec, session.getUniqueId());
     }
   }
@@ -448,12 +463,51 @@ public final class FrameGate extends ChannelDuplexHandler {
     if (wrote) {
       ctx.flush();
     }
-    if (queue.isEmpty()
-        && !closed
-        && !ctx.channel().config().isAutoRead()
-        && !Boolean.TRUE.equals(ctx.channel().attr(DRAINING).get())) {
-      ctx.channel().config().setAutoRead(true);
+    if (!queue.isEmpty() || closed) {
+      return;
     }
+    if (!Boolean.TRUE.equals(ctx.channel().attr(DRAINING).get())) {
+      if (!ctx.channel().config().isAutoRead()) {
+        ctx.channel().config().setAutoRead(true);
+      }
+    } else if (retiring) {
+      ctx.writeAndFlush(Unpooled.EMPTY_BUFFER).addListener(ChannelFutureListener.CLOSE);
+    }
+  }
+
+  @Override
+  public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
+    if (!evt.equals(RETIRE)) {
+      super.userEventTriggered(ctx, evt);
+      return;
+    }
+    if (!retiring) {
+      retiring = true;
+      commands.offline(ctx.channel());
+      retire(ctx, System.nanoTime() + COMMAND_REPLY_WAIT.toNanos());
+    }
+  }
+
+  private void retire(ChannelHandlerContext ctx, long deadline) {
+    if (closed || !ctx.channel().isActive()) {
+      return;
+    }
+    DeviceSession session = ctx.channel().attr(ConnectionManager.SESSION).get();
+    if (session != null
+        && commands.inProgress(session.getUniqueId())
+        && System.nanoTime() - deadline < 0) {
+      // Хариу ирж чадахаар хэвийн уншсаар байна.
+      var unused =
+          ctx.executor()
+              .schedule(
+                  () -> retire(ctx, deadline),
+                  COMMAND_REPLY_POLL.toMillis(),
+                  TimeUnit.MILLISECONDS);
+      return;
+    }
+    ctx.channel().attr(DRAINING).set(true);
+    ctx.channel().config().setAutoRead(false);
+    drain(ctx);
   }
 
   private void abandonAll() {

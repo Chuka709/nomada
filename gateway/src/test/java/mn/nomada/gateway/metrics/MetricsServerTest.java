@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import mn.nomada.gateway.Stats;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +44,26 @@ class MetricsServerTest {
       assertTrue(body.contains("jvm_memory_used_bytes"), body);
       assertTrue(body.contains("jvm_gc_memory_allocated_bytes_total"), body);
     }
+  }
+
+  @Test
+  void readyFollowsTheGateway() throws Exception {
+    AtomicBoolean ready = new AtomicBoolean();
+    try (MetricsServer server =
+        MetricsServer.start(MetricsServer.newRegistry("gateway"), "127.0.0.1", 0, ready::get)) {
+      assertEquals(503, readiness(server));
+      ready.set(true);
+      assertEquals(200, readiness(server));
+    }
+  }
+
+  private static int readiness(MetricsServer server) throws Exception {
+    return HTTP.send(
+            HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + "/ready"))
+                .timeout(Duration.ofSeconds(5))
+                .build(),
+            HttpResponse.BodyHandlers.discarding())
+        .statusCode();
   }
 
   @Test

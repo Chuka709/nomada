@@ -218,6 +218,12 @@ public final class CommandQueue {
     return taken.get();
   }
 
+  /** Илгээж байгаа эсвэл хариуг нь хүлээж байгаа команд бий эсэх. */
+  public boolean inProgress(String identifier, Instant now) {
+    Entry e = byDevice.get(identifier);
+    return e != null && e.state() != State.QUEUED && e.deadline().isAfter(now);
+  }
+
   /** Хугацаа нь дууссан команд, хуучин үр дүнг хаяна (loader минут тутам). */
   public void prune(Instant now) {
     byDevice

@@ -118,7 +118,13 @@ public final class GatewayServer implements AutoCloseable {
 
   /** Портыг нээнэ ({@code port == 0} бол санамсаргүй — тестэд). */
   public int bind(ProtocolSpec spec, String host, int port) throws InterruptedException {
-    Channel server =
+    return bind(spec, host, port, false);
+  }
+
+  /** {@code reusePort} — {@link Transport#reusePort}. */
+  public int bind(ProtocolSpec spec, String host, int port, boolean reusePort)
+      throws InterruptedException {
+    ServerBootstrap bootstrap =
         new ServerBootstrap()
             .group(boss, workers)
             .channel(Transport.serverSocketChannel())
@@ -128,10 +134,11 @@ public final class GatewayServer implements AutoCloseable {
             .childOption(
                 ChannelOption.WRITE_BUFFER_WATER_MARK,
                 new WriteBufferWaterMark(8 * 1024, 32 * 1024))
-            .childHandler(initializer(spec))
-            .bind(host, port)
-            .sync()
-            .channel();
+            .childHandler(initializer(spec));
+    if (reusePort) {
+      Transport.reusePort(bootstrap);
+    }
+    Channel server = bootstrap.bind(host, port).sync().channel();
     servers.add(server);
     int bound = ((InetSocketAddress) server.localAddress()).getPort();
     ports.put(spec.getName(), bound);
@@ -154,6 +161,38 @@ public final class GatewayServer implements AutoCloseable {
         protocols.addTo(ch.pipeline(), spec);
       }
     };
+  }
+
+  /**
+   * Rolling deploy (docs/11, ADR-0039): шинэ холболт хүлээн авахаа зогсоож, байгаа холболтыг
+   * секундэд {@code perSecond}-ээр чөлөөлнө. Ээлжээ хүлээж буй нь хэвийн ажиллана — дахин холбогдох
+   * шуурга үүсэхгүй. Дараа нь {@link #shutdown}.
+   */
+  public void drain(int perSecond) throws InterruptedException {
+    if (perSecond <= 0) {
+      throw new IllegalArgumentException("perSecond > 0: " + perSecond);
+    }
+    servers.close().await(5, TimeUnit.SECONDS);
+    List<Channel> waiting = new ArrayList<>(clients);
+    LOG.info("{} холболтыг секундэд {}-ээр чөлөөлнө", waiting.size(), perSecond);
+    long started = System.nanoTime();
+    int retired = 0;
+    while (retired < waiting.size()) {
+      long elapsed = System.nanoTime() - started;
+      long due = 1 + elapsed * perSecond / TimeUnit.SECONDS.toNanos(1);
+      for (; retired < waiting.size() && retired < due; retired++) {
+        waiting.get(retired).pipeline().fireUserEventTriggered(FrameGate.RETIRE);
+      }
+      Thread.sleep(Math.clamp(1000 / perSecond, 1, 100));
+    }
+    // Порт хаагдах агшинд орж ирсэн нь (давтан дуудахад нөлөөгүй).
+    for (Channel client : clients) {
+      client.pipeline().fireUserEventTriggered(FrameGate.RETIRE);
+    }
+    long deadline = System.nanoTime() + FrameGate.COMMAND_REPLY_WAIT.toNanos();
+    while (!clients.isEmpty() && System.nanoTime() - deadline < 0) {
+      Thread.sleep(20);
+    }
   }
 
   /**
