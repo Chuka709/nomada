@@ -670,3 +670,23 @@ a.nm-btn {
 .us-days .ad-table {
   margin-top: var(--space-2);
 }
+
+/* Туршилтын функц: асаасан байгууллагууд. */
+.fl-tenants {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fl-tenants li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.fl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

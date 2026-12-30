@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS, type Permission } from '../access/builtin-roles';
+import { isFlag } from '../access/flags';
 import { isModule, type Module, moduleOff, NEEDS_MODULE } from '../access/modules';
 import { setActor } from '../common/actor';
 import { DatabaseService } from '../db/database.service';
@@ -54,6 +55,7 @@ interface UserRow {
   builtin: string | null;
   permissions: string[];
   modules: string[];
+  flags: string[];
   tenant_status: string;
   touch: boolean;
   revoked: boolean;
@@ -61,12 +63,14 @@ interface UserRow {
 
 const MODULES_SQL = `ARRAY(SELECT m.module::text FROM tenant_modules m WHERE m.tenant_id = t.id
                 AND (m.ends_on IS NULL OR m.ends_on > (now() AT TIME ZONE t.timezone)::date) ORDER BY 1) AS modules`;
+const FLAGS_SQL = `ARRAY(SELECT f.flag::text FROM tenant_flags f WHERE f.tenant_id = t.id
+                UNION SELECT g.key::text FROM app.feature_flags g WHERE g.everyone ORDER BY 1) AS flags`;
 // Идэвхтэй хэрэглэгч л. RLS + tenant_id шүүлтүүр: token-ий tenant-аас өөр tenant-ийн мөр хэзээ ч олдохгүй.
 // `kind` — token-ийн realm: нэг realm-ийн `sub` нөгөө төрлийн хэрэглэгч болохгүй.
 const USER_SQL = `SELECT u.id, u.email, d.id::text AS driver_id, u.display_name, u.unit_access, r.id AS role_id, r.name AS role_name, r.builtin,
        ARRAY(SELECT rp.permission::text FROM role_permissions rp
               WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id ORDER BY 1) AS permissions,
-       t.status AS tenant_status, ${MODULES_SQL},
+       t.status AS tenant_status, ${MODULES_SQL}, ${FLAGS_SQL},
        u.kind = 'staff' AND (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '5 minutes') AS touch,
        EXISTS (SELECT 1 FROM user_sessions s WHERE s.tenant_id = u.tenant_id AND s.user_id = u.id AND s.session_id = $4
                  AND s.revoked_at IS NOT NULL) AS revoked
@@ -88,13 +92,14 @@ interface KeyRow {
   touch: boolean;
   tenant_status: string;
   modules: string[];
+  flags: string[];
 }
 // 90 хоног ашиглаагүй түлхүүр ажиллахгүй (docs/16): мартагдсан түлхүүр нээлттэй үлдэхгүй.
 const KEY_SQL = `SELECT k.id::text AS id, k.name, k.scopes, k.unit_access,
        cardinality(k.allowed_ips) = 0 OR $3::inet <<= ANY(k.allowed_ips) AS ip_ok,
        k.last_used_at IS NULL OR k.last_used_at < now() - interval '1 minute'
          OR k.last_used_ip IS DISTINCT FROM $3::inet AS touch,
-       t.status AS tenant_status, ${MODULES_SQL}
+       t.status AS tenant_status, ${MODULES_SQL}, ${FLAGS_SQL}
   FROM api_keys k JOIN tenants t ON t.id = k.tenant_id
  WHERE k.tenant_id = $1 AND (k.key_hash = $2 OR (k.previous_hash = $2 AND k.previous_expires_at > now()))
    AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now())
@@ -226,6 +231,7 @@ export class AuthGuard implements CanActivate {
       // Scope нь энэ endpoint-ийг аль хэдийн шийдсэн; controller-ийн эрхийн шалгалт түүнийг давтана.
       permissions: [SCOPE_PERMISSION[scope]],
       modules,
+      flags: row.flags.filter(isFlag),
       tenantStatus: status,
       apiKey: { id: row.id, name: row.name },
     };
@@ -286,6 +292,8 @@ function toPrincipal(tenantId: string, sub: string, row: UserRow, sessionId?: st
     // Domain нь каталогоос гадуурх утгыг зөвшөөрөхгүй; энд зөвхөн төрлийг нарийсгана.
     permissions: row.permissions.filter((p): p is Permission => KNOWN.has(p)),
     modules: row.modules.filter(isModule),
+    // Кодоос хассан flag-ийн мөр санд үлдсэн ч хүчингүй.
+    flags: row.flags.filter(isFlag),
     tenantStatus: toStatus(row.tenant_status),
     ...(sessionId ? { sessionId } : {}),
     ...(row.driver_id ? { driverId: row.driver_id } : {}),

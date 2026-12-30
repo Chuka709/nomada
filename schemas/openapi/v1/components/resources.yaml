@@ -17,7 +17,7 @@ components:
   schemas:
     Me:
       type: object
-      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions, modules, tenant_status, preferences]
+      required: [tenant_id, user_id, email, display_name, role, unit_access, permissions, modules, flags, tenant_status, preferences]
       properties:
         tenant_id:
           $ref: './common.yaml#/components/schemas/Uuid'
@@ -60,6 +60,14 @@ components:
           items:
             type: string
             examples: [reports]
+        flags:
+          description: |
+            Энэ байгууллагад асаалттай туршилтын функц (ADR-0029). Түр зуурын: утга нэмэгдэж, арилж болно, танихгүйг алгасна.
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            examples: [languages]
         tenant_status:
           description: |
             Харилцагчийн төлөв (docs/07). `active` биш үед `/me`-ээс бусад endpoint `soft_blocked` бол 402

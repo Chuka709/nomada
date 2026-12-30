@@ -177,6 +177,12 @@ export function historyText(h: Pick<HistoryItem, 'action' | 'object_id' | 'befor
       return { title: `Модуль асаасан: ${itemText(h.object_id)}`, lines: [] };
     case 'module.cancel':
       return { title: `Модуль цуцалсан: ${itemText(h.object_id)}`, lines: [] };
+    case 'flag.enable':
+    case 'flag.disable':
+      return {
+        title: `Туршилтын функц ${h.action === 'flag.enable' ? 'асаасан' : 'унтраасан'}: ${str(a['title'])}`,
+        lines: [],
+      };
     case 'module_request.approve':
     case 'module_request.reject':
       return {

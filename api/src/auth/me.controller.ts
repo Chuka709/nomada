@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Header, Inject, Put, UnprocessableEntityException } from '@nestjs/common';
 import { z } from 'zod';
 import type { Permission } from '../access/builtin-roles';
+import type { Flag } from '../access/flags';
 import type { Module } from '../access/modules';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -24,6 +25,7 @@ export interface MeResponse {
   unit_access: Principal['unitAccess'];
   permissions: Permission[];
   modules: Module[];
+  flags: Flag[];
   tenant_status: TenantStatus;
   preferences: PreferencesView;
   session_id: string | null;
@@ -71,6 +73,7 @@ export class MeController {
       unit_access: p.unitAccess,
       permissions: p.permissions,
       modules: p.modules,
+      flags: p.flags,
       tenant_status: p.tenantStatus,
       preferences: await this.db.withTenant(p.tenantId, (tx) => preferences(tx, p)),
       session_id: p.sessionId ?? null,

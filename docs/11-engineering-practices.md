@@ -21,7 +21,7 @@ Production-ийн өгөгдлийг staging руу нэргүйжүүлэлгү
 
 ## CI/CD ба release
 - Trunk-based, богино branch, PR бүр: lint, тест, contract шалгалт, Trivy/Semgrep, code-reviewer.
-- **Feature flag** (Unleash эсвэл OpenFeature, self-hosted): tenant-аар асаах; дуусаагүй функц production-д унтраалттай гарна.
+- **Feature flag** (өөрийн сан, `api/src/access/flags.ts`, ADR-0029): tenant-аар асаах; дуусаагүй функц production-д унтраалттай гарна.
 - Deploy: Argo CD, canary (эхлээд дотоод tenant → пилот → бүгд), автомат буцаалт (алдааны хувь, lag-аар).
 - **Gateway-ийн deploy онцгой**: 20k TCP холболтыг нэг дор таслахгүй — node-оор ээлжлэн, connection draining; reconnect шуургыг хязгаарлах.
 - **Сангийн migration**: expand → migrate → contract (хуучин ба шинэ код зэрэг ажиллах), буцаах алхамтай.
