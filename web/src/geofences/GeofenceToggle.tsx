@@ -1,6 +1,7 @@
 'use client';
 // Мониторингийн газрын зурагт геозон, цэгүүдийг харуулах/нуух товч. Асаасан үед л ачаална (10 000 геозонтой ч эхний ачаалал
 // удаашрахгүй). Сонголт хөтөчид хадгалагдана.
+import { t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { listPlaces, toOverlay } from '@/places/places-api';
@@ -37,14 +38,14 @@ interface Data {
 }
 const LAYERS: Record<'geofences' | 'places', { label: string; load: () => Promise<Data> }> = {
   geofences: {
-    label: 'Геозон',
+    label: t('Геозон'),
     load: async () => {
       // Бүлэг ачаалагдахгүй байсан ч геозон харагдана.
       const [list, groups] = await Promise.all([listGeofences(), listGeofenceGroups().catch(() => [])]);
       return { list, groups };
     },
   },
-  places: { label: 'Цэг', load: () => listPlaces().then((l) => ({ list: l.map(toOverlay), groups: [] })) },
+  places: { label: t('Цэг'), load: () => listPlaces().then((l) => ({ list: l.map(toOverlay), groups: [] })) },
 };
 const noStored = (): string => '';
 
@@ -91,31 +92,33 @@ export function GeofenceToggle({ map, kind }: { map: MlMap | null; kind: 'geofen
       <button
         type="button"
         aria-pressed={on}
-        title={failed && on ? `${label} ачаалж чадсангүй. Унтрааж асаагаад дахин оролдоно уу` : `${label} харуулах`}
+        title={
+          failed && on ? t('{0} ачаалж чадсангүй. Унтрааж асаагаад дахин оролдоно уу', label) : t('{0} харуулах', label)
+        }
         onClick={() => {
           setFailed(false);
           writeKey(key, on ? 'off' : 'on');
         }}
       >
         {label}
-        {failed && on && <span role="alert"> · алдаа</span>}
+        {failed && on && <span role="alert"> {t('· алдаа')}</span>}
       </button>
       {on && groups.length > 0 && (
         <select
           className="geo-groups__map"
-          aria-label="Геозоны бүлэг"
+          aria-label={t('Геозоны бүлэг')}
           value={filter}
           onChange={(e) => {
             writeKey(groupKey, e.target.value);
           }}
         >
-          <option value={ALL}>Бүх бүлэг</option>
+          <option value={ALL}>{t('Бүх бүлэг')}</option>
           {groups.map((g) => (
             <option key={g.id} value={g.id}>
               {g.name}
             </option>
           ))}
-          <option value={NONE}>Бүлэггүй</option>
+          <option value={NONE}>{t('Бүлэггүй')}</option>
         </select>
       )}
     </div>

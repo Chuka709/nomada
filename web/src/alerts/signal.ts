@@ -1,5 +1,6 @@
 // Анхааруулга ирэхэд дуугарах, компьютерын мэдэгдэл гаргах эсэх (M02). Тохиргоо энэ хөтөчид хадгалагдана: дуу нь хүнд биш,
 // ширээний компьютерт хамаарна. Олон таб нээлттэй үед анхааруулга бүрийг нэг таб л авна.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import type { Incoming } from './popups';
 
@@ -83,8 +84,8 @@ export function desktopText(list: readonly Incoming[]): DesktopText | null {
     };
   }
   return {
-    title: `${String(list.length)} шинэ анхааруулга`,
-    body: `${first.rule_name} — ${first.unit_name}, өөр ${String(list.length - 1)}`,
+    title: t('{0} шинэ анхааруулга', String(list.length)),
+    body: t('{0} — {1}, өөр {2}', first.rule_name, first.unit_name, String(list.length - 1)),
     tag: first.id,
     href: '/alerts',
     critical,

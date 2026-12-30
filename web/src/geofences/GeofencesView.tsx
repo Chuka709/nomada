@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/i18n/t';
 import {
   createGeofences,
   DEFAULT_COLOR,
@@ -17,9 +18,14 @@ function summary(g: Geofence): string {
   const geo = g.geometry;
   switch (geo.type) {
     case 'Point':
-      return `${KIND_LABEL.circle} · радиус ${formatLength(g.radius_m ?? 0)}`;
+      return t('{0} · радиус {1}', KIND_LABEL.circle, formatLength(g.radius_m ?? 0));
     case 'LineString':
-      return `${KIND_LABEL.corridor} · ${formatLength(pathLength(geo.coordinates, false))}, өргөн ${formatLength(g.width_m ?? 0)}`;
+      return t(
+        '{0} · {1}, өргөн {2}',
+        KIND_LABEL.corridor,
+        formatLength(pathLength(geo.coordinates, false)),
+        formatLength(g.width_m ?? 0),
+      );
     case 'Polygon':
     case 'MultiPolygon': {
       // Гадна хүрээнээс нүхийг хасна.
@@ -32,10 +38,10 @@ function summary(g: Geofence): string {
 
 const TYPE: MapItemType<Geofence> = {
   prefix: 'geofences',
-  title: 'Геозон',
-  newLabel: 'Шинэ геозон',
-  searchLabel: 'Нэр, кодоор хайх',
-  empty: 'Агуулах, уурхай, тогтмол зам зэрэг хяналт хэрэгтэй газраа газрын зураг дээр зурна уу.',
+  title: t('Геозон'),
+  newLabel: t('Шинэ геозон'),
+  searchLabel: t('Нэр, кодоор хайх'),
+  empty: t('Агуулах, уурхай, тогтмол зам зэрэг хяналт хэрэгтэй газраа газрын зураг дээр зурна уу.'),
   list: () => listGeofences(),
   remove: (id) => deleteGeofence(id),
   match: matchGeofences,

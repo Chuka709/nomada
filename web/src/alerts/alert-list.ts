@@ -1,4 +1,5 @@
 // Төвийн жагсаалтын тооцоо, текст (UI-гүй, тестлэгдэнэ).
+import { t } from '@/i18n/t';
 import { valueText } from '@/sensors/sensor-form';
 import type { Action, Alert, AlertPage, AlertSensor } from './alerts-api';
 import { durationText } from './rule-form';
@@ -29,11 +30,11 @@ export function appendPage(old: readonly Alert[], page: AlertPage): Alert[] {
 
 /** «5 мин 20 сек» эсвэл «үргэлжилж байна». */
 export function lengthText(a: Pick<Alert, 'started_at' | 'ended_at'>): string {
-  if (a.ended_at === null) return 'Үргэлжилж байна';
+  if (a.ended_at === null) return t('Үргэлжилж байна');
   return durationText(Math.max(0, Date.parse(a.ended_at) - Date.parse(a.started_at)) / 1000);
 }
 export const speedText = (a: Pick<Alert, 'max_speed_kmh'>): string =>
-  a.max_speed_kmh !== null && a.max_speed_kmh > 0 ? `дээд ${String(a.max_speed_kmh)} км/ц` : '';
+  a.max_speed_kmh !== null && a.max_speed_kmh > 0 ? t('дээд {0} км/ц', String(a.max_speed_kmh)) : '';
 
 /** «21.4 В». Тоймлоход хязгаартайгаа ижил харагдвал нарийвчилна: «21.996 В». */
 export function sensorValue(s: AlertSensor): string {
@@ -46,28 +47,28 @@ export const sensorsText = (a: { sensors: readonly AlertSensor[] }): string =>
 /** «хамгийн бага нь, хязгаар 22 В». Үргэлжилж байхад дараагийн утга мэдэгдэхгүй: «мэдэгдэх үед». */
 export function sensorLimit(s: AlertSensor, ended: boolean): string {
   if (s.kind === 'digital') return '';
-  const which = !ended ? 'мэдэгдэх үед' : s.op === 'above' ? 'хамгийн их нь' : 'хамгийн бага нь';
-  return `${which}, хязгаар ${valueText(s.limit, s)}`;
+  const which = !ended ? t('мэдэгдэх үед') : s.op === 'above' ? t('хамгийн их нь') : t('хамгийн бага нь');
+  return t('{0}, хязгаар {1}', which, valueText(s.limit, s));
 }
 
 export function actionText(a: Action): string {
   switch (a.type) {
     case 'acknowledged':
-      return 'хүлээн авсан';
+      return t('хүлээн авсан');
     case 'assigned':
-      return `хариуцагчаар томилсон: ${a.assignee?.name ?? ''}`;
+      return t('хариуцагчаар томилсон: {0}', a.assignee?.name ?? '');
     case 'unassigned':
-      return 'хариуцагчийг хассан';
+      return t('хариуцагчийг хассан');
     case 'commented':
-      return 'тайлбар бичсэн';
+      return t('тайлбар бичсэн');
   }
 }
 
 export const PERIODS = [
-  { key: 'day', label: '24 цаг', days: 1 },
-  { key: 'week', label: '7 хоног', days: 7 },
-  { key: 'month', label: '30 хоног', days: 30 },
-  { key: 'all', label: 'Бүх хугацаа', days: null },
+  { key: 'day', label: t('24 цаг'), days: 1 },
+  { key: 'week', label: t('7 хоног'), days: 7 },
+  { key: 'month', label: t('30 хоног'), days: 30 },
+  { key: 'all', label: t('Бүх хугацаа'), days: null },
 ] as const;
 export type Period = (typeof PERIODS)[number]['key'];
 export function periodStart(p: Period, now: number): string | undefined {

@@ -1,5 +1,6 @@
 // Цэг, машины зураг (`/v1/places/{id}/photos`, `/v1/units/{id}/photos`). Илгээхийн өмнө багасгаж JPEG болгоно: гар утасны сүлжээнд хурдан,
 // EXIF (авсан байршил, төхөөрөмж) арилна.
+import { t } from '@/i18n/t';
 import { z } from 'zod';
 import { call, GeofencesError, parse } from '@/geofences/geofence-api';
 
@@ -43,13 +44,13 @@ export async function shrink(file: File): Promise<Blob> {
   try {
     bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new GeofencesError(`«${file.name}» зургийг уншиж чадсангүй. JPEG, PNG эсвэл WebP сонгоно уу`, 0);
+    throw new GeofencesError(t('«{0}» зургийг уншиж чадсангүй. JPEG, PNG эсвэл WebP сонгоно уу', file.name), 0);
   }
   try {
     const canvas = document.createElement('canvas');
     Object.assign(canvas, fitInside(bmp.width, bmp.height));
     const g = canvas.getContext('2d');
-    if (!g) throw new GeofencesError('Хөтөч зураг боловсруулж чадсангүй', 0);
+    if (!g) throw new GeofencesError(t('Хөтөч зураг боловсруулж чадсангүй'), 0);
     // JPEG тунгалаг байдалгүй: хар дэвсгэр гарахаас сэргийлнэ.
     g.fillStyle = '#fff';
     g.fillRect(0, 0, canvas.width, canvas.height);
@@ -57,7 +58,7 @@ export async function shrink(file: File): Promise<Blob> {
     const blob = await new Promise<Blob | null>((done) => {
       canvas.toBlob(done, 'image/jpeg', QUALITY);
     });
-    if (!blob) throw new GeofencesError('Хөтөч зураг боловсруулж чадсангүй', 0);
+    if (!blob) throw new GeofencesError(t('Хөтөч зураг боловсруулж чадсангүй'), 0);
     return blob;
   } finally {
     bmp.close();

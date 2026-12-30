@@ -1,5 +1,6 @@
 // KML, KMZ, GeoJSON файлыг геозон/цэгийн нэрс болгож уншина. Хөтөч дээр ажиллана: файл сервер рүү явахгүй,
 // зөвхөн хэрэглэгчийн баталсан мөрүүд `…/batch`-аар очно.
+import { t as tr } from '@/i18n/t';
 import { type Geometry, type Kind, MAX_RADIUS, MAX_VERTICES, MAX_WIDTH } from './geofence-api';
 import { openZip, ZipError } from '@/ui/zip';
 import type { LngLat } from './geometry';
@@ -122,12 +123,12 @@ function fit(paths: LngLat[][], minimum: number): LngLat[][] | null {
 }
 
 function add(out: Parsed, name: string | null, g: RawGeometry | null, props: Props): void {
-  const label = name ?? `Нэргүй ${String(out.items.length + out.skipped.length + 1)}`;
+  const label = name ?? tr('Нэргүй {0}', String(out.items.length + out.skipped.length + 1));
   const skip = (reason: string): void => {
     out.skipped.push({ name: label, reason });
   };
   if (!g) {
-    skip('Координат буруу эсвэл WGS84 биш');
+    skip(tr('Координат буруу эсвэл WGS84 биш'));
     return;
   }
   const base = {
@@ -148,12 +149,12 @@ function add(out: Parsed, name: string | null, g: RawGeometry | null, props: Pro
   }
   if (g.type === 'Line') {
     if (g.points.length < 2) {
-      skip('Шугам 2-оос цөөн цэгтэй');
+      skip(tr('Шугам 2-оос цөөн цэгтэй'));
       return;
     }
     const [line] = fit([g.points], 2) ?? [];
     if (!line) {
-      skip('Хэт олон цэгтэй');
+      skip(tr('Хэт олон цэгтэй'));
       return;
     }
     out.items.push({
@@ -171,13 +172,13 @@ function add(out: Parsed, name: string | null, g: RawGeometry | null, props: Pro
     .filter((rings) => (rings[0]?.length ?? 0) >= 4)
     .map((rings) => rings.filter((r) => r.length >= 4));
   if (polygons.length === 0) {
-    skip('Талбай 3-аас цөөн өөр цэгтэй');
+    skip(tr('Талбай 3-аас цөөн өөр цэгтэй'));
     return;
   }
   const before = total(polygons.flat());
   const rings = fit(polygons.flat(), 4);
   if (!rings) {
-    skip('Хэт олон цэгтэй');
+    skip(tr('Хэт олон цэгтэй'));
     return;
   }
   let i = 0;
@@ -241,10 +242,12 @@ function geoJsonGeometries(g: unknown): (RawGeometry | null)[] {
   }
 }
 
+// i18n-raw: файлын талбарын нэр, хэлнээс хамаарахгүй
 const NAME_KEYS = ['name', 'Name', 'NAME', 'title', 'Title', 'нэр', 'Нэр'];
 
 function addAll(out: Parsed, name: string | null, list: (RawGeometry | null)[], props: Props): void {
-  if (list.length === 0) out.skipped.push({ name: name ?? 'Нэргүй', reason: 'Байршилгүй эсвэл дэмжихгүй хэлбэр' });
+  if (list.length === 0)
+    out.skipped.push({ name: name ?? tr('Нэргүй'), reason: tr('Байршилгүй эсвэл дэмжихгүй хэлбэр') });
   list.forEach((g, i) => {
     // Нэг объектын олон хэсэг тус тусдаа мөр болно: нэрийг дугаарлаж, кодыг давхардуулахгүй.
     const many = list.length > 1;
@@ -257,7 +260,7 @@ export function parseGeoJson(text: string): Parsed {
   try {
     root = JSON.parse(text);
   } catch {
-    throw new ImportError('GeoJSON файл гэмтсэн байна');
+    throw new ImportError(tr('GeoJSON файл гэмтсэн байна'));
   }
   const out: Parsed = { items: [], skipped: [] };
   const features: unknown[] = isObj(root)
@@ -343,7 +346,7 @@ function kmlGeometries(el: Element): (RawGeometry | null)[] {
 
 export function parseKml(text: string): Parsed {
   const doc = new DOMParser().parseFromString(text, 'text/xml');
-  if (doc.getElementsByTagName('parsererror').length > 0) throw new ImportError('KML файл гэмтсэн байна');
+  if (doc.getElementsByTagName('parsererror').length > 0) throw new ImportError(tr('KML файл гэмтсэн байна'));
   const styles = new Map<string, Element>();
   for (const name of ['Style', 'StyleMap']) {
     for (const s of doc.getElementsByTagNameNS('*', name)) if (s.id) styles.set(s.id, s);
@@ -383,11 +386,13 @@ export async function unzipKml(file: Uint8Array<ArrayBuffer>): Promise<Uint8Arra
     const zip = openZip(file);
     const names = zip.names.filter((n) => n.toLowerCase().endsWith('.kml'));
     const name = names.find((n) => n.toLowerCase() === 'doc.kml') ?? names[0];
-    if (name === undefined) throw new ImportError('KMZ дотор KML файл алга');
+    if (name === undefined) throw new ImportError(tr('KMZ дотор KML файл алга'));
     return await zip.read(name);
   } catch (err) {
     if (err instanceof ImportError) throw err;
-    throw new ImportError(err instanceof ZipError && err.tooBig ? 'KMZ доторх файл хэт том' : 'KMZ файл гэмтсэн байна');
+    throw new ImportError(
+      err instanceof ZipError && err.tooBig ? tr('KMZ доторх файл хэт том') : tr('KMZ файл гэмтсэн байна'),
+    );
   }
 }
 
@@ -406,7 +411,7 @@ export function decodeText(bytes: Uint8Array): string {
 
 /** Төрлийг өргөтгөлөөр биш агуулгаар таньна. */
 export async function readImportFile(file: Blob): Promise<Parsed> {
-  if (file.size > MAX_FILE_BYTES) throw new ImportError('Файл 20 MB-аас том байна');
+  if (file.size > MAX_FILE_BYTES) throw new ImportError(tr('Файл 20 MB-аас том байна'));
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) bytes = await unzipKml(bytes);
   const text = decodeText(bytes)
@@ -414,7 +419,7 @@ export async function readImportFile(file: Blob): Promise<Parsed> {
     .trimStart();
   if (text.startsWith('<')) return parseKml(text);
   if (text.startsWith('{')) return parseGeoJson(text);
-  throw new ImportError('KML, KMZ эсвэл GeoJSON файл сонгоно уу');
+  throw new ImportError(tr('KML, KMZ эсвэл GeoJSON файл сонгоно уу'));
 }
 
 // ---------------------------------------------------------------- илгээх

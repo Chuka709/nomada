@@ -1,4 +1,5 @@
 // «Мэдэгдлийн текст»: чөлөөт бичвэр, хувьсагчийг курсорын байрлалд оруулах товч, шууд жишээ.
+import { t } from '@/i18n/t';
 import { useRef } from 'react';
 import { Field } from '@/ui/fields';
 import { fill, MAX_MESSAGE, VARIABLES } from './message-text';
@@ -34,7 +35,7 @@ export function MessageField({
   };
   return (
     <div className="ar-message">
-      <Field label="Мэдэгдлийн текст" optional error={error}>
+      <Field label={t('Мэдэгдлийн текст')} optional error={error}>
         {(id, invalid) => (
           <textarea
             id={id}
@@ -42,7 +43,7 @@ export function MessageField({
             className="nm-input"
             rows={2}
             maxLength={MAX_MESSAGE}
-            placeholder="Хоосон бол дүрмийн нэр, машин, цагийг илгээнэ"
+            placeholder={t('Хоосон бол дүрмийн нэр, машин, цагийг илгээнэ')}
             value={text}
             aria-invalid={invalid}
             onKeyDown={(e) => {
@@ -54,7 +55,7 @@ export function MessageField({
           />
         )}
       </Field>
-      <div className="ar-vars" role="group" aria-label="Текстэд хувьсагч оруулах">
+      <div className="ar-vars" role="group" aria-label={t('Текстэд хувьсагч оруулах')}>
         {VARIABLES.map((v) => (
           <button
             key={v.key}
@@ -72,13 +73,15 @@ export function MessageField({
       </div>
       {value !== null && !error && (
         <p className="ar-sample">
-          <span className="nm-muted">Ингэж харагдана</span>
+          <span className="nm-muted">{t('Ингэж харагдана')}</span>
           <span>{fill(value, values)}</span>
         </p>
       )}
       {value?.includes('{place}') && (
         <p className="nm-muted ar-note">
-          «Газар» нь таны геозоны нэр. Геозоны гадна бол хамгийн ойр нь, зайтайгаа. Яг координатыг мэдэгдэлд бичихгүй.
+          {t(
+            '«Газар» нь таны геозоны нэр. Геозоны гадна бол хамгийн ойр нь, зайтайгаа. Яг координатыг мэдэгдэлд бичихгүй.',
+          )}
         </p>
       )}
     </div>

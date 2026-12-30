@@ -1,4 +1,5 @@
 // Цэг (M01 POI, `/v1/places`): харилцагч, агуулах зэрэг байршил. Эрх, алдаа — геозонтой ижил.
+import { localeTag } from '@/i18n/t';
 import { z } from 'zod';
 import { call, type Geofence, json, parse } from '@/geofences/geofence-api';
 
@@ -82,7 +83,7 @@ export function toOverlay(p: Place): Geofence {
   return g;
 }
 
-const collator = new Intl.Collator('mn', { sensitivity: 'base', numeric: true });
+const collator = new Intl.Collator(localeTag(), { sensitivity: 'base', numeric: true });
 /** Нэр, код, хаяг, утсаар хайж нэрээр эрэмбэлнэ. */
 export function matchPlaces(list: readonly Place[], q: string): Place[] {
   const needle = q.trim().toLowerCase();

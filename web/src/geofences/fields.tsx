@@ -1,5 +1,6 @@
 'use client';
 // Геозон, цэгийн маягтын нийтлэг хэсэг.
+import { t } from '@/i18n/t';
 import { type CSSProperties, useId, useState } from 'react';
 import { UNIT_COLORS } from '@/ui/unit-visuals';
 import { useModal } from '@/ui/use-modal';
@@ -11,11 +12,13 @@ const COLORS: { hex: string; label: string }[] = UNIT_COLORS.filter((c) => COLOR
 export function ColorField({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
   const id = useId();
   // API-аар өгсөн, жагсаалтад байхгүй өнгийг алдагдуулахгүй.
-  const swatches = COLORS.some((c) => c.hex === value) ? COLORS : [{ hex: value, label: 'Одоогийн өнгө' }, ...COLORS];
+  const swatches = COLORS.some((c) => c.hex === value)
+    ? COLORS
+    : [{ hex: value, label: t('Одоогийн өнгө') }, ...COLORS];
   return (
     <div className="nm-field">
       <span className="nm-field__label" id={id}>
-        Өнгө
+        {t('Өнгө')}
       </span>
       <div className="nm-swatches" role="radiogroup" aria-labelledby={id}>
         {swatches.map((c) => (
@@ -75,7 +78,7 @@ export function SizeField({
           setText(null);
         }}
       />
-      {invalid && <span className="nm-field__error">1–{max} метр</span>}
+      {invalid && <span className="nm-field__error">{t('1–{0} метр', max)}</span>}
     </div>
   );
 }
@@ -94,7 +97,7 @@ export function GroupsField({
   return (
     <div className="nm-field" role="group" aria-labelledby={id}>
       <span className="nm-field__label" id={id}>
-        Бүлэг <span className="nm-opt">· заавал биш</span>
+        {t('Бүлэг')} <span className="nm-opt">{t('· заавал биш')}</span>
       </span>
       <div className="geo-groups__checks">
         {groups.map((g) => (
@@ -122,16 +125,16 @@ export function LeaveDialog({ onStay, onLeave }: { onStay: () => void; onLeave: 
     <dialog ref={ref} className="nm-dialog uf-dialog" role="alertdialog" aria-labelledby={titleId}>
       <div className="nm-dialog__body">
         <h2 className="nm-dialog__title" id={titleId}>
-          Хадгалаагүй өөрчлөлтөө орхих уу?
+          {t('Хадгалаагүй өөрчлөлтөө орхих уу?')}
         </h2>
-        <p className="nm-muted">Хадгалаагүй зүйл устана.</p>
+        <p className="nm-muted">{t('Хадгалаагүй зүйл устана.')}</p>
       </div>
       <div className="nm-dialog__footer">
         <button type="button" className="nm-btn nm-btn--secondary" onClick={onStay} autoFocus>
-          Үргэлжлүүлэн засах
+          {t('Үргэлжлүүлэн засах')}
         </button>
         <button type="button" className="nm-btn nm-btn--danger" onClick={onLeave}>
-          Орхих
+          {t('Орхих')}
         </button>
       </div>
     </dialog>

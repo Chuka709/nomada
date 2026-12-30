@@ -1,6 +1,7 @@
 'use client';
 // Цэг нэмэх/засах самбар. Байршлыг газрын зураг дээр дарж, чирж эсвэл координат бичиж тавина (геозоны тойргийн
 // засварлагчийг ашиглана: төв = байршил, радиус = ирсэнд тооцох зай).
+import { t as tr } from '@/i18n/t';
 import { type SyntheticEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { attachEditorLayer, type EditorLayer } from '@/geofences/editor-layer';
 import { editorReducer, startEditor } from '@/geofences/editor-state';
@@ -25,9 +26,9 @@ import {
 } from './places-api';
 
 const TEXTS = [
-  ['address', 'Хаяг', 500],
-  ['phone', 'Утас', 64],
-  ['external_id', 'Код', 128],
+  ['address', tr('Хаяг'), 500],
+  ['phone', tr('Утас'), 64],
+  ['external_id', tr('Код'), 128],
 ] as const;
 type TextKey = (typeof TEXTS)[number][0] | 'description';
 
@@ -164,8 +165,8 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const errs: typeof errors = {};
-    if (name.trim() === '') errs.name = 'Нэр оруулна уу';
-    if (!at) errs.at = 'Газрын зураг дээр дарж байршлыг тавина уу';
+    if (name.trim() === '') errs.name = tr('Нэр оруулна уу');
+    if (!at) errs.at = tr('Газрын зураг дээр дарж байршлыг тавина уу');
     setErrors(errs);
     setCustomErrors(custom.errors);
     if (!at || badCoords || Object.keys(errs).length > 0 || Object.keys(custom.errors).length > 0) {
@@ -205,12 +206,12 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
   return (
     <form className="geo__form" onSubmit={submit} noValidate>
       <header className="geo__head">
-        <h1>{place ? 'Цэг засах' : 'Шинэ цэг'}</h1>
+        <h1>{place ? tr('Цэг засах') : tr('Шинэ цэг')}</h1>
       </header>
       <div className="geo__fields">
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-name`}>
-            Нэр
+            {tr('Нэр')}
           </label>
           <input
             id={`${id}-name`}
@@ -232,7 +233,7 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
         </div>
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-at`}>
-            Байршил (өргөрөг, уртраг)
+            {tr('Байршил (өргөрөг, уртраг)')}
           </label>
           <input
             id={`${id}-at`}
@@ -260,16 +261,16 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
           />
           <span className={badCoords || (errors.at && !at) ? 'nm-field__error' : 'nm-field__hint'} id={`${id}-at-hint`}>
             {badCoords
-              ? 'Жишээ: 47.918400, 106.917700'
+              ? tr('Жишээ: 47.918400, 106.917700')
               : errors.at && !at
                 ? errors.at
                 : at
-                  ? 'Цэгийг чирж зөөнө. Захын цэгийг чирж радиусыг өөрчилнө.'
-                  : 'Газрын зураг дээр дарж тавих эсвэл координат бичнэ.'}
+                  ? tr('Цэгийг чирж зөөнө. Захын цэгийг чирж радиусыг өөрчилнө.')
+                  : tr('Газрын зураг дээр дарж тавих эсвэл координат бичнэ.')}
           </span>
         </div>
         <SizeField
-          label="Радиус (м) · машин ирсэнд тооцох зай"
+          label={tr('Радиус (м) · машин ирсэнд тооцох зай')}
           value={state.shape.radius}
           max={MAX_RADIUS}
           onChange={(value) => {
@@ -279,7 +280,7 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
         {TEXTS.map(([k, label, max]) => (
           <div className="nm-field" key={k}>
             <label className="nm-field__label" htmlFor={`${id}-${k}`}>
-              {label} <span className="nm-opt">· заавал биш</span>
+              {label} <span className="nm-opt">{tr('· заавал биш')}</span>
             </label>
             <input
               id={`${id}-${k}`}
@@ -305,11 +306,13 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
             }}
           />
         ))}
-        {defsFailed && <p className="nm-field__hint">Нэмэлт талбар ачаалагдсангүй. Бусад мэдээллийг хадгалж болно.</p>}
+        {defsFailed && (
+          <p className="nm-field__hint">{tr('Нэмэлт талбар ачаалагдсангүй. Бусад мэдээллийг хадгалж болно.')}</p>
+        )}
         <ColorField value={color} onChange={setColor} />
         <div className="nm-field">
           <label className="nm-field__label" htmlFor={`${id}-desc`}>
-            Тайлбар <span className="nm-opt">· заавал биш</span>
+            {tr('Тайлбар')} <span className="nm-opt">{tr('· заавал биш')}</span>
           </label>
           <textarea
             id={`${id}-desc`}
@@ -337,10 +340,10 @@ export default function PlaceEditor({ item: place, map, onCancel, onSaved, onErr
             else onCancel();
           }}
         >
-          Болих
+          {tr('Болих')}
         </button>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-          {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+          {busy ? tr('Хадгалж байна…') : tr('Хадгалах')}
         </button>
       </footer>
       {leaving && (

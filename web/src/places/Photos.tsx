@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- зураг session cookie-той proxy-гоор ирдэг, илгээхдээ багасгасан: next/image-ийн optimizer хэрэггүй */
 // Цэг, машины зураг: жижиг зургууд, нэмэх (олон файл, утсанд камер), дарж томруулах, устгах.
+import { t } from '@/i18n/t';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
@@ -20,10 +21,12 @@ import {
 const messageOf = (err: unknown): string => {
   if (err instanceof GeofencesError) {
     if (err.status === 401) toLogin();
-    if (err.status === 503) return 'Зургийн сан түр ажиллахгүй байна. Дараа дахин оролдоно уу';
+    if (err.status === 503) return t('Зургийн сан түр ажиллахгүй байна. Дараа дахин оролдоно уу');
     return err.message;
   }
-  return err instanceof TenantBlockedError ? 'Байгууллагын эрх хаагдсан байна' : 'Алдаа гарлаа. Дахин оролдоно уу';
+  return err instanceof TenantBlockedError
+    ? t('Байгууллагын эрх хаагдсан байна')
+    : t('Алдаа гарлаа. Дахин оролдоно уу');
 };
 
 export function Photos({
@@ -64,11 +67,13 @@ export function Photos({
     const room = MAX_PHOTOS - (photos?.length ?? 0);
     const problems: string[] = [];
     if (files.length > room)
-      problems.push(`${String(MAX_PHOTOS)} хүртэл зураг оруулна: эхний ${String(room)}-г нэмлээ`);
+      problems.push(t('{0} хүртэл зураг оруулна: эхний {1}-г нэмлээ', String(MAX_PHOTOS), String(room)));
     const list = files.slice(0, room);
     setError(null);
     for (const [i, f] of list.entries()) {
-      setProgress(list.length > 1 ? `Илгээж байна ${String(i + 1)}/${String(list.length)}…` : 'Илгээж байна…');
+      setProgress(
+        list.length > 1 ? t('Илгээж байна {0}/{1}…', String(i + 1), String(list.length)) : t('Илгээж байна…'),
+      );
       try {
         const made = await addPhoto(of, await shrink(f));
         setPhotos((p) => [...(p ?? []), made]);
@@ -101,7 +106,7 @@ export function Photos({
             <li key={p.id}>
               <button
                 type="button"
-                aria-label={`${name}: зураг ${String(i + 1)}-г томруулах`}
+                aria-label={t('{0}: зураг {1}-г томруулах', name, String(i + 1))}
                 onClick={() => {
                   setViewing(p.id);
                 }}
@@ -136,7 +141,7 @@ export function Photos({
             disabled={progress !== null}
             onClick={() => input.current?.click()}
           >
-            {progress ?? 'Зураг нэмэх'}
+            {progress ?? t('Зураг нэмэх')}
           </button>
         </>
       )}

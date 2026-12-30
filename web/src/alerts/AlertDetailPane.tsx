@@ -1,6 +1,7 @@
 'use client';
 
 // Нэг анхааруулга: байршил, баримт, хариуцагч, тайлбар, түүх.
+import { t } from '@/i18n/t';
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -104,17 +105,17 @@ export function AlertDetailPane({
 
   if (!alert) {
     return (
-      <section className="al-detail al-detail--none" aria-label="Дэлгэрэнгүй">
+      <section className="al-detail al-detail--none" aria-label={t('Дэлгэрэнгүй')}>
         {failed === null ? (
-          <p className="nm-muted">Ачаалж байна…</p>
+          <p className="nm-muted">{t('Ачаалж байна…')}</p>
         ) : (
           <div className="nm-empty" role="alert">
             <p>{failed}</p>
             <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" onClick={() => void refresh(false)}>
-              Дахин оролдох
+              {t('Дахин оролдох')}
             </button>
             <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm" onClick={onClose}>
-              Хаах
+              {t('Хаах')}
             </button>
           </div>
         )}
@@ -129,10 +130,10 @@ export function AlertDetailPane({
       ? [alert.assignee, ...(people ?? [])]
       : (people ?? []);
   return (
-    <section className="al-detail" aria-label="Дэлгэрэнгүй">
+    <section className="al-detail" aria-label={t('Дэлгэрэнгүй')}>
       <header className="al-detail__head">
         <button type="button" className="nm-btn nm-btn--ghost nm-btn--sm al-back" onClick={onClose}>
-          ← Жагсаалт
+          {t('← Жагсаалт')}
         </button>
         <span className={`al-bar is-${alert.severity}`} aria-hidden="true" />
         <div>
@@ -143,7 +144,7 @@ export function AlertDetailPane({
         </div>
         <div className="al-detail__act">
           <Link className="nm-btn nm-btn--secondary nm-btn--sm" href={`/map?unit=${alert.unit.id}`}>
-            Газрын зурагт нээх
+            {t('Газрын зурагт нээх')}
           </Link>
           {canAct && alert.acknowledged_at === null && (
             <button
@@ -158,7 +159,7 @@ export function AlertDetailPane({
                 })
               }
             >
-              Хүлээн авах
+              {t('Хүлээн авах')}
             </button>
           )}
         </div>
@@ -173,10 +174,10 @@ export function AlertDetailPane({
         {alert.location ? (
           <AlertMap lat={alert.location.lat} lon={alert.location.lon} severity={alert.severity} />
         ) : (
-          <p className="al-notice">Байршил мэдэгдэхгүй: төхөөрөмж GPS барихаас өмнө илгээсэн.</p>
+          <p className="al-notice">{t('Байршил мэдэгдэхгүй: төхөөрөмж GPS барихаас өмнө илгээсэн.')}</p>
         )}
         <dl className="nm-dl al-facts">
-          <dt>Машин</dt>
+          <dt>{t('Машин')}</dt>
           <dd>
             <UnitBadge icon={alert.unit.icon ?? defaultIcon(alert.unit.type)} color={alert.unit.color} size="sm" />
             <Link href={`/units/${alert.unit.id}`}>{alert.unit.name}</Link>
@@ -184,15 +185,15 @@ export function AlertDetailPane({
           </dd>
           {alert.route_id && (
             <>
-              <dt>Маршрут</dt>
+              <dt>{t('Маршрут#нэг')}</dt>
               <dd>
-                <Link href={`/routes?route=${alert.route_id}`}>Маршрутыг нээх</Link>
+                <Link href={`/routes?route=${alert.route_id}`}>{t('Маршрутыг нээх')}</Link>
               </dd>
             </>
           )}
           {alert.conditions.length > 0 && (
             <>
-              <dt>Нөхцөл</dt>
+              <dt>{t('Нөхцөл')}</dt>
               <dd>
                 {ruleText({
                   match: alert.match,
@@ -208,9 +209,9 @@ export function AlertDetailPane({
           {/* Маршрутын мэдэгдэл нэг агшных: үргэлжлэх хугацаагүй. */}
           {!alert.route_id && (
             <>
-              <dt>Эхэлсэн</dt>
+              <dt>{t('Эхэлсэн')}</dt>
               <dd>{whenText(alert.started_at, now)}</dd>
-              <dt>Үргэлжилсэн</dt>
+              <dt>{t('Үргэлжилсэн')}</dt>
               <dd>{lengthText(alert)}</dd>
             </>
           )}
@@ -225,13 +226,13 @@ export function AlertDetailPane({
           ))}
           {alert.max_speed_kmh !== null && alert.max_speed_kmh > 0 && (
             <>
-              <dt>Дээд хурд</dt>
-              <dd>{alert.max_speed_kmh} км/ц</dd>
+              <dt>{t('Дээд хурд')}</dt>
+              <dd>{t('{0} км/ц', alert.max_speed_kmh)}</dd>
             </>
           )}
           {alert.location && (
             <>
-              <dt>Байршил</dt>
+              <dt>{t('Байршил')}</dt>
               <dd>
                 <PointAddress key={alert.id} at={alert.location} />
               </dd>
@@ -239,33 +240,33 @@ export function AlertDetailPane({
           )}
           {alert.superseded_at && (
             <>
-              <dt>Хасагдсан</dt>
+              <dt>{t('Хасагдсан')}</dt>
               <dd>
-                Дүрмийг дахин тооцоход таарахаа больсон тул жагсаалтад байхгүй
+                {t('Дүрмийг дахин тооцоход таарахаа больсон тул жагсаалтад байхгүй')}
                 <span className="nm-muted">{whenText(alert.superseded_at, now)}</span>
               </dd>
             </>
           )}
           {(alert.recomputed || alert.late) && (
             <>
-              <dt>Тэмдэглэл</dt>
+              <dt>{t('Тэмдэглэл')}</dt>
               <dd>
                 {alert.recomputed
-                  ? 'Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн, хэнд ч мэдэгдээгүй'
-                  : 'Хожуу мэдсэн: машин мэдээллээ хоцорч илгээсэн эсвэл систем түр зогссон байсан'}
+                  ? t('Дүрмийг өнгөрсөн хугацаанд дахин тооцоход үүссэн, хэнд ч мэдэгдээгүй')
+                  : t('Хожуу мэдсэн: машин мэдээллээ хоцорч илгээсэн эсвэл систем түр зогссон байсан')}
               </dd>
             </>
           )}
           {alert.acknowledged_by && alert.acknowledged_at && (
             <>
-              <dt>Хүлээн авсан</dt>
+              <dt>{t('Хүлээн авсан')}</dt>
               <dd>
                 {alert.acknowledged_by.name}
                 <span className="nm-muted">{whenText(alert.acknowledged_at, now)}</span>
               </dd>
             </>
           )}
-          <dt id="al-assignee">Хариуцагч</dt>
+          <dt id="al-assignee">{t('Хариуцагч')}</dt>
           <dd>
             {canAct ? (
               <select
@@ -280,7 +281,7 @@ export function AlertDetailPane({
                   });
                 }}
               >
-                <option value="">Хариуцагчгүй</option>
+                <option value="">{t('Хариуцагчгүй')}</option>
                 {options.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -288,19 +289,19 @@ export function AlertDetailPane({
                 ))}
               </select>
             ) : (
-              (alert.assignee?.name ?? 'Хариуцагчгүй')
+              (alert.assignee?.name ?? t('Хариуцагчгүй'))
             )}
           </dd>
         </dl>
         {alert.deliveries.length > 0 && (
           <div>
-            <h3>Мэдэгдэл</h3>
+            <h3>{t('Мэдэгдэл')}</h3>
             <ul className="al-history">
               {alert.deliveries.map((d) => (
                 <li key={`${d.channel}-${d.recipient}-${d.at}`}>
                   <span>
                     <span className="nm-strong">{d.recipient}</span> · {CHANNEL_LABEL[d.channel] ?? d.channel}
-                    {d.fallback && ' (Telegram хүрээгүй тул)'}
+                    {d.fallback && t(' (Telegram хүрээгүй тул)')}
                   </span>
                   <time className="nm-muted nm-num" dateTime={d.at}>
                     {whenText(d.at, now)}
@@ -313,7 +314,7 @@ export function AlertDetailPane({
         )}
         {alert.actions.length > 0 && (
           <div>
-            <h3>Түүх</h3>
+            <h3>{t('Түүх')}</h3>
             <ol className="al-history">
               {alert.actions.map((a) => (
                 <li key={a.id}>
@@ -340,12 +341,12 @@ export function AlertDetailPane({
             }}
           >
             <label className="nm-field">
-              <span className="nm-field__label">Тайлбар нэмэх</span>
+              <span className="nm-field__label">{t('Тайлбар нэмэх')}</span>
               <textarea
                 className="nm-input"
                 rows={2}
                 maxLength={MAX_COMMENT}
-                placeholder="Жолоочтой ярьсан, шалтгаан…"
+                placeholder={t('Жолоочтой ярьсан, шалтгаан…')}
                 value={comment}
                 onChange={(e) => {
                   setComment(e.target.value);
@@ -357,7 +358,7 @@ export function AlertDetailPane({
               className="nm-btn nm-btn--secondary nm-btn--sm"
               disabled={busy || comment.trim() === ''}
             >
-              Хадгалах
+              {t('Хадгалах')}
             </button>
           </form>
         )}
@@ -383,7 +384,7 @@ function AlertMap({ lat, lon, severity }: { lat: number; lon: number; severity: 
     [],
   );
   return (
-    <div className="al-map" role="group" aria-label="Анхааруулга эхэлсэн байрлал">
+    <div className="al-map" role="group" aria-label={t('Анхааруулга эхэлсэн байрлал')}>
       <MongoliaMap center={[lon, lat]} zoom={14} show3DButton={false} onReady={onReady} />
     </div>
   );

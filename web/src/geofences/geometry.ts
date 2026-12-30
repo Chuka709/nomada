@@ -1,4 +1,5 @@
 // Геозоны геометр: зурагдах хэлбэр (тойрог, замын хүрээ), хэмжээ, өөрөө огтлолцол. Цэвэр функцүүд — газрын зураггүй.
+import { t } from '@/i18n/t';
 import type { Geofence, Geometry, Kind } from './geofence-api';
 
 export type LngLat = [number, number];
@@ -213,7 +214,7 @@ export function toShape(g: Geofence): Shape | null {
 
 export function toGeometry(s: Shape): Geometry {
   const first = s.points[0];
-  if (!first) throw new Error('хоосон хэлбэр');
+  if (!first) throw new Error(t('хоосон хэлбэр'));
   if (s.kind === 'circle') return { type: 'Point', coordinates: first };
   if (s.kind === 'corridor') return { type: 'LineString', coordinates: s.points };
   return { type: 'Polygon', coordinates: [[...s.points, first]] };
@@ -221,9 +222,9 @@ export function toGeometry(s: Shape): Geometry {
 
 const group = (n: string): string => n.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
 export function formatArea(m2: number): string {
-  if (m2 >= 1e6) return `${(m2 / 1e6).toFixed(m2 >= 1e8 ? 0 : 2)} км²`;
-  if (m2 >= 1e4) return `${(m2 / 1e4).toFixed(1)} га`;
-  return `${group(m2.toFixed(0))} м²`;
+  if (m2 >= 1e6) return t('{0} км²', (m2 / 1e6).toFixed(m2 >= 1e8 ? 0 : 2));
+  if (m2 >= 1e4) return t('{0} га', (m2 / 1e4).toFixed(1));
+  return t('{0} м²', group(m2.toFixed(0)));
 }
 export const formatLength = (m: number): string =>
-  m >= 1000 ? `${(m / 1000).toFixed(m >= 1e5 ? 0 : 2)} км` : `${m.toFixed(0)} м`;
+  m >= 1000 ? t('{0} км', (m / 1000).toFixed(m >= 1e5 ? 0 : 2)) : t('{0} м', m.toFixed(0));

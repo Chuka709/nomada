@@ -1,5 +1,6 @@
 'use client';
 // Жолооч бүртгэх, засах маягт. Зураг, машиныг хадгалсны дараа дэлгэрэнгүй самбараас нэмнэ.
+import { t as tr } from '@/i18n/t';
 import { type SyntheticEvent, useEffect, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
 import { CustomInput } from '@/ui/CustomInput';
@@ -75,7 +76,7 @@ export default function DriverForm({
   };
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const errs = { ...found, ...(groupRequired && f.group === '' ? { group: 'Бүлэг сонгоно уу' } : {}) };
+    const errs = { ...found, ...(groupRequired && f.group === '' ? { group: tr('Бүлэг сонгоно уу') } : {}) };
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       const form = e.currentTarget;
@@ -124,13 +125,13 @@ export default function DriverForm({
   return (
     <form className="geo__form" onSubmit={submit} noValidate>
       <header className="geo__head">
-        <h2>{driver ? 'Жолооч засах' : 'Шинэ жолооч'}</h2>
+        <h2>{driver ? tr('Жолооч засах') : tr('Шинэ жолооч')}</h2>
       </header>
       <div className="geo__fields">
         <div className="nm-formgrid">
-          {input('name', 'Нэр', 200, { wide: true })}
-          {input('phone', 'Утас', 64, { type: 'tel' })}
-          <Field label="Бүлэг" error={errors['group']}>
+          {input('name', tr('Нэр'), 200, { wide: true })}
+          {input('phone', tr('Утас'), 64, { type: 'tel' })}
+          <Field label={tr('Бүлэг')} error={errors['group']}>
             {(id, invalid) => (
               <select
                 id={id}
@@ -141,7 +142,7 @@ export default function DriverForm({
                   set({ group: e.target.value });
                 }}
               >
-                <option value="">{groupRequired ? 'Сонгоно уу' : 'Бүлэггүй'}</option>
+                <option value="">{groupRequired ? tr('Сонгоно уу') : tr('Бүлэггүй')}</option>
                 {/* Жагсаалт ачаалагдтал одоогийн бүлэг алга болж харагдахгүй. */}
                 {driver?.group && !groups?.some((g) => g.id === driver.group?.id) && (
                   <option value={driver.group.id}>{driver.group.name}</option>
@@ -157,10 +158,10 @@ export default function DriverForm({
           </Field>
         </div>
         <section className="ord-sec">
-          <h3>Жолооны үнэмлэх</h3>
+          <h3>{tr('Жолооны үнэмлэх')}</h3>
           <div className="nm-field">
             <span className="nm-field__label" id="drv-classes">
-              Ангилал
+              {tr('Ангилал')}
             </span>
             <div className="drv-classes" role="group" aria-labelledby="drv-classes">
               {classes.map((c) => (
@@ -178,12 +179,12 @@ export default function DriverForm({
             </div>
           </div>
           <div className="nm-formgrid">
-            {input('licence_number', 'Дугаар', 64)}
-            {input('licence_expires_on', 'Дуусах өдөр', 10, { type: 'date' })}
+            {input('licence_number', tr('Дугаар'), 64)}
+            {input('licence_expires_on', tr('Дуусах өдөр'), 10, { type: 'date' })}
           </div>
         </section>
         <section className="ord-sec">
-          <h3>Бусад</h3>
+          <h3>{tr('Бусад')}</h3>
           <div className="nm-formgrid">
             {defs.map((d) => (
               <CustomInput
@@ -197,8 +198,8 @@ export default function DriverForm({
                 }}
               />
             ))}
-            {input('external_id', 'Танай системийн код', 128, { wide: true })}
-            <Field label="Тэмдэглэл" wide>
+            {input('external_id', tr('Танай системийн код'), 128, { wide: true })}
+            <Field label={tr('Тэмдэглэл')} wide>
               {(id) => (
                 <textarea
                   id={id}
@@ -215,7 +216,9 @@ export default function DriverForm({
           </div>
         </section>
         {failed && (
-          <p className="nm-field__hint">Бүлэг эсвэл нэмэлт талбар ачаалагдсангүй. Бусад мэдээллийг хадгалж болно.</p>
+          <p className="nm-field__hint">
+            {tr('Бүлэг эсвэл нэмэлт талбар ачаалагдсангүй. Бусад мэдээллийг хадгалж болно.')}
+          </p>
         )}
         {error && (
           <p className="nm-field__error" role="alert">
@@ -232,10 +235,10 @@ export default function DriverForm({
             else onCancel();
           }}
         >
-          Болих
+          {tr('Болих')}
         </button>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-          {busy ? 'Хадгалж байна…' : 'Хадгалах'}
+          {busy ? tr('Хадгалж байна…') : tr('Хадгалах')}
         </button>
       </footer>
       {leaving && (

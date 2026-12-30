@@ -1,5 +1,6 @@
 'use client';
 // Файлаас импортлох самбар (M01): KML, KMZ, GeoJSON → газрын зурагт урьдчилан харах → сонгосныг бүртгэх.
+import { t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SizeField } from './fields';
@@ -105,17 +106,21 @@ export default function ImportPanel<T>({
       if (rows.length === 0) {
         setError(
           other > 0
-            ? `Файлд энд бүртгэх зүйл алга. ${target.other}`
+            ? t('Файлд энд бүртгэх зүйл алга. {0}', target.other)
             : parsed.skipped.length > 0
-              ? `Файлын ${String(parsed.skipped.length)} объектыг уншиж чадсангүй: ${parsed.skipped[0]?.reason ?? ''}`
-              : 'Файлд байршилтай объект алга',
+              ? t(
+                  'Файлын {0} объектыг уншиж чадсангүй: {1}',
+                  String(parsed.skipped.length),
+                  parsed.skipped[0]?.reason ?? '',
+                )
+              : t('Файлд байршилтай объект алга'),
         );
         return;
       }
       setFile({ name: f.name, rows, skipped: parsed.skipped, other });
       setOff(new Set(rows.filter((r) => r.duplicate).map((r) => r.id)));
     } catch (err) {
-      setError(err instanceof ImportError ? err.message : 'Файлыг уншиж чадсангүй');
+      setError(err instanceof ImportError ? err.message : t('Файлыг уншиж чадсангүй'));
     } finally {
       setReading(false);
     }
@@ -203,26 +208,31 @@ export default function ImportPanel<T>({
   return (
     <div className="geo__form">
       <header className="geo__head">
-        <h1>Файлаас импортлох</h1>
+        <h1>{t('Файлаас импортлох')}</h1>
       </header>
       <div className="geo__fields">
         {done ? (
           <div role="status" className="geo-import__done">
-            <p className="nm-strong">{done.added > 0 ? `${String(done.added)} нэмэгдлээ` : 'Юу ч нэмэгдсэнгүй'}</p>
+            <p className="nm-strong">
+              {done.added > 0 ? t('{0} нэмэгдлээ', String(done.added)) : t('Юу ч нэмэгдсэнгүй')}
+            </p>
             {done.stopped && (
               <p className="nm-field__error" role="alert">
-                {done.stopped}. Үлдсэн {selected.length - done.added - done.failed.length} мөр нэмэгдээгүй. Файлаа дахин
-                сонговол нэмэгдсэн нь давхардсан гэж тэмдэглэгдэнэ.
+                {t(
+                  '{0}. Үлдсэн {1} мөр нэмэгдээгүй. Файлаа дахин сонговол нэмэгдсэн нь давхардсан гэж тэмдэглэгдэнэ.',
+                  done.stopped,
+                  selected.length - done.added - done.failed.length,
+                )}
               </p>
             )}
             {done.failed.length > 0 && (
-              <Problems title={`${String(done.failed.length)} мөр буруу`} list={done.failed} />
+              <Problems title={t('{0} мөр буруу', String(done.failed.length))} list={done.failed} />
             )}
           </div>
         ) : (
           <>
             <div className="nm-field">
-              <span className="nm-field__label">KML, KMZ эсвэл GeoJSON файл</span>
+              <span className="nm-field__label">{t('KML, KMZ эсвэл GeoJSON файл')}</span>
               {/* Хөтчийн өөрийн «Choose File» бичгийг нууж, товчийг монголоор. Фокус, гар input дээрээ хэвээр. */}
               <input
                 id={`${id}-file`}
@@ -240,14 +250,14 @@ export default function ImportPanel<T>({
                 }}
               />
               <label className="geo-import__pick" htmlFor={`${id}-file`}>
-                <span className="nm-btn nm-btn--secondary">{file ? 'Өөр файл' : 'Файл сонгох'}</span>
+                <span className="nm-btn nm-btn--secondary">{file ? t('Өөр файл') : t('Файл сонгох')}</span>
                 {file && <span className="geo-import__name">{file.name}</span>}
               </label>
               {!file && !error && (
                 <span className="nm-field__hint">
                   {reading
-                    ? 'Уншиж байна…'
-                    : 'Google Earth, Wialon зэргээс гаргасан файл. Нэмэхээс өмнө зураг дээр харна.'}
+                    ? t('Уншиж байна…')
+                    : t('Google Earth, Wialon зэргээс гаргасан файл. Нэмэхээс өмнө зураг дээр харна.')}
                 </span>
               )}
               {error && (
@@ -259,15 +269,15 @@ export default function ImportPanel<T>({
             {file && (
               <>
                 {has('circle', 'radius_m') && (
-                  <SizeField label="Цэгүүдийн радиус (м)" value={radius} max={MAX_RADIUS} onChange={setRadius} />
+                  <SizeField label={t('Цэгүүдийн радиус (м)')} value={radius} max={MAX_RADIUS} onChange={setRadius} />
                 )}
                 {has('corridor', 'width_m') && (
-                  <SizeField label="Замуудын өргөн (м)" value={width} max={MAX_WIDTH} onChange={setWidth} />
+                  <SizeField label={t('Замуудын өргөн (м)')} value={width} max={MAX_WIDTH} onChange={setWidth} />
                 )}
                 {groups.length > 0 && (
                   <div className="nm-field">
                     <label className="nm-field__label" htmlFor={`${id}-group`}>
-                      Бүлэгт оруулах
+                      {t('Бүлэгт оруулах')}
                     </label>
                     <select
                       id={`${id}-group`}
@@ -278,7 +288,7 @@ export default function ImportPanel<T>({
                         setGroup(e.target.value);
                       }}
                     >
-                      <option value="">Бүлэггүй</option>
+                      <option value="">{t('Бүлэггүй')}</option>
                       {groups.map((g) => (
                         <option key={g.id} value={g.id}>
                           {g.name}
@@ -301,11 +311,13 @@ export default function ImportPanel<T>({
                       }}
                     />
                     <span className="nm-strong nm-num">
-                      {file.rows.length}-аас {selected.length} сонгосон
+                      {t('{0}-аас {1} сонгосон', file.rows.length, selected.length)}
                     </span>
                   </label>
                   {duplicates > 0 && (
-                    <p className="nm-field__hint">{duplicates} нь ижил нэр эсвэл кодтой бүртгэлтэй тул сонгоогүй.</p>
+                    <p className="nm-field__hint">
+                      {t('{0} нь ижил нэр эсвэл кодтой бүртгэлтэй тул сонгоогүй.', duplicates)}
+                    </p>
                   )}
                   <ul className="geo-import__rows">
                     {file.rows.slice(0, VISIBLE).map(({ id: rowId, c, duplicate }) => (
@@ -331,9 +343,9 @@ export default function ImportPanel<T>({
                           <span className="geo__meta nm-num">
                             {target.kinds.length > 1
                               ? KIND_LABEL[c.kind]
-                              : `радиус ${formatLength(c.radius_m ?? radius)}`}
-                            {duplicate && ' · бүртгэлтэй'}
-                            {c.simplifiedFrom !== null && ` · ${String(c.simplifiedFrom)} цэгээс хялбарчилсан`}
+                              : t('радиус {0}', formatLength(c.radius_m ?? radius))}
+                            {duplicate && t(' · бүртгэлтэй')}
+                            {c.simplifiedFrom !== null && t(' · {0} цэгээс хялбарчилсан', String(c.simplifiedFrom))}
                           </span>
                         </label>
                       </li>
@@ -341,18 +353,22 @@ export default function ImportPanel<T>({
                   </ul>
                   {file.rows.length > VISIBLE && (
                     <p className="nm-field__hint">
-                      Эхний {VISIBLE} мөрийг харуулав. Үлдсэн {file.rows.length - VISIBLE} нь мөн орно, бүртгэлтэй нь
-                      орохгүй.
+                      {t(
+                        'Эхний {0} мөрийг харуулав. Үлдсэн {1} нь мөн орно, бүртгэлтэй нь орохгүй.',
+                        VISIBLE,
+                        file.rows.length - VISIBLE,
+                      )}
                     </p>
                   )}
                 </div>
                 {file.other > 0 && (
-                  <p className="nm-field__hint">
-                    {file.other} объект энд тохирохгүй. {target.other}
-                  </p>
+                  <p className="nm-field__hint">{t('{0} объект энд тохирохгүй. {1}', file.other, target.other)}</p>
                 )}
                 {file.skipped.length > 0 && (
-                  <Problems title={`${String(file.skipped.length)} объектыг уншиж чадсангүй`} list={file.skipped} />
+                  <Problems
+                    title={t('{0} объектыг уншиж чадсангүй', String(file.skipped.length))}
+                    list={file.skipped}
+                  />
                 )}
               </>
             )}
@@ -368,7 +384,7 @@ export default function ImportPanel<T>({
               onClose(done.stopped !== null);
             }}
           >
-            Хаах
+            {t('Хаах')}
           </button>
         ) : (
           <>
@@ -380,7 +396,7 @@ export default function ImportPanel<T>({
                 onClose(false);
               }}
             >
-              Болих
+              {t('Болих')}
             </button>
             <button
               type="button"
@@ -392,7 +408,7 @@ export default function ImportPanel<T>({
             >
               {busy
                 ? `${String(progress)}/${String(selected.length)}…`
-                : `Нэмэх${selected.length > 0 ? ` (${String(selected.length)})` : ''}`}
+                : t('Нэмэх{0}', selected.length > 0 ? ` (${String(selected.length)})` : '')}
             </button>
           </>
         )}

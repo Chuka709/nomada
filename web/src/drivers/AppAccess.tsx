@@ -1,5 +1,7 @@
 'use client';
 // Жолоочийн самбар дахь «Аппын эрх»: нээх, нэг удаагийн холбоос (QR), түгжээ, бүх төхөөрөмжөөс гаргах, хаах.
+import { rich } from '@/i18n/rich';
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { localTime } from '@/messages/messages-api';
@@ -68,8 +70,8 @@ export default function AppAccess({
   );
 
   return (
-    <section className="ord-sec" aria-label="Жолоочийн апп">
-      <h3>Жолоочийн апп</h3>
+    <section className="ord-sec" aria-label={t('Жолоочийн апп')}>
+      <h3>{t('Жолоочийн апп')}</h3>
       {error && (
         <p className="nm-field__error" role="alert">
           {error}
@@ -87,16 +89,16 @@ export default function AppAccess({
             </div>
             {canManage &&
               (access.status === 'none'
-                ? act('Эрх нээх', 'primary', () => {
+                ? act(t('Эрх нээх'), 'primary', () => {
                     setDialog('open');
                   })
                 : access.locked
-                  ? act('Түгжээ тайлах', 'primary', () => {
+                  ? act(t('Түгжээ тайлах'), 'primary', () => {
                       setBusy(true);
                       appAction(id, 'unlock')
                         .then(
                           () => {
-                            done('Түгжээ тайлагдлаа.');
+                            done(t('Түгжээ тайлагдлаа.'));
                           },
                           (err: unknown) => {
                             setError(onError(err));
@@ -106,7 +108,7 @@ export default function AppAccess({
                           setBusy(false);
                         });
                     })
-                  : act('Шинэ холбоос', access.status === 'expired' ? 'primary' : 'secondary', () => {
+                  : act(t('Шинэ холбоос'), access.status === 'expired' ? 'primary' : 'secondary', () => {
                       setDialog(access.status === 'active' ? 'renew' : 'open');
                     }))}
           </div>
@@ -120,7 +122,7 @@ export default function AppAccess({
                     setDialog('renew');
                   }}
                 >
-                  PIN-ээ мартсан: шинэ холбоос
+                  {t('PIN-ээ мартсан: шинэ холбоос')}
                 </button>
               )}
               {access.status === 'active' && (
@@ -131,7 +133,7 @@ export default function AppAccess({
                     setDialog('logout');
                   }}
                 >
-                  Бүх төхөөрөмжөөс гаргах
+                  {t('Бүх төхөөрөмжөөс гаргах')}
                 </button>
               )}
               <button
@@ -141,14 +143,14 @@ export default function AppAccess({
                   setDialog('close');
                 }}
               >
-                Эрх хаах
+                {t('Эрх хаах')}
               </button>
             </div>
           )}
           {access.status !== 'none' && <AppUnits driver={driver} canManage={canManage} onError={onError} />}
           {canSeeLogins && access.login !== null && (
             <p className="ss-history">
-              <Link href={`/settings/logins?driver=${encodeURIComponent(id)}`}>Нэвтрэлтийн түүх</Link>
+              <Link href={`/settings/logins?driver=${encodeURIComponent(id)}`}>{t('Нэвтрэлтийн түүх')}</Link>
             </p>
           )}
         </>
@@ -168,27 +170,30 @@ export default function AppAccess({
       )}
       {dialog === 'logout' && (
         <Confirm
-          title="Бүх төхөөрөмжөөс гаргах уу?"
-          text={`${driver.name} утсаа гээсэн бол ашиглана. PIN хэвээр үлдэж, дахин нэвтэрч болно. Хүн PIN-ийг нь мэдсэн бол «Шинэ холбоос» гаргаарай.`}
-          action="Гаргах"
+          title={t('Бүх төхөөрөмжөөс гаргах уу?')}
+          text={t(
+            '{0} утсаа гээсэн бол ашиглана. PIN хэвээр үлдэж, дахин нэвтэрч болно. Хүн PIN-ийг нь мэдсэн бол «Шинэ холбоос» гаргаарай.',
+            driver.name,
+          )}
+          action={t('Гаргах')}
           run={() => appAction(id, 'logout')}
           onError={onError}
           onClose={cancel}
           onDone={() => {
-            done('Бүх төхөөрөмжөөс гаргалаа. Нээлттэй апп 5 минутын дотор гарна.');
+            done(t('Бүх төхөөрөмжөөс гаргалаа. Нээлттэй апп 5 минутын дотор гарна.'));
           }}
         />
       )}
       {dialog === 'close' && (
         <Confirm
-          title="Аппын эрхийг хаах уу?"
-          text={`${driver.name} апп руу дахин орж чадахгүй. Дараа нь шинэ холбоосоор нээж болно.`}
-          action="Эрх хаах"
+          title={t('Аппын эрхийг хаах уу?')}
+          text={t('{0} апп руу дахин орж чадахгүй. Дараа нь шинэ холбоосоор нээж болно.', driver.name)}
+          action={t('Эрх хаах')}
           run={() => closeAppAccess(id)}
           onError={onError}
           onClose={cancel}
           onDone={() => {
-            done('Аппын эрх хаагдлаа.');
+            done(t('Аппын эрх хаагдлаа.'));
           }}
         />
       )}
@@ -220,23 +225,23 @@ function InviteDialog({
   if (invite) {
     const url = inviteUrl(window.location.origin, invite.token);
     return (
-      <Dialog title="Холбоос бэлэн" onClose={onClose}>
+      <Dialog title={t('Холбоос бэлэн')} onClose={onClose}>
         <div className="nm-dialog__body drv-invite">
           <Qr text={url} />
           <ol>
-            <li>{driver.name} утасныхаа камераар уншуулна.</li>
-            <li>6 оронтой PIN-ээ өөрөө тавина.</li>
-            <li>
-              Дараа нь <b className="nm-num">{invite.login}</b> ба PIN-ээрээ нэвтэрнэ.
-            </li>
+            <li>{t('{0} утасныхаа камераар уншуулна.', driver.name)}</li>
+            <li>{t('6 оронтой PIN-ээ өөрөө тавина.')}</li>
+            <li>{rich(t('Дараа нь {0} ба PIN-ээрээ нэвтэрнэ.'), <b className="nm-num">{invite.login}</b>)}</li>
           </ol>
           <p className="nm-muted">
-            {localTime(invite.expires_at).slice(0, 16)} хүртэл, нэг удаа ажиллана. Холбоосыг зөвхөн энэ хүнд өгнө үү:
-            цонхыг хаасны дараа дахин харуулахгүй.
+            {t(
+              '{0} хүртэл, нэг удаа ажиллана. Холбоосыг зөвхөн энэ хүнд өгнө үү: цонхыг хаасны дараа дахин харуулахгүй.',
+              localTime(invite.expires_at).slice(0, 16),
+            )}
           </p>
           {copied === false && (
             <p className="uf-dialog__error" role="alert">
-              Хуулж чадсангүй. Холбоосыг сонгож хуулна уу: <span className="in-url">{url}</span>
+              {t('Хуулж чадсангүй. Холбоосыг сонгож хуулна уу:')} <span className="in-url">{url}</span>
             </p>
           )}
         </div>
@@ -255,17 +260,17 @@ function InviteDialog({
               );
             }}
           >
-            {copied ? 'Хуулагдлаа' : 'Холбоос хуулах'}
+            {copied ? t('Хуулагдлаа') : t('Холбоос хуулах')}
           </button>
           <button type="button" className="nm-btn nm-btn--primary" onClick={onClose}>
-            Болсон
+            {t('Болсон')}
           </button>
         </div>
       </Dialog>
     );
   }
   return (
-    <Dialog title={renew ? 'Шинэ холбоос гаргах уу?' : 'Аппын эрх нээх'} onClose={onClose}>
+    <Dialog title={renew ? t('Шинэ холбоос гаргах уу?') : t('Аппын эрх нээх')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -284,8 +289,11 @@ function InviteDialog({
         <div className="nm-dialog__body">
           <p className="nm-muted">
             {renew
-              ? `Одоогийн PIN тэр даруй хүчингүй болж, бүх төхөөрөмжөөс гарна. ${driver.name} шинэ холбоосоор PIN-ээ дахин тавина.`
-              : `Нэг удаагийн холбоос гарна. ${driver.name} PIN-ээ өөрөө тавих тул та харахгүй.`}
+              ? t(
+                  'Одоогийн PIN тэр даруй хүчингүй болж, бүх төхөөрөмжөөс гарна. {0} шинэ холбоосоор PIN-ээ дахин тавина.',
+                  driver.name,
+                )
+              : t('Нэг удаагийн холбоос гарна. {0} PIN-ээ өөрөө тавих тул та харахгүй.', driver.name)}
           </p>
           {error && (
             <p className="uf-dialog__error" role="alert">
@@ -295,7 +303,7 @@ function InviteDialog({
           {ask && (
             <div className="nm-field">
               <label className="nm-field__label" htmlFor={field}>
-                Нэвтрэх нэр
+                {t('Нэвтрэх нэр')}
               </label>
               <input
                 id={field}
@@ -309,16 +317,16 @@ function InviteDialog({
                   setName(e.target.value);
                 }}
               />
-              <small className="nm-muted">Утасны дугаар, эсвэл латин үсэг, тоо. Жишээ нь bat.99112233</small>
+              <small className="nm-muted">{t('Утасны дугаар, эсвэл латин үсэг, тоо. Жишээ нь bat.99112233')}</small>
             </div>
           )}
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            Болих
+            {t('Болих')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy}>
-            {busy ? 'Гаргаж байна…' : 'Холбоос гаргах'}
+            {busy ? t('Гаргаж байна…') : t('Холбоос гаргах')}
           </button>
         </div>
       </form>

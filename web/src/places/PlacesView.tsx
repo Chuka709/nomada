@@ -1,4 +1,5 @@
 'use client';
+import { t } from '@/i18n/t';
 import { useEffect, useState } from 'react';
 import { formatLength } from '@/geofences/geometry';
 import { MapItemsView, type MapItemType } from '@/geofences/MapItemsView';
@@ -48,10 +49,10 @@ function CustomValues({ place }: { place: Place }) {
 
 const TYPE: MapItemType<Place> = {
   prefix: 'places',
-  title: 'Цэг',
-  newLabel: 'Шинэ цэг',
-  searchLabel: 'Нэр, код, хаяг, утсаар хайх',
-  empty: 'Харилцагч, агуулах, шатахуун түгээх газар зэрэг машин очдог газруудаа нэмнэ үү.',
+  title: t('Цэг'),
+  newLabel: t('Шинэ цэг'),
+  searchLabel: t('Нэр, код, хаяг, утсаар хайх'),
+  empty: t('Харилцагч, агуулах, шатахуун түгээх газар зэрэг машин очдог газруудаа нэмнэ үү.'),
   list: () => {
     fieldDefs = placeFields.list().catch((err: unknown) => {
       console.warn('Цэгийн нэмэлт талбар ачаалагдсангүй:', err);
@@ -62,10 +63,10 @@ const TYPE: MapItemType<Place> = {
   remove: (id) => deletePlace(id),
   match: matchPlaces,
   overlay: toOverlay,
-  summary: (p) => p.address ?? `радиус ${formatLength(p.radius_m)}`,
+  summary: (p) => p.address ?? t('радиус {0}', formatLength(p.radius_m)),
   details: (p, canEdit) => (
     <>
-      {p.address && <p className="nm-muted">Радиус {formatLength(p.radius_m)}</p>}
+      {p.address && <p className="nm-muted">{t('Радиус {0}', formatLength(p.radius_m))}</p>}
       {phoneNumbers(p.phone ?? '').map((n) => (
         <p key={n.label}>
           <a href={n.href}>{n.label}</a>
@@ -79,7 +80,7 @@ const TYPE: MapItemType<Place> = {
   toImport: {
     kinds: ['circle'],
     color: DEFAULT_PLACE_COLOR,
-    other: 'Талбай, шугамыг «Геозон» хуудсанд импортолно.',
+    other: t('Талбай, шугамыг «Геозон» хуудсанд импортолно.'),
     body: (c) => {
       const [lon, lat] = c.geometry.type === 'Point' ? c.geometry.coordinates : [0, 0];
       return {

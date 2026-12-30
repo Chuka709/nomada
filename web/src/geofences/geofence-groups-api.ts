@@ -1,4 +1,5 @@
 // Геозоны бүлэг (M01, `/v1/geofence-groups`). Гишүүнчлэл нь `Geofence.groups`-д ирдэг тул тоог жагсаалтаас тооцно.
+import { localeTag } from '@/i18n/t';
 import { z } from 'zod';
 import { call, type Geofence, json, parse } from './geofence-api';
 
@@ -7,7 +8,7 @@ export type GeofenceGroup = z.infer<typeof GeofenceGroup>;
 /** Нэг хүсэлтэд өөрчлөх геозон (API-ийн хязгаар; proxy-ийн 256 KB-д багтана). */
 const MAX_CHANGES = 5000;
 
-const collator = new Intl.Collator('mn', { sensitivity: 'base', numeric: true });
+const collator = new Intl.Collator(localeTag(), { sensitivity: 'base', numeric: true });
 
 export async function listGeofenceGroups(fetchFn: typeof fetch = fetch): Promise<GeofenceGroup[]> {
   const r = parse(z.object({ data: z.array(GeofenceGroup) }), await call('geofence-groups', {}, fetchFn));

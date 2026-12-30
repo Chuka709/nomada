@@ -1,57 +1,58 @@
+import { t } from '@/i18n/t';
 import type { DeliveryStatus, WebhookEvent } from './notifications-api';
 
 export const CHANNEL_LABEL: Record<string, string> = {
-  email: 'И-мэйл',
+  email: t('И-мэйл'),
   telegram: 'Telegram',
   webhook: 'Webhook',
   push: 'Push',
 };
 export const STATUS_LABEL: Record<DeliveryStatus, string> = {
-  pending: 'Илгээж байна',
-  sent: 'Илгээсэн',
-  failed: 'Хүргэгдсэнгүй',
-  skipped: 'Илгээгээгүй',
+  pending: t('Илгээж байна'),
+  sent: t('Илгээсэн'),
+  failed: t('Хүргэгдсэнгүй'),
+  skipped: t('Илгээгээгүй'),
 };
 export const EVENT_LABEL: Record<string, string> = {
-  triggered: 'Эхэлсэн',
-  resolved: 'Дууссан',
-  test: 'Туршилт',
-  order_status_changed: 'Захиалгын төлөв',
-  order_arrived: 'Цэгт очсон',
-  order_delivered: 'Хүргэсэн',
+  triggered: t('Эхэлсэн'),
+  resolved: t('Дууссан'),
+  test: t('Туршилт'),
+  order_status_changed: t('Захиалгын төлөв'),
+  order_arrived: t('Цэгт очсон'),
+  order_delivered: t('Хүргэсэн'),
 };
 export const WEBHOOK_EVENT_LABEL: Record<WebhookEvent, string> = {
-  'alert.triggered': 'Анхааруулга эхэлсэн',
-  'alert.resolved': 'Анхааруулга дууссан',
-  'order.status_changed': 'Захиалгын төлөв өөрчлөгдсөн',
-  'order.arrived': 'Машин цэгт очсон',
-  'order.delivered': 'Захиалга хүргэсэн',
+  'alert.triggered': t('Анхааруулга эхэлсэн'),
+  'alert.resolved': t('Анхааруулга дууссан'),
+  'order.status_changed': t('Захиалгын төлөв өөрчлөгдсөн'),
+  'order.arrived': t('Машин цэгт очсон'),
+  'order.delivered': t('Захиалга хүргэсэн'),
 };
 
 const ERROR: Record<string, string> = {
-  quiet_hours: 'чимээгүй цаг',
-  no_access: 'машиныг харах эрхгүй болсон',
-  channel_off: 'суваг унтраалттай',
-  expired: 'хугацаа нь дууссан',
-  email_rejected: 'и-мэйл хаягийг сервер хүлээж авсангүй',
-  email_service: 'и-мэйлийн үйлчилгээ хариу өгсөнгүй',
-  telegram_blocked: 'Telegram дээр bot-ыг хаасан',
-  telegram_service: 'Telegram хариу өгсөнгүй',
-  telegram_rejected: 'Telegram мессежийг хүлээж авсангүй',
-  push_gone: 'хөтөч дээр унтраасан',
-  rate_limited: 'хэт олон мессеж, хүлээж байна',
-  forbidden_address: 'хаяг нь дотоод сүлжээ рүү заасан',
-  timeout: '10 секундэд хариу өгсөнгүй',
-  dns: 'домэйн нэр олдсонгүй',
-  tls: 'TLS гэрчилгээ буруу',
-  connection: 'холбогдож чадсангүй',
+  quiet_hours: t('чимээгүй цаг'),
+  no_access: t('машиныг харах эрхгүй болсон'),
+  channel_off: t('суваг унтраалттай'),
+  expired: t('хугацаа нь дууссан'),
+  email_rejected: t('и-мэйл хаягийг сервер хүлээж авсангүй'),
+  email_service: t('и-мэйлийн үйлчилгээ хариу өгсөнгүй'),
+  telegram_blocked: t('Telegram дээр bot-ыг хаасан'),
+  telegram_service: t('Telegram хариу өгсөнгүй'),
+  telegram_rejected: t('Telegram мессежийг хүлээж авсангүй'),
+  push_gone: t('хөтөч дээр унтраасан'),
+  rate_limited: t('хэт олон мессеж, хүлээж байна'),
+  forbidden_address: t('хаяг нь дотоод сүлжээ рүү заасан'),
+  timeout: t('10 секундэд хариу өгсөнгүй'),
+  dns: t('домэйн нэр олдсонгүй'),
+  tls: t('TLS гэрчилгээ буруу'),
+  connection: t('холбогдож чадсангүй'),
 };
 
 /** Алдааны кодыг хүний үгээр. Танихгүй код нууцлагдахгүй, ерөнхий үгээр гарна. */
 export function errorText(error: string | null, code: number | null = null): string {
   if (error === null) return '';
-  if (error === 'http_status') return `хүлээн авагч HTTP ${String(code ?? '')} буцаасан`;
-  return ERROR[error] ?? 'дотоод алдаа';
+  if (error === 'http_status') return t('хүлээн авагч HTTP {0} буцаасан', String(code ?? ''));
+  return ERROR[error] ?? t('дотоод алдаа');
 }
 export function deliveryText(d: {
   status: DeliveryStatus;

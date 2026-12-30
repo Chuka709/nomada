@@ -1,5 +1,6 @@
 'use client';
 // Машины самбар дахь одоогийн жолооч: нэр, залгах. Харах эрхгүй эсвэл ачаалагдаагүй бол мөр гарахгүй.
+import { t } from '@/i18n/t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { phoneNumbers } from '@/places/places-api';
@@ -47,7 +48,7 @@ export function UnitDriver({ unitId }: { unitId: string }) {
       <Avatar driver={driver} />
       <div>
         <Link href={`/drivers?driver=${driver.id}`}>{driver.name}</Link>
-        <small className="nm-muted">Жолооч</small>
+        <small className="nm-muted">{t('Жолооч#нэг')}</small>
       </div>
       {driver.phone &&
         phoneNumbers(driver.phone)

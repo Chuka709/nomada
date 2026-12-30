@@ -1,6 +1,7 @@
 'use client';
 
 // Тохиргоо → Миний мэдэгдэл: энэ хөтөчийн дуу, компьютерын мэдэгдэл.
+import { t } from '@/i18n/t';
 import { useState, useSyncExternalStore } from 'react';
 import { chime } from '@/alerts/chime';
 import { disablePush, enablePush, parsePush, pushSupported, rawPush, watchPush } from '@/alerts/push';
@@ -8,20 +9,20 @@ import { parsePrefs, rawPrefs, type SignalPrefs, type SoundLevel, watchPrefs, wr
 import { Switch } from './Switch';
 
 const LEVELS: Record<SoundLevel, string> = {
-  off: 'Дуугүй',
-  critical: 'Зөвхөн ноцтой',
-  warning: 'Анхааруулга ба ноцтой',
-  all: 'Бүх анхааруулга',
+  off: t('Дуугүй'),
+  critical: t('Зөвхөн ноцтой'),
+  warning: t('Анхааруулга ба ноцтой'),
+  all: t('Бүх анхааруулга'),
 };
 const ASKED = 'nomada:notification-permission';
 type Permission = NotificationPermission | 'unsupported';
 const permission = (): Permission => ('Notification' in window ? Notification.permission : 'unsupported');
 
 const DESKTOP_HINT: Record<Permission, string> = {
-  granted: 'Nomada далд эсвэл жижгэрүүлсэн байхад дэлгэцийн буланд гарна',
-  default: 'Nomada далд эсвэл жижгэрүүлсэн байхад дэлгэцийн буланд гарна. Асаахад хөтөч зөвшөөрөл асууна',
-  denied: 'Хөтөч энэ сайтын мэдэгдлийг хориглосон. Хаягийн мөрний зүүн талын тэмдгээс мэдэгдлийг зөвшөөрнө үү',
-  unsupported: 'Энэ хөтөч компьютерын мэдэгдлийг дэмждэггүй',
+  granted: t('Nomada далд эсвэл жижгэрүүлсэн байхад дэлгэцийн буланд гарна'),
+  default: t('Nomada далд эсвэл жижгэрүүлсэн байхад дэлгэцийн буланд гарна. Асаахад хөтөч зөвшөөрөл асууна'),
+  denied: t('Хөтөч энэ сайтын мэдэгдлийг хориглосон. Хаягийн мөрний зүүн талын тэмдгээс мэдэгдлийг зөвшөөрнө үү'),
+  unsupported: t('Энэ хөтөч компьютерын мэдэгдлийг дэмждэггүй'),
 };
 
 /** `push` — серверийн нийтийн түлхүүр; байхгүй бол зөвхөн нээлттэй табаас мэдэгдэнэ. */
@@ -43,7 +44,7 @@ export function ThisComputer({
   const perm = useSyncExternalStore<Permission>(watchPermission, permission, () => 'default');
   const [note, setNote] = useState<string | null>(null);
   const save = (p: SignalPrefs) => {
-    setNote(writePrefs(p) ? null : 'Энэ хөтөч тохиргоо хадгалахыг зөвшөөрөхгүй байна');
+    setNote(writePrefs(p) ? null : t('Энэ хөтөч тохиргоо хадгалахыг зөвшөөрөхгүй байна'));
   };
   const on = prefs.desktop && perm === 'granted';
 
@@ -60,7 +61,7 @@ export function ThisComputer({
       setNote(null);
     } catch (err) {
       console.warn('Push асаасангүй:', err);
-      setNote('Nomada хаалттай үеийн мэдэгдлийг асааж чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу');
+      setNote(t('Nomada хаалттай үеийн мэдэгдлийг асааж чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу'));
     }
     setBusy(false);
   };
@@ -80,17 +81,19 @@ export function ThisComputer({
   };
   const hint =
     on && push
-      ? 'Nomada хаалттай байсан ч дэлгэцийн буланд гарна. Хөтөч ажиллаж байх ёстой. Түвшин, чимээгүй цаг дээрх тохиргоогоор'
+      ? t(
+          'Nomada хаалттай байсан ч дэлгэцийн буланд гарна. Хөтөч ажиллаж байх ёстой. Түвшин, чимээгүй цаг дээрх тохиргоогоор',
+        )
       : DESKTOP_HINT[perm];
 
   return (
     <div className="nt-card">
-      <h2>Энэ компьютер дээр</h2>
+      <h2>{t('Энэ компьютер дээр')}</h2>
       <label className="nt-row">
         <span>
-          Дуу
+          {t('Дуу')}
           <span className="nm-muted nt-sub">
-            Nomada нээлттэй байхад дуугарна. Хуудсыг шинээр нээсэн бол нэг удаа дарсны дараа дуу гарч эхэлнэ
+            {t('Nomada нээлттэй байхад дуугарна. Хуудсыг шинээр нээсэн бол нэг удаа дарсны дараа дуу гарч эхэлнэ')}
           </span>
         </span>
         <select
@@ -115,22 +118,22 @@ export function ThisComputer({
             className="nm-btn nm-btn--secondary nm-btn--sm"
             onClick={() => {
               void chime(kind).then((ok) => {
-                setNote(ok ? null : 'Хөтөч дуу гаргахыг зөвшөөрсөнгүй. Сайтын дууны тохиргоог шалгана уу');
+                setNote(ok ? null : t('Хөтөч дуу гаргахыг зөвшөөрсөнгүй. Сайтын дууны тохиргоог шалгана уу'));
               });
             }}
           >
-            {kind === 'soft' ? 'Энгийн дууг сонсох' : 'Ноцтой дууг сонсох'}
+            {kind === 'soft' ? t('Энгийн дууг сонсох') : t('Ноцтой дууг сонсох')}
           </button>
         ))}
       </div>
       <div className="nt-row">
         <span>
-          Компьютерын мэдэгдэл
+          {t('Компьютерын мэдэгдэл')}
           <span className="nm-muted nt-sub">{hint}</span>
         </span>
         <Switch
           on={on}
-          label="Компьютерын мэдэгдэл"
+          label={t('Компьютерын мэдэгдэл')}
           disabled={busy || perm === 'denied' || perm === 'unsupported'}
           onToggle={() => void toggle()}
         />
@@ -139,7 +142,7 @@ export function ThisComputer({
         <div className="nt-actions">
           {push ? (
             <button type="button" className="nm-btn nm-btn--secondary nm-btn--sm" disabled={testing} onClick={onTest}>
-              {testing ? 'Илгээж байна…' : 'Туршиж үзэх'}
+              {testing ? t('Илгээж байна…') : t('Туршиж үзэх')}
             </button>
           ) : (
             <button
@@ -148,7 +151,7 @@ export function ThisComputer({
               disabled={busy}
               onClick={() => void startPush()}
             >
-              {busy ? 'Асааж байна…' : 'Nomada хаалттай үед ч авах'}
+              {busy ? t('Асааж байна…') : t('Nomada хаалттай үед ч авах')}
             </button>
           )}
         </div>
