@@ -72,6 +72,7 @@
 "from < to, цонх ≤ 31 хоног": "from < to, and a window of ≤ 31 days",
 "from нь to-оос өмнө байна": "from must be before to",
 "image/jpeg, image/png эсвэл image/webp илгээнэ": "Send image/jpeg, image/png or image/webp",
+"kind буруу": "kind is invalid",
 "km эсвэл mi": "km or mi",
 "l эсвэл gal": "l or gal",
 "mn, en эсвэл ru": "mn, en or ru",

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { SetMetadata } from '@nestjs/common';
+import { applyDecorators, SetMetadata } from '@nestjs/common';
 import type { Permission } from '../access/builtin-roles';
 
 // API түлхүүр (docs/16, ADR-0021 §8): `nmd_` + base64url(байгууллагын id 16 байт + санамсаргүй 32 байт). Байгууллагын id
@@ -46,8 +46,31 @@ export function parseApiKey(raw: string): { tenantId: string; hash: Buffer } | n
 }
 
 export const API_KEY_SCOPE = 'nomada:apiKeyScope';
+export const API_KEY_READ = 'nomada:apiKeyRead';
+
+export const READ_KINDS = ['units', 'groups', 'states', 'tracks', 'trips', 'alerts', 'drivers', 'geofences', 'orders', 'order_files'] as const;
+export type ReadKind = (typeof READ_KINDS)[number];
+export interface ReadLog {
+  kind: ReadKind;
+  units: (body: unknown) => (string | null | undefined)[];
+}
+/** Хариунд гарсан өгөгдлийн төрөл, машинууд. `unitOf` — `data`-гийн мөр бүр, эсвэл нэг объектын машин. */
+export const reads = (kind: ReadKind, unitOf?: (row: never) => string | null | undefined): ReadLog => ({
+  kind,
+  units: (body) => (unitOf ? rowsOf(body).map((r) => unitOf(r as never)) : []),
+});
+/** Жагсаалтын хариуны мөрүүд; бусад хариу өөрөө нэг мөр. */
+export const rowsOf = (body: unknown): unknown[] => {
+  const data = (body as { data?: unknown } | null | undefined)?.data;
+  return Array.isArray(data) ? data : [body];
+};
 /**
  * Endpoint-ийг энэ scope-той API түлхүүрт нээнэ. Тэмдэглээгүй бүх endpoint түлхүүрт хаалттай. Түлхүүрийн `Principal`-д
  * `userId` нь түлхүүрийн id: `app.visible_unit_ids`-д ажиллана, харин `users` руу заасан баганад бичиж болохгүй (`actorOf`).
+ * Уншдаг scope-д юу гарч байгааг `reads(…)`-ээр заавал зааж өгнө (ADR-0047); бичдэгийг өөрчлөлтийн түүх бүртгэдэг.
  */
-export const AllowApiKey = (scope: ApiKeyScope): MethodDecorator => SetMetadata(API_KEY_SCOPE, scope);
+export const AllowApiKey = <S extends ApiKeyScope>(scope: S, ...log: S extends `${string}:read` ? [ReadLog] : []): MethodDecorator =>
+  applyDecorators(SetMetadata(API_KEY_SCOPE, scope), ...log.map((l) => SetMetadata(API_KEY_READ, l)));
+
+/** IPv4-mapped угтвар, IPv6-ийн бүсийг хасна: Postgres-ийн `inet`-д орох хэлбэр. */
+export const cleanIp = (ip: string): string => ip.replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');

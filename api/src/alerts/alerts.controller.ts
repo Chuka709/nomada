@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
@@ -337,7 +337,7 @@ export class AlertsController {
 
   @SupportView()
   @Get()
-  @AllowApiKey('events:read')
+  @AllowApiKey('events:read', reads('alerts', (a: AlertView) => a.unit.id))
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -392,7 +392,7 @@ export class AlertsController {
 
   @SupportView()
   @Get(':alert_id')
-  @AllowApiKey('events:read')
+  @AllowApiKey('events:read', reads('alerts', (a: AlertView) => a.unit.id))
   @Header('Cache-Control', 'no-store')
   async get(@CurrentPrincipal() p: Principal, @Param('alert_id') raw: string): Promise<AlertDetail> {
     assertRead(p);

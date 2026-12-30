@@ -14,7 +14,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { historyError } from './history-error';
@@ -103,7 +103,7 @@ export class TripsController {
   /** OpenAPI `listUnitTrips`. */
   @SupportView()
   @Get('units/:unit_id/trips')
-  @AllowApiKey('trips:read')
+  @AllowApiKey('trips:read', reads('trips', (t: TripView) => t.unit_id))
   @Header('Cache-Control', 'no-store')
   async one(@CurrentPrincipal() p: Principal, @Param('unit_id') unitParam: string, @Query() query: unknown): Promise<TripPage> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
@@ -119,7 +119,7 @@ export class TripsController {
   /** OpenAPI `listTrips`: машинаар нь, дотор нь эхэлсэн цагаар. */
   @SupportView()
   @Get('trips')
-  @AllowApiKey('trips:read')
+  @AllowApiKey('trips:read', reads('trips', (t: TripView) => t.unit_id))
   @Header('Cache-Control', 'no-store')
   async fleet(@CurrentPrincipal() p: Principal, @Query() query: unknown): Promise<TripPage> {
     if (!p.permissions.includes('positions.view')) throw new ForbiddenException();

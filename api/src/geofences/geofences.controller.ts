@@ -20,7 +20,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { NeedsModule } from '../access/modules';
-import { AllowApiKey } from '../auth/api-key';
+import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
 import { type BatchError, parseBatch, rejectBatch, takenErrors } from '../common/batch';
 import { guardRuleUse } from '../common/rule-in-use';
@@ -229,7 +229,7 @@ export class GeofencesController {
 
   @SupportView()
   @Get()
-  @AllowApiKey('geofences:read')
+  @AllowApiKey('geofences:read', reads('geofences'))
   @Header('Cache-Control', 'no-store')
   async list(
     @CurrentPrincipal() p: Principal,
@@ -255,7 +255,7 @@ export class GeofencesController {
 
   @SupportView()
   @Get(':geofence_id')
-  @AllowApiKey('geofences:read')
+  @AllowApiKey('geofences:read', reads('geofences'))
   @Header('Cache-Control', 'no-store')
   async get(
     @CurrentPrincipal() p: Principal,

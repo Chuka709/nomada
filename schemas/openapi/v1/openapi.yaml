@@ -6729,6 +6729,100 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /api-key-reads:
+    get:
+      tags: [ApiKeys]
+      operationId: listApiKeyReads
+      summary: API түлхүүрээр уншсан өгөгдөл
+      description: |
+        Аль түлхүүр, хэзээ, ямар өгөгдөл, ямар хугацааных, хэдэн машиных уншсан. Шинэ нь эхэндээ. Нэг өдөр, нэг төрөл, нэг
+        хугацаагаар асуусан хүсэлтүүд нэг бичлэгт нэгдэнэ. Цуцалсан түлхүүрийнх ч гарна. Эрх — `users.manage` ба бүх машиныг харах.
+        Сүүлийн 10 секундийн уншилт хараахан ороогүй байж болно. Засах, устгах боломжгүй, 1 жил хадгална.
+      security:
+        - OAuth2: []
+      parameters:
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+        - name: api_key_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: unit_id
+          in: query
+          description: Зөвхөн энэ машины өгөгдөл гарсан бичлэг.
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [units, groups, states, tracks, trips, alerts, drivers, geofences, orders, order_files]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKeyRead'
+                  next_cursor:
+                    $ref: './components/common.yaml#/components/schemas/NextCursor'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /api-key-reads/{read_id}/units:
+    get:
+      tags: [ApiKeys]
+      operationId: listApiKeyReadUnits
+      summary: Нэг бичлэгт гарсан машинууд
+      description: Нэрээр эрэмбэлсэн, архивласан машин ч орно. Эрх — `users.manage` ба бүх машиныг харах.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: read_id
+          in: path
+          required: true
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKeyReadUnit'
+                  next_cursor:
+                    $ref: './components/common.yaml#/components/schemas/NextCursor'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /api-keys/{key_id}/rotate:
     parameters:
       - name: key_id
@@ -14138,6 +14232,68 @@ components:
               requests:
                 type: integer
                 format: int64
+    ApiKeyRead:
+      type: object
+      required: [id, api_key, day, kind, data_from, data_to, first_at, last_at, requests, records, unit_count, ips]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        api_key:
+          type: object
+          required: [id, name, revoked]
+          properties:
+            id:
+              $ref: './components/common.yaml#/components/schemas/Uuid'
+            name:
+              type: string
+            revoked:
+              type: boolean
+        day:
+          description: Уншсан өдөр, байгууллагын цагийн бүсээр.
+          type: string
+          format: date
+        kind:
+          type: string
+          enum: [units, groups, states, tracks, trips, alerts, drivers, geofences, orders, order_files]
+        data_from:
+          description: Асуусан хугацааны эхний өдөр. Хугацаагаар асуугаагүй бол `null`.
+          type: [string, 'null']
+          format: date
+        data_to:
+          description: Асуусан хугацааны сүүлийн өдөр, орно.
+          type: [string, 'null']
+          format: date
+        first_at:
+          type: string
+          format: date-time
+        last_at:
+          type: string
+          format: date-time
+        requests:
+          type: integer
+          format: int64
+        records:
+          description: Буцаасан бичлэгийн тоо, давхардсанаар.
+          type: integer
+          format: int64
+        unit_count:
+          description: Өгөгдөл нь гарсан машины тоо, давхардалгүй. Явсан замын хоосон хариу ч машинтайгаа тоологдоно.
+          type: integer
+        ips:
+          description: Хаанаас уншсан, 20 хүртэл.
+          type: array
+          items:
+            type: string
+    ApiKeyReadUnit:
+      type: object
+      required: [id, name, plate_number]
+      properties:
+        id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: string
+        plate_number:
+          type: [string, 'null']
     ApiKeyCreate:
       type: object
       additionalProperties: false

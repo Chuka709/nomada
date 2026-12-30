@@ -155,7 +155,7 @@ export class TrackController {
   /** OpenAPI `getUnitTrack`: `device_time`-аар өсөхөөр. */
   @SupportView()
   @Get()
-  @AllowApiKey('tracks:read')
+  @AllowApiKey('tracks:read', { kind: 'tracks', units: (b) => [(b as { unit_id: string }).unit_id] })
   @Header('Cache-Control', 'no-store')
   async get(
     @CurrentPrincipal() p: Principal,

@@ -16,7 +16,7 @@ import { isFlag } from '../access/flags';
 import { isModule, type Module, moduleOff, NEEDS_MODULE } from '../access/modules';
 import { setActor } from '../common/actor';
 import { DatabaseService } from '../db/database.service';
-import { API_KEY_SCOPE, type ApiKeyScope, isHeavy, parseApiKey, SCOPE_PERMISSION } from './api-key';
+import { API_KEY_SCOPE, type ApiKeyScope, cleanIp, isHeavy, parseApiKey, SCOPE_PERMISSION } from './api-key';
 import {
   ALLOW_INACTIVE_TENANT,
   type AuthRequest,
@@ -243,7 +243,7 @@ export class AuthGuard implements CanActivate {
     const parsed = typeof raw === 'string' && req.headers.authorization === undefined ? parseApiKey(raw) : null;
     if (!parsed) throw unauthorized(ctx);
     const { tenantId } = parsed;
-    const ip = req.ip.replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
+    const ip = cleanIp(req.ip);
     const [row] = await this.db.withTenant(tenantId, (tx) => tx.query<KeyRow>(KEY_SQL, [tenantId, parsed.hash, ip]));
     if (!row) throw unauthorized(ctx);
     const res = ctx.switchToHttp().getResponse<{ header(name: string, value: string): unknown; raw: ServerResponse }>();

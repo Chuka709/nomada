@@ -3,6 +3,7 @@
 // Тохиргоо → API түлхүүр: TMS, ERP зэрэг гадны систем захиалгаа шууд илгээх, унших (docs/16, ADR-0021 §8).
 import { rich } from '@/i18n/rich';
 import { t } from '@/i18n/t';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { whenText } from '@/alerts/alert-list';
 import { PickList } from '@/alerts/PickList';
@@ -88,15 +89,20 @@ export default function ApiKeysSettings() {
           </p>
         </div>
         {keys !== null && !block && (
-          <button
-            type="button"
-            className="nm-btn nm-btn--primary nm-btn--sm"
-            onClick={() => {
-              show({ what: 'edit', key: null });
-            }}
-          >
-            {t('Түлхүүр үүсгэх')}
-          </button>
+          <div className="kr-links">
+            <Link href="/settings/api-keys/reads" className="nm-btn nm-btn--secondary nm-btn--sm">
+              {t('Уншилтын бүртгэл')}
+            </Link>
+            <button
+              type="button"
+              className="nm-btn nm-btn--primary nm-btn--sm"
+              onClick={() => {
+                show({ what: 'edit', key: null });
+              }}
+            >
+              {t('Түлхүүр үүсгэх')}
+            </button>
+          </div>
         )}
       </header>
       <p className="settings-main__notice" role="status" aria-live="polite">

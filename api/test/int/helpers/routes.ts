@@ -53,7 +53,7 @@ export function declaredRoutes(): DeclaredRoute[] {
         path,
         module,
         driver: src.includes('@ForDriver()'),
-        keyScope: /@AllowApiKey\('([^']*)'\)/.exec(before + after)?.[1] ?? null,
+        keyScope: /@AllowApiKey\('([^']*)'[,)]/.exec(before + after)?.[1] ?? null,
         supportView: (before + after).includes('@SupportView()'),
         open: /@Public\(\)/.test(before + after) || /@Public\(\)\n(?:@.*\n)*(?:export )?class/.test(src),
       });
