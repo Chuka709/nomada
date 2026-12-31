@@ -34,6 +34,20 @@ describe('daySummary', () => {
     expect(d.km).toBeCloseTo(3.34, 1);
     expect(d.drivingMs).toBe(3 * MIN);
   });
+  it('зогсож байхдаа хэлбэлзсэн GPS километрт орохгүй', () => {
+    const d = daySummary(
+      track([
+        [0, 47.9, 60],
+        [1, 47.91, 0],
+        [2, 47.9105, 0],
+        [3, 47.91, 0],
+        [10, 47.9105, 0],
+        [11, 47.92, 60],
+      ]),
+    );
+    // 0 → 1 ба 10 → 11 мин л явсан.
+    expect(d.km).toBeCloseTo(1.11 + 1.06, 1);
+  });
   it('хоосон өдөр — тэг', () => {
     expect(daySummary(track([]))).toEqual({ km: 0, drivingMs: 0 });
   });

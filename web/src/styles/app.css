@@ -7234,3 +7234,153 @@ label.rt-free__row {
     min-height: 40px;
   }
 }
+
+/* Машины нэгдсэн хуудас: зүүн талд өдрийн түүх, баруунд одоогийн байдал, анхааруулга, баримт. */
+.unit-view {
+  height: 100%;
+  overflow: auto;
+  background: var(--surface);
+}
+.unit-view__msg {
+  padding: var(--space-6);
+}
+.unit-view__in {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+.unit-view h2 {
+  margin: 0 0 var(--space-2);
+  font: 600 16px/24px var(--font-sans);
+}
+.unit-view__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.unit-view__head > div:nth-of-type(1) {
+  min-width: 0;
+}
+.unit-view__head h1 {
+  margin: 0;
+  font: 600 24px/32px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.unit-view__head p {
+  margin: 0;
+}
+.unit-view__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.unit-view__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: var(--space-6) var(--space-8);
+  padding-top: var(--space-5);
+}
+.unit-view__side {
+  display: grid;
+  gap: var(--space-6);
+}
+.unit-view__dayhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.unit-view__dayhead h2 {
+  margin: 0;
+}
+.unit-view__pager {
+  display: flex;
+  gap: var(--space-1);
+}
+.unit-view__story {
+  max-width: 60ch;
+  margin: var(--space-3) 0 var(--space-4);
+  font-size: 16px;
+  line-height: 24px;
+}
+.unit-view__lines,
+.unit-view__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.unit-view__lines li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.unit-view__lines li > div {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.unit-view__lines time {
+  color: var(--ink-muted);
+}
+.unit-view__lines li[data-kind='trip'] .nm-strong {
+  font-weight: 400;
+}
+.unit-view__list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.unit-view__list li > :last-child {
+  flex: none;
+}
+.unit-view__list li[data-state='expired'] > :last-child,
+.unit-view__warn[data-level='expired'] {
+  color: var(--danger);
+}
+.unit-view__warn {
+  margin: var(--space-2) 0 0;
+}
+.unit-view__side .drv-row {
+  margin-top: var(--space-3);
+}
+@media (max-width: 860px) {
+  .unit-view__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Утсанд: одоо хаана байгаа, өдрийн түүх, дараа нь бусад нь. */
+  .unit-view__side {
+    display: contents;
+  }
+  .unit-view__side > :first-child {
+    order: -1;
+  }
+}
+@media (max-width: 640px) {
+  .unit-view__in {
+    padding: var(--space-4);
+  }
+  .unit-view__acts {
+    width: 100%;
+    margin: 0;
+  }
+  .unit-view__acts > a {
+    flex: 1 1 40%;
+  }
+  .unit-view__list li {
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .unit-view__list a {
+    padding-block: var(--space-3);
+  }
+}

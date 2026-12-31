@@ -197,13 +197,18 @@ export interface TrackStats {
   durationMs: number;
 }
 
-export function trackStats(tr: Track): TrackStats {
+/** Зогссон үеийн GPS-ийн хэлбэлзэл явсан зай биш: километр нь тайлан, машины хуудастай ижил гарна. */
+export function trackStats(tr: Track, stops: readonly Stop[] = findStops(tr)): TrackStats {
   let d = 0;
   let max = -1;
+  let next = 0;
   for (let i = 0; i < tr.length; i++) {
     const s = tr.speed[i] ?? Number.NaN;
     if (s > max) max = s;
-    if (i > 0) d += haversineKm(tr.lat[i - 1] ?? 0, tr.lon[i - 1] ?? 0, tr.lat[i] ?? 0, tr.lon[i] ?? 0);
+    while (i > (stops[next]?.i1 ?? Infinity)) next += 1;
+    // (i − 1 → i) хэрчим зогсолтын дотор.
+    const still = i > (stops[next]?.i0 ?? Infinity);
+    if (i > 0 && !still) d += haversineKm(tr.lat[i - 1] ?? 0, tr.lon[i - 1] ?? 0, tr.lat[i] ?? 0, tr.lon[i] ?? 0);
   }
   return {
     distanceKm: d,

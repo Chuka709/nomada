@@ -329,7 +329,7 @@ function Row({
           )}
           {canEdit && (
             <Link
-              href={`/units/${rec.id}`}
+              href={`/units/${rec.id}/edit`}
               className="nm-btn nm-btn--secondary nm-btn--sm"
               aria-label={t('{0}: төхөөрөмж', rec.name)}
             >

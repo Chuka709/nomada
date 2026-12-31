@@ -10,7 +10,8 @@ export type Source<T> =
   | { state: 'loading' }
   /** `failed` — сүүлийн шинэчлэлт амжилтгүй, өмнөх өгөгдөл хэвээр. */
   | { state: 'ready'; data: T; at: number; failed: boolean }
-  | { state: 'failed' }
+  /** `status` — серверийн хариу байсан бол. */
+  | { state: 'failed'; status?: number | undefined }
   /** Эрхгүй эсвэл модуль нь унтраалттай: хэсэг огт харагдахгүй. */
   | { state: 'hidden' }
   | { state: 'blocked'; block: TenantBlock };
@@ -24,7 +25,9 @@ export const isForbidden = (err: unknown): boolean =>
 export function afterError<T>(err: unknown, old: Source<T>): Source<T> {
   if (err instanceof TenantBlockedError) return { state: 'blocked', block: err.block };
   if (isForbidden(err)) return { state: 'hidden' };
-  return old.state === 'ready' ? { ...old, failed: true } : { state: 'failed' };
+  return old.state === 'ready'
+    ? { ...old, failed: true }
+    : { state: 'failed', status: err instanceof GeofencesError ? err.status : undefined };
 }
 
 /** `load` тогтмол функц байна (модулийн түвшинд). */

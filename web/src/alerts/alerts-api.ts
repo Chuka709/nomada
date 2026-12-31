@@ -95,6 +95,7 @@ export interface AlertQuery {
   status?: StatusFilter;
   severity?: Alert['severity'] | undefined;
   rule_id?: string | undefined;
+  unit_id?: string;
   from?: string | undefined;
   after?: string | undefined;
   limit?: number;

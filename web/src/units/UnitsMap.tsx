@@ -2,10 +2,10 @@
 // Суурь газрын зураг + машины давхарга. Төлөвийг `useLiveUnits` store-д хийнэ; газрын зураг store-ийг шууд сонсоно.
 import { t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { GeofenceToggle } from '@/geofences/GeofenceToggle';
-import { StartCard } from '@/help/StartCard';
 import MongoliaMap from '@/map/MongoliaMap';
 import { IfModule } from '@/shell/ModuleGate';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
@@ -20,6 +20,9 @@ import { Sheet } from '@/ui/Sheet';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
 import { createUnitsStore } from './units-store';
 import { useLiveUnits } from './use-live-units';
+
+// Зөвхөн шинэ байгууллагад харагдана: бусдад хуудасны хэмжээг ихэсгэхгүй.
+const StartCard = dynamic(() => import('@/help/StartCard').then((m) => m.StartCard), { ssr: false });
 
 // Газрын зургийн сонголтууд хөтөчид (localStorage). Сервер дээр үргэлж анхдагч утга — hydration-ийн дараа
 // хадгалсныг уншина.
