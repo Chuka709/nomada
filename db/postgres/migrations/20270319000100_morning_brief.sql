@@ -242,19 +242,22 @@ CREATE FUNCTION app.morning_brief_backlog() RETURNS TABLE (pending bigint, oldes
     FROM public.morning_briefs m WHERE m.state = 'pending'
 $$;
 
-DO $$
-DECLARE
-  f regprocedure;
-BEGIN
-  GRANT CREATE ON SCHEMA app TO gps_reports_writer;
-  FOREACH f IN ARRAY ARRAY['app.morning_briefs_due()', 'app.morning_brief_tenants()', 'app.queue_morning_briefs(uuid, uuid[])',
-                           'app.morning_brief_content(uuid, uuid, uuid[])', 'app.claim_morning_briefs(integer)',
-                           'app.finish_morning_brief(uuid, uuid, date, integer, boolean, boolean, text)', 'app.morning_brief_backlog()']::regprocedure[] LOOP
-    EXECUTE format('ALTER FUNCTION %s OWNER TO gps_reports_writer', f);
-    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
-  END LOOP;
-  REVOKE CREATE ON SCHEMA app FROM gps_reports_writer;
-END $$;
+GRANT CREATE ON SCHEMA app TO gps_reports_writer;
+ALTER FUNCTION app.morning_briefs_due() OWNER TO gps_reports_writer;
+ALTER FUNCTION app.morning_brief_tenants() OWNER TO gps_reports_writer;
+ALTER FUNCTION app.queue_morning_briefs(uuid, uuid[]) OWNER TO gps_reports_writer;
+ALTER FUNCTION app.morning_brief_content(uuid, uuid, uuid[]) OWNER TO gps_reports_writer;
+ALTER FUNCTION app.claim_morning_briefs(integer) OWNER TO gps_reports_writer;
+ALTER FUNCTION app.finish_morning_brief(uuid, uuid, date, integer, boolean, boolean, text) OWNER TO gps_reports_writer;
+ALTER FUNCTION app.morning_brief_backlog() OWNER TO gps_reports_writer;
+REVOKE CREATE ON SCHEMA app FROM gps_reports_writer;
+REVOKE EXECUTE ON FUNCTION app.morning_briefs_due(),
+  app.morning_brief_tenants(),
+  app.queue_morning_briefs(uuid, uuid[]),
+  app.morning_brief_content(uuid, uuid, uuid[]),
+  app.claim_morning_briefs(integer),
+  app.finish_morning_brief(uuid, uuid, date, integer, boolean, boolean, text),
+  app.morning_brief_backlog() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.morning_brief_tenants(), app.queue_morning_briefs(uuid, uuid[]) TO gps_reports;
 GRANT EXECUTE ON FUNCTION app.claim_morning_briefs(integer), app.morning_brief_backlog(),
   app.finish_morning_brief(uuid, uuid, date, integer, boolean, boolean, text) TO gps_notify;
