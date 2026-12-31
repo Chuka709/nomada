@@ -7,7 +7,8 @@ import { seal, unseal } from './seal';
 
 /** Ажилтны session: серверийн хуудсууд уншина. */
 export const SESSION_COOKIE = STAFF.sessionCookie;
-export const AUTH_TX_TTL_SEC = 10 * 60;
+/** Keycloak-ийн нэвтрэх хуудасны хугацаатай (30 минут) тэнцүү: нууц үг солих, апп холбох удаан байж болно. */
+export const AUTH_TX_TTL_SEC = 30 * 60;
 /** Хөтчүүд 4096 байтаас том cookie-г чимээгүй хаядаг — эрт, ойлгомжтой алдаа өгнө. */
 const MAX_COOKIE_BYTES = 3900;
 

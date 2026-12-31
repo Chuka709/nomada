@@ -5668,6 +5668,23 @@ label.rt-free__row {
 .blocked__link {
   margin-top: var(--space-4);
 }
+.login-failed .login-failed__more {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+}
+.login-failed__more a {
+  color: var(--brand);
+}
+/* Утас: хуруугаар дарахад том. */
+@media (max-width: 640px) {
+  .login-failed .blocked__link {
+    width: 100%;
+    min-height: 48px;
+  }
+}
 /* Утас: үнэ, товч хажуу тийш нуугдахгүй. */
 @media (max-width: 640px) {
   .bl-table thead {
