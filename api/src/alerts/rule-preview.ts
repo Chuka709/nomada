@@ -15,9 +15,10 @@ import { ClickHouseClient, ClickHouseUnavailableError } from '../clickhouse/clic
 import { historyError } from '../history/history-error';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { type Episode, evaluateSteps, usesSignals } from './evaluate';
+import { type Episode, evaluateSteps, type Point, usesSignals } from './evaluate';
 import { readRulePoints, SPAN } from './rule-points';
 import type { RuleLogic } from './rule-schema';
+import { type ThresholdAxis, thresholdAxis, withThreshold } from './rule-thresholds';
 import type { SensorFormula } from '../sensors/sensor';
 import { unblocked } from './unblocked';
 import { type GeofenceShape, toShape } from './zones';
@@ -31,6 +32,8 @@ const EXAMPLES = 50;
 const PARALLEL = 4;
 /** Вэбийн proxy 10 секундэд таслана: түүнээс өмнө ойлгомжтой хариу өгнө. */
 const MAX_WORK_MS = 8_000;
+/** Босгоны харьцуулалт энэ хугацаанаас хэтэрвэл түүнийг л орхино, туршилтын дүн хэвээр. */
+const MAX_ADVICE_MS = 6_000;
 
 // Харагдах машинаас дүрмийн хүрээнд орох нь; олон бол id-ийн hash-аар тогтмол түүвэр.
 // $7: дүрмийн мэдрэгчийн нэрс, $8: дүрэм биелж болохын тулд машинд хэд нь байх ёстой. Биелж болох машин түрүүлж түүвэрт орно.
@@ -55,7 +58,7 @@ const ZONES_SQL = `SELECT f.kind, ST_AsGeoJSON(f.geometry, 7)::json AS geometry,
             WHERE m.tenant_id = $1 AND m.geofence_id = f.id AND m.group_id = ANY($3::uuid[])))
    LIMIT $4`;
 // Мэдрэгчийн нөхцөл бүрд машин тус бүрийн ижил нэртэй мэдрэгч (stream-ийн RuleBook.sensor-той ижил).
-const SENSORS_SQL = `SELECT unit_id::text AS unit_id, lower(name) AS name, sources, only_ignition_on, calibrations
+const SENSORS_SQL = `SELECT unit_id::text AS unit_id, lower(name) AS name, kind = 'digital' AS digital, sources, only_ignition_on, calibrations
     FROM unit_sensors WHERE tenant_id = $1 AND unit_id = ANY($2::uuid[]) AND lower(name) = ANY($3::text[])`;
 const TZ_SQL = 'SELECT timezone FROM tenants WHERE id = $1';
 
@@ -67,6 +70,7 @@ const CountRow = z.object({ id: z.string(), n: z.coerce.number() });
 interface SensorRow extends SensorFormula {
   unit_id: string;
   name: string;
+  digital: boolean;
 }
 interface UnitRow {
   id: string;
@@ -76,6 +80,28 @@ interface UnitRow {
   /** Мэдрэгчээрээ дүрэм биелж болох машин. */
   fit: boolean;
   without_sensor: number;
+}
+
+interface Thresholds {
+  kind: ThresholdAxis['kind'];
+  /** Хязгаар нь аль нөхцөлийнх (`conditions`-ийн дугаар). null: `min_duration_s`. */
+  condition: number | null;
+  current: number;
+  options: { value: number; alerts: number }[];
+}
+class OutOfTime extends Error {}
+
+/** Одоогийн хязгаарын тоо нь туршилтын дүн өөрөө. Амжихгүй бол null: дутуу харьцуулалт төөрөгдүүлнэ. */
+async function compare(axis: ThresholdAxis, alerts: number, count: (value: number) => Promise<number>): Promise<Thresholds | null> {
+  const { kind, condition, current, values } = axis;
+  const options: Thresholds['options'] = [];
+  try {
+    for (const value of values) options.push({ value, alerts: value === current ? alerts : await count(value) });
+  } catch (err) {
+    if (err instanceof OutOfTime) return null;
+    throw err;
+  }
+  return { kind, condition, current, options };
 }
 
 export interface PreviewView {
@@ -90,6 +116,8 @@ export interface PreviewView {
   /** Дүрмийн мэдрэгчүүдийн аль нэг нь байхгүй машин, хүрээнд орох бүхнээс. */
   units_without_sensor: number;
   alerts_total: number;
+  /** Ойролцоох хязгаар бүрд гарах байсан анхааруулга, ижил машин, ижил хугацаанд. null: тохирох хязгааргүй эсвэл амжаагүй. */
+  thresholds: Thresholds | null;
   units: { unit_id: string; name: string; alerts: number }[];
   /** Хамгийн сүүлийн жишээнүүд. */
   examples: {
@@ -169,23 +197,38 @@ export class RulePreview {
 
     const usesTowing = rule.conditions.some((c) => c.type === 'towing');
     const usesIgnition = usesTowing || rule.conditions.some((c) => c.type === 'ignition');
-    const deadline = Date.now() + MAX_WORK_MS;
+    const started = Date.now();
+    const deadline = started + MAX_WORK_MS;
     const inTime = (): void => {
       if (Date.now() > deadline) {
         throw new UnprocessableEntityException('Туршихад хэт их тооцоо шаардлаа. Цөөн машин эсвэл цөөн геозон сонгоно уу');
       }
     };
-    const found: { unit: UnitRow; hasIgnition: boolean; episodes: Episode[] }[] = [];
+    const found: { unit: UnitRow; hasIgnition: boolean; points: Point[]; episodes: Episode[] }[] = [];
     const queue = [...picked];
     const worker = async (): Promise<void> => {
       for (let u = queue.shift(); u; u = queue.shift()) {
         const own = limits.map((name) => sensors.get(`${u.id} ${name}`));
         const points = await readRulePoints(this.ch, { ...params, unit: u.id }, own, u.ignition, MAX_POINTS);
         const hasIgnition = points.some((r) => (usesTowing ? r.ign === true : r.ign !== null));
-        found.push({ unit: u, hasIgnition, episodes: await unblocked(evaluateSteps(points, rule, zones, timezone, to), inTime) });
+        found.push({ unit: u, hasIgnition, points, episodes: await unblocked(evaluateSteps(points, rule, zones, timezone, to), inTime) });
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
+    const alerts_total = found.reduce((n, f) => n + f.episodes.length, 0);
+
+    const digital = new Set([...sensors.values()].filter((x) => x.digital).map((x) => x.name));
+    const axis = found.length === 0 ? null : thresholdAxis(rule, digital);
+    const adviceInTime = (): void => {
+      if (Date.now() - started > MAX_ADVICE_MS) throw new OutOfTime();
+    };
+    const count = async (value: number, a: ThresholdAxis): Promise<number> => {
+      const changed = withThreshold(rule, a, value);
+      let n = 0;
+      for (const f of found) n += (await unblocked(evaluateSteps(f.points, changed, zones, timezone, to), adviceInTime)).length;
+      return n;
+    };
+    const thresholds = axis && (await compare(axis, alerts_total, (v) => count(v, axis)));
 
     return {
       from: new Date(from).toISOString(),
@@ -194,7 +237,8 @@ export class RulePreview {
       units_checked: picked.length,
       units_without_ignition: usesIgnition ? found.filter((f) => !f.hasIgnition).length : 0,
       units_without_sensor: units[0]?.without_sensor ?? 0,
-      alerts_total: found.reduce((n, f) => n + f.episodes.length, 0),
+      alerts_total,
+      thresholds,
       units: found
         .map((f) => ({ unit_id: f.unit.id, name: f.unit.name, alerts: f.episodes.length }))
         .sort((a, b) => b.alerts - a.alerts || a.name.localeCompare(b.name, 'mn')),

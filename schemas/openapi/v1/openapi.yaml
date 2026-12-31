@@ -15196,6 +15196,34 @@ components:
           type: integer
           minimum: 0
           description: Тооцсон машинуудад гарах байсан анхааруулга.
+        thresholds:
+          description: |
+            Ойролцоох хязгаар бүрд гарах байсан анхааруулга, ижил машин, ижил хугацаанд. `null` бол дүрэмд тохирох хязгаар алга
+            эсвэл тооцоо хугацаандаа амжаагүй.
+          type: [object, 'null']
+          required: [kind, condition, current, options]
+          properties:
+            kind:
+              type: string
+              enum: [speed, sensor, duration]
+              description: '`speed`: `over_kmh`, `sensor`: `value`, `duration`: `min_duration_s`.'
+            condition:
+              type: [integer, 'null']
+              description: '`conditions`-ийн дугаар, 0-ээс. `duration` бол `null`.'
+            current:
+              type: number
+            options:
+              type: array
+              description: Одоогийн хязгаарыг оролцуулаад, өсөхөөр.
+              items:
+                type: object
+                required: [value, alerts]
+                properties:
+                  value:
+                    type: number
+                  alerts:
+                    type: integer
+                    minimum: 0
         units:
           type: array
           items:

@@ -35,6 +35,7 @@ interface Rule {
   scope: { all: boolean; unit_ids: string[]; group_ids: string[] };
 }
 interface Preview {
+  thresholds: { kind: string; condition: number | null; current: number; options: { value: number; alerts: number }[] } | null;
   units_total: number;
   units_checked: number;
   units_without_ignition: number;
@@ -355,6 +356,15 @@ describe('/v1/alert-rules/preview', () => {
     expect(r.examples.find((e) => e.unit_id === hidden.id)?.ended_at).toBeNull();
     expect((await run({ scope: both, conditions: [{ type: 'speed', over_kmh: 97 }], min_duration_s: 0 })).alerts_total).toBe(1);
     expect(await list()).toEqual([]);
+  });
+
+  it('ойролцоох хязгаар бүрийн тоо нь тэр хязгаараар туршсантай ижил', async () => {
+    const speed = (over_kmh: number): Record<string, unknown> => ({ scope: both, conditions: [{ type: 'speed', over_kmh }], min_duration_s: 0 });
+    const r = await run(speed(80));
+    expect(r.thresholds).toMatchObject({ kind: 'speed', condition: 0, current: 80 });
+    expect(r.thresholds?.options.map((o) => o.value)).toEqual([60, 70, 80, 90, 100]);
+    for (const o of r.thresholds?.options ?? []) expect((await run(speed(o.value))).alerts_total, String(o.value)).toBe(o.alerts);
+    expect(r.thresholds?.options.at(-1)?.alerts).toBeLessThan(r.alerts_total);
   });
 
   it('хязгаарлагдсан хэрэглэгчийн бүлэгт далд машин орохгүй; мэдрэгчгүй машинд асаалт ажиллахгүй', async () => {

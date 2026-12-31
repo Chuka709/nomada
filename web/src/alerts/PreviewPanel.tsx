@@ -1,11 +1,13 @@
 'use client';
 
 // Дүрмийг сүүлийн 7 хоногийн түүхээр туршсан дүн.
+import type { ReactNode } from 'react';
 import { localeTag, t } from '@/i18n/t';
 import { dateTime, userZone } from '@/ui/zone';
 import { speedText } from '@/ui/units';
-import { durationText, verdict } from './rule-form';
+import { advisedThreshold, durationText, type Thresholds, verdict } from './rule-form';
 import type { Preview } from './rules-api';
+import { ThresholdList } from './ThresholdList';
 
 const number = (n: number): string => n.toLocaleString(localeTag(), { maximumFractionDigits: n < 10 ? 1 : 0 });
 const when = (iso: string): string => dateTime(Date.parse(iso), userZone()).slice(5, 16);
@@ -19,7 +21,9 @@ export function PreviewPanel({
   stale,
   busy,
   disabled,
+  label,
   onRun,
+  onThreshold,
 }: {
   result: Preview | null;
   /** Холболт тасрах дүрэм: түүхэнд зөвхөн цагийн завсар үлддэг. */
@@ -28,7 +32,9 @@ export function PreviewPanel({
   stale: boolean;
   busy: boolean;
   disabled: boolean;
+  label: (x: Thresholds, value: number) => string;
   onRun: () => void;
+  onThreshold: (x: Thresholds, value: number) => void;
 }) {
   return (
     <aside className="ar-preview" aria-label={t('Түүхээр турших')}>
@@ -42,7 +48,21 @@ export function PreviewPanel({
         {result && (
           <div className={stale ? 'ar-result is-stale' : 'ar-result'}>
             {stale && <p className="ar-stale">{t('Дүрэм өөрчлөгдсөн. Дахин туршина уу')}</p>}
-            <Result r={result} />
+            <Result r={result}>
+              {result.thresholds && (
+                <ThresholdList
+                  key={result.to}
+                  x={result.thresholds}
+                  days={(Date.parse(result.to) - Date.parse(result.from)) / 86_400_000}
+                  advised={advisedThreshold(result)}
+                  label={(value) => (result.thresholds ? label(result.thresholds, value) : '')}
+                  disabled={disabled || stale}
+                  onPick={(value) => {
+                    if (result.thresholds) onThreshold(result.thresholds, value);
+                  }}
+                />
+              )}
+            </Result>
           </div>
         )}
       </div>
@@ -50,7 +70,7 @@ export function PreviewPanel({
   );
 }
 
-function Result({ r }: { r: Preview }) {
+function Result({ r, children }: { r: Preview; children: ReactNode }) {
   const v = verdict(r);
   if (!v) {
     return (
@@ -103,6 +123,7 @@ function Result({ r }: { r: Preview }) {
       {r.alerts_total === 0 && (
         <p className="nm-muted">{t('Нэг ч удаа биелээгүй. Нөхцөл хэт хатуу эсэхийг шалгаарай.')}</p>
       )}
+      {children}
       {top.length > 0 && (
         <>
           <h3>{t('Машинаар')}</h3>
