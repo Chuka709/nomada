@@ -5,8 +5,10 @@ import { t as tr } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 import { ReportCharts } from './ReportCharts';
 import ReportMap, { type Focus } from './ReportMap';
+import { inMiles } from '@/ui/units';
 import { zoneLabel } from '@/ui/zone';
-import { cellText, dateTime, errorText, isNumeric, number, period, pointOf, scopeText } from './report-format';
+import { runName } from './goals';
+import { cellText, dateTime, errorText, isNumeric, isOpen, number, period, pointOf, scopeText } from './report-format';
 import { downloadFile, getPage, type ReportPage, type ReportRun, type ReportTable } from './reports-api';
 
 type View = 'table' | 'chart' | 'map';
@@ -19,12 +21,16 @@ const VIEWS: { key: View; label: string }[] = [
 export function ReportResult({
   run,
   onCancel,
-  onNew,
+  onAgain,
+  onRepeat,
   onError,
 }: {
   run: ReportRun;
   onCancel: () => void;
-  onNew: () => void;
+  /** Маягтыг энэ тайлангийн сонголтоор нээнэ. */
+  onAgain: () => void;
+  /** Ижил өдрүүдээр шууд. */
+  onRepeat: () => Promise<void>;
   onError: (err: unknown) => string;
 }) {
   const tables = run.result?.tables ?? [];
@@ -34,6 +40,10 @@ export function ReportResult({
   const [focus, setFocus] = useState<Focus | null>(null);
   const [busy, setBusy] = useState<'xlsx' | 'pdf' | 'csv' | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [repeating, setRepeating] = useState(false);
+  const made = run.result?.measures?.distance;
+  const otherUnit =
+    made !== undefined && (made === 'mi') !== inMiles() ? (made === 'mi' ? tr('миль') : tr('км')) : null;
 
   const download = async (format: 'xlsx' | 'pdf' | 'csv'): Promise<void> => {
     if (!table || busy) return;
@@ -43,7 +53,7 @@ export function ReportResult({
       const url = URL.createObjectURL(await downloadFile(run.id, format, table.key));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${format === 'csv' ? table.title : tr('Тайлан#нэг')} ${period(run)}.${format}`;
+      a.download = `${format === 'csv' ? table.title : runName(run)} ${period(run)}.${format}`;
       a.click();
       setTimeout(() => {
         URL.revokeObjectURL(url);
@@ -59,48 +69,56 @@ export function ReportResult({
     <section className="rep-run" aria-labelledby="rep-title">
       <header className="nm-pagehead rep-run__head">
         <div>
-          <h1 id="rep-title">{scopeText(run.scope_label)}</h1>
+          <h1 id="rep-title">{runName(run)}</h1>
           <p className="nm-muted rep-run__meta">
             {tr(
-              '{0} · {1} машин · {2}{3}',
+              '{0} · {1} · {2} машин · {3}{4}',
               period(run),
+              scopeText(run.scope_label),
               number(run.units_total, 0),
               zoneLabel(run.timezone, Date.parse(run.created_at)),
               run.schedule_name !== null && tr(' · «{0}» хуваариар', run.schedule_name),
             )}
           </p>
         </div>
-        {table && (
+        {!isOpen(run) && (
           <div className="units-page__actions">
-            <button
-              type="button"
-              className="nm-btn nm-btn--secondary"
-              disabled={busy !== null}
-              title={tr('Зөвхөн «{0}» хүснэгт', table.title)}
-              onClick={() => void download('csv')}
-            >
-              {busy === 'csv' ? tr('Татаж байна…') : 'CSV'}
+            <button type="button" className="nm-btn nm-btn--secondary" onClick={onAgain}>
+              {tr('Дахин гаргах')}
             </button>
-            {run.result?.pdf && (
-              <button
-                type="button"
-                className="nm-btn nm-btn--secondary"
-                disabled={busy !== null}
-                title={tr('Хэвлэх хувилбар: график, хүснэгт')}
-                onClick={() => void download('pdf')}
-              >
-                {busy === 'pdf' ? tr('Татаж байна…') : 'PDF'}
-              </button>
+            {table && (
+              <>
+                <button
+                  type="button"
+                  className="nm-btn nm-btn--secondary"
+                  disabled={busy !== null}
+                  title={tr('Зөвхөн «{0}» хүснэгт', table.title)}
+                  onClick={() => void download('csv')}
+                >
+                  {busy === 'csv' ? tr('Татаж байна…') : 'CSV'}
+                </button>
+                {run.result?.pdf && (
+                  <button
+                    type="button"
+                    className="nm-btn nm-btn--secondary"
+                    disabled={busy !== null}
+                    title={tr('Хэвлэх хувилбар: график, хүснэгт')}
+                    onClick={() => void download('pdf')}
+                  >
+                    {busy === 'pdf' ? tr('Татаж байна…') : 'PDF'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="nm-btn nm-btn--primary"
+                  disabled={busy !== null}
+                  title={tr('Бүх хүснэгт нэг файлд')}
+                  onClick={() => void download('xlsx')}
+                >
+                  {busy === 'xlsx' ? tr('Татаж байна…') : tr('Excel татах')}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              className="nm-btn nm-btn--primary"
-              disabled={busy !== null}
-              title={tr('Бүх хүснэгт нэг файлд')}
-              onClick={() => void download('xlsx')}
-            >
-              {busy === 'xlsx' ? tr('Татаж байна…') : tr('Excel татах')}
-            </button>
           </div>
         )}
       </header>
@@ -108,6 +126,27 @@ export function ReportResult({
       {fileError && (
         <div className="nm-notice nm-notice--danger rep-run__notice" role="alert">
           <div>{fileError}</div>
+        </div>
+      )}
+
+      {otherUnit && (
+        <div className="nm-notice nm-notice--info rep-run__notice" role="status">
+          <div>
+            {tr('Энэ тайлан {0} нэгжээр гарсан. Гарсны дараа хэмжих нэгжээ сольсон байна.', otherUnit)}{' '}
+            <button
+              type="button"
+              className="nm-btn nm-btn--ghost nm-btn--sm"
+              disabled={repeating}
+              onClick={() => {
+                setRepeating(true);
+                void onRepeat().finally(() => {
+                  setRepeating(false);
+                });
+              }}
+            >
+              {tr('Одоогийн нэгжээр дахин гаргах')}
+            </button>
+          </div>
         </div>
       )}
 
@@ -173,7 +212,7 @@ export function ReportResult({
           )}
         </>
       ) : (
-        <Waiting run={run} onCancel={onCancel} onNew={onNew} />
+        <Waiting run={run} onCancel={onCancel} />
       )}
     </section>
   );
@@ -211,7 +250,7 @@ function Remarks({ run }: { run: ReportRun }) {
   );
 }
 
-function Waiting({ run, onCancel, onNew }: { run: ReportRun; onCancel: () => void; onNew: () => void }) {
+function Waiting({ run, onCancel }: { run: ReportRun; onCancel: () => void }) {
   if (run.status === 'queued' || run.status === 'running') {
     return (
       <div className="rep-wait" role="status">
@@ -234,9 +273,6 @@ function Waiting({ run, onCancel, onNew }: { run: ReportRun; onCancel: () => voi
     <div className="rep-wait">
       <p className="rep-wait__title">{run.status === 'cancelled' ? tr('Тайланг цуцалсан') : tr('Тайлан гарсангүй')}</p>
       {run.status === 'failed' && <p className="nm-muted">{errorText(run.error)}</p>}
-      <button type="button" className="nm-btn nm-btn--secondary" onClick={onNew}>
-        {tr('Шинэ тайлан')}
-      </button>
     </div>
   );
 }

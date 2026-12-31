@@ -114,6 +114,8 @@ describe('API', () => {
   const run = {
     id: 'r',
     tables: ['trips'],
+    name: null,
+    order: { scope: { all: true, unit_ids: [], group_ids: [] }, speed_limit_kmh: 80, geofence_ids: [] },
     schedule_name: null,
     scope_label: 'Бүх машин',
     units_total: 5,

@@ -168,6 +168,14 @@ export interface TemplateInput extends Pick<
 }
 const Run = z.object({
   id: z.string(),
+  /** Захиалахад өгсөн нэр. */
+  name: z.string().nullable(),
+  /** Дахин гаргах сонголт. */
+  order: z.object({
+    scope: z.object({ all: z.boolean(), unit_ids: z.array(z.string()), group_ids: z.array(z.string()) }),
+    speed_limit_kmh: z.number(),
+    geofence_ids: z.array(z.string()),
+  }),
   tables: z.array(z.string()),
   /** Хуваариар гарсан бол загварын нэр. */
   schedule_name: z.string().nullable(),
@@ -181,6 +189,8 @@ const Run = z.object({
   error: z.string().nullable(),
   result: z
     .object({
+      /** Хүснэгтийн утгын нэгж; хуучин тайланд алга. */
+      measures: z.object({ distance: z.enum(['km', 'mi']) }).optional(),
       units: z.number(),
       units_hidden: z.number(),
       units_without_data: z.number(),
@@ -198,6 +208,7 @@ const Run = z.object({
 });
 export type ReportRun = z.infer<typeof Run>;
 export interface ReportOrder {
+  name?: string;
   tables: TableKey[];
   scope: { all: boolean; unit_ids: string[]; group_ids: string[] };
   from_date: string;

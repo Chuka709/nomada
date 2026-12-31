@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LANGUAGES } from '../i18n/t';
+import { Measures } from '../common/measures';
 import type { Cell } from './tables';
 
 /** Дэлгэцийн нэг хуудас = S3-ийн нэг объект: API тайлан бүхэлд нь уншихгүй. */
@@ -38,6 +39,8 @@ export type SensorChart = z.infer<typeof SensorChart>;
 export const ReportResult = z.object({
   /** Хүснэгт, багана, тайлбар, файлын хэл: гаргах үед захиалагчийн сонгосон. */
   language: z.enum(LANGUAGES).default('mn'),
+  /** Хүснэгтийн утга ямар нэгжээр гарсан: гаргах үед захиалагчийн сонгосон. Хуучин тайланд алга. */
+  measures: Measures.optional(),
   units: z.number(),
   units_hidden: z.number(),
   units_without_data: z.number(),

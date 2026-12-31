@@ -113,6 +113,37 @@ afterAll(async () => {
   await owner.end();
 });
 
+describe('нэр, дахин гаргах сонголт', () => {
+  it('нэр, хүрээ, хязгаар хадгалагдаж буцна; нэргүй бол null', async () => {
+    const zone = (await owner.query<{ id: string }>('SELECT id::text AS id FROM geofences WHERE tenant_id = $1 LIMIT 1', [t.tenant.id])).rows[0]?.id;
+    const zones = zone === undefined ? [] : [zone];
+    const a = await create(boss, { name: '  Арваннэгдүгээр сар ', tables: ['speeding', 'geofence_visits'], speed_limit_kmh: 60, geofence_ids: zones });
+    expect(a).toMatchObject({ name: 'Арваннэгдүгээр сар', order: { scope: { all: false, unit_ids: [seen.id], group_ids: [] }, speed_limit_kmh: 60, geofence_ids: zones } });
+    const b = await create(boss, { scope: { all: true } });
+    expect(b).toMatchObject({ name: null, order: { scope: { all: true, unit_ids: [], group_ids: [] }, speed_limit_kmh: 80, geofence_ids: [] } });
+    const list = ((await api.get(RUNS, boss)).json() as { data: RunView[] }).data;
+    expect(list.map((r) => r.name)).toEqual([null, 'Арваннэгдүгээр сар']);
+  });
+  it('сонголтгүй хуучин тайланг тухайн үеийн машинаар нь', async () => {
+    const a = await create(boss);
+    await owner.query(`UPDATE report_runs SET options = '{}' WHERE id = $1`, [a.id]);
+    expect((await get(boss, a.id)).order.scope).toEqual({ all: false, unit_ids: [seen.id], group_ids: [] });
+    await owner.query(`UPDATE report_runs SET scope_label = 'Бүх машин' WHERE id = $1`, [a.id]);
+    expect((await get(boss, a.id)).order.scope).toEqual({ all: true, unit_ids: [], group_ids: [] });
+  });
+  it('хоосон, урт нэр 400', async () => {
+    for (const name of [' ', 'x'.repeat(101)]) expect((await api.post(RUNS, boss, order({ name }))).statusCode).toBe(400);
+  });
+  it('файлын нэрэнд орж, нэгж нь үр дүнд бичигдэнэ', async () => {
+    await start();
+    const a = await create(boss, { name: 'Миний тайлан' });
+    const done = await until(boss, a.id, 'done');
+    expect(done.result?.measures).toEqual({ distance: 'km', volume: 'l' });
+    const f = await api.get(`${RUNS}/${a.id}/file?format=xlsx`, boss);
+    expect(decodeURIComponent(String(f.headers['content-disposition']))).toContain('Миний тайлан 2026-11-02');
+  });
+});
+
 describe('загвар', () => {
   const URL = '/v1/reports/templates';
   const body = (x: object = {}) => ({ name: 'Сарын гүйлт', period: 'month', tables: ['summary'], scope: { all: true }, ...x });

@@ -35,6 +35,7 @@ const Job = z.object({
 });
 /** `report_runs.options`. Хуучин мөрд хоосон. */
 export const ReportOptions = z.object({
+  name: z.string().optional(),
   speed_limit_kmh: z.number().default(80),
   geofence_ids: z.array(z.string()).default([]),
 });
