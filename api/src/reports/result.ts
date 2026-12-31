@@ -41,6 +41,8 @@ export const ReportResult = z.object({
   language: z.enum(LANGUAGES).default('mn'),
   /** Хүснэгтийн утга ямар нэгжээр гарсан: гаргах үед захиалагчийн сонгосон. Хуучин тайланд алга. */
   measures: Measures.optional(),
+  /** `compare` хүснэгтийн өмнөх үе, хоёр өдөр хоёулаа орно. */
+  previous: z.object({ from_date: z.string(), to_date: z.string() }).optional(),
   units: z.number(),
   units_hidden: z.number(),
   units_without_data: z.number(),

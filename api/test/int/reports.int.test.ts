@@ -113,6 +113,28 @@ afterAll(async () => {
   await owner.end();
 });
 
+describe('өмнөх үетэй харьцуулалт', () => {
+  it('өмнөх өдрийн гүйлттэй; өмнөх үеийг үр дүнд бичнэ', async () => {
+    // Өмнөх өдөр 600 м, энэ өдөр 1200 м.
+    const day = 86_400;
+    await insert(t.tenant.id, seen.id, [[-day, 0, 0], [600 - day, 0, 0], [630 - day, 300, 40], [660 - day, 600, 0], [1260 - day, 600, 0]]);
+    try {
+      await start();
+      const run = await create(boss, { tables: ['compare'] });
+      const done = await until(boss, run.id, 'done');
+      expect(done.result?.previous).toEqual({ from_date: '2026-11-01', to_date: '2026-11-01' });
+      const page = (await api.get(`${RUNS}/${run.id}/tables/compare`, boss)).json() as { data: (string | number | null)[][] };
+      const [km = 0, before = 0, diff, pct, , , trips, beforeTrips, , , note] = page.data[0]?.slice(2) as number[];
+      expect(km).toBeCloseTo(1.2, 1);
+      expect(before).toBeCloseTo(0.6, 1);
+      expect([diff, pct, trips, beforeTrips, note]).toEqual([Math.round((km - before) * 100) / 100, Math.round(((km - before) / before) * 100), 1, 1, null]);
+      expect(done.result?.tables[0]?.total?.slice(2, 6)).toEqual([km, before, diff, pct]);
+    } finally {
+      await ch(`DELETE FROM positions WHERE unit_id = '${seen.id}' AND device_time < '2026-11-01 23:00:00' SETTINGS lightweight_deletes_sync = 2`);
+    }
+  });
+});
+
 describe('нэр, дахин гаргах сонголт', () => {
   it('нэр, хүрээ, хязгаар хадгалагдаж буцна; нэргүй бол null', async () => {
     const zone = (await owner.query<{ id: string }>('SELECT id::text AS id FROM geofences WHERE tenant_id = $1 LIMIT 1', [t.tenant.id])).rows[0]?.id;

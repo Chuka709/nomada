@@ -4,13 +4,14 @@ import { localUnit, type Measures, METRIC } from '../common/measures';
 import { MN, type T } from '../i18n/t';
 import { type Cut, daily, distanceM, type Points, segment, type Segments, spanMs, type StopRule, type Trip } from './segments';
 import { cumulativeKm, engineSpans, type Gap, gaps, ignitionFault, type IgnitionFault, speeding, type Visit } from './signals';
+import { compareRow, percent } from './compare';
 import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from './driver-tables';
 import { type RouteRow, routeRows, routeStopRows } from './route-tables';
 import { type SensorDays, sensorRows } from './sensor-table';
 import type { Zone } from './zone';
 
 export const TABLES = [
-  'summary', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
+  'summary', 'compare', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
   'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data', 'routes', 'route_stops', 'sensors',
   'driver_assignments', 'chat',
 ] as const;
@@ -99,6 +100,25 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('last', 'Сүүлийн мэдээлэл', 'time'),
     ],
     sum: ['km', 'silent_km', 'drive', 'silent', 'stop', 'trips', 'stops'],
+  },
+  compare: {
+    title: 'Өмнөх үетэй харьцуулалт',
+    columns: [
+      ...UNIT,
+      c('km', 'Гүйлт, км', 'km'),
+      c('prev_km', 'Өмнөх гүйлт, км', 'km'),
+      c('diff_km', 'Зөрүү, км', 'km'),
+      c('pct', 'Зөрүү, %', 'int'),
+      c('drive', 'Явсан хугацаа', 'duration'),
+      c('prev_drive', 'Өмнөх явсан хугацаа', 'duration'),
+      c('trips', 'Аялал', 'int'),
+      c('prev_trips', 'Өмнөх аялал', 'int'),
+      // Өмнөх үед хагас мэдээлэлтэй машины их хувь нь өсөлт биш: үүнээс харагдана.
+      c('days', 'Мэдээлэлтэй өдөр', 'int'),
+      c('prev_days', 'Өмнөх мэдээлэлтэй өдөр', 'int'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: ['km', 'prev_km', 'drive', 'prev_drive', 'trips', 'prev_trips'],
   },
   daily: {
     title: 'Өдрөөр',
@@ -384,6 +404,8 @@ export interface Extras {
   sensors: readonly SensorDays[];
   assignments: readonly AssignmentRow[];
   chat: readonly ChatRow[];
+  /** `compare`: өмнөх үеийн хураангуйн мөр. */
+  before?: Row | undefined;
   /** Тайлангийн төгсгөл, гэхдээ одоогоос хойш биш: ирээгүй цагийг «тасарсан» гэж тооцохгүй. */
   until: number;
   /** Нүдний бичвэрийн хэл. */
@@ -438,7 +460,7 @@ export function unitRows(
     return { row: [km(k), km(silent), drive, silentMs, stop, average(k - silent, drive, max), speed(max), trips, stops], any: list.some((d) => d.covered) };
   };
 
-  if (wanted.has('summary')) {
+  if (wanted.has('summary') || wanted.has('compare')) {
     const t = totals(perDay);
     out.summary = [
       // Мэдээлэлгүй машиныг орхихгүй: 0 биш, хоосон утгатай мөр.
@@ -446,6 +468,10 @@ export function unitRows(
         ? [...who, ...t.row, perDay.filter((d) => d.covered).length, at(p.length - 1)]
         : [...who, null, null, null, null, null, null, null, null, null, 0, null],
     ];
+  }
+  if (wanted.has('compare')) {
+    const cell = (row: Row, k: string): Cell => row[DEFS.summary.columns.findIndex((col) => col.key === k)] ?? null;
+    out.compare = [compareRow(who, out.summary?.[0], x.before, cell, x.t)];
   }
   if (wanted.has('daily')) {
     out.daily = perDay.flatMap((d, i) =>
@@ -611,6 +637,9 @@ export class Totals {
       if (i === 0) return this.t('Нийт');
       if (col.key === 'max') return round(v, 1);
       if (col.key === 'avg') return average(at('km') - at('silent_km'), at('drive') || at('duration') - at('silent'), null);
+      // Нийт дүнгийн зөрүү: харагдаж буй хоёр нийлбэрийн зөрүү.
+      if (col.key === 'diff_km') return km(at('km') - at('prev_km'));
+      if (col.key === 'pct') return percent(at('km'), at('prev_km'));
       if (!this.def.sum.includes(col.key)) return null;
       return col.type === 'km' ? km(v) : v;
     });

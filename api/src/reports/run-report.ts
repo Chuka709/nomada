@@ -4,6 +4,7 @@ import { MN, type T, translator } from '../i18n/t';
 import { csvHead, csvRow, Sheet, workbook } from './files';
 import { Addresses } from './addresses';
 import { Charts } from './charts';
+import { type Period, previousPeriod } from './compare';
 import { mapUnit, type MapUnit } from './map-data';
 import { PDF_TABLE_ROWS, type PdfTable, renderPdf } from './pdf';
 import { fileKey, PAGE_ROWS, pageKey, type ReportResult } from './result';
@@ -148,7 +149,19 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const needBad = wanted.has('connection') || wanted.has('last_data');
   const needRoutes = wanted.has('routes') || wanted.has('route_stops');
   const until = Math.min(to, Date.now());
-  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[], AssignmentRow[], ChatRow[]]>[] = [];
+  const previous = wanted.has('compare') ? previousPeriod(job.from_date, job.to_date) : null;
+  const beforeDays = previous ? dayStarts(zone, previous.from, previous.to) : [];
+  const beforeFrom = beforeDays[0] ?? 0;
+  // Дуусаагүй үеийг бүтэн үетэй биш, өмнөх үеийн ижил мөч хүртэлхтэй харьцуулна.
+  const beforeTo = until < to ? Math.min(beforeDays.at(-1) ?? 0, beforeFrom + Math.max(0, until - from)) : (beforeDays.at(-1) ?? 0);
+  const readBefore = async (u: ReportUnit): Promise<Row | undefined> => {
+    if (!previous || beforeTo <= beforeFrom) return undefined;
+    const p = await io.points(job.tenant_id, u.id, beforeFrom, beforeTo, o.signal);
+    return unitRows(u, p, zone, beforeDays, new Set(['summary']), {
+      speedLimit: 0, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], sensors: [], assignments: [], chat: [], until: beforeTo, t,
+    }).summary?.[0];
+  };
+  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[], AssignmentRow[], ChatRow[], Row | undefined]>[] = [];
   const dates = days.slice(1).map((_, i) => addDays(job.from_date, i));
   const charts = new Charts(wanted, dates, t, m);
   const sensorCharts = new SensorCharts(dates);
@@ -175,6 +188,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
           wanted.has('sensors') ? readSensors(u) : [],
           wanted.has('driver_assignments') ? io.assignments(job, u.id, from, to) : [],
           wanted.has('chat') ? io.chat(job, u.id, from, to, MAX_ROWS + 1) : [],
+          previous ? readBefore(u) : undefined,
         ]);
         // Энэ амлалтыг хараахан хүлээж аваагүй байхад өөр машины алдаанаас болж зогсож болно.
         read.catch(() => undefined);
@@ -183,10 +197,10 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const data = await ahead.shift();
       const unit = job.units[i];
       if (!data || !unit) break;
-      const [points, bad, alerts, plans, sensors, assignments, chat] = data;
+      const [points, bad, alerts, plans, sensors, assignments, chat, before] = data;
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
-      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, assignments, chat, until, t });
+      const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, assignments, chat, before, until, t });
       total += Object.values(rows).reduce((n, list) => n + list.length, 0);
       if (total > MAX_ROWS) throw new ReportRejected('too_many_rows');
       await addresses.fill(rows);
@@ -217,6 +231,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
     const result: ReportResult = {
       language: job.language,
       measures: m,
+      ...(previous ? { previous: { from_date: previous.from, to_date: previous.to } } : {}),
       units: job.units.length,
       units_hidden: job.units_hidden,
       units_without_data: empty,
@@ -266,7 +281,10 @@ export function forPrint(t: PdfTable): PdfTable {
 /** API захиалгад монголоор хадгалдаг ганц тогтмол нэр; бусад нь машин, бүлгийн нэр. */
 const scopeText = (label: string, t: T): string => (label === 'Бүх машин' ? t('Бүх машин') : label);
 
+const compareText = (p: Period, unfinished: boolean, t: T): string =>
+  `${t('Өмнөх үе: {0} – {1}.', p.from, p.to)}${unfinished ? ` ${t('Тайлангийн хугацаа дуусаагүй тул өмнөх үеийн ижил мөч хүртэлхтэй харьцуулсан.')}` : ''}`;
 const ABOUT: [TableKey, (job: ReportJob, t: T) => string][] = [
+  ['compare', (j, t) => compareText(previousPeriod(j.from_date, j.to_date), new Zone(j.timezone).startOf(addDays(j.to_date, 1)) > Date.now(), t)],
   ['speeding', (j, t) => t('{0}-ээс дээш, дор хаяж 2 дараалсан цэг.', speedText(j.options.speed_limit_kmh, j.measures, t))],
   ['geofence_visits', (j, t) =>
       `${j.options.geofence_ids.length > 0 ? t('Сонгосон {0} геозон.', j.options.geofence_ids.length) : t('Бүх геозон.')} ${t('Геозоны хилээс 50 метрээс цааш гарсан үед «гарсан» гэж үзнэ. Хоёр цэгийн хооронд дайраад өнгөрснийг илрүүлэхгүй.')}`],

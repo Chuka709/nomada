@@ -14,6 +14,11 @@ export const GOALS: readonly Goal[] = [
     hint: t('Машин бүр, өдөр бүр хэр явсан, хаанаас хаашаа'),
     tables: ['summary', 'daily', 'trips'],
   },
+  {
+    label: t('Өмнөх үетэй харьцуулалт'),
+    hint: t('Гүйлт өмнөх сар, 7 хоногоос өссөн үү, буурсан уу'),
+    tables: ['compare'],
+  },
   { label: t('Хурд хэтрэлт'), hint: t('Хэзээ, хаана, хэр удаан хэтрүүлсэн'), tables: ['speeding'] },
   { label: t('Зогсолт#олон'), hint: t('Хаана, хэдэн цагт, хэр удаан зогссон'), tables: ['stops', 'short_stops'] },
   { label: t('Мото цаг'), hint: t('Хөдөлгүүр хэр ажилласан, хэр нь сул зогсолт'), tables: ['engine_hours'] },
