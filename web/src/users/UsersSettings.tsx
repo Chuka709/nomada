@@ -124,7 +124,7 @@ export default function UsersSettings() {
                   <td>
                     <span className="nm-strong">{u.display_name}</span>
                     {u.self && <span className="nm-muted"> {t('(та)')}</span>}
-                    <span className="nm-muted ar-table__text us-email">{u.email}</span>
+                    {u.email !== u.display_name && <span className="nm-muted ar-table__text us-email">{u.email}</span>}
                   </td>
                   <td>
                     {u.role.name}

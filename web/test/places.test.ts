@@ -56,6 +56,7 @@ describe('цэг', () => {
       { label: '7700-0000', href: 'tel:77000000' },
       { label: '+976 9911 2233', href: 'tel:+97699112233' },
     ]);
+    expect(phoneNumbers('99112233; 9911 2233; 9911-2233').map((p) => p.label)).toEqual(Array(3).fill('9911-2233'));
     expect(phoneNumbers('')).toEqual([]);
   });
 

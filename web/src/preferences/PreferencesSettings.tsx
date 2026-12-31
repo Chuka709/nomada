@@ -111,10 +111,7 @@ export default function PreferencesSettings() {
       {!block && mine && canChoose && (
         <div className="nt-card">
           <label className="nt-row">
-            <span>
-              {t('Хэл')}
-              <span className="nm-muted nt-sub">{t('Зарим хэсэг орчуулагдаагүй байгаа тул монголоор харагдана')}</span>
-            </span>
+            <span>{t('Хэл')}</span>
             <select
               className="nm-select pf-zone"
               value={mine.language}

@@ -386,7 +386,7 @@ function AlertMap({ lat, lon, severity }: { lat: number; lon: number; severity: 
     [],
   );
   return (
-    <div className="al-map" role="group" aria-label={t('Анхааруулга эхэлсэн байрлал')}>
+    <div className="al-map" role="group" aria-label={t('Анхааруулга эхэлсэн байршил')}>
       <MongoliaMap center={[lon, lat]} zoom={14} show3DButton={false} onReady={onReady} />
     </div>
   );

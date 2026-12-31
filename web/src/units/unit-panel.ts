@@ -1,6 +1,7 @@
 // Машины самбарын тооцоо (React-гүй, тестлэгдэхүйц): өнөөдрийн зам, сүүлийн мэдрэгчийн утгууд.
 import { t } from '@/i18n/t';
 import type { Message } from '@/messages/messages-api';
+import { drivingMs } from '@/track/format';
 import { sensorLabel, sensorValue } from '@/track/sensor-series';
 import { findStops, type Track, trackStats } from '@/track/track-api';
 
@@ -10,9 +11,8 @@ export interface DaySummary {
   drivingMs: number;
 }
 export function daySummary(tr: Track): DaySummary {
-  const { distanceKm, durationMs } = trackStats(tr);
-  const stopped = findStops(tr).reduce((n, s) => n + s.end - s.start, 0);
-  return { km: distanceKm, drivingMs: Math.max(0, durationMs - stopped) };
+  const stats = trackStats(tr);
+  return { km: stats.distanceKm, drivingMs: drivingMs(stats, findStops(tr)) };
 }
 
 /** Ижил зүйлийг хэмжих мэдрэгч тохируулсан бол түүхий параметрийг давхар харуулахгүй. */

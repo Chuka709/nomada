@@ -10662,7 +10662,7 @@ paths:
       summary: Хүргэлтийн баталгаа нэмэх, залруулах
       description: |
         Зөвхөн `delivered` захиалгад (409). Баталгааг засахгүй: залруулга нь `reason`-той шинэ хувилбар болж, өмнөх нь
-        үлдэнэ. `location` өгөөгүй бол өмнөх хувилбарынх, эсвэл хүргэх үеийн машины байрлал (± 5 мин). Эрх `orders.manage`.
+        үлдэнэ. `location` өгөөгүй бол өмнөх хувилбарынх, эсвэл хүргэх үеийн машины байршил (± 5 мин). Эрх `orders.manage`.
       security:
         - OAuth2: []
       requestBody:
@@ -12950,7 +12950,7 @@ components:
           type: [string, 'null']
           format: date-time
         location:
-          description: Эхэлсэн байрлал. null — мэдэгдэхгүй (GPS бариагүй байхад SOS дарсан).
+          description: Эхэлсэн байршил. null — мэдэгдэхгүй (GPS бариагүй байхад SOS дарсан).
           type: [object, 'null']
           required: [lat, lon]
           properties:

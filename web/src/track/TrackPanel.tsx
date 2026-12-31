@@ -10,7 +10,7 @@ import { useAddresses } from '@/addresses/use-addresses';
 import { TenantBlockedError } from '@/units/load-states';
 import { distance, distanceText, speedText, speedUnit } from '@/ui/units';
 import { dateTime, userZone } from '@/ui/zone';
-import { fmtDur, fmtTime } from './format';
+import { drivingMs, fmtDur, fmtTime } from './format';
 import { loadMatched, type MatchedTrack } from './matched-api';
 import { PlayControls, usePlayback } from './playback';
 import SensorLane from './SensorLane';
@@ -270,7 +270,7 @@ export default function TrackPanel({
               {t(
                 '{0} · {1}{2} · {3}{4} цэг{5}',
                 distanceText(stats.distanceKm),
-                fmtDur(stats.durationMs),
+                t('явсан {0}', fmtDur(drivingMs(stats, stops))),
                 stats.maxSpeed !== null && t(' · дээд {0}', speedText(stats.maxSpeed)),
                 stops.length > 0 && t('{0} зогсолт · ', String(stops.length)),
                 track.length.toLocaleString(localeTag()),
