@@ -61,9 +61,28 @@ describe('жолоодлогын үнэлгээ', () => {
     const p = drive([...steady(0, 3600, 10, 60), ...steady(3610, 7200, 10, 0)]);
     const x = parts(p, events([[100, HARSH.brake], [200, HARSH.accel | HARSH.corner], [5000, HARSH.brake]]))[0] ?? never();
     expect([x.accel, x.brake, x.corner]).toEqual([1, 1, 1]);
-    expect(x.measured).toBe(x.km);
+    expect(x.measured).toBeCloseTo(x.km, 6);
     // 60 км-т 3 үйлдэл = 100 км-т 5.
     expect(score(x)).toEqual({ score: 75, speedLoss: 0, harshLoss: 25 });
+  });
+  it('мэдэгдлийг дундуур асаасан бол өмнөх замыг хэмжсэн гэж үзэхгүй', () => {
+    // 60 км, 1 цаг зогсоод, дахин 60 км; үйлдэл хоёр дахь аялалд.
+    const p = drive([...steady(0, 3600, 10, 60), ...steady(3610, 7200, 10, 0), ...steady(7210, 10_800, 10, 60)]);
+    const late = events([[9000, HARSH.brake]]);
+    const x = parts(p, late)[0] ?? never();
+    expect(x.km).toBeGreaterThan(119);
+    expect(Math.abs(x.measured - 60)).toBeLessThan(1);
+    expect(score(x).harshLoss).toBe(8);
+    // Хоёр хэсэгт хуваахад эхнийх нь хэмжигдээгүй.
+    const [a, b] = parts(p, late, [T0, T0 + 1.5 * HOUR, T0 + DAY]);
+    expect(a?.measured).toBe(0);
+    expect(b?.measured).toBeCloseTo(x.measured, 6);
+    expect(score(a ?? never()).harshLoss).toBeNull();
+    // Хэмжсэн зам богино: тоо нь харагдана, оноо хасахгүй.
+    const s = new DriverScores(80, T0, T0 + DAY);
+    const q = drive([...steady(0, 7200, 10, 60), ...steady(7210, 10_800, 10, 0), ...steady(10_810, 12_000, 10, 60)]);
+    s.add({ id: '1', name: 'А' }, q, RULE, [], events([[11_500, HARSH.brake]]));
+    expect(s.rows(MN)[0]?.slice(8)).toEqual([0, 1, 0, null, 'Жолооч оноогоогүй үед явсан. Огцом үйлдлийг замын зарим хэсэгт л хэмжсэн']);
   });
   it('оноо 0-оос доош орохгүй, бага замд гарахгүй', () => {
     expect(score(parts(drive(steady(0, 3600, 10, 130)))[0] ?? never())).toMatchObject({ score: 0, speedLoss: 300 });

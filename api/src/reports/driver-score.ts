@@ -84,12 +84,27 @@ function merge(a: Part, b: Part): void {
   if (b.max !== null) a.max = Math.max(a.max ?? 0, b.max);
 }
 
+/**
+ * Төхөөрөмжийн мэдэгдлийг хугацааны дундуур асаасан байж болно: эхний үйлдэлтэй аяллаас өмнөх замыг хэмжсэн гэж үзэхгүй.
+ * Хэсэг бүрийн түүнээс хойших мэдээлэлтэй зам.
+ */
+function measuredKm(p: Points, s: Segments, marks: readonly number[], reported: HarshEvents): number[] {
+  const first = reported.t[0] ?? 0;
+  const trip = s.trips.find((r) => time(p, r.i1) >= first);
+  const since = Math.min(first, trip ? time(p, trip.i0) : first);
+  const from = marks[0] ?? 0;
+  // Эхний хэсэгт түүнээс өмнөх нь орно.
+  return daily(p, s, [from, ...marks.map((m) => Math.max(m, since))]).slice(1).map((d) => d.km - d.silentKm);
+}
+
 /** `marks`-ийн хэсэг бүрийн дүн. `reported` — төхөөрөмжийн өөрийн мэдэгдсэн үйлдэл; байвал түүнийг л тоолно. */
 export function scoreParts(p: Points, s: Segments, marks: readonly number[], limitKmh: number, reported: HarshEvents): Part[] {
   const harsh = reported.t.length > 0 ? reported : harshFromSpeed(p, s);
-  const out = daily(p, s, marks).map<Part>((d) => ({
-    ...empty(), km: d.km, known: d.km - d.silentKm, drive: d.driveMs, max: d.maxSpeed, measured: harsh ? d.km - d.silentKm : 0,
-  }));
+  const since = reported.t.length > 0 ? measuredKm(p, s, marks, reported) : null;
+  const out = daily(p, s, marks).map<Part>((d, i) => {
+    const known = d.km - d.silentKm;
+    return { ...empty(), km: d.km, known, drive: d.driveMs, max: d.maxSpeed, measured: since ? (since[i] ?? 0) : harsh ? known : 0 };
+  });
   /** `at`-ийг агуулсан хэсэг; гадуур бол -1. */
   const find = (at: number): number => {
     let i = out.length - 1;
@@ -180,7 +195,7 @@ export class DriverScores {
       .map((e) => ({ ...e, ...score(e.sum) }))
       .sort((a, b) => Number(a.driver === null) - Number(b.driver === null) || (b.score ?? -1) - (a.score ?? -1) || b.sum.km - a.sum.km)
       .map(({ driver, units, sum: x, score: points, speedLoss, harshLoss }) => {
-        const counted = harshLoss !== null;
+        const counted = x.measured > 0;
         const note = [
           driver === null ? t('Жолооч оноогоогүй үед явсан') : null,
           points === null ? t('Оноо тавихад мэдээлэлтэй зам хүрэлцэхгүй') : null,
