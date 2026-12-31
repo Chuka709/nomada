@@ -216,6 +216,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
     }
     const result: ReportResult = {
       language: job.language,
+      measures: m,
       units: job.units.length,
       units_hidden: job.units_hidden,
       units_without_data: empty,
@@ -229,7 +230,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
     const info = about(job, result, zone, scope, t);
     if (routes.length > 0) await put(fileKey(job, 'map.json'), Buffer.from(JSON.stringify({ units: routes }), 'utf8'), JSON_TYPE);
     const pdf = await renderPdf(
-      { title: t('Тайлан#нэг'), subtitle: `${scope} · ${job.from_date} – ${job.to_date} · ${job.tenant_name}`, about: info, charts: result.charts, sensorCharts: result.sensor_charts, tables: printed },
+      { title: job.options.name ?? t('Тайлан#нэг'), subtitle: `${scope} · ${job.from_date} – ${job.to_date} · ${job.tenant_name}`, about: info, charts: result.charts, sensorCharts: result.sensor_charts, tables: printed },
       zone,
       o.signal,
       job.language,

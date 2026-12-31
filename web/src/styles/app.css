@@ -3755,6 +3755,68 @@ dialog.wh-log {
 .rep-new fieldset {
   min-width: 0;
 }
+/* Зорилго: хүснэгтийн нэр мэддэггүй хүнд. */
+.rep-goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-2);
+  width: 100%;
+}
+.rep-goal {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rep-goal b {
+  font-weight: 500;
+}
+.rep-goal span {
+  font-size: 12px;
+  line-height: 16px;
+}
+.rep-goal:hover {
+  background: var(--surface-sunken);
+}
+.rep-goal[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.rep-goal:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rep-own {
+  width: 100%;
+}
+.rep-own summary {
+  width: fit-content;
+  padding: var(--space-2) 0;
+  color: var(--brand);
+  cursor: pointer;
+}
+.rep-own summary .nm-muted {
+  margin-left: var(--space-2);
+  font-size: 12px;
+}
+.rep-own[open] summary {
+  margin-bottom: var(--space-2);
+}
+.rep-new__name {
+  max-width: 360px;
+}
+.rep-side__toggle {
+  display: none;
+}
 .rep-new__presets {
   flex-wrap: wrap;
 }
@@ -3794,12 +3856,12 @@ dialog.wh-log {
   font-weight: 500;
   color: var(--ink-muted);
 }
-/* Сонгосон хүснэгтийн тохиргоо нэрнийхээ доор. */
+/* Сонгосон хүснэгтийн тохиргоо зорилгуудын доор. */
 .rep-new__option {
   display: grid;
   justify-items: start;
   gap: var(--space-2);
-  margin: var(--space-2) 0 var(--space-1) 24px;
+  margin: var(--space-3) 0 0;
 }
 .rep-new__option > .ar-pick {
   width: 100%;
@@ -3951,8 +4013,34 @@ dialog.wh-log {
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
+  /* Утсанд шинэ тайлангийн маягт эхэнд: хуучин нь товчны цаана. */
+  .rep-side__toggle {
+    display: flex;
+    justify-content: flex-start;
+    width: calc(100% - 2 * var(--space-4));
+    margin: 0 var(--space-4) var(--space-2);
+  }
+  .rep-side__toggle::after {
+    width: 7px;
+    height: 7px;
+    margin: -4px 4px 0 auto;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    content: '';
+  }
+  .rep-side__toggle[aria-expanded='true']::after {
+    margin-top: 4px;
+    transform: rotate(225deg);
+  }
+  .rep-list:not(.is-open) {
+    display: none;
+  }
   .rep-list {
-    max-height: 176px;
+    max-height: 50dvh;
+  }
+  .rep-goals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .rep-main {
     overflow: visible;

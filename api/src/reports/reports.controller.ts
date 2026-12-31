@@ -23,6 +23,8 @@ const MAX_DAYS = 93;
 const MAX_OPEN = 20;
 
 const CreateBody = Selection.extend({
+  /** Хүний өгсөн нэр. Байхгүй бол вэб хүснэгтээс нь нэрлэнэ. */
+  name: z.string().trim().min(1, { error: 'name: хоосон байна' }).max(100, { error: 'name: 100 тэмдэгтээс урт' }).optional(),
   from_date: z.iso.date({ error: 'from_date: YYYY-MM-DD' }),
   to_date: z.iso.date({ error: 'to_date: YYYY-MM-DD' }),
 });
@@ -44,7 +46,9 @@ const LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('report_runs:' |
 // Хуваарийнх тооцогдохгүй: өглөөний олон хуваарь гараар захиалахыг хаахгүй.
 const OPEN_SQL = `SELECT count(*)::int AS n FROM report_runs WHERE tenant_id = $1 AND status IN ('queued', 'running') AND schedule_id IS NULL`;
 const COLS = `id::text AS id, schedule_name, tables, scope_label, cardinality(unit_ids) AS units_total, units_done, from_date::text AS from_date,
-    to_date::text AS to_date, timezone, status, attempts, error, result, created_at, finished_at, expires_at`;
+    to_date::text AS to_date, timezone, status, attempts, error, result, created_at, finished_at, expires_at, options->>'name' AS name,
+    jsonb_build_object('scope', coalesce(options->'scope', CASE WHEN scope_label = 'Бүх машин' THEN '{"all": true}'::jsonb
+        ELSE jsonb_build_object('unit_ids', unit_ids) END), 'speed_limit_kmh', options->'speed_limit_kmh', 'geofence_ids', options->'geofence_ids') AS "order"`;
 const INSERT_SQL = `INSERT INTO report_runs (tenant_id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone, options)
   VALUES ($1, $2, $3, $4::uuid[], $5, $6::date, $7::date, $8, $9::jsonb) RETURNING ${COLS}`;
 const LIST_SQL = `SELECT ${COLS} FROM report_runs WHERE tenant_id = $1 AND created_by = $2 AND expires_at > now()
@@ -58,8 +62,21 @@ const REVOKED_SQL = `SELECT 1 FROM report_runs r CROSS JOIN LATERAL unnest(r.uni
 const CANCEL_SQL = `UPDATE report_runs SET status = 'cancelled', finished_at = now()
    WHERE tenant_id = $1 AND created_by = $2 AND id = $3::uuid AND status IN ('queued', 'running') RETURNING ${COLS}`;
 
+/** Дахин гаргахад хэрэгтэй сонголт. Хуваарьт ба хуучин тайланд бүлэг нь хадгалагдаагүй: тухайн үеийн машинууд нь. */
+const Order = z.object({
+  scope: z.object({
+    all: z.boolean().default(false),
+    unit_ids: z.array(z.string()).default([]),
+    group_ids: z.array(z.string()).default([]),
+  }),
+  speed_limit_kmh: z.number().nullish().transform((v) => v ?? 80),
+  geofence_ids: z.array(z.string()).nullish().transform((v) => v ?? []),
+});
+
 interface RunRow {
   id: string;
+  name: string | null;
+  order: unknown;
   tables: string[];
   /** Хуваариар гарсан бол загварын нэр. */
   schedule_name: string | null;
@@ -77,7 +94,8 @@ interface RunRow {
   finished_at: Date | null;
   expires_at: Date;
 }
-export interface RunView extends Omit<RunRow, 'attempts' | 'result' | 'created_at' | 'finished_at' | 'expires_at'> {
+export interface RunView extends Omit<RunRow, 'attempts' | 'order' | 'result' | 'created_at' | 'finished_at' | 'expires_at'> {
+  order: z.infer<typeof Order>;
   result: ReportResult | null;
   created_at: string;
   finished_at: string | null;
@@ -89,7 +107,9 @@ const withMap = (r: ReportResult, p: Principal): ReportResult =>
 const seesMap = (p: Principal): boolean => p.permissions.includes('positions.view');
 const view = (r: RunRow, p: Principal): RunView => ({
   id: r.id,
+  name: r.name,
   tables: r.tables,
+  order: Order.parse(r.order),
   schedule_name: r.schedule_name,
   scope_label: r.scope_label,
   units_total: r.units_total,
@@ -164,6 +184,8 @@ export class ReportsController {
         throw new UnprocessableEntityException(`Нэг тайланд ${String(MAX_UNITS)}-аас олон машин орохгүй. Бүлгээр хувааж гаргана уу`);
       }
       const options = {
+        ...(b.name === undefined ? {} : { name: b.name }),
+        scope: b.scope,
         ...(b.tables.includes('speeding') ? { speed_limit_kmh: b.speed_limit_kmh } : {}),
         ...(b.tables.includes('geofence_visits') ? { geofence_ids: b.geofence_ids } : {}),
       };
@@ -253,7 +275,7 @@ export class ReportsController {
     ReportsController.allow(p);
     const q = parse(FileQuery, query);
     const run = await this.ready(p, raw);
-    const title = q.format === 'csv' ? run.result.tables.find((t) => t.key === q.table)?.title : translator(run.result.language)('Тайлан#нэг');
+    const title = q.format === 'csv' ? run.result.tables.find((t) => t.key === q.table)?.title : (run.name ?? translator(run.result.language)('Тайлан#нэг'));
     if (title === undefined) throw new NotFoundException();
     const body = await this.object(fileKey(run.ref, q.format === 'csv' ? `${q.table}.csv` : `report.${q.format}`));
     await this.db.withTenant(p.tenantId, (tx) =>

@@ -9,9 +9,10 @@ import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
 import { TenantBlockedError } from '@/units/load-states';
 import { NewReport } from './NewReport';
-import { isOpen, period, statusText, scopeText } from './report-format';
+import { runName, type Start, startFrom } from './goals';
+import { dateTime, isOpen, period, statusText, scopeText } from './report-format';
 import { ReportResult } from './ReportResult';
-import { cancelRun, getRun, listRuns, type ReportRun } from './reports-api';
+import { cancelRun, createRun, getRun, listRuns, type ReportRun } from './reports-api';
 
 const POLL_MS = 1_500;
 /** Зэрэг асуух нээлттэй тайлангийн тоо. */
@@ -31,10 +32,14 @@ export default function ReportsView({ selected }: { selected: string | null }) {
   const [runs, setRuns] = useState<ReportRun[] | null>(null);
   const [id, setId] = useState(selected);
   const [error, setError] = useState<string | null>(null);
+  const [start, setStart] = useState<Start | null>(null);
+  const [listOpen, setListOpen] = useState(false);
 
   const select = useCallback((next: string | null) => {
     setId(next);
     setError(null);
+    setStart(null);
+    setListOpen(false);
     window.history.replaceState(null, '', next ? `/reports?id=${next}` : '/reports');
   }, []);
   const merge = useCallback((list: ReportRun[]) => {
@@ -107,6 +112,28 @@ export default function ReportsView({ selected }: { selected: string | null }) {
     }
   };
 
+  const add = (r: ReportRun): void => {
+    setRuns((cur) => [r, ...(cur ?? [])]);
+    select(r.id);
+  };
+  /** Ижил тайланг ижил өдрүүдээр, одоогийн хэмжих нэгжээр. */
+  const repeat = async (r: ReportRun): Promise<void> => {
+    try {
+      const { tables } = startFrom(r, new Date());
+      add(
+        await createRun({
+          ...r.order,
+          ...(r.name === null ? {} : { name: r.name }),
+          tables: [...tables],
+          from_date: r.from_date,
+          to_date: r.to_date,
+        }),
+      );
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  };
+
   return (
     <div className="reports">
       <aside className="rep-side" aria-label={t('Миний тайлангууд')}>
@@ -130,27 +157,43 @@ export default function ReportsView({ selected }: { selected: string | null }) {
         ) : runs.length === 0 ? (
           <p className="nm-muted rep-side__msg">{t('Гаргасан тайлан энд 30 хоног хадгалагдана.')}</p>
         ) : (
-          <ul className="rep-list">
-            {runs.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  className="rep-item"
-                  aria-current={r.id === id ? 'true' : undefined}
-                  onClick={() => {
-                    select(r.id);
-                  }}
-                >
-                  <span className="rep-item__name">{r.schedule_name ?? scopeText(r.scope_label)}</span>
-                  <span className={`rep-item__status is-${r.status}`}>{statusText(r)}</span>
-                  <span className="nm-muted rep-item__period">
-                    {period(r)}
-                    {r.schedule_name === null ? '' : t(' · хуваариар')}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <button
+              type="button"
+              className="nm-btn nm-btn--ghost rep-side__toggle"
+              aria-expanded={listOpen}
+              aria-controls="rep-list"
+              onClick={() => {
+                setListOpen(!listOpen);
+              }}
+            >
+              {t('Өмнөх тайлангууд ({0})', String(runs.length))}
+            </button>
+            <ul id="rep-list" className={listOpen ? 'rep-list is-open' : 'rep-list'}>
+              {runs.map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    className="rep-item"
+                    aria-current={r.id === id ? 'true' : undefined}
+                    onClick={() => {
+                      select(r.id);
+                    }}
+                  >
+                    <span className="rep-item__name">{runName(r)}</span>
+                    <span className={`rep-item__status is-${r.status}`}>{statusText(r)}</span>
+                    <span className="nm-muted rep-item__period">
+                      {scopeText(r.scope_label)} · {period(r)}
+                    </span>
+                    <span className="nm-muted rep-item__period">
+                      {t('Гаргасан: {0}', dateTime(Date.parse(r.created_at), r.timezone).slice(0, 16))}
+                      {r.schedule_name === null ? '' : t(' · хуваариар')}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </aside>
       <div className="rep-main">
@@ -164,9 +207,12 @@ export default function ReportsView({ selected }: { selected: string | null }) {
             key={run.id}
             run={run}
             onCancel={() => void cancel(run)}
-            onNew={() => {
+            onAgain={() => {
+              const next = startFrom(run, new Date());
               select(null);
+              setStart(next);
             }}
+            onRepeat={() => repeat(run)}
             onError={messageOf}
           />
         ) : runs === null ? (
@@ -181,13 +227,7 @@ export default function ReportsView({ selected }: { selected: string | null }) {
                 <div>{t('Энэ тайлан олдсонгүй: хугацаа нь дууссан эсвэл өөр хүний захиалсан тайлан байна.')}</div>
               </div>
             )}
-            <NewReport
-              onCreated={(r) => {
-                setRuns((cur) => [r, ...(cur ?? [])]);
-                select(r.id);
-              }}
-              onError={messageOf}
-            />
+            <NewReport key={start ? 'again' : 'new'} start={start} onCreated={add} onError={messageOf} />
           </>
         )}
       </div>

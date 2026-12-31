@@ -13423,6 +13423,11 @@ components:
       additionalProperties: false
       required: [tables, scope, from_date, to_date]
       properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Тайлангийн нэр. Файл, PDF-ийн гарчигт ч орно.
         tables:
           type: array
           minItems: 1
@@ -13470,6 +13475,8 @@ components:
       type: object
       required:
         - id
+        - name
+        - order
         - tables
         - schedule_name
         - scope_label
@@ -13487,6 +13494,34 @@ components:
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
+        name:
+          type: [string, 'null']
+          description: Захиалахад өгсөн нэр.
+        order:
+          type: object
+          description: Энэ тайланг дахин гаргах сонголт. Хуваарьт тайланд бүлэг биш, тухайн үеийн машинууд нь байна.
+          required: [scope, speed_limit_kmh, geofence_ids]
+          properties:
+            scope:
+              type: object
+              required: [all, unit_ids, group_ids]
+              properties:
+                all:
+                  type: boolean
+                unit_ids:
+                  type: array
+                  items:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+                group_ids:
+                  type: array
+                  items:
+                    $ref: './components/common.yaml#/components/schemas/Uuid'
+            speed_limit_kmh:
+              type: integer
+            geofence_ids:
+              type: array
+              items:
+                $ref: './components/common.yaml#/components/schemas/Uuid'
         tables:
           type: array
           items:
@@ -14003,6 +14038,17 @@ components:
           type: string
           enum: [mn, en, ru]
           description: Хүснэгт, баганын нэр, тайлбар, файлын хэл. Гаргах үед захиалагчийн сонгосон хэл.
+        measures:
+          type: object
+          description: Хүснэгтийн утга ямар нэгжээр гарсан. Хуучин тайланд байхгүй.
+          required: [distance, volume]
+          properties:
+            distance:
+              type: string
+              enum: [km, mi]
+            volume:
+              type: string
+              enum: [l, gal]
         sensor_charts:
           type: array
           description: Эхний 12 нь. `positions.view` эрхгүй бол хоосон.

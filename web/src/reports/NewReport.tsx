@@ -1,6 +1,6 @@
 'use client';
 
-// Тайлан захиалах маягт: хугацаа → машин → хүснэгт.
+// Тайлан захиалах маягт: зорилго (хүснэгт) → хугацаа → машин.
 import { t as tr } from '@/i18n/t';
 import { type SyntheticEvent, useEffect, useMemo, useState } from 'react';
 import { PickList, type PickOption } from '@/alerts/PickList';
@@ -8,6 +8,7 @@ import { useModules } from '@/shell/modules-store';
 import { GeofencesError, listGeofences } from '@/geofences/geofence-api';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from '@/units/groups-api';
 import { fromKmh, speedUnit, toKmh } from '@/ui/units';
+import { GOALS, sameTables, type Start, tablesName } from './goals';
 import { dateError, limitError, type Preset, PRESETS, presetDates } from './report-format';
 import {
   createRun,
@@ -23,26 +24,26 @@ import {
 } from './reports-api';
 import { TemplateBar } from './TemplateBar';
 
-const goneText = (n: number): string =>
-  tr('Загварын {0} сонголт устсан эсвэл танд харагдахгүй тул хасагдсан', String(n));
-
-const DEFAULT_TABLES: TableKey[] = ['summary', 'daily', 'trips', 'stops'];
+const goneText = (n: number): string => tr('{0} сонголт устсан эсвэл танд харагдахгүй тул хасагдсан', String(n));
 
 export function NewReport({
+  start,
   onCreated,
   onError,
 }: {
+  /** Өмнөх тайлангийн сонголт; null бол хоосон маягт. */
+  start: Start | null;
   onCreated: (r: ReportRun) => void;
   onError: (err: unknown) => string;
 }) {
-  const [preset, setPreset] = useState<Preset>('yesterday');
-  const [dates, setDates] = useState(() => presetDates('yesterday', new Date()));
-  const [asked, setScope] = useState<ReportOrder['scope']>({
-    all: true,
-    unit_ids: [],
-    group_ids: [],
-  });
-  const [tables, setTables] = useState<TableKey[]>(DEFAULT_TABLES);
+  const [preset, setPreset] = useState<Preset>(start?.preset ?? 'yesterday');
+  const [dates, setDates] = useState(() => start?.dates ?? presetDates('yesterday', new Date()));
+  const [asked, setScope] = useState<ReportOrder['scope']>(
+    start?.order.scope ?? { all: true, unit_ids: [], group_ids: [] },
+  );
+  const [picked, setTables] = useState<readonly TableKey[]>(start?.tables ?? GOALS[0]?.tables ?? []);
+  const [name, setName] = useState(start?.name ?? '');
+  const [own, setOwn] = useState(false);
   const [lists, setLists] = useState<{
     units: BriefUnit[];
     groups: Group[];
@@ -53,12 +54,19 @@ export function NewReport({
     text: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [limit, setLimit] = useState(() => String(fromKmh(80)));
-  const [allZones, setAllZones] = useState(true);
-  const [askedZones, setZoneIds] = useState<string[]>([]);
+  const [limit, setLimit] = useState(() => String(fromKmh(start?.order.speed_limit_kmh ?? 80)));
+  const [allZones, setAllZones] = useState(!start?.order.geofence_ids.length);
+  const [askedZones, setZoneIds] = useState<string[]>(start?.order.geofence_ids ?? []);
   const [zones, setZones] = useState<PickOption[] | null>(null);
   const [zonesError, setZonesError] = useState<string | null>(null);
 
+  const modules = useModules();
+  const [permissions, setPermissions] = useState<ReadonlySet<string> | null>(null);
+  // Эрх, модуль нь хасагдсан хүснэгтийг өмнөх сонголтоос авчрахгүй.
+  const allowed = (k: TableKey): boolean => tableBlocked(k, permissions, modules) === null;
+  const tables = picked.filter(allowed);
+  const goals = GOALS.map((g) => ({ ...g, tables: g.tables.filter(allowed) })).filter((g) => g.tables.length > 0);
+  const goal = goals.find((g) => sameTables(g.tables, tables));
   // Загварт байгаа машин, бүлэг, геозон хожим устсан эсвэл энэ хүнд харагдахгүй байж болно: жагсаалт ирмэгц хасна.
   const known = useMemo(
     () =>
@@ -121,8 +129,6 @@ export function NewReport({
     };
   }, [pickingZones, zones, onError]);
 
-  const modules = useModules();
-  const [permissions, setPermissions] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => {
     let cancelled = false;
     void myPermissions().then((list) => {
@@ -189,7 +195,8 @@ export function NewReport({
     setPreset(t.period);
     setDates(presetDates(t.period, new Date()));
     setScope(t.scope);
-    setTables(TABLES.filter((k) => t.tables.includes(k) && !tableBlocked(k, permissions, modules)));
+    setTables(TABLES.filter((k) => t.tables.includes(k)));
+    setName(t.name);
     setLimit(String(fromKmh(t.speed_limit_kmh)));
     setAllZones(t.geofence_ids.length === 0);
     setZoneIds(t.geofence_ids);
@@ -213,6 +220,7 @@ export function NewReport({
       onCreated(
         await createRun({
           ...chosen,
+          ...(name.trim() === '' ? {} : { name: name.trim() }),
           from_date: range.from,
           to_date: range.to,
         }),
@@ -236,6 +244,123 @@ export function NewReport({
         <h1 className="rep-new__title">{tr('Шинэ тайлан')}</h1>
         <TemplateBar build={template} onApply={apply} onError={onError} />
       </div>
+
+      <fieldset className="ar-sec">
+        <legend>{tr('Юу мэдэхийг хүсэж байна вэ?')}</legend>
+        <div className="rep-goals">
+          {goals.map((g) => (
+            <button
+              key={g.label}
+              type="button"
+              className="rep-goal"
+              aria-pressed={g === goal}
+              onClick={() => {
+                setTables(g.tables);
+                setOwn(false);
+                setError(null);
+              }}
+            >
+              <b>{g.label}</b>
+              <span className="nm-muted">{g.hint}</span>
+            </button>
+          ))}
+        </div>
+        {tables.includes('speeding') && (
+          <div className="rep-new__option">
+            <label className="rep-new__limit">
+              {tr('Хязгаар')}
+              <input
+                className="nm-input nm-num"
+                inputMode="numeric"
+                maxLength={3}
+                aria-invalid={error?.field === 'limit'}
+                value={limit}
+                onChange={(e) => {
+                  setLimit(e.target.value);
+                }}
+              />
+              {tr('{0}-ээс дээш', speedUnit())}
+            </label>
+            {fieldError('limit')}
+          </div>
+        )}
+        {tables.includes('geofence_visits') && (
+          <div className="rep-new__option">
+            <div className="nm-segmented" role="group" aria-label={tr('Хамрах геозон')}>
+              {[true, false].map((all) => (
+                <button
+                  key={String(all)}
+                  type="button"
+                  aria-pressed={allZones === all}
+                  onClick={() => {
+                    setAllZones(all);
+                    setZonesError(null);
+                  }}
+                >
+                  {all ? tr('Бүх геозон') : tr('Сонгосон')}
+                </button>
+              ))}
+            </div>
+            {pickingZones &&
+              (zonesError ? (
+                <span className="nm-field__error" role="alert">
+                  {zonesError}
+                </span>
+              ) : (
+                <PickList
+                  label={tr('Геозон')}
+                  options={zones}
+                  value={zoneIds}
+                  max={500}
+                  empty={tr('Геозон үүсгээгүй байна')}
+                  onChange={setZoneIds}
+                />
+              ))}
+            {pickingZones && goneZones > 0 && <span className="nm-field__hint">{goneText(goneZones)}</span>}
+            {fieldError('zones')}
+          </div>
+        )}
+        <details
+          className="rep-own"
+          open={own || !goal}
+          onToggle={(e) => {
+            setOwn(e.currentTarget.open);
+          }}
+        >
+          <summary>
+            {tr('Хүснэгтээ өөрөө сонгох')} <span className="nm-muted">{tr('{0} сонгосон', String(tables.length))}</span>
+          </summary>
+          {TABLE_GROUPS.map((g) => (
+            <div key={g.title} className="rep-new__group" role="group" aria-label={g.title}>
+              <p className="rep-new__group-title">{g.title}</p>
+              <div className="rep-new__tables">
+                {g.tables.map((t) => (
+                  <div key={t.key} className="rep-new__cell">
+                    <label className="rep-new__table">
+                      <input
+                        type="checkbox"
+                        className="nm-check"
+                        disabled={tableBlocked(t.key, permissions, modules) !== null}
+                        checked={tables.includes(t.key)}
+                        onChange={(e) => {
+                          setTables(TABLES.filter((k) => (k === t.key ? e.target.checked : tables.includes(k))));
+                        }}
+                      />
+                      <span>
+                        {t.label}
+                        <span className="nm-muted rep-new__hint">
+                          {tableBlocked(t.key, permissions, modules) ?? t.hint}
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </details>
+        {fieldError('tables')}
+      </fieldset>
 
       <fieldset className="ar-sec">
         <legend>{tr('Хугацаа')}</legend>
@@ -333,93 +458,18 @@ export function NewReport({
         {fieldError('scope')}
       </fieldset>
 
-      <fieldset className="ar-sec">
-        <legend>{tr('Хүснэгт')}</legend>
-        {TABLE_GROUPS.map((g) => (
-          <div key={g.title} className="rep-new__group" role="group" aria-label={g.title}>
-            <p className="rep-new__group-title">{g.title}</p>
-            <div className="rep-new__tables">
-              {g.tables.map((t) => (
-                <div key={t.key} className="rep-new__cell">
-                  <label className="rep-new__table">
-                    <input
-                      type="checkbox"
-                      className="nm-check"
-                      disabled={tableBlocked(t.key, permissions, modules) !== null}
-                      checked={tables.includes(t.key)}
-                      onChange={(e) => {
-                        setTables(TABLES.filter((k) => (k === t.key ? e.target.checked : tables.includes(k))));
-                      }}
-                    />
-                    <span>
-                      {t.label}
-                      <span className="nm-muted rep-new__hint">
-                        {tableBlocked(t.key, permissions, modules) ?? t.hint}
-                      </span>
-                    </span>
-                  </label>
-                  {t.key === 'speeding' && tables.includes('speeding') && (
-                    <div className="rep-new__option">
-                      <label className="rep-new__limit">
-                        {tr('Хязгаар')}
-                        <input
-                          className="nm-input nm-num"
-                          inputMode="numeric"
-                          maxLength={3}
-                          aria-invalid={error?.field === 'limit'}
-                          value={limit}
-                          onChange={(e) => {
-                            setLimit(e.target.value);
-                          }}
-                        />
-                        {tr('{0}-ээс дээш', speedUnit())}
-                      </label>
-                      {fieldError('limit')}
-                    </div>
-                  )}
-                  {t.key === 'geofence_visits' && tables.includes('geofence_visits') && (
-                    <div className="rep-new__option">
-                      <div className="nm-segmented" role="group" aria-label={tr('Хамрах геозон')}>
-                        {[true, false].map((all) => (
-                          <button
-                            key={String(all)}
-                            type="button"
-                            aria-pressed={allZones === all}
-                            onClick={() => {
-                              setAllZones(all);
-                              setZonesError(null);
-                            }}
-                          >
-                            {all ? tr('Бүх геозон') : tr('Сонгосон')}
-                          </button>
-                        ))}
-                      </div>
-                      {pickingZones &&
-                        (zonesError ? (
-                          <span className="nm-field__error" role="alert">
-                            {zonesError}
-                          </span>
-                        ) : (
-                          <PickList
-                            label={tr('Геозон')}
-                            options={zones}
-                            value={zoneIds}
-                            max={500}
-                            empty={tr('Геозон үүсгээгүй байна')}
-                            onChange={setZoneIds}
-                          />
-                        ))}
-                      {pickingZones && goneZones > 0 && <span className="nm-field__hint">{goneText(goneZones)}</span>}
-                      {fieldError('zones')}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-        {fieldError('tables')}
-      </fieldset>
+      <label className="nm-field rep-new__name">
+        <span className="nm-field__label">{tr('Нэр (заавал биш)')}</span>
+        <input
+          className="nm-input"
+          maxLength={100}
+          placeholder={tables.length > 0 ? tablesName(tables) : ''}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+          }}
+        />
+      </label>
 
       <div className="rep-new__foot">
         <button type="submit" className="nm-btn nm-btn--primary nm-btn--lg" disabled={busy}>
