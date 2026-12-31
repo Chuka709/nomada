@@ -138,8 +138,15 @@ SQL
 set_uri() { id=\$(kcadm.sh get clients --config "\$CFG" -r "\$1" -q "clientId=\$2" --fields id --format csv --noquotes); kcadm.sh update "clients/\$id" --config "\$CFG" -r "\$1" -s "redirectUris=[\"\$3\"]"; }
 set_uri gps gps-web '$APP/*'; set_uri nomada-drivers nomada-driver-app '$APP/m/*'
 IN
+  session_life
   setup_user
   ok "Бэлэн. Дараа нь: scripts/home/home.sh up"
+}
+
+session_life() { # Нэвтэрсэн хэвээр байх хугацаа: импорт үүссэн realm-ийг өөрчилдөггүй
+  local life; life=$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print(*(f"-s {k}={int(r[k])}" for k in ("ssoSessionIdleTimeout", "ssoSessionMaxLifespan")))' \
+    "$ROOT/infra/local/keycloak/gps-realm.json") || die "gps-realm.json-д нэвтрэлтийн хугацаа алга"
+  kcadm <<< "kcadm.sh update realms/gps --config \"\$CFG\" $life" || die "Нэвтрэлтийн хугацааг тохируулж чадсангүй"
 }
 
 setup_user() {
@@ -212,6 +219,7 @@ cmd_up() {
     printf '%s' "$theme" > "$STATE/run/theme"
   fi
   wait_for "Нэвтрэлт" "http://127.0.0.1:$ROUTER_AUTH/realms/gps/.well-known/openid-configuration" 90
+  session_life
   centrifugo "$RT_SECRET" "$APP"
 
   # Сангийн хаяг, дотоод түлхүүр api/.env-ээс; гадагш хамаатай бүхнийг энд дарна.
