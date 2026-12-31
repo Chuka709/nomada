@@ -218,7 +218,7 @@ cmd_up() {
     home_compose restart home-keycloak >/dev/null 2>&1 || die "Keycloak дахин асаагүй"
     printf '%s' "$theme" > "$STATE/run/theme"
   fi
-  wait_for "Нэвтрэлт" "http://127.0.0.1:$ROUTER_AUTH/realms/gps/.well-known/openid-configuration" 90
+  wait_for "Нэвтрэлт" "http://127.0.0.1:$ROUTER_AUTH/realms/gps/.well-known/openid-configuration" 240
   session_life
   centrifugo "$RT_SECRET" "$APP"
 
