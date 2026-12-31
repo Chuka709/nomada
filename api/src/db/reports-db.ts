@@ -1,3 +1,4 @@
+import type { UnitDay, UsageJob } from '../reports/unit-usage';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { toShape } from '../alerts/zones';
@@ -226,6 +227,21 @@ export class ReportsDb {
   async queueDocumentReminders(): Promise<number> {
     const { rows } = await this.#pool.query<{ n: number }>('SELECT app.queue_document_reminders() AS n');
     return rows[0]?.n ?? 0;
+  }
+
+  /** Засварын сануулга (ADR-0053): байгууллага бүрд өдөрт нэг удаа, өглөөний 8-аас. */
+  async queueMaintenanceReminders(): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.queue_maintenance_reminders() AS n');
+    return rows[0]?.n ?? 0;
+  }
+
+  /** Гүйлт, мото цагийг нь тооцох дараагийн машин. */
+  async unitUsageDue(skip: readonly string[]): Promise<UsageJob | null> {
+    return (await this.#pool.query<UsageJob>('SELECT * FROM app.unit_usage_due($1::uuid[])', [skip])).rows[0] ?? null;
+  }
+
+  async saveUnitUsage(j: UsageJob, days: readonly UnitDay[]): Promise<void> {
+    await this.#pool.query('SELECT app.save_unit_usage($1, $2, $3, $4, $5)', [j.tenant_id, j.unit_id, j.from_day, j.to_day, JSON.stringify(days)]);
   }
 
   /** Өглөөний мэдээний цаг нь болсон хүнтэй байгууллагууд (ADR-0050). */

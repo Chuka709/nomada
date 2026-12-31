@@ -9,6 +9,7 @@ import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/repo
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { startUsageCollector } from '../usage/usage-collector';
 import { startBriefs } from './morning-briefs';
+import { startUnitUsage } from './unit-usage';
 import { readBadTimes, readPoints } from './point-reader';
 import { ReportRejected } from './rejected';
 import { readSensorBuckets } from './sensor-reader';
@@ -204,6 +205,8 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
 
   // Байгууллага бүрийн хэрэглээ (M09).
   const usage = startUsageCollector(db, ch, { log, describe });
+  // Засварын гүйлт, мото цаг (ADR-0053).
+  const unitUsage = startUnitUsage(db, (...a) => io.points(...a), { log, describe });
   const briefs = startBriefs(db, ch, { log, describe });
 
   const cleanup = async (): Promise<void> => {
@@ -239,6 +242,12 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       if (mails > 0) log('info', `баримтын сануулга: ${String(mails)} и-мэйл`);
     } catch (err) {
       log('warn', `баримтын сануулга цуглуулж чадсангүй: ${describe(err)}`);
+    }
+    try {
+      const mails = await db.queueMaintenanceReminders();
+      if (mails > 0) log('info', `засварын сануулга: ${String(mails)} и-мэйл`);
+    } catch (err) {
+      log('warn', `засварын сануулга цуглуулж чадсангүй: ${describe(err)}`);
     }
   };
   let billing = bill();
@@ -311,7 +320,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       clearInterval(biller);
       clearTimeout(scheduleTimer);
       wake?.();
-      await Promise.all([main, scheduling, billing, exporter.stop(), recomputer.stop(), usage.stop(), briefs.stop()]);
+      await Promise.all([main, scheduling, billing, exporter.stop(), recomputer.stop(), usage.stop(), unitUsage.stop(), briefs.stop()]);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       storage.onModuleDestroy();

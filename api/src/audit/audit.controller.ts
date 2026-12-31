@@ -25,6 +25,8 @@ const OBJECTS = {
   installation_job: 'units.configure',
   unit_template: 'units.configure',
   unit_document: 'units.configure',
+  maintenance_plan: 'units.configure',
+  maintenance_record: 'units.configure',
   driver: 'drivers.view',
   driver_field: 'drivers.view',
   place: 'positions.view',

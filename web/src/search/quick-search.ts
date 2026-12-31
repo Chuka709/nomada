@@ -61,6 +61,7 @@ export const PAGES: readonly PageItem[] = [
   page('/units/silent', t('Мэдээлэл ирээгүй'), t('Машинууд')),
   page('/units/network', t('Сүлжээ'), t('Машинууд')),
   page('/units/documents', t('Баримт бичиг'), t('Машинууд')),
+  page('/units/maintenance', t('Засвар үйлчилгээ'), t('Машинууд')),
   page('/units/archived', t('Архив'), t('Машинууд')),
   page('/units/import', t('Файлаас оруулах'), t('Машинууд')),
   page('/reports/schedules', t('Хуваарь'), t('Тайлан'), 'reports'),

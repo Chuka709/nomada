@@ -89,6 +89,8 @@ const PHOTOS_SQL = 'DELETE FROM unit_photos WHERE tenant_id = $1 AND unit_id = $
 const FILES_SQL = `SELECT f.id::text AS id, f.document_id::text AS document_id FROM unit_document_files f
     JOIN unit_documents d ON d.tenant_id = f.tenant_id AND d.id = f.document_id
    WHERE d.tenant_id = $1 AND d.unit_id = $2::uuid`;
+const MAINTENANCE_SQL = `WITH r AS (DELETE FROM maintenance_records WHERE tenant_id = $1 AND unit_id = $2::uuid)
+  DELETE FROM maintenance_plans WHERE tenant_id = $1 AND unit_id = $2::uuid`;
 const DOCUMENTS_SQL = 'DELETE FROM unit_documents WHERE tenant_id = $1 AND unit_id = $2::uuid';
 
 const ListQuery = z.object({
@@ -245,6 +247,7 @@ export class UnitArchiveController {
       const photos = await tx.query<{ id: string }>(PHOTOS_SQL, [p.tenantId, id]);
       const documents = await tx.query<{ id: string; document_id: string }>(FILES_SQL, [p.tenantId, id]);
       await tx.query(DOCUMENTS_SQL, [p.tenantId, id]);
+      await tx.query(MAINTENANCE_SQL, [p.tenantId, id]);
       return [
         ...photos.map((x) => unitPhotoKey(p.tenantId, id, x.id)),
         ...documents.map((x) => documentFileKey(p.tenantId, x.document_id, x.id)),

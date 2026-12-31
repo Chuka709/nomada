@@ -1,7 +1,7 @@
 import { amount } from '../billing/invoice-files';
 import { localUnit, type Measures, speedText } from '../common/measures';
 import { type Language, type T, translator } from '../i18n/t';
-import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Machines, Message, MorningBrief, ReportMail, SupportMail } from './types';
+import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, MaintenanceMail, Machines, Message, MorningBrief, ReportMail, SupportMail } from './types';
 
 // Мэдэгдлийн агуулга, хүлээн авагчийн хэлээр (ADR-0032). Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -245,11 +245,33 @@ export function composeDocuments(m: DocumentMail, webUrl: string): Text {
   };
 }
 
+/** Гүйлтийн тоог бичихгүй: илгээх хооронд хуучирна, нарийн нь хуудсанд. */
+export function composeMaintenance(m: MaintenanceMail, webUrl: string): Text {
+  const t = translator(m.language);
+  const line = (i: MaintenanceMail['items'][number]): string => {
+    const machine = i.plate_number && i.plate_number !== i.unit_name ? `${i.unit_name} (${i.plate_number})` : i.unit_name;
+    return `${machine} · ${i.name} · ${i.state === 'overdue' ? t('хийх хугацаа өнгөрсөн') : t('хийх хугацаа дөхсөн')}`;
+  };
+  const rest = m.total - m.items.length;
+  const [one] = m.items;
+  const title = m.total === 1 && one ? line(one) : t('{0} засвар үйлчилгээг төлөвлөнө үү', m.total);
+  return {
+    subject: title,
+    title,
+    lines: [
+      ...m.items.map((i) => line(i) + (i.due_on ? ` · ${i.due_on}` : '')),
+      ...(rest > 0 ? [t('ба өөр {0}', rest)] : []),
+      t('Хийсэн бол хуудсанд тэмдэглэнэ үү: дараагийн тооцоо шинээр эхэлнэ.'),
+    ],
+    link: { label: t('Засвар үйлчилгээг нээх'), url: `${webUrl}/units/maintenance` },
+  };
+}
+
 const MAX_OWNERS = 2;
-/** Өглөөний товч мэдээ (ADR-0050): тав хүртэл мөр, жолоочийн нэргүй. */
+/** Өглөөний товч мэдээ (ADR-0050): зургаа хүртэл мөр, жолоочийн нэргүй. */
 export function composeBrief(m: MorningBrief, webUrl: string): Text {
   const t = translator(m.language);
-  const { alerts, orders, silent, licences, documents } = m.content;
+  const { alerts, orders, silent, licences, documents, maintenance } = m.content;
   const line = (what: string, x: Machines): string => {
     if (x.units.length === 0) return what;
     const rest = x.machines - x.units.length;
@@ -272,6 +294,7 @@ export function composeBrief(m: MorningBrief, webUrl: string): Text {
   }
   if (licences) lines.push(line(t('Жолоочийн үнэмлэх: {0} хугацаа дууссан', licences.total), licences));
   if (documents) lines.push(line(t('Машины баримт: {0} хугацаа дууссан', documents.total), documents));
+  if (maintenance) lines.push(line(t('Засвар үйлчилгээ: {0} хугацаа өнгөрсөн', maintenance.total), maintenance));
   // Шалгаж чадаагүй нь анхаарах зүйл биш.
   const found = lines.length - (silent && 'unknown' in silent ? 1 : 0);
   const title = found > 0 ? t('Өглөөний мэдээ: анхаарах {0} зүйл', found) : t('Өглөөний мэдээ: машинуудыг шалгаж чадсангүй');

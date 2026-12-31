@@ -22,6 +22,7 @@ import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { whenText } from '@/ui/when';
 import { DayStory } from './DayStory';
 import { documentName, expiryText, listDocuments } from './documents-api';
+import { listMaintenance, shortText } from './maintenance-api';
 import { mapLink } from './map-link';
 import { ApiUnit, canConfigureUnits } from './unit-form';
 import { defaultIcon } from './unit-info';
@@ -156,6 +157,7 @@ export default function UnitOverview({ unitId }: { unitId: string }) {
               <Licence unitId={unitId} />
             </section>
             <Alerts unitId={unitId} />
+            <Maintenance unitId={unitId} />
             <Documents unitId={unitId} />
             <Sensors unitId={unitId} />
             <Photos kind="units" id={unitId} name={u.name} canEdit={false} limit={3} />
@@ -223,6 +225,32 @@ function Alerts({ unitId }: { unitId: string }) {
           ))}
         </ul>
       )}
+    </Block>
+  );
+}
+
+function Maintenance({ unitId }: { unitId: string }) {
+  const { source } = useSource(
+    useCallback(() => listMaintenance({ unit: unitId }, null, 5), [unitId]),
+    SLOW_MS,
+  );
+  if (source.state !== 'ready') return null;
+  const { data } = source.data;
+  return (
+    <Block title={t('Засвар үйлчилгээ')}>
+      {data.length > 0 && (
+        <ul className="unit-view__list">
+          {data.map((p) => (
+            <li key={p.id} data-state={p.state}>
+              <span>{p.name}</span>
+              <span className="nm-muted">{shortText(p)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link href={`/units/maintenance?unit=${unitId}`} className="nm-btn nm-btn--ghost nm-btn--sm">
+        {data.length > 0 ? t('Засвар, түүхийг харах') : t('Засвар нэмэх')}
+      </Link>
     </Block>
   );
 }

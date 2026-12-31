@@ -147,6 +147,14 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/unit-templates/:template_id': 'tenant',
   'POST /v1/unit-templates/:template_id/apply': 'tenant',
   'GET /v1/archived-units': 'tenant',
+  'GET /v1/maintenance': 'tenant',
+  'GET /v1/maintenance/summary': 'tenant',
+  'POST /v1/maintenance': 'tenant',
+  'PATCH /v1/maintenance/:plan_id': 'tenant',
+  'DELETE /v1/maintenance/:plan_id': 'tenant',
+  'POST /v1/maintenance/:plan_id/done': 'tenant',
+  'GET /v1/maintenance-records': 'tenant',
+  'DELETE /v1/maintenance-records/:record_id': 'tenant',
   'GET /v1/unit-documents': 'tenant',
   'GET /v1/unit-documents/summary': 'tenant',
   'POST /v1/units/:unit_id/documents': 'tenant',
@@ -1192,6 +1200,31 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     }
     expect((await app.get(`${base}/${photo.id}`, v)).rawPayload.equals(jpeg)).toBe(true);
     expect((await app.delete(`${base}/${photo.id}`, v)).statusCode).toBe(204);
+  });
+
+  it('засвар үйлчилгээ: өөр tenant-ийн машин, төлөвлөгөө, тэмдэглэл → 404; жагсаалт, тоонд орохгүй', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    const unitOf = async (u: typeof v): Promise<string> =>
+      ((await app.get('/v1/units?limit=1', u)).json() as { data: { id: string }[] }).data[0]?.id ?? '';
+    const [vUnit, aUnit] = [await unitOf(v), await unitOf(a)];
+    const body = { unit_ids: [vUnit], name: 'bola', every_months: 1, done_on: '2020-01-01' };
+    expect((await app.post('/v1/maintenance', v, body)).statusCode).toBe(201);
+    const plan = ((await app.get(`/v1/maintenance?unit_id=${vUnit}&q=bola`, v)).json() as { data: { id: string }[] }).data[0]?.id ?? '';
+    expect((await app.post(`/v1/maintenance/${plan}/done`, v, { done_on: '2020-03-01' })).statusCode).toBe(200);
+    const record = ((await app.get(`/v1/maintenance-records?unit_id=${vUnit}`, v)).json() as { data: { id: string }[] }).data[0]?.id ?? '';
+
+    expect((await app.post('/v1/maintenance', a, body)).statusCode).toBe(404);
+    expect((await app.post('/v1/maintenance', a, { ...body, unit_ids: [aUnit, vUnit] })).statusCode).toBe(404);
+    expect((await app.patch(`/v1/maintenance/${plan}`, a, { name: 'x' })).statusCode).toBe(404);
+    expect((await app.post(`/v1/maintenance/${plan}/done`, a, { done_on: '2020-04-01' })).statusCode).toBe(404);
+    expect((await app.delete(`/v1/maintenance/${plan}`, a)).statusCode).toBe(404);
+    expect((await app.delete(`/v1/maintenance-records/${record}`, a)).statusCode).toBe(404);
+    expect((await app.get(`/v1/maintenance?unit_id=${vUnit}`, a)).json()).toEqual({ data: [], next_cursor: null });
+    expect((await app.get(`/v1/maintenance-records?unit_id=${vUnit}`, a)).json()).toEqual({ data: [], next_cursor: null });
+    expect((await app.get('/v1/maintenance/summary', a)).json()).toEqual({ overdue: 0, soon: 0 });
+    await owner.query(`DELETE FROM maintenance_records WHERE name = 'bola'`);
+    await owner.query(`DELETE FROM maintenance_plans WHERE name = 'bola'`);
   });
 
   it('машины баримт: өөр tenant-ийн машин, баримт, файл → 404; жагсаалт, тоонд орохгүй', async () => {

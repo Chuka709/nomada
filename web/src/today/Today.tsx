@@ -16,6 +16,7 @@ import { StatusGlyph } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { dateTime, userZone } from '@/ui/zone';
 import { listDocuments } from '@/units/documents-api';
+import { listMaintenance } from '@/units/maintenance-api';
 import { loadAllStates } from '@/units/load-states';
 import { loadSilent } from '@/units/silent-api';
 import { loadUnitRows } from '@/units/unit-info';
@@ -29,6 +30,7 @@ import {
   LEVEL_LABEL,
   licenceItems,
   lostItems,
+  maintenanceItems,
   orderItems,
   orderNotes,
   readAll,
@@ -77,6 +79,12 @@ const loadDocuments = async () => {
   );
   return pages.flat();
 };
+const loadMaintenance = async () => {
+  const pages = await Promise.all(
+    (['overdue', 'soon'] as const).map((state) => readAll((after) => listMaintenance({ state }, after, 100))),
+  );
+  return pages.flat();
+};
 const silent = async () => (await loadSilent()).units;
 
 const dataOf = <T,>(s: Source<T>): T | null => (s.state === 'ready' ? s.data : null);
@@ -87,6 +95,7 @@ const NAME = {
   silent: t('Мэдээлэл ирээгүй машин'),
   licences: t('Жолоочийн үнэмлэх'),
   documents: t('Машины баримт#олон'),
+  maintenance: t('Засвар үйлчилгээ'),
 };
 const STATUSES = ['moving', 'idle', 'stopped', 'no_gps', 'offline'] as const;
 
@@ -98,12 +107,14 @@ export default function Today({ user }: { user: string }) {
     silent: useSource(silent, SLOW_MS),
     licences: useSource(loadLicences, SLOW_MS),
     documents: useSource(loadDocuments, SLOW_MS),
+    maintenance: useSource(loadMaintenance, SLOW_MS),
   };
   const [units, alerts, orders] = [dataOf(all.units.source), dataOf(all.alerts.source), dataOf(all.orders.source)];
-  const [quiet, licences, documents] = [
+  const [quiet, licences, documents, maintenance] = [
     dataOf(all.silent.source),
     dataOf(all.licences.source),
     dataOf(all.documents.source),
+    dataOf(all.maintenance.source),
   ];
   const list = Object.values(all);
   const sources = list.map((x) => x.source);
@@ -117,6 +128,7 @@ export default function Today({ user }: { user: string }) {
     ...(orders ? [...orderItems(orders.list, now), ...orderNotes(orders.unassigned, orders.actions)] : []),
     ...(alerts ? [...alertItems(alerts.list, now), ...assignedItem(alerts.assigned)] : []),
     ...(licences ? licenceItems(licences, now) : []),
+    ...(maintenance ? maintenanceItems(maintenance) : []),
     ...(documents ? documentItems(documents) : []),
     ...(quiet ? silentItems(quiet) : []),
   ];

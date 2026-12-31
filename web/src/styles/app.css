@@ -6059,6 +6059,91 @@ label.rt-free__row {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Засвар үйлчилгээ */
+.mnt-table__use {
+  min-width: 200px;
+  max-width: 284px;
+}
+.mnt-table small {
+  white-space: normal;
+}
+.mnt-table__use small,
+.mnt-history small {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+}
+.mnt-use {
+  display: grid;
+  gap: 2px;
+  max-width: 260px;
+  padding-block: 2px;
+}
+.mnt-use progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: var(--border);
+}
+.mnt-use progress::-webkit-progress-bar {
+  background: var(--border);
+}
+.mnt-use progress::-webkit-progress-value {
+  background: var(--ink-muted);
+}
+.mnt-use progress::-moz-progress-bar {
+  background: var(--ink-muted);
+}
+tr[data-state='soon'] .mnt-use progress::-webkit-progress-value {
+  background: var(--brand);
+}
+.mnt-use[data-full='true'] progress::-webkit-progress-value {
+  background: var(--danger);
+}
+.mnt-use[data-full='true'] progress::-moz-progress-bar {
+  background: var(--danger);
+}
+.mnt-every {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-4);
+}
+.mnt-hint {
+  margin: 0;
+}
+.mnt-table td {
+  padding-block: var(--space-3);
+}
+.mnt-history {
+  padding: var(--space-6);
+}
+.mnt-history h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 16px;
+}
+.mnt-history ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mnt-history li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 720px;
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  .mnt-every {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 /* Утас: мөр бүр нэг баримт — машин, баримт, хугацаа, үйлдэл доош дараалж, хажуу тийш гүйлгэхгүй. */
 @media (max-width: 640px) {
   .docs-table,

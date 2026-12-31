@@ -158,6 +158,25 @@ export const DocumentMail = z
   .transform((r) => ({ ...r, message_id: `documents-${r.user_id}-${r.day}` }));
 export type DocumentMail = z.infer<typeof DocumentMail>;
 
+/** `app.claim_maintenance_mails()`-ийн мөр: хугацаа нь болсон, дөхсөн засвар, хүн бүрд өдөрт нэг (ADR-0053). */
+export const MaintenanceMail = z
+  .object({
+    tenant_id: z.string(),
+    language,
+    user_id: z.string(),
+    day: z.string(),
+    attempt: z.number().int(),
+    email: z.string(),
+    name: z.string(),
+    today: z.string(),
+    total: z.number().int().min(1),
+    items: z.array(
+      z.object({ unit_name: z.string(), plate_number: z.string().nullable(), name: z.string(), state: z.enum(['soon', 'overdue']), due_on: z.string().nullable() }),
+    ),
+  })
+  .transform((r) => ({ ...r, message_id: `maintenance-${r.user_id}-${r.day}` }));
+export type MaintenanceMail = z.infer<typeof MaintenanceMail>;
+
 const Machines = z.object({ total: z.number().int(), machines: z.number().int(), units: z.array(z.string()) });
 export type Machines = z.infer<typeof Machines>;
 /** `app.claim_morning_briefs()`-ийн мөр: өглөөний товч мэдээ (ADR-0050). */
@@ -186,6 +205,7 @@ export const MorningBrief = z
       silent: z.union([z.object({ unknown: z.literal(true) }), Machines]).optional(),
       licences: Machines.optional(),
       documents: Machines.optional(),
+      maintenance: Machines.optional(),
     }),
   })
   .transform((r) => ({ ...r, message_id: `brief-${r.user_id}-${r.day}` }));

@@ -57,6 +57,22 @@ export const DATASETS: readonly Dataset[] = [
     ],
   },
   {
+    key: 'maintenance',
+    file: 'Засвар үйлчилгээ.csv',
+    columns: [
+      c('unit', 'Машин'), c('name', 'Нэр'), c('every_km', 'Давтамж, км'), c('every_hours', 'Давтамж, мото цаг'), c('every_months', 'Давтамж, сар'),
+      c('done_on', 'Сүүлд хийсэн'), c('extra_km', 'Нэмж тооцох км'), c('extra_hours', 'Нэмж тооцох мото цаг'), c('note', 'Тэмдэглэл'),
+    ],
+  },
+  {
+    key: 'maintenance_records',
+    file: 'Засварын түүх.csv',
+    columns: [
+      c('unit', 'Машин'), c('name', 'Нэр'), c('done_on', 'Хийсэн'), c('used_km', 'Өмнөхөөс хойш, км'), c('used_hours', 'Өмнөхөөс хойш, мото цаг'),
+      c('cost', 'Зардал, ₮'), c('note', 'Тэмдэглэл'),
+    ],
+  },
+  {
     key: 'drivers',
     file: 'Жолооч.csv',
     columns: [

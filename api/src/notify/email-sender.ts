@@ -1,8 +1,8 @@
 import { createTransport } from 'nodemailer';
 import { FILE_TYPE, fileName, invoicePdf, type InvoiceUnitRow, invoiceXlsx } from '../billing/invoice-files';
 import { type Language, translator } from '../i18n/t';
-import { compose, composeBrief, composeClosing, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, composeSupport, html, plain, type Text } from './messages';
-import type { ClosingMail, DataExportMail, DocumentMail, InvoiceMail, LoginMail, MorningBrief, Outcome, ReportMail, Send, SupportMail } from './types';
+import { compose, composeBrief, composeClosing, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeMaintenance, composeReport, composeSupport, html, plain, type Text } from './messages';
+import type { ClosingMail, DataExportMail, DocumentMail, InvoiceMail, LoginMail, MaintenanceMail, MorningBrief, Outcome, ReportMail, Send, SupportMail } from './types';
 
 export interface SmtpOptions {
   host: string;
@@ -32,6 +32,7 @@ export function emailSender(o: SmtpOptions): {
   send: Send;
   sendReport: (r: ReportMail) => Promise<Outcome>;
   sendInvoice: (m: InvoiceMail, units: readonly InvoiceUnitRow[]) => Promise<Outcome>;
+  sendMaintenance: (m: MaintenanceMail) => Promise<Outcome>;
   sendDocuments: (m: DocumentMail) => Promise<Outcome>;
   sendLogin: (m: LoginMail) => Promise<Outcome>;
   sendBrief: (m: MorningBrief) => Promise<Outcome>;
@@ -106,6 +107,11 @@ export function emailSender(o: SmtpOptions): {
       deliver({ address: m.email, name: m.name }, m.message_id, composeDocuments(m, o.webUrl), m.language, {
         label: translator(m.language)('Машины баримт'),
         url: `${o.webUrl}/units/documents`,
+      }),
+    sendMaintenance: (m) =>
+      deliver({ address: m.email, name: m.name }, m.message_id, composeMaintenance(m, o.webUrl), m.language, {
+        label: translator(m.language)('Засвар үйлчилгээ'),
+        url: `${o.webUrl}/units/maintenance`,
       }),
     sendLogin: (m) =>
       deliver({ address: m.email, name: m.name }, m.message_id, composeLogin(m, o.webUrl), m.language, {

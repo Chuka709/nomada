@@ -17,7 +17,7 @@ const doc = (x: object = {}): InvoiceDoc => InvoiceDoc.parse({
 const many = { total: 5, machines: 5, units: ['A', 'B', 'C'] };
 const BRIEF = {
   alerts: { total: 9, critical: 2, unassigned: 1, owners: [{ name: 'Bat', n: 4 }, { name: 'Saraa', n: 3 }, { name: 'Dorj', n: 1 }] },
-  orders: many, silent: many, licences: many, documents: many,
+  orders: many, silent: many, licences: many, documents: many, maintenance: many,
 };
 const all = (language: string): Text[] => {
   const m = { ...who, language };
