@@ -23,6 +23,7 @@ import {
   type Person,
 } from './alerts-api';
 import { ruleText, SEVERITY_LABEL } from './rule-form';
+import { mapLink } from '@/units/map-link';
 
 const REFRESH_MS = 30_000;
 const MAX_COMMENT = 1000;
@@ -144,7 +145,7 @@ export function AlertDetailPane({
           </p>
         </div>
         <div className="al-detail__act">
-          <Link className="nm-btn nm-btn--secondary nm-btn--sm" href={`/map?unit=${alert.unit.id}`}>
+          <Link className="nm-btn nm-btn--secondary nm-btn--sm" href={mapLink(alert.unit.id)}>
             {t('Газрын зурагт нээх')}
           </Link>
           {canAct && alert.acknowledged_at === null && (

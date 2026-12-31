@@ -11,6 +11,7 @@ import { deleteRoute, PLAN_ERROR, replanRoute, type Route, startRoute } from './
 import { etaNotice, etaText, isLate, STOP_STATE, stopState, visitText } from './route-progress';
 import { RouteStatus } from './RouteStatus';
 import VisitDialog from './VisitDialog';
+import { mapLink } from '@/units/map-link';
 
 export const PLAN_NOTE = t('Цаг нь ойролцоо: амралт, замын түгжрэл, шороон замын байдал ороогүй.');
 
@@ -139,7 +140,7 @@ export default function RouteDetail({
         {r.eta && (
           <p className="rt-live" role="status">
             {notice && <span className={r.eta.error ? 'ord-warn' : 'nm-muted'}>{notice}</span>}
-            <Link href={`/map?unit=${r.unit.id}`}>{t('Машиныг газрын зурагт харах')}</Link>
+            <Link href={mapLink(r.unit.id)}>{t('Машиныг газрын зурагт харах')}</Link>
           </p>
         )}
         <ol className="rt-stops">

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Track } from '@/track/track-api';
-import { followUnit } from '@/units/follow';
+import { focusUnit, followUnit, mapOffset } from '@/units/follow';
+import { mapLink } from '@/units/map-link';
 import { daySummary, formatHours, sensorRows } from '@/units/unit-panel';
-import type { UnitState } from '@/units/unit-state';
+import { lastFixMs, type UnitState } from '@/units/unit-state';
 import { createUnitsStore } from '@/units/units-store';
 
 const MIN = 60_000;
@@ -68,7 +69,7 @@ describe('followUnit', () => {
   });
   it.each([
     [1200, [-208, 0]],
-    [375, [0, 154]],
+    [375, [0, 196]],
   ])('өргөн %i: байрлал өөрчлөгдөхөд л зөөнө; эхний удаа ойртуулна; чирэхэд зогсоно', (width, offset) => {
     vi.stubGlobal('window', { innerWidth: width });
     const store = createUnitsStore();
@@ -98,5 +99,65 @@ describe('followUnit', () => {
     expect(easeTo).toHaveBeenCalledTimes(2);
     expect(handlers.size).toBe(0);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('focusUnit', () => {
+  const at = (lat: number): UnitState => ({
+    unit_id: 'u',
+    moving: false,
+    device_time: '2026-12-20T01:00:00Z',
+    position: { lat, lon: 106.9, speed_kmh: 0, course_deg: 0 },
+    connection: { status: 'offline', last_message_at: null },
+  });
+  const setup = () => {
+    vi.stubGlobal('window', { innerWidth: 1400 });
+    const store = createUnitsStore();
+    const easeTo = vi.fn<(o: { center: [number, number]; zoom: number }) => void>();
+    let drag: (() => void) | undefined;
+    const map = {
+      easeTo,
+      getZoom: () => 5,
+      getContainer: () => ({ clientWidth: 1200, clientHeight: 800 }),
+      on: (_: string, f: () => void) => (drag = f),
+      off: () => (drag = undefined),
+    } as unknown as Parameters<typeof focusUnit>[0];
+    return { store, easeTo, map, dragStart: () => drag?.() };
+  };
+
+  it('байршил нь хожуу ирвэл ирмэгц нэг л удаа очно', () => {
+    const { store, easeTo, map } = setup();
+    focusUnit(map, store, 'u');
+    expect(easeTo).not.toHaveBeenCalled();
+    store.getState().replaceAll([at(47.9)]);
+    store.getState().replaceAll([at(48.9)]);
+    expect(easeTo).toHaveBeenCalledTimes(1);
+    expect(easeTo.mock.calls[0]?.[0]).toMatchObject({ center: [106.9, 47.9], zoom: 13 });
+  });
+  it('түрүүлж чирсэн, эсвэл цуцалсан бол очихгүй', () => {
+    const a = setup();
+    focusUnit(a.map, a.store, 'u');
+    a.dragStart();
+    a.store.getState().replaceAll([at(47.9)]);
+    expect(a.easeTo).not.toHaveBeenCalled();
+    const b = setup();
+    focusUnit(b.map, b.store, 'u')();
+    b.store.getState().replaceAll([at(47.9)]);
+    expect(b.easeTo).not.toHaveBeenCalled();
+  });
+  it('lastFixMs: GPS-гүй болсон бол түүний эхлэл', () => {
+    expect(lastFixMs(at(1))).toBe(Date.UTC(2026, 11, 20, 1));
+    expect(lastFixMs({ ...at(1), no_fix_since: '2026-12-19T00:00:00Z' })).toBe(Date.UTC(2026, 11, 19));
+    expect(lastFixMs({ ...at(1), device_time: null })).toBeNull();
+  });
+  it('утсанд машин самбарын доор, зам нээлттэй бол тоглуулагчийн дээр', () => {
+    vi.stubGlobal('window', { innerWidth: 390 });
+    const map = { getContainer: () => ({ clientWidth: 390, clientHeight: 700 }) as HTMLElement };
+    expect(mapOffset(map)).toEqual([0, 196]);
+    expect(mapOffset(map, true)).toEqual([0, -42]);
+  });
+  it('mapLink', () => {
+    expect(mapLink('a')).toBe('/map?unit=a');
+    expect(mapLink('a', 'track')).toBe('/map?unit=a&view=track');
   });
 });

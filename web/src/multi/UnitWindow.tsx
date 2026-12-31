@@ -20,6 +20,7 @@ import type { UnitsStore } from '@/units/units-store';
 import { distance, speedUnit } from '@/ui/units';
 import { Trail, TRAIL_MS } from './multi';
 import { attachTrail } from './trail-layer';
+import { mapLink } from '@/units/map-link';
 
 const ZOOM = 14;
 const CENTER = (): [number, number] => [0, 0];
@@ -131,7 +132,7 @@ export function UnitWindow({
           </span>
         )}
         <Link
-          href={`/map?unit=${encodeURIComponent(unitId)}`}
+          href={mapLink(unitId)}
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm"
           aria-label={t('{0}: дэлгэрэнгүй', name)}
           title={t('Дэлгэрэнгүй')}

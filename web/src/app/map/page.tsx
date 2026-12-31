@@ -2,6 +2,7 @@ import { pageTitle } from '@/i18n/server';
 import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { mapLink } from '@/units/map-link';
 import UnitsMap from '@/units/UnitsMap';
 import { TopBar } from '@/shell/TopBar';
 import { serverEnv } from '@/server/env';
@@ -17,18 +18,22 @@ export default async function MapPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const unit = (await searchParams).unit;
-  // `?unit=<id>` — машинуудын жагсаалтаас «Явсан зам»: тэр машиныг сонгосон байдлаар нээнэ.
+  const { unit, view } = await searchParams;
+  // `?unit=<id>`: тэр машин дээр төвлөрч, самбарыг нь нээнэ; `&view=track`: өнөөдрийн замыг ч зурна (map-link.ts).
   const initialUnit = typeof unit === 'string' && /^[0-9a-f-]{36}$/i.test(unit) ? unit.toLowerCase() : null;
+  const initialTrack = initialUnit !== null && view === 'track';
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await readSession(serverEnv(), raw);
-  if (!session) redirect(`/auth/login?to=${encodeURIComponent(initialUnit ? `/map?unit=${initialUnit}` : '/map')}`);
+  if (!session) {
+    const to = initialUnit ? mapLink(initialUnit, initialTrack ? 'track' : undefined) : '/map';
+    redirect(`/auth/login?to=${encodeURIComponent(to)}`);
+  }
 
   return (
     <div className="app">
       <TopBar current="/map" email={session.email || session.sub} />
       <main className="app__body">
-        <UnitsMap user={session.email || session.sub} initialUnit={initialUnit} />
+        <UnitsMap user={session.email || session.sub} initialUnit={initialUnit} initialTrack={initialTrack} />
       </main>
     </div>
   );

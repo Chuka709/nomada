@@ -53,6 +53,11 @@ export const ONLINE_WINDOW_MS = 15 * 60_000;
 /** API-тай ижил (api/src/state/unit-state.ts): GPS дохиогүй бичлэг ийм удаан үргэлжилбэл `gps_lost`. */
 export const GPS_LOST_MS = 5 * 60_000;
 
+/** Байршилтай сүүлийн бичлэг ойролцоогоор хэзээ ирсэн (мс): GPS-гүй болсон бол түүнээс өмнөх үе. */
+export function lastFixMs(s: UnitState): number | null {
+  const t = Date.parse(s.no_fix_since ?? s.device_time ?? '');
+  return Number.isNaN(t) ? null : t;
+}
 /** Сүүлийн мессежийн цаг (мс); мэдэгдэхгүй бол `device_time`, тэр ч үгүй бол null. */
 export function lastSeenMs(s: UnitState): number | null {
   const t = Date.parse(s.connection.last_message_at ?? s.device_time ?? '');

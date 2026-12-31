@@ -367,8 +367,11 @@
 }
 .unit-panel__actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
 }
 .unit-panel__actions .nm-btn--secondary[aria-pressed='true'] {
   border-color: var(--brand);
@@ -376,6 +379,10 @@
   color: var(--brand);
 }
 @media (max-width: 640px) {
+  /* Машин самбарын доор харагдана (follow.ts mapOffset). */
+  .unit-panel {
+    max-height: 58%;
+  }
   /* Утсан дээр зам тоглуулах үед газрын зураг харагдах ёстой: самбар замыг хаасны дараа буцаж гарна. */
   .unit-panel[data-track='true'] {
     display: none;
@@ -1226,6 +1233,20 @@ dialog.gu-dialog {
   }
   .track__bar {
     flex-wrap: wrap;
+  }
+  .track__title {
+    flex: 1 0 100%;
+  }
+  .track__period {
+    flex: 1;
+  }
+  .track__status {
+    flex: 1 0 100%;
+    order: 1;
+    white-space: normal;
+  }
+  .track__now {
+    white-space: normal;
   }
   /* Нарийн дэлгэцэнд цагийн шугам, мэдрэгчийн график хоёулаа бүтэн мөр — цаг нь таарсан хэвээр. */
   .track__player {

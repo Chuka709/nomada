@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  dayOf,
   findStops,
   loadTrack,
   positionAt,
@@ -152,5 +153,16 @@ describe('трек', () => {
     expect(d.startsWith('M0 10')).toBe(true);
     expect(d).toContain('L37.5 0.0');
     expect(speedPath(make([5]), 100, 10).d).toBe('');
+  });
+});
+
+describe('dayOf', () => {
+  const tz = 'Asia/Ulaanbaatar';
+  it('өнгөрсөн өдөр бүтнээр, өнөөдөр одоог хүртэл', () => {
+    const now = new Date('2026-12-31T06:00:00Z');
+    const old = dayOf(Date.parse('2026-12-14T17:30:00Z'), now, tz);
+    expect(old.from.toISOString()).toBe('2026-12-14T16:00:00.000Z');
+    expect(old.to.toISOString()).toBe('2026-12-15T16:00:00.000Z');
+    expect(dayOf(now.getTime(), now, tz).to).toEqual(now);
   });
 });
