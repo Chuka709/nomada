@@ -79,7 +79,7 @@ it('хурдны хязгаар', () => {
   for (const v of ['', '4', '201', '80.5', '-9', 'x']) expect(limitError(v)).not.toBeNull();
 });
 it('хүснэгтийн нэр давтагдахгүй', () => {
-  expect(new Set(TABLES).size).toBe(17);
+  expect(new Set(TABLES).size).toBe(18);
 });
 
 it('тэнхлэг, хүснэгтийн цэг', () => {

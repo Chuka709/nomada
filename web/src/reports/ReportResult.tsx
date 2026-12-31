@@ -231,6 +231,7 @@ function Remarks({ run }: { run: ReportRun }) {
     })
     .reduce((a, b) => (b.km > a.km ? b : a), { km: 0, unit: '' });
   const parts = [
+    ...(r.previous ? [tr('Өмнөх үе: {0}', period(r.previous))] : []),
     ...(r.units_without_data > 0 ? [tr('{0} машин мэдээлэлгүй', number(r.units_without_data, 0))] : []),
     ...(r.units_hidden > 0 ? [tr('{0} машины эрх хасагдсан тул ороогүй', number(r.units_hidden, 0))] : []),
   ];

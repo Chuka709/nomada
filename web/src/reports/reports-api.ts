@@ -9,6 +9,11 @@ export const TABLE_GROUPS = [
     title: tr('Аялал, зогсолт'),
     tables: [
       { key: 'summary', label: tr('Хураангуй'), hint: tr('Машин бүрийн нийт гүйлт, хугацаа, хурд') },
+      {
+        key: 'compare',
+        label: tr('Өмнөх үетэй харьцуулалт'),
+        hint: tr('Гүйлт, явсан хугацаа, аялал өмнөх сар, өмнөх 7 хоногоос хэр өөрчлөгдсөн'),
+      },
       { key: 'daily', label: tr('Өдрөөр'), hint: tr('Өдөр бүрийн гүйлт, хугацаа, хурд') },
       { key: 'trips', label: tr('Аялал'), hint: tr('Хаанаас хаашаа, хэр хол, ямар хурдтай') },
       { key: 'stops', label: tr('Зогсолт#олон'), hint: tr('Машинд тохируулсан хугацаанаас удаан (ердийн 5 минут)') },
@@ -191,6 +196,8 @@ const Run = z.object({
     .object({
       /** Хүснэгтийн утгын нэгж; хуучин тайланд алга. */
       measures: z.object({ distance: z.enum(['km', 'mi']) }).optional(),
+      /** Харьцуулсан өмнөх үе. */
+      previous: z.object({ from_date: z.string(), to_date: z.string() }).optional(),
       units: z.number(),
       units_hidden: z.number(),
       units_without_data: z.number(),
