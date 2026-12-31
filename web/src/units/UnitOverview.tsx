@@ -10,6 +10,7 @@ import { expiryOf } from '@/drivers/driver-form';
 import { getDriver, listAssignments } from '@/drivers/drivers-api';
 import { UnitDriver } from '@/drivers/UnitDriver';
 import { call, parse } from '@/geofences/geofence-api';
+import { GapRow } from '@/network/GapRow';
 import { Photos } from '@/places/Photos';
 import PanelSensors from '@/sensors/PanelSensors';
 import { lastValues } from '@/sensors/sensor-api';
@@ -148,6 +149,7 @@ export default function UnitOverview({ unitId }: { unitId: string }) {
                       </dd>
                     </>
                   )}
+                  {status === 'offline' && <GapRow key={unitId} unitId={unitId} />}
                 </dl>
               )}
               <UnitDriver unitId={unitId} />

@@ -2864,6 +2864,50 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /network/gaps:
+    get:
+      tags: [History]
+      operationId: listNetworkGaps
+      summary: Холбоогүй машины орчинд сүлжээ тасардаг эсэх
+      description: |
+        Холбоогүй машин бүрийн сүүлийн байршлаас 3 км дотор харах эрхтэй машинуудын сүлжээ өмнө нь тасарч байсан эсэх, ихэвчлэн хэр удаан
+        тасардгийг буцаана. Зөвхөн төхөөрөмж өөрөө «сүлжээгүй» гэж бичсэн цэгт тулгуурлана. 90 хоног хүртэл (өгөгдөл их бол 30, 7).
+        Холбоотой, байршилгүй, харах эрхгүй машин хариунд орохгүй. Эрх — `positions.view`.
+      security:
+        - OAuth2: [tracks:read]
+      parameters:
+        - name: unit_ids
+          in: query
+          required: true
+          description: Таслалаар тусгаарласан 1–10 машин.
+          schema:
+            type: string
+            maxLength: 400
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NetworkGap'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
   /network/coverage:
     get:
       tags: [History]
@@ -12672,6 +12716,34 @@ components:
     NetworkGeneration:
       type: [string, 'null']
       description: '`2g`, `3g`, `4g`, `5g`; null — тодорхойгүй.'
+    NetworkGap:
+      type: object
+      required: [unit_id, silent_since, kind, losses, passes, typical_s, longest_s, overdue]
+      properties:
+        unit_id:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+        silent_since:
+          type: string
+          format: date-time
+        kind:
+          description: |
+            `usual` — энд сүлжээ ихэвчлэн тасардаг; `unusual` — энд машинууд явдаг ч тасрах нь ховор; `unknown` — мэдээлэл дутуу.
+          type: string
+          enum: [usual, unusual, unknown]
+        losses:
+          description: Энд сүлжээ нь тасарсан машин-өдрийн тоо.
+          type: integer
+        passes:
+          description: Энд сүлжээтэй явсан машин-өдрийн тоо.
+          type: integer
+        typical_s:
+          description: Ихэвчлэн хэдэн секунд тасардаг (медиан). Зөвхөн `usual` үед.
+          type: [integer, 'null']
+        longest_s:
+          type: [integer, 'null']
+        overdue:
+          description: Энд урьд тасарснаас илт удаан чимээгүй байна.
+          type: boolean
     NetworkCoverage:
       type: object
       required: [detail, truncated, summary, operators, cells]
