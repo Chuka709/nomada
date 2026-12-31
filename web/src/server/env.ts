@@ -21,7 +21,8 @@ export const STAFF: Realm = {
   base: '',
   sessionCookie: 'nomada_session',
   txCookie: 'nomada_auth_tx',
-  sessionTtlSec: 12 * 60 * 60,
+  // gps-realm.json-ийн `ssoSession*`-тай ижил (`session.test.ts` шалгана).
+  sessionTtlSec: 14 * 24 * 60 * 60,
   home: '/today',
   tenantless: false,
 };

@@ -43,6 +43,13 @@ python3 infra/keycloak/tools/globe_svg.py countries-50m.json infra/keycloak/them
 - Аль хэдийн үүссэн local realm-д: `infra/local/keycloak/enable-staff-mfa.sh` (дахин ажиллуулж болно). SHA-256-аар холбосон апп хэвээр ажиллана.
 - `nomada staff dev cli` урсгал, `gps-admin-dev-cli` client зөвхөн local-д. Production realm-д **үүсгэхгүй**.
 
+## Нэвтэрсэн хэвээр байх хугацаа
+
+- `gps` (харилцагчийн вэб): **14 хоног** (`ssoSessionIdleTimeout`, `ssoSessionMaxLifespan` = 1209600). 30 минут нь утсанд хэт богино байсан. Вэбийн `STAFF.sessionTtlSec`-тэй ижил байна.
+- Алдсан утсыг хэрэглэгч, админ нэвтрэлтийн түүхийн хуудаснаас гаргана.
+- `nomada-staff` (манай ажилтан) 30 минут, дээд тал нь 8 цаг хэвээр. Жолооч, суурилуулагч 30/90 хоног.
+- Импорт үүссэн realm-ийг өөрчилдөггүй: `home.sh up` хугацааг өөрөө тавина, local-д админ хуудсаар эсвэл `kcadm.sh update realms/gps`.
+
 ## Нэвтрэлтийн түүх (M09)
 
 - `gps`, `nomada-drivers`, `nomada-installers` realm тус бүрд: `eventsEnabled=true`, `eventsExpiration=604800` (7 хоног), `enabledEventTypes=["LOGIN","LOGIN_ERROR"]`.

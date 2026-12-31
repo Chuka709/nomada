@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseServerEnv } from '@/server/env';
+import { parseServerEnv, STAFF } from '@/server/env';
 import { seal, unseal } from '@/server/seal';
 import { needsRefresh } from '@/server/oidc';
 import { readAuthTx, readSession, safeReturnTo, sessionCookie, type Session } from '@/server/session';
@@ -82,4 +83,13 @@ describe('safeReturnTo', () => {
   ])('%s → %s', (input, out) => {
     expect(safeReturnTo(input)).toBe(out);
   });
+});
+
+it('вэбийн нэвтрэлт Keycloak-ийнхтай ижил хугацаатай: аль нэг нь түрүүлж дуусвал санаандгүй гаргана', () => {
+  const realm = JSON.parse(readFileSync('../infra/local/keycloak/gps-realm.json', 'utf8')) as Record<string, unknown>;
+  expect(STAFF.sessionTtlSec).toBe(14 * 86_400);
+  expect([realm.ssoSessionIdleTimeout, realm.ssoSessionMaxLifespan]).toEqual([
+    STAFF.sessionTtlSec,
+    STAFF.sessionTtlSec,
+  ]);
 });

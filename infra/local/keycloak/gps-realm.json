@@ -11,6 +11,8 @@
   "editUsernameAllowed": false,
   "sslRequired": "external",
   "bruteForceProtected": true,
+  "ssoSessionIdleTimeout": 1209600,
+  "ssoSessionMaxLifespan": 1209600,
   "eventsEnabled": true,
   "eventsExpiration": 604800,
   "enabledEventTypes": ["LOGIN", "LOGIN_ERROR"],
