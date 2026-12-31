@@ -9,6 +9,7 @@
 #   close  Tunnel унтраах: интернэтээс хаана, local хэвээр
 #   down   Бүгдийг унтраах, local Centrifugo-г хэвийн болгох
 #   status Юу ажиллаж байгаа
+#   link   [--new] Нууц холбоосыг файлд бичих. --new: шинээр солих, хуучин холбоос, танигдсан бүх хөтөч хүчингүй болно
 #
 # Домэйн, нууц, хэрэглэгчийн мэдээлэл repo-д орохгүй: бүгд $NOMADA_HOME_DIR (анхдагч ~/.nomada-home).
 set -euo pipefail
@@ -25,6 +26,7 @@ load() {
   [ -f "$STATE/settings" ] || die "Эхлээд: scripts/home/home.sh setup …"
   # shellcheck disable=SC1091
   . "$STATE/settings"; . "$STATE/secrets"
+  [ -n "${GATE_KEY:-}" ] || new_gate_key
   if [ -n "$DOMAIN" ]; then
     # Нэг түвшний нэр: Cloudflare-ийн үнэгүй сертификат auth.nomada.example.mn-ийг хамрахгүй.
     APP="https://$DOMAIN"; AUTH_URL="https://${DOMAIN%%.*}-auth.${DOMAIN#*.}"; RT="wss://$DOMAIN"; PUBLIC_PROTO=https
@@ -34,16 +36,25 @@ load() {
   # Docker Desktop-ийн контейнер WSL-ийн процесс руу энэ хаягаар хүрнэ (release/compose.yaml-тай ижил). Linux дээр 172.17.0.1.
   WEB_UPSTREAM="${HOME_HOST:-192.168.65.254}:$WEB_PORT"
   MAP_DIR="${MAP_DIR:-$MAP}"
-  export AUTH_URL PUBLIC_PROTO WEB_UPSTREAM MAP_DIR
+  export AUTH_URL PUBLIC_PROTO WEB_UPSTREAM MAP_DIR GATE_KEY
+}
+new_gate_key() {
+  GATE_KEY=$(openssl rand -hex 24)
+  sed -i '/^GATE_KEY=/d' "$STATE/secrets"
+  printf 'GATE_KEY=%s\n' "$GATE_KEY" >> "$STATE/secrets"
+}
+save_link() { # Холбоос дэлгэц, логт гарахгүй: зөвхөн файлд
+  printf '%s/_key/%s\n' "$APP" "$GATE_KEY" > "$STATE/link.txt"
+  printf 'cookie = "nomada_gate=%s"\n' "$GATE_KEY" > "$STATE/gate.curl"
 }
 home_compose() { docker compose -f "$ROOT/infra/home/compose.yaml" "$@"; }
 sql() { compose exec -T postgres psql -U "${PG_USER:-gps}" -d "${1:-gps}" -X -q -At -v ON_ERROR_STOP=1 "${@:2}"; }
 goes_to() { curl -s -o /dev/null -m 10 -w '%{redirect_url}' "$@" || true; }
 code() { curl -s -o /dev/null -m 10 -w '%{http_code}' "$@" || true; }
 
-wait_for() { # $1 = нэр, $2 = хаяг, $3 = секунд
+wait_for() { # $1 = нэр, $2 = хаяг, $3 = секунд, үлдсэн = curl
   local i
-  for ((i = 0; i < $3; i += 2)); do [[ "$(code "$2")" =~ ^[23] ]] && { ok "$1"; return 0; }; sleep 2; done
+  for ((i = 0; i < $3; i += 2)); do [[ "$(code "${@:4}" "$2")" =~ ^[23] ]] && { ok "$1"; return 0; }; sleep 2; done
   die "$1 $3 секундэд бэлэн болсонгүй. Лог: $STATE/log/, docker compose -p nomada-home logs"
 }
 
@@ -177,7 +188,7 @@ SQL
 }
 
 cmd_up() {
-  load; require_docker
+  load; save_link; require_docker
   local free; free=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
   [ "$free" -ge 2000 ] || die "Сул санах ой $free MB: дор хаяж 2000 MB хэрэгтэй"
   [ -x "$ROOT/web/node_modules/.bin/next" ] && [ -x "$ROOT/api/node_modules/.bin/tsx" ] || die "web/, api/-д pnpm install хийнэ"
@@ -212,8 +223,9 @@ cmd_up() {
   fi
   ( cd "$ROOT/web"; exec setsid nice -n 5 node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$WEB_PORT" > "$STATE/log/web.log" 2>&1 < /dev/null ) &
   echo $! > "$STATE/run/web.pid"
-  wait_for "Вэб" "http://127.0.0.1:$ROUTER_WEB/auth/login" 60
+  wait_for "Вэб" "http://127.0.0.1:$ROUTER_WEB/auth/login" 60 -K "$STATE/gate.curl"
   if [ -n "$DOMAIN" ]; then ok "Бэлэн. Интернэтэд нээх: scripts/home/home.sh open"; else ok "Бэлэн: $APP"; fi
+  ok "Хөтөч бүр дээр нэг удаа нээх холбоос: $STATE/link.txt"
 }
 
 rt_safe() { # `make dev-up-telemetry` Centrifugo-г repo-д бичигдсэн түлхүүртэй нь буцаадаг
@@ -228,6 +240,9 @@ expect() { # $1 = тайлбар, $2 = хүлээсэн код(ууд), үлдс
 
 checks() { # $1 = вэбийн хаяг, $2 = нэвтрэлтийн хаяг
   local p
+  for p in / /auth/login /api/v1/units /m/ /_map/ /connection/websocket /_key/ /_key/x; do expect "Нууц холбоосгүй хүнд $p хаалттай" 404 "$1$p"; done
+  expect "Буруу cookie-той хүнд хаалттай" 404 -b nomada_gate=x "$1/auth/login"
+  expect "Танигдсан хөтчид нээлттэй" 307 -K "$STATE/gate.curl" "$1/auth/login"
   for p in /admin/ /admin/master/console/ /realms/master/protocol/openid-connect/token /realms/master /admin/realms/gps/users /realms/gps/account /metrics /health; do
     expect "Нэвтрэлтийн $p хаалттай" 404 --path-as-is "$2$p"
   done
@@ -235,14 +250,14 @@ checks() { # $1 = вэбийн хаяг, $2 = нэвтрэлтийн хаяг
 }
 
 cmd_check() {
-  load; bad=0
+  load; save_link; bad=0
   local p; local web="http://127.0.0.1:$ROUTER_WEB" auth="http://127.0.0.1:$ROUTER_AUTH" n
-  p=$(goes_to "$web/auth/login")
+  p=$(goes_to -K "$STATE/gate.curl" "$web/auth/login")
   if [[ "$p" == "$AUTH_URL/realms/gps/"* ]] && [ "$(code "${p/#$AUTH_URL/$auth}")" = 200 ]; then ok "Нэвтрэх хуудас нээгдэнэ"; else warn "Нэвтрэх хуудас нээгдэхгүй байна"; bad=1; fi
   checks "$web" "$auth"
-  expect "Бодит цагийн админ API хаалттай" 404 -X POST "$web/connection/../api/publish" --path-as-is
-  expect "Нэвтрээгүй хүнд API хаалттай" 401 "$web/api/v1/units"
-  expect "Газрын зургийн эх өгөгдөл хаалттай" 404 "$web/_map/data/"
+  expect "Бодит цагийн админ API хаалттай" 404 -K "$STATE/gate.curl" -X POST "$web/connection/../api/publish" --path-as-is
+  expect "Нэвтрээгүй хүнд API хаалттай" 401 -K "$STATE/gate.curl" "$web/api/v1/units"
+  expect "Газрын зургийн эх өгөгдөл хаалттай" 404 -K "$STATE/gate.curl" "$web/_map/data/"
   # Local Keycloak-д ийм client бий тул `invalid_grant` гэж хариулна: router буруу сервер рүү хандвал энд илэрнэ.
   if curl -s -m 10 -d grant_type=password -d client_id=gps-dev-cli -d username=x -d password=x "$auth/realms/gps/protocol/openid-connect/token" | grep -q invalid_client; then
     ok "Demo нэвтрэлтийн хаалга алга"
@@ -279,8 +294,6 @@ cmd_open() {
   if [ "$(code "$AUTH_URL/realms/gps/.well-known/openid-configuration")" != 200 ]; then cmd_close; die "$AUTH_URL хүрэхгүй байна, буцааж хаасан: Cloudflare дээрх хоёр нэрийг шалгана"; fi
   bad=0; checks "$APP" "$AUTH_URL"
   [ "$bad" = 0 ] || { cmd_close; die "Гаднаас шалгалт давсангүй, буцааж хаасан"; }
-  if [[ "$(goes_to "$APP/map")" == https://*.cloudflareaccess.com/* ]]; then ok "И-мэйл кодын хаалт (Cloudflare Access) ажиллаж байна"
-  else warn "И-мэйл кодын хаалт алга: нэвтрэх хуудас бүх хүнд харагдана"; fi
   ok "Нээлттэй: $APP — хаах: scripts/home/home.sh close"
 }
 
@@ -299,6 +312,19 @@ cmd_down() {
   ok "Унтарсан. Хэрэглэгч, тохиргоо үлдсэн"
 }
 
+cmd_link() {
+  load
+  if [ "${1:-}" = --new ]; then
+    new_gate_key
+    if [ -n "$(home_compose ps -q --status running home-router 2>/dev/null)" ]; then
+      home_compose up -d --no-deps home-router >/dev/null 2>&1 || die "Router шинэчлэгдсэнгүй: хуучин холбоос хүчинтэй хэвээр"
+      wait_for "Шинэ холбоос" "http://127.0.0.1:$ROUTER_WEB/_key/$GATE_KEY" 30
+    fi
+  fi
+  save_link
+  ok "Холбоос: $STATE/link.txt"
+}
+
 cmd_status() {
   load
   local s; for s in api web; do if alive "$s"; then ok "$s"; else warn "$s ажиллахгүй байна"; fi; done
@@ -310,6 +336,6 @@ cmd_status() {
 }
 
 case "${1:-}" in
-  setup | up | check | open | close | down | status) c="$1"; shift; "cmd_$c" "$@";;
-  *) sed -n '2,15p' "$0"; exit 1;;
+  setup | up | check | open | close | down | status | link) c="$1"; shift; "cmd_$c" "$@";;
+  *) sed -n '2,16p' "$0"; exit 1;;
 esac

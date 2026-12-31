@@ -1,12 +1,18 @@
 # Интернэтээс орох хүсэлтийг хуваарилна (infra/home/compose.yaml). Жагсаалтад байхгүй зам 404.
+map_hash_bucket_size 128;   # нууц холбоосын түлхүүр 64 байтад багтахгүй; эхний map-аас өмнө байна
 map $http_upgrade $connection_upgrade { default upgrade; '' ''; }
 # Cloudflare жинхэнэ хаягийг энэ толгойд бичиж, зочны илгээснийг дардаг.
 map $http_cf_connecting_ip $client_ip { default $http_cf_connecting_ip; '' $remote_addr; }
+
+# Нууц холбоос: `/_key/<түлхүүр>`-ийг нэг удаа нээсэн хөтөч cookie-тэй болно. Түүнгүй хүсэлт бүр 404.
+map $uri $opening_link { default 0; "/_key/${GATE_KEY}" 1; }
+map $cookie_nomada_gate $known_browser { default $opening_link; "${GATE_KEY}" 1; }
 
 # Хаягт нэг удаагийн код (`code`, `state`, token) орж болно: асуулгын хэсгийг логт бичихгүй.
 log_format home '$time_iso8601 $server_port $request_method $uri $status $request_time';
 
 server_tokens off;
+absolute_redirect off;   # эс бөгөөс чиглүүлэлтэд дотоод порт 8080 орно
 proxy_http_version 1.1;
 proxy_set_header Host $http_host;
 proxy_set_header X-Forwarded-For $client_ip;
@@ -33,6 +39,19 @@ resolver 127.0.0.11 valid=10s;
 server {
   listen 8080;
   access_log /dev/stdout home;   # сервер дотор: http түвшинд бичвэл анхдагч логтой (асуулгатай) зэрэгцэнэ
+
+  # Сервер түвшинд: дараа нэмэгдэх зам ч өөрөө хаалттай байна.
+  if ($known_browser = 0) { return 404; }
+
+  location = /_key/${GATE_KEY} {
+    access_log off;   # түлхүүр логт үлдэхгүй
+    # Энд add_header бичмэгц дээд түвшнийх өвлөгдөхгүй.
+    add_header Set-Cookie "nomada_gate=${GATE_KEY}; Path=/; Max-Age=15552000; Secure; HttpOnly; SameSite=Lax" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header Cache-Control "no-store" always;
+    add_header Referrer-Policy "no-referrer" always;
+    return 303 /;
+  }
 
   location / { proxy_pass http://${WEB_UPSTREAM}; }
 

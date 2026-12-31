@@ -168,21 +168,25 @@ scripts/home/home.sh setup --unit=<машины id> --email=<и-мэйл> [--dom
 scripts/home/home.sh up          # асаана, интернэтэд нээхгүй. --domain-гүй бол http://localhost:18090
 scripts/home/home.sh check       # demo хэрэглэгч, админ консол, эрх, түлхүүрийн шалгалт
 scripts/home/home.sh open        # шалгаад нээнэ. close — хаана, down — бүгдийг унтраана
+scripts/home/home.sh link --new  # нууц холбоосыг солино: хуучин холбоос, танигдсан бүх хөтөч хүчингүй болно
 ```
 
 Хэрэглэгч зөвхөн `--unit`-ийн машиныг харна (Паркийн менежер, «Гаднаас үзэх» бүлэг). Түр нууц үг `~/.nomada-home/first-login.txt`-д; эхний нэвтрэлтэд
 шинэ нууц үг тавьж, код үүсгэгч апп холбоно. `up`, `down` нь local Centrifugo-г нэг удаа дахин асаана (секундүүд).
 Нээлттэй үед `make dev-up*` **бүү ажиллуул**: Centrifugo-г repo-д бичигдсэн түлхүүртэй нь буцаана (`status` анхааруулна).
 
-Cloudflare талд (Zero Trust → Networks → Tunnels) нэг tunnel, хоёр нэр:
+**Нууц холбоос:** вэб зөвхөн танигдсан хөтчид нээгдэнэ, бусдад бүх зам 404. `~/.nomada-home/link.txt`-ийн холбоосыг хөтөч бүр дээр нэг удаа нээнэ
+(180 хоног хүчинтэй). Түүнийг бусдад дамжуулахгүй; алдагдвал `link --new`. Энэ нь нэмэлт хаалт: ард нь нууц үг, утасны код хэвээр.
+
+Cloudflare талд (Networking → Tunnels) нэг tunnel, хоёр нэр (Routes → Add route → Published application):
 
 | Нэр | Service |
 |---|---|
 | `nomada.example.mn` | `http://home-router:8080` |
 | `nomada-auth.example.mn` | `http://home-router:8081` |
 
-Tunnel-ийн түлхүүрийг `~/.nomada-home/tunnel-token` файлд өөрөө хуулна: чат, тушаалын мөр, repo-д бичихгүй. Эхний нэрийн урд Access → Applications-оор и-мэйл
-кодын хаалт тавина. Хоёр дахь нэрд **тавихгүй**: нэвтрэх хуудас эвдэрнэ. Хүснэгтийн хоёроос өөр Service **бүү нэм**: tunnel компьютерийн бусад порт руу хүрч чадна. Компьютер
+Tunnel-ийн түлхүүрийг `~/.nomada-home/tunnel-token` файлд өөрөө хуулна: чат, тушаалын мөр, repo-д бичихгүй. Хоёр нэрийг зөвхөн Монголоос нээхийн
+тулд Security → Security rules-д Custom rule (Block): `(http.host in {"nomada.example.mn" "nomada-auth.example.mn"} and ip.src.country ne "MN")`. Хүснэгтийн хоёроос өөр Service **бүү нэм**: tunnel компьютерийн бусад порт руу хүрч чадна. Компьютер
 дахин асахад tunnel өөрөө нээгдэхгүй. API түлхүүрээр гаднаас дуудах (`/v1/*`) нээгдээгүй.
 
 ## Түгээмэл асуудал
