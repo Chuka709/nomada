@@ -16,6 +16,7 @@ import { focusUnit, followUnit, mapOffset } from './follow';
 import UnitPanel from './UnitPanel';
 import UnitSidebar from './UnitSidebar';
 import { lastFixMs } from './unit-state';
+import { Sheet } from '@/ui/Sheet';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
 import { createUnitsStore } from './units-store';
 import { useLiveUnits } from './use-live-units';
@@ -239,44 +240,46 @@ export default function UnitsMap({
                 </button>
               </div>
             )}
-            <div className="nm-segmented" role="group" aria-label={t('Машиныг харуулах')}>
-              {(
-                [
-                  ['type', t('Төрөл')],
-                  ['status', t('Төлөв')],
-                ] as const
-              ).map(([v, label]) => (
+            <Sheet label={t('Давхарга')}>
+              <div className="nm-segmented" role="group" aria-label={t('Машиныг харуулах')}>
+                {(
+                  [
+                    ['type', t('Төрөл')],
+                    ['status', t('Төлөв')],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={view === v}
+                    onClick={() => {
+                      writePref(VIEW_KEY, v);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="nm-segmented">
                 <button
-                  key={v}
                   type="button"
-                  aria-pressed={view === v}
+                  aria-pressed={clustered}
+                  title={t('Ойролцоо машинуудыг нэг бөмбөлөг болгож тоог харуулна')}
                   onClick={() => {
-                    writePref(VIEW_KEY, v);
+                    writePref(CLUSTER_KEY, clustered ? 'off' : 'on');
                   }}
                 >
-                  {label}
+                  {t('Бүлэглэх')}
                 </button>
-              ))}
-            </div>
-            <div className="nm-segmented">
-              <button
-                type="button"
-                aria-pressed={clustered}
-                title={t('Ойролцоо машинуудыг нэг бөмбөлөг болгож тоог харуулна')}
-                onClick={() => {
-                  writePref(CLUSTER_KEY, clustered ? 'off' : 'on');
-                }}
-              >
-                {t('Бүлэглэх')}
-              </button>
-            </div>
-            <IfModule module="alerts">
-              <GeofenceToggle map={map} kind="geofences" />
-            </IfModule>
-            <GeofenceToggle map={map} kind="places" />
-            <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/multi">
-              {t('Зэрэг харах')}
-            </Link>
+              </div>
+              <IfModule module="alerts">
+                <GeofenceToggle map={map} kind="geofences" />
+              </IfModule>
+              <GeofenceToggle map={map} kind="places" />
+              <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/multi">
+                {t('Зэрэг харах')}
+              </Link>
+            </Sheet>
           </div>
         )}
         {!listOpen && !selected && !error && (

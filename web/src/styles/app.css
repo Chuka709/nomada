@@ -4,6 +4,8 @@
   display: grid;
   grid-template-rows: var(--topbar-height) 1fr;
   height: 100vh;
+  /* Утасны хөтчийн хаягийн мөрийг хасна: эс бөгөөс доод талын самбар ард нь орно. */
+  height: 100dvh;
   min-height: 0;
 }
 .app__body {
@@ -743,11 +745,39 @@ a.nm-btn {
 .settings-main {
   max-width: 960px;
 }
-/* Утас: цэс дээр, нэг мөрөнд гүйлгэнэ. */
+/* Утас: одоогийн хуудасны нэртэй товчоор цэс доороос гарна. */
 @media (max-width: 640px) {
   .settings {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings > .nm-sheet__btn {
+    justify-content: space-between;
+    margin: var(--space-3) var(--space-4) 0;
+  }
+  .settings > .nm-sheet__btn::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin: -4px 4px 0 0;
+    border: solid var(--ink-muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  .settings .nm-sheet:popover-open .settings__nav {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .settings .nm-sheet:popover-open :is(.settings__nav, .settings__group) {
+    flex-direction: column;
+  }
+  .settings .nm-sheet:popover-open .settings__grp {
+    display: block;
+  }
+  .settings .nm-sheet:popover-open .settings__nav a {
+    padding: 11px var(--space-3);
+    font-size: 16px;
   }
   .settings__nav,
   .settings__group {
@@ -764,7 +794,7 @@ a.nm-btn {
   .settings__nav a {
     white-space: nowrap;
   }
-  .settings__nav + .settings__main {
+  .settings .nm-sheet + .settings__main {
     padding: var(--space-4);
   }
   .settings-main__head {
@@ -1234,8 +1264,11 @@ dialog.gu-dialog {
   .track__bar {
     flex-wrap: wrap;
   }
-  .track__title {
-    flex: 1 0 100%;
+  /* Зам аль болох их харагдана: хугацаа солиход өөрөө ачаалдаг, машин нь зураг дээр тод. */
+  .track__title,
+  .track__reload,
+  .track__legend {
+    display: none;
   }
   .track__period {
     flex: 1;
@@ -1250,7 +1283,7 @@ dialog.gu-dialog {
   }
   /* Нарийн дэлгэцэнд цагийн шугам, мэдрэгчийн график хоёулаа бүтэн мөр — цаг нь таарсан хэвээр. */
   .track__player {
-    grid-template-columns: 32px auto minmax(0, 1fr);
+    grid-template-columns: var(--control-sm) auto minmax(0, 1fr);
   }
   .track__timeline,
   .track__lane {
@@ -1703,6 +1736,41 @@ dialog.gu-dialog {
 }
 /* Нарийн дэлгэц: цэс өөрөө гүйлгэгдэж, хуудсыг өргөсгөхгүй. */
 @media (max-width: 640px) {
+  .units-page__track {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .nm-notice .units-page__track {
+    display: inline;
+    min-height: 0;
+  }
+  .units-page > .nm-pagehead {
+    flex-wrap: wrap;
+    padding-inline: var(--space-4);
+  }
+  .units-page > .nm-pagehead h1 {
+    flex: 1 0 auto;
+  }
+  .units-page > .nm-toolbar {
+    padding-inline: var(--space-4);
+  }
+  .map-tools .nm-sheet .nm-segmented button {
+    flex: 1;
+    justify-content: center;
+  }
+  .units-page__check {
+    width: 40px;
+    height: 40px;
+  }
+  .units-page__table .nm-table--cards td:first-child {
+    padding: 0;
+  }
+  .units-page__name {
+    display: inline-block;
+    padding-block: 6px;
+  }
   .nm-logo .nm-logo__word {
     display: none;
   }
@@ -6350,7 +6418,7 @@ label.rt-free__row {
 
 /* Зэрэг харах: машин бүрийн цонх */
 .map-tools__link {
-  height: 32px;
+  height: var(--control-md);
   box-shadow: var(--shadow-panel);
 }
 .mv {
@@ -7017,5 +7085,17 @@ label.rt-free__row {
 @media (max-width: 480px) {
   .sup-tabs {
     gap: var(--space-4);
+  }
+}
+
+/* Утас: шүүлтүүрийн бүх сонголт харагдана — хажуу тийш гүйлгэхгүй, олон мөрөнд багтана. */
+@media (max-width: 640px) {
+  .units-page .nm-segmented,
+  .ord .nm-segmented,
+  .nm-toolbar .nm-segmented,
+  .sup-tabs {
+    flex-wrap: wrap;
+    max-width: 100%;
+    overflow: visible;
   }
 }

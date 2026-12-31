@@ -187,7 +187,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
               </p>
             )
           ) : (
-            <table className="nm-table ord-table drv-table" aria-label={tr('Жолооч')}>
+            <table className="nm-table nm-table--cards ord-table drv-table" aria-label={tr('Жолооч')}>
               <thead>
                 <tr>
                   <th scope="col">{tr('Нэр')}</th>
@@ -205,7 +205,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
                       go({ kind: 'detail', id: d.id });
                     }}
                   >
-                    <td>
+                    <td className="c-main">
                       <div className="drv-who">
                         <Avatar driver={d} />
                         <div>
@@ -216,7 +216,7 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td className="c-line">
                       {d.assignment ? (
                         d.assignment.unit ? (
                           <div className="ord-clip">{d.assignment.unit.name}</div>
@@ -227,14 +227,14 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
                         <span className="nm-muted">—</span>
                       )}
                     </td>
-                    <td className="nm-num drv-phones">
+                    <td className="nm-num drv-phones c-side">
                       {d.phone ? (
                         phoneNumbers(d.phone).map((p) => <div key={p.href}>{p.label}</div>)
                       ) : (
                         <span className="nm-muted">—</span>
                       )}
                     </td>
-                    <td>
+                    <td className="c-line">
                       {d.licence_classes.length > 0 && <span>{d.licence_classes.join(', ')} </span>}
                       {d.licence_expires_on ? (
                         <small>

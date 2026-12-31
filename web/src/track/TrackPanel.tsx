@@ -237,7 +237,7 @@ export default function TrackPanel({
         </select>
         <button
           type="button"
-          className="nm-btn nm-btn--secondary nm-btn--sm"
+          className="nm-btn nm-btn--secondary nm-btn--sm track__reload"
           onClick={() => {
             show(query);
           }}
