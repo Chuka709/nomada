@@ -44,6 +44,20 @@ describe('Өнөөдөр: анхаарах зүйлс', () => {
     const items = lostItems(rows, states, NOW);
     expect(items.map((i) => i.title)).toEqual(['Машин 1']);
     expect(items[0]?.text).toContain('3 цаг');
+
+    // Ердийн тасралт яаралтай биш; хугацаа хэтэрсэн эсвэл өмнөх тасралтынх бол яаралтай хэвээр.
+    const gap = {
+      unit_id: id(1),
+      silent_since: iso(NOW - 3 * HOUR),
+      kind: 'usual' as const,
+      typical_s: 2400,
+      overdue: false,
+    };
+    const [usual] = lostItems(rows, states, NOW, [gap]);
+    expect(usual).toMatchObject({ level: 'low', text: expect.stringContaining('ихэвчлэн 40 мин тасардаг') as string });
+    expect(lostItems(rows, states, NOW, [{ ...gap, overdue: true }])[0]?.level).toBe('high');
+    const [older] = lostItems(rows, states, NOW, [{ ...gap, silent_since: iso(NOW - 9 * HOUR) }]);
+    expect(older).toMatchObject({ level: 'high', text: items[0]?.text });
   });
 
   it('анхааруулга: машин, дүрмээр нэгтгэж, сүүлийнхийг нээнэ; дахин тооцсон нь орохгүй', () => {

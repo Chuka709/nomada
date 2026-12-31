@@ -4,6 +4,7 @@ import { t } from '@/i18n/t';
 import type { Alert } from '@/alerts/alerts-api';
 import type { Driver } from '@/drivers/drivers-api';
 import { expiryOf } from '@/drivers/driver-form';
+import { type Gap, gapText, isExpected } from '@/network/gaps-api';
 import type { Order } from '@/orders/orders-api';
 import { isLate } from '@/orders/StatusTag';
 import { phoneNumbers } from '@/places/places-api';
@@ -84,27 +85,38 @@ export interface Item {
   phone?: { label: string; href: string } | undefined;
   /** Ижил төрөл дотор эхэнд гарах нь (бага нь эхэнд). */
   rank: number;
+  unitId?: string;
 }
 
 /**
  * Явж байхдаа холбоо тасарсан. Зогсоод унтарсан төхөөрөмж хэвийн тул орохгүй; нэг хоногоос удсаныг «мэдээлэл ирээгүй»
- * нэгтгэнэ.
+ * нэгтгэнэ. Сүлжээ нь ихэвчлэн тасардаг газар бол яаралтай биш (ADR-0051).
  */
-export function lostItems(rows: readonly UnitRow[], states: readonly UnitState[], now: number): Item[] {
+export function lostItems(
+  rows: readonly UnitRow[],
+  states: readonly UnitState[],
+  now: number,
+  gaps: readonly Gap[] = [],
+): Item[] {
   const speed = new Map(states.map((s) => [s.unit_id, s.position?.speed_kmh ?? 0]));
   return rows.flatMap((r): Item[] => {
     const moving = (speed.get(r.rec.id) ?? 0) >= MOVING_SPEED_KMH;
     if (r.status !== 'offline' || !moving || r.lastSeen === null || now - r.lastSeen >= DAY_MS) return [];
+    const seen = r.lastSeen;
+    // Тайлбар нь яг энэ тасралтынх байх ёстой: хооронд нь холбогдоод дахин тасарсан байж болно.
+    const gap = gaps.find((g) => g.unit_id === r.rec.id && Math.abs(Date.parse(g.silent_since) - seen) < 2 * 60_000);
+    const why = gap && gapText(gap);
     return [
       {
         key: `lost-${r.rec.id}`,
-        level: 'high',
+        level: gap && isExpected(gap) ? 'low' : 'high',
         kind: 'lost',
         title: r.rec.name,
-        text: t('Явж байхдаа холбоо тасарсан, {0} мэдээлэлгүй', formatAge(r.lastSeen, now)),
+        text: [t('Явж байхдаа холбоо тасарсан, {0} мэдээлэлгүй', formatAge(seen, now)), why].filter(Boolean).join('. '),
         href: mapLink(r.rec.id),
         action: t('Газрын зураг'),
-        rank: r.lastSeen,
+        rank: seen,
+        unitId: r.rec.id,
       },
     ];
   });

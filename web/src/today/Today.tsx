@@ -7,6 +7,8 @@ import type { ReactNode } from 'react';
 import { countAlerts, listAlerts } from '@/alerts/alerts-api';
 import { listDrivers } from '@/drivers/drivers-api';
 import { StartCard } from '@/help/StartCard';
+import { MAX_GAP_UNITS } from '@/network/gaps-api';
+import { useGaps } from '@/network/use-gaps';
 import { listDriverActions, listOrders, OPEN, ordersSummary } from '@/orders/orders-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { clock } from '@/ui/when';
@@ -107,8 +109,11 @@ export default function Today({ user }: { user: string }) {
   const sources = list.map((x) => x.source);
   const now = Math.max(0, ...sources.map((s) => (s.state === 'ready' ? s.at : 0)));
 
+  // Удаан тасарснаас нь эхэлж тайлбарлана.
+  const lost = units ? lostItems(units.rows, units.states, now).sort((a, b) => a.rank - b.rank) : [];
+  const gaps = useGaps(lost.slice(0, MAX_GAP_UNITS).flatMap((i) => i.unitId ?? []));
   const items: Item[] = [
-    ...(units ? lostItems(units.rows, units.states, now) : []),
+    ...(units ? lostItems(units.rows, units.states, now, gaps) : []),
     ...(orders ? [...orderItems(orders.list, now), ...orderNotes(orders.unassigned, orders.actions)] : []),
     ...(alerts ? [...alertItems(alerts.list, now), ...assignedItem(alerts.assigned)] : []),
     ...(licences ? licenceItems(licences, now) : []),

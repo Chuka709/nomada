@@ -123,6 +123,8 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/units/:unit_id/trips': 'tenant',
   'GET /v1/trips': 'tenant',
   'GET /v1/network/coverage': 'tenant',
+  // Өөр байгууллагын машин хариунд орохгүй: network-gaps.int.test.ts.
+  'GET /v1/network/gaps': 'tenant',
   'GET /v1/units/:unit_id/messages': 'tenant',
   'GET /v1/units/:unit_id/messages/params': 'tenant',
   'GET /v1/units/:unit_id/messages/series': 'tenant',

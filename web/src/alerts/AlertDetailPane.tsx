@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { PointAddress } from '@/addresses/PointAddress';
 import MongoliaMap from '@/map/MongoliaMap';
+import { GapRow } from '@/network/GapRow';
 import { CHANNEL_LABEL, deliveryText } from '@/notifications/delivery-text';
 import { UnitBadge } from '@/ui/UnitBadge';
 import { defaultIcon } from '@/units/unit-info';
@@ -16,7 +17,7 @@ import { AlertSteps } from './AlertSteps';
 import { actionText, lengthText, sensorLimit, sensorValue, whenText } from './alert-list';
 import { acknowledgeAlerts, type Person } from './alerts-api';
 import { type AlertDetail, assignAlert, commentAlert, getAlert, listAssignees, setAlertStep } from './alert-detail-api';
-import { ruleText, SEVERITY_LABEL } from './rule-form';
+import { isOffline, ruleText, SEVERITY_LABEL } from './rule-form';
 import { mapLink } from '@/units/map-link';
 
 const REFRESH_MS = 30_000;
@@ -243,6 +244,9 @@ export function AlertDetailPane({
                 <PointAddress key={alert.id} at={alert.location} />
               </dd>
             </>
+          )}
+          {alert.ended_at === null && isOffline(alert.conditions) && (
+            <GapRow key={`gap-${alert.id}`} unitId={alert.unit.id} />
           )}
           {alert.superseded_at && (
             <>

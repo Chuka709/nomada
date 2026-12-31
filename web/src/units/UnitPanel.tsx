@@ -20,6 +20,7 @@ import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { distance, distanceUnit, speedUnit } from '@/ui/units';
 import { AuthRequiredError } from './load-states';
 import { iconOf } from './unit-info';
+import { GapRow } from '@/network/GapRow';
 import { networkText } from '@/network/network-text';
 import { type DaySummary, daySummary, formatHours, sensorRows } from './unit-panel';
 import { isLive, lastSeenMs, statusOf } from './unit-state';
@@ -281,6 +282,7 @@ export default function UnitPanel({
                   </dd>
                 </>
               )}
+              {status === 'offline' && <GapRow key={unitId} unitId={unitId} />}
               {network !== null && <SensorRow label={t('Сүлжээ')} value={network} />}
               {sensorRows(
                 last?.params ?? {},
