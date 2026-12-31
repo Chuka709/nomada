@@ -50,6 +50,8 @@ export class UnitsInfoError extends Error {
     this.name = 'UnitsInfoError';
   }
 }
+/** Машины бүртгэл харах эрхгүй. */
+export class UnitsForbiddenError extends UnitsInfoError {}
 
 /**
  * `/api/v1/units`-ийг cursor-оор дуустал татна (газрын зураг, жагсаалт хоёулаа). Мөр бүрийг `schema`-аар шалгана —
@@ -78,6 +80,7 @@ export async function loadUnitRows<T>(
     if (res.status === 401) throw new AuthRequiredError();
     const block = await tenantBlockOf(res);
     if (block) throw new TenantBlockedError(block);
+    if (res.status === 403) throw new UnitsForbiddenError(t('Машинуудын бүртгэл: HTTP {0}', '403'));
     if (!res.ok) throw new UnitsInfoError(t('Машинуудын бүртгэл: HTTP {0}', String(res.status)));
     const p = Page.safeParse(await res.json().catch(() => null));
     if (!p.success) throw new UnitsInfoError(t('Машинуудын бүртгэл: хариуны хэлбэр буруу'));

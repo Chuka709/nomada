@@ -46,6 +46,8 @@ export class StatesError extends Error {
     this.name = 'StatesError';
   }
 }
+/** Машин харах эрхгүй хэрэглэгч (жишээ нь нягтлан): алдаа биш, хэсгийг нь нуухад. */
+export class StatesForbiddenError extends StatesError {}
 
 export async function loadAllStates(
   fetchFn: typeof fetch = fetch,
@@ -69,7 +71,7 @@ export async function loadAllStates(
     if (res.status === 401) throw new AuthRequiredError();
     const block = await tenantBlockOf(res);
     if (block) throw new TenantBlockedError(block);
-    if (res.status === 403) throw new StatesError(t('Машинуудын байршлыг харах эрхгүй байна'));
+    if (res.status === 403) throw new StatesForbiddenError(t('Машинуудын байршлыг харах эрхгүй байна'));
     if (!res.ok) throw new StatesError(t('Машинуудын байршил: HTTP {0}', String(res.status)));
     let body: unknown;
     try {

@@ -16,7 +16,7 @@ import {
 } from '../src/today/today';
 import { afterError, type Source } from '../src/today/use-source';
 import { UnitDocument } from '../src/units/documents-api';
-import { TenantBlockedError } from '../src/units/load-states';
+import { StatesForbiddenError, TenantBlockedError } from '../src/units/load-states';
 import type { SilentUnit } from '../src/units/silent-api';
 import { UnitState } from '../src/units/unit-state';
 import { buildRows } from '../src/units/units-list';
@@ -212,6 +212,7 @@ describe('Өнөөдөр: эх сурвалжийн алдаа', () => {
   const ready: Source<number> = { state: 'ready', data: 1, at: 1, failed: false };
   it('эрхгүй бол нуух, гацсан бол мэдэгдэх, түр алдаанд өмнөх өгөгдлөө хадгалах', () => {
     expect(afterError(new GeofencesError('', 403), ready)).toEqual({ state: 'hidden' });
+    expect(afterError(new StatesForbiddenError(''), ready)).toEqual({ state: 'hidden' });
     expect(afterError(new TenantBlockedError('suspended'), ready)).toEqual({ state: 'blocked', block: 'suspended' });
     expect(afterError(new Error('x'), ready)).toEqual({ ...ready, failed: true });
     expect(afterError(new Error('x'), { state: 'loading' })).toEqual({ state: 'failed' });

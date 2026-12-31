@@ -32,7 +32,7 @@ import {
   sections,
   silentItems,
 } from './today';
-import { type Source, useSource } from './use-source';
+import { isForbidden, type Source, useSource } from './use-source';
 
 const LIVE_MS = 60_000;
 /** Ховор өөрчлөгддөг: чимээгүй машин, үнэмлэх, баримт. */
@@ -56,7 +56,11 @@ const loadAlerts = async () => {
 const loadOrders = async () => {
   const [summary, actions, list] = await Promise.all([
     ordersSummary(),
-    listDriverActions(),
+    // Дэмжлэгийн харах горимд хаалттай: захиалга нь харагдсаар.
+    listDriverActions().catch((err: unknown) => {
+      if (isForbidden(err)) return [];
+      throw err;
+    }),
     // API шинэ захиалгаас эхэлдэг; хоцорсон нь хуучин тал дээр байх тул дуустал уншина.
     readAll((after) => listOrders({ status: OPEN, q: '', missing: false }, after)),
   ]);
@@ -115,6 +119,7 @@ export default function Today({ user }: { user: string }) {
   const blocked = sources.find((s) => s.state === 'blocked');
   if (blocked) return <TenantBlockedNotice block={blocked.block} />;
 
+  const nothing = sources.every((s) => s.state === 'hidden');
   const loading = sources.some((s) => s.state === 'loading');
   const failed = (Object.keys(all) as (keyof typeof all)[]).filter((k) => {
     const s = all[k].source;
@@ -205,7 +210,13 @@ export default function Today({ user }: { user: string }) {
           </section>
         ))}
         {loading && <p className="nm-muted">{t('Ачаалж байна…')}</p>}
-        {!loading && failed.length === 0 && groups.length === 0 && (
+        {nothing && (
+          <div className="nm-empty">
+            <p className="nm-strong">{t('Энэ хуудсанд танд харагдах мэдээлэл алга')}</p>
+            <p className="nm-muted">{t('Таны эрхээр нээгдэх хуудсыг дээд цэснээс сонгоно уу.')}</p>
+          </div>
+        )}
+        {!nothing && !loading && failed.length === 0 && groups.length === 0 && (
           <div className="nm-empty">
             <p className="nm-strong">{t('Одоогоор анхаарах зүйл алга')}</p>
             <p className="nm-muted">{t('Шинэ зүйл гарвал энд өөрөө нэмэгдэнэ.')}</p>

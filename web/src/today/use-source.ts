@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { GeofencesError, VIEW_ONLY } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
-import { AuthRequiredError, type TenantBlock, TenantBlockedError } from '@/units/load-states';
+import { AuthRequiredError, StatesForbiddenError, type TenantBlock, TenantBlockedError } from '@/units/load-states';
+import { UnitsForbiddenError } from '@/units/unit-info';
 
 export type Source<T> =
   | { state: 'loading' }
@@ -14,10 +15,15 @@ export type Source<T> =
   | { state: 'hidden' }
   | { state: 'blocked'; block: TenantBlock };
 
+export const isForbidden = (err: unknown): boolean =>
+  err instanceof StatesForbiddenError ||
+  err instanceof UnitsForbiddenError ||
+  (err instanceof GeofencesError && (err.status === 403 || err.status === VIEW_ONLY));
+
 /** Алдааны дараах төлөв. */
 export function afterError<T>(err: unknown, old: Source<T>): Source<T> {
   if (err instanceof TenantBlockedError) return { state: 'blocked', block: err.block };
-  if (err instanceof GeofencesError && (err.status === 403 || err.status === VIEW_ONLY)) return { state: 'hidden' };
+  if (isForbidden(err)) return { state: 'hidden' };
   return old.state === 'ready' ? { ...old, failed: true } : { state: 'failed' };
 }
 
