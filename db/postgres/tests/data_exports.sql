@@ -118,7 +118,7 @@ SELECT pg_temp.expect_eq((SELECT count(*)::text FROM app.claim_data_export()), '
 SELECT pg_temp.expect_eq((SELECT string_agg(data ->> 'name', ',' ORDER BY r.id) FROM job, app.data_export_rows(tenant_id, job.id, 1, 'units', NULL, 10) r), 'Нэг,Хоёр', 'зөвхөн өөрийн машин');
 SELECT pg_temp.expect_eq((SELECT string_agg(data ->> 'name', ',') FROM job, app.data_export_rows(tenant_id, job.id, 1, 'units', 'ee000000-0000-7000-8000-000000000101', 10)), 'Хоёр', 'дараагийн хуудас');
 SELECT pg_temp.expect_ok(format('SELECT * FROM job, app.data_export_rows(tenant_id, job.id, 1, %L, NULL, 10)', s), 'хүснэгт ' || s)
-  FROM unnest(ARRAY['devices', 'unit_documents', 'drivers', 'driver_assignments', 'places', 'geofences', 'orders', 'route_stops', 'alerts']) s;
+  FROM unnest(ARRAY['devices', 'unit_documents', 'maintenance', 'maintenance_records', 'drivers', 'driver_assignments', 'places', 'geofences', 'orders', 'route_stops', 'alerts']) s;
 SELECT pg_temp.expect_eq((SELECT string_agg(data ->> 'rule_name', ',') FROM job, app.data_export_rows(tenant_id, job.id, 1, 'alerts', NULL, 10)), 'Үлдсэн', 'хасагдсан анхааруулга орохгүй');
 SELECT pg_temp.expect_error($$SELECT * FROM job, app.data_export_rows(tenant_id, job.id, 1, 'users', NULL, 10)$$, '22023', 'үл мэдэгдэх хүснэгт');
 SELECT pg_temp.expect_error($$SELECT * FROM job, app.data_export_rows('ee000000-0000-7000-8000-0000000000b1', job.id, 1, 'units', NULL, 10)$$, '55000', 'өөр байгууллагаар уншихгүй');

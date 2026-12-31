@@ -10,6 +10,7 @@ import { isLate } from '@/orders/StatusTag';
 import { phoneNumbers } from '@/places/places-api';
 import { whenText } from '@/ui/when';
 import { documentName, expiryText, type UnitDocument } from '@/units/documents-api';
+import { type MaintenancePlan, shortText } from '@/units/maintenance-api';
 import { mapLink } from '@/units/map-link';
 import type { SilentUnit } from '@/units/silent-api';
 import { MOVING_SPEED_KMH, type UnitState } from '@/units/unit-state';
@@ -46,7 +47,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
 };
 
 export type Kind =
-  'lost' | 'order' | 'alert' | 'licence' | 'document' | 'silent' | 'never' | 'action' | 'unassigned' | 'mine';
+  'lost' | 'order' | 'alert' | 'licence' | 'maintenance' | 'document' | 'silent' | 'never' | 'action' | 'unassigned' | 'mine';
 /** Нэг түвшин доторх дараалал: замд яваа машин, хүлээж буй харилцагч эхэнд. */
 const KIND_ORDER: readonly Kind[] = [
   'lost',
@@ -54,6 +55,7 @@ const KIND_ORDER: readonly Kind[] = [
   'mine',
   'alert',
   'licence',
+  'maintenance',
   'document',
   'silent',
   'action',
@@ -65,6 +67,7 @@ const MORE: Record<Kind, { text: (n: string) => string; href: string }> = {
   order: { text: (n) => t('Өөр {0} захиалга хоцорсон', n), href: '/orders' },
   alert: { text: (n) => t('Өөр {0} төрлийн анхааруулга', n), href: '/alerts' },
   licence: { text: (n) => t('Өөр {0} жолоочийн үнэмлэх', n), href: '/drivers' },
+  maintenance: { text: (n) => t('Өөр {0} засвар', n), href: '/units/maintenance' },
   document: { text: (n) => t('Өөр {0} баримт', n), href: '/units/documents' },
   // Доорх төрлүүд нэг мөрөөр нэгтгэгддэг тул илүү гарахгүй.
   silent: { text: (n) => n, href: '/units/silent' },
@@ -299,6 +302,26 @@ export function documentItems(docs: readonly UnitDocument[]): Item[] {
       },
     ];
   });
+}
+
+export function maintenanceItems(plans: readonly MaintenancePlan[]): Item[] {
+  return plans.flatMap((p, i): Item[] =>
+    p.state === 'ok'
+      ? []
+      : [
+          {
+            key: `maintenance-${p.id}`,
+            level: p.state === 'overdue' ? 'medium' : 'low',
+            kind: 'maintenance',
+            title: p.unit.name,
+            text: t('{0} · {1}', p.name, shortText(p)),
+            href: `/units/maintenance?unit=${p.unit.id}`,
+            action: t('Харах'),
+            // Сервер хамгийн их хэтэрснээс нь эрэмбэлсэн.
+            rank: i,
+          },
+        ],
+  );
 }
 
 export interface Section {

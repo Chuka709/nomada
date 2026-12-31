@@ -1510,6 +1510,308 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /maintenance:
+    get:
+      tags: [Units]
+      operationId: listMaintenance
+      summary: Засвар үйлчилгээний төлөвлөгөө, явц
+      description: |
+        Хэтэрсэн, дөхсөн нь эхэндээ. Гүйлт, мото цаг нь өчигдрийг дуустал, тайлангийн гүйлттэй ижил тооцоотой.
+        Эрх `units.configure`; зөвхөн харагддаг, архивлаагүй машинуудынх.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: unit_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/MaintenanceState'
+        - name: q
+          in: query
+          description: Машины нэр, улсын дугаар, засварын нэрээр (том жижиг үсэг, зай хамаарахгүй).
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MaintenancePlan'
+                  next_cursor:
+                    type: [string, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Units]
+      operationId: createMaintenance
+      summary: Төлөвлөгөө нэмэх
+      description: |
+        Нэг дор 500 хүртэл машинд. Ижил нэртэй төлөвлөгөөтэй машиныг алгасаж `skipped`-д тоолно. Нэг машинд ≤ 50.
+        Дөхөх, хэтрэхэд `units.configure` эрхтэй, машин нь харагддаг хүмүүст и-мэйлээр нэг нэг удаа сануулна. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenancePlanCreate'
+      responses:
+        '201':
+          description: Нэмсэн
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, skipped]
+                properties:
+                  created:
+                    type: integer
+                  skipped:
+                    type: integer
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /maintenance/summary:
+    get:
+      tags: [Units]
+      operationId: getMaintenanceSummary
+      summary: Хэтэрсэн, дөхсөн засварын тоо
+      description: |
+        Эрх `units.configure`; зөвхөн харагддаг машинуудынх.
+      security:
+        - OAuth2: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [overdue, soon]
+                properties:
+                  overdue:
+                    type: integer
+                  soon:
+                    type: integer
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /maintenance/{plan_id}:
+    parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    patch:
+      tags: [Units]
+      operationId: updateMaintenance
+      summary: Төлөвлөгөө засах
+      description: |
+        Илгээсэн талбар л өөрчлөгдөнө. Давтамж, хийсэн өдрийг засвал дахин сануулна. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenancePlanUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenancePlan'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    delete:
+      tags: [Units]
+      operationId: deleteMaintenance
+      summary: Төлөвлөгөө устгах
+      description: |
+        Хийсэн түүх нь үлдэнэ. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /maintenance/{plan_id}/done:
+    parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    post:
+      tags: [Units]
+      operationId: completeMaintenance
+      summary: Засвар хийснийг тэмдэглэх
+      description: |
+        Түүхэнд бичиж, тооцоог хийсэн өдрийн маргаашаас шинээр эхлүүлнэ. Өдөр нь ирээдүйд биш, сүүлд хийснээс хойш (үгүй бол 409).
+        Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceDone'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenancePlan'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /maintenance-records:
+    get:
+      tags: [Units]
+      operationId: listMaintenanceRecords
+      summary: Нэг машины засварын түүх
+      description: |
+        Шинэ нь эхэндээ. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: unit_id
+          in: query
+          required: true
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MaintenanceRecord'
+                  next_cursor:
+                    type: [string, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /maintenance-records/{record_id}:
+    parameters:
+      - name: record_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    delete:
+      tags: [Units]
+      operationId: deleteMaintenanceRecord
+      summary: Засварын тэмдэглэл устгах
+      description: |
+        Сүүлийн тэмдэглэл бол өмнөх тооцоо сэргэнэ. Эрх `units.configure`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Устгасан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /unit-documents:
     get:
       tags: [Units]
@@ -6523,7 +6825,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, unit_template, unit_document, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, support_view, route, module, module_request]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, unit_template, unit_document, maintenance_plan, maintenance_record, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, support_view, route, module, module_request]
         - name: object_id
           in: query
           schema:
@@ -15711,6 +16013,232 @@ components:
           uniqueItems: true
           items:
             $ref: './components/common.yaml#/components/schemas/Uuid'
+    MaintenanceState:
+      type: string
+      description: |
+        `soon` — 90%-д хүрсэн эсвэл 14 хоног үлдсэн; `overdue` — давсан.
+      enum: [ok, soon, overdue]
+    MaintenancePlan:
+      type: object
+      required: [id, unit, name, every_km, every_hours, every_months, done_on, extra_km, extra_hours, note, state, used_km, used_hours, unknown_days, due_on, days_left, pending, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit:
+          type: object
+          required: [id, name, plate_number, type, icon, color]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            plate_number:
+              type: [string, 'null']
+            type:
+              type: string
+            icon:
+              type: [string, 'null']
+            color:
+              type: [string, 'null']
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        every_km:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000000
+          description: Давтамж, км.
+        every_hours:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100000
+          description: Давтамж, мото цаг.
+        every_months:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 120
+          description: Давтамж, сар. Гурвын дор хаяж нэг нь заавал; аль түрүүлж болсноор нь.
+        done_on:
+          type: string
+          format: date
+          description: Сүүлд хийсэн өдөр. Тооцоо маргаашаас нь.
+        extra_km:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: Түүнээс хойш явсан, Nomada-д бүртгэгдээгүй км.
+        extra_hours:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: Nomada-д бүртгэгдээгүй мото цаг.
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+        state:
+          $ref: '#/components/schemas/MaintenanceState'
+        used_km:
+          type: [integer, 'null']
+          description: Сүүлд хийснээс хойш өчигдрийг дуустал. `null` — зөвхөн хугацаагаар тооцдог.
+        used_hours:
+          type: [integer, 'null']
+        unknown_days:
+          type: integer
+          description: Явсан ч асаалтын мэдрэгч нь ашиглагдаагүй тул мото цаг нь мэдэгдэхгүй өдрүүд.
+        due_on:
+          type: [string, 'null']
+          format: date
+          description: Сараар тооцсон хугацаа.
+        days_left:
+          type: [integer, 'null']
+          description: Хэтэрсэн бол сөрөг.
+        pending:
+          type: boolean
+          description: Өмнөх өдрүүдийг хараахан тооцож дуусаагүй.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    MaintenancePlanCreate:
+      type: object
+      additionalProperties: false
+      required: [unit_ids, name, done_on]
+      properties:
+        unit_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        every_km:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000000
+          description: Давтамж, км.
+        every_hours:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100000
+          description: Давтамж, мото цаг.
+        every_months:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 120
+          description: Давтамж, сар. Гурвын дор хаяж нэг нь заавал; аль түрүүлж болсноор нь.
+        done_on:
+          type: string
+          format: date
+          description: Сүүлд хийсэн өдөр. Тооцоо маргаашаас нь.
+        extra_km:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: Түүнээс хойш явсан, Nomada-д бүртгэгдээгүй км.
+        extra_hours:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: Nomada-д бүртгэгдээгүй мото цаг.
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+    MaintenancePlanUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        every_km:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000000
+          description: Давтамж, км.
+        every_hours:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100000
+          description: Давтамж, мото цаг.
+        every_months:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 120
+          description: Давтамж, сар. Гурвын дор хаяж нэг нь заавал; аль түрүүлж болсноор нь.
+        done_on:
+          type: string
+          format: date
+          description: Сүүлд хийсэн өдөр. Тооцоо маргаашаас нь.
+        extra_km:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: Түүнээс хойш явсан, Nomada-д бүртгэгдээгүй км.
+        extra_hours:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: Nomada-д бүртгэгдээгүй мото цаг.
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+    MaintenanceDone:
+      type: object
+      additionalProperties: false
+      required: [done_on]
+      properties:
+        done_on:
+          type: string
+          format: date
+        cost:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2000000000
+          description: Зардал, төгрөг.
+        note:
+          type: [string, 'null']
+          maxLength: 1000
+    MaintenanceRecord:
+      type: object
+      required: [id, plan_id, unit_id, name, done_on, used_km, used_hours, cost, note, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        plan_id:
+          type: [string, 'null']
+          format: uuid
+          description: Төлөвлөгөөг нь устгасан бол `null`.
+        unit_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        done_on:
+          type: string
+          format: date
+        used_km:
+          type: [integer, 'null']
+          description: Өмнөх засвараас хойш; тооцоогүй бол `null`.
+        used_hours:
+          type: [integer, 'null']
+        cost:
+          type: [integer, 'null']
+        note:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
     UnitDocumentKind:
       type: string
       description: Даатгал, техникийн үзлэг, зөвшөөрөл, гэрчилгээ, бусад.

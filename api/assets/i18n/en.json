@@ -17,6 +17,7 @@
 "other": "Check the expiry of {0} documents"
 },
 "{0} болон өөр {1}": "{0} and {1} more",
+"{0} засвар үйлчилгээг төлөвлөнө үү": "Plan {0} maintenance tasks",
 "{0} машин": {
 "one": "{0} vehicle",
 "other": "{0} vehicles"
@@ -135,6 +136,9 @@
 "Жолоочийн үнэмлэх: {0} хугацаа дууссан": "Driving licences: {0} expired",
 "Залруулгын нэхэмжлэл {0}": "Correction invoice {0}",
 "Засаг захиргааны хил ба 60 метрийн доторх нэртэй гудамж, замаар. Эх сурвалж: ГЗБГЗЗГ, © OpenStreetMap contributors.": "From administrative boundaries and named streets and roads within 60 metres. Source: ALAMGAC, © OpenStreetMap contributors.",
+"Засвар үйлчилгээ": "Maintenance",
+"Засвар үйлчилгээ: {0} хугацаа өнгөрсөн": "Maintenance: {0} overdue",
+"Засвар үйлчилгээг нээх": "Open maintenance",
 "Захиалга": "Orders",
 "Захиалга №": "Order No.",
 "Захиалга: {0} хоцорсон": "Orders: {0} late",
@@ -292,6 +296,7 @@
 "Хариуцагч: {0}": "Assigned to: {0}",
 "Хариуцсан хугацаа": "Time responsible",
 "Хасагдсан": "Excluded",
+"Хийсэн бол хуудсанд тэмдэглэнэ үү: дараагийн тооцоо шинээр эхэлнэ.": "If it is done, mark it on the page: the next interval starts from there.",
 "Хожуу ирсэн": "Arrived late",
 "Холбогдлоо. «{0}» байгууллагын анхааруулга энд ирнэ. Зогсоох бол /stop гэж бичнэ үү.": "Connected. Alerts of “{0}” will arrive here. Send /stop to turn them off.",
 "Холболтын асуудал": "Connection problems",
@@ -372,6 +377,8 @@
 "тийм": "yes",
 "удаа": "times",
 "хариуцагчгүй {0}": "unassigned {0}",
+"хийх хугацаа дөхсөн": "due soon",
+"хийх хугацаа өнгөрсөн": "overdue",
 "цаг": "hours",
 "цэг#тоо": "stops",
 "эрг/мин": "rpm",

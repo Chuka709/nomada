@@ -26,6 +26,8 @@ export const OBJECT_LABEL: Record<string, string> = {
   unit_sensor: t('Мэдрэгч'),
   unit_template: t('Тохиргооны загвар#нэг'),
   unit_document: t('Машины баримт'),
+  maintenance_plan: t('Засвар үйлчилгээ'),
+  maintenance_record: t('Хийсэн засвар'),
   device: t('Төхөөрөмж#нэг'),
   device_command: t('Төхөөрөмжийн команд'),
   installation_job: t('Суурилуулалт#нэг'),
@@ -193,6 +195,15 @@ const FIELD: Record<string, string> = {
   start_name: t('Эхлэх цэг'),
   return_to_start: t('Эхэлсэн цэгтээ буцах'),
 };
+const MAINTENANCE = {
+  every_km: t('Давтамж, км'),
+  every_hours: t('Давтамж, мото цаг'),
+  every_months: t('Давтамж, сар'),
+  done_on: t('Хийсэн өдөр'),
+  extra_km: t('Нэмж тооцох гүйлт, км'),
+  extra_hours: t('Нэмж тооцох мото цаг'),
+  cost: t('Зардал, ₮'),
+};
 const FIELD_OF: Record<string, Record<string, string>> = {
   report: { table: t('Хүснэгт#нэг'), units_total: t('Машины тоо') },
   unit_sensor: {
@@ -206,6 +217,8 @@ const FIELD_OF: Record<string, Record<string, string>> = {
   unit_template: { content: t('Агуулга') },
   device: { model: t('Төхөөрөмжийн загвар') },
   unit_document: { title: t('Баримтын нэр'), number: t('Дугаар') },
+  maintenance_plan: MAINTENANCE,
+  maintenance_record: MAINTENANCE,
 };
 export const fieldText = (type: string, field: string): string =>
   field.startsWith('custom_fields.') ? field.slice(14) : (FIELD_OF[type]?.[field] ?? FIELD[field] ?? field);
