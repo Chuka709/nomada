@@ -10,7 +10,9 @@ import type { Env } from '../config/env';
 import { StateUnavailableError, type RawState } from './state-store';
 
 // `lookback` хоногоос хуучин мэдээг уншихгүй (партицаар хязгаарлана) — тэр машин «холбогдож байгаагүй» харагдана.
-const SQL = `SELECT
+// `past`: өнгөрсөн агшны төлөв — тэр агшнаас хойших бичлэг орохгүй. «Сүүлийн мессеж»-ийг төхөөрөмжийн цагаар авна:
+// сүлжээгүй үед хуримтлуулж хожим илгээсэн бичлэгийн серверийн цаг тэр агшнаас хойш байдаг.
+const stateSql = (past: boolean): string => `SELECT
     toString(unit_id) AS id,
     argMaxIf(latitude, device_time, quality = 'OK' AND has_position) AS lat,
     argMaxIf(longitude, device_time, quality = 'OK' AND has_position) AS lon,
@@ -23,7 +25,7 @@ const SQL = `SELECT
     toUnixTimestamp64Milli(maxIf(device_time, quality = 'OK' AND has_position)) AS device_ms,
     toUnixTimestamp64Milli(argMaxIf(server_time, device_time, quality = 'OK' AND has_position)) AS server_ms,
     countIf(quality = 'OK' AND has_position) AS good,
-    toUnixTimestamp64Milli(max(server_time)) AS seen_ms,
+    toUnixTimestamp64Milli(max(${past ? 'device_time' : 'server_time'})) AS seen_ms,
     -- Сүүлийн 500 GPS дохиогүй бичлэгээс сүүлийн байршлаас хойших эхнийх нь, сүүлийнх нь (0 — байхгүй).
     arrayFilter(t -> -t > device_ms OR good = 0,
       groupArraySortedIf(500)(-toUnixTimestamp64Milli(device_time), quality IN ('NO_FIX', 'OUT_OF_RANGE'))) AS lost,
@@ -32,9 +34,21 @@ const SQL = `SELECT
   FROM positions
  WHERE tenant_id = {tenant:UUID}
    AND unit_id IN {units:Array(UUID)}
-   AND device_time >= now64(3) - toIntervalDay({lookback:UInt16})
+   AND ${
+     past
+       ? 'device_time > fromUnixTimestamp64Milli({from:Int64}) AND device_time <= fromUnixTimestamp64Milli({at:Int64})'
+       : 'device_time >= now64(3) - toIntervalDay({lookback:UInt16})'
+   }
  GROUP BY unit_id
  FORMAT JSONEachRow`;
+const SQL = stateSql(false);
+const PAST_SQL = stateSql(true);
+
+const DAY_MS = 86_400_000;
+/** Ихэнх машин өдөрт дор хаяж нэг бичлэг илгээдэг; энд олдоогүйд нь л `PAST_LOOKBACK_DAYS` хүртэл ухарна. */
+const PAST_FIRST_DAYS = 1;
+/** Өнгөрсөн агшнаас үүнээс өмнөх бичлэгтэй машин «мэдээлэлгүй» гэж гарна. */
+export const PAST_LOOKBACK_DAYS = 7;
 
 const num = z.coerce.number();
 const Row = z.object({
@@ -74,6 +88,8 @@ export function rowToRaw(r: Row): RawState {
   return { pos: JSON.stringify(pos), seenMs, ...noFix };
 }
 
+const uuidArray = (ids: readonly string[]): string => `[${ids.map((id) => `'${id}'`).join(',')}]`;
+
 @Injectable()
 export class ClickHouseStates {
   constructor(
@@ -90,7 +106,7 @@ export class ClickHouseStates {
         SQL,
         {
           tenant: tenantId,
-          units: `[${unitIds.map((id) => `'${id}'`).join(',')}]`,
+          units: uuidArray(unitIds),
           lookback: String(this.env.CLICKHOUSE_STATE_LOOKBACK_DAYS),
         },
         Row,
@@ -100,6 +116,19 @@ export class ClickHouseStates {
       throw err;
     }
     const byId = new Map<string, RawState>(rows.map((r) => [r.id, rowToRaw(r)]));
+    return unitIds.map((id) => byId.get(id) ?? { pos: null, seenMs: null });
+  }
+
+  /** `at` (мс) агшны төлөв; дараалал нь `unitIds`-тай ижил. Алдааг дуудагч хөрвүүлнэ (`historyError`): хязгаар, квот хамаатай. */
+  async getManyAt(tenantId: string, unitIds: readonly string[], at: number): Promise<RawState[]> {
+    const byId = new Map<string, RawState>();
+    let missing = unitIds;
+    for (const days of [PAST_FIRST_DAYS, PAST_LOOKBACK_DAYS]) {
+      if (missing.length === 0) break;
+      const params = { tenant: tenantId, units: uuidArray(missing), from: String(at - days * DAY_MS), at: String(at) };
+      for (const r of await this.ch.query(PAST_SQL, params, Row)) byId.set(r.id, rowToRaw(r));
+      missing = missing.filter((id) => !byId.get(id)?.pos);
+    }
     return unitIds.map((id) => byId.get(id) ?? { pos: null, seenMs: null });
   }
 }

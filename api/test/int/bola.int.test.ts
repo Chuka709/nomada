@@ -98,6 +98,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'DELETE /v1/groups/:group_id': 'tenant',
   'POST /v1/groups/:group_id/units': 'tenant',
   'DELETE /v1/groups/:group_id/units/:unit_id': 'tenant',
+  'GET /v1/states/at': 'tenant',
   'GET /v1/states/inactive': 'tenant',
   'POST /v1/devices/import': 'tenant',
   'GET /v1/units/:unit_id/devices': 'tenant',
