@@ -8,7 +8,18 @@ import ReportMap, { type Focus } from './ReportMap';
 import { inMiles } from '@/ui/units';
 import { zoneLabel } from '@/ui/zone';
 import { runName } from './goals';
-import { cellText, dateTime, errorText, isNumeric, isOpen, number, period, pointOf, scopeText } from './report-format';
+import {
+  cellText,
+  dateTime,
+  errorText,
+  isNumeric,
+  isOpen,
+  number,
+  period,
+  pointOf,
+  scopeText,
+  sensorValue,
+} from './report-format';
 import { downloadFile, getPage, type ReportPage, type ReportRun, type ReportTable } from './reports-api';
 
 type View = 'table' | 'chart' | 'map';
