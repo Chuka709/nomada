@@ -2,6 +2,7 @@ import { pageTitle } from '@/i18n/server';
 import { t } from '@/i18n/t';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { TABLES } from '@/reports/reports-api';
 import ReportsView from '@/reports/ReportsView';
 import { ModuleGate } from '@/shell/ModuleGate';
 import { TopBar } from '@/shell/TopBar';
@@ -16,18 +17,22 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const id = (await searchParams).id;
+  const { id, goal: asked } = await searchParams;
+  const goal = TABLES.find((k) => k === asked) ?? null;
   const selected = typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await readSession(serverEnv(), raw);
-  if (!session) redirect(`/auth/login?to=${encodeURIComponent(selected ? `/reports?id=${selected}` : '/reports')}`);
+  if (!session)
+    redirect(
+      `/auth/login?to=${encodeURIComponent(selected ? `/reports?id=${selected}` : goal ? `/reports?goal=${goal}` : '/reports')}`,
+    );
 
   return (
     <div className="app">
       <TopBar current="/reports" email={session.email || session.sub} />
       <main className="app__body">
         <ModuleGate module="reports">
-          <ReportsView selected={selected} />
+          <ReportsView selected={selected} goal={goal} />
         </ModuleGate>
       </main>
     </div>

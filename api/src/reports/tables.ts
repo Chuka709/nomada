@@ -13,7 +13,7 @@ import type { Zone } from './zone';
 export const TABLES = [
   'summary', 'compare', 'daily', 'trips', 'stops', 'short_stops', 'unfinished_trips',
   'speeding', 'geofence_visits', 'engine_hours', 'connection', 'events', 'last_data', 'routes', 'route_stops', 'sensors',
-  'driver_assignments', 'chat',
+  'driver_score', 'driver_assignments', 'chat',
 ] as const;
 /** Тусдаа API нь эдгээр эрхийг шаарддаг тул тайлангаар ч мөн адил. Хуваарьт: `app.enqueue_scheduled_report`. */
 export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' | 'orders.manage' | 'drivers.view' | 'chat.use'>>> = {
@@ -23,6 +23,7 @@ export const TABLE_PERMISSION: Readonly<Partial<Record<string, 'positions.view' 
   sensors: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
+  driver_score: 'drivers.view',
   driver_assignments: 'drivers.view',
   chat: 'chat.use',
 };
@@ -271,6 +272,25 @@ export const DEFS: Record<TableKey, TableDef> = {
       c('note', 'Тайлбар', 'text'),
     ],
     sum: [],
+  },
+  driver_score: {
+    title: 'Жолоодлогын үнэлгээ',
+    columns: [
+      c('driver', 'Жолооч', 'text'),
+      c('units', 'Машин', 'text'),
+      c('score', 'Оноо', 'int'),
+      c('km', 'Гүйлт, км', 'km'),
+      c('drive', 'Явсан хугацаа', 'duration'),
+      c('over', 'Хурд хэтрүүлсэн хугацаа', 'duration'),
+      c('max', 'Дээд хурд, км/ц', 'speed'),
+      c('speed_loss', 'Хурдаар хассан оноо', 'int'),
+      c('accel', 'Огцом хурдалсан', 'int'),
+      c('brake', 'Огцом тоормосолсон', 'int'),
+      c('corner', 'Огцом эргэсэн', 'int'),
+      c('harsh_loss', 'Огцом үйлдлээр хассан оноо', 'int'),
+      c('note', 'Тайлбар', 'text'),
+    ],
+    sum: ['km', 'drive', 'over', 'max'],
   },
   driver_assignments: {
     title: 'Жолоочийн оноолт',

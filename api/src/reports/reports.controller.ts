@@ -189,7 +189,7 @@ export class ReportsController {
       const options = {
         ...(b.name === undefined ? {} : { name: b.name }),
         scope: b.scope,
-        ...(b.tables.includes('speeding') ? { speed_limit_kmh: b.speed_limit_kmh } : {}),
+        ...(b.tables.includes('speeding') || b.tables.includes('driver_score') ? { speed_limit_kmh: b.speed_limit_kmh } : {}),
         ...(b.tables.includes('engine_hours') && b.idle_fuel_lph !== null ? { idle_fuel_lph: b.idle_fuel_lph, fuel_price: b.fuel_price } : {}),
         ...(b.tables.includes('geofence_visits') ? { geofence_ids: b.geofence_ids } : {}),
       };

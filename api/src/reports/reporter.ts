@@ -9,6 +9,7 @@ import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/repo
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { startUsageCollector } from '../usage/usage-collector';
 import { startBriefs } from './morning-briefs';
+import { readHarsh } from './harsh-reader';
 import { startUnitUsage } from './unit-usage';
 import { readBadTimes, readPoints } from './point-reader';
 import { ReportRejected } from './rejected';
@@ -69,6 +70,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
     routes: (job, unit) => db.routes(job, unit),
     sensors: (job, unit) => db.sensors(job, unit),
     assignments: (job, unit, from, to) => db.assignments(job, unit, from, to),
+    harsh: readHarsh(ch),
     chat: (job, unit, from, to, limit) => db.chat(job, unit, from, to, limit),
     sensorBuckets: readSensorBuckets(ch),
     addresses: (lat, lon) => db.addresses(lat, lon),

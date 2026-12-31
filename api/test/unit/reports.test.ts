@@ -10,6 +10,7 @@ import { csvHead, csvRow, duration, Sheet, workbook } from '../../src/reports/fi
 import { mapUnit, simplify } from '../../src/reports/map-data';
 import { fit, PDF_TABLE_ROWS, pdfCell, printable, rangeScale, renderPdf, scale, wrap } from '../../src/reports/pdf';
 import { type AssignmentRow, assignmentRows, type ChatRow, chatRows } from '../../src/reports/driver-tables';
+import { NO_HARSH } from '../../src/reports/driver-score';
 import { decodePoints } from '../../src/reports/point-reader';
 import { ReportRejected } from '../../src/reports/rejected';
 import { Addresses } from '../../src/reports/addresses';
@@ -558,8 +559,8 @@ describe('жолоочийн оноолт, чат', () => {
 
   it('ээлж солигдоход зайг цагаар хуваана, жолоочгүй нь тусдаа', () => {
     const out = rows([
-      { driver: 'А', start: from - hour, end: from + 1.5 * hour, source: 'manual' },
-      { driver: 'Б', start: from + 1.5 * hour, end: from + 2 * hour, source: 'app' },
+      { driver_id: 'А', driver: 'А', start: from - hour, end: from + 1.5 * hour, source: 'manual' },
+      { driver_id: 'Б', driver: 'Б', start: from + 1.5 * hour, end: from + 2 * hour, source: 'app' },
     ]);
     expect(out.map((r) => [r[2], r[5], Math.round(Number(r[6])), r[10], r[11]])).toEqual([
       ['А', 1.5 * hour, 30, 'Гараар', 'Тайлангийн хугацаанаас өмнө суусан'],
@@ -570,11 +571,11 @@ describe('жолоочийн оноолт, чат', () => {
     expect(out.reduce((a, r) => a + Number(r[6]), 0)).toBeCloseTo(total, 1);
   });
   it('одоо явж байгаа: ирээгүй цаг тооцохгүй; мэдээлэлгүй машинд ч оноолт гарна', () => {
-    expect(rows([{ driver: 'А', start: from, end: null, source: 'app' }])).toEqual([
+    expect(rows([{ driver_id: 'А', driver: 'А', start: from, end: null, source: 'app' }])).toEqual([
       ['М', null, 'А', from, null, 12 * hour, expect.any(Number), expect.any(Number), 0, 60, 'Аппаас', 'Одоо хариуцаж байгаа'],
     ]);
     const none = points([]);
-    const one = [{ driver: 'А', start: from, end: from + hour, source: 'manual' }];
+    const one = [{ driver_id: 'А', driver: 'А', start: from, end: from + hour, source: 'manual' }];
     expect(assignmentRows([], one, none, segment(none), from, from + 24 * hour, from + hour)[0]?.slice(3, 8)).toEqual([hour, 0, 0, 0, null]);
     expect(assignmentRows([], [], none, segment(none), from, from + 24 * hour, from + hour)).toEqual([]);
   });
@@ -610,6 +611,7 @@ describe('runReport', () => {
     addresses: (lat: number[]) => Promise.resolve(lat.map(() => 'СБД, 8-р хороо')),
     assignments: () => Promise.reject(new Error('assignments')),
     chat: () => Promise.reject(new Error('chat')),
+    harsh: () => Promise.reject(new Error('harsh')),
   };
 
   it('машины дарааллыг хадгалж, хуудас ба файл бичнэ', async () => {
@@ -655,6 +657,7 @@ describe('runReport', () => {
         routes: (_, id) => Promise.resolve(void seen.push(`rt${id}`)).then(() => []),
         assignments: (_, id) => Promise.resolve(void seen.push(`as${id}`)).then(() => []),
         chat: (_, id) => Promise.resolve(void seen.push(`ch${id}`)).then(() => []),
+        harsh: unused.harsh,
         put: () => Promise.resolve(),
       },
       [],
@@ -692,8 +695,9 @@ describe('runReport', () => {
         sensors: (_, id) => Promise.resolve(id === '1' ? [] : [tank('T1'), tank('T2'), { ...tank('X'), kind: 'digital' as const }, tank('N')].slice(0, id === '0' ? 4 : 2)),
         sensorBuckets: (_, id) => Promise.resolve(id === '0' ? [...group([[0, 1, 5], [1, 1, 6]], volts, 0), ...group([[0, 1, 5], [1, 1, 1, 0, false]], volts, 1), ...group([[0, 1, 1]], volts, 2)] : []),
         assignments: () => Promise.resolve([
-          { driver: 'D', start: t0 - 20 * 60 * min, end: t0 + 5 * min, source: 'manual' }, { driver: 'E', start: t0 + 25 * min, end: null, source: 'app' },
+          { driver_id: 'D', driver: 'D', start: t0 - 20 * 60 * min, end: t0 + 5 * min, source: 'manual' }, { driver_id: 'E', driver: 'E', start: t0 + 25 * min, end: null, source: 'app' },
         ]),
+        harsh: () => Promise.resolve(NO_HARSH),
         chat: () => Promise.resolve([{ ...seenBy, sender: 'driver' }, { ...seenBy, sender: 'staff', file: 'a.pdf', seen: false }]),
         addresses: (lat) => Promise.resolve(lat.map(() => null)),
         put: (k, b) => Promise.resolve(void put.set(k, b)),

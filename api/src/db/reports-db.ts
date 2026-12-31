@@ -133,10 +133,10 @@ export class ReportsDb {
   }
 
   async assignments(j: ReportJob, unitId: string, from: number, to: number): Promise<AssignmentRow[]> {
-    const rows = (await this.#read('SELECT * FROM app.report_assignments($1, $2, $3, $4, $5, $6)', [
+    const rows = (await this.#read('SELECT * FROM app.report_shifts($1, $2, $3, $4, $5, $6)', [
       j.tenant_id, j.id, j.attempt, unitId, new Date(from), new Date(to),
-    ])) as { driver: string; started_at: Date; ended_at: Date | null; source: string }[];
-    return rows.map((r) => ({ driver: r.driver, start: r.started_at.getTime(), end: r.ended_at?.getTime() ?? null, source: r.source }));
+    ])) as { driver_id: string; driver: string; started_at: Date; ended_at: Date | null; source: string }[];
+    return rows.map((r) => ({ driver_id: r.driver_id, driver: r.driver, start: r.started_at.getTime(), end: r.ended_at?.getTime() ?? null, source: r.source }));
   }
 
   async chat(j: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<ChatRow[]> {

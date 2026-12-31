@@ -4,6 +4,7 @@ import { daily, type Points, type Segments } from './segments';
 
 /** Цагаар өсөх, давхцахгүй (сан хориглоно). */
 export interface AssignmentRow {
+  driver_id: string;
   driver: string;
   start: number;
   end: number | null;

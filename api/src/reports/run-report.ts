@@ -14,8 +14,9 @@ import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import type { AssignmentRow, ChatRow } from './driver-tables';
 import { type ReportZone, visitFinder } from './signals';
+import { DriverScores, type HarshEvents, NO_HARSH, scoreText } from './driver-score';
 import { idleCostText, idleFuel, withIdleCost } from './idle-cost';
-import { type AlertRow, localRow, type ReportUnit, type Row, type TableDef, tableDefs, type TableKey, Totals, unitRows } from './tables';
+import { type AlertRow, localRow, type ReportUnit, type Row, type TableDef, stopRule, tableDefs, type TableKey, Totals, unitRows, usable } from './tables';
 import { addDays, dayStarts, Zone } from './zone';
 
 export class ReportCancelled extends Error {}
@@ -30,6 +31,8 @@ export interface ReportIo {
   routes(job: ReportJob, unitId: string): Promise<RouteRow[]>;
   /** Хугацаатай огтлолцсон оноолт, цагаар өсөхөөр. */
   assignments(job: ReportJob, unitId: string, from: number, to: number): Promise<AssignmentRow[]>;
+  /** Төхөөрөмжийн мэдэгдсэн огцом үйлдэл, цагаар өсөхөөр. */
+  harsh(tenantId: string, unitId: string, from: number, to: number, signal: AbortSignal): Promise<HarshEvents>;
   chat(job: ReportJob, unitId: string, from: number, to: number, limit: number): Promise<ChatRow[]>;
   /** Машинд тохируулсан мэдрэгчүүд, дарааллаараа. */
   sensors(job: ReportJob, unitId: string): Promise<ReportSensor[]>;
@@ -165,10 +168,11 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       speedLimit: 0, visits: () => [], bad: new Float64Array(), alerts: [], routes: [], sensors: [], assignments: [], chat: [], until: beforeTo, t,
     }).summary?.[0];
   };
-  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[], AssignmentRow[], ChatRow[], Row | undefined]>[] = [];
+  const ahead: Promise<[Points, Float64Array, AlertRow[], RouteRow[], SensorDays[], AssignmentRow[], ChatRow[], HarshEvents, Row | undefined]>[] = [];
   const dates = days.slice(1).map((_, i) => addDays(job.from_date, i));
   const charts = new Charts(wanted, dates, t, m);
   const sensorCharts = new SensorCharts(dates);
+  const scores = wanted.has('driver_score') ? new DriverScores(job.options.speed_limit_kmh, from, to) : null;
   const readSensors = async (u: ReportUnit): Promise<SensorDays[]> => {
     const sensors = await io.sensors(job, u.id);
     if (sensors.length === 0) return [];
@@ -190,8 +194,9 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
           wanted.has('events') ? io.alerts(job, u.id, from, to, MAX_ROWS + 1) : [],
           needRoutes ? io.routes(job, u.id) : [],
           wanted.has('sensors') ? readSensors(u) : [],
-          wanted.has('driver_assignments') ? io.assignments(job, u.id, from, to) : [],
+          wanted.has('driver_assignments') || scores ? io.assignments(job, u.id, from, to) : [],
           wanted.has('chat') ? io.chat(job, u.id, from, to, MAX_ROWS + 1) : [],
+          scores ? io.harsh(job.tenant_id, u.id, from, to, o.signal) : NO_HARSH,
           previous ? readBefore(u) : undefined,
         ]);
         // Энэ амлалтыг хараахан хүлээж аваагүй байхад өөр машины алдаанаас болж зогсож болно.
@@ -201,7 +206,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       const data = await ahead.shift();
       const unit = job.units[i];
       if (!data || !unit) break;
-      const [points, bad, alerts, plans, sensors, assignments, chat, before] = data;
+      const [points, bad, alerts, plans, sensors, assignments, chat, harsh, before] = data;
       o.signal.throwIfAborted();
       if (points.length === 0) empty += 1;
       const rows = unitRows(unit, points, zone, days, wanted, { speedLimit: job.options.speed_limit_kmh, visits, bad, alerts, routes: plans, sensors, assignments, chat, before, until, t });
@@ -213,12 +218,19 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
         await w.add(costed && w.key === 'engine_hours' ? list.map(costed.row) : list);
         charts.add(w.key, unit.id, list);
       }
+      scores?.add(unit, usable(unit, points), stopRule(unit), assignments, harsh);
       sensorCharts.add(unit.name, sensors);
       const route = mapUnit(unit, points, job.units.length);
       if (route) routes.push(route);
       o.onProgress(i + 1);
       // Тооцоо event loop-ийг түгжихгүй: түрээс сунгах, /healthz хариулна.
       await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+
+    if (scores) {
+      const rows = scores.rows(t);
+      if (total + rows.length > MAX_ROWS) throw new ReportRejected('too_many_rows');
+      await writers.find((w) => w.key === 'driver_score')?.add(rows);
     }
 
     const sheets = [];
@@ -304,6 +316,7 @@ const ABOUT: [TableKey, (job: ReportJob, t: T) => string][] = [
       t('Эхлэх өдөр нь тайлангийн хугацаанд орсон маршрут. Зөрүү: сүүлийн цэгт төлөвлөснөөс хэдэн минут хожуу (хасах бол эрт) ирсэн. Хоцорсон: захиалгын амласан цагаас хойш ирсэн. Зайг бүх цэгтээ очсон маршрутад, буцах замгүйгээр харьцуулна; гарсан нь бүртгэгдээгүй бол эхний цэгээс.')],
   ['sensors', (_, t) =>
       t('Өдөр бүрээр, машинд тохируулсан мэдрэгчээр. Дундаж: бичлэгүүдийн дундаж, хугацаагаар жигнээгүй. Өөрчлөлт: өдрийн эхний ба сүүлийн бичлэгийн зөрүү; түлшинд зарцуулалт биш, цэнэглэлт орсон байж болно. Хасагдсан: зөв хүрээнээс гадуур эсвэл унтраалттай үеийн утга. Тохируулга нь тайлан гаргах үеийнх.')],
+  ['driver_score', (j, t) => scoreText(j.options.speed_limit_kmh, j.measures, t)],
   ['driver_assignments', (_, t) =>
       t('Гүйлт, хурд нь тухайн жолоочийн хариуцсан хугацаанд, тайлангийн хугацааны дотор. Жолоочгүй явсныг тусдаа мөрөөр харуулна. Устгасан жолоочийн түүх орохгүй.')],
   ['chat', (_, t) =>

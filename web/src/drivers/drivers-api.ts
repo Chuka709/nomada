@@ -127,6 +127,7 @@ export async function endAssignment(id: string, fetchFn: typeof fetch = fetch): 
 export interface DriverAccess {
   view: boolean;
   manage: boolean;
+  reports: boolean;
   /** «Нэвтрэлтийн түүх»-ийг хардаг хүн. */
   logins: boolean;
   /** Бүлгээр хязгаарлагдсан хэрэглэгч жолоочид заавал өөрийн бүлгээс сонгоно. */
@@ -140,6 +141,7 @@ export async function loadDriverAccess(fetchFn: typeof fetch = fetch): Promise<D
   return {
     view: me.permissions.includes('drivers.view'),
     manage: me.permissions.includes('drivers.manage'),
+    reports: me.permissions.includes('reports.view'),
     logins: me.permissions.includes('users.manage') && me.unit_access === 'all',
     groupRequired: me.unit_access === 'groups',
   };

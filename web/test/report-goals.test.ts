@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOALS, runName, sameTables, startFrom, tablesName } from '@/reports/goals';
+import { GOALS, goalStart, runName, sameTables, startFrom, tablesName } from '@/reports/goals';
 import type { ReportRun } from '@/reports/reports-api';
 
 const run = (x: Partial<ReportRun>): ReportRun => ({
@@ -36,6 +36,17 @@ describe('тайлангийн нэр', () => {
   });
   it('зорилго бүр өөр хүснэгттэй', () => {
     for (const g of GOALS) expect(GOALS.filter((x) => sameTables(x.tables, g.tables))).toEqual([g]);
+  });
+});
+
+describe('бэлэн зорилготой нээх', () => {
+  it('сонгосон хүснэгт, хугацаа', () => {
+    expect(goalStart(['driver_score'], 'last_month', new Date('2027-01-10T02:00:00Z'))).toMatchObject({
+      tables: ['driver_score'],
+      order: { scope: { all: true } },
+      dates: { from: '2026-12-01', to: '2026-12-31' },
+    });
+    expect(tablesName(['driver_score'])).toBe('Жолоодлогын үнэлгээ');
   });
 });
 

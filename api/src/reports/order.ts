@@ -15,7 +15,7 @@ export const Selection = z.strictObject({
     unit_ids: z.array(Uuid).max(MAX_UNITS, { error: `scope: ${String(MAX_UNITS)}-аас олон машин` }).default([]),
     group_ids: z.array(Uuid).max(200).default([]),
   }),
-  /** `speeding` хүснэгтэд. */
+  /** `speeding`, `driver_score` хүснэгтэд. */
   speed_limit_kmh: z.int().min(5).max(200, { error: 'speed_limit_kmh: 5–200' }).default(80),
   /** `engine_hours` хүснэгтэд: сул зогсолтын түлш, зардал (ADR-0052). Үнэ нь нормгүйгээр утгагүй. */
   idle_fuel_lph: z.number().min(0.1, { error: 'idle_fuel_lph: 0.1–100' }).max(100, { error: 'idle_fuel_lph: 0.1–100' }).nullable().default(null),
