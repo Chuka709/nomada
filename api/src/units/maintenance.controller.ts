@@ -101,7 +101,6 @@ const INSERT_SQL = `INSERT INTO maintenance_plans (tenant_id, unit_id, name, eve
 const LOCK_SQL = `SELECT p.unit_id::text AS unit_id, p.name, p.every_km, p.every_hours, p.every_months, p.done_on::text AS done_on, p.extra_km, p.extra_hours, p.note
     FROM maintenance_plans p JOIN app.visible_unit_ids($2) v ON v.unit_id = p.unit_id
    WHERE p.tenant_id = $1 AND p.id = $3::uuid FOR UPDATE OF p`;
-const SAME_NAME_SQL = `SELECT 1 FROM maintenance_plans WHERE tenant_id = $1 AND unit_id = $2::uuid AND lower(name) = lower($3) AND id <> $4::uuid`;
 const UPDATE_SQL = `UPDATE maintenance_plans SET name = $3, every_km = $4, every_hours = $5, every_months = $6, done_on = $7::date, extra_km = $8,
          extra_hours = $9, note = $10 WHERE tenant_id = $1 AND id = $2::uuid`;
 const DELETE_SQL = 'DELETE FROM maintenance_plans WHERE tenant_id = $1 AND id = $2::uuid';
@@ -262,13 +261,15 @@ export class MaintenanceController {
     const sent = new Set(typeof body === 'object' && body !== null ? Object.keys(body) : []);
     const patch = Object.fromEntries(Object.entries(parse(Fields.partial(), body)).filter(([k, v]) => sent.has(k) && v !== undefined));
     return this.db.withTenant(p.tenantId, async (tx) => {
-      const { unit_id: unit, ...old } = await this.lock(tx, p, plan);
+      const old = await this.lock(tx, p, plan);
       const f = checked({ ...old, ...patch });
       if (f.done_on !== old.done_on) await this.notFuture(tx, p, f.done_on);
-      if ((await tx.query(SAME_NAME_SQL, [p.tenantId, unit, f.name, plan])).length > 0) {
-        throw new ConflictException('Энэ машинд ижил нэртэй төлөвлөгөө бий');
+      try {
+        await tx.query(UPDATE_SQL, [p.tenantId, plan, ...values(f)]);
+      } catch (err) {
+        if ((err as { code?: unknown }).code === '23505') throw new ConflictException('Энэ машинд ижил нэртэй төлөвлөгөө бий');
+        throw err;
       }
-      await tx.query(UPDATE_SQL, [p.tenantId, plan, ...values(f)]);
       return this.read(tx, p, plan);
     });
   }
