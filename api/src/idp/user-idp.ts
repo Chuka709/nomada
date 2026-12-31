@@ -92,7 +92,7 @@ export class UserIdp {
     return res.status === 404 ? null : (await this.#kc.json(res, Credentials)).some((c) => c.type === 'otp');
   }
 
-  /** Асаагаагүй бол заавал тохируулуулна. Нээлттэй session-ийг дуусгана: эс бөгөөс шинэ эрхээ хоёр шатлалтгүй ашиглана. */
+  /** Асаагаагүй бол заавал тохируулуулна. Нээлттэй session-ийг дуусгана: эс бөгөөс хоёр шатлалтгүй үргэлжлүүлнэ. */
   async requireMfa(id: string): Promise<void> {
     if ((await this.mfa(id)) !== false) return;
     if (await this.#merge(id, (u) => ({ requiredActions: [...new Set([...(u.requiredActions ?? []), TOTP])] }))) await this.#logout(id);

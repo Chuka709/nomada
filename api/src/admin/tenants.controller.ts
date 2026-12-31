@@ -339,13 +339,13 @@ export class TenantsController {
       );
       if (!row) throw new Error('invite_owner хоосон');
       for (const s of row.stale) await this.idp.removeQuietly(s);
-      const subject = await this.idp.create({ email: b.email, name: b.name, tenantId: id, organization: row.organization, mfa: true });
+      const subject = await this.idp.create({ email: b.email, name: b.name, tenantId: id, organization: row.organization, mfa: false });
       const [linked] = await this.db.query<{ ok: boolean }>('SELECT platform.link_owner($1, $2, $3, $4) AS ok', [staff.staffId, id, row.user_id, subject]);
       if (!linked?.ok) {
         await this.idp.removeQuietly(subject);
         throw new ConflictException('Урилга энэ хооронд солигдсон');
       }
-      const sent = await this.idp.sendLink(subject, true).catch(() => false);
+      const sent = await this.idp.sendLink(subject, false).catch(() => false);
       return { user_id: row.user_id, email_sent: sent };
     } catch (err) {
       if (err instanceof EmailTakenError) throw new ConflictException('и-мэйл өөр байгууллагад бүртгэлтэй');
