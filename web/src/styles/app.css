@@ -5676,7 +5676,7 @@ label.rt-free__row {
   line-height: 20px;
 }
 .login-failed__more a {
-  color: var(--accent-text, var(--accent));
+  color: var(--brand);
 }
 /* Утас: хуруугаар дарахад том. */
 @media (max-width: 640px) {
