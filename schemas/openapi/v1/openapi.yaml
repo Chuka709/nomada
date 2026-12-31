@@ -2446,6 +2446,78 @@ paths:
         '503':
           description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
 
+  /presence:
+    post:
+      tags: [History]
+      operationId: findPresence
+      summary: Энд хэн байсан бэ
+      description: |
+        Сонгосон цэгийн орчимд, сонгосон хугацаанд байсан машинууд: ирсэн ба тэнд байсан сүүлийн цаг, цагаар өсөхөөр. Хоёр цэгийн
+        хооронд хүрээг огтолсон нь `passing`. Хугацаа эхлэхэд аль хэдийн тэнд байсан машинд `arrived_at` нь `null`. 5 минутаас бага
+        завсартайг нэг болгоно. Нэг хүсэлтэд ≤ 31 хоног, ≤ 500 мөр (хэтэрвэл `truncated`). Байршил хандалтын логт үлдэхгүйн тулд POST;
+        юу ч хадгалахгүй. Эрх — `positions.view`.
+      security:
+        - OAuth2: [tracks:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lat, lon, radius_m, from, to]
+              properties:
+                lat: { type: number, minimum: -85, maximum: 85 }
+                lon: { type: number, minimum: -180, maximum: 180 }
+                radius_m: { type: integer, minimum: 25, maximum: 5000 }
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, truncated]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [unit_id, arrived_at, last_seen_at, passing, closest_m]
+                      properties:
+                        unit_id:
+                          $ref: './components/common.yaml#/components/schemas/Uuid'
+                        arrived_at:
+                          description: '`null` бол хугацаа эхлэхэд аль хэдийн тэнд байсан.'
+                          type: [string, 'null']
+                          format: date-time
+                        last_seen_at:
+                          description: Тэнд байсан сүүлийн бичлэг. Чимээгүй зогссон машинд `from`-оос өмнө байж болно.
+                          type: string
+                          format: date-time
+                        passing:
+                          description: Зогсоогүй өнгөрсөн; цаг нь хоёр бичлэгийн хооронд тооцоолсон.
+                          type: boolean
+                        closest_m:
+                          description: Цэгт хамгийн ойртсон зай, метр.
+                          type: number
+                  truncated:
+                    type: boolean
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
+
   /states/inactive:
     get:
       x-api-key-scope: states:read

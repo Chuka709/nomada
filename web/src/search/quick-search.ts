@@ -57,6 +57,7 @@ export const PAGES: readonly PageItem[] = [
   page('/alerts', t('Анхааруулга'), '', 'alerts'),
   page('/chat', t('Чат'), '', 'delivery'),
   page('/map/moment', t('Цаг ухраах'), t('Газрын зураг')),
+  page('/map/who', t('Энд хэн байсан бэ'), t('Газрын зураг')),
   page('/units/silent', t('Мэдээлэл ирээгүй'), t('Машинууд')),
   page('/units/network', t('Сүлжээ'), t('Машинууд')),
   page('/units/documents', t('Баримт бичиг'), t('Машинууд')),
