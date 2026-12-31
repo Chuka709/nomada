@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { phoneNumbers } from '@/places/places-api';
 import { number } from '@/reports/report-format';
+import { ShareButton } from '@/share/ShareButton';
 import { stamp, windowText } from './order-time';
 import {
   type FailReason,
@@ -127,6 +128,9 @@ export default function OrderDetail({
           )}
         </h2>
         <div className="geo__headbtns">
+          {order && open && (
+            <ShareButton target={{ order_id: order.id }} title={tr('Захиалга № {0}', String(order.number))} small />
+          )}
           {order && open && (
             <button
               type="button"

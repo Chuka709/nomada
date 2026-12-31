@@ -43,6 +43,7 @@ const OBJECTS = {
   // Дэмжлэгийн ажилтан хэрэглэгчээр нэвтэрч харсан (ADR-0030).
   support_view: null,
   route: 'orders.manage',
+  share_link: 'orders.manage',
   module: null,
   // Тэмдэглэл, татгалзсан шалтгаан.
   module_request: 'billing.manage',
