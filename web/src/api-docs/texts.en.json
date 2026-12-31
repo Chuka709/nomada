@@ -292,7 +292,7 @@
   "`true` бол байршил бүрийн хаягийг `address`-д өгнө. Удаан тул хуудсанд ≤ 200 машин (`limit`), давбал 400.": "With `true`, `address` holds the address of each position. It is slow, so a page can have at most 200 vehicles (`limit`); more returns 400.",
   "`position`-ийн хаяг: дүүрэг, хороо, гудамж. Олдоогүй, байршилгүй бол `null`. Зөвхөн `address=true` гэж асуухад ирнэ.": "Address of `position`: district, subdistrict, street. `null` if not found or there is no position. Sent only when asked with `address=true`.",
   "Нэрээр. Хувь хүний мэдээлэл: утас, үнэмлэхийн дугаар орно. Бүлгээр хязгаарласан түлхүүрт тэр бүлгийн ба харагдах машинд одоо оноогдсон жолооч л.": "By name. Personal data: includes the phone and licence number. A key limited to groups gets only the drivers of those groups and those now assigned to a visible vehicle.",
-  "Нэр, утас (зай, зураасгүй ч болно), үнэмлэхийн дугаар, `external_id`.": "Name, phone (spaces and dashes are optional), licence number, `external_id`.",
+  "Нэр, утас (зай, зураасгүй ч болно), үнэмлэхийн дугаар, `external_id`, одоогийн машины нэр, улсын дугаар.": "Name, phone (spaces and dashes are optional), licence number, `external_id`, name or plate number of the current vehicle.",
   "Одоо машинд оноогдсон эсэх.": "Whether the driver is assigned to a vehicle now.",
   "Үнэмлэхийн хугацаа энэ хоногийн дотор дуусах (дууссаныг оруулна).": "The licence expires within this many days (expired ones included).",
   "Үнэмлэхийн ангилал.": "Licence classes.",

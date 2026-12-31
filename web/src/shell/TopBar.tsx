@@ -78,7 +78,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
         </span>
         <SupportNav page={current} />
         <Link
-          href="/settings/unit-fields"
+          href="/settings/preferences"
           className="nm-btn nm-btn--ghost nm-btn--icon nm-btn--sm app-settings-link"
           aria-label={t('Тохиргоо')}
           title={t('Тохиргоо')}

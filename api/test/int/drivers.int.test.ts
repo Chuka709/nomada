@@ -102,6 +102,20 @@ describe('бүртгэл', () => {
     expect((await api.get('/v1/drivers?after=zzz', boss)).statusCode).toBe(400);
   });
 
+  it('одоогийн машины дугаараар; харагдахгүй машинаар олдохгүй', async () => {
+    const d = await make({ name: 'Бат', group_id: group });
+    const unit = t.units.find((u) => u.id === outside[0]);
+    const plate = `?q=${encodeURIComponent((unit?.plateNumber ?? '').toLowerCase().replace(/ /g, ''))}`;
+    expect(plate.length).toBeGreaterThan(6);
+    expect(await names(plate)).toEqual([]);
+    const a = (await assign(d.id, unit?.id ?? '')).json() as Assigned;
+    expect(await names(plate)).toEqual(['Бат']);
+    await limit();
+    expect([await names('?q=бат', dispatcher), await names(plate, dispatcher)]).toEqual([['Бат'], []]);
+    expect((await api.post(`/v1/driver-assignments/${a.id}/end`, boss)).statusCode).toBeLessThan(300);
+    expect(await names(plate)).toEqual([]);
+  });
+
   it('эрхгүй хүн жолоочийн мэдээлэл харахгүй', async () => {
     const d = await make({ name: 'Бат' });
     for (const path of ['/v1/drivers', `/v1/drivers/${d.id}`, `/v1/drivers/${d.id}/photo`, '/v1/driver-assignments']) {

@@ -8076,7 +8076,7 @@ paths:
             default: active
         - name: q
           in: query
-          description: Нэр, утас (зай, зураасгүй ч болно), үнэмлэхийн дугаар, `external_id`.
+          description: Нэр, утас (зай, зураасгүй ч болно), үнэмлэхийн дугаар, `external_id`, одоогийн машины нэр, улсын дугаар.
           schema:
             type: string
             maxLength: 200
@@ -9281,7 +9281,7 @@ paths:
           default: false
       - name: q
         in: query
-        description: Жолоочийн нэр
+        description: Жолоочийн нэр эсвэл одоогийн машины нэр, улсын дугаар
         schema:
           type: string
           maxLength: 200

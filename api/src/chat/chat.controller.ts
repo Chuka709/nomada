@@ -22,7 +22,7 @@ import { NeedsModule } from '../access/modules';
 import { CurrentPrincipal, type Principal } from '../auth/principal';
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
-import { parse, pathId, requireDriver } from '../drivers/shared';
+import { parse, pathId, requireDriver, UNIT_MATCHES } from '../drivers/shared';
 import { ChatData, type ChatFile, chatFile, messageId, type MessagePage, messageText, type MessageView, orderId, PageQuery, ReadBody } from './chat-data';
 
 // OpenAPI `listChats` … (M07, ADR-0022 §6): диспетчерийн тал. Эрх `chat.use`, харагдах жолооч — app.visible_driver_ids.
@@ -46,7 +46,7 @@ const LIST_SQL = `SELECT ${DRIVER}, t.last_at, t.last_at::text AS last_ts, m.sen
     JOIN chat_messages m ON m.tenant_id = t.tenant_id AND m.driver_id = t.driver_id AND m.seq = t.last_seq
    WHERE t.tenant_id = $1 AND t.driver_id IN (SELECT driver_id FROM app.visible_driver_ids($2))
      AND (NOT $3::boolean OR t.last_driver_seq > t.staff_read_seq)
-     AND ($4::text IS NULL OR d.name ILIKE $4)
+     AND ($4::text IS NULL OR d.name ILIKE $4 OR ${UNIT_MATCHES})
      AND ($5::timestamptz IS NULL OR (t.last_at, t.driver_id) < ($5::timestamptz, $6::uuid))
    ORDER BY t.last_at DESC, t.driver_id DESC LIMIT $7`;
 const UNREAD_SQL = `SELECT count(*)::int AS n FROM chat_threads t

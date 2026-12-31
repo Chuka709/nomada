@@ -26,7 +26,7 @@ import { chatPhotoKey } from '../chat/chat-data';
 import { DriverIdp } from '../driver-app/driver-idp';
 import { ObjectStorage } from '../storage/object-storage';
 import { photoKey } from './driver-photo.controller';
-import { lockAssignments, need, parse, pathId, refuseHiddenUnit, requireDriver } from './shared';
+import { lockAssignments, need, parse, pathId, refuseHiddenUnit, requireDriver, UNIT_MATCHES } from './shared';
 
 // OpenAPI `listDrivers` … `deleteDriver` (M04). Унших — `drivers.view` (хувь хүний мэдээлэл), бичих — `drivers.manage`.
 // Харагдах хүрээ — app.visible_driver_ids: бүлгээр хязгаарлагдсан хүн өөрийн бүлгийн ба харагдах машины жолоочийг л.
@@ -50,7 +50,8 @@ const LIST_SQL = `${SELECT}
      AND d.id IN (SELECT driver_id FROM app.visible_driver_ids($2))
      AND d.status = $3
      AND ($4::text IS NULL OR d.name ILIKE $4 OR d.licence_number ILIKE $4 OR d.external_id ILIKE $4
-          OR d.phone ILIKE $4 OR ($5::text IS NOT NULL AND regexp_replace(d.phone, '[^0-9]', '', 'g') LIKE $5))
+          OR d.phone ILIKE $4 OR ($5::text IS NOT NULL AND regexp_replace(d.phone, '[^0-9]', '', 'g') LIKE $5)
+          OR ${UNIT_MATCHES})
      AND ($6::boolean IS NULL OR (a.id IS NOT NULL) = $6)
      AND ($7::int IS NULL OR d.licence_expires_on <=
             (SELECT (now() AT TIME ZONE t.timezone)::date FROM tenants t WHERE t.id = $1) + $7::int)

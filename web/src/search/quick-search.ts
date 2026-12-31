@@ -3,6 +3,7 @@ import type { Module } from '@/billing/module-text';
 import { t } from '@/i18n/t';
 import { SETTINGS_NAV } from '@/settings/SettingsNav';
 import { NAV } from '@/shell/TopBar';
+import { fold } from './fold';
 
 export interface Hit {
   key: string;
@@ -17,8 +18,6 @@ export const exactFirst = <T extends { hits: readonly Hit[] }>(groups: readonly 
   const has = (g: T): boolean => g.hits.some((h) => h.exact);
   return [...groups.filter(has), ...groups.filter((g) => !has(g))];
 };
-/** «2885хот», «2885-ХОТ» хоёулаа «2885 ХОТ»-ыг олно. */
-export const fold = (s: string): string => s.toLowerCase().replace(/[\s\-_.№#]+/g, '');
 
 /** Эхлэл нь таарсан нь түрүүнд, дараа нь дотроо агуулсан; тэнцвэл ирсэн дарааллаар. */
 export function best<T>(

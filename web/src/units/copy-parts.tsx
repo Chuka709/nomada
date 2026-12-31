@@ -132,26 +132,33 @@ export function Options({
   busy: boolean;
   onPick: (key: string, on: boolean) => void;
 }) {
+  const filled = list.filter((o) => o.value !== null);
+  const empty = list.filter((o) => o.value === null);
   return (
-    <ul className="uc-fields">
-      {list.map((o) => (
-        <li key={o.key}>
-          <label className={o.value === null ? 'is-off' : undefined}>
-            <input
-              type="checkbox"
-              className="nm-check"
-              checked={keys.includes(o.key)}
-              disabled={o.value === null || busy}
-              onChange={(e) => {
-                onPick(o.key, e.target.checked);
-              }}
-            />
-            <span>{o.label}</span>
-            <span className="nm-muted">{o.value ?? t('хоосон')}</span>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <div>
+      <ul className="uc-fields">
+        {filled.map((o) => (
+          <li key={o.key}>
+            <label>
+              <input
+                type="checkbox"
+                className="nm-check"
+                checked={keys.includes(o.key)}
+                disabled={busy}
+                onChange={(e) => {
+                  onPick(o.key, e.target.checked);
+                }}
+              />
+              <span>{o.label}</span>
+              <span className="nm-muted">{o.value}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {empty.length > 0 && (
+        <p className="nm-muted uc-empty">{t('Бөглөөгүй тул хуулахгүй: {0}', empty.map((o) => o.label).join(', '))}</p>
+      )}
+    </div>
   );
 }
 

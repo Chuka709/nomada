@@ -125,8 +125,8 @@ export default function ChatView({ initialDriver }: { initialDriver: string | nu
             <input
               className="nm-input"
               type="search"
-              placeholder={tr('Жолоочийн нэр')}
-              aria-label={tr('Жолооч хайх')}
+              placeholder={tr('Жолооч эсвэл машин')}
+              aria-label={tr('Жолооч эсвэл машинаар хайх')}
               maxLength={200}
               value={q}
               onChange={(e) => {
