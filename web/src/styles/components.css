@@ -1504,3 +1504,132 @@ svg.nm-ui {
   padding-inline-start: 20px;
   list-style: disc;
 }
+
+/* ---------- Доод хуудас (src/ui/Sheet.tsx) ----------
+   Өргөн дэлгэц, popover-гүй хөтөч: агуулга байрандаа, товч нуугдана. */
+.nm-sheet {
+  display: contents;
+}
+.nm-sheet__btn {
+  display: none;
+}
+.nm-topbar .nm-sheet {
+  position: static;
+  inset: auto;
+  display: flex;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+@supports selector(:popover-open) {
+  @media (max-width: 640px) {
+    .nm-sheet__btn {
+      position: relative;
+      display: inline-flex;
+    }
+    .nm-sheet,
+    .nm-topbar .nm-sheet {
+      display: none;
+    }
+    .nm-sheet:popover-open,
+    .nm-topbar .nm-sheet:popover-open {
+      position: fixed;
+      inset: auto var(--space-2) var(--space-2);
+      display: grid;
+      gap: var(--space-2);
+      width: auto;
+      max-height: 75dvh;
+      padding: var(--space-3);
+      padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface-raised);
+      color: var(--ink);
+      box-shadow: var(--shadow-popover);
+    }
+    .nm-sheet::backdrop {
+      background: var(--scrim);
+    }
+    .nm-topbar .nm-sheet:popover-open {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .nm-topbar .nm-sheet a {
+      height: 48px;
+      font-size: 16px;
+      color: var(--ink);
+    }
+    .nm-topbar .nm-sheet > a:not([aria-current]) {
+      background: var(--surface-sunken);
+    }
+    /* Уншаагүй чат, анхааруулга байгааг хаалттай цэсэнд ч мэдэгдэнэ. */
+    .nm-topbar:has(.nm-sheet .nm-navcount) > .nm-sheet__btn::after {
+      content: '';
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      width: 10px;
+      height: 10px;
+      border: 2px solid var(--surface);
+      border-radius: var(--radius-full);
+      background: var(--danger-fill);
+    }
+  }
+}
+
+/* ---------- Утас ----------
+   Товч, талбар хуруугаар дарах хэмжээтэй. */
+@media (max-width: 640px) {
+  :root {
+    --control-sm: 40px;
+    --control-md: 44px;
+    --control-lg: 48px;
+    --topbar-height: 56px;
+  }
+  /* 16px-ээс жижиг талбарт iPhone хуудсыг томруулдаг. */
+  .nm-input,
+  .nm-select {
+    font-size: 16px;
+  }
+  /* Хүснэгтийн мөр бүр карт: нэр, гол утга нэг мөрөнд, бусад нь доор; хажуу тийш гүйлгэхгүй. */
+  .nm-table--cards,
+  .nm-table--cards tbody {
+    display: block;
+  }
+  .nm-table--cards thead,
+  .nm-table--cards td.c-extra {
+    display: none;
+  }
+  .nm-table--cards tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+  .nm-table--cards tbody tr:has(> .is-check) {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+  .nm-table--cards tbody tr td {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .nm-table--cards td.c-main {
+    grid-column: -3 / -2;
+  }
+  .nm-table--cards td.c-side {
+    grid-column: -2 / -1;
+    grid-row: 1;
+  }
+  .nm-table--cards td.c-line {
+    grid-column: -3 / -1;
+  }
+}

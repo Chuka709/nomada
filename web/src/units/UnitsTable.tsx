@@ -36,6 +36,7 @@ import {
 } from './units-list';
 import { createUnitsStore } from './units-store';
 import type { UnitState } from './unit-state';
+import { Sheet } from '@/ui/Sheet';
 import { mapLink } from './map-link';
 
 const TagUnits = dynamic(() => import('./TagUnits'), { ssr: false });
@@ -187,30 +188,34 @@ export default function UnitsTable() {
           ) : null}
         </h1>
         <div className="units-page__actions">
-          <Link href="/units/silent" className="nm-btn nm-btn--secondary">
-            {tr('Мэдээлэл ирээгүй')}
-          </Link>
-          <Link href="/units/network" className="nm-btn nm-btn--secondary">
-            {tr('Сүлжээ')}
-          </Link>
+          <Sheet label={tr('Өөр үйлдэл')}>
+            <Link href="/units/silent" className="nm-btn nm-btn--secondary">
+              {tr('Мэдээлэл ирээгүй')}
+            </Link>
+            <Link href="/units/network" className="nm-btn nm-btn--secondary">
+              {tr('Сүлжээ')}
+            </Link>
+            {canEdit ? (
+              <>
+                <Link href="/units/documents" className="nm-btn nm-btn--secondary">
+                  {tr('Баримт бичиг')}
+                </Link>
+                <Link href="/units/archived" className="nm-btn nm-btn--secondary">
+                  {tr('Архив')}
+                </Link>
+                <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
+                  {tr('Нэмэлт талбар')}
+                </Link>
+                <Link href="/units/import" className="nm-btn nm-btn--secondary">
+                  {tr('Файлаас оруулах')}
+                </Link>
+              </>
+            ) : null}
+          </Sheet>
           {canEdit ? (
-            <>
-              <Link href="/units/documents" className="nm-btn nm-btn--secondary">
-                {tr('Баримт бичиг')}
-              </Link>
-              <Link href="/units/archived" className="nm-btn nm-btn--secondary">
-                {tr('Архив')}
-              </Link>
-              <Link href="/settings/unit-fields" className="nm-btn nm-btn--secondary">
-                {tr('Нэмэлт талбар')}
-              </Link>
-              <Link href="/units/import" className="nm-btn nm-btn--secondary">
-                {tr('Файлаас оруулах')}
-              </Link>
-              <Link href="/units/new" className="nm-btn nm-btn--primary">
-                {tr('Машин бүртгэх')}
-              </Link>
-            </>
+            <Link href="/units/new" className="nm-btn nm-btn--primary">
+              {tr('Машин бүртгэх')}
+            </Link>
           ) : null}
         </div>
       </div>
@@ -309,7 +314,7 @@ export default function UnitsTable() {
         ) : rows.length === 0 ? (
           <p className="nm-muted units-page__msg">{tr('Танд харах эрхтэй машин алга байна.')}</p>
         ) : (
-          <table className="nm-table" aria-label={tr('Машинууд')}>
+          <table className="nm-table nm-table--cards" aria-label={tr('Машинууд')}>
             <thead>
               <tr>
                 {canEdit && (
@@ -482,7 +487,7 @@ function Row({
           </label>
         </td>
       )}
-      <td>
+      <td className="c-main">
         <span className="nm-cellmain">
           {view === 'type' ? (
             <UnitBadge icon={iconOf(rec)} color={rec.color} status={glyph} course={r.course} size="sm" />
@@ -508,23 +513,29 @@ function Row({
           </span>
         </span>
       </td>
-      <td>
+      <td className="c-line">
         <span className="nm-status">
           <StatusGlyph status={glyph} course={r.course} />
           {UNIT_STATUS_LABEL[r.status]}
         </span>
       </td>
-      <td>{makeModel || <span className="nm-muted">—</span>}</td>
-      <td className="is-num">{rec.year ?? <span className="nm-muted">—</span>}</td>
-      <td>{rec.fuel_type ? (FUEL_LABEL[rec.fuel_type] ?? rec.fuel_type) : <span className="nm-muted">—</span>}</td>
+      <td className="c-extra">{makeModel || <span className="nm-muted">—</span>}</td>
+      <td className="is-num c-extra">{rec.year ?? <span className="nm-muted">—</span>}</td>
+      <td className="c-extra">
+        {rec.fuel_type ? (FUEL_LABEL[rec.fuel_type] ?? rec.fuel_type) : <span className="nm-muted">—</span>}
+      </td>
       {customCols.map((f) => {
         const v = formatCustom(f, rec.custom_fields?.[f.key]);
-        return <td key={f.key}>{v === '—' ? <span className="nm-muted">—</span> : v}</td>;
+        return (
+          <td key={f.key} className="c-extra">
+            {v === '—' ? <span className="nm-muted">—</span> : v}
+          </td>
+        );
       })}
-      <td className="is-num" title={r.lastSeen ? dateTime(r.lastSeen, userZone()) : undefined}>
+      <td className="is-num c-side" title={r.lastSeen ? dateTime(r.lastSeen, userZone()) : undefined}>
         {r.lastSeen ? formatAge(r.lastSeen, now) : <span className="nm-muted">—</span>}
       </td>
-      <td>
+      <td className="c-line">
         {/* Газрын зурагт байхгүй (төлөвгүй) машины замыг ч эндээс нээнэ. */}
         <Link href={mapLink(rec.id, 'track')} className="units-page__track">
           {tr('Явсан зам')}

@@ -189,7 +189,7 @@ export default function SilentUnits() {
           )}
         </div>
         {ready && shown.length > 0 && (
-          <table className="nm-table" aria-label={t('Мэдээлэл ирээгүй машинууд')}>
+          <table className="nm-table nm-table--cards" aria-label={t('Мэдээлэл ирээгүй машинууд')}>
             <thead>
               <tr>
                 <th scope="col">{t('Машин')}</th>
@@ -282,7 +282,7 @@ function Row({
   const place = addressText(address);
   return (
     <tr>
-      <td>
+      <td className="c-main">
         <span className="nm-cellmain">
           <UnitBadge icon={iconOf(rec)} color={rec.color} status={u.row.status} size="sm" />
           <span>
@@ -293,10 +293,10 @@ function Row({
           </span>
         </span>
       </td>
-      <td className="is-num">
+      <td className="is-num c-side">
         <strong>{t('{0} хоног', silentDays(u, now))}</strong>
       </td>
-      <td>
+      <td className="c-line">
         {u.never ? (
           <span className="nm-cellmain">
             <span>
@@ -308,11 +308,11 @@ function Row({
           <span className="nm-num">{localTime(u.sinceMs)}</span>
         )}
       </td>
-      <td>
+      <td className="c-line">
         {lastText(u)}
         {place && <small className="point-address__at">{place}</small>}
       </td>
-      <td>
+      <td className="c-line">
         <span className="ar-units__acts">
           {u.last && (
             <Link href={mapLink(rec.id)} className="units-page__track">

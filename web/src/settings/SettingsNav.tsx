@@ -4,6 +4,7 @@ import { t } from '@/i18n/t';
 import Link from 'next/link';
 import type { Module } from '@/billing/module-text';
 import { IfModule } from '@/shell/ModuleGate';
+import { Sheet } from '@/ui/Sheet';
 
 interface Item {
   href: string;
@@ -55,27 +56,30 @@ export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] 
 ];
 
 export function SettingsNav({ current }: { current: string }) {
+  const label = SETTINGS_NAV.flatMap((g) => g.items).find((i) => i.href === current)?.label;
   return (
-    <nav className="settings__nav" aria-label={t('Тохиргоо')}>
-      {SETTINGS_NAV.map((g) => (
-        <div key={g.group} className="settings__group">
-          <div className="settings__grp">{g.group}</div>
-          {g.items.map((i) => {
-            const link = (
-              <Link key={i.href} href={i.href} aria-current={i.href === current ? 'page' : undefined}>
-                {i.label}
-              </Link>
-            );
-            return i.module ? (
-              <IfModule key={i.href} module={i.module}>
-                {link}
-              </IfModule>
-            ) : (
-              link
-            );
-          })}
-        </div>
-      ))}
-    </nav>
+    <Sheet label={label ?? t('Тохиргоо')}>
+      <nav className="settings__nav" aria-label={t('Тохиргоо')}>
+        {SETTINGS_NAV.map((g) => (
+          <div key={g.group} className="settings__group">
+            <div className="settings__grp">{g.group}</div>
+            {g.items.map((i) => {
+              const link = (
+                <Link key={i.href} href={i.href} aria-current={i.href === current ? 'page' : undefined}>
+                  {i.label}
+                </Link>
+              );
+              return i.module ? (
+                <IfModule key={i.href} module={i.module}>
+                  {link}
+                </IfModule>
+              ) : (
+                link
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+    </Sheet>
   );
 }

@@ -3,6 +3,7 @@
 // хийгдээгүй хэсэг (Түүх, Тайлан, …) 404 руу хөтлөхгүйн тулд нуугдана, хуудас нэмэгдэх бүрт NAV-д нэмнэ.
 import { t } from '@/i18n/t';
 import dynamic from 'next/dynamic';
+import { closeOnLink } from '@/ui/Sheet';
 import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
 import { AnnouncementBar } from '@/announcements/AnnouncementBar';
@@ -43,7 +44,11 @@ export function TopBar({ current, email }: { current: string; email: string }) {
     <>
       <header className="nm-topbar">
         <Logo />
-        <nav aria-label={t('Үндсэн')}>
+        {/* Утсанд цэс доороос гарна (components.css .nm-sheet). */}
+        <button type="button" className="nm-btn nm-btn--secondary nm-sheet__btn" popoverTarget="app-nav">
+          {t('Цэс')}
+        </button>
+        <nav id="app-nav" popover="auto" className="nm-sheet" aria-label={t('Үндсэн')} onClick={closeOnLink}>
           {NAV.map((n) => {
             const link = (
               <Link key={n.href} href={n.href} aria-current={n.href === current ? 'page' : undefined}>
