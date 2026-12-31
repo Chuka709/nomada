@@ -31,7 +31,7 @@ import { CreateBody, PreviewBody, type RuleInput, type RuleLogic, ruleProblem, U
 
 export const MAX_ALERT_RULES = 200;
 
-const COLS = `r.id::text AS id, r.name, r.severity, r.enabled, r.message, r.version, r.match, r.conditions, r.schedule,
+const COLS = `r.id::text AS id, r.name, r.severity, r.enabled, r.message, r.steps, r.version, r.match, r.conditions, r.schedule,
     r.min_duration_s, r.cooldown_s, r.all_units, r.created_at, r.updated_at,
     ARRAY(SELECT x.unit_id::text FROM alert_rule_units x JOIN units u ON u.tenant_id = x.tenant_id AND u.id = x.unit_id
            WHERE x.tenant_id = r.tenant_id AND x.rule_id = r.id AND u.status <> 'deleted' ORDER BY 1) AS unit_ids,
@@ -51,10 +51,11 @@ const LOAD_SQL = `SELECT coalesce(sum(c.cost) FILTER (WHERE c.enabled), 0)::floa
     FROM app.alert_rule_costs($1) c`;
 const INSERT_SQL = `INSERT INTO alert_rules
     (tenant_id, name, severity, enabled, match, conditions, schedule, min_duration_s, cooldown_s, all_units,
-     message)
-  VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11) RETURNING id::text AS id`;
+     message, steps)
+  VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12::text[]) RETURNING id::text AS id`;
 const UPDATE_SQL = `UPDATE alert_rules SET name = $3, severity = $4, enabled = $5, match = $6, conditions = $7::jsonb,
-    schedule = $8::jsonb, min_duration_s = $9, cooldown_s = $10, all_units = $11, message = $12, version = version + 1
+    schedule = $8::jsonb, min_duration_s = $9, cooldown_s = $10, all_units = $11, message = $12, steps = $13::text[],
+    version = version + 1
    WHERE tenant_id = $1 AND id = $2::uuid`;
 const ARCHIVE_SQL = `UPDATE alert_rules SET archived_at = now(), enabled = false, version = version + 1
    WHERE tenant_id = $1 AND id = $2::uuid`;
@@ -153,6 +154,7 @@ const toRule = (r: RuleRow): RuleInput => ({
   severity: r.severity,
   enabled: r.enabled,
   message: r.message,
+  steps: r.steps,
   match: r.match,
   conditions: r.conditions.map((c) =>
     c.type === 'geofence' ? { ...c, geofence_ids: r.geofence_ids, geofence_group_ids: r.geofence_group_ids } : c,
@@ -175,6 +177,7 @@ const values = (r: RuleInput): unknown[] => [
   r.cooldown_s,
   r.scope.all,
   r.message,
+  r.steps,
 ];
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {

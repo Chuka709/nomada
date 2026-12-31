@@ -2405,6 +2405,7 @@
        "match",
        "conditions",
        "can_act",
+       "steps",
        "deliveries",
        "actions"
       ],
@@ -2438,6 +2439,42 @@
        "can_act": {
         "description": "Хүлээн авах, хариуцуулах, тайлбар бичих эрхтэй эсэх.",
         "type": "boolean"
+       },
+       "steps": {
+        "description": "Дүрмийн арга хэмжээний жагсаалт. Дүрмээс хасагдсан ч энэ анхааруулгад хийсэн алхам үлдэнэ.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "text",
+          "done"
+         ],
+         "properties": {
+          "text": {
+           "type": "string"
+          },
+          "done": {
+           "description": "Хэн, хэзээ хийснийг тэмдэглэсэн. Хийгээгүй бол null.",
+           "type": [
+            "object",
+            "null"
+           ],
+           "required": [
+            "at",
+            "user"
+           ],
+           "properties": {
+            "at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "user": {
+             "$ref": "#/components/schemas/AlertPerson"
+            }
+           }
+          }
+         }
+        }
        },
        "deliveries": {
         "description": "Хэнд, ямар сувгаар мэдэгдсэн. `can_act`-гүй хэрэглэгч зөвхөн өөрийнхийг харна.",
@@ -2496,7 +2533,8 @@
           "at",
           "user",
           "assignee",
-          "comment"
+          "comment",
+          "step_done"
          ],
          "properties": {
           "id": {
@@ -2531,6 +2569,13 @@
           "comment": {
            "type": [
             "string",
+            "null"
+           ]
+          },
+          "step_done": {
+           "description": "Арга хэмжээний алхам (`comment`-д текст нь) — true хийсэн, false тэмдэглэгээг авсан. Энгийн тайлбарт null.",
+           "type": [
+            "boolean",
             "null"
            ]
           }

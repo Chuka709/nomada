@@ -12,16 +12,10 @@ import { UnitBadge } from '@/ui/UnitBadge';
 import { defaultIcon } from '@/units/unit-info';
 import { speedText } from '@/ui/units';
 import { ARRIVED } from './alert-events';
+import { AlertSteps } from './AlertSteps';
 import { actionText, lengthText, sensorLimit, sensorValue, whenText } from './alert-list';
-import {
-  acknowledgeAlerts,
-  type AlertDetail,
-  assignAlert,
-  commentAlert,
-  getAlert,
-  listAssignees,
-  type Person,
-} from './alerts-api';
+import { acknowledgeAlerts, type Person } from './alerts-api';
+import { type AlertDetail, assignAlert, commentAlert, getAlert, listAssignees, setAlertStep } from './alert-detail-api';
 import { ruleText, SEVERITY_LABEL } from './rule-form';
 import { mapLink } from '@/units/map-link';
 
@@ -173,6 +167,16 @@ export function AlertDetailPane({
           </p>
         )}
         {alert.message && <p className="al-message">{alert.message}</p>}
+        <AlertSteps
+          steps={alert.steps}
+          canAct={canAct}
+          busy={busy}
+          onSet={(step, done) => {
+            void run(() => setAlertStep(id, step, done)).then((ok) => {
+              if (ok) onChanged();
+            });
+          }}
+        />
         {alert.location ? (
           <AlertMap lat={alert.location.lat} lon={alert.location.lon} severity={alert.severity} />
         ) : (

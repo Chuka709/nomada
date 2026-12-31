@@ -42,6 +42,7 @@ export const AlertRule = z.object({
   enabled: z.boolean(),
   // Хуучин API-тай түр зэрэгцэх үед байхгүй байж болно.
   message: z.string().nullable().default(null),
+  steps: z.array(z.string()).default([]),
   version: z.number(),
   can_edit: z.boolean(),
   /** Ачаалал: машин × жин. null — зарим машин нь харагдахгүй, эсвэл хуучин API. */

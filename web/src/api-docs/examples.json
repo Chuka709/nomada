@@ -534,6 +534,12 @@
         }
       ],
       "can_act": false,
+      "steps": [
+        {
+          "text": "Жолоочид залгах",
+          "done": null
+        }
+      ],
       "deliveries": [],
       "actions": []
     }

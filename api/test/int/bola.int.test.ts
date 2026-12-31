@@ -268,6 +268,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/alerts/acknowledge': 'tenant',
   'GET /v1/alerts/:alert_id': 'tenant',
   'POST /v1/alerts/:alert_id/comments': 'tenant',
+  'PUT /v1/alerts/:alert_id/steps': 'tenant',
   'GET /v1/alerts/:alert_id/assignees': 'tenant',
   'PUT /v1/alerts/:alert_id/assignee': 'tenant',
   'GET /v1/geofence-groups': 'tenant',
@@ -726,6 +727,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       ack: (await app.post('/v1/alerts/acknowledge', a, { ids: [id] })).json(),
       get: (await app.get(`/v1/alerts/${id}`, a)).statusCode,
       comment: (await app.post(`/v1/alerts/${id}/comments`, a, { comment: 'x' })).statusCode,
+      step: (await app.put(`/v1/alerts/${id}/steps`, a, { step: 'x', done: true })).statusCode,
       people: (await app.get(`/v1/alerts/${id}/assignees`, a)).statusCode,
       assign: (await app.put(`/v1/alerts/${id}/assignee`, a, { user_id: a.id })).statusCode,
       // Өөрийн анхааруулгыг өөр tenant-ийн хүнд хариуцуулахгүй.
@@ -739,6 +741,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
       ack: { acknowledged_ids: [] },
       get: 404,
       comment: 404,
+      step: 404,
       people: 404,
       assign: 404,
       assignTheirs: 422,

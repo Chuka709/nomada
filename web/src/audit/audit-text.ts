@@ -166,6 +166,7 @@ const FIELD: Record<string, string> = {
   conditions: t('Нөхцөл'),
   schedule: t('Ажиллах цаг'),
   message: t('Мэдэгдлийн текст'),
+  steps: t('Арга хэмжээний жагсаалт'),
   min_duration_s: t('Үргэлжлэх хугацаа, сек'),
   cooldown_s: t('Дахин мэдэгдэх зай, сек'),
   all_units: t('Бүх машинд'),

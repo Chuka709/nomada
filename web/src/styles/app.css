@@ -2753,6 +2753,31 @@ dialog.gu-dialog {
   margin: 0 0 var(--space-2);
   font: 600 14px/20px var(--font-sans);
 }
+.al-steps ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+}
+.al-steps li + li {
+  border-top: 1px solid var(--border);
+}
+.al-steps label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px var(--space-3);
+  min-height: 44px;
+  padding-block: var(--space-2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.al-steps label:has(:disabled) {
+  cursor: default;
+}
+.al-steps label > .nm-muted {
+  grid-column: 2;
+}
 .al-map {
   height: 260px;
   overflow: hidden;
