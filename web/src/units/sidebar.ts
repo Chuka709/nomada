@@ -4,7 +4,7 @@ import { localeTag } from '@/i18n/t';
 import { hasTag } from './tags';
 import type { UnitInfo } from './unit-info';
 import { type UnitState, statusOf } from './unit-state';
-import type { ListStatus } from './units-list';
+import { ATTENTION, type ListStatus } from './units-list';
 
 export const SIDE_FILTERS = ['all', 'moving', 'idle', 'stopped', 'no_gps', 'offline'] as const;
 /** `offline` — холболтгүй ба огт холбогдоогүй хоёулаа. */
@@ -41,6 +41,8 @@ export interface SideQuery {
   /** Хоосон — бүх шошго. */
   tag: string;
   status: SideFilter;
+  /** Анхаарах төлөвтэй нь эхэнд; үгүй бол нэрээр. */
+  attention?: boolean;
 }
 
 const matches = (status: ListStatus, f: SideFilter): boolean =>
@@ -66,6 +68,8 @@ export function filterSide(
     counts[status === 'never' ? 'offline' : status] += 1;
     if (matches(status, q.status)) rows.push({ ...u, state, status });
   }
+  // `units` нэрээр ирдэг, эрэмбэ тогтвортой: ижил төлөвтэй нь нэрээр.
+  if (q.attention) rows.sort((a, b) => ATTENTION[a.status] - ATTENTION[b.status]);
   return { rows, counts };
 }
 

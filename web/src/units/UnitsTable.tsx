@@ -1,7 +1,7 @@
 'use client';
 // Машинуудын жагсаалт (дизайн систем: ScreenUnits). Бүртгэл + нэмэлт талбар нэг удаа ачаалагдана; төлөв нь газрын
 // зурагтай ижил store-д (Centrifugo эсвэл 10 сек polling, 15 мин-аар offline) — төлөв, шүүлтүүрийн тоо, «сүүлийн
-// мессеж» хуудсыг дахин ачаалахгүйгээр шинэчлэгдэнэ. Эрэмбэ нэрээр тул мөрүүд үсрэхгүй. Хайлт, хуудаслалт клиент талд. «Төрөл» харагдац — машины өнгө/icon, «Төлөв» — зөвхөн тэмдэг.
+// мессеж» хуудсыг дахин ачаалахгүйгээр шинэчлэгдэнэ. Анхны эрэмбэ нэрээр; баганын гарчгаар солино. Хайлт, хуудаслалт клиент талд. «Төрөл» харагдац — машины өнгө/icon, «Төлөв» — зөвхөн тэмдэг.
 import { localeTag, t as tr } from '@/i18n/t';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -14,7 +14,18 @@ import { StatusGlyph, UnitBadge } from '@/ui/UnitBadge';
 import { UNIT_STATUS_LABEL } from '@/ui/unit-visuals';
 import { dateTime, userZone } from '@/ui/zone';
 import { AuthRequiredError, loadAllStates, type TenantBlock, TenantBlockedError } from './load-states';
-import { LIST_COLUMNS as MAX_CUSTOM_COLUMNS } from './unit-fields-api';
+import {
+  BY_NAME,
+  type Column,
+  columnsOf,
+  isEmpty,
+  modelOf,
+  saveColumns,
+  savedColumns,
+  shownColumns,
+  type Sort,
+  sortUnits,
+} from './unit-columns';
 import { activeTag, countTags, MAX_TAG_UNITS } from './tags';
 import { canConfigureUnits } from './unit-form';
 import { iconOf, loadUnitRows } from './unit-info';
@@ -40,9 +51,9 @@ import { Sheet } from '@/ui/Sheet';
 import { mapLink } from './map-link';
 
 const TagUnits = dynamic(() => import('./TagUnits'), { ssr: false });
+const ColumnsDialog = dynamic(() => import('./ColumnsDialog'), { ssr: false });
 
 const PAGE_SIZE = 50;
-/** Нэмэлт талбараас хүснэгтэд харуулах багана (дарааллаар эхнийх нь). Бусад нь машины хуудсанд. */
 const FILTER_LABEL: Record<StatusFilter, string> = {
   all: tr('Бүгд'),
   moving: UNIT_STATUS_LABEL.moving,
@@ -76,6 +87,9 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
   const [tagging, setTagging] = useState(false);
   const [view, setView] = useState<'type' | 'status'>('type');
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState<Sort>(BY_NAME);
+  const [chosenCols, setChosenCols] = useState(savedColumns);
+  const [choosing, setChoosing] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
   const [store] = useState(createUnitsStore);
   const units = useSyncExternalStore(
@@ -148,7 +162,18 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
   const counts = useMemo(() => countByStatus(rows), [rows]);
   const tags = useMemo(() => countTags(data?.records ?? []), [data]);
   const tag = activeTag(tags, tagChoice);
-  const shown = useMemo(() => filterRows(rows, q, status, tag), [rows, q, status, tag]);
+  const allCols = useMemo(() => columnsOf(data?.fields ?? []), [data]);
+  const cols = useMemo(() => shownColumns(allCols, chosenCols, rows), [allCols, chosenCols, rows]);
+  // Нуусан баганаар эрэмбэлэхгүй: яагаад ийм дараалалтай нь харагдахгүй.
+  const order = sort.id === 'name' || cols.some((c) => c.id === sort.id) ? sort : BY_NAME;
+  const shown = useMemo(
+    () => sortUnits(filterRows(rows, q, status, tag), order, allCols, now),
+    [rows, q, status, tag, order, allCols, now],
+  );
+  const sortTo = (next: Sort): void => {
+    setSort(next);
+    setPage(0);
+  };
   // Шүүлтээс гарсан машинд далд үйлдэл хийхгүй.
   const chosen = useMemo(() => shown.filter((r) => picked.has(r.rec.id)).map((r) => r.rec), [shown, picked]);
   const toggle = (id: string): void => {
@@ -174,7 +199,6 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const slice = shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
-  const customCols = (data?.fields ?? []).slice(0, MAX_CUSTOM_COLUMNS);
 
   if (blocked) return <TenantBlockedNotice block={blocked} />;
 
@@ -274,6 +298,36 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
               ))}
             </select>
           )}
+          <select
+            className="nm-select units-page__sort"
+            aria-label={tr('Эрэмбэ')}
+            value={`${order.id}${order.desc ? '-' : ''}`}
+            onChange={(e) => {
+              const v = e.target.value;
+              sortTo({ id: v.replace(/-$/, ''), desc: v.endsWith('-') });
+            }}
+          >
+            <option value="name">{tr('Нэрээр')}</option>
+            {order.id === 'name' && order.desc && <option value="name-">{tr('Нэрээр, урвуу')}</option>}
+            <option value="status">{tr('Анхаарах нь эхэнд')}</option>
+            <option value="seen">{tr('Саяхан мэдээлэл ирсэн нь эхэнд')}</option>
+            <option value="seen-">{tr('Удаан мэдээлэл ирээгүй нь эхэнд')}</option>
+            {!['name', 'status', 'seen'].includes(order.id) || (order.id === 'status' && order.desc) ? (
+              <option value={`${order.id}${order.desc ? '-' : ''}`}>
+                {allCols.find((c) => c.id === order.id)?.label}
+              </option>
+            ) : null}
+          </select>
+          <button
+            type="button"
+            className="nm-btn nm-btn--secondary units-page__cols"
+            disabled={!data}
+            onClick={() => {
+              setChoosing(true);
+            }}
+          >
+            {tr('Багана#олон')}
+          </button>
           <div className="nm-viewswitch" role="group" aria-label={tr('Машиныг харуулах')}>
             <button
               type="button"
@@ -334,21 +388,10 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
                     </label>
                   </th>
                 )}
-                <th scope="col">{tr('Машин')}</th>
-                <th scope="col">{tr('Төлөв')}</th>
-                <th scope="col">{tr('Марк, загвар')}</th>
-                <th scope="col" className="is-num">
-                  {tr('Он')}
-                </th>
-                <th scope="col">{tr('Түлш')}</th>
-                {customCols.map((f) => (
-                  <th scope="col" key={f.key}>
-                    {f.label}
-                  </th>
+                <SortHead id="name" label={tr('Машин')} sort={order} onSort={sortTo} />
+                {cols.map((c) => (
+                  <SortHead key={c.id} id={c.id} label={c.label} sort={order} onSort={sortTo} />
                 ))}
-                <th scope="col" className="is-num">
-                  {tr('Сүүлийн мессеж')}
-                </th>
                 <th scope="col">
                   <span className="nm-sr">{tr('Түүх')}</span>
                 </th>
@@ -360,7 +403,7 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
                   key={r.rec.id}
                   r={r}
                   view={view}
-                  customCols={customCols}
+                  cols={cols}
                   now={now}
                   canEdit={canEdit}
                   picked={picked.has(r.rec.id)}
@@ -437,6 +480,20 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
           ) : null}
         </div>
       ) : null}
+      {choosing && data && (
+        <ColumnsDialog
+          columns={allCols}
+          shown={cols.map((c) => c.id)}
+          empty={allCols.filter((c) => isEmpty(c, rows)).map((c) => c.id)}
+          onChange={(ids) => {
+            setChosenCols(ids);
+            saveColumns(ids);
+          }}
+          onClose={() => {
+            setChoosing(false);
+          }}
+        />
+      )}
       {tagging && chosen.length > 0 && (
         <TagUnits
           units={chosen}
@@ -451,10 +508,48 @@ export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: 
   );
 }
 
+function cellText(c: Column, r: UnitRow): string {
+  if (c.field) return formatCustom(c.field, r.rec.custom_fields?.[c.field.key]);
+  if (c.id === 'model') return modelOf(r);
+  if (c.id === 'year') return String(r.rec.year ?? '');
+  return r.rec.fuel_type ? (FUEL_LABEL[r.rec.fuel_type] ?? r.rec.fuel_type) : '';
+}
+
+const NUMERIC = new Set(['year', 'seen']);
+
+function SortHead({ id, label, sort, onSort }: { id: string; label: string; sort: Sort; onSort: (s: Sort) => void }) {
+  const on = sort.id === id;
+  return (
+    <th
+      scope="col"
+      className={NUMERIC.has(id) ? 'is-num' : undefined}
+      aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : undefined}
+    >
+      <button
+        type="button"
+        className="nm-sort"
+        onClick={() => {
+          onSort({ id, desc: on && !sort.desc });
+        }}
+      >
+        {label}
+        <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+          <path
+            d={on && sort.desc ? 'M2 3.5 5 7l3-3.5' : 'M2 6.5 5 3l3 3.5'}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          />
+        </svg>
+      </button>
+    </th>
+  );
+}
+
 function Row({
   r,
   view,
-  customCols,
+  cols,
   now,
   canEdit,
   picked,
@@ -462,7 +557,7 @@ function Row({
 }: {
   r: UnitRow;
   view: 'type' | 'status';
-  customCols: FieldDef[];
+  cols: readonly Column[];
   now: number;
   canEdit: boolean;
   picked: boolean;
@@ -470,7 +565,6 @@ function Row({
 }) {
   const { rec } = r;
   const glyph = r.status;
-  const makeModel = [rec.make, rec.model].filter(Boolean).join(' ');
   return (
     <tr aria-selected={picked || undefined}>
       {canEdit && (
@@ -511,28 +605,29 @@ function Row({
           </span>
         </span>
       </td>
-      <td className="c-line">
-        <span className="nm-status">
-          <StatusGlyph status={glyph} course={r.course} />
-          {UNIT_STATUS_LABEL[r.status]}
-        </span>
-      </td>
-      <td className="c-extra">{makeModel || <span className="nm-muted">—</span>}</td>
-      <td className="is-num c-extra">{rec.year ?? <span className="nm-muted">—</span>}</td>
-      <td className="c-extra">
-        {rec.fuel_type ? (FUEL_LABEL[rec.fuel_type] ?? rec.fuel_type) : <span className="nm-muted">—</span>}
-      </td>
-      {customCols.map((f) => {
-        const v = formatCustom(f, rec.custom_fields?.[f.key]);
+      {cols.map((c) => {
+        if (c.id === 'status')
+          return (
+            <td key={c.id} className="c-line">
+              <span className="nm-status">
+                <StatusGlyph status={glyph} course={r.course} />
+                {UNIT_STATUS_LABEL[r.status]}
+              </span>
+            </td>
+          );
+        if (c.id === 'seen')
+          return (
+            <td key={c.id} className="is-num c-side" title={r.lastSeen ? dateTime(r.lastSeen, userZone()) : undefined}>
+              {r.lastSeen ? formatAge(r.lastSeen, now) : <span className="nm-muted">—</span>}
+            </td>
+          );
+        const text = cellText(c, r);
         return (
-          <td key={f.key} className="c-extra">
-            {v === '—' ? <span className="nm-muted">—</span> : v}
+          <td key={c.id} className={c.id === 'year' ? 'is-num c-extra' : 'c-extra'}>
+            {text === '' || text === '—' ? <span className="nm-muted">—</span> : text}
           </td>
         );
       })}
-      <td className="is-num c-side" title={r.lastSeen ? dateTime(r.lastSeen, userZone()) : undefined}>
-        {r.lastSeen ? formatAge(r.lastSeen, now) : <span className="nm-muted">—</span>}
-      </td>
       <td className="c-line">
         {/* Газрын зурагт байхгүй (төлөвгүй) машины замыг ч эндээс нээнэ. */}
         <Link href={mapLink(rec.id, 'track')} className="units-page__track">
