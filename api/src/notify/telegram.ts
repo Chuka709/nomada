@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { type Language, translator } from '../i18n/t';
-import { compose, plain } from './messages';
-import type { Outcome, Send } from './types';
+import { compose, composeBrief, plain } from './messages';
+import type { MorningBrief, Outcome, Send } from './types';
 
 // Telegram Bot API. Токен нь URL-ын зам дотор байдаг: алдааны текст, хаягийг хэзээ ч лог, санд бичихгүй.
 
@@ -66,27 +66,42 @@ async function call(
 export function telegramSender(o: TelegramOptions): Send {
   return async (m): Promise<Outcome> => {
     if (!m.target.chat_id) return { ok: false, error: 'config', code: null, permanent: true };
-    let r: { status: number; reply: Reply };
-    try {
-      r = await call(
-        o,
-        'sendMessage',
-        { chat_id: m.target.chat_id, text: plain(compose(m, o.webUrl)), link_preview_options: { is_disabled: true } },
-        o.timeoutMs,
-      );
-    } catch {
-      return { ok: false, error: 'telegram_service', code: null, service: true };
+    return sendText(o, m.target.chat_id, plain(compose(m, o.webUrl)));
+  };
+}
+
+async function sendText(o: TelegramOptions, chat: string, text: string): Promise<Outcome> {
+  let r: { status: number; reply: Reply };
+  try {
+    r = await call(
+      o,
+      'sendMessage',
+      { chat_id: chat, text, link_preview_options: { is_disabled: true } },
+      o.timeoutMs,
+    );
+  } catch {
+    return { ok: false, error: 'telegram_service', code: null, service: true };
+  }
+  const { status, reply } = r;
+  if (reply.ok) return { ok: true, code: status };
+  if (status === 403 || (status === 400 && /chat not found/i.test(reply.description ?? ''))) {
+    return { ok: false, error: 'telegram_blocked', code: status, permanent: true };
+  }
+  if (status === 429) {
+    return { ok: false, error: 'rate_limited', code: status, retryAfterS: reply.parameters?.retry_after ?? 30 };
+  }
+  if (status === 400) return { ok: false, error: 'telegram_rejected', code: status, permanent: true };
+  return { ok: false, error: 'telegram_service', code: status, service: true };
+}
+
+/** Өглөөний мэдээ (ADR-0050): Telegram-аа асаасан бол түүгээр, үгүй эсвэл бот руу хүрэхгүй болсон бол и-мэйлээр. */
+export function briefSender(mail: ((m: MorningBrief) => Promise<Outcome>) | null, telegram: TelegramOptions | null): (m: MorningBrief) => Promise<Outcome> {
+  return async (m) => {
+    if (telegram && m.chat_id !== null) {
+      const r = await sendText(telegram, m.chat_id, plain(composeBrief(m, telegram.webUrl)));
+      if (r.ok || !r.permanent || !mail) return r;
     }
-    const { status, reply } = r;
-    if (reply.ok) return { ok: true, code: status };
-    if (status === 403 || (status === 400 && /chat not found/i.test(reply.description ?? ''))) {
-      return { ok: false, error: 'telegram_blocked', code: status, permanent: true };
-    }
-    if (status === 429) {
-      return { ok: false, error: 'rate_limited', code: status, retryAfterS: reply.parameters?.retry_after ?? 30 };
-    }
-    if (status === 400) return { ok: false, error: 'telegram_rejected', code: status, permanent: true };
-    return { ok: false, error: 'telegram_service', code: status, service: true };
+    return mail ? mail(m) : { ok: false, error: 'config', code: null, permanent: true };
   };
 }
 

@@ -5759,6 +5759,33 @@ label.rt-free__row {
 .us-email {
   overflow-wrap: anywhere;
 }
+.us-brief {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  max-height: min(360px, 45vh);
+  overflow-y: auto;
+  list-style: none;
+}
+.us-brief li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding-block: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+/* «Асаалттай», «Унтраалттай» үгийн урт өөр ч товчнууд нэг эгнээнд. */
+.us-brief .ar-switch {
+  flex: none;
+  min-width: 124px;
+  min-height: 44px;
+}
+.us-brief li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .us-access__row {
   display: flex;
   flex-wrap: wrap;

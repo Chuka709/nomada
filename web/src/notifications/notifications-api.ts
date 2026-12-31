@@ -22,6 +22,8 @@ const MyNotifications = z.object({
   min_severity: Severity,
   quiet_hours: z.object({ from: z.string(), to: z.string() }).nullable(),
   timezone: z.string(),
+  // Админ асаана (ADR-0050). Хуучин API-д байхгүй.
+  morning_brief: z.boolean().optional(),
 });
 export type MyNotifications = z.infer<typeof MyNotifications>;
 export type UserChannel = 'email' | 'telegram' | 'push';

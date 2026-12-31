@@ -226,6 +226,16 @@ export class ReportsDb {
     return rows[0]?.n ?? 0;
   }
 
+  /** Өглөөний мэдээний цаг нь болсон хүнтэй байгууллагууд (ADR-0050). */
+  async briefTenants(): Promise<string[]> {
+    return (await this.#pool.query<{ t: string }>('SELECT tenant_id::text AS t FROM app.morning_brief_tenants()')).rows.map((r) => r.t);
+  }
+
+  async queueBriefs(tenant: string, heard: string[] | null): Promise<number> {
+    const { rows } = await this.#pool.query<{ n: number }>('SELECT app.queue_morning_briefs($1, $2::uuid[]) AS n', [tenant, heard]);
+    return rows[0]?.n ?? 0;
+  }
+
   /** Хэрэглээг (дахин) тооцох өдрүүд, эртнээс нь (M09). */
   async usageDays(): Promise<UsageDay[]> {
     return (await this.#pool.query<UsageDay>('SELECT day::text, from_at, to_at FROM app.usage_days()')).rows;

@@ -289,6 +289,17 @@ export default function MyNotificationsSettings() {
             )}
           </div>
 
+          {mine.morning_brief && (
+            <div className="nt-card">
+              <h2>{t('Өглөөний товч мэдээ')}</h2>
+              <p className="nm-muted">
+                {t(
+                  'Админ танд асаасан. Өглөө 07:30-д анхаарах зүйл байвал Telegram-аа асаасан бол түүгээр, үгүй бол и-мэйлээр ирнэ. Цуцлуулах бол админдаа хэлнэ үү.',
+                )}
+              </p>
+            </div>
+          )}
+
           <div className="nt-card">
             <h2>{t('Ямар үед')}</h2>
             <label className="nt-row">

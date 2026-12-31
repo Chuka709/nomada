@@ -45,7 +45,8 @@ const TestBody = z.strictObject({ channel: z.enum(['email', 'telegram', 'push'],
 const GET_SQL = `SELECT u.email, coalesce(u.timezone, t.timezone) AS timezone, coalesce(s.email_enabled, false) AS email_enabled,
       coalesce(s.telegram_enabled, false) AS telegram_enabled, s.telegram_chat_id IS NOT NULL AS linked, s.telegram_name,
       coalesce(s.min_severity, 'warning') AS min_severity,
-      to_char(s.quiet_from, 'HH24:MI') AS quiet_from, to_char(s.quiet_to, 'HH24:MI') AS quiet_to
+      to_char(s.quiet_from, 'HH24:MI') AS quiet_from, to_char(s.quiet_to, 'HH24:MI') AS quiet_to,
+      u.morning_brief
     FROM users u JOIN tenants t ON t.id = u.tenant_id
     LEFT JOIN user_notification_settings s ON s.tenant_id = u.tenant_id AND s.user_id = u.id
    WHERE u.tenant_id = $1 AND u.id = $2`;
@@ -93,6 +94,7 @@ interface Row {
   min_severity: string;
   quiet_from: string | null;
   quiet_to: string | null;
+  morning_brief: boolean;
 }
 interface TestState {
   status: string;
@@ -105,6 +107,8 @@ export interface MyNotifications {
   min_severity: string;
   quiet_hours: { from: string; to: string } | null;
   timezone: string;
+  /** Админ асаасан эсэх (ADR-0050); хүн өөрөө өөрчлөхгүй. */
+  morning_brief: boolean;
 }
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
@@ -240,6 +244,7 @@ export class MeNotificationsController {
       min_severity: r.min_severity,
       quiet_hours: r.quiet_from === null || r.quiet_to === null ? null : { from: r.quiet_from, to: r.quiet_to },
       timezone: r.timezone,
+      morning_brief: r.morning_brief,
     };
   }
 }

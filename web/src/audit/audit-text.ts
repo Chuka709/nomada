@@ -105,6 +105,7 @@ const FIELD: Record<string, string> = {
   email: t('И-мэйл'),
   role_id: t('Үүрэг#нэг'),
   unit_access: t('Харах машин'),
+  morning_brief: t('Өглөөний товч мэдээ'),
   permissions: t('Эрх'),
   groups: t('Машины бүлэг'),
   signed_out: t('Нэвтэрсэн төхөөрөмж'),

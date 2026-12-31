@@ -158,6 +158,39 @@ export const DocumentMail = z
   .transform((r) => ({ ...r, message_id: `documents-${r.user_id}-${r.day}` }));
 export type DocumentMail = z.infer<typeof DocumentMail>;
 
+const Machines = z.object({ total: z.number().int(), machines: z.number().int(), units: z.array(z.string()) });
+export type Machines = z.infer<typeof Machines>;
+/** `app.claim_morning_briefs()`-ийн мөр: өглөөний товч мэдээ (ADR-0050). */
+export const MorningBrief = z
+  .object({
+    tenant_id: z.string(),
+    language,
+    user_id: z.string(),
+    day: z.string(),
+    attempt: z.number().int(),
+    email: z.string(),
+    name: z.string(),
+    /** Telegram-аа холбож, асаасан бол. */
+    chat_id: z.string().nullable(),
+    content: z.object({
+      alerts: z
+        .object({
+          total: z.number().int(),
+          critical: z.number().int(),
+          unassigned: z.number().int(),
+          /** Олонтойгоос нь. */
+          owners: z.array(z.object({ name: z.string(), n: z.number().int() })),
+        })
+        .optional(),
+      orders: Machines.optional(),
+      silent: z.union([z.object({ unknown: z.literal(true) }), Machines]).optional(),
+      licences: Machines.optional(),
+      documents: Machines.optional(),
+    }),
+  })
+  .transform((r) => ({ ...r, message_id: `brief-${r.user_id}-${r.day}` }));
+export type MorningBrief = z.infer<typeof MorningBrief>;
+
 /** `app.claim_login_mails()`-ийн мөр: танихгүй төхөөрөмжөөс нэвтэрсэн (M09). */
 export const LoginMail = z
   .object({

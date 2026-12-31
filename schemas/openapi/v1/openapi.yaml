@@ -5498,7 +5498,7 @@ paths:
       operationId: updateUser
       summary: Нэр, үүрэг, бүлэг, төлөв өөрчлөх
       description: |
-        Эрх — `users.manage` ба бүх машиныг харах. Танаас илүү эрхтэй хүнийг, мөн өөрийнхөө эрхийг өөрчлөхгүй (өөрийн нэрийг болно).
+        Эрх — `users.manage` ба бүх машиныг харах. Танаас илүү эрхтэй хүнийг, мөн өөрийнхөө эрхийг өөрчлөхгүй (өөрийн нэр, `morning_brief`-ийг болно).
         `disabled` — тэр даруй хаагдаж, бүх төхөөрөмжөөс гарна.
       security:
         - OAuth2: []
@@ -13409,7 +13409,7 @@ components:
           type: [string, 'null']
     MyNotifications:
       type: object
-      required: [email, telegram, push, min_severity, quiet_hours, timezone]
+      required: [email, telegram, push, min_severity, quiet_hours, timezone, morning_brief]
       properties:
         email:
           type: object
@@ -13448,6 +13448,9 @@ components:
             - type: 'null'
         timezone:
           type: string
+        morning_brief:
+          description: Байгууллагын админ өглөөний товч мэдээг асаасан эсэх. Эндээс өөрчлөхгүй.
+          type: boolean
         push:
           type: object
           required: [public_key, devices, last_test]
@@ -14235,7 +14238,7 @@ components:
       enum: ['units:read', 'states:read', 'tracks:read', 'trips:read', 'events:read', 'drivers:read', 'geofences:read', 'geofences:write', 'orders:read', 'orders:write']
     User:
       type: object
-      required: [id, email, display_name, role, groups, status, invited_at, last_seen_at, created_at, self, editable, mfa_required]
+      required: [id, email, display_name, role, groups, status, invited_at, last_seen_at, created_at, self, editable, mfa_required, morning_brief]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -14288,6 +14291,9 @@ components:
         mfa_required:
           description: Байгууллагын бодлого хоёр шатлалт нэвтрэлт шаарддаг эсэх.
           type: boolean
+        morning_brief:
+          description: Өглөө бүр 07:30-д анхаарах зүйлсийн товч мэдээ авах эсэх. Анхнаасаа `false`.
+          type: boolean
     UserInvite:
       type: object
       additionalProperties: false
@@ -14317,6 +14323,10 @@ components:
         status:
           type: string
           enum: [active, disabled]
+        morning_brief:
+          description: |
+            Өглөөний товч мэдээ. Telegram-аа холбож асаасан хүнд түүгээр, бусдад и-мэйлээр очно; анхаарах зүйлгүй өдөр ирэхгүй.
+          type: boolean
     UserDisplayName:
       type: string
       minLength: 1

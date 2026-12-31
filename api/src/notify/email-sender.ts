@@ -1,8 +1,8 @@
 import { createTransport } from 'nodemailer';
 import { FILE_TYPE, fileName, invoicePdf, type InvoiceUnitRow, invoiceXlsx } from '../billing/invoice-files';
 import { type Language, translator } from '../i18n/t';
-import { compose, composeClosing, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, composeSupport, html, plain, type Text } from './messages';
-import type { ClosingMail, DataExportMail, DocumentMail, InvoiceMail, LoginMail, Outcome, ReportMail, Send, SupportMail } from './types';
+import { compose, composeBrief, composeClosing, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, composeSupport, html, plain, type Text } from './messages';
+import type { ClosingMail, DataExportMail, DocumentMail, InvoiceMail, LoginMail, MorningBrief, Outcome, ReportMail, Send, SupportMail } from './types';
 
 export interface SmtpOptions {
   host: string;
@@ -34,6 +34,7 @@ export function emailSender(o: SmtpOptions): {
   sendInvoice: (m: InvoiceMail, units: readonly InvoiceUnitRow[]) => Promise<Outcome>;
   sendDocuments: (m: DocumentMail) => Promise<Outcome>;
   sendLogin: (m: LoginMail) => Promise<Outcome>;
+  sendBrief: (m: MorningBrief) => Promise<Outcome>;
   sendDataExport: (m: DataExportMail, token: string) => Promise<Outcome>;
   sendClosing: (m: ClosingMail) => Promise<Outcome>;
   sendSupport: (m: SupportMail) => Promise<Outcome>;
@@ -111,6 +112,8 @@ export function emailSender(o: SmtpOptions): {
         label: translator(m.language)('Энэ и-мэйлийг тохируулах'),
         url: `${o.webUrl}/settings/sessions`,
       }),
+    sendBrief: (m) =>
+      deliver({ address: m.email, name: m.name }, m.message_id, composeBrief(m, o.webUrl), m.language, { label: 'Nomada', url: o.webUrl }),
     sendDataExport: (m, token) =>
       deliver({ address: m.email, name: m.name }, `${m.message_id}-${String(m.attempt)}`, composeDataExport(m, token, o.webUrl), m.language, {
         label: 'Nomada',

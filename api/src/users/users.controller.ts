@@ -48,13 +48,17 @@ const InviteBody = z.strictObject({
   email: z.string().trim().toLowerCase().max(254, { error: 'email: хэт урт' }).pipe(z.email({ error: 'email: и-мэйл хаяг биш' })),
 });
 const UpdateBody = z
-  .strictObject({ ...FIELDS, status: z.enum(['active', 'disabled'], { error: 'status: active | disabled' }) })
+  .strictObject({
+    ...FIELDS,
+    status: z.enum(['active', 'disabled'], { error: 'status: active | disabled' }),
+    morning_brief: z.boolean({ error: 'morning_brief: true | false' }),
+  })
   .partial()
   .refine((b) => Object.keys(b).length > 0, { error: 'өөрчлөх талбар алга' });
 type Update = z.infer<typeof UpdateBody>;
 
 const COLS = `u.id::text AS id, u.email, u.display_name, u.status, u.unit_access, u.invited_at, u.last_seen_at, u.created_at,
-    u.idp_subject AS subject, u.mfa_applied, t.mfa_everyone, r.id::text AS role_id, r.name AS role_name, r.builtin AS role_builtin,
+    u.idp_subject AS subject, u.mfa_applied, u.morning_brief, t.mfa_everyone, r.id::text AS role_id, r.name AS role_name, r.builtin AS role_builtin,
     ARRAY(SELECT rp.permission::text FROM role_permissions rp WHERE rp.tenant_id = u.tenant_id AND rp.role_id = u.role_id) AS permissions,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name, g.id), '[]')
        FROM user_unit_groups x JOIN unit_groups g ON g.tenant_id = x.tenant_id AND g.id = x.group_id
@@ -66,7 +70,8 @@ const COUNT_SQL = `SELECT count(*)::int AS n FROM users WHERE tenant_id = $1 AND
 const ORG_SQL = 'SELECT name FROM tenants WHERE id = $1';
 const INSERT_SQL = `INSERT INTO users (tenant_id, email, display_name, role_id, unit_access, invited_at, mfa_applied)
   SELECT $1, $2, $3, $4::uuid, $5, now(), t.mfa_everyone FROM tenants t WHERE t.id = $1 RETURNING id::text AS id`;
-const UPDATE_SQL = `UPDATE users SET display_name = $3, role_id = $4::uuid, unit_access = $5, status = $6, mfa_applied = mfa_applied OR $7
+const UPDATE_SQL = `UPDATE users SET display_name = $3, role_id = $4::uuid, unit_access = $5, status = $6, mfa_applied = mfa_applied OR $7,
+    morning_brief = $8::boolean, morning_brief_at = CASE WHEN $8::boolean AND NOT morning_brief THEN now() ELSE morning_brief_at END
   WHERE tenant_id = $1 AND id = $2::uuid`;
 const CLEAR_GROUPS_SQL = 'DELETE FROM user_unit_groups WHERE tenant_id = $1 AND user_id = $2::uuid';
 const GROUPS_SQL = `INSERT INTO user_unit_groups (tenant_id, user_id, group_id)
@@ -96,6 +101,7 @@ interface Row {
   groups: { id: string; name: string }[];
   mfa_everyone: boolean;
   mfa_applied: boolean;
+  morning_brief: boolean;
 }
 export interface UserView {
   id: string;
@@ -112,6 +118,8 @@ export interface UserView {
   /** Энэ хүнийг дуудагч өөрчилж чадах эсэх. */
   editable: boolean;
   mfa_required: boolean;
+  /** Өглөөний товч мэдээ (ADR-0050). */
+  morning_brief: boolean;
 }
 
 const pending = (r: Row): boolean => r.invited_at !== null && r.last_seen_at === null;
@@ -128,6 +136,7 @@ const view = (p: Principal, r: Row): UserView => ({
   self: r.id === p.userId,
   editable: r.id !== p.userId && covers(p.permissions, r.permissions),
   mfa_required: r.mfa_everyone,
+  morning_brief: r.morning_brief,
 });
 const pgCode = (err: unknown): unknown => (typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined);
 
@@ -219,7 +228,7 @@ export class UsersController {
       }
       const old = now.row;
       const access = b.group_ids === undefined ? old.unit_access : b.group_ids ? 'groups' : 'all';
-      await tx.query(UPDATE_SQL, [p.tenantId, id, b.display_name ?? old.display_name, b.role_id ?? old.role_id, access, b.status ?? old.status, now.mfa]);
+      await tx.query(UPDATE_SQL, [p.tenantId, id, b.display_name ?? old.display_name, b.role_id ?? old.role_id, access, b.status ?? old.status, now.mfa, b.morning_brief ?? old.morning_brief]);
       if (b.group_ids !== undefined) {
         await tx.query(CLEAR_GROUPS_SQL, [p.tenantId, id]);
         await setGroups(tx, p, id, b.group_ids);
@@ -345,9 +354,9 @@ async function activeTarget(tx: TenantTx, p: Principal, id: string): Promise<Row
 /** Өөрчлөлтийг бичихгүйгээр шалгаж, Keycloak-д юу хийхийг буцаана. */
 async function check(tx: TenantTx, p: Principal, id: string, b: Update): Promise<{ row: Row; mfa: boolean; enable: boolean }> {
   const mine = await lockAsManager(tx, p);
-  // Өөрийнхөө нэрийг л засна.
-  const onlyName = Object.keys(b).every((k) => k === 'display_name');
-  const row = id === p.userId && onlyName ? await load(tx, p, id) : await target(tx, p, id, mine);
+  // Өөрийнхөө нэр, өглөөний мэдээг л өөрчилнө.
+  const harmless = Object.keys(b).every((k) => k === 'display_name' || k === 'morning_brief');
+  const row = id === p.userId && harmless ? await load(tx, p, id) : await target(tx, p, id, mine);
   const role = b.role_id === undefined ? null : await assignableRole(tx, p, mine, b.role_id);
   const permissions = role?.permissions ?? row.permissions;
   if (role ?? b.group_ids !== undefined) {

@@ -219,6 +219,28 @@ describe('/v1/users', () => {
     expect((await api.get(`/v1/users/${u.id}`, boss)).json()).toMatchObject({ mfa: null });
   });
 
+  it('өглөөний товч мэдээ: анхнаасаа унтраалттай, админ асааж, цуцална; бүртгэгдэнэ', async () => {
+    const u = await invited();
+    expect(u.morning_brief).toBe(false);
+    const who = await login(u);
+    const set = async (v: unknown) => await api.patch(`/v1/users/${u.id}`, boss, { morning_brief: v });
+    const at = async () => (await owner.query<{ at: Date | null }>('SELECT morning_brief_at AS at FROM users WHERE id = $1', [u.id])).rows[0]?.at;
+    const mine = async () => ((await api.get('/v1/me/notifications', who)).json() as { morning_brief: boolean }).morning_brief;
+    expect([await at(), await mine()]).toEqual([null, false]);
+    expect((await set(true)).json()).toMatchObject({ morning_brief: true, status: 'active' });
+    const first = await at();
+    expect(first).toBeInstanceOf(Date);
+    // Дахин асаах, өөр талбар засах нь асаасан мөчийг хөдөлгөхгүй.
+    await set(true);
+    expect((await api.patch(`/v1/users/${u.id}`, boss, { display_name: 'Нэр' })).json()).toMatchObject({ morning_brief: true });
+    expect([await at(), await mine()]).toEqual([first, true]);
+    expect((await set(false)).json()).toMatchObject({ morning_brief: false });
+    expect((await set('yes')).statusCode).toBe(400);
+    expect((await api.patch(`/v1/users/${u.id}`, dispatcher, { morning_brief: true })).statusCode).toBe(403);
+    const log = await owner.query(`SELECT changes -> 'morning_brief' AS c FROM audit_log WHERE object_id = $1 AND changes ? 'morning_brief' AND action = 'update' ORDER BY id`, [u.id]);
+    expect(log.rows).toEqual([{ c: { old: false, new: true } }, { c: { old: true, new: false } }]);
+  });
+
   it('эрх: users.manage + бүх машин; өөрийгөө, илүү эрхтэйг өөрчлөхгүй, байхгүй эрхээ олгохгүй', async () => {
     expect((await api.get('/v1/users', dispatcher)).statusCode).toBe(403);
     expect((await invite({}, dispatcher)).statusCode).toBe(403);
@@ -226,6 +248,10 @@ describe('/v1/users', () => {
     const name = boss.displayName;
     expect((await api.patch(`/v1/users/${boss.id}`, boss, { display_name: 'Шинэ нэр' })).statusCode).toBe(200);
     expect((await api.patch(`/v1/users/${boss.id}`, boss, { display_name: name })).statusCode).toBe(200);
+    // Өглөөний мэдээг өөртөө ч асааж болно; өөр зүйлтэй хамт биш.
+    expect((await api.patch(`/v1/users/${boss.id}`, boss, { morning_brief: true })).json()).toMatchObject({ morning_brief: true });
+    expect((await api.patch(`/v1/users/${boss.id}`, boss, { morning_brief: false, status: 'disabled' })).statusCode).toBe(403);
+    expect((await api.patch(`/v1/users/${boss.id}`, boss, { morning_brief: false })).json()).toMatchObject({ morning_brief: false });
     expect((await api.patch(`/v1/users/${boss.id}`, boss, { status: 'disabled' })).statusCode).toBe(403);
     expect((await api.post(`/v1/users/${boss.id}/reset-mfa`, boss, {})).statusCode).toBe(403);
 
