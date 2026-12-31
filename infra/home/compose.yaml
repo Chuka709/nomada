@@ -56,8 +56,10 @@ services:
     environment:
       WEB_UPSTREAM: ${WEB_UPSTREAM:?}
       PUBLIC_PROTO: ${PUBLIC_PROTO:?}
+      # Хоосон бол cookie-гүй хүн бүр орно: заавал утгатай.
+      GATE_KEY: ${GATE_KEY:?}
       # Зөвхөн доорхыг загварт орлуулна: nginx-ийн өөрийн $host зэргийг хөндөхгүй.
-      NGINX_ENVSUBST_FILTER: "^(WEB_UPSTREAM|PUBLIC_PROTO)$$"
+      NGINX_ENVSUBST_FILTER: "^(WEB_UPSTREAM|PUBLIC_PROTO|GATE_KEY)$$"
     volumes: ["./router.conf.template:/etc/nginx/templates/default.conf.template:ro"]
     tmpfs: ["/etc/nginx/conf.d:uid=101,gid=101", /tmp]
     cap_drop: [ALL]
