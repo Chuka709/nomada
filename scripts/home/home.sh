@@ -18,8 +18,8 @@ umask 077
 
 STATE="${NOMADA_HOME_DIR:-$HOME/.nomada-home}"
 API_PORT="${HOME_API_PORT:-3140}"; WEB_PORT="${HOME_NEXT_PORT:-3040}"
-ROUTER_WEB="${HOME_WEB_PORT:-18090}"; ROUTER_AUTH="${HOME_AUTH_PORT:-18091}"
-export HOME_STATE="$STATE" HOME_WEB_PORT="$ROUTER_WEB" HOME_AUTH_PORT="$ROUTER_AUTH"
+ROUTER_WEB="${HOME_WEB_PORT:-18090}"; ROUTER_AUTH="${HOME_AUTH_PORT:-18091}"; KC_PORT="${HOME_KC_PORT:-18092}"
+export HOME_STATE="$STATE" HOME_WEB_PORT="$ROUTER_WEB" HOME_AUTH_PORT="$ROUTER_AUTH" HOME_KC_PORT="$KC_PORT"
 HOME_UID="$(id -u)"; export HOME_UID
 
 load() {
@@ -228,7 +228,8 @@ cmd_up() {
     OIDC_ISSUER="$AUTH_URL/realms/gps"; OIDC_JWKS_URL="http://localhost:$ROUTER_AUTH/realms/gps/protocol/openid-connect/certs"
     USER_IDP_CLIENT_SECRET=''; WEB_URL="$APP"
     DRIVER_OIDC_ISSUER="$AUTH_URL/realms/nomada-drivers"; DRIVER_OIDC_JWKS_URL="http://localhost:$ROUTER_AUTH/realms/nomada-drivers/protocol/openid-connect/certs"
-    DRIVER_IDP_CLIENT_SECRET="$PROVISIONER_SECRET"
+    # Жолоочид эрх нээх /admin нь router-ээр хаалттай: энэ компьютер дотроос шууд.
+    DRIVER_IDP_CLIENT_SECRET="$PROVISIONER_SECRET"; DRIVER_IDP_REALM_URL="http://localhost:$KC_PORT/realms/nomada-drivers"
     INSTALLER_OIDC_ISSUER=''; INSTALLER_IDP_CLIENT_SECRET=''
     CENTRIFUGO_TOKEN_HMAC_SECRET="$RT_SECRET"; CENTRIFUGO_WS_URL="$RT/connection/websocket"
     WEBHOOK_ALLOW_LOCAL=false; PUSH_ALLOW_LOCAL=false
@@ -257,6 +258,13 @@ rt_safe() { # `make dev-up-telemetry` Centrifugo-г repo-д бичигдсэн �
   [ "$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(compose --profile telemetry ps -q centrifugo)" | sed -n 's/^CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY=//p')" = "$RT_SECRET" ]
 }
 
+driver_admin() { # API-ийн хийдэг хоёр алхам: token, дараа нь хэрэглэгчдийн удирдлага. Нууц тушаалын мөрөнд ил гарахгүй
+  local kc="http://127.0.0.1:$KC_PORT" token
+  token=$(printf 'grant_type=client_credentials&client_id=nomada-provisioner&client_secret=%s' "$PROVISIONER_SECRET" \
+    | curl -s -m 10 -d @- "$kc/realms/nomada-drivers/protocol/openid-connect/token" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+  [ -n "$token" ] && [ "$(printf 'header = "Authorization: Bearer %s"\n' "$token" | code -K - "$kc/admin/realms/nomada-drivers/users?max=1")" = 200 ]
+}
+
 bad=0
 expect() { # $1 = тайлбар, $2 = хүлээсэн код(ууд), үлдсэн = curl
   local got; got=$(code "${@:3}")
@@ -282,6 +290,7 @@ cmd_check() {
   checks "$web" "$auth"
   expect "Бодит цагийн админ API хаалттай" 404 -K "$STATE/gate.curl" -X POST "$web/connection/../api/publish" --path-as-is
   expect "Нэвтрээгүй хүнд API хаалттай" 401 -K "$STATE/gate.curl" "$web/api/v1/units"
+  if driver_admin; then ok "Жолоочид эрх нээх боломжтой"; else warn "Жолоочид эрх нээх нэвтрэлтийн үйлчилгээнд хүрэхгүй байна: home.sh up"; bad=1; fi
   expect "Газрын зургийн эх өгөгдөл хаалттай" 404 -K "$STATE/gate.curl" "$web/_map/data/"
   # Local Keycloak-д ийм client бий тул `invalid_grant` гэж хариулна: router буруу сервер рүү хандвал энд илэрнэ.
   if curl -s -m 10 -d grant_type=password -d client_id=gps-dev-cli -d username=x -d password=x "$auth/realms/gps/protocol/openid-connect/token" | grep -q invalid_client; then
