@@ -15,6 +15,7 @@ import { Photos } from '@/places/Photos';
 import PanelSensors from '@/sensors/PanelSensors';
 import { lastValues } from '@/sensors/sensor-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
+import { ShareButton } from '@/share/ShareButton';
 import { useSource } from '@/today/use-source';
 import { distance, speedUnit } from '@/ui/units';
 import { UnitBadge } from '@/ui/UnitBadge';
@@ -103,6 +104,7 @@ export default function UnitOverview({ unitId }: { unitId: string }) {
             <Link href={`/units/${id}/messages`} className="nm-btn nm-btn--secondary">
               {t('Мессеж')}
             </Link>
+            <ShareButton target={{ unit_id: unitId }} title="" />
             {canEdit && (
               <Link href={`/units/${id}/edit`} className="nm-btn nm-btn--secondary">
                 {t('Засах')}

@@ -6825,7 +6825,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, unit_template, unit_document, maintenance_plan, maintenance_record, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, support_view, route, module, module_request]
+            enum: [tenant, user, role, api_key, webhook, unit, unit_group, unit_field, unit_sensor, unit_template, unit_document, maintenance_plan, maintenance_record, device, device_command, installation_job, driver, driver_field, place, place_field, geofence, geofence_group, alert_rule, report_template, report_schedule, report, unit_messages, data_export, support_view, route, share_link, module, module_request]
         - name: object_id
           in: query
           schema:
@@ -10457,6 +10457,163 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /share-links:
+    get:
+      tags: [Orders]
+      operationId: listShareLinks
+      summary: Байршил хуваалцах холбоосууд
+      description: |
+        Шинэ нь эхэндээ. Эрх `orders.manage` ба `positions.view`; зөвхөн харагддаг машин, захиалгынх. Token буцаахгүй.
+      security:
+        - OAuth2: []
+      parameters:
+        - name: unit_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: order_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: state
+          in: query
+          description: "`ended` — сүүлийн 30 хоногт дууссан, цуцалсан."
+          schema:
+            type: string
+            enum: [active, ended]
+            default: active
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ShareLink'
+                  next_cursor:
+                    type: [string, 'null']
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+    post:
+      tags: [Orders]
+      operationId: createShareLink
+      summary: Байршил хуваалцах холбоос үүсгэх
+      description: |
+        Нэг машин эсвэл нэг захиалгад. Холбоосыг авсан хэн ч нэвтрэхгүйгээр байршлыг харна; машины нэр, жолооч, хурд, явсан зам харагдахгүй.
+        `token` зөвхөн энэ хариунд: вэбийн холбоос нь `/share#<token>`. Байгууллагад ≤ 500 идэвхтэй. Эрх `orders.manage` ба `positions.view`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareLinkCreate'
+      responses:
+        '201':
+          description: Үүсгэсэн
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ShareLink'
+                  - type: object
+                    required: [token]
+                    properties:
+                      token:
+                        type: string
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /share-links/{link_id}:
+    parameters:
+      - name: link_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    delete:
+      tags: [Orders]
+      operationId: revokeShareLink
+      summary: Холбоосыг цуцлах
+      description: Шууд хүчингүй болно, сэргээхгүй. Давтан дуудахад ч 204. Эрх `orders.manage` ба `positions.view`.
+      security:
+        - OAuth2: []
+      responses:
+        '204':
+          description: Цуцалсан
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+  /shared-location:
+    post:
+      tags: [Orders]
+      operationId: openSharedLocation
+      summary: Холбоосоор байршил харах
+      description: |
+        Нэвтрэлтгүй. Token хаягт биш, биед ирнэ. Нэг холбоосоор 10 секундэд 100 хүсэлт. Захиалгын байршил зөвхөн замд гарснаас хүргэх
+        хүртэл харагдана.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  maxLength: 200
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedLocation'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '410':
+          $ref: '#/components/responses/ShareLinkGone'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: './components/common.yaml#/components/responses/ServiceUnavailable'
   /routes:
     get:
       tags: [Routes]
@@ -12536,6 +12693,12 @@ components:
             $ref: './components/common.yaml#/components/schemas/Problem'
     SupportViewLinkGone:
       description: Холбоос хүчингүй (хугацаа дууссан, нээгдсэн, буруу)
+      content:
+        application/problem+json:
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Problem'
+    ShareLinkGone:
+      description: Холбоос хүчингүй (хугацаа дууссан, цуцалсан, зогссон, буруу). Шалтгааныг ялгахгүй
       content:
         application/problem+json:
           schema:
@@ -16014,6 +16177,128 @@ components:
           uniqueItems: true
           items:
             $ref: './components/common.yaml#/components/schemas/Uuid'
+    ShareLink:
+      type: object
+      required: [id, title, unit, order, state, created_by, created_at, expires_at, opened_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: Зочинд харагдах нэр.
+        unit:
+          type: [object, 'null']
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        order:
+          type: [object, 'null']
+          required: [id, number]
+          properties:
+            id:
+              type: string
+              format: uuid
+            number:
+              type: integer
+        state:
+          type: string
+          description: |
+            `paused` — үүсгэсэн хүний эрх хаагдсан, эсвэл машин нь түүнд харагдахаа больсон тул нээгдэхгүй.
+          enum: [active, paused, expired, revoked]
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        opened_at:
+          type: [string, 'null']
+          format: date-time
+          description: Сүүлд нээсэн цаг (5 минутын нарийвчлалтай).
+    ShareLinkCreate:
+      type: object
+      additionalProperties: false
+      description: "`unit_id`, `order_id`-ийн яг нэг нь."
+      required: [title, hours]
+      properties:
+        unit_id:
+          type: [string, 'null']
+          format: uuid
+        order_id:
+          type: [string, 'null']
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        hours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          description: Хүчинтэй хугацаа, цаг.
+    SharedLocation:
+      type: object
+      required: [organization, title, expires_at, phase, position, moving, destination, eta]
+      properties:
+        organization:
+          type: string
+        title:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        phase:
+          type: string
+          description: "`live` — машины холбоос; бусад нь захиалгын явц."
+          enum: [live, waiting, on_way, arrived, delivered, failed, cancelled]
+        position:
+          type: [object, 'null']
+          required: [lat, lon, course_deg, at]
+          properties:
+            lat:
+              type: number
+            lon:
+              type: number
+            course_deg:
+              type: [integer, 'null']
+            at:
+              type: string
+              format: date-time
+        moving:
+          type: boolean
+        destination:
+          type: [object, 'null']
+          required: [lat, lon]
+          properties:
+            lat:
+              type: number
+            lon:
+              type: number
+        eta:
+          type: [object, 'null']
+          required: [at, range]
+          properties:
+            at:
+              type: string
+              format: date-time
+            range:
+              type: [object, 'null']
+              description: 2 цагаас хол бол нэг цагийн хүрээ.
+              required: [from, to]
+              properties:
+                from:
+                  type: string
+                  format: date-time
+                to:
+                  type: string
+                  format: date-time
     MaintenanceState:
       type: string
       description: |

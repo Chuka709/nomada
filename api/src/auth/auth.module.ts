@@ -61,5 +61,6 @@ import { TokenVerifier } from './token-verifier';
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
   controllers: [MeController],
+  exports: [RateLimiter],
 })
 export class AuthModule {}

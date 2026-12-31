@@ -24,7 +24,7 @@ const BASE = [
   'driver-app/activation', 'drivers/driver-assignments', 'drivers/driver-fields', 'drivers/driver-photo', 'drivers/drivers',
   'health/health', 'health/service-status', 'history/coverage', 'history/messages', 'history/track', 'history/trips', 'install/activation', 'install/install', 'install/jobs', 'install/result',
   'install/work', 'onboarding/onboarding', 'places/place-fields', 'places/place-photos', 'places/places', 'raw/connections', 'raw/raw-packets', 'realtime/realtime',
-  'sensors/sensors',
+  'sensors/sensors', 'share/shared-location',
   'state/network-gaps', 'state/presence', 'state/states', 'support-view/support-view', 'support/support', 'units/groups', 'units/maintenance', 'units/unit-archive', 'units/unit-copy', 'units/unit-documents', 'units/unit-fields', 'units/unit-photos', 'units/unit-tags', 'units/unit-templates', 'units/units',
   'users/login-events', 'users/me-mfa', 'users/me-sessions', 'users/mfa-policy',
   'users/roles', 'users/user-sessions', 'users/users',
