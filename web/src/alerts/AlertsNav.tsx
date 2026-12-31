@@ -96,7 +96,7 @@ export function AlertsNav({ current, user }: { current: boolean; user: string })
           s ? listAlerts({ status: 'new', from: catchUpFrom(s, asked), limit: 50 }) : null,
         ]);
         if (life.stopped) return;
-        setCount(n);
+        setCount(n.count);
         if (recent) show(recent.data.filter((a) => !a.late).map(fromAlert));
         update((x) => ({ ...x, since: asked }));
       } catch (err) {

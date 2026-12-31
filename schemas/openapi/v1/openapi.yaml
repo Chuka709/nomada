@@ -3983,6 +3983,12 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: assignee
+          in: query
+          description: '`me` — хандаж буй хэрэглэгчид оноосон. API түлхүүрт хоосон.'
+          schema:
+            type: string
+            enum: [me]
         - $ref: './components/common.yaml#/components/parameters/After'
         - name: limit
           in: query
@@ -3998,6 +4004,87 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AlertPage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
+  /alerts/groups:
+    get:
+      tags: [Events]
+      operationId: listAlertGroups
+      summary: Бүлэглэсэн анхааруулга
+      description: |
+        Нэг машины нэг дүрмийн, нэг түвшний, нэг өдрийн анхааруулгууд нэг мөр: сүүлийнх нь, тоо, эхнийх нь хэзээ. Сүүлийнхээр нь
+        шинээс хуучин руу. Маршрутын мэдэгдэл бүр тусдаа. Гишүүдийг `/alerts`-аас ижил шүүлтүүр, `unit_id`, `rule_id`, `severity`,
+        `from = first_at`-аар авна. Эрх — `positions.view`.
+      security:
+        - ApiKey: []
+        - OAuth2: [events:read]
+      parameters:
+        - name: status
+          in: query
+          description: '`new` — хүлээн аваагүй.'
+          schema:
+            type: string
+            enum: [new, acknowledged, all]
+            default: all
+        - name: severity
+          in: query
+          schema:
+            $ref: '#/components/schemas/AlertSeverity'
+        - name: unit_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: rule_id
+          in: query
+          schema:
+            $ref: './components/common.yaml#/components/schemas/Uuid'
+        - name: from
+          in: query
+          description: '`fired_at` ≥ (UTC).'
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: '`fired_at` < (UTC).'
+          schema:
+            type: string
+            format: date-time
+        - name: assignee
+          in: query
+          description: '`me` — хандаж буй хэрэглэгчид оноосон. API түлхүүрт хоосон.'
+          schema:
+            type: string
+            enum: [me]
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: timezone
+          in: query
+          description: Өдрийг таслах цагийн бүс (IANA). Байхгүй, танигдаагүй бол байгууллагынх.
+          schema:
+            type: string
+            maxLength: 64
+            example: Asia/Ulaanbaatar
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertGroupPage'
         '400':
           $ref: './components/common.yaml#/components/responses/BadRequest'
         '401':
@@ -4024,9 +4111,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [count]
+                required: [count, assigned]
                 properties:
                   count:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+                  assigned:
+                    description: Өөр хүн надад оноосноос би хараахан хүлээн аваагүй, тайлбар бичээгүй нь.
                     type: integer
                     minimum: 0
                     maximum: 100
@@ -13008,6 +13100,32 @@ components:
           type: number
           description: Хязгаараас хамгийн их хазайсан утга. Үргэлжилж байхад мэдэгдэх мөчийнх, дууссаны дараа бүх хугацааных.
           examples: [21.4]
+    AlertGroupPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [latest, count, new_count, first_at]
+            properties:
+              latest:
+                $ref: '#/components/schemas/Alert'
+              count:
+                description: Шүүлтүүрт таарсан анхааруулгын тоо.
+                type: integer
+                minimum: 1
+              new_count:
+                description: Үүнээс хүлээн аваагүй нь.
+                type: integer
+                minimum: 0
+              first_at:
+                description: Эхнийх нь мэдэгдсэн цаг (UTC).
+                type: string
+                format: date-time
+        next_cursor:
+          $ref: './components/common.yaml#/components/schemas/NextCursor'
     AlertPage:
       type: object
       required: [data, next_cursor]

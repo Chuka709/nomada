@@ -2554,22 +2554,24 @@ dialog.gu-dialog {
   list-style: none;
 }
 .al-list > li {
-  display: flex;
   border-bottom: 1px solid var(--border);
 }
-.al-list > li:hover {
+.al-line {
+  display: flex;
+}
+.al-line:hover {
   background: var(--surface-hover);
 }
 .al-list > li[data-current='true'] {
   background: var(--brand-tint);
 }
-.al-list > li > .nm-check,
-.al-list > li > span {
+.al-line > .nm-check,
+.al-line > span {
   flex: none;
   width: 16px;
   margin: 13px 0 0 var(--space-4);
 }
-.al-list button {
+.al-row {
   flex: 1;
   min-width: 0;
   display: grid;
@@ -2583,7 +2585,9 @@ dialog.gu-dialog {
   text-align: start;
   cursor: pointer;
 }
-.al-list button:focus-visible {
+.al-row:focus-visible,
+.al-expand:focus-visible,
+.al-members button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
@@ -2626,8 +2630,71 @@ dialog.gu-dialog {
   font-size: 13px;
   text-align: end;
 }
-.al-item__time .al-ack {
+.al-ack {
   color: var(--success);
+}
+/* Нэг дүрэм өдөрт олон удаа: тоо гарчгийн хажууд, гишүүд нь доор нь дэлгэгдэнэ. */
+.al-times {
+  margin-inline-start: var(--space-2);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.al-expand {
+  margin: 0 0 var(--space-2) 56px;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+}
+.al-expand:hover {
+  text-decoration: underline;
+}
+.al-members {
+  margin: 0 0 var(--space-2) 56px;
+  padding: 0;
+  list-style: none;
+}
+.al-members__msg {
+  margin: 0 0 var(--space-3) 56px;
+}
+.al-members button {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.al-members button:hover,
+.al-members button[aria-current='true'] {
+  background: var(--brand-tint);
+}
+.al-members button > span:nth-child(2) {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.al-mine[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+}
+@media (max-width: 640px) {
+  .al-expand,
+  .al-members button {
+    min-height: 44px;
+  }
 }
 .al-more {
   display: flex;

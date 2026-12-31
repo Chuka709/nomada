@@ -270,6 +270,10 @@
 "{0} алга": "{0}: nothing here yet",
 "{0} алдаатай": "{0} failed",
 "{0} алдаатай, орохгүй": "{0} with errors, won’t be imported",
+"{0} анхааруулга сонгосон": {
+"one": "{0} alert selected",
+"other": "{0} alerts selected"
+},
 "{0} анхааруулга хүлээн авлаа": {
 "one": "{0} alert acknowledged",
 "other": "{0} alerts acknowledged"
@@ -474,7 +478,6 @@
 "one": "{0} selected item is not in the list",
 "other": "{0} selected items are not in the list"
 },
-"{0} сонгосон": "{0} selected",
 "{0} тн": "{0} t",
 "{0} тэмдэгт илүү": {
 "one": "{0} character over",
@@ -494,6 +497,10 @@
 "one": "Made {0} stop, covered {1}, {2} on the road.",
 "other": "Made {0} stops, covered {1}, {2} on the road."
 },
+"{0} удаа#анхааруулга": {
+"one": "{0} time",
+"other": "{0} times"
+},
 "{0} удаа{1}": {
 "one": "{0} time{1}",
 "other": "{0} times{1}"
@@ -509,6 +516,10 @@
 "{0} фут": "{0} ft",
 "{0} фут²": "{0} ft²",
 "{0} хайх": "Search: {0}",
+"{0} хариу хүлээж байна": {
+"one": "{0} waiting for you",
+"other": "{0} waiting for you"
+},
 "{0} харуулах": "Show: {0}",
 "{0} хасагдсан": "{0} removed",
 "{0} хаяг руу урилга илгээлээ. Холбоос 3 хоног хүчинтэй": "Invitation sent to {0}. The link is valid for 3 days",
@@ -781,6 +792,7 @@
 "«Замд гаргах» дарснаас хойш цэг бүрд ирсэн, хоцрох эсэхийг газрын зураг дээр харна.": "After “Start the route”, the map shows for every stop whether the vehicle has arrived or will be late.",
 "«Мото цаг» зөвхөн асаалтын утас холбосон машинд зөв гарна.": "“Engine hours” is only correct for vehicles with the ignition wire connected.",
 "«Мэдэж байх»: 14 хоногийн дотор дуусах баримт, үнэмлэх, оноогоогүй захиалга.": "“Good to know”: documents and licences that expire within 14 days, and unassigned orders.",
+"«Надад оноосон» дарвал зөвхөн танд хариуцуулсан нь гарна.": "Click “Assigned to me” to see only the ones you are responsible for.",
 "«Нэр» эсвэл «Улсын дугаар» багана олдсонгүй. Загвар файлыг татаж үзнэ үү": "There is no “Нэр” (name) or “Улсын дугаар” (plate number) column. Please see the template file",
 "«Нэр» эсвэл «Улсын дугаар». Бусад багана хоосон байж болно.": "“Нэр” (name) or “Улсын дугаар” (plate number). Other columns can be empty.",
 "«Огт холбогдоогүй» бол IMEI, серверийн хаяг, порт, APN-ийг шалгана.": "“Never connected”: check the IMEI, server address, port and APN.",
@@ -1079,6 +1091,7 @@
 "Бүгдийг сонгох": "Select all",
 "Бүгдийг сонгох ({0})": "Select all ({0})",
 "Бүгдийг хаах": "Dismiss all",
+"Бүгдийг харах ({0})": "Show all ({0})",
 "Бүгдийг шийдсэн.": "Everything is resolved.",
 "Бүгдэд нь нэмэх": "Add to all",
 "Бүлгийг гурван зүйлд ашиглана: газрын зургийн жагсаалтыг шүүх, тайлан ба анхааруулгыг сонгосон машинуудад гаргах, хэрэглэгчид зөвхөн өөрийнх нь машиныг харуулах.": "Groups are used for three things: filtering the list on the map, running reports and alerts for selected vehicles, and letting a user see only their own vehicles.",
@@ -1919,6 +1932,7 @@
 "Мөр бүрд нэг хаяг эсвэл сүлжээ. Хоосон бол хаанаас ч холбогдоно": "One address or network per line. If empty, it can connect from anywhere",
 "Мөр бүрд хоёр тоо бичнэ үү": "Enter two numbers in each row",
 "Мөр нэмэх": "Add row",
+"Надад оноосон": "Assigned to me",
 "Нийт": "Total",
 "Нийт {0} машинаас {1}-ийг тооцсон.": "Calculated for {1} of {0} vehicles.",
 "Нийт {0} мөрийн эхний {1}-г харуулав.": "Showing the first {1} of {0} rows.",
@@ -1969,6 +1983,7 @@
 "Нэг машинд анхааруулга дууссанаас хойш энэ хугацаанд давтан мэдэгдэхгүй": "After an alert ends, the same vehicle is not reported again for this long",
 "Нэг машины мэдээлэл хэт олон байна. Хоногоо цөөлнө үү.": "One vehicle has too much data. Choose fewer days.",
 "Нэг машины мэдээлэл хэт олон байна. Хугацааг богиносгоно уу.": "One vehicle has too much data. Choose a shorter period.",
+"Нэг машины нэг дүрмийн нэг өдрийн анхааруулгууд нэг мөр болно. «Бүгдийг харах» дээр дарж тус бүрийг нь үзнэ.": "Alerts from the same vehicle, rule and day are shown in one row. Click “Show all” to see each of them.",
 "Нэг мэдрэгчийг нэг чиглэлд хоёр удаа хязгаарласан байна": "One sensor is limited twice in the same direction",
 "Нэг параметр хоёр удаа орсон": "The same parameter was added twice",
 "Нэг тайлан {0} хоногоос урт байж болохгүй": "One report cannot be longer than {0} days",
@@ -2269,6 +2284,11 @@
 "Танд бүх машиныг харах эрх алга": "You don’t have permission to see all vehicles",
 "Танд дахин илгээхгүй": "It will not be sent to you again",
 "Танд дахин илгээхгүй. Буцааж нэмүүлэхийг хуваарийн эзнээс хүснэ.": "It will not be sent to you again. Ask the schedule’s owner to add you back.",
+"Танд оноосон {0} анхааруулга": {
+"one": "{0} alert assigned to you",
+"other": "{0} alerts assigned to you"
+},
+"Танд оноосон анхааруулга алга": "No alerts are assigned to you",
 "Танд харагдахгүй {0} машин зөвшөөрөгдсөн хэвээр үлдэнэ.": {
 "one": "{0} vehicle you cannot see stays allowed.",
 "other": "{0} vehicles you cannot see stay allowed."
@@ -2673,6 +2693,7 @@
 "Хугацааны бага – их утга": "Lowest – highest value in the period",
 "Хугацааны зааг дээр тасарсан": "Cut off at the edge of the period",
 "Хураангуй": "Summary",
+"Хураах": "Collapse",
 "Хурд": "Speed",
 "Хурд бодит бус": "Unrealistic speed",
 "Хурд тодорхойгүй": "Speed unknown",
@@ -2721,6 +2742,7 @@
 "Хэмжээ": "Size",
 "Хэн": "Who",
 "Хэн аль машиныг хэзээ жолоодсон": "Who drove which vehicle, and when",
+"Хэн нэг нь танд хариуцуулбал энд гарч ирнэ.": "Alerts appear here when someone assigns them to you.",
 "Хэн юу хийснийг тэмдэглэж үлдээх": "Keep a record of who did what",
 "Хэнд ч мэдэгдэл явахгүй": "Nobody is notified",
 "Хэр удаан үргэлжилбэл": "If it lasts for",
@@ -2770,6 +2792,7 @@
 "Хүлээн авах": "Acknowledge",
 "Хүлээн авах системийнхээ https хаягийг нэмээд, туршилтын мэдээ илгээж шалгаарай.": "Add the https address of the receiving system and send a test message.",
 "Хүлээн авах хүн байгаагүй": "Nobody was there to receive it",
+"Хүлээн авах эсвэл тайлбар бичихийг хүлээж байна": "Waiting for you to acknowledge or comment",
 "Хүлээн авахаа болих": "Stop receiving",
 "Хүлээн авсан": "Acknowledged",
 "Хүлээн авсан (UTC)": "Received (UTC)",

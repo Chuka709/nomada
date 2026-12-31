@@ -97,16 +97,26 @@ export interface AlertQuery {
   rule_id?: string | undefined;
   unit_id?: string;
   from?: string | undefined;
+  to?: string | undefined;
+  assignee?: 'me' | undefined;
   after?: string | undefined;
   limit?: number;
 }
-export async function listAlerts(q: AlertQuery, fetchFn: typeof fetch = fetch): Promise<AlertPage> {
+export const search = (q: object): string => {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(q)) if (v !== undefined) qs.set(k, String(v));
-  return parse(Page, await call(`alerts?${qs.toString()}`, {}, fetchFn));
+  return qs.toString();
+};
+export async function listAlerts(q: AlertQuery, fetchFn: typeof fetch = fetch): Promise<AlertPage> {
+  return parse(Page, await call(`alerts?${search(q)}`, {}, fetchFn));
 }
-export async function countAlerts(fetchFn: typeof fetch = fetch): Promise<number> {
-  return parse(z.object({ count: z.number().int().min(0) }), await call('alerts/count', {}, fetchFn)).count;
+/** `count` — сүүлийн 24 цагийн хүлээн аваагүй; `assigned` — надад оноосноос би хараахан хариу өгөөгүй. 100 — «99+». */
+export async function countAlerts(fetchFn: typeof fetch = fetch): Promise<{ count: number; assigned: number }> {
+  return parse(
+    // `assigned` хуучин API-д байхгүй.
+    z.object({ count: z.number().int().min(0), assigned: z.number().int().min(0).default(0) }),
+    await call('alerts/count', {}, fetchFn),
+  );
 }
 const path = (id: string): string => `alerts/${encodeURIComponent(id)}`;
 export async function getAlert(id: string, fetchFn: typeof fetch = fetch): Promise<AlertDetail> {

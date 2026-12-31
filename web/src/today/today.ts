@@ -44,11 +44,13 @@ export const LEVEL_LABEL: Record<Level, string> = {
   low: t('Мэдэж байх'),
 };
 
-export type Kind = 'lost' | 'order' | 'alert' | 'licence' | 'document' | 'silent' | 'never' | 'action' | 'unassigned';
+export type Kind =
+  'lost' | 'order' | 'alert' | 'licence' | 'document' | 'silent' | 'never' | 'action' | 'unassigned' | 'mine';
 /** Нэг түвшин доторх дараалал: замд яваа машин, хүлээж буй харилцагч эхэнд. */
 const KIND_ORDER: readonly Kind[] = [
   'lost',
   'order',
+  'mine',
   'alert',
   'licence',
   'document',
@@ -66,6 +68,7 @@ const MORE: Record<Kind, { text: (n: string) => string; href: string }> = {
   // Доорх төрлүүд нэг мөрөөр нэгтгэгддэг тул илүү гарахгүй.
   silent: { text: (n) => n, href: '/units/silent' },
   never: { text: (n) => n, href: '/units/silent' },
+  mine: { text: (n) => n, href: '/alerts?mine=1' },
   action: { text: (n) => n, href: '/orders' },
   unassigned: { text: (n) => n, href: '/routes' },
 };
@@ -171,6 +174,22 @@ export function alertItems(alerts: readonly Alert[], now: number): Item[] {
     ];
   });
 }
+
+export const assignedItem = (n: number): Item[] =>
+  n === 0
+    ? []
+    : [
+        {
+          key: 'mine',
+          level: 'medium',
+          kind: 'mine',
+          title: t('Танд оноосон {0} анхааруулга', n >= 100 ? '99+' : String(n)),
+          text: t('Хүлээн авах эсвэл тайлбар бичихийг хүлээж байна'),
+          href: '/alerts?mine=1',
+          action: t('Харах'),
+          rank: 0,
+        },
+      ];
 
 export function orderItems(orders: readonly Order[], now: number): Item[] {
   return orders.flatMap((o): Item[] => {

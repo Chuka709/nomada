@@ -338,7 +338,9 @@ export function AlertDetailPane({
             onSubmit={(e) => {
               e.preventDefault();
               void run(() => commentAlert(id, comment.trim())).then((ok) => {
-                if (ok) setComment('');
+                if (!ok) return;
+                setComment('');
+                onChanged();
               });
             }}
           >

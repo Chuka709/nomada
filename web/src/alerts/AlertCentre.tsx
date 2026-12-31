@@ -6,32 +6,24 @@ import { t as tr } from '@/i18n/t';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAddresses } from '@/addresses/use-addresses';
 import { canEditGeofences, GeofencesError } from '@/geofences/geofence-api';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
-import { UnitBadge } from '@/ui/UnitBadge';
 import { type TenantBlock, TenantBlockedError } from '@/units/load-states';
-import { defaultIcon } from '@/units/unit-info';
 import { AlertDetailPane } from './AlertDetailPane';
+import { AlertRow } from './AlertRow';
+import { type AlertGroup, groupMembers, listAlertGroups } from './alert-groups-api';
 import { announceHandled, ARRIVED } from './alert-events';
-import {
-  appendPage,
-  lengthText,
-  mergeFirstPage,
-  type Period,
-  PERIODS,
-  periodStart,
-  sensorsText,
-  speedText,
-  whenText,
-} from './alert-list';
-import { acknowledgeAlerts, type Alert, type AlertQuery, listAlerts, type StatusFilter } from './alerts-api';
+import { appendPage, groupKey, mergeFirstPage, type Period, PERIODS, periodStart } from './alert-list';
+import { acknowledgeAlerts, type Alert, type AlertQuery, countAlerts, type StatusFilter } from './alerts-api';
 import { SEVERITY_LABEL } from './rule-form';
 import { listRules } from './rules-api';
 
 const REFRESH_MS = 30_000;
 /** API-ийн нэг хүсэлтийн хязгаар. */
-const MAX_SELECTED = 200;
+const MAX_ACKNOWLEDGE = 200;
+const COUNT_CAP = 100;
 const TABS: { key: StatusFilter; label: string }[] = [
   { key: 'new', label: tr('Шинэ#олон') },
   { key: 'acknowledged', label: tr('Хүлээн авсан') },
@@ -48,23 +40,29 @@ interface Filter {
   severity: Alert['severity'] | '';
   rule: string;
   period: Period;
+  mine: boolean;
 }
+const START: Filter = { status: 'new', severity: '', rule: '', period: 'week', mine: false };
+/** Хэн нэг нь хүлээн авсны дараа ч оноож болдог: «Шинэ»-ээр хязгаарлавал тэр нь харагдахгүй. */
+const MINE: Filter = { ...START, status: 'all', period: 'all', mine: true };
 const toQuery = (f: Filter): AlertQuery => ({
   status: f.status,
   severity: f.severity || undefined,
   rule_id: f.rule || undefined,
   from: periodStart(f.period, Date.now()),
+  assignee: f.mine ? 'me' : undefined,
   limit: 50,
 });
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' };
 
-export default function AlertCentre({ selected }: { selected: string | null }) {
+export default function AlertCentre({ selected, mine }: { selected: string | null; mine: boolean }) {
   const router = useRouter();
-  const [filter, setFilter] = useState<Filter>({ status: 'new', severity: '', rule: '', period: 'week' });
+  const [filter, setFilter] = useState(mine ? MINE : START);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [block, setBlock] = useState<TenantBlock | null>(null);
-  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [groups, setGroups] = useState<AlertGroup[]>([]);
+  const [assigned, setAssigned] = useState(0);
   const [cursor, setCursor] = useState<string | null>(null);
   const [rules, setRules] = useState<{ id: string; name: string }[]>([]);
   const [canAct, setCanAct] = useState(false);
@@ -92,15 +90,22 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
     async (quiet: boolean) => {
       const gen = generation.current;
       try {
-        const page = await listAlerts(toQuery(filter));
+        const page = await listAlertGroups(toQuery(filter));
         if (gen !== generation.current) return;
-        setAlerts((old) => {
+        setGroups((old) => {
           const next = mergeFirstPage(old, page);
           // «Цааш»-аар ачаалсан мөр үлдсэн бол тэдний cursor хүчинтэй хэвээр.
           if (next.length === page.data.length) setCursor(page.next_cursor);
           return next;
         });
         setLoad({ state: 'ready' });
+        // Тоо гарахгүй байх нь жагсаалтад саад болохгүй.
+        countAlerts().then(
+          (n) => {
+            setAssigned(n.assigned);
+          },
+          () => undefined,
+        );
       } catch (err) {
         if (gen !== generation.current) return;
         const message = handle(err);
@@ -113,7 +118,7 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
   useEffect(() => {
     generation.current += 1;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- шүүлтүүр солигдоход хуучин жагсаалт үлдэхгүй
-    setAlerts([]);
+    setGroups([]);
     setCursor(null);
     setChecked(new Set());
     setLoad({ state: 'loading' });
@@ -143,9 +148,9 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
     const gen = generation.current;
     setBusy(true);
     try {
-      const page = await listAlerts({ ...toQuery(filter), after: cursor });
+      const page = await listAlertGroups({ ...toQuery(filter), after: cursor });
       if (gen === generation.current) {
-        setAlerts((old) => appendPage(old, page));
+        setGroups((old) => appendPage(old, page));
         setCursor(page.next_cursor);
       }
     } catch (err) {
@@ -159,21 +164,32 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
     setChecked(new Set());
     void refresh(true);
   };
-  const acknowledge = async (ids: string[]) => {
+  const acknowledge = async (list: AlertGroup[]) => {
     setBusy(true);
     setNotice(null);
+    let [asked, taken] = [0, 0];
+    const handled: string[] = [];
     try {
-      const done = await acknowledgeAlerts(ids);
+      for (const g of list) {
+        const members = await groupMembers(g, { status: 'new', assignee: toQuery(filter).assignee });
+        for (let i = 0; i < members.length; i += MAX_ACKNOWLEDGE) {
+          const ids = members.slice(i, i + MAX_ACKNOWLEDGE).map((a) => a.id);
+          taken += (await acknowledgeAlerts(ids)).length;
+          asked += ids.length;
+          handled.push(...ids);
+        }
+      }
       setNotice({
         text:
-          done.length === ids.length
-            ? tr('{0} анхааруулга хүлээн авлаа', String(done.length))
-            : tr('{0} анхааруулга хүлээн авлаа. Бусдыг нь өөр хүн аль хэдийн хүлээн авсан', String(done.length)),
+          taken === asked
+            ? tr('{0} анхааруулга хүлээн авлаа', String(taken))
+            : tr('{0} анхааруулга хүлээн авлаа. Бусдыг нь өөр хүн аль хэдийн хүлээн авсан', String(taken)),
       });
-      acknowledged(ids);
     } catch (err) {
       setNotice({ text: handle(err), bad: true });
     }
+    // Дундаас нь алдаа гарсан ч хүлээн авсан нь жагсаалтаас арилна.
+    if (handled.length > 0) acknowledged(handled);
     setBusy(false);
   };
 
@@ -185,10 +201,12 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
     router.replace(id === null ? '/alerts' : `/alerts?id=${id}`, { scroll: false });
   };
 
+  const places = useAddresses(groups.flatMap((g) => (g.latest.location ? [g.latest.location] : [])));
   if (block) return <TenantBlockedNotice block={block} />;
 
-  const pending = alerts.filter((a) => a.acknowledged_at === null).slice(0, MAX_SELECTED);
-  const chosen = pending.filter((a) => checked.has(a.id));
+  const pending = groups.filter((g) => g.new_count > 0);
+  const chosen = pending.filter((g) => checked.has(groupKey(g)));
+  const total = chosen.reduce((n, g) => n + g.new_count, 0);
   return (
     <div className={selected ? 'al has-detail' : 'al'}>
       <section className="al-inbox" aria-label={tr('Анхааруулгууд')}>
@@ -208,6 +226,22 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="nm-btn nm-btn--secondary nm-btn--sm al-mine"
+            aria-pressed={filter.mine}
+            onClick={() => {
+              setNotice(null);
+              setFilter(filter.mine ? START : MINE);
+            }}
+          >
+            {tr('Надад оноосон')}
+            {assigned > 0 && (
+              <span className="nm-navcount" aria-label={tr('{0} хариу хүлээж байна', String(assigned))}>
+                {assigned >= COUNT_CAP ? '99+' : assigned}
+              </span>
+            )}
+          </button>
           <Link className="nm-btn nm-btn--ghost nm-btn--sm" href="/settings/alert-rules">
             {tr('Дүрмүүд')}
           </Link>
@@ -269,16 +303,16 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
                   if (el) el.indeterminate = chosen.length > 0 && chosen.length < pending.length;
                 }}
                 onChange={(e) => {
-                  setChecked(new Set(e.target.checked ? pending.map((a) => a.id) : []));
+                  setChecked(new Set(e.target.checked ? pending.map(groupKey) : []));
                 }}
               />
-              {chosen.length > 0 ? tr('{0} сонгосон', String(chosen.length)) : tr('Бүгдийг сонгох')}
+              {chosen.length > 0 ? tr('{0} анхааруулга сонгосон', String(total)) : tr('Бүгдийг сонгох')}
             </label>
             <button
               type="button"
               className="nm-btn nm-btn--secondary nm-btn--sm"
               disabled={busy || chosen.length === 0}
-              onClick={() => void acknowledge(chosen.map((a) => a.id))}
+              onClick={() => void acknowledge(chosen)}
             >
               {tr('Хүлээн авах')}
             </button>
@@ -297,72 +331,41 @@ export default function AlertCentre({ selected }: { selected: string | null }) {
               </button>
             </div>
           )}
-          {load.state === 'ready' && alerts.length === 0 && (
+          {load.state === 'ready' && groups.length === 0 && (
             <div className="nm-empty">
-              <p className="nm-strong">{EMPTY[filter.status]}</p>
+              <p className="nm-strong">{filter.mine ? tr('Танд оноосон анхааруулга алга') : EMPTY[filter.status]}</p>
               <p className="nm-muted">
-                {filter.severity || filter.rule
-                  ? tr('Шүүлтүүрээ өөрчилж үзнэ үү.')
-                  : tr('Асаалттай дүрмийн нөхцөл биелэхэд энд гарч ирнэ.')}
+                {filter.mine
+                  ? tr('Хэн нэг нь танд хариуцуулбал энд гарч ирнэ.')
+                  : filter.severity || filter.rule
+                    ? tr('Шүүлтүүрээ өөрчилж үзнэ үү.')
+                    : tr('Асаалттай дүрмийн нөхцөл биелэхэд энд гарч ирнэ.')}
               </p>
             </div>
           )}
           <ol className="al-list">
-            {alerts.map((a) => (
-              <li key={a.id} className={a.acknowledged_at ? 'is-read' : undefined} data-current={a.id === selected}>
-                {canAct &&
-                  (a.acknowledged_at === null ? (
-                    <input
-                      type="checkbox"
-                      className="nm-check"
-                      aria-label={tr('{0}, {1} сонгох', a.rule_name, a.unit.name)}
-                      checked={checked.has(a.id)}
-                      onChange={(e) => {
-                        const next = new Set(checked);
-                        if (e.target.checked) next.add(a.id);
-                        else next.delete(a.id);
-                        setChecked(next);
-                      }}
-                    />
-                  ) : (
-                    <span />
-                  ))}
-                <button
-                  type="button"
-                  aria-current={a.id === selected ? 'true' : undefined}
-                  onClick={() => {
-                    open(a.id);
+            {groups.map((g) => {
+              const key = groupKey(g);
+              return (
+                <AlertRow
+                  key={key}
+                  group={g}
+                  places={places}
+                  selected={selected}
+                  now={now}
+                  canAct={canAct}
+                  checked={checked.has(key)}
+                  onCheck={(on) => {
+                    const next = new Set(checked);
+                    if (on) next.add(key);
+                    else next.delete(key);
+                    setChecked(next);
                   }}
-                >
-                  <span className={`al-bar is-${a.severity}`}>
-                    <span className="nm-sr">{SEVERITY_LABEL[a.severity]}:</span>
-                  </span>
-                  <span className="al-item">
-                    <span className="al-item__title">{a.rule_name}</span>
-                    <span className="al-item__who">
-                      <UnitBadge icon={a.unit.icon ?? defaultIcon(a.unit.type)} color={a.unit.color} size="sm" />
-                      {a.unit.name}
-                    </span>
-                    {a.message && <span className="nm-num">{a.message}</span>}
-                    <span className="nm-muted nm-num">
-                      {[
-                        !a.message && sensorsText(a),
-                        !a.route_id && lengthText(a),
-                        speedText(a),
-                        a.recomputed ? tr('дахин тооцсон') : a.late ? tr('хожуу мэдсэн') : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </span>
-                  <span className="al-item__time nm-num">
-                    <time dateTime={a.fired_at}>{whenText(a.fired_at, now)}</time>
-                    {a.acknowledged_at && <span className="al-ack">{tr('Хүлээн авсан')}</span>}
-                    {a.assignee && <span>{a.assignee.name}</span>}
-                  </span>
-                </button>
-              </li>
-            ))}
+                  onOpen={open}
+                  loadMembers={(x) => groupMembers(x, { status: filter.status, assignee: toQuery(filter).assignee })}
+                />
+              );
+            })}
           </ol>
           {cursor !== null && (
             <button
