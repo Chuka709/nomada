@@ -864,6 +864,20 @@ a.nm-btn {
   flex-direction: column;
   gap: 1px;
 }
+.settings__find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  margin-bottom: var(--space-3);
+}
+.settings__none {
+  margin: 0 var(--space-2);
+}
+.nm-formsec .uc-empty {
+  margin: var(--space-3) 0 0;
+  font-size: 13px;
+}
 .settings__grp {
   margin: var(--space-3) var(--space-2) var(--space-1);
   font: 600 11px/16px var(--font-sans);
@@ -875,7 +889,7 @@ a.nm-btn {
   margin-top: 0;
 }
 .settings__nav a {
-  padding: 6px var(--space-2);
+  padding: 4px var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--ink-muted);
   font-size: 14px;
@@ -946,6 +960,13 @@ a.nm-btn {
   }
   .settings__nav .settings__grp {
     display: none;
+  }
+  /* Хажуу тийш гүйдэг мөрөнд хайлтгүй; утасны доороос гардаг цэсэнд байна. */
+  .settings__nav .settings__find {
+    display: none;
+  }
+  .settings .nm-sheet:popover-open .settings__find {
+    display: block;
   }
   .settings__nav a {
     white-space: nowrap;

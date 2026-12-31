@@ -154,6 +154,11 @@ describe('яриа', () => {
     expect((await api.get('/v1/chats?after=xx', boss)).statusCode).toBe(400);
     expect(await chats(boss, `?q=${encodeURIComponent('88120001')}`)).toHaveLength(1);
     expect(await chats(boss, '?q=%25')).toEqual([]);
+    const unit = t.units[0];
+    const plate = `?q=${encodeURIComponent((unit?.plateNumber ?? '').replace(/ /g, ''))}`;
+    expect(await chats(boss, plate)).toEqual([]);
+    expect((await api.post('/v1/driver-assignments', boss, { driver_id: one.id, unit_id: unit?.id })).statusCode).toBe(201);
+    expect((await chats(boss, plate)).map((c) => c.driver.id)).toEqual([one.id]);
   });
 
   it('сүлжээгүй бичсэн нь бичсэн цагтайгаа, буруу цагтай утсыг засна', async () => {

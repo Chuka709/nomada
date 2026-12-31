@@ -9,7 +9,8 @@ import { listOrders, STATUS_LABEL } from '@/orders/orders-api';
 import { useModules } from '@/shell/modules-store';
 import { loadAllUnits, type UnitInfo, UnitsForbiddenError } from '@/units/unit-info';
 import { useModal } from '@/ui/use-modal';
-import { best, exactFirst, findPages, fold, type Hit } from './quick-search';
+import { fold } from './fold';
+import { best, exactFirst, findPages, type Hit } from './quick-search';
 
 const MAX = 6;
 const TYPING_MS = 250;

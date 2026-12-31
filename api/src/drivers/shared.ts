@@ -47,3 +47,9 @@ const VISIBLE_SQL = 'SELECT 1 FROM app.visible_driver_ids($1) WHERE driver_id = 
 export async function requireDriver(tx: TenantTx, p: Principal, id: string): Promise<void> {
   if ((await tx.query(VISIBLE_SQL, [p.userId, id])).length === 0) throw new NotFoundException();
 }
+
+/** `d` жолоочийн одоогийн машины нэр, дугаар `$4`-т таарах; `$2` хэрэглэгчид харагдах машинаар л. Зай хамаагүй. */
+export const UNIT_MATCHES = `EXISTS (SELECT 1 FROM driver_assignments ma JOIN units mu ON mu.tenant_id = ma.tenant_id AND mu.id = ma.unit_id
+            WHERE ma.tenant_id = d.tenant_id AND ma.driver_id = d.id AND ma.ended_at IS NULL AND mu.status <> 'deleted'
+              AND mu.id IN (SELECT unit_id FROM app.visible_unit_ids($2))
+              AND (replace(mu.name, ' ', '') ILIKE replace($4, ' ', '') OR replace(mu.plate_number, ' ', '') ILIKE replace($4, ' ', '')))`;
