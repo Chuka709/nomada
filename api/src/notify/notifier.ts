@@ -8,9 +8,9 @@ import { emailSender } from './email-sender';
 import { LoginEventCollector } from './login-collector';
 import type { NotifyEnv } from './notify-env';
 import { alertPushSender, driverPushSender, pushPoster } from './push-sender';
-import { pollTelegram, telegramSender } from './telegram';
+import { briefSender, pollTelegram, telegramSender } from './telegram';
 import { newInvite } from '../driver-app/invite';
-import type { Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, ReportMail, Send, SupportMail } from './types';
+import type { Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, MorningBrief, ReportMail, Send, SupportMail } from './types';
 import { webhookSender } from './webhook-sender';
 import { ChannelWorker } from './worker';
 
@@ -126,6 +126,14 @@ export async function startNotifier(env: NotifyEnv, log: Log): Promise<Notifier>
     : null;
   if (telegram) add('telegram', telegramSender(telegram), 10);
   else log('warn', 'TELEGRAM_BOT_TOKEN алга: Telegram илгээхгүй');
+  if (mail || telegram) {
+    workers.push(
+      new ChannelWorker<MorningBrief>(
+        { claim: (n) => db.claimBriefs(n), finish: (m, r) => db.finishBrief(m, r) },
+        { channel: 'brief', send: briefSender(mail?.sendBrief ?? null, telegram), concurrency: 5, pollMs: env.NOTIFY_POLL_MS, log },
+      ),
+    );
+  }
   if (env.WEBHOOK_SECRET_KEY) {
     add('webhook', webhookSender({ key: env.WEBHOOK_SECRET_KEY, policy: { allowLocal: env.WEBHOOK_ALLOW_LOCAL }, timeoutMs }), 64);
   } else {

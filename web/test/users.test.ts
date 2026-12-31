@@ -50,6 +50,9 @@ describe('хэрэглэгч, үүрэг', () => {
     const p = reply(USER);
     await updateUser('u/1', { status: 'disabled' }, p);
     expect(sent(p)).toEqual(['PATCH', '/api/v1/users/u%2F1']);
+    const b = reply({ ...USER, morning_brief: true });
+    expect((await updateUser('u/1', { morning_brief: true }, b)).morning_brief).toBe(true);
+    expect(JSON.parse(b.mock.calls[0]?.[1]?.body as string)).toEqual({ morning_brief: true });
     const l = reply(null, 204);
     await sendUserLink('u/1', l);
     expect(sent(l)).toEqual(['POST', '/api/v1/users/u%2F1/send-link']);

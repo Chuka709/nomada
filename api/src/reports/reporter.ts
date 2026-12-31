@@ -8,6 +8,7 @@ import { DataExportsDb } from '../db/data-exports-db';
 import { type ReportJob, ReportsDb, ReportsDbUnavailableError } from '../db/reports-db';
 import { ObjectStorage, StorageUnavailableError } from '../storage/object-storage';
 import { startUsageCollector } from '../usage/usage-collector';
+import { startBriefs } from './morning-briefs';
 import { readBadTimes, readPoints } from './point-reader';
 import { ReportRejected } from './rejected';
 import { readSensorBuckets } from './sensor-reader';
@@ -203,6 +204,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
 
   // Байгууллага бүрийн хэрэглээ (M09).
   const usage = startUsageCollector(db, ch, { log, describe });
+  const briefs = startBriefs(db, ch, { log, describe });
 
   const cleanup = async (): Promise<void> => {
     for (const r of await db.expired(100)) {
@@ -309,7 +311,7 @@ export async function startReporter(env: ReportsEnv, log: Log): Promise<Reporter
       clearInterval(biller);
       clearTimeout(scheduleTimer);
       wake?.();
-      await Promise.all([main, scheduling, billing, exporter.stop(), recomputer.stop(), usage.stop()]);
+      await Promise.all([main, scheduling, billing, exporter.stop(), recomputer.stop(), usage.stop(), briefs.stop()]);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       storage.onModuleDestroy();

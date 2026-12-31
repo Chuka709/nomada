@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { InvoiceDoc } from '../../src/billing/invoice-files';
 import {
-  composeClosing, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, composeSupport, plain, type Text,
+  composeBrief, composeClosing, composeDataExport, composeDocuments, composeInvoice, composeLogin, composeReport, composeSupport, plain, type Text,
 } from '../../src/notify/messages';
-import { ClosingMail, DataExportMail, DocumentMail, InvoiceMail, LoginMail, ReportMail, SupportMail } from '../../src/notify/types';
+import { ClosingMail, DataExportMail, DocumentMail, InvoiceMail, LoginMail, MorningBrief, ReportMail, SupportMail } from '../../src/notify/types';
 
 const at = new Date('2027-01-10T04:00:00Z');
 const who = { tenant_id: 't', user_id: 'u', id: 'i', attempt: 1, email: 'a@b.test', name: 'Bat', organization: 'Altai', timezone: 'Asia/Ulaanbaatar', queued_at: at };
@@ -14,6 +14,11 @@ const doc = (x: object = {}): InvoiceDoc => InvoiceDoc.parse({
   buyer: { name: 'Altai', register_no: null, address: null }, vat_rate: 0, subtotal: 5, vat: 0, total: 5, ebarimt_id: null, lines: [], ...x,
 });
 
+const many = { total: 5, machines: 5, units: ['A', 'B', 'C'] };
+const BRIEF = {
+  alerts: { total: 9, critical: 2, unassigned: 1, owners: [{ name: 'Bat', n: 4 }, { name: 'Saraa', n: 3 }, { name: 'Dorj', n: 1 }] },
+  orders: many, silent: many, licences: many, documents: many,
+};
 const all = (language: string): Text[] => {
   const m = { ...who, language };
   const report = { ...m, schedule_name: 'Weekly', scope_label: 'Бүх машин', from_date: '2027-01-01', to_date: '2027-01-07', units: 5 };
@@ -31,6 +36,8 @@ const all = (language: string): Text[] => {
     composeLogin(LoginMail.parse({ ...m, session_id: 's', browser: null, os: null, signed_in_at: at }), 'w'),
     size(5), size(5 * 1024 ** 2), size(5 * 1024 ** 3),
     composeSupport(SupportMail.parse({ ...m, kind: 'reply', ticket_id: 'k', number: 7, subject: 'Help', category: 'other', urgent: false, user_name: 'Bat' }), 'w'),
+    composeBrief(MorningBrief.parse({ ...m, day: '2027-01-10', chat_id: null, content: BRIEF }), 'w'),
+    composeBrief(MorningBrief.parse({ ...m, day: '2027-01-10', chat_id: null, content: { alerts: { total: 1, critical: 0, unassigned: 1, owners: [] }, silent: { unknown: true } } }), 'w'),
     closing('closed'), closing('reminder'), closing('deleted'),
   ];
 };

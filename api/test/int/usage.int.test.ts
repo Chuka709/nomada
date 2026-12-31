@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { AdminAppModule } from '../../src/admin/admin-app.module';
 import { ADMIN_ENV, loadAdminEnv } from '../../src/admin/admin-env';
 import type { AdminUsageDay, AdminUsageTenant } from '../../src/admin/usage.controller';
+import { NotifyDb } from '../../src/db/notify-db';
 import { createPool } from '../../src/db/pool';
 import { startReporter } from '../../src/reports/reporter';
 import { loadReportsEnv } from '../../src/reports/reports-env';
@@ -137,6 +138,43 @@ describe('хэрэглээ', () => {
     });
     expect(body.items.find((x) => x.tenant_id === QUIET)).toMatchObject({ messages: 0, unit_days: 0 });
     expect(Date.parse(body.updated_at ?? '')).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it('өглөөний мэдээ (ADR-0050): `reports` машиныг ClickHouse-оос шалгаж дараалалд нэмнэ, `notify` авч илгээнэ', async () => {
+    // Яг одоо 08 цаг болж байгаа бүс.
+    const h = ((new Date().getUTCHours() - 8 + 36) % 24) - 12;
+    const zone = `Etc/GMT${h >= 0 ? '+' : ''}${String(h)}`;
+    const role = U(90);
+    const who = U(91);
+    await owner.query(`INSERT INTO roles (id, tenant_id, name) VALUES ($1, $2, 'Мэдээ')`, [role, T]);
+    await owner.query(`INSERT INTO role_permissions (tenant_id, role_id, permission) VALUES ($1, $2, 'positions.view')`, [T, role]);
+    await owner.query(
+      `INSERT INTO users (id, tenant_id, email, display_name, role_id, status, unit_access, timezone, morning_brief, morning_brief_at)
+       VALUES ($1, $2, 'brief@us.test', 'Бат', $3, 'active', 'all', $4, true, now() - interval '3 days')`,
+      [who, T, role, zone],
+    );
+    for (const [id, name] of [[U(41), 'Дуугүй'], [U(42), 'Ярьдаг']]) {
+      await owner.query('INSERT INTO units (id, tenant_id, name) VALUES ($1, $2, $3)', [id, T, name]);
+      await owner.query(
+        `INSERT INTO devices (tenant_id, unit_id, device_identifier, protocol, installed_at) VALUES ($1, $2, $3, 'teltonika', now() - interval '9 days')`,
+        [T, id, `us-${String(id).slice(-12)}`],
+      );
+    }
+    await packets([[U(41), Date.now() - 30 * HOUR], [U(42), Date.now() - HOUR]]);
+    await collect();
+    expect((await owner.query('SELECT state, silent::text[] FROM morning_briefs WHERE user_id = $1', [who])).rows).toEqual([{ state: 'pending', silent: [U(41)] }]);
+
+    const db = new NotifyDb({ connectionString: inject('notifyUrl'), role: 'gps_notify', max: 2, connectTimeoutMs: 10_000, statementTimeoutMs: 10_000 }, () => undefined);
+    try {
+      const [m, ...rest] = await db.claimBriefs(10);
+      expect(rest).toEqual([]);
+      expect(m).toMatchObject({ email: 'brief@us.test', chat_id: null, language: 'mn', content: { silent: { total: 1, machines: 1, units: ['Дуугүй'] } } });
+      if (!m) throw new Error('алга');
+      expect(await db.finishBrief(m, { ok: true, code: 250 })).toBe('sent');
+      expect(await db.finishBrief(m, { ok: true, code: 250 })).toBe('stale');
+    } finally {
+      await db.close();
+    }
   });
 
   it('эрхгүй ажилтан 403, буруу хугацаа 400, байхгүй байгууллага 404', async () => {

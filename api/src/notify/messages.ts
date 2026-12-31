@@ -1,7 +1,7 @@
 import { amount } from '../billing/invoice-files';
 import { localUnit, type Measures, speedText } from '../common/measures';
 import { type Language, type T, translator } from '../i18n/t';
-import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Message, ReportMail, SupportMail } from './types';
+import type { AlertSensor, ClosingMail, DataExportMail, DocumentMail, InvoiceMail, Item, LoginMail, Machines, Message, MorningBrief, ReportMail, SupportMail } from './types';
 
 // Мэдэгдлийн агуулга, хүлээн авагчийн хэлээр (ADR-0032). Гадаад сувагт жолоочийн нэр, яг координат орохгүй — холбоосоор нэвтэрч үзнэ (ADR-0019 §7).
 
@@ -242,6 +242,42 @@ export function composeDocuments(m: DocumentMail, webUrl: string): Text {
       t('Сунгасан бол шинэ баримтыг нэмнэ үү: хуучных нь сануулга зогсоно.'),
     ],
     link: { label: t('Баримтуудыг нээх'), url: `${webUrl}/units/documents` },
+  };
+}
+
+const MAX_OWNERS = 2;
+/** Өглөөний товч мэдээ (ADR-0050): тав хүртэл мөр, жолоочийн нэргүй. */
+export function composeBrief(m: MorningBrief, webUrl: string): Text {
+  const t = translator(m.language);
+  const { alerts, orders, silent, licences, documents } = m.content;
+  const line = (what: string, x: Machines): string => {
+    if (x.units.length === 0) return what;
+    const rest = x.machines - x.units.length;
+    return clip(`${what}. ${t('Машинууд: {0}', x.units.join(', '))}${rest > 0 ? ` ${t('ба өөр {0}', rest)}` : ''}`, MAX_LINE);
+  };
+  const lines: string[] = [];
+  if (alerts) {
+    const others = alerts.owners.slice(MAX_OWNERS).reduce((n, o) => n + o.n, 0);
+    const who = [
+      ...alerts.owners.slice(0, MAX_OWNERS).map((o) => `${clip(o.name, 60)} ${String(o.n)}`),
+      ...(others > 0 ? [t('бусад {0}', others)] : []),
+      ...(alerts.unassigned > 0 ? [t('хариуцагчгүй {0}', alerts.unassigned)] : []),
+    ];
+    const what = t('Анхааруулга: {0} шийдээгүй', alerts.total) + (alerts.critical > 0 ? `, ${t('ноцтой {0}', alerts.critical)}` : '');
+    lines.push(`${what}. ${alerts.owners.length === 0 ? t('Хариуцагч томилоогүй') : t('Хариуцагч: {0}', who.join(', '))}`);
+  }
+  if (orders) lines.push(line(t('Захиалга: {0} хоцорсон', orders.total), orders));
+  if (silent) {
+    lines.push('unknown' in silent ? t('Машинууд холбоотой эсэхийг шалгаж чадсангүй') : line(t('Нэг хоног мэдээлэл ирээгүй: {0} машин', silent.total), silent));
+  }
+  if (licences) lines.push(line(t('Жолоочийн үнэмлэх: {0} хугацаа дууссан', licences.total), licences));
+  if (documents) lines.push(line(t('Машины баримт: {0} хугацаа дууссан', documents.total), documents));
+  const title = t('Өглөөний мэдээ: анхаарах {0} зүйл', lines.length);
+  return {
+    subject: title,
+    title,
+    lines: [...lines, t('Энэ мэдээг байгууллагын админ танд асаасан. Хэрэггүй бол админаараа цуцлуулна уу.')],
+    link: { label: t('Өнөөдрийн ажлыг нээх'), url: `${webUrl}/today` },
   };
 }
 

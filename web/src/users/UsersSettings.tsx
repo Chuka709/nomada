@@ -9,6 +9,7 @@ import { endUserSessions } from '@/sessions/sessions-api';
 import { Confirm, Dialog } from '@/ui/dialogs';
 import { Field } from '@/ui/fields';
 import { buildTree, type Group, listGroups } from '@/units/groups-api';
+import { BriefCard } from './BriefCard';
 import { ListState } from './ListState';
 import { MfaPolicyCard } from './MfaPolicyCard';
 import { UserSessions } from './UserSessions';
@@ -154,6 +155,7 @@ export default function UsersSettings() {
         </div>
       )}
 
+      {ready && <BriefCard users={data.users} onError={handle} onChanged={() => void refresh()} />}
       {ready && <MfaPolicyCard onError={handle} />}
 
       {open?.what === 'edit' && data !== null && (

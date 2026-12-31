@@ -75,6 +75,8 @@ const User = z.object({
   self: z.boolean(),
   editable: z.boolean(),
   mfa_required: z.boolean(),
+  // Хуучин API-д байхгүй.
+  morning_brief: z.boolean().optional(),
 });
 export type User = z.infer<typeof User>;
 const Invited = z.object({ user: User, email_sent: z.boolean() });
@@ -116,7 +118,7 @@ export async function inviteUser(
 }
 export async function updateUser(
   id: string,
-  input: Partial<UserInput> & { status?: 'active' | 'disabled' },
+  input: Partial<UserInput> & { status?: 'active' | 'disabled'; morning_brief?: boolean },
   fetchFn: typeof fetch = fetch,
 ): Promise<User> {
   return parse(User, await call(user(id), json('PATCH', input), fetchFn));

@@ -5,7 +5,7 @@ import type { LoginEventDb, LoginRealm } from '../notify/login-collector';
 import type { TelegramLinks } from '../notify/telegram';
 import type { InvoiceUnitRow } from '../billing/invoice-files';
 import type { Language } from '../i18n/t';
-import { type Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, type Outcome, ReportMail, SupportMail } from '../notify/types';
+import { type Channel, ClosingMail, DataExportMail, DocumentMail, DriverPush, InvoiceMail, LoginMail, Message, MorningBrief, type Outcome, ReportMail, SupportMail } from '../notify/types';
 import { assertSafeFunctionLogin } from './platform-login';
 
 export interface NotifyDbOptions {
@@ -109,6 +109,18 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
 
   async finishDocuments(m: DocumentMail, r: Outcome): Promise<string> {
     const { rows } = await this.#pool.query<{ r: string }>('SELECT app.finish_document_mail($1, $2, $3, $4, $5, $6, $7) AS r', [
+      m.tenant_id, m.user_id, m.day, m.attempt, r.ok, r.ok ? false : (r.permanent ?? false), r.ok ? null : r.error,
+    ]);
+    return rows[0]?.r ?? 'stale';
+  }
+
+  async claimBriefs(limit: number): Promise<MorningBrief[]> {
+    const { rows } = await this.#pool.query(mailsWithLanguage('claim_morning_briefs($1)'), [limit]);
+    return rows.map((r) => MorningBrief.parse(r));
+  }
+
+  async finishBrief(m: MorningBrief, r: Outcome): Promise<string> {
+    const { rows } = await this.#pool.query<{ r: string }>('SELECT app.finish_morning_brief($1, $2, $3, $4, $5, $6, $7) AS r', [
       m.tenant_id, m.user_id, m.day, m.attempt, r.ok, r.ok ? false : (r.permanent ?? false), r.ok ? null : r.error,
     ]);
     return rows[0]?.r ?? 'stale';
@@ -226,6 +238,7 @@ export class NotifyDb implements TelegramLinks, LoginEventDb, AuditPurgeDb {
        UNION ALL SELECT 'data_export_email', pending::int, oldest_s FROM app.data_export_mail_backlog()
        UNION ALL SELECT 'closing_email', pending::int, oldest_s FROM app.closing_mail_backlog()
        UNION ALL SELECT 'support_email', pending::int, oldest_s FROM app.support_mail_backlog()
+       UNION ALL SELECT 'brief', pending::int, oldest_s FROM app.morning_brief_backlog()
        UNION ALL SELECT 'driver_push', pending::int, oldest_s FROM app.driver_push_backlog() ORDER BY channel`,
     );
     return rows;
