@@ -12,8 +12,20 @@ import { isSecureApp, type ServerEnv } from './env';
 import { callbackUrl, oidcConfig, sessionFromTokens } from './oidc';
 import { authTxCookie, clearedAuthTxCookie, readAuthTx, safeReturnTo, sessionCookie } from './session';
 
-const text = (status: number, body: string): Response =>
-  new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+/** Нэвтэрч чадаагүйг хүн ойлгох хуудсаар: ажилтанд `/auth/failed`, аппад өөрийн нэвтрэх дэлгэц. */
+function failed(env: ServerEnv, to: string | null, reason?: 'server'): Response {
+  const url = new URL(env.realm.kind === 'staff' ? '/auth/failed' : `${env.realm.base}/login?failed=1`, env.APP_URL);
+  if (env.realm.kind === 'staff') {
+    if (reason) url.searchParams.set('reason', reason);
+    if (to) url.searchParams.set('to', safeReturnTo(to, env.realm));
+  }
+  const res = NextResponse.redirect(url, 303);
+  res.headers.set('cache-control', 'no-store');
+  return res;
+}
+
+/** Өөрөө нэг удаа дахин эхэлсэн нэвтрэлтийн `state`. Cookie хаалттай хөтчид ч үлдэх тул төгсгөлгүй эргэлдэхгүй. */
+const AGAIN = 'again.';
 
 const LOGIN_HINT = /^[0-9a-z._-]{3,64}$/;
 
@@ -25,14 +37,10 @@ export async function startLogin(env: ServerEnv, req: NextRequest): Promise<Resp
     config = await oidcConfig(env);
   } catch (err) {
     console.error('Keycloak discovery амжилтгүй:', err);
-    const status = env.STATUS_URL ? ` Системийн төлөв: ${env.STATUS_URL}` : '';
-    return new Response(`Нэвтрэлтийн сервер хариу өгсөнгүй. Түр хүлээгээд дахин оролдоно уу.${status}`, {
-      status: 503,
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-    });
+    return failed(env, req.nextUrl.searchParams.get('to'), 'server');
   }
   const verifier = oidc.randomPKCECodeVerifier();
-  const state = oidc.randomState();
+  const state = (req.nextUrl.searchParams.has('again') ? AGAIN : '') + oidc.randomState();
   const nonce = oidc.randomNonce();
   const url = oidc.buildAuthorizationUrl(config, {
     redirect_uri: callbackUrl(env),
@@ -135,12 +143,18 @@ export async function recordDevice(
 /** `?code=…&state=…` → token солилцоо → session cookie → буцах хаяг руу. */
 export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Response> {
   const tx = await readAuthTx(env, req.cookies.get(env.realm.txCookie)?.value);
-  // Аппад бичвэрийн хуудас биш, өөрийн дэлгэцээр нь.
-  const failed = (status: number, body: string): Response =>
-    env.realm.kind === 'staff'
-      ? text(status, body)
-      : NextResponse.redirect(new URL(`${env.realm.base}/login?failed=1`, env.APP_URL), 303);
-  if (!tx) return failed(400, 'Нэвтрэлтийн хугацаа дууссан эсвэл буруу хүсэлт. /auth/login-оос дахин эхлүүлнэ үү.');
+  const query = req.nextUrl.searchParams;
+  // Нэвтрэх хуудас удаан нээлттэй байсан, хуучин таб дахин ачаалагдсан, хоёр табаар нэвтэрсэн: ирсэн кодыг ашиглахгүй, шинээр
+  // эхлүүлнэ. Keycloak-д аль хэдийн нэвтэрсэн тул нууц үг дахин асуухгүй. Нэг удаа л: дараагийнхад нь хуудсаар хэлнэ.
+  const restart = (): Response => {
+    if (env.realm.kind !== 'staff' || query.get('state')?.startsWith(AGAIN)) return failed(env, tx?.returnTo ?? null);
+    const url = new URL('/auth/login?again=1', env.APP_URL);
+    if (tx) url.searchParams.set('to', tx.returnTo);
+    const res = NextResponse.redirect(url, 303);
+    res.headers.set('cache-control', 'no-store');
+    return res;
+  };
+  if (!tx || query.get('state') !== tx.state || !query.has('code')) return restart();
 
   // Proxy-гийн ард `req.url` дотоод хаяг байж болох тул APP_URL дээр сэргээнэ (redirect_uri-тай яг таарна).
   const current = new URL(req.nextUrl.pathname + req.nextUrl.search, env.APP_URL);
@@ -155,7 +169,8 @@ export async function finishLogin(env: ServerEnv, req: NextRequest): Promise<Res
     session = sessionFromTokens(env, tokens);
   } catch (err) {
     console.error('Нэвтрэлт амжилтгүй:', err);
-    return failed(401, 'Нэвтрэлт амжилтгүй боллоо. /auth/login-оос дахин оролдоно уу.');
+    // Кодын хугацаа дууссан, аль хэдийн ашигласан.
+    return err instanceof oidc.ResponseBodyError ? restart() : failed(env, tx.returnTo);
   }
 
   const res = NextResponse.redirect(new URL(tx.returnTo, env.APP_URL), 303);
