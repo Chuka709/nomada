@@ -32,6 +32,15 @@ const FILTER_LABEL: Record<SideFilter, string> = {
   offline: UNIT_STATUS_LABEL.offline,
 };
 
+const ORDER_KEY = 'nomada.map.attention';
+function savedOrder(): boolean {
+  try {
+    return window.localStorage.getItem(ORDER_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** Store-ийн төлөвүүд, `REFRESH_MS` тутамд нэгээс олонгүй. */
 function useThrottledUnits(store: UnitsStore) {
   const [units, setUnits] = useState(() => store.getState().units);
@@ -94,6 +103,7 @@ export default function UnitSidebar({
   // Олон машинтай үед бичих нь жагсаалтын тооцоог хүлээхгүй.
   const query = useDeferredValue(text);
   const [status, setStatus] = useState<SideFilter>('all');
+  const [attention, setAttention] = useState(savedOrder);
   const [group, setGroup] = useState('');
   const [tagChoice, setTag] = useState('');
   const [groups, setGroups] = useState<Group[]>([]);
@@ -125,8 +135,8 @@ export default function UnitSidebar({
   const tree = useMemo(() => buildTree(groups), [groups]);
   const inGroups = useMemo(() => (group ? subtreeOf(groups, group) : null), [groups, group]);
   const { rows, counts } = useMemo(
-    () => filterSide(units, states, { text: query, groups: inGroups, tag, status }),
-    [units, states, query, inGroups, tag, status],
+    () => filterSide(units, states, { text: query, groups: inGroups, tag, status, attention }),
+    [units, states, query, inGroups, tag, status, attention],
   );
   const filtered = query.trim() !== '' || group !== '' || tag !== '' || status !== 'all';
   useEffect(() => {
@@ -222,57 +232,73 @@ export default function UnitSidebar({
             </button>
           ))}
         </div>
-        {(tree.length > 0 || tags.length > 0) && (
-          <div className="side__selects">
-            {tree.length > 0 && (
-              <div>
-                <label className="nm-sr" htmlFor={`${id}-g`}>
-                  {t('Бүлэг')}
-                </label>
-                <select
-                  id={`${id}-g`}
-                  className="nm-select"
-                  value={group}
-                  onChange={(e) => {
-                    setGroup(e.target.value);
-                    toTop();
-                  }}
-                >
-                  <option value="">{t('Бүх бүлэг')}</option>
-                  {tree.map(({ group: g, depth }) => (
-                    <option key={g.id} value={g.id}>
-                      {'\u00a0\u00a0'.repeat(depth)}
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {tags.length > 0 && (
-              <div>
-                <label className="nm-sr" htmlFor={`${id}-t`}>
-                  {t('Шошго')}
-                </label>
-                <select
-                  id={`${id}-t`}
-                  className="nm-select"
-                  value={tag}
-                  onChange={(e) => {
-                    setTag(e.target.value);
-                    toTop();
-                  }}
-                >
-                  <option value="">{t('Бүх шошго')}</option>
-                  {tags.map((c) => (
-                    <option key={c.tag} value={c.tag}>
-                      {c.tag} ({c.units})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
+        <div className="side__selects">
+          <select
+            className="nm-select"
+            aria-label={t('Эрэмбэ')}
+            value={attention ? '1' : ''}
+            onChange={(e) => {
+              const on = e.target.value === '1';
+              setAttention(on);
+              try {
+                window.localStorage.setItem(ORDER_KEY, on ? '1' : '');
+              } catch {
+                // Хадгалах боломжгүй хөтөч: хуудас хаах хүртэл үйлчилнэ.
+              }
+              toTop();
+            }}
+          >
+            <option value="">{t('Нэрээр')}</option>
+            <option value="1">{t('Анхаарах нь эхэнд')}</option>
+          </select>
+          {tree.length > 0 && (
+            <div>
+              <label className="nm-sr" htmlFor={`${id}-g`}>
+                {t('Бүлэг')}
+              </label>
+              <select
+                id={`${id}-g`}
+                className="nm-select"
+                value={group}
+                onChange={(e) => {
+                  setGroup(e.target.value);
+                  toTop();
+                }}
+              >
+                <option value="">{t('Бүх бүлэг')}</option>
+                {tree.map(({ group: g, depth }) => (
+                  <option key={g.id} value={g.id}>
+                    {'\u00a0\u00a0'.repeat(depth)}
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {tags.length > 0 && (
+            <div>
+              <label className="nm-sr" htmlFor={`${id}-t`}>
+                {t('Шошго')}
+              </label>
+              <select
+                id={`${id}-t`}
+                className="nm-select"
+                value={tag}
+                onChange={(e) => {
+                  setTag(e.target.value);
+                  toTop();
+                }}
+              >
+                <option value="">{t('Бүх шошго')}</option>
+                {tags.map((c) => (
+                  <option key={c.tag} value={c.tag}>
+                    {c.tag} ({c.units})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
         <div className="side__compare">
           {onCompare && (
             <button

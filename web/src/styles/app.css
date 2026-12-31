@@ -87,9 +87,11 @@
 /* Бүлэг, шошго: хоёулаа байвал зэрэгцэнэ. */
 .side__selects {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: var(--space-2);
+}
+.side__selects .nm-select {
+  padding-left: var(--space-2);
 }
 .side__compare {
   display: flex;
@@ -542,6 +544,67 @@
 .units-page__tags {
   max-width: 320px;
   margin-block: 4px 8px;
+}
+/* Гарчиггүй картад (утас) эрэмбийг жагсаалтаас, хүснэгтэд гарчгаас сонгоно. */
+.units-page__sort {
+  display: none;
+}
+@media (max-width: 640px) {
+  .units-page__sort {
+    display: block;
+  }
+  .units-page__cols {
+    display: none;
+  }
+}
+.nm-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nm-sort:hover {
+  color: var(--ink);
+}
+.nm-sort svg {
+  flex: none;
+  opacity: 0;
+}
+.nm-sort:hover svg,
+.nm-sort:focus-visible svg {
+  opacity: 0.5;
+}
+th[aria-sort] .nm-sort {
+  color: var(--ink);
+}
+th[aria-sort] .nm-sort svg {
+  opacity: 1;
+}
+.units-cols {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 60vh;
+  padding-top: var(--space-2);
+  overflow-y: auto;
+}
+.units-cols label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+.units-cols .nm-muted {
+  margin-left: auto;
+  font-size: 12px;
 }
 .units-page__right {
   display: flex;

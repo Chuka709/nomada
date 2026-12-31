@@ -55,6 +55,15 @@ export async function loadFieldDefs(
 
 /** Жагсаалтын төлөв: газрын зургийнхаас гадна «огт холбогдоогүй» (шинэ суурилуулалт — анхаарах). */
 export type ListStatus = UnitStatus | 'never';
+/** «Анхаарах нь эхэнд» эрэмбэ. */
+export const ATTENTION: Record<ListStatus, number> = {
+  offline: 0,
+  no_gps: 1,
+  never: 2,
+  idle: 3,
+  moving: 4,
+  stopped: 5,
+};
 export const STATUS_FILTERS = ['all', 'moving', 'idle', 'stopped', 'no_gps', 'offline', 'never'] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
