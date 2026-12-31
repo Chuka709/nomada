@@ -67,7 +67,7 @@ describe('нэвтрэлт дуусаагүй', () => {
     kc.down = true;
     const login = (to: string, e = env) => startLogin(e, new NextRequest(`http://web/auth/login?to=${to}`));
     expect(goes(await login('/units'))).toBe('/auth/failed?reason=server&to=%2Funits');
-    expect(goes(await login('//evil.example'))).toBe('/auth/failed?reason=server&to=%2Fmap');
+    expect(goes(await login('//evil.example'))).toBe('/auth/failed?reason=server&to=%2Ftoday');
     expect(goes(await login('/m/home', driver))).toBe('/m/login?failed=1');
     expect(goes(await back('code=x&state=old', '', driver))).toBe('/m/login?failed=1');
   });

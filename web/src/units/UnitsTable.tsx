@@ -65,12 +65,12 @@ const LIVE_LABEL: Partial<Record<RealtimeStatus, string>> = {
 };
 const needsPolling = (s: RealtimeStatus): boolean => s !== 'live' && s !== 'connecting';
 
-export default function UnitsTable() {
+export default function UnitsTable({ initialStatus = 'all' }: { initialStatus?: StatusFilter }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<TenantBlock | null>(null);
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('all');
+  const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [tagChoice, setTag] = useState('');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [tagging, setTagging] = useState(false);

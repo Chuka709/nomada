@@ -71,14 +71,14 @@ describe('safeReturnTo', () => {
   it.each([
     ['/map', '/map'],
     ['/map?unit=1', '/map?unit=1'],
-    [null, '/map'],
-    ['https://evil.com/x', '/map'],
-    ['//evil.com', '/map'],
-    ['/\\evil.com', '/map'],
-    ['map', '/map'],
-    ['/.//evil.com', '/map'],
-    ['/a/..//evil.com', '/map'],
-    ['/%2e//evil.com', '/map'],
+    [null, '/today'],
+    ['https://evil.com/x', '/today'],
+    ['//evil.com', '/today'],
+    ['/\\evil.com', '/today'],
+    ['map', '/today'],
+    ['/.//evil.com', '/today'],
+    ['/a/..//evil.com', '/today'],
+    ['/%2e//evil.com', '/today'],
   ])('%s → %s', (input, out) => {
     expect(safeReturnTo(input)).toBe(out);
   });

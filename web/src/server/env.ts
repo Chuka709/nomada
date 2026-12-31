@@ -22,7 +22,7 @@ export const STAFF: Realm = {
   sessionCookie: 'nomada_session',
   txCookie: 'nomada_auth_tx',
   sessionTtlSec: 12 * 60 * 60,
-  home: '/map',
+  home: '/today',
   tenantless: false,
 };
 export const DRIVER: Realm = {

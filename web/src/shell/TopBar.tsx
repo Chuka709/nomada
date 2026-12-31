@@ -20,6 +20,7 @@ import { IfModule } from './ModuleGate';
 const MfaReminder = dynamic(() => import('@/sessions/MfaReminder').then((m) => m.MfaReminder), { ssr: false });
 
 export const NAV: readonly { href: string; label: string; module?: Module }[] = [
+  { href: '/today', label: t('Өнөөдөр') },
   { href: '/map', label: t('Газрын зураг') },
   { href: '/units', label: t('Машинууд') },
   { href: '/drivers', label: t('Жолооч') },

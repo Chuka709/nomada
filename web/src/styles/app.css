@@ -7099,3 +7099,138 @@ label.rt-free__row {
     overflow: visible;
   }
 }
+
+/* «Өнөөдөр»: тоонууд нэг эгнээнд, доор нь түвшнээр бүлэглэсэн жагсаалт. */
+.today {
+  height: 100%;
+  overflow: auto;
+  background: var(--surface);
+}
+.today__in {
+  display: grid;
+  gap: var(--space-6);
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+.today__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.today__head h1 {
+  margin: 0;
+  font: 600 24px/32px var(--font-sans);
+}
+.today__head p {
+  min-height: 20px;
+  margin: 0;
+}
+.today__tiles,
+.today__group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today__tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  border-block: 1px solid var(--border);
+}
+.today__tile {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  height: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+}
+.today__tile:hover {
+  background: var(--surface-hover);
+}
+.today__tile b {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 600 24px/32px var(--font-sans);
+}
+.today__tile > span {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.today__failed {
+  margin: 0;
+  color: var(--danger);
+}
+.today__group h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font: 600 16px/24px var(--font-sans);
+}
+.today__group h2::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--ink-muted);
+}
+.today__group[data-level='high'] h2::before {
+  background: var(--danger-fill);
+}
+.today__group[data-level='medium'] h2::before {
+  background: var(--status-idle);
+}
+.today__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  border-top: 1px solid var(--border);
+}
+.today__link {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding-block: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.today__link:hover .nm-strong {
+  text-decoration: underline;
+}
+.today__more {
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  .today__in {
+    gap: var(--space-5);
+    padding: var(--space-4);
+  }
+  .today__tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .today__tile {
+    padding: var(--space-2) var(--space-1);
+  }
+  .today__tile > span {
+    font-size: 12px;
+    line-height: 16px;
+  }
+  /* Мөр өөрөө холбоос: нарийн дэлгэцэд текстэд зай үлдээнэ. */
+  .today__go {
+    display: none;
+  }
+  .today__more a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+}
