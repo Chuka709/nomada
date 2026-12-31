@@ -10,6 +10,8 @@ import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups, load
 import { fromKmh, speedUnit, toKmh } from '@/ui/units';
 import { MessageField } from './MessageField';
 import { messageError, sampleValues } from './message-text';
+import { StepsField } from './StepsField';
+import { cleanSteps, stepsError } from './steps-text';
 import { PickList } from './PickList';
 import { PreviewPanel } from './PreviewPanel';
 import { SensorFields } from './SensorFields';
@@ -74,7 +76,7 @@ export function RuleEditor({
   const [listError, setListError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [allowAll, setAllowAll] = useState(true);
-  const [errors, setErrors] = useState<Errors & { message?: string }>({});
+  const [errors, setErrors] = useState<Errors & { message?: string; steps?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);
   const [tested, setTested] = useState<{ logic: string; result: Preview } | null>(null);
@@ -198,12 +200,14 @@ export function RuleEditor({
   };
 
   const check = (ignoreName: boolean): boolean => {
-    const e: Errors & { message?: string } = validate(form);
+    const e: Errors & { message?: string; steps?: string } = validate(form);
     // Нэр, текст туршихад хамаагүй.
     if (ignoreName) delete e.name;
     else {
       const wrong = messageError(form.message);
       if (wrong) e.message = wrong;
+      const steps = stepsError(form.steps);
+      if (steps) e.steps = steps;
     }
     setErrors(e);
     if (Object.keys(e).length === 0) return true;
@@ -217,7 +221,12 @@ export function RuleEditor({
     if (busy || !check(false)) return;
     setBusy('save');
     setError(null);
-    const input = { ...form, name: form.name.trim(), message: form.message?.trim() ?? null };
+    const input = {
+      ...form,
+      name: form.name.trim(),
+      message: form.message?.trim() ?? null,
+      steps: cleanSteps(form.steps),
+    };
     (rule ? updateRule(rule, input) : createRule(input)).then(onSaved, (err: unknown) => {
       setError(onError(err));
       setBusy(null);
@@ -403,6 +412,13 @@ export function RuleEditor({
               values={sampleValues(form, sample, lists?.sensors ?? [])}
               onChange={(message) => {
                 set({ message });
+              }}
+            />
+            <StepsField
+              value={form.steps}
+              error={stepsError(form.steps) ?? errors.steps}
+              onChange={(steps) => {
+                set({ steps });
               }}
             />
             <div className="nm-field">

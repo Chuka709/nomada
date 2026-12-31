@@ -31,8 +31,9 @@ interface Alert {
 interface Detail extends Alert {
   can_act: boolean;
   conditions: unknown[];
+  steps: { text: string; done: { at: string; user: { id: string } } | null }[];
   assignee: { id: string; name: string } | null;
-  actions: { type: string; user: { id: string }; assignee: { id: string } | null; comment: string | null }[];
+  actions: { type: string; user: { id: string }; assignee: { id: string } | null; comment: string | null; step_done: boolean | null }[];
 }
 let seen: SeedUnit;
 let hidden: SeedUnit;
@@ -254,6 +255,38 @@ describe('үйлдэл', () => {
     expect((await api.get(`${PATH}/count`, boss)).json()).toMatchObject({ count: 0 });
   });
 
+  it('арга хэмжээний алхам: тэмдэглэх, болих, түүх; дүрмээс хассан ч хийсэн нь үлдэнэ', async () => {
+    const steps = (list_: string[]) => owner.query('UPDATE alert_rules SET steps = $2 WHERE id = $1', [rule, list_]);
+    await steps(['Залгах', 'Бичих']);
+    try {
+      const a = await add(hidden, 5);
+      expect((await get(a)).steps).toEqual([{ text: 'Залгах', done: null }, { text: 'Бичих', done: null }]);
+      const put = (step: string, done: boolean) => api.put(`${PATH}/${a}/steps`, boss, { step, done });
+      const r = await put('Залгах', true);
+      expect(r.statusCode, JSON.stringify(r.json())).toBe(200);
+      expect((r.json() as Detail).steps[0]?.done?.user.id).toBe(boss.id);
+      await put('Залгах', true); // аль хэдийн — түүхэнд дахин орохгүй
+      await put('Бичих', false);
+      await put('Бичих', true);
+      const back = (await put('Бичих', false)).json() as Detail;
+      expect(back.steps.map((s) => s.done !== null)).toEqual([true, false]);
+      expect(back.actions.map((x) => [x.type, x.comment, x.step_done])).toEqual([
+        ['commented', 'Залгах', true],
+        ['commented', 'Бичих', true],
+        ['commented', 'Бичих', false],
+      ]);
+      expect((await put('Өөр', true)).statusCode).toBe(422);
+      expect((await put('', true)).statusCode).toBe(400);
+      await api.post(`${PATH}/${a}/comments`, boss, { comment: 'Бичих' }); // энгийн тайлбар алхам тэмдэглэхгүй
+      await steps(['Бичих']);
+      const after = await get(a);
+      expect(after.steps.map((s) => [s.text, s.done !== null])).toEqual([['Бичих', false], ['Залгах', true]]);
+      expect(after.actions.at(-1)?.step_done).toBeNull();
+    } finally {
+      await steps([]);
+    }
+  });
+
   it('тайлбар, хариуцагч; машиныг харахгүй хүнд хариуцуулахгүй', async () => {
     const a = await add(hidden, 5);
     const c = await api.post(`${PATH}/${a}/comments`, boss, { comment: '  Жолоочтой ярьсан ' });
@@ -283,6 +316,7 @@ describe('үйлдэл', () => {
       () => api.post(`${PATH}/acknowledge`, limited, { ids: [id] }),
       () => api.post(`${PATH}/${id}/comments`, limited, { comment: 'x' }),
       () => api.put(`${PATH}/${id}/assignee`, limited, { user_id: null }),
+      () => api.put(`${PATH}/${id}/steps`, limited, { step: 'x', done: true }),
       () => api.get(`${PATH}/${id}/assignees`, limited),
     ];
     for (const f of calls(a)) expect((await f()).statusCode).toBe(403);
@@ -292,7 +326,7 @@ describe('үйлдэл', () => {
     try {
       const codes: number[] = [];
       for (const f of calls(b)) codes.push((await f()).statusCode);
-      expect(codes).toEqual([200, 404, 404, 404]);
+      expect(codes).toEqual([200, 404, 404, 404, 404]);
       expect((await get(b)).acknowledged_at).toBeNull();
       expect((await api.post(`${PATH}/acknowledge`, limited, { ids: [a] })).json()).toEqual({ acknowledged_ids: [a] });
     } finally {

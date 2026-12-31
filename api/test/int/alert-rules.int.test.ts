@@ -115,6 +115,24 @@ afterAll(async () => {
 });
 
 describe('/v1/alert-rules', () => {
+  it('арга хэмжээний алхам: анхны утга хоосон, хадгалах, засах, бүртгэл', async () => {
+    expect(await make()).toMatchObject({ steps: [] });
+    const made = await make({ name: 'Алхамтай', steps: [' Жолоочид залгах ', 'Шалтгааныг бичих'] });
+    expect(made).toMatchObject({ steps: ['Жолоочид залгах', 'Шалтгааныг бичих'] });
+    const patch = (version: number, x: object) => api.patch(`${PATH}/${made.id}`, boss, { version, ...x });
+    expect((await patch(1, { enabled: false })).json()).toMatchObject({ steps: ['Жолоочид залгах', 'Шалтгааныг бичих'] });
+    for (const steps of [[''], ['а', ' а '], ['а\nб'], ['х'.repeat(201)], Array.from({ length: 11 }, (_, i) => String(i)), null]) {
+      expect((await patch(2, { steps })).statusCode).toBe(400);
+    }
+    expect((await patch(2, { steps: ['Жолоочид залгах'] })).json()).toMatchObject({ steps: ['Жолоочид залгах'], version: 3 });
+    const log = await owner.query<{ s: unknown }>(
+      `SELECT changes->'steps' AS s FROM audit_log WHERE object_id = $1 AND changes ? 'steps' ORDER BY id`, [made.id]);
+    expect(log.rows.map((r) => r.s)).toEqual([
+      expect.objectContaining({ new: ['Жолоочид залгах', 'Шалтгааныг бичих'] }),
+      { old: ['Жолоочид залгах', 'Шалтгааныг бичих'], new: ['Жолоочид залгах'] },
+    ]);
+  });
+
   it('өөрийн текст: хадгалах, засах, арилгах, түүх, бүртгэл', async () => {
     expect(await make()).toMatchObject({ message: null });
     const made = await make({ name: 'Текст', message: ' {unit}: {speed} км/ц ' });

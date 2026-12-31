@@ -77,7 +77,8 @@ export function actionText(a: Action): string {
     case 'unassigned':
       return t('хариуцагчийг хассан');
     case 'commented':
-      return t('тайлбар бичсэн');
+      if (a.step_done === null) return t('тайлбар бичсэн');
+      return a.step_done ? t('алхам хийсэн') : t('алхмын тэмдэглэгээг авсан');
   }
 }
 

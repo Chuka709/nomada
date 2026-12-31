@@ -1,4 +1,4 @@
-// Нэг анхааруулга: дэлгэрэнгүй, тайлбар, хариуцагч. `alerts-api` бүх хуудсын дээд цэсэнд ачаалагддаг тул тусдаа.
+// Нэг анхааруулга: дэлгэрэнгүй, тайлбар, алхам, хариуцагч. `alerts-api` бүх хуудсын дээд цэсэнд ачаалагддаг тул тусдаа.
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 import { DeliveryStatus } from '@/notifications/notifications-api';
@@ -12,6 +12,8 @@ const Action = z.object({
   user: Person,
   assignee: Person.nullable(),
   comment: z.string().nullable(),
+  /** Арга хэмжээний алхам: true хийсэн, false тэмдэглэгээг авсан, null энгийн тайлбар. */
+  step_done: z.boolean().nullable().default(null),
 });
 export type Action = z.infer<typeof Action>;
 
@@ -22,6 +24,9 @@ export const AlertDetail = Alert.extend({
   // Хуучин хувилбарын танихгүй нөхцөл дэлгэрэнгүйг нээхэд саад болохгүй.
   conditions: z.array(Condition).catch([]),
   can_act: z.boolean(),
+  steps: z
+    .array(z.object({ text: z.string(), done: z.object({ at: z.string(), user: Person }).nullable() }))
+    .default([]),
   // Хуучин API-тай түр зэрэгцэх үед талбар байхгүй байж болно.
   deliveries: z
     .array(
@@ -55,4 +60,12 @@ export async function assignAlert(
   fetchFn: typeof fetch = fetch,
 ): Promise<AlertDetail> {
   return parse(AlertDetail, await call(`${path(id)}/assignee`, json('PUT', { user_id: userId }), fetchFn));
+}
+export async function setAlertStep(
+  id: string,
+  step: string,
+  done: boolean,
+  fetchFn: typeof fetch = fetch,
+): Promise<AlertDetail> {
+  return parse(AlertDetail, await call(`${path(id)}/steps`, json('PUT', { step, done }), fetchFn));
 }

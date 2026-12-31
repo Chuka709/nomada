@@ -105,16 +105,28 @@ const Template = z
   .refine((s) => !/[{}]/.test(s.replace(VARIABLE, '')), {
     error: `message: танихгүй хувьсагч. Зөвхөн ${MESSAGE_VARIABLES.map((v) => `{${v}}`).join(', ')}`,
   });
+/** Анхааруулга ирэхэд хийх алхмууд. Алхмыг текстээр нь тэмдэглэдэг тул давхардахгүй. */
+export const Step = z
+  .string()
+  .trim()
+  .min(1, { error: 'steps: хоосон алхам байна' })
+  .max(200, { error: 'steps: нэг алхам 200 тэмдэгтээс ихгүй' })
+  .refine((s) => !/\p{Cc}/u.test(s), { error: 'steps: алхам нэг мөр байна' });
+const Steps = z
+  .array(Step)
+  .max(10, { error: 'steps: 10-аас олон алхам болохгүй' })
+  .refine((a) => new Set(a).size === a.length, { error: 'steps: ижил алхам давхардсан' });
 const META = {
   name: z.string().trim().min(1, { error: 'name: хоосон байж болохгүй' }).max(200),
   severity: z.enum(['info', 'warning', 'critical']),
   enabled: z.boolean(),
   /** Мэдэгдлийн өөрийн текст; null — ердийн текст. */
   message: Template.nullable(),
+  steps: Steps,
 };
 
 export const PreviewBody = z.strictObject(LOGIC);
-export const CreateBody = z.strictObject({ ...META, enabled: META.enabled.default(true), message: META.message.default(null), ...LOGIC });
+export const CreateBody = z.strictObject({ ...META, enabled: META.enabled.default(true), message: META.message.default(null), steps: META.steps.default([]), ...LOGIC });
 export const UpdateBody = z
   .strictObject({ ...META, ...LOGIC })
   .partial()

@@ -22,7 +22,7 @@ import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import type { SensorKind } from '../sensors/sensor';
-import { Uuid } from './rule-schema';
+import { Step, Uuid } from './rule-schema';
 
 // OpenAPI `listAlerts` … `setAlertAssignee` (M02, ADR-0019 §6): анхааруулгын төв. Мөрийг stream бичнэ; энд харах
 // (`positions.view`), хүлээн авах, хариуцуулах, тайлбар бичих (`geofences.edit`). Машин бүрийн эрхээр шүүнэ.
@@ -62,6 +62,7 @@ const AcknowledgeBody = z.strictObject({
 const CommentBody = z.strictObject({
   comment: z.string().trim().min(1, 'comment: хоосон байна').max(1000, 'comment: 1000 тэмдэгтээс урт байж болохгүй'),
 });
+const StepBody = z.strictObject({ step: Step, done: z.boolean() });
 const AssigneeBody = z.strictObject({ user_id: Uuid.nullable() });
 
 const PEOPLE = `JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id
@@ -108,10 +109,11 @@ const GROUPS_SQL = `WITH hit AS (
     CROSS JOIN LATERAL (SELECT * FROM alerts x WHERE x.tenant_id = $1 AND x.id = page.id AND x.fired_at = page.last_at LIMIT 1) a
     ${PEOPLE}
    ORDER BY a.fired_at DESC, a.id DESC`;
-const GET_SQL = `SELECT ${COLS}, a.rule_version, a.superseded_at, rv.rule ${FROM}
+const GET_SQL = `SELECT ${COLS}, a.rule_version, a.superseded_at, rv.rule, coalesce(r.steps, '{}') AS steps ${FROM}
+    LEFT JOIN alert_rules r ON r.tenant_id = a.tenant_id AND r.id = a.rule_id
     LEFT JOIN alert_rule_versions rv ON rv.tenant_id = a.tenant_id AND rv.rule_id = a.rule_id AND rv.version = a.rule_version
    WHERE a.tenant_id = $1 AND a.id = $3::uuid`;
-const ACTIONS_SQL = `SELECT x.id::text AS id, x.type, x.created_at, x.comment, x.user_id::text AS user_id,
+const ACTIONS_SQL = `SELECT x.id::text AS id, x.type, x.created_at, x.comment, x.step_done, x.user_id::text AS user_id,
       u.display_name AS user_name, x.assignee_id::text AS asg_id, g.display_name AS asg_name
     FROM alert_actions x
     JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id
@@ -149,8 +151,8 @@ const LOCK_SQL = `SELECT a.started_at, a.unit_id::text AS unit_id, a.assignee_id
     FROM alerts a
    WHERE a.tenant_id = $1 AND a.id = $3::uuid AND a.superseded_at IS NULL AND a.unit_id IN (SELECT v.unit_id FROM app.visible_unit_ids($2) v)
      FOR UPDATE OF a`;
-const ACTION_SQL = `INSERT INTO alert_actions (tenant_id, alert_id, alert_started_at, type, user_id, assignee_id, comment)
-  VALUES ($1, $2::uuid, $3, $4, $5::uuid, $6::uuid, $7)`;
+const ACTION_SQL = `INSERT INTO alert_actions (tenant_id, alert_id, alert_started_at, type, user_id, assignee_id, comment, step_done)
+  VALUES ($1, $2::uuid, $3, $4, $5::uuid, $6::uuid, $7, $8)`;
 const ASSIGN_SQL = 'UPDATE alerts SET assignee_id = $4::uuid WHERE tenant_id = $1 AND id = $2::uuid AND started_at = $3';
 // Тухайн машиныг харж чадах идэвхтэй хүмүүс (app.visible_unit_ids-тэй ижил дүрэм, машинаас нь эхэлж).
 const ASSIGNEES_SQL = `WITH RECURSIVE g AS (
@@ -228,12 +230,14 @@ interface DetailRow extends AlertRow {
   rule_version: number | null;
   superseded_at: Date | null;
   rule: { match?: unknown; conditions?: unknown } | null;
+  steps: string[];
 }
 interface ActionRow {
   id: string;
   type: string;
   created_at: Date;
   comment: string | null;
+  step_done: boolean | null;
   user_id: string;
   user_name: string;
   asg_id: string | null;
@@ -278,8 +282,18 @@ interface AlertDetail extends AlertView {
   match: unknown;
   conditions: unknown;
   can_act: boolean;
+  /** Дүрмийн одоогийн алхмууд, дараа нь хасагдсан ч хийсэн гэж тэмдэглэснүүд. */
+  steps: { text: string; done: { at: string; user: Person } | null }[];
   deliveries: (Omit<DeliveryRow, 'at'> & { at: string })[];
-  actions: { id: string; type: string; at: string; user: Person; assignee: Person | null; comment: string | null }[];
+  actions: {
+    id: string;
+    type: string;
+    at: string;
+    user: Person;
+    assignee: Person | null;
+    comment: string | null;
+    step_done: boolean | null;
+  }[];
 }
 
 const person = (id: string | null, name: string | null): Person | null => (id === null ? null : { id, name: name ?? '' });
@@ -357,6 +371,17 @@ function decodeCursor(cursor: string): [string, string] {
   throw new BadRequestException('after: буруу cursor');
 }
 
+/** Алхам бүрийн сүүлийн тэмдэглэгээ. `actions` цагийн дарааллаар. */
+function steps(current: readonly string[], actions: readonly ActionRow[]): AlertDetail['steps'] {
+  const done = new Map<string, { at: string; user: Person }>();
+  for (const a of actions) {
+    if (a.step_done === null || a.comment === null) continue;
+    if (a.step_done) done.set(a.comment, { at: a.created_at.toISOString(), user: { id: a.user_id, name: a.user_name } });
+    else done.delete(a.comment);
+  }
+  return [...new Set([...current, ...done.keys()])].map((text) => ({ text, done: done.get(text) ?? null }));
+}
+
 async function detail(tx: TenantTx, p: Principal, id: string): Promise<AlertDetail> {
   const [row] = await tx.query<DetailRow>(GET_SQL, [p.tenantId, p.userId, id]);
   if (!row) throw new NotFoundException();
@@ -369,6 +394,7 @@ async function detail(tx: TenantTx, p: Principal, id: string): Promise<AlertDeta
     match: row.rule?.match ?? 'all',
     conditions: row.rule?.conditions ?? [],
     can_act: canAct(p) && row.superseded_at === null,
+    steps: steps(row.steps, actions),
     deliveries: deliveries.map((d) => ({ ...d, at: d.at.toISOString() })),
     actions: actions.map((x) => ({
       id: x.id,
@@ -377,6 +403,7 @@ async function detail(tx: TenantTx, p: Principal, id: string): Promise<AlertDeta
       user: { id: x.user_id, name: x.user_name },
       assignee: person(x.asg_id, x.asg_name),
       comment: x.comment,
+      step_done: x.step_done,
     })),
   };
 }
@@ -497,7 +524,29 @@ export class AlertsController {
     return this.db.withTenant(p.tenantId, async (tx) => {
       const a = await lock(tx, p, id);
       assertRoom(a);
-      await tx.query(ACTION_SQL, [p.tenantId, id, a.started_at, 'commented', p.userId, null, comment]);
+      await tx.query(ACTION_SQL, [p.tenantId, id, a.started_at, 'commented', p.userId, null, comment, null]);
+      return detail(tx, p, id);
+    });
+  }
+
+  /** Арга хэмжээний нэг алхмыг тэмдэглэх, болих. Аль хэдийн тийм бол түүхэнд дахин бичихгүй. */
+  @Put(':alert_id/steps')
+  async step(
+    @CurrentPrincipal() p: Principal,
+    @Param('alert_id') raw: string,
+    @Body() body: unknown,
+  ): Promise<AlertDetail> {
+    assertAct(p);
+    const id = alertId(raw);
+    const { step, done } = parse(StepBody, body);
+    return this.db.withTenant(p.tenantId, async (tx) => {
+      const a = await lock(tx, p, id);
+      const now = await detail(tx, p, id);
+      const found = now.steps.find((s) => s.text === step);
+      if (!found) throw new UnprocessableEntityException('Энэ алхам дүрмийн жагсаалтад алга');
+      if ((found.done !== null) === done) return now;
+      assertRoom(a);
+      await tx.query(ACTION_SQL, [p.tenantId, id, a.started_at, 'commented', p.userId, null, step, done]);
       return detail(tx, p, id);
     });
   }
@@ -535,7 +584,7 @@ export class AlertsController {
         }
         await tx.query(ASSIGN_SQL, [p.tenantId, id, a.started_at, user]);
         const type = user === null ? 'unassigned' : 'assigned';
-        await tx.query(ACTION_SQL, [p.tenantId, id, a.started_at, type, p.userId, user, null]);
+        await tx.query(ACTION_SQL, [p.tenantId, id, a.started_at, type, p.userId, user, null, null]);
       }
       return detail(tx, p, id);
     });

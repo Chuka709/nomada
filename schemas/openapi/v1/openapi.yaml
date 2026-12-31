@@ -4243,6 +4243,49 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /alerts/{alert_id}/steps:
+    parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          $ref: './components/common.yaml#/components/schemas/Uuid'
+    put:
+      tags: [Events]
+      operationId: setAlertStep
+      summary: Арга хэмжээний алхам тэмдэглэх
+      description: Эрх — `positions.view` ба `geofences.edit`. Хэн, хэзээ тэмдэглэсэн нь түүхэнд үлдэнэ. Жагсаалтад байхгүй алхам — 422. Нэг анхааруулгад ≤ 200 үйлдэл (409).
+      security:
+        - ApiKey: []
+        - OAuth2: [events:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertStepUpdate'
+      responses:
+        '200':
+          description: Шинэ төлөв
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertDetail'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './components/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './components/common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+
   /alerts/{alert_id}/assignees:
     parameters:
       - name: alert_id
@@ -13140,7 +13183,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Alert'
         - type: object
-          required: [rule_version, superseded_at, match, conditions, can_act, deliveries, actions]
+          required: [rule_version, superseded_at, match, conditions, can_act, steps, deliveries, actions]
           properties:
             rule_version:
               description: Маршрутын мэдэгдэлд 0.
@@ -13160,6 +13203,25 @@ components:
             can_act:
               description: Хүлээн авах, хариуцуулах, тайлбар бичих эрхтэй эсэх.
               type: boolean
+            steps:
+              description: Дүрмийн арга хэмжээний жагсаалт. Дүрмээс хасагдсан ч энэ анхааруулгад хийсэн алхам үлдэнэ.
+              type: array
+              items:
+                type: object
+                required: [text, done]
+                properties:
+                  text:
+                    type: string
+                  done:
+                    description: Хэн, хэзээ хийснийг тэмдэглэсэн. Хийгээгүй бол null.
+                    type: [object, 'null']
+                    required: [at, user]
+                    properties:
+                      at:
+                        type: string
+                        format: date-time
+                      user:
+                        $ref: '#/components/schemas/AlertPerson'
             deliveries:
               description: Хэнд, ямар сувгаар мэдэгдсэн. `can_act`-гүй хэрэглэгч зөвхөн өөрийнхийг харна.
               type: array
@@ -13187,7 +13249,7 @@ components:
               type: array
               items:
                 type: object
-                required: [id, type, at, user, assignee, comment]
+                required: [id, type, at, user, assignee, comment, step_done]
                 properties:
                   id:
                     $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -13205,6 +13267,9 @@ components:
                       - type: 'null'
                   comment:
                     type: [string, 'null']
+                  step_done:
+                    description: Арга хэмжээний алхам (`comment`-д текст нь) — true хийсэн, false тэмдэглэгээг авсан. Энгийн тайлбарт null.
+                    type: [boolean, 'null']
     DeliveryStatus:
       description: "`skipped` — чимээгүй цаг, эрхгүй болсон зэрэг шалтгаанаар зориуд илгээгээгүй."
       type: string
@@ -14604,6 +14669,18 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
+    AlertStepUpdate:
+      type: object
+      additionalProperties: false
+      required: [step, done]
+      properties:
+        step:
+          description: Алхмын текст, `steps` дахьтай яг ижил.
+          type: string
+          minLength: 1
+          maxLength: 200
+        done:
+          type: boolean
     AlertAssigneeUpdate:
       type: object
       additionalProperties: false
@@ -14627,7 +14704,7 @@ components:
           minimum: 0
     AlertRule:
       type: object
-      required: [id, name, severity, enabled, message, version, can_edit, cost, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
+      required: [id, name, severity, enabled, message, steps, version, can_edit, cost, match, conditions, scope, schedule, min_duration_s, cooldown_s, created_at, updated_at]
       properties:
         id:
           $ref: './components/common.yaml#/components/schemas/Uuid'
@@ -14647,6 +14724,15 @@ components:
           minLength: 1
           maxLength: 300
           examples: ['{unit} машин {place} орчимд {speed} км/ц явж байна']
+        steps:
+          description: Анхааруулга ирэхэд хийх алхмууд, дарааллаараа. Ижил алхам давхардахгүй.
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          examples: [[Жолоочид залгах, Шалтгааныг бичих]]
         version:
           type: integer
           minimum: 1
@@ -14716,6 +14802,16 @@ components:
           maxLength: 300
           default: null
           examples: ['{unit} машин {place} орчимд {speed} км/ц явж байна']
+        steps:
+          description: Анхааруулга ирэхэд хийх алхмууд, дарааллаараа. Ижил алхам давхардахгүй.
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          default: []
+          examples: [[Жолоочид залгах, Шалтгааныг бичих]]
         match:
           type: string
           enum: [all, any]
@@ -14771,6 +14867,15 @@ components:
           minLength: 1
           maxLength: 300
           examples: ['{unit} машин {place} орчимд {speed} км/ц явж байна']
+        steps:
+          description: Анхааруулга ирэхэд хийх алхмууд, дарааллаараа. Ижил алхам давхардахгүй.
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          examples: [[Жолоочид залгах, Шалтгааныг бичих]]
         match:
           type: string
           enum: [all, any]

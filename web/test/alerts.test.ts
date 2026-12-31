@@ -10,6 +10,7 @@ import {
   whenText,
 } from '@/alerts/alert-list';
 import { type AlertGroup, groupMembers } from '@/alerts/alert-groups-api';
+import { cleanSteps, stepsError } from '@/alerts/steps-text';
 import { AlertDetail } from '@/alerts/alert-detail-api';
 import { acknowledgeAlerts, type Alert, listAlerts } from '@/alerts/alerts-api';
 import {
@@ -201,5 +202,18 @@ describe('API', () => {
   it('танихгүй нөхцөлтэй хуучин дүрэм дэлгэрэнгүйг унагахгүй', () => {
     const d = { ...alert('a', 1), match: 'all', conditions: [{ type: 'шинэ' }], can_act: true, actions: [] };
     expect(AlertDetail.parse(d).conditions).toEqual([]);
+  });
+});
+
+describe('арга хэмжээний алхам', () => {
+  it('хоосон мөр, захын зайг хаяна', () => {
+    expect(cleanSteps([' Залгах ', '', '  ', 'Бичих'])).toEqual(['Залгах', 'Бичих']);
+  });
+  it('тоо, урт, давхардал', () => {
+    expect(stepsError(['а', '', 'б'])).toBeUndefined();
+    expect(stepsError(Array.from({ length: 11 }, (_, i) => String(i)))).toBeDefined();
+    expect(stepsError(['х'.repeat(200)])).toBeUndefined();
+    expect(stepsError(['х'.repeat(201)])).toBeDefined();
+    expect(stepsError(['а', ' а '])).toBeDefined();
   });
 });
