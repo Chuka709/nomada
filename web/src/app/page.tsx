@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-// Шат 0: нүүр хуудас = газрын зураг.
+// Нүүр хуудас: юунд анхаарахыг нэг дор харуулна.
 export default function Home(): never {
-  redirect('/map');
+  redirect('/today');
 }
