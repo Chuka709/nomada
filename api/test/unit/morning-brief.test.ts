@@ -31,6 +31,11 @@ describe('агуулга', () => {
     ]);
     expect(t.link.url).toBe('https://w/today');
   });
+  it('шалгаж чадаагүйг анхаарах зүйлд тоолохгүй', () => {
+    const subject = (c: object) => composeBrief(brief(c), 'https://w').subject;
+    expect(subject({ silent: { unknown: true } })).toBe('Өглөөний мэдээ: машинуудыг шалгаж чадсангүй');
+    expect(subject({ silent: { unknown: true }, orders: { total: 1, machines: 0, units: [] } })).toBe('Өглөөний мэдээ: анхаарах 1 зүйл');
+  });
   it('хариуцагчгүй, машингүй захиалга, шалгаж чадаагүй', () => {
     expect(lines({ alerts: { total: 1, critical: 0, unassigned: 1, owners: [] }, orders: { total: 1, machines: 0, units: [] }, silent: { unknown: true } })).toEqual([
       'Анхааруулга: 1 шийдээгүй. Хариуцагч томилоогүй', 'Захиалга: 1 хоцорсон', 'Машинууд холбоотой эсэхийг шалгаж чадсангүй',

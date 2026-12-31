@@ -379,6 +379,7 @@
 "Үүсгэсэн#огноо": "Created",
 "үгүй": "no",
 "Өглөөний мэдээ: анхаарах {0} зүйл": "Morning brief: items to check: {0}",
+"Өглөөний мэдээ: машинуудыг шалгаж чадсангүй": "Morning brief: could not check the vehicles",
 "Өгөгдлөө татах": "Download your data",
 "Өгөгдөл устахад 7 хүрэхгүй хоног үлдлээ": "Less than 7 days until your data is deleted",
 "Өдрөөр": "By day",

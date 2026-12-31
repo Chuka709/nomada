@@ -38,6 +38,7 @@ const all = (language: string): Text[] => {
     composeSupport(SupportMail.parse({ ...m, kind: 'reply', ticket_id: 'k', number: 7, subject: 'Help', category: 'other', urgent: false, user_name: 'Bat' }), 'w'),
     composeBrief(MorningBrief.parse({ ...m, day: '2027-01-10', chat_id: null, content: BRIEF }), 'w'),
     composeBrief(MorningBrief.parse({ ...m, day: '2027-01-10', chat_id: null, content: { alerts: { total: 1, critical: 0, unassigned: 1, owners: [] }, silent: { unknown: true } } }), 'w'),
+    composeBrief(MorningBrief.parse({ ...m, day: '2027-01-10', chat_id: null, content: { silent: { unknown: true } } }), 'w'),
     closing('closed'), closing('reminder'), closing('deleted'),
   ];
 };

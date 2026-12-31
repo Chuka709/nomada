@@ -272,7 +272,9 @@ export function composeBrief(m: MorningBrief, webUrl: string): Text {
   }
   if (licences) lines.push(line(t('Жолоочийн үнэмлэх: {0} хугацаа дууссан', licences.total), licences));
   if (documents) lines.push(line(t('Машины баримт: {0} хугацаа дууссан', documents.total), documents));
-  const title = t('Өглөөний мэдээ: анхаарах {0} зүйл', lines.length);
+  // Шалгаж чадаагүй нь анхаарах зүйл биш.
+  const found = lines.length - (silent && 'unknown' in silent ? 1 : 0);
+  const title = found > 0 ? t('Өглөөний мэдээ: анхаарах {0} зүйл', found) : t('Өглөөний мэдээ: машинуудыг шалгаж чадсангүй');
   return {
     subject: title,
     title,
