@@ -7742,3 +7742,180 @@ label.rt-free__row {
     padding-block: var(--space-3);
   }
 }
+
+/* «Цаг ухраах»: газрын зургийн доод талд өдөр, цагийн гулсуур, тэр агшны тоо. */
+.moment {
+  position: absolute;
+  left: var(--space-3);
+  right: 56px;
+  bottom: var(--space-6, 24px);
+  z-index: 6;
+  display: grid;
+  gap: var(--space-3);
+  max-width: 980px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+}
+.moment__bar,
+.moment__day,
+.moment__slide,
+.moment__sum,
+.moment__who,
+.moment__acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.moment__bar h1 {
+  margin: 0 var(--space-2) 0 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+.moment__day {
+  gap: 0;
+}
+.moment__day .nm-input {
+  width: 150px;
+}
+.moment__find {
+  width: 200px;
+  margin-left: auto;
+}
+.moment__time {
+  min-width: 72px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  text-align: center;
+}
+.moment__track {
+  flex: 1;
+  min-width: 0;
+  margin-left: var(--space-2);
+}
+.moment__track input {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+.moment__hours {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.moment__sum {
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  min-height: 24px;
+  font-size: 14px;
+}
+.moment__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.moment__count i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.moment__count i[data-status='moving'] {
+  background: var(--status-moving);
+}
+.moment__count i[data-status='idle'] {
+  background: var(--status-idle);
+}
+.moment__count i[data-status='stopped'] {
+  background: var(--status-stopped);
+}
+.moment__count i[data-status='no_gps'] {
+  background: var(--status-no-gps);
+}
+.moment__count i[data-status='offline'] {
+  background: var(--status-offline);
+}
+.moment__count i[data-status='none'] {
+  border: 1.5px solid var(--ink-muted);
+  background: none;
+}
+.moment__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.moment__card p {
+  grid-column: 1;
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.moment__who {
+  flex-wrap: wrap;
+}
+.moment__acts {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+@media (max-width: 640px) {
+  .moment {
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: var(--space-2);
+    padding: var(--space-3);
+  }
+  .moment__bar {
+    flex-wrap: wrap;
+  }
+  .moment__bar h1 {
+    flex: 1;
+  }
+  .moment__now {
+    order: 1;
+  }
+  .moment__day {
+    order: 2;
+    flex: 1 1 100%;
+  }
+  .moment__day .nm-input {
+    flex: 1;
+    width: auto;
+  }
+  .moment__find {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    margin: 0;
+  }
+  /* Машин сонгосон үед самбар зургийг хэт халхлахгүй. */
+  .moment:has(.moment__card) :is(h1, .moment__now, .moment__find) {
+    display: none;
+  }
+  .moment__slide {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .moment__track {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .moment__track input {
+    height: 44px;
+  }
+  .moment__card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .moment__acts {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}

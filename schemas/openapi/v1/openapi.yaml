@@ -2404,6 +2404,48 @@ paths:
         '429':
           $ref: './components/common.yaml#/components/responses/TooManyRequests'
 
+  /states/at:
+    get:
+      tags: [States]
+      operationId: listStatesAt
+      summary: Өнгөрсөн нэг агшны төлөв
+      description: |
+        Хэрэглэгчийн харж болох бүх машин `at` агшинд хаана, ямар төлөвтэй байсныг түүхээс гаргана. Дүрэм нь `listStates`-тай ижил:
+        `connection.status`, `moving`, `gps_lost`-ийг тэр агшны байдлаар тооцно. `last_message_at` нь төхөөрөмжийн цаг тул сүлжээгүй
+        үед хуримтлуулж хожим илгээсэн бичлэг ч орно. Тэр агшнаас өмнөх 7 хоногт бичлэггүй машин `never_connected`, байршилгүй ирнэ.
+        Жолооч, мэдрэгчийн утга, хаяг ирэхгүй. API түлхүүрээр дуудахгүй.
+      security:
+        - OAuth2: [states:read]
+      parameters:
+        - name: at
+          in: query
+          required: true
+          description: Агшин (RFC 3339). Ирээдүйн цаг болохгүй.
+          schema:
+            type: string
+            format: date-time
+        - $ref: './components/common.yaml#/components/parameters/After'
+        - $ref: './components/common.yaml#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatePage'
+        '400':
+          $ref: './components/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './components/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './components/common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './components/common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: './components/common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Түүхийн сан түр боломжгүй — дахин оролдоно уу.
+
   /states/inactive:
     get:
       x-api-key-scope: states:read

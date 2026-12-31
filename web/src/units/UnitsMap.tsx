@@ -282,6 +282,9 @@ export default function UnitsMap({
               <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/multi">
                 {t('Зэрэг харах')}
               </Link>
+              <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/moment">
+                {t('Цаг ухраах')}
+              </Link>
             </Sheet>
           </div>
         )}

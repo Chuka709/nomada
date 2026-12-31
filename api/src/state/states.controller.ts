@@ -15,7 +15,9 @@ import {
 import { z } from 'zod';
 import { AllowApiKey, reads } from '../auth/api-key';
 import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal';
+import { ClickHouseUnavailableError } from '../clickhouse/clickhouse-client';
 import { DatabaseService } from '../db/database.service';
+import { historyError } from '../history/history-error';
 import { ClickHouseStates } from './clickhouse-states';
 import { LatestSensors, type SensorValues } from './latest-sensors';
 import { loadDrivers, MAX_ADDRESS_UNITS, withAddresses, withDriver } from './state-extras';
@@ -65,6 +67,14 @@ function checkAddressPage(q: { address: boolean; limit: number }): void {
     throw new BadRequestException(`limit: address=true үед ${String(MAX_ADDRESS_UNITS)}-аас ихгүй`);
   }
 }
+
+const AtQuery = z.object({
+  at: z.iso.datetime({ offset: true }),
+  after: z.string().max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(1000).default(100),
+});
+/** Хөтчийн цаг бага зэрэг түрүүлж явж болно. */
+const CLOCK_SKEW_MS = 5 * 60_000;
 
 const InactiveQuery = ListQuery.extend({
   inactive_days: z.coerce.number().int().min(1).max(365).default(3),
@@ -243,6 +253,37 @@ export class StatesController {
     return {
       data: parsed.data.address ? await withAddresses(this.db, p.tenantId, data) : data,
       next_cursor: rows.length > limit && last !== undefined ? encodeCursor(last) : null,
+    };
+  }
+
+  /** OpenAPI `listStatesAt`: өнгөрсөн нэг агшинд машин бүр хаана, ямар төлөвтэй байсан (түүхээс, `listStates`-тай ижил дүрмээр). */
+  @SupportView()
+  @Get('states/at')
+  @Header('Cache-Control', 'no-store')
+  async at(@CurrentPrincipal() p: Principal, @Query() query: unknown): Promise<{ data: UnitState[]; next_cursor: string | null }> {
+    if (!p.permissions.includes('positions.view')) throw new ForbiddenException();
+    const parsed = AtQuery.safeParse(query);
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.path.join('.')).join(', '));
+    const { after, limit } = parsed.data;
+    const at = Date.parse(parsed.data.at);
+    if (at > Date.now() + CLOCK_SKEW_MS) throw new BadRequestException('at: ирээдүйн цаг');
+    const rows = await this.db.withTenant(p.tenantId, (tx) =>
+      tx.query<{ id: string; ignition_sensor: string }>(PAGE_SQL, [
+        p.tenantId, p.userId, null, after === undefined ? null : decodeCursor(after), limit + 1,
+      ]),
+    );
+    const units = rows.slice(0, limit);
+    let raw: RawState[];
+    try {
+      raw = await this.history.getManyAt(p.tenantId, units.map((u) => u.id), at);
+    } catch (err) {
+      if (err instanceof ClickHouseUnavailableError) throw historyError(err, this.log);
+      throw err;
+    }
+    const last = units.at(-1);
+    return {
+      data: units.map((u, i) => withSensor(toUnitState(u.id, raw[i] ?? { pos: null, seenMs: null }, at), u)),
+      next_cursor: rows.length > limit && last !== undefined ? encodeCursor(last.id) : null,
     };
   }
 

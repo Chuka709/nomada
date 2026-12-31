@@ -66,6 +66,7 @@ export default function TrackPanel({
   unitId,
   unitName,
   map,
+  startAt,
   lastFix,
   onShown,
   onAuthRequired,
@@ -74,6 +75,8 @@ export default function TrackPanel({
   unitId: string;
   unitName: string | null;
   map: MlMap | null;
+  /** Өнөөдрийн оронд энэ агшны өдрийг харуулж, тоглуулагчийг энэ агшнаас эхлүүлнэ (мс). */
+  startAt?: number;
   /** Байршилтай сүүлийн бичлэгийн цаг (мс); мэдэгдэхгүй бол null. */
   lastFix: () => number | null;
   /** Зам зурагдаж, газрын зураг замын хүрээ рүү очсон. */
@@ -82,7 +85,7 @@ export default function TrackPanel({
   onClose: () => void;
 }) {
   const id = useId();
-  const [query, setQuery] = useState<Query>({ preset: 'today', day: null, match: false });
+  const [query, setQuery] = useState<Query>({ preset: 'today', day: startAt ?? null, match: false });
   const [load, setLoad] = useState<Load>({ kind: 'loading', n: 0 });
   const layer = useRef<TrackLayer | null>(null);
   const [match, setMatch] = useState<Match>({ kind: 'off' });
@@ -177,7 +180,9 @@ export default function TrackPanel({
     }).then(
       (tr) => {
         if (ctl.signal.aborted) return;
-        setCursor(tr.length > 0 ? (tr.t[0] ?? 0) : 0);
+        const first = tr.t[0] ?? 0;
+        const wanted = startAt !== undefined && query.day === startAt ? startAt : first;
+        setCursor(tr.length > 0 ? Math.min(Math.max(wanted, first), tr.t[tr.length - 1] ?? first) : 0);
         setLoad({ kind: 'ready', track: tr });
         if (query.match && tr.length > 1) startMatch(tr);
       },
@@ -193,7 +198,7 @@ export default function TrackPanel({
     return () => {
       ctl.abort();
     };
-  }, [unitId, query, setCursor, startMatch, onAuthRequired]);
+  }, [unitId, query, startAt, setCursor, startMatch, onAuthRequired]);
 
   const show = (next: Pick<Query, 'preset' | 'day'>): void => {
     // Тааруулах горим асаалттай байсан бол шинэ замд үргэлжилнэ.
