@@ -3,7 +3,8 @@ import { t } from '@/i18n/t';
 import { valueText } from '@/sensors/sensor-form';
 import { localUnit, speedText as speed } from '@/ui/units';
 import type { AlertGroup, AlertGroupPage } from './alert-groups-api';
-import type { Action, Alert, AlertSensor } from './alerts-api';
+import type { Action } from './alert-detail-api';
+import type { Alert, AlertSensor } from './alerts-api';
 import { dateTime, userZone } from '@/ui/zone';
 import { durationText } from './rule-form';
 

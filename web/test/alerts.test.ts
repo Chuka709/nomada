@@ -10,7 +10,8 @@ import {
   whenText,
 } from '@/alerts/alert-list';
 import { type AlertGroup, groupMembers } from '@/alerts/alert-groups-api';
-import { acknowledgeAlerts, type Alert, AlertDetail, listAlerts } from '@/alerts/alerts-api';
+import { AlertDetail } from '@/alerts/alert-detail-api';
+import { acknowledgeAlerts, type Alert, listAlerts } from '@/alerts/alerts-api';
 import {
   addPopups,
   AUTO_HIDE_MS,
