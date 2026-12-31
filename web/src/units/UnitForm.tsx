@@ -61,6 +61,8 @@ type Loaded = {
 
 export default function UnitForm({ unitId }: { unitId: string | null }) {
   const router = useRouter();
+  // Засаж дуусаад машиныхаа хуудас руу буцна.
+  const back = unitId ? `/units/${unitId}` : '/units';
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [v, setV] = useState<FormValues>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
@@ -151,14 +153,14 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
     }
     const body = diffPayload(p.body, loaded.initial);
     if (!body) {
-      router.push('/units');
+      router.push(back);
       return;
     }
     setSaving(true);
     setSaveError(null);
     try {
       await saveUnit(unitId, body);
-      router.push('/units');
+      router.push(back);
       router.refresh();
     } catch (err) {
       if (err instanceof UnitSaveError && err.status === 401) {
@@ -180,8 +182,14 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
           <span className="nm-crumbs" aria-label={t('Зам#хуудас')}>
             <Link href="/units">{t('Машинууд')}</Link>
             <span aria-hidden="true">/</span>
+            {unitId && loaded && (
+              <>
+                <Link href={back}>{loaded.values.name}</Link>
+                <span aria-hidden="true">/</span>
+              </>
+            )}
           </span>{' '}
-          {unitId && loaded ? loaded.values.name : title}
+          {title}
         </h1>
       </div>
 
@@ -561,7 +569,7 @@ export default function UnitForm({ unitId }: { unitId: string | null }) {
             {t('Улаанаар тэмдэглэсэн талбаруудыг засна уу')}
           </span>
         ) : null}
-        <Link href="/units" className="nm-btn nm-btn--secondary">
+        <Link href={back} className="nm-btn nm-btn--secondary">
           {t('Цуцлах')}
         </Link>
         <button type="submit" className="nm-btn nm-btn--primary" disabled={!loaded || saving}>

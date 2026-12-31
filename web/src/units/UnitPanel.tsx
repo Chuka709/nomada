@@ -165,7 +165,9 @@ export default function UnitPanel({
       <header className="nm-panel__header">
         <UnitBadge icon={iconOf(info)} color={info?.color} status={status} course={pos?.course_deg ?? 0} />
         <div className="unit-panel__name">
-          <h2 className="nm-panel__title">{name}</h2>
+          <h2 className="nm-panel__title">
+            <Link href={`/units/${unitId}`}>{name}</Link>
+          </h2>
           {info?.plate_number && info.plate_number !== name && <p className="nm-muted nm-num">{info.plate_number}</p>}
         </div>
         <button

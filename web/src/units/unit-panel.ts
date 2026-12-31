@@ -11,8 +11,9 @@ export interface DaySummary {
   drivingMs: number;
 }
 export function daySummary(tr: Track): DaySummary {
-  const stats = trackStats(tr);
-  return { km: stats.distanceKm, drivingMs: drivingMs(stats, findStops(tr)) };
+  const stops = findStops(tr);
+  const stats = trackStats(tr, stops);
+  return { km: stats.distanceKm, drivingMs: drivingMs(stats, stops) };
 }
 
 /** Ижил зүйлийг хэмжих мэдрэгч тохируулсан бол түүхий параметрийг давхар харуулахгүй. */

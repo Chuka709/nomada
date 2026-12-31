@@ -273,7 +273,7 @@ export default function CopySettings({ unitId }: { unitId: string }) {
             {error}
           </span>
         )}
-        <Link href={`/units/${unitId}`} className="nm-btn nm-btn--secondary">
+        <Link href={`/units/${unitId}/edit`} className="nm-btn nm-btn--secondary">
           {tr('Болих')}
         </Link>
         <button

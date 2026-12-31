@@ -64,7 +64,7 @@ export default function SensorEditor({ unitId, sensorId }: { unitId: string; sen
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const listId = useId();
-  const back = `/units/${unitId}`;
+  const back = `/units/${unitId}/edit`;
 
   useEffect(() => {
     let gone = false;

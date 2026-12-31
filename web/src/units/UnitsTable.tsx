@@ -493,13 +493,9 @@ function Row({
             <UnitBadge icon={iconOf(rec)} color={rec.color} status={glyph} course={r.course} size="sm" />
           ) : null}
           <span>
-            {canEdit ? (
-              <Link href={`/units/${rec.id}`} className="units-page__name">
-                {rec.name}
-              </Link>
-            ) : (
-              rec.name
-            )}
+            <Link href={`/units/${rec.id}`} className="units-page__name">
+              {rec.name}
+            </Link>
             {rec.plate_number && rec.plate_number !== rec.name ? (
               <small className="nm-num">{rec.plate_number}</small>
             ) : null}
