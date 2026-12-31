@@ -14,6 +14,7 @@ import type { RouteRow } from './route-tables';
 import type { Points } from './segments';
 import type { AssignmentRow, ChatRow } from './driver-tables';
 import { type ReportZone, visitFinder } from './signals';
+import { idleCostText, idleFuel, withIdleCost } from './idle-cost';
 import { type AlertRow, localRow, type ReportUnit, type Row, type TableDef, tableDefs, type TableKey, Totals, unitRows } from './tables';
 import { addDays, dayStarts, Zone } from './zone';
 
@@ -118,6 +119,9 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
   const t = translator(job.language);
   const m = job.measures;
   const defs = tableDefs(t, m);
+  const fuel = idleFuel(job.options);
+  const costed = fuel && withIdleCost(defs.engine_hours, fuel, t);
+  if (costed) defs.engine_hours = costed.def;
   const scope = scopeText(job.scope_label, t);
   const days = dayStarts(zone, job.from_date, job.to_date);
   const from = days[0] ?? 0;
@@ -206,7 +210,7 @@ export async function runReport(job: ReportJob, io: ReportIo, keys: string[], o:
       await addresses.fill(rows);
       for (const w of writers) {
         const list = rows[w.key] ?? [];
-        await w.add(list);
+        await w.add(costed && w.key === 'engine_hours' ? list.map(costed.row) : list);
         charts.add(w.key, unit.id, list);
       }
       sensorCharts.add(unit.name, sensors);
@@ -288,7 +292,11 @@ const ABOUT: [TableKey, (job: ReportJob, t: T) => string][] = [
   ['speeding', (j, t) => t('{0}-ээс дээш, дор хаяж 2 дараалсан цэг.', speedText(j.options.speed_limit_kmh, j.measures, t))],
   ['geofence_visits', (j, t) =>
       `${j.options.geofence_ids.length > 0 ? t('Сонгосон {0} геозон.', j.options.geofence_ids.length) : t('Бүх геозон.')} ${t('Геозоны хилээс 50 метрээс цааш гарсан үед «гарсан» гэж үзнэ. Хоёр цэгийн хооронд дайраад өнгөрснийг илрүүлэхгүй.')}`],
-  ['engine_hours', (_, t) => t('Асаалтын мэдрэгчээр. Мэдээлэл 5 минутаас удаан тасарсан үеийг оруулаагүй. Сул зогсолт: асаалттай мөртлөө 30 секундээс удаан зогссон.')],
+  ['engine_hours', (j, t) => {
+    const fuel = idleFuel(j.options);
+    const base = t('Асаалтын мэдрэгчээр. Мэдээлэл 5 минутаас удаан тасарсан үеийг оруулаагүй. Сул зогсолт: асаалттай мөртлөө 30 секундээс удаан зогссон.');
+    return fuel ? `${base} ${idleCostText(fuel, t)}` : base;
+  }],
   ['connection', (_, t) => t('Явж байхад 5 минут, зогсож байхад 2 цаг ба түүнээс удаан байршил ирээгүй үе.')],
   ['events', (_, t) => t('Анхааруулгын дүрмээр бүртгэгдсэн үйл явдал.')],
   ['last_data', (_, t) => t('Тайлангийн хугацааны доторх сүүлийн байршил.')],

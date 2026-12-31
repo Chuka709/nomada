@@ -37,6 +37,8 @@ const Job = z.object({
 export const ReportOptions = z.object({
   name: z.string().optional(),
   speed_limit_kmh: z.number().default(80),
+  idle_fuel_lph: z.number().nullish(),
+  fuel_price: z.number().nullish(),
   geofence_ids: z.array(z.string()).default([]),
 });
 /** `language`, `measures` — захиалагчийн хэл, нэгж, эхлэх үед нь (ADR-0032, ADR-0035). */

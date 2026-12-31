@@ -13654,6 +13654,18 @@ components:
           maximum: 200
           default: 80
           description: "`speeding` хүснэгтэд: үүнээс дээш хурдтай, дор хаяж 2 дараалсан цэг."
+        idle_fuel_lph:
+          type: [number, 'null']
+          minimum: 0.1
+          maximum: 100
+          default: null
+          description: "`engine_hours` хүснэгтэд: сул зогсолтод цагт зарцуулах литр. Өгвөл түлшний багана нэмэгдэнэ."
+        fuel_price:
+          type: [number, 'null']
+          minimum: 1
+          maximum: 1000000
+          default: null
+          description: Литрийн үнэ, төгрөг. `idle_fuel_lph`-тэй хамт өгвөл зардлын багана нэмэгдэнэ.
         geofence_ids:
           type: array
           maxItems: 500
@@ -13690,7 +13702,7 @@ components:
         order:
           type: object
           description: Энэ тайланг дахин гаргах сонголт. Хуваарьт тайланд бүлэг биш, тухайн үеийн машинууд нь байна.
-          required: [scope, speed_limit_kmh, geofence_ids]
+          required: [scope, speed_limit_kmh, idle_fuel_lph, fuel_price, geofence_ids]
           properties:
             scope:
               type: object
@@ -13708,6 +13720,10 @@ components:
                     $ref: './components/common.yaml#/components/schemas/Uuid'
             speed_limit_kmh:
               type: integer
+            idle_fuel_lph:
+              type: [number, 'null']
+            fuel_price:
+              type: [number, 'null']
             geofence_ids:
               type: array
               items:
@@ -13785,6 +13801,18 @@ components:
           minimum: 5
           maximum: 200
           default: 80
+        idle_fuel_lph:
+          type: [number, 'null']
+          minimum: 0.1
+          maximum: 100
+          default: null
+          description: "`engine_hours` хүснэгтэд: сул зогсолтод цагт зарцуулах литр. Өгвөл түлшний багана нэмэгдэнэ."
+        fuel_price:
+          type: [number, 'null']
+          minimum: 1
+          maximum: 1000000
+          default: null
+          description: Литрийн үнэ, төгрөг. `idle_fuel_lph`-тэй хамт өгвөл зардлын багана нэмэгдэнэ.
         geofence_ids:
           type: array
           maxItems: 500
@@ -14101,7 +14129,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/ReportSelection'
         - type: object
-          required: [id, name, period, speed_limit_kmh, geofence_ids, author, can_edit, updated_at]
+          required: [id, name, period, speed_limit_kmh, idle_fuel_lph, fuel_price, geofence_ids, author, can_edit, updated_at]
           properties:
             id:
               $ref: './components/common.yaml#/components/schemas/Uuid'

@@ -146,6 +146,18 @@ describe('нэр, дахин гаргах сонголт', () => {
     const list = ((await api.get(RUNS, boss)).json() as { data: RunView[] }).data;
     expect(list.map((r) => r.name)).toEqual([null, 'Арваннэгдүгээр сар']);
   });
+  it('сул зогсолтын норм, үнэ: багана нэмэгдэж, дахин гаргахад хадгалагдана; өөр хүснэгтэд, нормгүй бол үгүй', async () => {
+    const fuel = { idle_fuel_lph: 1.5, fuel_price: 3200 };
+    const a = await create(boss, { tables: ['engine_hours'], ...fuel });
+    expect(a.order).toMatchObject(fuel);
+    expect((await create(boss, { tables: ['summary'], ...fuel })).order).toMatchObject({ idle_fuel_lph: null, fuel_price: null });
+    expect((await create(boss, { tables: ['engine_hours'], fuel_price: 3200 })).order).toMatchObject({ idle_fuel_lph: null, fuel_price: null });
+    await start();
+    const table = (await until(boss, a.id, 'done')).result?.tables[0];
+    expect(table?.columns.map((x) => x.key)).toEqual(expect.arrayContaining(['idle', 'idle_l', 'idle_cost']));
+    const page = (await api.get(`${RUNS}/${a.id}/tables/engine_hours`, boss)).json() as { data: unknown[][] };
+    expect(page.data[0]).toHaveLength(table?.columns.length ?? 0);
+  });
   it('сонголтгүй хуучин тайланг тухайн үеийн машинаар нь', async () => {
     const a = await create(boss);
     await owner.query(`UPDATE report_runs SET options = '{}' WHERE id = $1`, [a.id]);
@@ -179,6 +191,9 @@ describe('загвар', () => {
     expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
     const made = r.json() as T;
     expect(made).toMatchObject({ name: 'Сарын гүйлт', period: 'month', speed_limit_kmh: 80, geofence_ids: [], can_edit: true });
+    expect(made).toMatchObject({ idle_fuel_lph: null, fuel_price: null });
+    const fuel = { idle_fuel_lph: 1.5, fuel_price: 3200 };
+    expect((await api.put(`${URL}/${made.id}`, boss, body({ tables: ['engine_hours'], ...fuel }))).json()).toMatchObject(fuel);
     expect(await list(limited)).toMatchObject([{ id: made.id, can_edit: false }]);
     expect((await api.put(`${URL}/${made.id}`, limited, body({ name: 'x' }))).statusCode).toBe(403);
     expect((await api.delete(`${URL}/${made.id}`, limited)).statusCode).toBe(403);

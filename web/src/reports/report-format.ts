@@ -112,3 +112,19 @@ const ERRORS: Record<string, string> = {
 };
 export const errorText = (code: string | null): string =>
   ERRORS[code ?? ''] ?? t('Системийн алдаа гарлаа. Дахин гаргаад болохгүй бол тусламж аваарай.');
+
+const decimal = (v: string): number =>
+  /^\d+([.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : Number.NaN;
+/** Сул зогсолтын норм, үнэ. Хоосон бол тооцохгүй; үнэ нормгүйгээр утгагүй. Хязгаар нь серверийнхтэй ижил. */
+export function idleFuelOf(
+  lph: string,
+  price: string,
+): { value: { idle_fuel_lph?: number; fuel_price?: number } } | { error: string } {
+  const [noLph, noPrice] = [lph.trim() === '', price.trim() === ''];
+  if (noLph) return noPrice ? { value: {} } : { error: t('Цагт зарцуулах литрээ оруулна уу') };
+  const [l, p] = [decimal(lph), decimal(price)];
+  if (!(l >= 0.1 && l <= 100)) return { error: t('Цагт зарцуулах түлш 0.1–100 литр байна') };
+  if (noPrice) return { value: { idle_fuel_lph: l } };
+  if (!(p >= 1 && p <= 1_000_000)) return { error: t('Литрийн үнэ 1–1 000 000 төгрөг байна') };
+  return { value: { idle_fuel_lph: l, fuel_price: p } };
+}

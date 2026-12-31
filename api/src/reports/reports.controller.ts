@@ -48,7 +48,8 @@ const OPEN_SQL = `SELECT count(*)::int AS n FROM report_runs WHERE tenant_id = $
 const COLS = `id::text AS id, schedule_name, tables, scope_label, cardinality(unit_ids) AS units_total, units_done, from_date::text AS from_date,
     to_date::text AS to_date, timezone, status, attempts, error, result, created_at, finished_at, expires_at, options->>'name' AS name,
     jsonb_build_object('scope', coalesce(options->'scope', CASE WHEN scope_label = 'Бүх машин' THEN '{"all": true}'::jsonb
-        ELSE jsonb_build_object('unit_ids', unit_ids) END), 'speed_limit_kmh', options->'speed_limit_kmh', 'geofence_ids', options->'geofence_ids') AS "order"`;
+        ELSE jsonb_build_object('unit_ids', unit_ids) END), 'speed_limit_kmh', options->'speed_limit_kmh',
+        'idle_fuel_lph', options->'idle_fuel_lph', 'fuel_price', options->'fuel_price', 'geofence_ids', options->'geofence_ids') AS "order"`;
 const INSERT_SQL = `INSERT INTO report_runs (tenant_id, created_by, tables, unit_ids, scope_label, from_date, to_date, timezone, options)
   VALUES ($1, $2, $3, $4::uuid[], $5, $6::date, $7::date, $8, $9::jsonb) RETURNING ${COLS}`;
 const LIST_SQL = `SELECT ${COLS} FROM report_runs WHERE tenant_id = $1 AND created_by = $2 AND expires_at > now()
@@ -70,6 +71,8 @@ const Order = z.object({
     group_ids: z.array(z.string()).default([]),
   }),
   speed_limit_kmh: z.number().nullish().transform((v) => v ?? 80),
+  idle_fuel_lph: z.number().nullish().transform((v) => v ?? null),
+  fuel_price: z.number().nullish().transform((v) => v ?? null),
   geofence_ids: z.array(z.string()).nullish().transform((v) => v ?? []),
 });
 
@@ -187,6 +190,7 @@ export class ReportsController {
         ...(b.name === undefined ? {} : { name: b.name }),
         scope: b.scope,
         ...(b.tables.includes('speeding') ? { speed_limit_kmh: b.speed_limit_kmh } : {}),
+        ...(b.tables.includes('engine_hours') && b.idle_fuel_lph !== null ? { idle_fuel_lph: b.idle_fuel_lph, fuel_price: b.fuel_price } : {}),
         ...(b.tables.includes('geofence_visits') ? { geofence_ids: b.geofence_ids } : {}),
       };
       if (options.geofence_ids?.length) {

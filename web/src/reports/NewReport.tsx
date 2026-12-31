@@ -9,7 +9,7 @@ import { GeofencesError, listGeofences } from '@/geofences/geofence-api';
 import { type BriefUnit, buildTree, type Group, listBriefUnits, listGroups } from '@/units/groups-api';
 import { fromKmh, speedUnit, toKmh } from '@/ui/units';
 import { GOALS, sameTables, type Start, tablesName } from './goals';
-import { dateError, limitError, type Preset, PRESETS, presetDates } from './report-format';
+import { dateError, idleFuelOf, limitError, type Preset, PRESETS, presetDates } from './report-format';
 import {
   createRun,
   myPermissions,
@@ -50,11 +50,13 @@ export function NewReport({
   } | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [error, setError] = useState<{
-    field: 'dates' | 'scope' | 'tables' | 'limit' | 'zones' | 'form';
+    field: 'dates' | 'scope' | 'tables' | 'limit' | 'fuel' | 'zones' | 'form';
     text: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState(() => String(fromKmh(start?.order.speed_limit_kmh ?? 80)));
+  const [lph, setLph] = useState(() => String(start?.order.idle_fuel_lph ?? ''));
+  const [price, setPrice] = useState(() => String(start?.order.fuel_price ?? ''));
   const [allZones, setAllZones] = useState(!start?.order.geofence_ids.length);
   const [askedZones, setZoneIds] = useState<string[]>(start?.order.geofence_ids ?? []);
   const [zones, setZones] = useState<PickOption[] | null>(null);
@@ -160,6 +162,7 @@ export function NewReport({
   );
 
   /** Хугацаанаас бусад сонголт; дутуу бол алдааг талбарынх нь дор харуулна. */
+  const fuel = tables.includes('engine_hours') ? idleFuelOf(lph, price) : { value: {} };
   const selection = (): Omit<TemplateInput, 'name' | 'period'> | null => {
     const bad = ((): NonNullable<typeof error> | null => {
       if (picking && scope.unit_ids.length + scope.group_ids.length === 0) {
@@ -168,13 +171,15 @@ export function NewReport({
       if (tables.length === 0) return { field: 'tables', text: tr('Дор хаяж нэг хүснэгт сонгоно уу') };
       const badLimit = tables.includes('speeding') ? limitError(limit) : null;
       if (badLimit) return { field: 'limit', text: badLimit };
+      if ('error' in fuel) return { field: 'fuel', text: fuel.error };
       if (pickingZones && zoneIds.length === 0) return { field: 'zones', text: tr('Дор хаяж нэг геозон сонгоно уу') };
       return null;
     })();
     setError(bad);
-    if (bad) return null;
+    if (bad || 'error' in fuel) return null;
     return {
       tables,
+      ...fuel.value,
       scope,
       speed_limit_kmh: limitError(limit) ? 80 : toKmh(Number(limit)),
       geofence_ids: pickingZones ? zoneIds : [],
@@ -198,6 +203,8 @@ export function NewReport({
     setTables(TABLES.filter((k) => t.tables.includes(k)));
     setName(t.name);
     setLimit(String(fromKmh(t.speed_limit_kmh)));
+    setLph(String(t.idle_fuel_lph ?? ''));
+    setPrice(String(t.fuel_price ?? ''));
     setAllZones(t.geofence_ids.length === 0);
     setZoneIds(t.geofence_ids);
     setError(null);
@@ -282,6 +289,43 @@ export function NewReport({
               {tr('{0}-ээс дээш', speedUnit())}
             </label>
             {fieldError('limit')}
+          </div>
+        )}
+        {tables.includes('engine_hours') && (
+          <div className="rep-new__option" role="group" aria-labelledby="rep-fuel">
+            <span id="rep-fuel">{tr('Сул зогсолтын зардал тооцох (заавал биш)')}</span>
+            <label className="rep-new__limit">
+              <input
+                className="nm-input nm-num"
+                inputMode="decimal"
+                maxLength={5}
+                aria-invalid={error?.field === 'fuel'}
+                value={lph}
+                onChange={(e) => {
+                  setLph(e.target.value);
+                  setError((x) => (x?.field === 'fuel' ? null : x));
+                }}
+              />
+              {tr('л/цаг, сул ажиллахад зарцуулах түлш')}
+            </label>
+            <label className="rep-new__limit">
+              <input
+                className="nm-input nm-num"
+                inputMode="decimal"
+                maxLength={8}
+                aria-invalid={error?.field === 'fuel'}
+                value={price}
+                onChange={(e) => {
+                  setPrice(e.target.value);
+                  setError((x) => (x?.field === 'fuel' ? null : x));
+                }}
+              />
+              {tr('₮/л, түлшний үнэ')}
+            </label>
+            <span className="nm-field__hint">
+              {tr('Норм нь машин бүрд өөр бол бүлгээр нь тусдаа тайлан гаргаж, загвар болгон хадгална уу')}
+            </span>
+            {fieldError('fuel')}
           </div>
         )}
         {tables.includes('geofence_visits') && (
