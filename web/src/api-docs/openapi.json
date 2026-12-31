@@ -2304,7 +2304,7 @@
       "format": "date-time"
      },
      "location": {
-      "description": "Эхэлсэн байрлал. null — мэдэгдэхгүй (GPS бариагүй байхад SOS дарсан).",
+      "description": "Эхэлсэн байршил. null — мэдэгдэхгүй (GPS бариагүй байхад SOS дарсан).",
       "type": [
        "object",
        "null"
@@ -2830,7 +2830,7 @@
        "object",
        "null"
       ],
-      "description": "Илгээж буй төхөөрөмжийн байршил. Өгөөгүй бол машины тухайн үеийн байрлал.",
+      "description": "Илгээж буй төхөөрөмжийн байршил. Өгөөгүй бол машины тухайн үеийн байршил.",
       "additionalProperties": false,
       "required": [
        "lat",

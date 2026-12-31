@@ -5,6 +5,7 @@ import { t as tr } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 import { ReportCharts } from './ReportCharts';
 import ReportMap, { type Focus } from './ReportMap';
+import { zoneLabel } from '@/ui/zone';
 import { cellText, dateTime, errorText, isNumeric, number, period, pointOf, scopeText } from './report-format';
 import { downloadFile, getPage, type ReportPage, type ReportRun, type ReportTable } from './reports-api';
 
@@ -64,7 +65,7 @@ export function ReportResult({
               '{0} · {1} машин · {2}{3}',
               period(run),
               number(run.units_total, 0),
-              run.timezone,
+              zoneLabel(run.timezone, Date.parse(run.created_at)),
               run.schedule_name !== null && tr(' · «{0}» хуваариар', run.schedule_name),
             )}
           </p>

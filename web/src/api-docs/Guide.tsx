@@ -12,7 +12,7 @@ import { pagingSamples, syncSamples } from './recipes';
 
 const SCOPES: Record<string, string> = {
   'units:read': 'Машин, бүлэг',
-  'states:read': 'Машины сүүлийн байрлал, төлөв',
+  'states:read': 'Машины сүүлийн байршил, төлөв',
   'tracks:read': 'Явсан зам',
   'trips:read': 'Аялал, зогсоол',
   'events:read': 'Анхааруулга',
@@ -22,7 +22,7 @@ const SCOPES: Record<string, string> = {
   'orders:read': 'Захиалга унших',
   'orders:write': 'Захиалга үүсгэх, засах, цуцлах',
 };
-export const ABOUT = 'GPS байрлал, аялал, анхааруулга, захиалгыг өөрийн системтэй холбох заавар';
+export const ABOUT = 'GPS байршил, аялал, анхааруулга, захиалгыг өөрийн системтэй холбох заавар';
 export const PROBLEM = {
   type: 'about:blank',
   title: 'Forbidden',
@@ -41,7 +41,7 @@ export function Guide({ base, say }: { base: string; say: Say }) {
       <h1>{say('Nomada API')}</h1>
       <p className="dv-lead">
         {say(
-          'Машины байрлал, явсан зам, аялал, анхааруулгыг өөрийн системд аваарай. Захиалгаа Nomada руу илгээгээрэй.',
+          'Машины байршил, явсан зам, аялал, анхааруулгыг өөрийн системд аваарай. Захиалгаа Nomada руу илгээгээрэй.',
         )}
       </p>
 

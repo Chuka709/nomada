@@ -500,7 +500,9 @@ function Row({
             ) : (
               rec.name
             )}
-            {rec.plate_number ? <small className="nm-num">{rec.plate_number}</small> : null}
+            {rec.plate_number && rec.plate_number !== rec.name ? (
+              <small className="nm-num">{rec.plate_number}</small>
+            ) : null}
             {rec.tags && rec.tags.length > 0 && (
               <span className="nm-tags units-page__tags">
                 {rec.tags.map((x) => (

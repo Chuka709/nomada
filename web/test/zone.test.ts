@@ -83,7 +83,7 @@ describe('цаг харуулах газрууд сонгосон бүсээр',
       from: new Date('2026-12-23T17:00:00Z'),
       to: new Date('2026-12-23T18:00:00Z'),
     });
-    expect(fmtTime(NIGHT.getTime())).toMatch(/^\d\d\/\d\d \d\d:\d\d$/);
+    expect(fmtTime(NIGHT.getTime())).toMatch(/^\d\d-\d\d \d\d:\d\d$/);
   });
   it('тайлангийн өдөр, үнэмлэх, ажлын хугацаа байгууллагын өдрөөр', () => {
     expect(presetDates('yesterday', NIGHT, UB)).toEqual({ from: '2026-12-24', to: '2026-12-24' });

@@ -96,13 +96,16 @@ export function matchPlaces(list: readonly Place[], q: string): Place[] {
     .sort((a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
 }
 
+/** Монголын 8 оронтой дугаарыг ижил хэлбэрт: «99112233», «9911 2233» → «9911-2233»; бусдыг бичсэнээр нь. */
+const phoneLabel = (p: string): string => p.replace(/^(\d{4})[\s-]?(\d{4})$/, '$1-$2');
+
 /** «7700-0000, 9911-2233» → дугаар бүр тусдаа залгах холбоостой. */
 export const phoneNumbers = (text: string): { label: string; href: string }[] =>
   text
     .split(/[,;/]/)
     .map((p) => p.trim())
     .filter((p) => /\d/.test(p))
-    .map((label) => ({ label, href: `tel:${label.replace(/[^\d+]/g, '')}` }));
+    .map((p) => ({ label: phoneLabel(p), href: `tel:${p.replace(/[^\d+]/g, '')}` }));
 
 /** «47.9184, 106.9177» (Google Maps-ийн хуулдаг дараалал) → байршил; буруу бол `null`. */
 export function parseCoordinates(text: string): { lat: number; lon: number } | null {

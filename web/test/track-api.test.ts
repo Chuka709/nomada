@@ -1,3 +1,4 @@
+import { drivingMs } from '../src/track/format';
 import { describe, expect, it, vi } from 'vitest';
 import {
   dayOf,
@@ -165,4 +166,9 @@ describe('dayOf', () => {
     expect(old.to.toISOString()).toBe('2026-12-15T16:00:00.000Z');
     expect(dayOf(now.getTime(), now, tz).to).toEqual(now);
   });
+});
+
+it('явсан хугацаанд зогсолт орохгүй', () => {
+  expect(drivingMs({ durationMs: 60_000 }, [{ start: 0, end: 20_000 }])).toBe(40_000);
+  expect(drivingMs({ durationMs: 10 }, [{ start: 0, end: 20 }])).toBe(0);
 });
