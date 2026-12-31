@@ -248,7 +248,7 @@ describe('/admin/v1/tenants', () => {
     idp.users.clear();
   });
 
-  it('анхны эзэн: зөвхөн super_admin; үүрэгтэй нь үүсэж, хоёр шатлалттай урина; буруу хаягийг солино; эзэнтэйд хаалттай', async () => {
+  it('анхны эзэн: зөвхөн super_admin; үүрэгтэй нь үүсэж, нууц үг тавих холбоос очно; буруу хаягийг солино; эзэнтэйд хаалттай', async () => {
     const { id } = (await call('POST', '/admin/v1/tenants', STAFF.super.sub, { name: 'TN эзэн', unit_limit: 1, modules: [], reason: 'гэрээ #78' })).json<{ id: string }>();
     created.push(id);
     const invite = (email: string, who: string = STAFF.super.sub) =>
@@ -261,9 +261,9 @@ describe('/admin/v1/tenants', () => {
     // Тасарсныг дахин дуудахад гүйцнэ; хаягаа зассан бол өмнөх бүртгэл Keycloak-аас ч арилна.
     expect((await invite('A@tn.test')).json()).toMatchObject({ email_sent: true });
     expect((await invite('b@tn.test')).statusCode).toBe(201);
-    const both = ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'];
+    const password = ['UPDATE_PASSWORD'];
     expect([...idp.users.values()]).toMatchObject([
-      { username: 'b@tn.test', requiredActions: both, links: [both], attributes: { tenant_id: [id], organization: ['TN эзэн'] } },
+      { username: 'b@tn.test', requiredActions: password, links: [password], attributes: { tenant_id: [id], organization: ['TN эзэн'] } },
     ]);
     const rows = await owner(async (c) =>
       (

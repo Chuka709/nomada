@@ -1,8 +1,13 @@
-// Хоёр шатлалт нэвтрэлт (M09, ADR-0038): өөрийн төлөв, байгууллагын бодлого.
+// Хоёр шатлалт нэвтрэлт (M09, ADR-0038, 0048): өөрийн төлөв, байгууллагын бодлого.
 import { z } from 'zod';
 import { call, json, parse } from '@/geofences/geofence-api';
 
-const MyMfa = z.object({ enabled: z.boolean().nullable(), required: z.boolean() });
+const MyMfa = z.object({
+  enabled: z.boolean().nullable(),
+  required: z.boolean(),
+  // Хуучин API-д байхгүй.
+  recommended: z.boolean().default(false),
+});
 export type MyMfa = z.infer<typeof MyMfa>;
 const Policy = z.object({ everyone: z.boolean(), remaining: z.number() });
 export type MfaPolicy = z.infer<typeof Policy>;

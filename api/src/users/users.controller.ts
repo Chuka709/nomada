@@ -24,7 +24,7 @@ import type { TenantTx } from '../db/with-tenant';
 import { parse, pathId } from '../drivers/shared';
 import { EmailTakenError, UserIdp } from '../idp/user-idp';
 import { RealtimeKick } from '../realtime/realtime-kick';
-import { assignableRole, covers, lockAsManager, manage, needsMfa } from './access';
+import { assignableRole, covers, lockAsManager, manage } from './access';
 import { DeviceSessions } from './device-sessions';
 
 // OpenAPI `listUsers` … `resetUserMfa` (M09). Нууц үг энэ API-аар хэзээ ч дамжихгүй: Keycloak имэйлээр холбоос илгээнэ.
@@ -115,7 +115,6 @@ export interface UserView {
 }
 
 const pending = (r: Row): boolean => r.invited_at !== null && r.last_seen_at === null;
-const mfaRequired = (r: Row): boolean => r.mfa_everyone || needsMfa(r.permissions);
 const view = (p: Principal, r: Row): UserView => ({
   id: r.id,
   email: r.email,
@@ -128,7 +127,7 @@ const view = (p: Principal, r: Row): UserView => ({
   created_at: r.created_at.toISOString(),
   self: r.id === p.userId,
   editable: r.id !== p.userId && covers(p.permissions, r.permissions),
-  mfa_required: mfaRequired(r),
+  mfa_required: r.mfa_everyone,
 });
 const pgCode = (err: unknown): unknown => (typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined);
 
@@ -274,7 +273,7 @@ export class UsersController {
     const row = await this.db.withTenant(p.tenantId, (tx) => activeTarget(tx, p, id));
     // Эхлээд: Keycloak-ийн logout дангаараа гээгдсэн утасны access token, push-ийг зогсоохгүй.
     if (row.subject !== null) await this.sessions.endOthers({ tenantId: p.tenantId, userId: id, sub: row.subject, keep: null });
-    if (row.subject === null || !(await this.idp.resetMfa(row.subject, mfaRequired(row)))) {
+    if (row.subject === null || !(await this.idp.resetMfa(row.subject, row.mfa_everyone))) {
       throw new ConflictException('Нэвтрэх бүртгэл нь үүсээгүй байна. Холбоос дахин илгээнэ үү');
     }
   }
@@ -289,7 +288,7 @@ export class UsersController {
         name: r.display_name,
         tenantId: p.tenantId,
         organization: org?.name ?? '',
-        mfa: mfaRequired(r),
+        mfa: r.mfa_everyone,
       });
     } catch (err) {
       if (err instanceof EmailTakenError) throw new ConflictException('Энэ и-мэйлээр бүртгэх боломжгүй. Өөр хаяг ашиглана уу');
@@ -300,9 +299,9 @@ export class UsersController {
       await this.idp.removeQuietly(subject);
       throw new ConflictException('Энэ хооронд өөр хүн өөрчилсөн байна. Дахин оролдоно уу');
     }
-    // Бүртгэл үүсэх зуур хоёр шатлалт шаарддаг болсон бол (холбогдохоос өмнө үүргийн засвар, байгууллагын бодлого түүнийг олохгүй).
+    // Бүртгэл үүсэх зуур хоёр шатлалт шаарддаг болсон бол (холбогдохоос өмнө бодлогын хэрэгжүүлэлт түүнийг олохгүй).
     const now = await this.db.withTenant(p.tenantId, (tx) => load(tx, p, r.id));
-    if (mfaRequired(now) && !mfaRequired(r)) await this.idp.requireMfa(subject);
+    if (now.mfa_everyone && !r.mfa_everyone) await this.idp.requireMfa(subject);
     return subject;
   }
 
@@ -312,7 +311,7 @@ export class UsersController {
     try {
       const fresh = r.subject === null;
       const subject = r.subject ?? (await this.#account(p, r));
-      const mfa = mfaRequired(r);
+      const mfa = r.mfa_everyone;
       if (await this.idp.sendLink(subject, mfa && (fresh || pending(r)))) return;
       // Keycloak-аас устсан бүртгэлийг шинээр үүсгэнэ.
       if (!(await this.idp.sendLink(await this.#account(p, { ...r, subject }), mfa))) throw new ServiceUnavailableException();
@@ -359,7 +358,7 @@ async function check(tx: TenantTx, p: Principal, id: string, b: Update): Promise
     const [c] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId]);
     if ((c?.n ?? 0) >= MAX_USERS) throw new ConflictException(`Идэвхтэй хэрэглэгч ${String(MAX_USERS)}-аас олон байж болохгүй`);
   }
-  return { row, enable, mfa: (row.mfa_everyone || needsMfa(permissions)) && (enable || !(needsMfa(row.permissions) || (row.mfa_everyone && row.mfa_applied))) };
+  return { row, enable, mfa: row.mfa_everyone && (enable || !row.mfa_applied) };
 }
 
 function wholeFleet(role: { permissions: readonly string[] }, groups: string[] | null): void {

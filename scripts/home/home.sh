@@ -160,13 +160,13 @@ e = os.environ
 print(json.dumps({
     "username": e["MAIL"], "email": e["MAIL"], "emailVerified": True, "enabled": True, "firstName": e["DISPLAY_NAME"],
     "attributes": {"tenant_id": [e["TENANT"]]},
-    "requiredActions": ["UPDATE_PASSWORD", "CONFIGURE_TOTP"],
+    "requiredActions": ["UPDATE_PASSWORD"],
     "credentials": [{"type": "password", "value": e["FIRST"], "temporary": True}],
 }))
 PY
 )
     [[ "$subject" =~ ^[0-9a-f-]{36}$ ]] || die "Keycloak хэрэглэгч үүссэнгүй"
-    printf 'Нэвтрэх нэр: %s\nТүр нууц үг: %s\nЭхний нэвтрэлтэд шинэ нууц үг тавьж, код үүсгэгч апп холбоно. Дараа нь энэ файлыг устгана.\n' "$EMAIL" "$first" > "$STATE/first-login.txt"
+    printf 'Нэвтрэх нэр: %s\nТүр нууц үг: %s\nЭхний нэвтрэлтэд шинэ нууц үг тавина, дараа нь энэ файлыг устгана. Хоёр шатлалт нэвтрэлтийг Тохиргоо → «Нэвтэрсэн төхөөрөмж»-өөс асаахыг зөвлөе.\n' "$EMAIL" "$first" > "$STATE/first-login.txt"
     ok "Түр нууц үг: $STATE/first-login.txt"
   fi
   # Паркийн менежер: хэрэглэгч, төлбөр удирдах, төхөөрөмжид команд илгээх эрхгүй. Зөвхөн энэ машинтай бүлэг.
@@ -205,6 +205,13 @@ cmd_up() {
   fi
   stop_pid api; stop_pid web
   home_compose up -d home-keycloak home-tiles home-router >/dev/null 2>&1 || die "Контейнер асаагүй"
+  # Keycloak загвар, бичвэрээ санах ойдоо барьдаг.
+  local theme; theme=$(source_id infra/keycloak/themes)
+  if [ "$(cat "$STATE/run/theme" 2>/dev/null)" != "$theme" ]; then
+    home_compose restart home-keycloak >/dev/null 2>&1 || die "Keycloak дахин асаагүй"
+    printf '%s' "$theme" > "$STATE/run/theme"
+  fi
+  wait_for "Нэвтрэлт" "http://127.0.0.1:$ROUTER_AUTH/realms/gps/.well-known/openid-configuration" 90
   centrifugo "$RT_SECRET" "$APP"
 
   # Сангийн хаяг, дотоод түлхүүр api/.env-ээс; гадагш хамаатай бүхнийг энд дарна.

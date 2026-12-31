@@ -5,14 +5,11 @@ import { CurrentPrincipal, type Principal, SupportView } from '../auth/principal
 import { DatabaseService } from '../db/database.service';
 import type { TenantTx } from '../db/with-tenant';
 import { parse, pathId } from '../drivers/shared';
-import { UserIdp } from '../idp/user-idp';
-import { covers, findRole, GRANTABLE, lockAsManager, manage, needsMfa, type RoleRow } from './access';
+import { covers, findRole, GRANTABLE, lockAsManager, manage, type RoleRow } from './access';
 
 // OpenAPI `listRoles` … `deleteRole` (M09): анхны үүргийг өөрчлөхгүй, байгууллага өөрийн үүргийг эрхийн жагсаалтаас угсарна.
 
 export const MAX_ROLES = 50;
-// Хоёр шатлалт шаардах эрх нэмэхэд гишүүн бүрийг Keycloak-д тэмдэглэнэ: нэг хүсэлтийн хугацаанд багтах тоо.
-const MAX_MFA_SYNC = 20;
 
 const FIELDS = {
   name: z.string().trim().min(1, { error: 'name: хоосон байж болохгүй' }).max(100, { error: 'name: 100 тэмдэгтээс урт' }),
@@ -29,13 +26,12 @@ const UpdateBody = z
 
 const LIST_SQL = `SELECT r.id::text AS id, r.name, r.builtin,
     ARRAY(SELECT rp.permission::text FROM role_permissions rp WHERE rp.tenant_id = r.tenant_id AND rp.role_id = r.id ORDER BY 1) AS permissions,
-    (SELECT count(*)::int FROM users u WHERE u.tenant_id = r.tenant_id AND u.role_id = r.id AND u.kind = 'staff') AS users
+    (SELECT count(*)::int FROM users u WHERE u.tenant_id = r.tenant_id AND u.role_id = r.id AND u.kind = 'staff') AS users,
+    (SELECT t.mfa_everyone FROM tenants t WHERE t.id = r.tenant_id) AS mfa_required
   FROM roles r WHERE r.tenant_id = $1 AND r.builtin IS DISTINCT FROM 'driver'
  ORDER BY array_position(ARRAY['owner', 'fleet_manager', 'dispatcher', 'accountant', 'viewer'], r.builtin), r.name`;
 const COUNT_SQL = 'SELECT count(*)::int AS n FROM roles WHERE tenant_id = $1';
 const USED_SQL = 'SELECT count(*)::int AS n FROM users WHERE tenant_id = $1 AND role_id = $2::uuid';
-const MEMBERS_SQL = `SELECT idp_subject AS subject FROM users
-  WHERE tenant_id = $1 AND role_id = $2::uuid AND status = 'active' AND idp_subject IS NOT NULL ORDER BY 1`;
 const MINE_SQL = 'SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2::uuid AND role_id = $3::uuid';
 const INSERT_SQL = 'INSERT INTO roles (tenant_id, name) VALUES ($1, $2) RETURNING id::text AS id';
 const RENAME_SQL = 'UPDATE roles SET name = $3 WHERE tenant_id = $1 AND id = $2::uuid';
@@ -53,10 +49,7 @@ export interface RoleView extends RoleRow {
 
 @Controller('v1/roles')
 export class RolesController {
-  constructor(
-    @Inject(DatabaseService) private readonly db: DatabaseService,
-    @Inject(UserIdp) private readonly idp: UserIdp,
-  ) {}
+  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
   @SupportView()
   @Get()
@@ -89,17 +82,10 @@ export class RolesController {
     manage(p);
     const id = pathId(raw);
     const b = parse(UpdateBody, body);
-    const members = await this.db.withTenant(p.tenantId, (tx) => check(tx, p, id, b.permissions));
-    if (members.length > MAX_MFA_SYNC) {
-      throw new ConflictException(`Энэ эрхийг ${String(MAX_MFA_SYNC)}-оос олон хүнтэй үүрэгт нэмэхгүй. Шинэ үүрэг үүсгэнэ үү`);
-    }
-    // Эхлээд Keycloak: хоёр шатлалт шаардаагүй хүнд эрх нь түрүүлж очихгүй.
-    for (let i = 0; i < members.length; i += 5) await Promise.all(members.slice(i, i + 5).map((s) => this.idp.requireMfa(s)));
     return named(() =>
       this.db.withTenant(p.tenantId, async (tx) => {
-        if ((await check(tx, p, id, b.permissions)).some((s) => !members.includes(s))) {
-          throw new ConflictException('Энэ хооронд өөр хүн өөрчилсөн байна. Дахин оролдоно уу');
-        }
+        const mine = await own(tx, p, id);
+        if (b.permissions) within(mine, b.permissions);
         if (b.name !== undefined) await tx.query(RENAME_SQL, [p.tenantId, id, b.name]);
         if (b.permissions) {
           await tx.query(DROP_SQL, [p.tenantId, id, b.permissions]);
@@ -125,11 +111,10 @@ export class RolesController {
 }
 
 async function all(tx: TenantTx, p: Principal): Promise<RoleView[]> {
-  const rows = await tx.query<RoleRow & { users: number }>(LIST_SQL, [p.tenantId]);
+  const rows = await tx.query<RoleRow & { users: number; mfa_required: boolean }>(LIST_SQL, [p.tenantId]);
   return rows.map((r) => ({
     ...r,
     editable: r.builtin === null && r.id !== p.role.id && covers(p.permissions, r.permissions),
-    mfa_required: needsMfa(r.permissions),
   }));
 }
 async function one(tx: TenantTx, p: Principal, id: string): Promise<RoleView> {
@@ -140,22 +125,14 @@ async function one(tx: TenantTx, p: Principal, id: string): Promise<RoleView> {
 function within(mine: readonly string[], permissions: readonly Permission[]): void {
   if (!covers(mine, permissions)) throw new ForbiddenException('Өөрт байхгүй эрхийг үүрэгт өгөх боломжгүй');
 }
-/** Түгжээтэй, дуудагчийн өөрчилж чадах үүрэг. */
-async function own(tx: TenantTx, p: Principal, id: string): Promise<{ role: RoleRow; mine: readonly Permission[] }> {
+/** Түгжиж, энэ үүргийг дуудагч өөрчилж чадахыг шалгана. Дуудагчийн эрхийг буцаана. */
+async function own(tx: TenantTx, p: Principal, id: string): Promise<readonly Permission[]> {
   const mine = await lockAsManager(tx, p);
   const role = await findRole(tx, p, id);
   if (role.builtin !== null) throw new ConflictException('Анхны үүргийг өөрчлөхгүй. Хуулж шинээр үүсгэнэ үү');
   within(mine, role.permissions);
   if ((await tx.query(MINE_SQL, [p.tenantId, p.userId, id])).length > 0) throw new ForbiddenException('Өөрийнхөө эрхийг өөрчлөх боломжгүй');
-  return { role, mine };
-}
-/** Хоёр шатлалт шинээр шаардах гишүүдийн `sub`. */
-async function check(tx: TenantTx, p: Principal, id: string, next: readonly Permission[] | undefined): Promise<string[]> {
-  const { role, mine } = await own(tx, p, id);
-  if (!next) return [];
-  within(mine, next);
-  if (!needsMfa(next) || needsMfa(role.permissions)) return [];
-  return (await tx.query<{ subject: string }>(MEMBERS_SQL, [p.tenantId, id])).map((m) => m.subject);
+  return mine;
 }
 
 async function named<T>(run: () => Promise<T>): Promise<T> {

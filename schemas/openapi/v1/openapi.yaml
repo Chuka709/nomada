@@ -295,13 +295,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [enabled, required]
+                required: [enabled, required, recommended]
                 properties:
                   enabled:
                     description: Баталгаажуулах апп холбосон эсэх. `null` — нэвтрэлтийн үйлчилгээ хариу өгсөнгүй.
                     type: [boolean, 'null']
                   required:
-                    description: Эрх нь эсвэл байгууллагын бодлого шаарддаг.
+                    description: Байгууллагын бодлого шаарддаг.
+                    type: boolean
+                  recommended:
+                    description: Хэрэглэгч удирдах, команд илгээх эрхтэй тул асаахыг зөвлөнө. Заавал биш.
                     type: boolean
         '401':
           $ref: './components/common.yaml#/components/responses/Unauthorized'
@@ -5165,8 +5168,8 @@ paths:
       summary: Хэрэглэгч урих
       description: |
         Эрх — `users.manage` ба бүх машиныг харах. Өөрт байхгүй эрхтэй үүргийг олгохгүй. Идэвхтэй хэрэглэгч ≤ 500.
-        Нууц үгээ тавих холбоос (72 цаг) имэйлээр очно; `users.manage`, `commands.send` эрхтэй үүрэгт хоёр шатлалт нэвтрэлт
-        заавал. `email_sent: false` бол бүртгэл үүссэн ч имэйл гараагүй: `sendUserLink`-ээр дахин илгээнэ.
+        Нууц үгээ тавих холбоос (72 цаг) имэйлээр очно; байгууллагын бодлого (`setMfaPolicy`) шаардвал хоёр шатлалт нэвтрэлтээ ч
+        тохируулна. `email_sent: false` бол бүртгэл үүссэн ч имэйл гараагүй: `sendUserLink`-ээр дахин илгээнэ.
       security:
         - OAuth2: []
       requestBody:
@@ -5448,7 +5451,7 @@ paths:
       summary: Баталгаажуулах аппыг салгах
       description: |
         Эрх — `users.manage` ба бүх машиныг харах. Утсаа гээсэн хүнд: хуучин апп салж, бүх төхөөрөмжөөс гарна.
-        `mfa_required` бол дараагийн нэвтрэлтэд дахин тохируулна.
+        `mfa_required` бол дараагийн нэвтрэлтэд дахин тохируулна, үгүй бол зөвхөн нууц үгээр нэвтэрнэ.
       security:
         - OAuth2: []
       responses:
@@ -6378,7 +6381,7 @@ paths:
       summary: Бүх ажилтанд заавал болгох, болиулах
       description: |
         Эрх — `users.manage` ба бүх машиныг харах. Асаахын өмнө дуудагч өөрөө хоёр шатлалттай байна (409). Асаасны дараа `remaining` 0 болтол
-        `applyMfaPolicy` дуудна. Болиулахад холбосон аппууд салахгүй. `users.manage`, `commands.send` эрхэд үргэлж заавал.
+        `applyMfaPolicy` дуудна. Болиулахад холбосон аппууд салахгүй.
       security:
         - OAuth2: []
       requestBody:
@@ -6509,8 +6512,7 @@ paths:
       operationId: updateRole
       summary: Үүргийн нэр, эрхийг өөрчлөх
       description: |
-        Эрх — `users.manage` ба бүх машиныг харах. Анхны үүрэг, өөрийнхөө үүргийг өөрчлөхгүй. Шууд хүчинтэй. Хоёр шатлалт
-        шаардах эрхийг 20-оос олон хүнтэй үүрэгт нэмэхгүй (409).
+        Эрх — `users.manage` ба бүх машиныг харах. Анхны үүрэг, өөрийнхөө үүргийг өөрчлөхгүй. Шууд хүчинтэй.
       security:
         - OAuth2: []
       requestBody:
@@ -13927,7 +13929,7 @@ components:
           description: Дуудагч энэ хүнийг өөрчилж чадах эсэх.
           type: boolean
         mfa_required:
-          description: Үүрэг нь хоёр шатлалт нэвтрэлт шаарддаг эсэх.
+          description: Байгууллагын бодлого хоёр шатлалт нэвтрэлт шаарддаг эсэх.
           type: boolean
     UserInvite:
       type: object
@@ -14103,6 +14105,7 @@ components:
         editable:
           type: boolean
         mfa_required:
+          description: Байгууллагын бодлого хоёр шатлалт нэвтрэлт шаарддаг эсэх.
           type: boolean
     RolePermissions:
       type: array

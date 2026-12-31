@@ -65,12 +65,12 @@ afterAll(async () => {
 describe('хоёр шатлалт нэвтрэлтийн бодлого', () => {
   it('өөрийн төлөв: асаалттай эсэх, яагаад заавал', async () => {
     const mine = async (who: TestUser) => (await api.get('/v1/me/mfa', who)).json();
-    expect(await mine(boss)).toEqual({ enabled: true, required: true });
-    expect(await mine(clerk)).toEqual({ enabled: false, required: false });
+    expect(await mine(boss)).toEqual({ enabled: true, required: false, recommended: true });
+    expect(await mine(clerk)).toEqual({ enabled: false, required: false, recommended: false });
     expect((await set(true)).statusCode).toBe(200);
-    expect(await mine(clerk)).toEqual({ enabled: false, required: true });
+    expect(await mine(clerk)).toEqual({ enabled: false, required: true, recommended: false });
     idp.down = true;
-    expect(await mine(clerk)).toEqual({ enabled: null, required: true });
+    expect(await mine(clerk)).toEqual({ enabled: null, required: true, recommended: false });
   });
 
   it('эрхгүй хүн харахгүй, тавихгүй; өөрөө асаагаагүй бол бусдаас шаардахгүй', async () => {
@@ -120,6 +120,8 @@ describe('хоёр шатлалт нэвтрэлтийн бодлого', () => 
 
     const invited = await api.post('/v1/users', boss, { email: 'new@mp.test', display_name: 'Шинэ', role_id: viewerRole, group_ids: null });
     expect(invited.json()).toMatchObject({ user: { mfa_required: true } });
+    const roles = (await api.get('/v1/roles', boss)).json() as { data: { mfa_required: boolean }[] };
+    expect(roles.data.map((r) => r.mfa_required)).toEqual(roles.data.map(() => true));
     const kc = [...idp.users.values()].find((u) => u.username === 'new@mp.test');
     expect(kc).toMatchObject({ requiredActions: ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'], links: [['UPDATE_PASSWORD', 'CONFIGURE_TOTP']] });
 

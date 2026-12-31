@@ -21,7 +21,7 @@ export const PERMISSION_GROUPS = [
       {
         id: 'commands.send',
         label: t('Команд илгээх'),
-        note: t('Хөдөлгүүр унтраах зэрэг. Хоёр шатлалт нэвтрэлт заавал'),
+        note: t('Хөдөлгүүр унтраах зэрэг. Хоёр шатлалт нэвтрэлт зөвлөнө'),
       },
     ],
   },
@@ -37,7 +37,7 @@ export const PERMISSION_GROUPS = [
   {
     title: t('Байгууллага'),
     items: [
-      { id: 'users.manage', label: t('Хэрэглэгч, үүрэг'), note: t('Урих, эрх олгох. Хоёр шатлалт нэвтрэлт заавал') },
+      { id: 'users.manage', label: t('Хэрэглэгч, үүрэг'), note: t('Урих, эрх олгох. Хоёр шатлалт нэвтрэлт зөвлөнө') },
       { id: 'billing.manage', label: t('Төлбөр'), note: t('Нэхэмжлэл, тариф') },
     ],
   },

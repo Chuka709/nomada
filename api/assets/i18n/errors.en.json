@@ -269,7 +269,6 @@
 "Энэ хүн тухайн машиныг харах эрхгүй эсвэл идэвхгүй байна": "This person cannot see the vehicle or is inactive",
 "Энэ хүнд ажил оноосон тул устгахгүй, идэвхгүй болгоно": "This person has work assigned, so they can only be deactivated",
 "Энэ цагийн бүсийг систем танихгүй байна": "The system does not know this time zone",
-"Энэ эрхийг {0}-оос олон хүнтэй үүрэгт нэмэхгүй. Шинэ үүрэг үүсгэнэ үү": "This permission cannot be added to a role with more than {0} people. Create a new role",
 "Энэ үйлдлийг API түлхүүрээр хийх боломжгүй": "This cannot be done with an API key",
 "Энэ үүрэгтэй хэрэглэгч байна. Эхлээд өөр үүрэг олгоно уу": "Some users have this role. Give them another role first",
 "Эхлээд Telegram-аа холбоно уу": "Connect your Telegram first",

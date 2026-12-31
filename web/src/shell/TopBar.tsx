@@ -2,6 +2,7 @@
 // Дээд цэс (дизайн систем: ScreenMonitoring). Server Component; зөвхөн хэрэглэгчийн цэс client. Цэсэнд зөвхөн бэлэн хуудас гарна:
 // хийгдээгүй хэсэг (Түүх, Тайлан, …) 404 руу хөтлөхгүйн тулд нуугдана, хуудас нэмэгдэх бүрт NAV-д нэмнэ.
 import { t } from '@/i18n/t';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { AlertsNav } from '@/alerts/AlertsNav';
 import { AnnouncementBar } from '@/announcements/AnnouncementBar';
@@ -13,6 +14,9 @@ import { AccountMenu } from './AccountMenu';
 import { Logo } from './Logo';
 import { LogoutForm } from './LogoutForm';
 import { IfModule } from './ModuleGate';
+
+// Тусдаа файл: хуудас бүрийн эхний JS-ийг (`pnpm size`) өсгөхгүй.
+const MfaReminder = dynamic(() => import('@/sessions/MfaReminder').then((m) => m.MfaReminder), { ssr: false });
 
 export const NAV: readonly { href: string; label: string; module?: Module }[] = [
   { href: '/map', label: t('Газрын зураг') },
@@ -94,6 +98,7 @@ export function TopBar({ current, email }: { current: string; email: string }) {
       </header>
       <SupportViewBar email={email} />
       <AnnouncementBar />
+      <MfaReminder email={email} />
     </>
   );
 }

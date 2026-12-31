@@ -9,9 +9,9 @@ import type { TenantTx } from '../db/with-tenant';
 
 /** Ажилтанд олгож болох эрх. `orders.perform` нь зөвхөн жолоочийн аппынх. */
 export const GRANTABLE = PERMISSIONS.filter((x) => x !== 'orders.perform');
-/** Хоёр шатлалт нэвтрэлт заавал шаардах эрх (docs/05). */
+/** Хоёр шатлалт нэвтрэлт зөвлөх эрх. Шаардах эсэхийг байгууллагын бодлого шийднэ (ADR-0048). */
 const SENSITIVE: readonly string[] = ['users.manage', 'commands.send'];
-export const needsMfa = (permissions: readonly string[]): boolean => permissions.some((x) => SENSITIVE.includes(x));
+export const suggestsMfa = (permissions: readonly string[]): boolean => permissions.some((x) => SENSITIVE.includes(x));
 
 export function manage(p: Principal): void {
   if (!p.permissions.includes('users.manage') || p.unitAccess !== 'all') throw new ForbiddenException();

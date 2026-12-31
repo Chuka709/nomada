@@ -20,7 +20,6 @@ const seedUser = (login: string) => {
 };
 const boss = seedUser('owner');
 const dispatcher = seedUser('dispatcher');
-const BOTH = ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'];
 
 let api: TestApp;
 let owner: Pool;
@@ -117,26 +116,18 @@ describe('/v1/users', () => {
     expect(list.map((x) => x.email)).toContain(u.email);
   });
 
-  it('удирдах, команд илгээх эрхтэйд хоёр шатлалт заавал', async () => {
+  it('удирдах эрхтэйд ч хоёр шатлалт заавал биш: урих, эрх дээшлүүлэхэд шаардахгүй, гаргахгүй', async () => {
     const u = await invited({ role_id: roles['owner'] });
-    expect(u.mfa_required).toBe(true);
-    expect(account(u.email)).toMatchObject({ requiredActions: BOTH, links: [BOTH] });
+    expect(u.mfa_required).toBe(false);
+    expect(account(u.email)).toMatchObject({ requiredActions: ['UPDATE_PASSWORD'], links: [['UPDATE_PASSWORD']] });
 
-    // Энгийн хүний эрхийг дээшлүүлэхэд: аппгүй бол шаардана, байвал дахин шаардахгүй.
-    const [plain, ready] = [await invited(), await invited()];
+    const plain = await invited();
     account(plain.email).requiredActions = [];
-    Object.assign(account(ready.email), { otp: true, requiredActions: [] });
-    for (const x of [plain, ready]) expect((await api.patch(`/v1/users/${x.id}`, boss, { role_id: roles['owner'] })).statusCode).toBe(200);
-    // Нээлттэй session нь дуусна: шинэ эрхээ хоёр шатлалтгүй ашиглахгүй.
-    expect(account(plain.email)).toMatchObject({ requiredActions: ['CONFIGURE_TOTP'], logouts: 1 });
-    expect(account(ready.email)).toMatchObject({ requiredActions: [], logouts: 0 });
-
-    // Keycloak хариу өгөхгүй бол эрх нь дээшлэхгүй.
-    const third = await invited();
+    // Keycloak хариу өгөөгүй ч үүрэг солигдоно: түүнээс асуух зүйлгүй.
     idp.down = true;
-    expect((await api.patch(`/v1/users/${third.id}`, boss, { role_id: roles['owner'] })).statusCode).toBe(503);
+    expect((await api.patch(`/v1/users/${plain.id}`, boss, { role_id: roles['owner'] })).statusCode).toBe(200);
     idp.down = false;
-    expect((await api.get(`/v1/users/${third.id}`, boss)).json()).toMatchObject({ role: { builtin: 'viewer' } });
+    expect(account(plain.email)).toMatchObject({ requiredActions: [], logouts: 0 });
   });
 
   it('давхардсан, буруу, өөр байгууллагын и-мэйл; буруу үүрэг, бүлэг', async () => {
@@ -218,12 +209,12 @@ describe('/v1/users', () => {
     expect((await api.delete(`/v1/users/${c.id}`, boss)).statusCode).toBe(204);
   });
 
-  it('утсаа гээсэн: апп салж, гарна; удирдах эрхтэйд дахин заавал', async () => {
+  it('утсаа гээсэн: апп салж, гарна; бодлогогүй бол дахин шаардахгүй', async () => {
     const u = await invited({ role_id: roles['owner'] });
     Object.assign(account(u.email), { otp: true, requiredActions: [] });
     expect((await api.get(`/v1/users/${u.id}`, boss)).json()).toMatchObject({ mfa: true });
     expect((await api.post(`/v1/users/${u.id}/reset-mfa`, boss, {})).statusCode).toBe(204);
-    expect(account(u.email)).toMatchObject({ otp: false, logouts: 1, requiredActions: ['CONFIGURE_TOTP'] });
+    expect(account(u.email)).toMatchObject({ otp: false, logouts: 1, requiredActions: [] });
     idp.down = true;
     expect((await api.get(`/v1/users/${u.id}`, boss)).json()).toMatchObject({ mfa: null });
   });
@@ -282,15 +273,11 @@ describe('/v1/roles', () => {
     expect(detail(await api.patch(`/v1/roles/${roles['viewer'] ?? ''}`, boss, { name: 'x' }))).toContain('Анхны үүрг');
   });
 
-  it('үүрэгт удирдах эрх нэмэхэд гишүүн бүрд хоёр шатлалт; Keycloak унавал нэмэхгүй', async () => {
+  it('үүрэгт удирдах эрх нэмэхэд гишүүд нь гарахгүй, хоёр шатлалт шаардахгүй', async () => {
     const r = await role('Туслах', ['positions.view']);
     const u = await invited({ role_id: r.id });
-    idp.down = true;
-    const add = () => api.patch(`/v1/roles/${r.id}`, boss, { permissions: ['positions.view', 'users.manage'] });
-    expect((await add()).statusCode).toBe(503);
-    idp.down = false;
-    expect((await owner.query('SELECT 1 FROM role_permissions WHERE role_id = $1', [r.id])).rowCount).toBe(1);
-    expect((await add()).statusCode).toBe(200);
-    expect(account(u.email).requiredActions).toEqual(BOTH);
+    const res = await api.patch(`/v1/roles/${r.id}`, boss, { permissions: ['positions.view', 'users.manage'] });
+    expect(res.json()).toMatchObject({ permissions: ['positions.view', 'users.manage'], mfa_required: false });
+    expect(account(u.email)).toMatchObject({ requiredActions: ['UPDATE_PASSWORD'], logouts: 0 });
   });
 });
