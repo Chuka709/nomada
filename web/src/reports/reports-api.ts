@@ -153,6 +153,8 @@ const MapUnit = z.object({
   stops_hidden: z.number(),
 });
 export type ReportMapUnit = z.infer<typeof MapUnit>;
+/** Сул зогсолтын норм (л/цаг), литрийн үнэ. Хуучин API буцаадаггүй. */
+const idleFuel = { idle_fuel_lph: z.number().nullish(), fuel_price: z.number().nullish() };
 const Template = z.object({
   id: z.string(),
   name: z.string(),
@@ -160,6 +162,7 @@ const Template = z.object({
   tables: z.array(z.string()),
   scope: z.object({ all: z.boolean(), unit_ids: z.array(z.string()), group_ids: z.array(z.string()) }),
   speed_limit_kmh: z.number(),
+  ...idleFuel,
   geofence_ids: z.array(z.string()),
   author: z.string().nullable(),
   can_edit: z.boolean(),
@@ -170,6 +173,8 @@ export interface TemplateInput extends Pick<
   'name' | 'period' | 'scope' | 'speed_limit_kmh' | 'geofence_ids'
 > {
   tables: TableKey[];
+  idle_fuel_lph?: number | null | undefined;
+  fuel_price?: number | null | undefined;
 }
 const Run = z.object({
   id: z.string(),
@@ -179,6 +184,7 @@ const Run = z.object({
   order: z.object({
     scope: z.object({ all: z.boolean(), unit_ids: z.array(z.string()), group_ids: z.array(z.string()) }),
     speed_limit_kmh: z.number(),
+    ...idleFuel,
     geofence_ids: z.array(z.string()),
   }),
   tables: z.array(z.string()),
@@ -221,6 +227,8 @@ export interface ReportOrder {
   from_date: string;
   to_date: string;
   speed_limit_kmh?: number;
+  idle_fuel_lph?: number | null | undefined;
+  fuel_price?: number | null | undefined;
   /** Хоосон — бүх геозон. */
   geofence_ids?: string[];
 }

@@ -641,7 +641,7 @@ export class Totals {
       if (col.key === 'diff_km') return km(at('km') - at('prev_km'));
       if (col.key === 'pct') return percent(at('km'), at('prev_km'));
       if (!this.def.sum.includes(col.key)) return null;
-      return col.type === 'km' ? km(v) : v;
+      return col.type === 'km' ? km(v) : col.type === 'value' ? round(v, 2) : v;
     });
   }
 }

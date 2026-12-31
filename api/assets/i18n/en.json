@@ -204,6 +204,7 @@
 "Одоо хариуцаж байгаа": "Still responsible now",
 "Оноосон": "Assigned",
 "Орсон": "Entered",
+"Оруулсан нормоор гаргасан ойролцоо дүн, хэмжсэн зарцуулалт биш.": "An estimate from the rate you entered, not measured consumption.",
 "Орхигдсон": "Left out",
 "Очсон": "Visited",
 "Очсон нь бүртгэгдээгүй": "No visit recorded",
@@ -212,6 +213,10 @@
 "other": "{0} selected geofences."
 },
 "Сул зогсолт": "Idling",
+"Сул зогсолтын зардал, ₮": "Idling cost, ₮",
+"Сул зогсолтын түлш, л": "Idling fuel, l",
+"Сул зогсолтын түлш: цагт {0} л гэж тооцсон.": "Idling fuel: assumed {0} l per hour.",
+"Сул зогсолтын түлш: цагт {0} л, литр нь {1} ₮ гэж тооцсон.": "Idling fuel: assumed {0} l per hour at {1} ₮ per litre.",
 "Сунгасан бол шинэ баримтыг нэмнэ үү: хуучных нь сануулга зогсоно.": "If it has been renewed, add the new document and the reminders for the old one will stop.",
 "Суусан": "Got in",
 "Сэргэсэн": "Connection restored",

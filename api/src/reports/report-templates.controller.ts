@@ -39,13 +39,16 @@ interface TemplateRow {
   period: string;
   tables: TableKey[];
   scope: { all: boolean; unit_ids: string[]; group_ids: string[] };
-  options: { speed_limit_kmh: number; geofence_ids: string[] };
+  /** Хуучин загварт түлшний сонголт байхгүй. */
+  options: { speed_limit_kmh: number; geofence_ids: string[]; idle_fuel_lph?: number | null; fuel_price?: number | null };
   created_by: string | null;
   author: string | null;
   updated_at: Date;
 }
 export interface TemplateView extends Omit<TemplateRow, 'options' | 'created_by' | 'updated_at'> {
   speed_limit_kmh: number;
+  idle_fuel_lph: number | null;
+  fuel_price: number | null;
   geofence_ids: string[];
   can_edit: boolean;
   updated_at: string;
@@ -58,6 +61,8 @@ const view = (r: TemplateRow, p: Principal): TemplateView => ({
   tables: r.tables,
   scope: r.scope,
   speed_limit_kmh: r.options.speed_limit_kmh,
+  idle_fuel_lph: r.options.idle_fuel_lph ?? null,
+  fuel_price: r.options.fuel_price ?? null,
   geofence_ids: r.options.geofence_ids,
   author: r.author,
   can_edit: r.created_by === p.userId || manages(p),
@@ -75,7 +80,7 @@ function templateId(raw: string): string {
 }
 const values = (b: z.infer<typeof TemplateBody>): unknown[] => [
   b.name, b.period, b.tables, JSON.stringify(b.scope),
-  JSON.stringify({ speed_limit_kmh: b.speed_limit_kmh, geofence_ids: b.geofence_ids }),
+  JSON.stringify({ speed_limit_kmh: b.speed_limit_kmh, idle_fuel_lph: b.idle_fuel_lph, fuel_price: b.fuel_price, geofence_ids: b.geofence_ids }),
 ];
 
 @NeedsModule('reports')

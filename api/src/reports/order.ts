@@ -17,6 +17,9 @@ export const Selection = z.strictObject({
   }),
   /** `speeding` хүснэгтэд. */
   speed_limit_kmh: z.int().min(5).max(200, { error: 'speed_limit_kmh: 5–200' }).default(80),
+  /** `engine_hours` хүснэгтэд: сул зогсолтын түлш, зардал (ADR-0052). Үнэ нь нормгүйгээр утгагүй. */
+  idle_fuel_lph: z.number().min(0.1, { error: 'idle_fuel_lph: 0.1–100' }).max(100, { error: 'idle_fuel_lph: 0.1–100' }).nullable().default(null),
+  fuel_price: z.number().min(1, { error: 'fuel_price: 1–1000000' }).max(1_000_000, { error: 'fuel_price: 1–1000000' }).nullable().default(null),
   /** `geofence_visits` хүснэгтэд. Хоосон бол бүх геозон. */
   geofence_ids: z
     .array(Uuid)

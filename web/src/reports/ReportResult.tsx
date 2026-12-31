@@ -222,6 +222,7 @@ export function ReportResult({
 function Remarks({ run }: { run: ReportRun }) {
   const r = run.result;
   if (!r) return null;
+  const { idle_fuel_lph: lph, fuel_price: price } = run.order;
   const silent = r.tables
     .map((t) => {
       const i = t.columns.findIndex((c) => c.key === 'silent_km');
@@ -233,6 +234,17 @@ function Remarks({ run }: { run: ReportRun }) {
   const parts = [
     ...(r.previous ? [tr('Өмнөх үе: {0}', period(r.previous))] : []),
     ...(r.units_without_data > 0 ? [tr('{0} машин мэдээлэлгүй', number(r.units_without_data, 0))] : []),
+    ...(lph
+      ? [
+          price
+            ? tr(
+                'Сул зогсолтын зардлыг цагт {0} л, литр нь {1} ₮ гэж ойролцоо тооцсон',
+                sensorValue(lph),
+                sensorValue(price),
+              )
+            : tr('Сул зогсолтын түлшийг цагт {0} л гэж ойролцоо тооцсон', sensorValue(lph)),
+        ]
+      : []),
     ...(r.units_hidden > 0 ? [tr('{0} машины эрх хасагдсан тул ороогүй', number(r.units_hidden, 0))] : []),
   ];
   return (
