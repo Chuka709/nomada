@@ -19,6 +19,8 @@ import { IfModule } from './ModuleGate';
 // Тусдаа файл: хуудас бүрийн эхний JS-ийг (`pnpm size`) өсгөхгүй.
 const MfaReminder = dynamic(() => import('@/sessions/MfaReminder').then((m) => m.MfaReminder), { ssr: false });
 
+const QuickSearch = dynamic(() => import('@/search/QuickSearch'), { ssr: false });
+
 export const NAV: readonly { href: string; label: string; module?: Module }[] = [
   { href: '/today', label: t('Өнөөдөр') },
   { href: '/map', label: t('Газрын зураг') },
@@ -71,6 +73,9 @@ export function TopBar({ current, email }: { current: string; email: string }) {
             <AlertsNav current={current === '/alerts'} user={email} />
           </IfModule>
         </nav>
+        <span className="app-search">
+          <QuickSearch />
+        </span>
         <SupportNav page={current} />
         <Link
           href="/settings/unit-fields"

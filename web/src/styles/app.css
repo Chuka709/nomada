@@ -683,6 +683,99 @@ a.nm-btn {
   text-decoration: none;
 }
 
+/* ---------- Нэг хайлт (Ctrl+K) ---------- */
+/* Товч хожуу ачаалагдана: зай нь эхнээсээ бэлэн, цэс үсрэхгүй. */
+.app-search {
+  flex: none;
+  min-width: var(--control-sm);
+}
+/* Дүрс товчнууд нэг бүлэг: цэсэнд зай үлдээнэ. */
+.app-search,
+.nm-topbar > .app-settings-link {
+  margin-left: calc(-1 * var(--space-4));
+}
+.qs {
+  width: min(560px, calc(100% - 32px));
+  margin-top: 12vh;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  overflow: hidden;
+}
+.qs::backdrop {
+  background: var(--scrim);
+}
+.qs__top {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) 0;
+}
+.qs__top .nm-input {
+  flex: 1;
+  min-width: 0;
+}
+.qs__status {
+  min-height: 18px;
+  margin: var(--space-2) var(--space-4) 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.qs__list {
+  max-height: 56vh;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow-y: auto;
+}
+.qs__list h2 {
+  margin: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+.qs__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qs__hit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+}
+.qs__hit > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qs__hit .nm-muted {
+  font-size: 12px;
+  text-align: right;
+}
+.qs__hit:hover {
+  background: var(--surface-hover);
+}
+.qs__hit:focus-visible {
+  background: var(--brand-tint);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .qs {
+    margin-top: var(--space-4);
+  }
+  .qs__list {
+    max-height: calc(100dvh - 140px);
+  }
+  .qs__hit {
+    min-height: 48px;
+  }
+}
+
 /* ---------- Тохиргоо (дизайн систем: ScreenSettings) ---------- */
 .app-settings-link[aria-current='page'] {
   background: var(--brand-tint);
@@ -1775,7 +1868,7 @@ dialog.gu-dialog {
     display: none;
   }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1360px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
   }
