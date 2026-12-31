@@ -7,6 +7,8 @@ map $http_cf_connecting_ip $client_ip { default $http_cf_connecting_ip; '' $remo
 # Нууц холбоос: `/_key/<түлхүүр>`-ийг нэг удаа нээсэн хөтөч cookie-тэй болно. Түүнгүй хүсэлт бүр 404.
 map $uri $opening_link { default 0; "/_key/${GATE_KEY}" 1; }
 map $cookie_nomada_gate $known_browser { default $opening_link; "${GATE_KEY}" 1; }
+# Cloudflare 404-ийг хэдэн минут хадгалдаг: танихгүй хүний 404 (зураг, JS) танигдсан хөтчид очихгүй.
+map $known_browser $refusal_cache { 0 "no-store"; default ""; }
 
 # Хаягт нэг удаагийн код (`code`, `state`, token) орж болно: асуулгын хэсгийг логт бичихгүй.
 log_format home '$time_iso8601 $server_port $request_method $uri $status $request_time';
@@ -40,6 +42,8 @@ server {
   listen 8080;
   access_log /dev/stdout home;   # сервер дотор: http түвшинд бичвэл анхдагч логтой (асуулгатай) зэрэгцэнэ
 
+  add_header X-Robots-Tag "noindex, nofollow" always;
+  add_header Cache-Control $refusal_cache always;
   # Сервер түвшинд: дараа нэмэгдэх зам ч өөрөө хаалттай байна.
   if ($known_browser = 0) { return 404; }
 

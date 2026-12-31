@@ -56,7 +56,8 @@ class GateTest(unittest.TestCase):
         for path in ["/", "/auth/login", "/api/v1/units", "/_map/x", "/connection/websocket", "/_key/", "/_key/" + KEY[:-1], "/x?/_key/" + KEY]:
             for cookie in [None, "nomada_gate=", "nomada_gate=" + KEY[:-1], "other=" + KEY]:
                 with self.subTest(path=path, cookie=cookie):
-                    self.assertEqual(self.get(path, cookie).status, 404)
+                    r = self.get(path, cookie)
+                    self.assertEqual((r.status, r.getheader("Cache-Control")), (404, "no-store"))
 
     def test_link_makes_the_browser_known(self):
         r = self.get("/_key/" + KEY)
@@ -64,7 +65,8 @@ class GateTest(unittest.TestCase):
         cookie = r.getheader("Set-Cookie")
         for flag in ["Secure", "HttpOnly", "SameSite=Lax", "Path=/"]:
             self.assertIn(flag, cookie)
-        self.assertEqual(self.get("/auth/login", cookie.split(";")[0]).status, 502)
+        r = self.get("/auth/login", cookie.split(";")[0])
+        self.assertEqual((r.status, r.getheader("Cache-Control"), r.getheader("X-Robots-Tag")), (502, None, "noindex, nofollow"))
 
     def test_key_is_not_logged(self):
         self.get("/_key/" + KEY)

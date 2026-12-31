@@ -83,6 +83,9 @@ stop_pid() { # $1 = нэр. pid дахин хэрэглэгдсэн байж б�
   fi
   unlink "$f"
 }
+source_id() { # $1 = хавтас. Зөвхөн тэр хавтасны код өөрчлөгдөхөд солигдоно
+  printf '%s %s' "$(git -C "$ROOT" rev-parse "HEAD:$1")" "$({ git -C "$ROOT" diff HEAD -- "$1"; git -C "$ROOT" status --porcelain -- "$1"; } | md5sum)"
+}
 alive() { local f="$STATE/run/$1.pid"; [ -f "$f" ] && [ "$(readlink "/proc/$(cat "$f")/cwd" 2>/dev/null)" = "$ROOT/$1" ]; }
 
 cmd_setup() {
@@ -192,7 +195,14 @@ cmd_up() {
   local free; free=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
   [ "$free" -ge 2000 ] || die "Сул санах ой $free MB: дор хаяж 2000 MB хэрэгтэй"
   [ -x "$ROOT/web/node_modules/.bin/next" ] && [ -x "$ROOT/api/node_modules/.bin/tsx" ] || die "web/, api/-д pnpm install хийнэ"
-  [ -f "$ROOT/web/public/m/index.html" ] || die "Жолоочийн апп алга: cd mobile && pnpm export:web"
+  # Апп git-д ордоггүй: код солигдоход хуучин хувилбар чимээгүй үлдэхээс сэргийлж дахин гаргана.
+  local app; app=$(source_id mobile)
+  if [ ! -f "$ROOT/web/public/m/index.html" ] || [ "$(cat "$STATE/run/app" 2>/dev/null)" != "$app" ]; then
+    [ -d "$ROOT/mobile/node_modules" ] || die "mobile/-д pnpm install хийнэ"
+    info "Жолоочийн апп build…"
+    ( cd "$ROOT/mobile"; nice -n 15 corepack pnpm export:web > "$STATE/log/app.log" 2>&1 < /dev/null ) || die "Build унасан: $STATE/log/app.log"
+    printf '%s' "$app" > "$STATE/run/app"
+  fi
   stop_pid api; stop_pid web
   home_compose up -d home-keycloak home-tiles home-router >/dev/null 2>&1 || die "Контейнер асаагүй"
   centrifugo "$RT_SECRET" "$APP"
@@ -215,7 +225,7 @@ cmd_up() {
     OIDC_ISSUER="$AUTH_URL/realms/gps" OIDC_CLIENT_ID=gps-web OIDC_INTERNAL_ORIGIN="http://localhost:$ROUTER_AUTH" DRIVER_OIDC_ISSUER="$AUTH_URL/realms/nomada-drivers" \
     INSTALLER_OIDC_ISSUER='' STATUS_URL='' SESSION_SECRET="$SESSION_KEY"
   # Газрын зураг, бодит цагийн хаяг build-д ордог: хаяг эсвэл код өөрчлөгдвөл дахин build.
-  local want; want="$APP $(git -C "$ROOT" rev-parse HEAD) $({ git -C "$ROOT" diff HEAD -- web; git -C "$ROOT" status --porcelain -- web; } | md5sum)"
+  local want; want="$APP $(source_id web)"
   if [ "$(cat "$ROOT/web/.next/nomada-home" 2>/dev/null)" != "$want" ]; then
     info "Вэб build (хэдэн минут)…"
     ( cd "$ROOT/web"; NODE_OPTIONS=--max-old-space-size=3072 nice -n 15 corepack pnpm build > "$STATE/log/build.log" 2>&1 ) || die "Build унасан: $STATE/log/build.log"
@@ -242,7 +252,7 @@ checks() { # $1 = вэбийн хаяг, $2 = нэвтрэлтийн хаяг
   local p
   for p in / /auth/login /api/v1/units /m/ /_map/ /connection/websocket /_key/ /_key/x; do expect "Нууц холбоосгүй хүнд $p хаалттай" 404 "$1$p"; done
   expect "Буруу cookie-той хүнд хаалттай" 404 -b nomada_gate=x "$1/auth/login"
-  expect "Танигдсан хөтчид нээлттэй" 307 -K "$STATE/gate.curl" "$1/auth/login"
+  expect "Танигдсан хөтчид нээлттэй" 302 -K "$STATE/gate.curl" "$1/auth/login"
   for p in /admin/ /admin/master/console/ /realms/master/protocol/openid-connect/token /realms/master /admin/realms/gps/users /realms/gps/account /metrics /health; do
     expect "Нэвтрэлтийн $p хаалттай" 404 --path-as-is "$2$p"
   done
