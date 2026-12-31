@@ -51,6 +51,8 @@ const gaps = async (ids: string[], t = small, login = 'owner'): Promise<NetworkG
 beforeAll(async () => {
   owner = createPool({ connectionString: inject('ownerUrl'), max: 2, connectTimeoutMs: 10_000, applicationName: 't' });
   await runSeed(owner, seedOpts);
+  // Өмнөх тестийн файлаас үлдсэн цэг машиныг «холбоотой» болгоно.
+  await ch('TRUNCATE TABLE positions');
   await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id, record_index, dedupe_hash,
       has_position, latitude, longitude, speed_kmh, course_deg, valid, quality, params_float, params_int, params_str) VALUES ${[
     // b нь гурван удаа 30, 40, 50 минут тасарсан; нэг удаа тасралгүй явсан.
