@@ -30,6 +30,8 @@ services:
       - ${HOME_STATE}/keycloak:/opt/keycloak/data/import:ro
       - ../keycloak/themes/nomada:/opt/keycloak/themes/nomada:ro
       - ../keycloak/themes/nomada-driver:/opt/keycloak/themes/nomada-driver:ro
+    # Зөвхөн энэ компьютер дотроос: API жолоочид эрх нээхэд /admin руу хандана. Router түүнийг гаднаас хаасан.
+    ports: ["127.0.0.1:${HOME_KC_PORT:-18092}:8180"]
     mem_limit: 800m
     restart: unless-stopped
 

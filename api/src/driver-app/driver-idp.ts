@@ -28,7 +28,7 @@ export class DriverIdp {
 
   constructor(@Inject(ENV) env: Env) {
     this.#kc = new KeycloakAdmin({
-      issuer: env.DRIVER_OIDC_ISSUER,
+      issuer: env.DRIVER_OIDC_ISSUER && (env.DRIVER_IDP_REALM_URL ?? env.DRIVER_OIDC_ISSUER),
       clientId: env.DRIVER_IDP_CLIENT_ID,
       clientSecret: env.DRIVER_IDP_CLIENT_SECRET,
       timeoutMs: env.DRIVER_IDP_TIMEOUT_MS,
