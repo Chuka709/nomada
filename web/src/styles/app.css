@@ -7898,7 +7898,8 @@ tr[data-state='soon'] .mnt-use progress::-webkit-progress-value {
     width: 100%;
     margin: 0;
   }
-  .unit-view__acts > a {
+  .unit-view__acts > a,
+  .unit-view__acts > button {
     flex: 1 1 40%;
   }
   .unit-view__list li {
@@ -8176,7 +8177,7 @@ tr[data-state='soon'] .mnt-use progress::-webkit-progress-value {
   position: absolute;
   top: var(--space-4);
   left: var(--space-4);
-  width: 340px;
+  width: 364px;
   padding: var(--space-4) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -8322,4 +8323,11 @@ tr[data-state='soon'] .mnt-use progress::-webkit-progress-value {
 }
 .shr-tabs {
   align-self: start;
+  margin-top: var(--space-3);
+}
+.shr-hours legend {
+  padding: 0;
+}
+.shr__card footer .nm-muted {
+  white-space: nowrap;
 }

@@ -13,7 +13,6 @@ import { listLinks, type ShareLink, STATE_LABEL } from './share-api';
 
 type Tab = 'active' | 'ended';
 interface Rows {
-  tab: Tab;
   list: ShareLink[];
   next: string | null;
   at: Date;
@@ -22,7 +21,7 @@ interface Rows {
 export default function ShareLinks() {
   const { block, handle } = useSettingsErrors();
   const [tab, setTab] = useState<Tab>('active');
-  const [rows, setRows] = useState<Rows | null>(null);
+  const [rows, setRows] = useState<Partial<Record<Tab, Rows>>>({});
   const [failed, setFailed] = useState<{ text: string; forbidden: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const load = useCallback(
@@ -31,10 +30,12 @@ export default function ShareLinks() {
         (p) => {
           setFailed(null);
           setRows((old) => ({
-            tab: what,
-            list: after && old?.tab === what ? [...old.list, ...p.data] : p.data,
-            next: p.next_cursor,
-            at: new Date(),
+            ...old,
+            [what]: {
+              list: after ? [...(old[what]?.list ?? []), ...p.data] : p.data,
+              next: p.next_cursor,
+              at: new Date(),
+            },
           }));
         },
         (err: unknown) => {
@@ -46,8 +47,8 @@ export default function ShareLinks() {
   useEffect(() => {
     void load(tab, null);
   }, [load, tab]);
-  // Таб солиход өмнөхийнх нь мөр түр ч гарахгүй.
-  const shown = rows?.tab === tab ? rows : null;
+  // Таб бүр тусдаа: хоцорсон хариу нөгөө табын мөрийг дарахгүй.
+  const shown = rows[tab] ?? null;
 
   return (
     <section className="settings-main" aria-labelledby="shr-title">

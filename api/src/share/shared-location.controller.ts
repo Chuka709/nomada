@@ -104,7 +104,8 @@ export class SharedLocationController {
 
     const phase = phaseOf(r);
     const moving = phase === 'on_way' || phase === 'arrived';
-    const shown = phase === 'live' || (moving && r.route_visible);
+    // Маршрут дууссан бол захиалга нь хаагдаагүй үлдсэн ч машиныг цааш дагуулахгүй.
+    const shown = phase === 'live' || (moving && r.route_visible && r.finished_at === null);
     const state = shown && r.unit_id ? await this.#state(tenantId, r.unit_id) : null;
     return {
       organization: r.organization,
@@ -118,7 +119,7 @@ export class SharedLocationController {
       moving: state?.moving ?? false,
       destination: (phase === 'waiting' || moving) && r.lat !== null && r.lon !== null ? { lat: r.lat, lon: r.lon } : null,
       eta:
-        phase === 'on_way' && r.route_visible && r.eta_at && r.eta_arrive_at && !etaStale(r.eta_at, r.eta_error, Date.now())
+        phase === 'on_way' && shown && r.eta_at && r.eta_arrive_at && !etaStale(r.eta_at, r.eta_error, Date.now())
           ? { at: r.eta_arrive_at.toISOString(), range: etaRange(r.eta_arrive_at, r.eta_at) }
           : null,
     };

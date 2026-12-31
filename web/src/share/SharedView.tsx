@@ -95,7 +95,7 @@ export default function SharedView() {
         <p className="shr__org">{s.organization}</p>
         <h1>{s.title}</h1>
         <p className="shr__phase" role="status">
-          {phaseText(s)}
+          {phaseText(s, at)}
         </p>
         {eta && <p className="shr__eta">{eta}</p>}
         {s.phase === 'waiting' && <p className="nm-muted">{t('Замд гармагц байршил нь энд харагдана.')}</p>}
@@ -105,7 +105,7 @@ export default function SharedView() {
         )}
         {lost && (
           <p className="shr__note" role="alert">
-            {t('Таны холболт тасарсан. Холбогдмогц өөрөө шинэчлэгдэнэ.')}
+            {t('Шинэчилж чадсангүй. Удахгүй өөрөө дахин оролдоно.')}
           </p>
         )}
         <footer>
@@ -171,7 +171,9 @@ function SharedMap({ s }: { s: SharedLocation }) {
         framed.current = true;
         const box = new LngLatBounds();
         for (const p of [here, there]) if (p) box.extend(p);
-        map.fitBounds(box, { padding: 72, maxZoom: 14, duration: 0 });
+        // Өргөн дэлгэцэд карт зургийн зүүн талыг халхална.
+        const left = window.innerWidth > 800 ? 420 : 56;
+        map.fitBounds(box, { padding: { top: 72, right: 56, bottom: 56, left }, maxZoom: 14, duration: 0 });
       } else if (follow && here && !map.getBounds().contains(here)) map.easeTo({ center: here });
     });
     return () => {

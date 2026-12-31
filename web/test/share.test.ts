@@ -62,9 +62,11 @@ describe('байршил хуваалцах', () => {
   });
 
   it('явцын үг, хүрэх цаг, хуучирсан байршил', () => {
-    expect(phaseText(seen)).toBe('Замд явж байна');
-    expect(phaseText({ ...seen, phase: 'live', moving: false })).toBe('Зогсож байна');
-    expect(phaseText({ ...seen, phase: 'live', position: null })).toBe('Байршил хараахан ирээгүй байна');
+    const now = NOW.getTime();
+    expect(phaseText(seen, now)).toBe('Замд явж байна');
+    expect(phaseText({ ...seen, phase: 'live', moving: false }, now)).toBe('Зогсож байна');
+    expect(phaseText({ ...seen, phase: 'live', position: null }, now)).toBe('Байршил хараахан ирээгүй байна');
+    expect(phaseText({ ...seen, phase: 'live' }, now + 11 * 60_000)).toBe('Сүүлд мэдэгдсэн байршил');
     const tz = 'Asia/Ulaanbaatar';
     expect(etaText(seen, NOW, tz)).toBeNull();
     const at = '2026-12-31T08:20:00Z';

@@ -179,7 +179,7 @@ export default function ShareDialog({
         </div>
         <div className="nm-dialog__footer">
           <button type="button" className="nm-btn nm-btn--secondary" onClick={onClose}>
-            {t('Болих')}
+            {t('Хаах')}
           </button>
           <button type="submit" className="nm-btn nm-btn--primary" disabled={busy || title.trim() === ''}>
             {t('Холбоос үүсгэх')}

@@ -89,9 +89,14 @@ export async function openLink(token: string, fetchFn: typeof fetch = fetch): Pr
   return SharedLocation.parse(await res.json());
 }
 
-export function phaseText(s: SharedLocation): string {
+const STALE_MS = 10 * 60_000;
+export const isStale = (s: SharedLocation, now: number): boolean =>
+  s.position !== null && now - Date.parse(s.position.at) > STALE_MS;
+export function phaseText(s: SharedLocation, now: number): string {
   if (s.phase === 'live') {
     if (!s.position) return t('Байршил хараахан ирээгүй байна');
+    // Холбоогүй машиныг зогсож байна гэж хэлэхгүй.
+    if (isStale(s, now)) return t('Сүүлд мэдэгдсэн байршил');
     return s.moving ? t('Явж байна') : t('Зогсож байна');
   }
   return {
@@ -110,6 +115,3 @@ export function etaText(s: SharedLocation, now: Date, tz: string): string | null
     ? t('Хүрэх цаг: {0} – {1}', whenText(range.from, now, tz), whenText(range.to, now, tz))
     : t('Хүрэх цаг: ойролцоогоор {0}', whenText(at, now, tz));
 }
-const STALE_MS = 10 * 60_000;
-export const isStale = (s: SharedLocation, now: number): boolean =>
-  s.position !== null && now - Date.parse(s.position.at) > STALE_MS;

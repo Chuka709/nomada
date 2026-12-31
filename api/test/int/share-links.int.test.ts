@@ -192,6 +192,16 @@ describe('захиалгын холбоос', () => {
     expect((await api.post('/v1/share-links', boss, { order_id: o, title: 'x', hours: 1 })).statusCode).toBe(409);
   });
 
+  it('маршрут дууссан бол захиалга хаагдаагүй үлдсэн ч машиныг дагуулахгүй', async () => {
+    const o = await order();
+    const { token } = await share({ order_id: o });
+    const route = await assign(o, unit, true);
+    await owner.query(`UPDATE orders SET status = 'in_progress' WHERE id = $1`, [o]);
+    expect((await seen(token)).position).not.toBeNull();
+    await owner.query('UPDATE routes SET finished_at = now() WHERE id = $1', [route]);
+    expect(await seen(token)).toMatchObject({ position: null, moving: false, eta: null });
+  });
+
   it('үүсгэгчид харагдахгүй машинд шилжвэл байршил нуугдана', async () => {
     const o = await order();
     const { token } = await share({ order_id: o }, disp);
