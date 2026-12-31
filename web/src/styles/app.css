@@ -8162,3 +8162,164 @@ tr[data-state='soon'] .mnt-use progress::-webkit-progress-value {
     display: none;
   }
 }
+
+/* ---------- Байршил хуваалцах (ADR-0054) ---------- */
+.shr {
+  position: relative;
+  height: 100dvh;
+}
+.shr__map {
+  position: absolute;
+  inset: 0;
+}
+.shr__card {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  width: 340px;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+}
+.shr__card h1 {
+  margin: 2px 0 var(--space-3);
+  font: 600 18px/24px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.shr__card p {
+  margin: 0;
+  line-height: 20px;
+}
+.shr__card .shr__org {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.shr__card .shr__phase {
+  font: 600 22px/28px var(--font-sans);
+}
+.shr__card .shr__eta {
+  margin-block: var(--space-1);
+  font-size: 15px;
+}
+.shr__card .shr__note {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.shr__card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  font-size: 12px;
+}
+.shr__card .nm-logo__word {
+  display: block;
+}
+.shr__find {
+  position: absolute;
+  bottom: var(--space-8);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.shr.is-plain {
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--canvas);
+}
+.shr.is-plain .shr__card {
+  position: static;
+  width: min(100%, 420px);
+  box-shadow: none;
+}
+/* Гар утас: карт доороо, зураг дээрээ. */
+@media (max-width: 640px) {
+  .shr:not(.is-plain) {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .shr:not(.is-plain) .shr__map {
+    position: relative;
+  }
+  .shr:not(.is-plain) .shr__card {
+    position: static;
+    width: auto;
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+.shr-car span {
+  display: block;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--brand-fill);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+}
+.shr-car.is-moving span {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(50% 0, 92% 100%, 50% 78%, 8% 100%);
+}
+.shr-car.is-moving {
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 1px 3px rgb(0 0 0 / 50%));
+}
+.shr-hours {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.shr-hours .nm-segmented {
+  display: flex;
+  margin-top: var(--space-1);
+}
+.shr-hours .nm-segmented button {
+  flex: 1;
+  justify-content: center;
+}
+.shr-list h3 {
+  margin: var(--space-2) 0 0;
+  font: 600 14px/20px var(--font-sans);
+}
+.shr-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shr-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+.shr-list li + li {
+  border-top: 1px solid var(--border);
+}
+.shr-list li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shr-list li > div .nm-muted {
+  display: block;
+  font-size: 13px;
+}
+.shr-ask {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+}
+.shr-tabs {
+  align-self: start;
+}

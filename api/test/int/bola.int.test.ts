@@ -85,6 +85,10 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'POST /v1/support-view/end': 'tenant',
   'POST /v1/data-export-links/check': 'tenant',
   'POST /v1/data-export-links/file': 'tenant',
+  'GET /v1/share-links': 'tenant',
+  'POST /v1/share-links': 'tenant',
+  'DELETE /v1/share-links/:link_id': 'tenant',
+  'POST /v1/shared-location': 'tenant',
   'GET /v1/device-models': 'scoped',
   'GET /v1/device-models/:model_id': 'scoped',
   'GET /v1/device-models/:model_id/setup': 'scoped',
@@ -1225,6 +1229,29 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect((await app.get('/v1/maintenance/summary', a)).json()).toEqual({ overdue: 0, soon: 0 });
     await owner.query(`DELETE FROM maintenance_records WHERE name = 'bola'`);
     await owner.query(`DELETE FROM maintenance_plans WHERE name = 'bola'`);
+  });
+
+  it('хуваалцах холбоос: өөр tenant-ийн машин, захиалга, холбоос → 404; жагсаалтад орохгүй; token өөр tenant руу заахгүй', async () => {
+    const v = ownerOf(victim);
+    const a = ownerOf(attacker);
+    const unit = ((await app.get('/v1/units?limit=1', v)).json() as { data: { id: string }[] }).data[0]?.id ?? '';
+    const order = ((await app.post('/v1/orders', v, { dropoff: { address: 'bola' } })).json() as { id: string }).id;
+    const made = await app.post('/v1/share-links', v, { unit_id: unit, title: 'bola', hours: 1 });
+    expect(made.statusCode).toBe(201);
+    const link = made.json() as { id: string; token: string };
+
+    expect((await app.post('/v1/share-links', a, { unit_id: unit, title: 'x', hours: 1 })).statusCode).toBe(404);
+    expect((await app.post('/v1/share-links', a, { order_id: order, title: 'x', hours: 1 })).statusCode).toBe(404);
+    expect((await app.delete(`/v1/share-links/${link.id}`, a)).statusCode).toBe(404);
+    expect((await app.get(`/v1/share-links?unit_id=${unit}`, a)).json()).toEqual({ data: [], next_cursor: null });
+    // Token доторх байгууллагын id-г солиход нууц хэсэг нь таарахгүй.
+    const raw = Buffer.from(link.token.slice(4), 'base64url');
+    Buffer.from(a.tenantId.replaceAll('-', ''), 'hex').copy(raw);
+    expect((await app.post('/v1/shared-location', undefined, { token: `shr_${raw.toString('base64url')}` })).statusCode).toBe(410);
+    expect((await app.post('/v1/shared-location', undefined, { token: link.token })).statusCode).toBe(200);
+    await owner.query(`DELETE FROM share_links WHERE title = 'bola'`);
+    await owner.query('DELETE FROM order_events WHERE order_id = $1', [order]);
+    await owner.query('DELETE FROM orders WHERE id = $1', [order]);
   });
 
   it('машины баримт: өөр tenant-ийн машин, баримт, файл → 404; жагсаалт, тоонд орохгүй', async () => {

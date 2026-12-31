@@ -48,6 +48,7 @@ export const SETTINGS_NAV: readonly { group: string; items: readonly Item[] }[] 
     items: [
       { href: '/settings/alert-rules', label: t('Анхааруулгын дүрэм'), module: 'alerts' },
       { href: '/settings/api-keys', label: t('API түлхүүр'), module: 'integration' },
+      { href: '/settings/share-links', label: t('Хуваалцсан холбоос'), module: 'delivery' },
       { href: '/settings/webhooks', label: 'Webhook', module: 'integration' },
     ],
   },
