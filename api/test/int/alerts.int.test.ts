@@ -144,9 +144,98 @@ describe('GET /v1/alerts', () => {
     expect(await ids('', limited)).not.toContain(b);
     expect(await ids('', limited)).toContain(a);
     expect((await api.get(`${PATH}/${b}`, limited)).statusCode).toBe(404);
-    expect((await api.get(`${PATH}/count`, limited)).json()).toEqual({ count: 1 });
-    expect((await api.get(`${PATH}/count`, boss)).json()).toEqual({ count: 2 });
+    expect((await api.get(`${PATH}/count`, limited)).json()).toMatchObject({ count: 1 });
+    expect((await api.get(`${PATH}/count`, boss)).json()).toMatchObject({ count: 2 });
   });
+});
+
+describe('GET /v1/alerts/groups', () => {
+  interface Group {
+    latest: Alert;
+    count: number;
+    new_count: number;
+    first_at: string;
+  }
+  const groups = async (q = '', who = boss) => {
+    const r = await api.get(`${PATH}/groups${q}`, who);
+    expect(r.statusCode, JSON.stringify(r.json())).toBe(200);
+    return r.json() as { data: Group[]; next_cursor: string | null };
+  };
+  const brief = (g: Group[]) => g.map((x) => [x.latest.id, x.count, x.new_count]);
+  /** Улаанбаатарын цагаар мэдэгдсэн. */
+  const addAt = async (unit: SeedUnit, local: string, severity = 'warning') => {
+    const id = await add(unit, 0, severity);
+    await owner.query('UPDATE alerts SET started_at = $2, fired_at = $2 WHERE id = $1', [id, `${local}+08:00`]);
+    return id;
+  };
+
+  it('машин, дүрэм, түвшин, өдрөөр; хуудаслахад бүлэг тасрахгүй', async () => {
+    const day = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const prev = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    const old = await addAt(seen, `${prev}T23:59:00`);
+    const a = await addAt(seen, `${day}T00:01:00`);
+    const b = await addAt(hidden, `${day}T09:00:00`);
+    const c = await addAt(seen, `${day}T10:00:00`, 'critical');
+    const d = await addAt(seen, `${day}T11:00:00`);
+    const tz = 'timezone=Asia/Ulaanbaatar';
+    const all = await groups(`?${tz}`);
+    expect(brief(all.data)).toEqual([[d, 2, 2], [c, 1, 1], [b, 1, 1], [old, 1, 1]]);
+    expect(all.data[0]?.first_at).toBe(new Date(`${day}T00:01:00+08:00`).toISOString());
+    // UTC-ээр шөнө дундын хоёр тал нэг өдөр.
+    expect(brief((await groups('?timezone=UTC&severity=warning')).data)).toEqual([[d, 1, 1], [b, 1, 1], [a, 2, 2]]);
+
+    const paged: Group[] = [];
+    let after = '';
+    for (let i = 0; i < 4; i += 1) {
+      const page = await groups(`?${tz}&limit=1${after}`);
+      paged.push(...page.data);
+      after = `&after=${page.next_cursor ?? ''}`;
+      if (page.next_cursor === null) break;
+    }
+    expect(paged).toEqual(all.data);
+
+    await api.post(`${PATH}/acknowledge`, boss, { ids: [d] });
+    expect(brief((await groups(`?${tz}&severity=warning`)).data)[0]).toEqual([d, 2, 1]);
+    expect(brief((await groups(`?${tz}&severity=warning&status=new`)).data)).toEqual([[b, 1, 1], [a, 1, 1], [old, 1, 1]]);
+    expect(brief((await groups(`?${tz}`, limited)).data).map((x) => x[0])).not.toContain(b);
+  });
+
+  it('маршрутын мэдэгдэл (дүрэмгүй) бүлэглэгдэхгүй; буруу параметр → 400, танигдаагүй бүс → байгууллагынх', async () => {
+    const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const [a, b] = [await addAt(seen, `${day}T09:00:00`), await addAt(seen, `${day}T10:00:00`)];
+    expect(brief((await groups('?timezone=Not/AZone')).data)).toEqual([[b, 2, 2]]);
+    const made = await owner.query<{ id: string }>(
+      `INSERT INTO routes (tenant_id, unit_id, service_date, start_at) VALUES ($1, $2, $3, now()) RETURNING id`,
+      [t.tenant.id, seen.id, day],
+    );
+    const route = made.rows[0]?.id;
+    await owner.query('UPDATE alerts SET rule_id = NULL, rule_version = NULL, route_id = $1', [route]);
+    expect(brief((await groups()).data)).toEqual([[b, 1, 1], [a, 1, 1]]);
+    await clean();
+    await owner.query('DELETE FROM routes WHERE id = $1', [route]);
+    for (const q of ['?timezone=%2B08:00', '?assignee=x', '?limit=0', '?after=xx']) {
+      expect((await api.get(`${PATH}/groups${q}`, boss)).statusCode, q).toBe(400);
+    }
+  });
+});
+
+it('надад оноосон: шүүлтүүр, хүлээгдэж буй тоо', async () => {
+  const admin = t.users.find((u) => u.id !== boss.id && u.id !== limited.id && u.email.startsWith('admin@'));
+  const dispatcher = user('dispatcher');
+  const giver = admin ?? dispatcher;
+  const [a, b] = [await add(seen, 5), await add(seen, 4)];
+  const assign = (id: string, who: typeof boss, to: string) =>
+    api.put(`${PATH}/${id}/assignee`, who, { user_id: to });
+  const mine = async () => ((await api.get(`${PATH}/count`, boss)).json() as { assigned: number }).assigned;
+  expect(await mine()).toBe(0);
+  expect((await assign(a, giver, boss.id)).statusCode).toBe(200);
+  await assign(b, boss, boss.id); // өөртөө оноосон нь хүлээгдэж буйд орохгүй
+  expect(await ids('?assignee=me')).toEqual([b, a]);
+  expect(await ids('?assignee=me', giver)).toEqual([]);
+  expect(await mine()).toBe(1);
+  await api.post(`${PATH}/${a}/comments`, boss, { comment: 'Ярьсан' });
+  expect(await mine()).toBe(0);
+  expect(await ids('?assignee=me')).toEqual([b, a]);
 });
 
 describe('үйлдэл', () => {
@@ -162,7 +251,7 @@ describe('үйлдэл', () => {
     const d = await get(a);
     expect(d).toMatchObject({ acknowledged_by: { id: boss.id }, conditions: [{ type: 'speed', over_kmh: 80 }], can_act: true });
     expect(d.actions.map((x) => x.type)).toEqual(['acknowledged']);
-    expect((await api.get(`${PATH}/count`, boss)).json()).toEqual({ count: 0 });
+    expect((await api.get(`${PATH}/count`, boss)).json()).toMatchObject({ count: 0 });
   });
 
   it('тайлбар, хариуцагч; машиныг харахгүй хүнд хариуцуулахгүй', async () => {

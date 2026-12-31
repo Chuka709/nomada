@@ -20,6 +20,7 @@ import { loadUnitRows } from '@/units/unit-info';
 import { buildRows, countByStatus, UnitRecord } from '@/units/units-list';
 import {
   alertItems,
+  assignedItem,
   DAY_MS,
   documentItems,
   type Item,
@@ -51,7 +52,7 @@ const loadAlerts = async () => {
       listAlerts({ status: 'new', severity, from, limit: 200 }),
     ),
   ]);
-  return { count, list: pages.flatMap((p) => p.data) };
+  return { ...count, list: pages.flatMap((p) => p.data) };
 };
 const loadOrders = async () => {
   const [summary, actions, list] = await Promise.all([
@@ -109,7 +110,7 @@ export default function Today({ user }: { user: string }) {
   const items: Item[] = [
     ...(units ? lostItems(units.rows, units.states, now) : []),
     ...(orders ? [...orderItems(orders.list, now), ...orderNotes(orders.unassigned, orders.actions)] : []),
-    ...(alerts ? alertItems(alerts.list, now) : []),
+    ...(alerts ? [...alertItems(alerts.list, now), ...assignedItem(alerts.assigned)] : []),
     ...(licences ? licenceItems(licences, now) : []),
     ...(documents ? documentItems(documents) : []),
     ...(quiet ? silentItems(quiet) : []),

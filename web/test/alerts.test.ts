@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   appendPage,
+  groupKey,
   lengthText,
   mergeFirstPage,
   periodStart,
@@ -8,7 +9,9 @@ import {
   sensorsText,
   whenText,
 } from '@/alerts/alert-list';
-import { acknowledgeAlerts, type Alert, AlertDetail, listAlerts } from '@/alerts/alerts-api';
+import { type AlertGroup, groupMembers } from '@/alerts/alert-groups-api';
+import { AlertDetail } from '@/alerts/alert-detail-api';
+import { acknowledgeAlerts, type Alert, listAlerts } from '@/alerts/alerts-api';
 import {
   addPopups,
   AUTO_HIDE_MS,
@@ -53,28 +56,68 @@ const popup = (id: string, severity: Incoming['severity'] = 'warning', at = T): 
 });
 const ids = (list: readonly { id: string }[]): string[] => list.map((x) => x.id);
 
+const group = (id: string, minutesAgo: number, more: Partial<Alert> = {}, count = 1): AlertGroup => {
+  // Өөр машин бол өөр бүлэг.
+  const latest = { ...alert(id, minutesAgo), unit: { ...alert(id, 0).unit, id }, ...more };
+  return { latest, count, new_count: count, first_at: latest.fired_at };
+};
+const latest = (list: readonly AlertGroup[]): string[] => list.map((g) => g.latest.id);
+
 describe('жагсаалт', () => {
   it('эхний хуудсыг шинэчлэхэд: шинэ нь нэмэгдэж, хүлээн авсан нь арилж, цааш ачаалсан нь үлдэнэ', () => {
-    const old = [alert('d', 1), alert('c', 2), alert('b', 3), alert('a', 4)];
-    const page = { data: [alert('e', 0), alert('d', 1), alert('b', 3)], next_cursor: 'x' };
-    expect(ids(mergeFirstPage(old, page))).toEqual(['e', 'd', 'b', 'a']);
-    expect(ids(mergeFirstPage(old, { data: [alert('e', 0)], next_cursor: null }))).toEqual(['e']);
+    const old = [group('d', 1), group('c', 2), group('b', 3), group('a', 4)];
+    const page = { data: [group('e', 0), group('d', 1), group('b', 3)], next_cursor: 'x' };
+    expect(latest(mergeFirstPage(old, page))).toEqual(['e', 'd', 'b', 'a']);
+    expect(latest(mergeFirstPage(old, { data: [group('e', 0)], next_cursor: null }))).toEqual(['e']);
     // Хуудаснаас олон шинэ ирсэн: завсрын мөр алдагдахгүй
-    expect(ids(mergeFirstPage([alert('a', 9)], { data: [alert('c', 1), alert('b', 2)], next_cursor: 'x' }))).toEqual([
-      'c',
-      'b',
-    ]);
+    expect(latest(mergeFirstPage([group('a', 9)], { data: [group('c', 1), group('b', 2)], next_cursor: 'x' }))).toEqual(
+      ['c', 'b'],
+    );
     // Ижил цагт — id-аар (API-ийн эрэмбэ)
-    expect(ids(mergeFirstPage([alert('b', 1), alert('a', 1)], { data: [alert('b', 1)], next_cursor: 'x' }))).toEqual([
-      'b',
-      'a',
-    ]);
+    expect(latest(mergeFirstPage([group('b', 1), group('a', 1)], { data: [group('b', 1)], next_cursor: 'x' }))).toEqual(
+      ['b', 'a'],
+    );
   });
-  it('дараагийн хуудас давхардахгүй', () => {
-    expect(ids(appendPage([alert('b', 1)], { data: [alert('b', 1), alert('a', 2)], next_cursor: null }))).toEqual([
-      'b',
-      'a',
-    ]);
+  it('цааш ачаалсан бүлэгт шинэ анхааруулга ирвэл дээш гарна, давхардахгүй', () => {
+    const unit = { ...alert('a', 0).unit, id: 'u1' };
+    const old = [group('c', 1), group('b', 2), group('a', 9, { unit })];
+    const page = { data: [group('z', 0, { unit }, 2), group('c', 1)], next_cursor: 'x' };
+    expect(latest(mergeFirstPage(old, page))).toEqual(['z', 'c', 'b']);
+    expect(
+      latest(appendPage([group('z', 0, { unit }, 2)], { data: [group('a', 9, { unit })], next_cursor: null })),
+    ).toEqual(['z']);
+  });
+  it('маршрутын мэдэгдэл бүр тусдаа, түвшин өөр бол тусдаа', () => {
+    const unit = { ...alert('a', 0).unit, id: 'u1' };
+    const keys = [
+      group('a', 1, { unit, route_id: 'x' }),
+      group('b', 1, { unit, route_id: 'x' }),
+      group('c', 1, { unit }),
+      group('d', 1, { unit, severity: 'critical' }),
+    ].map(groupKey);
+    expect(new Set(keys).size).toBe(4);
+    expect(groupKey(group('e', 2, { unit }))).toBe(groupKey(group('c', 1, { unit })));
+  });
+  it('гишүүд: бүх хуудсыг уншина, харснаас хойшхыг оруулахгүй; ганц бол асуухгүй', async () => {
+    const f = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ data: [alert('c', 1)], next_cursor: 'p2' }))
+      .mockResolvedValueOnce(Response.json({ data: [alert('b', 5)], next_cursor: null }));
+    const g = { ...group('c', 1, { rule_id: 'r1' }, 2), first_at: new Date(T - 5 * 60_000).toISOString() };
+    expect(ids(await groupMembers(g, { status: 'new' }, f))).toEqual(['c', 'b']);
+    const [one, two] = f.mock.calls.map(([u]) => new URL(u as string, 'http://x').searchParams);
+    expect(Object.fromEntries(one ?? [])).toEqual({
+      status: 'new',
+      severity: 'warning',
+      rule_id: 'r1',
+      unit_id: 'c',
+      from: g.first_at,
+      to: '2026-12-22T03:59:00.001Z',
+      limit: '200',
+    });
+    expect(two?.get('after')).toBe('p2');
+    expect(ids(await groupMembers(group('a', 1), { status: 'new' }, f))).toEqual(['a']);
+    expect(f).toHaveBeenCalledTimes(2);
   });
   it('цаг, үргэлжлэх хугацаа', () => {
     const now = new Date(2026, 11, 22, 12, 0);

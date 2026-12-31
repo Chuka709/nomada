@@ -1036,6 +1036,17 @@
       }
      },
      {
+      "name": "assignee",
+      "in": "query",
+      "description": "`me` — хандаж буй хэрэглэгчид оноосон. API түлхүүрт хоосон.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "me"
+       ]
+      }
+     },
+     {
       "$ref": "#/components/parameters/After"
      },
      {

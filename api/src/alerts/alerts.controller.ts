@@ -41,8 +41,17 @@ const ListQuery = z.strictObject({
   rule_id: Uuid.optional(),
   from: Instant.optional(),
   to: Instant.optional(),
+  assignee: z.enum(['me'], { error: 'assignee: me' }).optional(),
   after: z.string().max(500).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+const GroupQuery = ListQuery.extend({
+  // PostgreSQL «+08:00»-ийг эсрэгээр ойлгодог: зөвхөн нэр.
+  timezone: z
+    .string()
+    .max(64)
+    .regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/, 'timezone: IANA нэр байна')
+    .optional(),
 });
 const AcknowledgeBody = z.strictObject({
   ids: z
@@ -55,26 +64,50 @@ const CommentBody = z.strictObject({
 });
 const AssigneeBody = z.strictObject({ user_id: Uuid.nullable() });
 
-const FROM = `FROM alerts a
-    JOIN app.visible_unit_ids($2) v ON v.unit_id = a.unit_id
-    JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id
+const PEOPLE = `JOIN units u ON u.tenant_id = a.tenant_id AND u.id = a.unit_id
     LEFT JOIN users ack ON ack.tenant_id = a.tenant_id AND ack.id = a.acknowledged_by
     LEFT JOIN users asg ON asg.tenant_id = a.tenant_id AND asg.id = a.assignee_id`;
+const FROM = `FROM alerts a
+    JOIN app.visible_unit_ids($2) v ON v.unit_id = a.unit_id
+    ${PEOPLE}`;
 const COLS = `a.id::text AS id, a.rule_id::text AS rule_id, a.route_id::text AS route_id, a.rule_name, a.severity, a.started_at, a.fired_at, a.ended_at,
     a.latitude, a.longitude, a.max_speed_kmh, a.sensors, a.message, a.late, a.recompute_id IS NOT NULL AS recomputed, a.acknowledged_at,
     a.acknowledged_by::text AS ack_id, ack.display_name AS ack_name,
     a.assignee_id::text AS asg_id, asg.display_name AS asg_name,
     u.id::text AS unit_id, u.name AS unit_name, u.plate_number, u.type AS unit_type, u.icon, u.color`;
-const LIST_SQL = `SELECT ${COLS} ${FROM}
-   WHERE a.tenant_id = $1 AND a.superseded_at IS NULL
+const WHERE = `a.tenant_id = $1 AND a.superseded_at IS NULL
      AND ($3 = 'all' OR (a.acknowledged_at IS NULL) = ($3 = 'new'))
      AND ($4::text IS NULL OR a.severity = $4)
      AND ($5::uuid IS NULL OR a.unit_id = $5)
      AND ($6::uuid IS NULL OR a.rule_id = $6)
      AND ($7::timestamptz IS NULL OR a.fired_at >= $7)
      AND ($8::timestamptz IS NULL OR a.fired_at < $8)
-     AND ($9::timestamptz IS NULL OR (a.fired_at, a.id) < ($9, $10::uuid))
-   ORDER BY a.fired_at DESC, a.id DESC LIMIT $11`;
+     AND (NOT $9::boolean OR a.assignee_id = $2)`;
+const LIST_SQL = `SELECT ${COLS} ${FROM}
+   WHERE ${WHERE}
+     AND ($10::timestamptz IS NULL OR (a.fired_at, a.id) < ($10, $11::uuid))
+   ORDER BY a.fired_at DESC, a.id DESC LIMIT $12`;
+const ZONE_SQL = `SELECT coalesce((SELECT name FROM pg_timezone_names WHERE name = $2), timezone) AS zone FROM tenants WHERE id = $1`;
+// Нэг машин, дүрэм, түвшин, өдөр — нэг бүлэг. Бүлэг өдрөөс хальдаггүй тул дараагийн хуудас cursor-ийн өдрөөс хойшхыг уншихгүй.
+const GROUPS_SQL = `WITH hit AS (
+    SELECT a.id, a.fired_at, a.unit_id, a.severity, a.acknowledged_at, coalesce(a.rule_id, a.id) AS rule,
+           (a.fired_at AT TIME ZONE $13)::date AS day
+      FROM alerts a JOIN app.visible_unit_ids($2) v ON v.unit_id = a.unit_id
+     WHERE ${WHERE}
+       AND ($10::timestamptz IS NULL
+            OR a.fired_at < ((($10::timestamptz AT TIME ZONE $13)::date + 1)::timestamp AT TIME ZONE $13))
+  ), g AS (
+    SELECT (array_agg(id ORDER BY fired_at DESC, id DESC))[1] AS id, max(fired_at) AS last_at, min(fired_at) AS first_at,
+           count(*)::int AS n, (count(*) FILTER (WHERE acknowledged_at IS NULL))::int AS fresh
+      FROM hit GROUP BY unit_id, rule, severity, day
+  ), page AS (
+    SELECT * FROM g WHERE $10::timestamptz IS NULL OR (last_at, id) < ($10, $11::uuid)
+     ORDER BY last_at DESC, id DESC LIMIT $12
+  ) SELECT ${COLS}, page.first_at, page.n, page.fresh FROM page
+    -- LIMIT 1: мөр бүрийг түлхүүрээр нь; үгүй бол бүх хуваалтыг дахин уншина.
+    CROSS JOIN LATERAL (SELECT * FROM alerts x WHERE x.tenant_id = $1 AND x.id = page.id AND x.fired_at = page.last_at LIMIT 1) a
+    ${PEOPLE}
+   ORDER BY a.fired_at DESC, a.id DESC`;
 const GET_SQL = `SELECT ${COLS}, a.rule_version, a.superseded_at, rv.rule ${FROM}
     LEFT JOIN alert_rule_versions rv ON rv.tenant_id = a.tenant_id AND rv.rule_id = a.rule_id AND rv.version = a.rule_version
    WHERE a.tenant_id = $1 AND a.id = $3::uuid`;
@@ -90,6 +123,17 @@ const COUNT_SQL = `SELECT count(*)::int AS n FROM (
      WHERE a.tenant_id = $1 AND a.acknowledged_at IS NULL AND a.severity <> 'info'
        AND a.recompute_id IS NULL AND a.superseded_at IS NULL
        AND a.fired_at > now() - interval '24 hours'
+     LIMIT ${String(COUNT_CAP)}) x`;
+// Өөр хүн надад оноосон, түүнээс хойш би хүлээн аваагүй, тайлбар бичээгүй.
+const ASSIGNED_SQL = `SELECT count(*)::int AS n FROM (
+    SELECT 1 FROM alerts a JOIN app.visible_unit_ids($2) v ON v.unit_id = a.unit_id
+      CROSS JOIN LATERAL (SELECT x.created_at, x.user_id FROM alert_actions x
+                           WHERE x.tenant_id = $1 AND x.alert_id = a.id AND x.type = 'assigned'
+                           ORDER BY x.created_at DESC, x.id DESC LIMIT 1) s
+     WHERE a.tenant_id = $1 AND a.assignee_id = $2 AND a.superseded_at IS NULL AND s.user_id <> $2
+       AND NOT EXISTS (SELECT 1 FROM alert_actions x
+                        WHERE x.tenant_id = $1 AND x.alert_id = a.id AND x.user_id = $2
+                          AND x.type IN ('acknowledged', 'commented') AND x.created_at >= s.created_at)
      LIMIT ${String(COUNT_CAP)}) x`;
 const ACKNOWLEDGE_SQL = `WITH hit AS (
     UPDATE alerts a SET acknowledged_at = now(), acknowledged_by = $2
@@ -139,6 +183,17 @@ interface AlertSensor {
   op: 'above' | 'below';
   limit: number;
   value: number;
+}
+interface GroupRow extends AlertRow {
+  first_at: Date;
+  n: number;
+  fresh: number;
+}
+interface AlertGroup {
+  latest: AlertView;
+  count: number;
+  new_count: number;
+  first_at: string;
 }
 interface AlertRow {
   id: string;
@@ -275,6 +330,20 @@ function alertId(raw: string): string {
   return r.data;
 }
 
+/** `WHERE`-ийн $1–$9, хуудасны $10–$12. */
+const filters = (p: Principal, q: z.infer<typeof ListQuery>): unknown[] => [
+  p.tenantId,
+  p.userId,
+  q.status,
+  q.severity ?? null,
+  q.unit_id ?? null,
+  q.rule_id ?? null,
+  q.from ?? null,
+  q.to ?? null,
+  q.assignee === 'me',
+  ...(q.after === undefined ? [null, null] : decodeCursor(q.after)),
+  q.limit + 1,
+];
 const encodeCursor = (r: AlertRow): string =>
   Buffer.from(JSON.stringify([r.fired_at.toISOString(), r.id]), 'utf8').toString('base64url');
 function decodeCursor(cursor: string): [string, string] {
@@ -345,36 +414,51 @@ export class AlertsController {
   ): Promise<{ data: AlertView[]; next_cursor: string | null }> {
     assertRead(p);
     const q = parse(ListQuery, query);
-    const [at, id] = q.after === undefined ? [null, null] : decodeCursor(q.after);
-    const rows = await this.db.withTenant(p.tenantId, (tx) =>
-      tx.query<AlertRow>(LIST_SQL, [
-        p.tenantId,
-        p.userId,
-        q.status,
-        q.severity ?? null,
-        q.unit_id ?? null,
-        q.rule_id ?? null,
-        q.from ?? null,
-        q.to ?? null,
-        at,
-        id,
-        q.limit + 1,
-      ]),
-    );
+    const params = filters(p, q);
+    const rows = await this.db.withTenant(p.tenantId, (tx) => tx.query<AlertRow>(LIST_SQL, params));
     const page = rows.slice(0, q.limit);
     const last = page.at(-1);
     return { data: page.map(view), next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null };
   }
 
-  /** Дээд цэсний тэмдэг. `count` нь COUNT_CAP-д хүрвэл «99+». */
+  /** Нэг машин, дүрэм, түвшин, өдрийн анхааруулгууд нэг мөр. Гишүүдийг нь жагсаалтаас ижил шүүлтүүрээр авна. */
+  @SupportView()
+  @Get('groups')
+  @Header('Cache-Control', 'no-store')
+  async groups(
+    @CurrentPrincipal() p: Principal,
+    @Query() query: unknown,
+  ): Promise<{ data: AlertGroup[]; next_cursor: string | null }> {
+    assertRead(p);
+    const { timezone, ...q } = parse(GroupQuery, query);
+    const params = filters(p, q);
+    const rows = await this.db.withTenant(p.tenantId, async (tx) => {
+      const [z] = await tx.query<{ zone: string }>(ZONE_SQL, [p.tenantId, timezone ?? null]);
+      return tx.query<GroupRow>(GROUPS_SQL, [...params, z?.zone ?? 'UTC']);
+    });
+    const page = rows.slice(0, q.limit);
+    const last = page.at(-1);
+    return {
+      data: page.map((r) => ({
+        latest: view(r),
+        count: r.n,
+        new_count: r.fresh,
+        first_at: r.first_at.toISOString(),
+      })),
+      next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null,
+    };
+  }
+
+  /** Дээд цэсний тэмдэг. `count`, `assigned` нь COUNT_CAP-д хүрвэл «99+». */
   @SupportView()
   @Get('count')
   @Header('Cache-Control', 'no-store')
-  async count(@CurrentPrincipal() p: Principal): Promise<{ count: number }> {
+  async count(@CurrentPrincipal() p: Principal): Promise<{ count: number; assigned: number }> {
     assertRead(p);
     return this.db.withTenant(p.tenantId, async (tx) => {
       const [r] = await tx.query<{ n: number }>(COUNT_SQL, [p.tenantId, p.userId]);
-      return { count: r?.n ?? 0 };
+      const [mine] = await tx.query<{ n: number }>(ASSIGNED_SQL, [p.tenantId, p.userId]);
+      return { count: r?.n ?? 0, assigned: mine?.n ?? 0 };
     });
   }
 

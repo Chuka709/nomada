@@ -38,6 +38,7 @@
 "B, C1 гэх мэт": "such as B, C1",
 "CSV буруу": "The CSV is invalid",
 "IANA нэр (жишээ нь Asia/Hovd) эсвэл null": "an IANA name (such as Asia/Hovd) or null",
+"IANA нэр байна": "must be an IANA time zone name",
 "IMEI файлд давхардсан": "the IMEI is repeated in the file",
 "IP хаяг эсвэл CIDR биш": "not an IP address or CIDR",
 "ISO 8601 цаг": "ISO 8601 time",

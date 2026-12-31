@@ -263,6 +263,7 @@ const ROUTES: Record<string, 'tenant' | 'scoped'> = {
   'GET /v1/alert-rules/:rule_id/recompute': 'tenant',
   'DELETE /v1/alert-rules/:rule_id/recompute': 'tenant',
   'GET /v1/alerts': 'tenant',
+  'GET /v1/alerts/groups': 'tenant',
   'GET /v1/alerts/count': 'tenant',
   'POST /v1/alerts/acknowledge': 'tenant',
   'GET /v1/alerts/:alert_id': 'tenant',
@@ -720,6 +721,7 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     const got = {
       list: ((await app.get('/v1/alerts', a)).json() as { data: unknown[] }).data,
       byUnit: ((await app.get(`/v1/alerts?unit_id=${vu.id}`, a)).json() as { data: unknown[] }).data,
+      groups: ((await app.get('/v1/alerts/groups', a)).json() as { data: unknown[] }).data,
       count: (await app.get('/v1/alerts/count', a)).json(),
       ack: (await app.post('/v1/alerts/acknowledge', a, { ids: [id] })).json(),
       get: (await app.get(`/v1/alerts/${id}`, a)).statusCode,
@@ -732,7 +734,8 @@ describe('BOLA: өөр tenant-ийн ID', () => {
     expect(got).toEqual({
       list: [],
       byUnit: [],
-      count: { count: 0 },
+      groups: [],
+      count: { count: 0, assigned: 0 },
       ack: { acknowledged_ids: [] },
       get: 404,
       comment: 404,

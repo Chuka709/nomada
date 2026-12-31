@@ -2,31 +2,41 @@
 import { t } from '@/i18n/t';
 import { valueText } from '@/sensors/sensor-form';
 import { localUnit, speedText as speed } from '@/ui/units';
-import type { Action, Alert, AlertPage, AlertSensor } from './alerts-api';
+import type { AlertGroup, AlertGroupPage } from './alert-groups-api';
+import type { Action } from './alert-detail-api';
+import type { Alert, AlertSensor } from './alerts-api';
+import { dateTime, userZone } from '@/ui/zone';
 import { durationText } from './rule-form';
 
 export { clock, whenText } from '@/ui/when';
 
-/** Эрэмбэ: API-тай ижил — мэдэгдсэн цаг, дараа нь id, шинэ нь эхэнд. */
-const newerFirst = (a: Alert, b: Alert): number =>
+/** Эрэмбэ: API-тай ижил — сүүлийнх нь мэдэгдсэн цаг, дараа нь id, шинэ нь эхэнд. */
+const newerFirst = ({ latest: a }: AlertGroup, { latest: b }: AlertGroup): number =>
   Date.parse(b.fired_at) - Date.parse(a.fired_at) || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1);
+
+/** Шинэ анхааруулга нэмэгдэхэд ч хэвээр: сонголт, дэлгэсэн мөр үүгээр хадгалагдана. */
+export const groupKey = ({ latest: a }: AlertGroup): string =>
+  a.route_id
+    ? a.id
+    : [a.unit.id, a.rule_id, a.severity, dateTime(Date.parse(a.fired_at), userZone()).slice(0, 10)].join();
 
 /**
  * Эхний хуудсыг дахин ачаалахад: хуудасны хүрээнд байсан мөрийг шинэ хариугаар солино (өөр хүн хүлээн авсан нь «Шинэ»-ээс
  * арилна), түүнээс хуучин, хэрэглэгч «Цааш»-аар ачаалсан мөрүүд хэвээр.
  */
-export function mergeFirstPage(old: readonly Alert[], page: AlertPage): Alert[] {
+export function mergeFirstPage(old: readonly AlertGroup[], page: AlertGroupPage): AlertGroup[] {
   const last = page.data.at(-1);
   const [first] = old;
   if (page.next_cursor === null || !last || !first) return page.data;
   // Нэг хуудаснаас олон шинэ анхааруулга ирсэн: завсарт нь цоорхой үлдэхгүйн тулд эхнээс нь.
   if (newerFirst(last, first) < 0) return page.data;
-  return [...page.data, ...old.filter((a) => newerFirst(last, a) < 0)];
+  const known = new Set(page.data.map(groupKey));
+  return [...page.data, ...old.filter((g) => newerFirst(last, g) < 0 && !known.has(groupKey(g)))];
 }
 
-export function appendPage(old: readonly Alert[], page: AlertPage): Alert[] {
-  const known = new Set(old.map((a) => a.id));
-  return [...old, ...page.data.filter((a) => !known.has(a.id))];
+export function appendPage(old: readonly AlertGroup[], page: AlertGroupPage): AlertGroup[] {
+  const known = new Set(old.map(groupKey));
+  return [...old, ...page.data.filter((g) => !known.has(groupKey(g)))];
 }
 
 /** «5 мин 20 сек» эсвэл «үргэлжилж байна». */
