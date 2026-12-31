@@ -12,9 +12,10 @@ import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { type Pick, togglePick } from '@/track/compare';
 import { ComparePanel, TrackPanel } from '@/track/lazy-panels';
-import { followUnit, mapOffset } from './follow';
+import { focusUnit, followUnit, mapOffset } from './follow';
 import UnitPanel from './UnitPanel';
 import UnitSidebar from './UnitSidebar';
+import { lastFixMs } from './unit-state';
 import { attachUnitsLayer, type UnitsLayer, type UnitsView } from './units-layer';
 import { createUnitsStore } from './units-store';
 import { useLiveUnits } from './use-live-units';
@@ -55,7 +56,15 @@ const writePref = (key: string, value: string): void => {
   for (const cb of prefListeners) cb();
 };
 
-export default function UnitsMap({ user, initialUnit = null }: { user: string; initialUnit?: string | null }) {
+export default function UnitsMap({
+  user,
+  initialUnit = null,
+  initialTrack = false,
+}: {
+  user: string;
+  initialUnit?: string | null;
+  initialTrack?: boolean;
+}) {
   const [store] = useState(createUnitsStore);
   const { summary, live, error, blocked, infoFailed } = useLiveUnits(store);
   const layer = useRef<UnitsLayer | undefined>(undefined);
@@ -66,8 +75,10 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
   const visible = useRef<ReadonlySet<string> | null>(null);
   // Сонгосон машин (зөвхөн ID — байршлыг самбар өөрөө store-оос уншина).
   const [selected, setSelected] = useState<string | null>(initialUnit);
+  /** Газрын зураг очих ёстой машин. */
+  const [target, setTarget] = useState(() => (initialUnit === null ? null : { id: initialUnit, track: initialTrack }));
   // «Явсан зам» холбоосоор ирсэн бол тоглуулагч шууд нээлттэй.
-  const [trackOpen, setTrackOpen] = useState(initialUnit !== null);
+  const [trackOpen, setTrackOpen] = useState(initialTrack);
   const [following, setFollowing] = useState(false);
   // Зам харьцуулах горим: сонгосон машинууд; null — ердийн горим.
   const [picks, setPicks] = useState<readonly Pick[] | null>(null);
@@ -78,7 +89,10 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
   /** Газрын зураг ба жагсаалтаас сонгоход нийтлэг: харьцуулах горимд нэмнэ/хасна. */
   const select = useCallback((unitId: string) => {
     if (comparing.current) setPicks((cur) => cur && togglePick(cur, unitId));
-    else setSelected(unitId);
+    else {
+      setSelected(unitId);
+      setTarget(null);
+    }
   }, []);
   // Трекийн давхаргад газрын зураг хэрэгтэй (onReady-ээс).
   const [map, setMap] = useState<MlMap | null>(null);
@@ -135,41 +149,46 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
     visible.current = ids;
     layer.current?.setVisible(ids);
   }, []);
-  // Жагсаалтаас сонгоход газрын зураг тэр машин руу очно (зураг дээр дарахад байрнаасаа хөдлөхгүй). Зураг хараахан
-  // ачаалагдаагүй бол бэлэн болмогц очно.
-  const pendingFocus = useRef<string | null>(null);
-  const focusUnit = useCallback(
-    (m: MlMap, unitId: string) => {
-      const p = store.getState().units.get(unitId)?.position;
-      if (!p) return;
-      m.easeTo({ center: [p.lon, p.lat], zoom: Math.max(m.getZoom(), 13), duration: 600, offset: mapOffset(m) });
-    },
-    [store],
-  );
+  // Жагсаалтаас, эсвэл холбоосоор сонгоход газрын зураг тэр машин руу очно (зураг дээр дарахад байрнаасаа хөдлөхгүй).
+  // Зураг, байршил хараахан ачаалагдаагүй бол бэлэн болмогц; зам түрүүлж зурагдвал замын хүрээ үлдэнэ.
+  const stopFocus = useRef<(() => void) | undefined>(undefined);
+  const framed = useRef(false);
   useEffect(() => {
-    if (!map || !pendingFocus.current) return;
-    focusUnit(map, pendingFocus.current);
-    pendingFocus.current = null;
-  }, [map, focusUnit]);
+    if (!map || !target || framed.current) return;
+    const stop = focusUnit(map, store, target.id, (m) => mapOffset(m, target.track));
+    stopFocus.current = stop;
+    return stop;
+  }, [map, store, target]);
+  const onTrackShown = useCallback(() => {
+    framed.current = true;
+    stopFocus.current?.();
+  }, []);
   const selectFromList = useCallback(
     (unitId: string) => {
       select(unitId);
       if (comparing.current) return;
       if (window.matchMedia(NARROW).matches) writePref(LIST_KEY, 'off');
-      if (map) focusUnit(map, unitId);
-      else pendingFocus.current = unitId;
+      framed.current = false;
+      setTarget({ id: unitId, track: trackOpen });
     },
-    [map, focusUnit, select],
+    [select, trackOpen],
   );
   // Өөр машин сонгоход шинийг нь дагана; самбар хаахад зогсоно (`close`).
   useEffect(() => {
     if (!map || !selected || !following) return;
-    return followUnit(map, store, selected, () => {
-      setFollowing(false);
-    });
-  }, [map, store, selected, following]);
+    return followUnit(
+      map,
+      store,
+      selected,
+      () => {
+        setFollowing(false);
+      },
+      (m) => mapOffset(m, trackOpen),
+    );
+  }, [map, store, selected, following, trackOpen]);
   const close = (): void => {
     setSelected(null);
+    setTarget(null);
     setTrackOpen(false);
     setFollowing(false);
   };
@@ -283,6 +302,11 @@ export default function UnitsMap({ user, initialUnit = null }: { user: string; i
             unitId={selected}
             unitName={store.getState().info.get(selected)?.name ?? null}
             map={map}
+            lastFix={() => {
+              const s = store.getState().units.get(selected);
+              return s ? lastFixMs(s) : null;
+            }}
+            onShown={onTrackShown}
             onAuthRequired={toLogin}
             onClose={() => {
               setTrackOpen(false);

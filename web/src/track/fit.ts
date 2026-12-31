@@ -10,7 +10,7 @@ export function fitPadding(w: number, h: number, right: number): PaddingOptions 
   const narrow = w <= NARROW_PX;
   return {
     top: Math.min(narrow ? 110 : 100, h * 0.2),
-    bottom: Math.min(narrow ? 300 : 260, h * 0.45),
+    bottom: narrow ? Math.min(350, h * 0.5) : Math.min(260, h * 0.45),
     left: Math.min(60, w * 0.1),
     right: narrow ? w * 0.15 : Math.min(right, w * 0.65),
   };

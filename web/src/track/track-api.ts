@@ -174,6 +174,15 @@ export function presetRange(preset: Preset, now: Date, tz = userZone()): { from:
   }
 }
 
+/** `ms` агуулсан өдөр бүтнээрээ (өнөөдөр бол одоог хүртэл). */
+export function dayOf(ms: number, now: Date, tz = userZone()): { from: Date; to: Date } {
+  const day = dateTime(ms, tz).slice(0, 10);
+  return {
+    from: new Date(zonedMs(day, '00:00:00', tz)),
+    to: new Date(Math.min(now.getTime(), zonedMs(addDays(day, 1), '00:00:00', tz))),
+  };
+}
+
 const RAD = Math.PI / 180;
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const a =

@@ -31,6 +31,7 @@ import {
 } from './silent-api';
 import { canConfigureUnits } from './unit-form';
 import { iconOf } from './unit-info';
+import { mapLink } from './map-link';
 
 const PAGE_SIZE = 100;
 const KIND_LABEL: Record<SilentKind, string> = { all: t('Бүгд'), lost: t('Тасарсан'), never: t('Огт холбогдоогүй') };
@@ -314,7 +315,7 @@ function Row({
       <td>
         <span className="ar-units__acts">
           {u.last && (
-            <Link href={`/map?unit=${encodeURIComponent(rec.id)}`} className="units-page__track">
+            <Link href={mapLink(rec.id)} className="units-page__track">
               {t('Газрын зураг')}
             </Link>
           )}

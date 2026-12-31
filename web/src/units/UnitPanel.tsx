@@ -289,39 +289,39 @@ export default function UnitPanel({
             </dl>
             <Photos key={unitId} kind="units" id={unitId} name={name} canEdit={false} limit={3} />
             {sensors.length > 0 && <PanelSensors unitId={unitId} list={sensors} now={now} />}
-            <div className="unit-panel__actions">
-              <button
-                type="button"
-                className="nm-btn nm-btn--primary nm-btn--sm"
-                aria-pressed={trackOpen}
-                onClick={() => {
-                  onTrack(!trackOpen);
-                }}
-              >
-                {t('Явсан зам')}
-              </button>
-              <button
-                type="button"
-                className="nm-btn nm-btn--secondary nm-btn--sm"
-                aria-pressed={following}
-                disabled={!pos}
-                title={t('Газрын зураг машиныг дагаж хөдөлнө. Зургийг чирэхэд зогсоно')}
-                onClick={() => {
-                  onFollow(!following);
-                }}
-              >
-                {following ? t('Дагаж байна') : t('Дагах')}
-              </button>
-              <Link
-                className="nm-btn nm-btn--secondary nm-btn--sm"
-                href={`/units/${encodeURIComponent(unitId)}/messages`}
-              >
-                {t('Мессеж')}
-              </Link>
-            </div>
           </>
         )}
       </div>
+      {/* Гүйлгэх хэсгээс гадна: намхан дэлгэцэд ч үргэлж харагдана. */}
+      {tab === 'overview' && (
+        <div className="unit-panel__actions">
+          <button
+            type="button"
+            className="nm-btn nm-btn--primary nm-btn--sm"
+            aria-pressed={trackOpen}
+            onClick={() => {
+              onTrack(!trackOpen);
+            }}
+          >
+            {t('Явсан зам')}
+          </button>
+          <button
+            type="button"
+            className="nm-btn nm-btn--secondary nm-btn--sm"
+            aria-pressed={following}
+            disabled={!pos}
+            title={t('Газрын зураг машиныг дагаж хөдөлнө. Зургийг чирэхэд зогсоно')}
+            onClick={() => {
+              onFollow(!following);
+            }}
+          >
+            {following ? t('Дагаж байна') : t('Дагах')}
+          </button>
+          <Link className="nm-btn nm-btn--secondary nm-btn--sm" href={`/units/${encodeURIComponent(unitId)}/messages`}>
+            {t('Мессеж')}
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

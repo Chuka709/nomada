@@ -4,16 +4,18 @@
 // (ачаалж байгаа) зурахгүй. Тоглуулагчийн байрлал React state-д биш — requestAnimationFrame + ref.
 import { localeTag, t } from '@/i18n/t';
 import type { Map as MlMap } from 'maplibre-gl';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { addressKey, addressText } from '@/addresses/addresses-api';
 import { useAddresses } from '@/addresses/use-addresses';
 import { TenantBlockedError } from '@/units/load-states';
 import { distance, distanceText, speedText, speedUnit } from '@/ui/units';
+import { dateTime, userZone } from '@/ui/zone';
 import { fmtDur, fmtTime } from './format';
 import { loadMatched, type MatchedTrack } from './matched-api';
 import { PlayControls, usePlayback } from './playback';
 import SensorLane from './SensorLane';
 import {
+  dayOf,
   DEFAULT_STOP,
   findStops,
   loadTrack,
@@ -31,15 +33,21 @@ import { showTrack, type TrackLayer } from './track-layer';
 /** Хурдны графикийн viewBox (SVG нь өргөнөөрөө сунана). */
 const CHART_W = 1000;
 const CHART_H = 32;
+/** Сонголтын жагсаалтад нэмэгдэх, бэлэн сонголт биш өдөр. */
+const DAY = 'date';
 /** Шугамын өнгөний зааг, км/ц (track-layer). */
 const BANDS = [60, 90] as const;
 const band = (i: 0 | 1): number => Math.round(distance(BANDS[i]));
 
-type Load =
-  | { kind: 'idle' }
-  | { kind: 'loading'; n: number }
-  | { kind: 'ready'; track: Track }
-  | { kind: 'error'; message: string };
+/** Харуулах хугацаа: бэлэн сонголт, эсвэл `day` агуулсан өдөр. */
+interface Query {
+  preset: Preset;
+  day: number | null;
+  /** Ачаалсны дараа зам дээр тааруулна. */
+  match: boolean;
+}
+
+type Load = { kind: 'loading'; n: number } | { kind: 'ready'; track: Track } | { kind: 'error'; message: string };
 
 type Match =
   | { kind: 'off' }
@@ -58,20 +66,25 @@ export default function TrackPanel({
   unitId,
   unitName,
   map,
+  lastFix,
+  onShown,
   onAuthRequired,
   onClose,
 }: {
   unitId: string;
   unitName: string | null;
   map: MlMap | null;
+  /** Байршилтай сүүлийн бичлэгийн цаг (мс); мэдэгдэхгүй бол null. */
+  lastFix: () => number | null;
+  /** Зам зурагдаж, газрын зураг замын хүрээ рүү очсон. */
+  onShown: () => void;
   onAuthRequired: () => void;
   onClose: () => void;
 }) {
   const id = useId();
-  const [preset, setPreset] = useState<Preset>('today');
-  const [load, setLoad] = useState<Load>({ kind: 'idle' });
+  const [query, setQuery] = useState<Query>({ preset: 'today', day: null, match: false });
+  const [load, setLoad] = useState<Load>({ kind: 'loading', n: 0 });
   const layer = useRef<TrackLayer | null>(null);
-  const abort = useRef<AbortController | null>(null);
   const [match, setMatch] = useState<Match>({ kind: 'off' });
   const matchAbort = useRef<AbortController | null>(null);
 
@@ -91,11 +104,12 @@ export default function TrackPanel({
     if (!map || !track) return;
     const l = showTrack(map, track, stops);
     layer.current = l;
+    if (track.length > 0) onShown();
     return () => {
       l.remove();
       layer.current = null;
     };
-  }, [map, track, stops]);
+  }, [map, track, stops, onShown]);
 
   // Зам дээр тааруулсан зураас; унтраахад GPS-ийн зам буцна.
   const matched = match.kind === 'ready' ? match.result : null;
@@ -110,10 +124,9 @@ export default function TrackPanel({
     layer.current?.setHead(positionAt(matched?.track ?? track, cursor));
   }, [track, matched, cursor]);
 
-  // Машин солигдох, хаах үед ачаалж буй хүсэлтийг цуцална.
+  // Хаах үед тааруулж буй хүсэлтийг цуцална.
   useEffect(
     () => () => {
-      abort.current?.abort();
       matchAbort.current?.abort();
     },
     [],
@@ -123,41 +136,39 @@ export default function TrackPanel({
     matchAbort.current?.abort();
     setMatch({ kind: 'off' });
   };
-  const startMatch = (gps: Track): void => {
-    matchAbort.current?.abort();
-    const ctl = new AbortController();
-    matchAbort.current = ctl;
-    setMatch({ kind: 'loading', part: 0 });
-    loadMatched(unitId, gps, {
-      signal: ctl.signal,
-      onProgress: (part) => {
-        if (!ctl.signal.aborted) setMatch({ kind: 'loading', part });
-      },
-    }).then(
-      (result) => {
-        if (!ctl.signal.aborted) setMatch({ kind: 'ready', result });
-      },
-      (err: unknown) => {
-        if (ctl.signal.aborted) return;
-        if (err instanceof TrackError && err.status === 401) {
-          onAuthRequired();
-          return;
-        }
-        setMatch({ kind: 'error', message: messageOf(err) });
-      },
-    );
-  };
+  const startMatch = useCallback(
+    (gps: Track): void => {
+      matchAbort.current?.abort();
+      const ctl = new AbortController();
+      matchAbort.current = ctl;
+      setMatch({ kind: 'loading', part: 0 });
+      loadMatched(unitId, gps, {
+        signal: ctl.signal,
+        onProgress: (part) => {
+          if (!ctl.signal.aborted) setMatch({ kind: 'loading', part });
+        },
+      }).then(
+        (result) => {
+          if (!ctl.signal.aborted) setMatch({ kind: 'ready', result });
+        },
+        (err: unknown) => {
+          if (ctl.signal.aborted) return;
+          if (err instanceof TrackError && err.status === 401) {
+            onAuthRequired();
+            return;
+          }
+          setMatch({ kind: 'error', message: messageOf(err) });
+        },
+      );
+    },
+    [unitId, onAuthRequired],
+  );
 
-  const show = (): void => {
-    abort.current?.abort();
+  // Самбар нээгдэх, хугацаа солигдох бүрд замыг ачаална; өмнөх хүсэлт цуцлагдана.
+  useEffect(() => {
     const ctl = new AbortController();
-    abort.current = ctl;
-    // Тааруулах горим асаалттай байсан бол шинэ замд үргэлжилнэ.
-    const wantMatch = match.kind !== 'off';
-    stopMatch();
-    setPlaying(false);
-    setLoad({ kind: 'loading', n: 0 });
-    const { from, to } = presetRange(preset, new Date());
+    const now = new Date();
+    const { from, to } = query.day === null ? presetRange(query.preset, now) : dayOf(query.day, now);
     loadTrack(unitId, from, to, {
       signal: ctl.signal,
       onProgress: (n) => {
@@ -168,7 +179,7 @@ export default function TrackPanel({
         if (ctl.signal.aborted) return;
         setCursor(tr.length > 0 ? (tr.t[0] ?? 0) : 0);
         setLoad({ kind: 'ready', track: tr });
-        if (wantMatch && tr.length > 1) startMatch(tr);
+        if (query.match && tr.length > 1) startMatch(tr);
       },
       (err: unknown) => {
         if (ctl.signal.aborted) return;
@@ -179,7 +190,22 @@ export default function TrackPanel({
         setLoad({ kind: 'error', message: messageOf(err) });
       },
     );
+    return () => {
+      ctl.abort();
+    };
+  }, [unitId, query, setCursor, startMatch, onAuthRequired]);
+
+  const show = (next: Pick<Query, 'preset' | 'day'>): void => {
+    // Тааруулах горим асаалттай байсан бол шинэ замд үргэлжилнэ.
+    const wantMatch = match.kind !== 'off';
+    stopMatch();
+    setPlaying(false);
+    setLoad({ kind: 'loading', n: 0 });
+    setQuery({ preset: next.preset, day: next.day, match: wantMatch });
   };
+
+  // Сонгосон хугацаа хоосон бол байршилтай сүүлийн өдрийг санал болгоно (холболтгүй машин).
+  const last = track && track.length === 0 && query.day === null ? lastFix() : null;
 
   const head = track ? positionAt(track, cursor) : null;
   const headSpeed = track && head ? track.speed[head.i] : undefined;
@@ -197,11 +223,12 @@ export default function TrackPanel({
         <select
           id={`${id}-p`}
           className="nm-select track__period"
-          value={preset}
+          value={query.day === null ? query.preset : DAY}
           onChange={(e) => {
-            setPreset(e.target.value as Preset);
+            show({ preset: e.target.value as Preset, day: null });
           }}
         >
+          {query.day !== null && <option value={DAY}>{dateTime(query.day, userZone()).slice(0, 10)}</option>}
           {PRESETS.map((p) => (
             <option key={p.key} value={p.key}>
               {p.label}
@@ -210,17 +237,34 @@ export default function TrackPanel({
         </select>
         <button
           type="button"
-          className="nm-btn nm-btn--primary nm-btn--sm"
-          onClick={show}
+          className="nm-btn nm-btn--secondary nm-btn--sm"
+          onClick={() => {
+            show(query);
+          }}
           disabled={load.kind === 'loading'}
         >
-          {load.kind === 'ready' ? t('Шинэчлэх') : t('Замыг харуулах')}
+          {t('Шинэчлэх')}
         </button>
         <span className="track__status" role="status">
           {load.kind === 'loading' &&
             t('Ачаалж байна… {0}', load.n > 0 ? t('{0} цэг', load.n.toLocaleString(localeTag())) : '')}
           {load.kind === 'error' && <span className="nm-field__error">{load.message}</span>}
-          {track && track.length === 0 && t('Энэ хугацаанд байршлын мэдээлэл алга')}
+          {track && track.length === 0 && (
+            <>
+              {t('Энэ хугацаанд байршлын мэдээлэл алга')}{' '}
+              {last !== null && (
+                <button
+                  type="button"
+                  className="nm-btn nm-btn--secondary nm-btn--sm"
+                  onClick={() => {
+                    show({ preset: query.preset, day: last });
+                  }}
+                >
+                  {t('Сүүлийн мэдээлэлтэй өдөр: {0}', dateTime(last, userZone()).slice(0, 10))}
+                </button>
+              )}
+            </>
+          )}
           {track && stats && track.length > 0 && (
             <>
               {t(

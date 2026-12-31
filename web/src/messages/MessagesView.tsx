@@ -23,6 +23,7 @@ import {
   type Range,
   toLocalInput,
 } from './messages-api';
+import { mapLink } from '@/units/map-link';
 
 const QUALITY: Record<string, string> = {
   OK: t('Зөв'),
@@ -213,7 +214,7 @@ export default function MessagesView({ unitId }: { unitId: string }) {
           {name ?? t('Машин')} <span className="nm-muted units-page__total">{t('мессеж')}</span>
         </h1>
         <div className="units-page__actions">
-          <Link href={`/map?unit=${encodeURIComponent(unitId)}`} className="nm-btn nm-btn--secondary">
+          <Link href={mapLink(unitId, 'track')} className="nm-btn nm-btn--secondary">
             {t('Явсан зам')}
           </Link>
           <Link href={`/units/network?unit=${encodeURIComponent(unitId)}`} className="nm-btn nm-btn--secondary">

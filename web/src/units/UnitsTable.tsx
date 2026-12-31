@@ -36,6 +36,7 @@ import {
 } from './units-list';
 import { createUnitsStore } from './units-store';
 import type { UnitState } from './unit-state';
+import { mapLink } from './map-link';
 
 const TagUnits = dynamic(() => import('./TagUnits'), { ssr: false });
 
@@ -525,7 +526,7 @@ function Row({
       </td>
       <td>
         {/* Газрын зурагт байхгүй (төлөвгүй) машины замыг ч эндээс нээнэ. */}
-        <Link href={`/map?unit=${encodeURIComponent(rec.id)}`} className="units-page__track">
+        <Link href={mapLink(rec.id, 'track')} className="units-page__track">
           {tr('Явсан зам')}
         </Link>
         <Link href={`/units/${rec.id}/messages`} className="units-page__track units-page__msgs">
