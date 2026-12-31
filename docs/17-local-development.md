@@ -157,6 +157,34 @@ macOS: Docker Desktop эсвэл OrbStack; кодыг шууд home-д. Linux: D
 ## Бодит төхөөрөмжөөр турших
 Local компьютер интернэтээс хандах боломжгүй (тэгэх ч ёсгүй). Бодит Teltonika/GT06 төхөөрөмжийг **staging gateway** руу (хувийн APN эсвэл тусгай туршилтын IP) холбож, staging-ийн Kafka-аас local stream-ийг уншуулахгүй — staging дээр шалгана. Local-д зөвхөн симулятор + `fixtures/`.
 
+## Компьютерээсээ дэд домэйнээр үзэх
+Туршилтын нэг машиныг өөрийн утас, өөр компьютерээс харах түр арга (төлөвлөгөө: `docs/phases/phase-1-deploy.md`, 0-р үе). Repo нээлттэй, demo
+нууц үг дотор нь байгаа тул `make dev-*`-ийн орчныг **хэзээ ч шууд бүү нээ**. `scripts/home/home.sh` тусдаа Keycloak, шинэ түлхүүртэй вэб ба API асаана;
+сан, Kafka нь local-ийнх. Домэйн, түлхүүр `~/.nomada-home`-д хадгалагдана, repo-д орохгүй.
+
+```bash
+export MAP_DIR=/mnt/f/…                                   # газрын зургийн хавтас
+scripts/home/home.sh setup --unit=<машины id> --email=<и-мэйл> [--domain=nomada.example.mn]
+scripts/home/home.sh up          # асаана, интернэтэд нээхгүй. --domain-гүй бол http://localhost:18090
+scripts/home/home.sh check       # demo хэрэглэгч, админ консол, эрх, түлхүүрийн шалгалт
+scripts/home/home.sh open        # шалгаад нээнэ. close — хаана, down — бүгдийг унтраана
+```
+
+Хэрэглэгч зөвхөн `--unit`-ийн машиныг харна (Паркийн менежер, «Гаднаас үзэх» бүлэг). Түр нууц үг `~/.nomada-home/first-login.txt`-д; эхний нэвтрэлтэд
+шинэ нууц үг тавьж, код үүсгэгч апп холбоно. `up`, `down` нь local Centrifugo-г нэг удаа дахин асаана (секундүүд).
+Нээлттэй үед `make dev-up*` **бүү ажиллуул**: Centrifugo-г repo-д бичигдсэн түлхүүртэй нь буцаана (`status` анхааруулна).
+
+Cloudflare талд (Zero Trust → Networks → Tunnels) нэг tunnel, хоёр нэр:
+
+| Нэр | Service |
+|---|---|
+| `nomada.example.mn` | `http://home-router:8080` |
+| `nomada-auth.example.mn` | `http://home-router:8081` |
+
+Tunnel-ийн түлхүүрийг `~/.nomada-home/tunnel-token` файлд өөрөө хуулна: чат, тушаалын мөр, repo-д бичихгүй. Эхний нэрийн урд Access → Applications-оор и-мэйл
+кодын хаалт тавина. Хоёр дахь нэрд **тавихгүй**: нэвтрэх хуудас эвдэрнэ. Хүснэгтийн хоёроос өөр Service **бүү нэм**: tunnel компьютерийн бусад порт руу хүрч чадна. Компьютер
+дахин асахад tunnel өөрөө нээгдэхгүй. API түлхүүрээр гаднаас дуудах (`/v1/*`) нээгдээгүй.
+
 ## Түгээмэл асуудал
 | Шинж тэмдэг | Шалтгаан | Засвар |
 |---|---|---|

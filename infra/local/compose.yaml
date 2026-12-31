@@ -146,6 +146,10 @@ services:
     profiles: [telemetry, all]
     image: centrifugo/centrifugo:v6.10.5@sha256:686da307a34345209a751c78824ac0c1efe61024161f356677e6387398be1d5e
     command: ["centrifugo", "--config", "/centrifugo/config.json"]
+    # scripts/home/home.sh интернэтэд хандуулахдаа шинэ түлхүүр, өөрийн хаягаа өгнө. Анхдагч нь config.json-тай ижил.
+    environment:
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:-local_only_change_me}
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${CENTRIFUGO_ORIGINS:-http://localhost:3000}
     volumes: ["./centrifugo:/centrifugo:ro"]
     ports: ["127.0.0.1:8000:8000"]
     mem_limit: 256m
