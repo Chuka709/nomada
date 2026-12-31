@@ -62,6 +62,16 @@ const Preview = z.object({
   units_without_ignition: z.number(),
   units_without_sensor: z.number(),
   alerts_total: z.number(),
+  /** Ойролцоох хязгаар бүрийн тоо. Хуучин API-д байхгүй. */
+  thresholds: z
+    .object({
+      kind: z.enum(['speed', 'sensor', 'duration']),
+      condition: z.number().nullable(),
+      current: z.number(),
+      options: z.array(z.object({ value: z.number(), alerts: z.number() })),
+    })
+    .nullable()
+    .default(null),
   units: z.array(z.object({ unit_id: z.string(), name: z.string(), alerts: z.number() })),
   examples: z.array(
     z.object({

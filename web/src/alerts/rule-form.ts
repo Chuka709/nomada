@@ -286,6 +286,13 @@ export function durationText(s: number): string {
 }
 
 /** `sensors`: мэдрэгчийн нэгж, төрлийг мэдэхэд; ачаалагдаагүй бол нэгжгүй. */
+function sensorValueText(raw: number, s: RuleSensor | undefined): string {
+  const own = s?.units_of_measure.length === 1 ? (s.units_of_measure[0] ?? '') : '';
+  const { unit, factor } = localUnit(own);
+  const value = factor === 1 ? raw : Number((raw * factor).toFixed(2));
+  return `${String(value).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
+}
+
 export function conditionText(c: Condition, sensors: readonly RuleSensor[] = []): string {
   switch (c.type) {
     case 'speed':
@@ -315,10 +322,7 @@ export function conditionText(c: Condition, sensors: readonly RuleSensor[] = [])
       const s = sensors.find((x) => sameName(x.name, c.name));
       if (s?.kind === 'digital' && c.value === DIGITAL_LIMIT)
         return `«${c.name}»: ${c.op === 'above' ? tr('тийм') : tr('үгүй')}`;
-      const own = s?.units_of_measure.length === 1 ? (s.units_of_measure[0] ?? '') : '';
-      const { unit, factor } = localUnit(own);
-      const value = factor === 1 ? c.value : Number((c.value * factor).toFixed(2));
-      return `«${c.name}» ${c.op === 'above' ? '>' : '<'} ${String(value).replace('-', '−')}${unit ? ` ${unit}` : ''}`;
+      return `«${c.name}» ${c.op === 'above' ? '>' : '<'} ${sensorValueText(c.value, s)}`;
     }
     case 'offline':
       return tr(
@@ -371,4 +375,41 @@ export function verdict(p: Preview): Verdict | null {
   if (p.units_checked === 0 || !(days > 0)) return null;
   const perDay = p.alerts_total / days;
   return { perDay, noisy: perDay / p.units_checked > NOISY_PER_DAY };
+}
+
+export type Thresholds = NonNullable<Preview['thresholds']>;
+
+/** Хэт олон анхааруулгатай дүрэмд: олон биш болох хамгийн ойрын хязгаар. Өөрчлөх шаардлагагүй, эсвэл олдоогүй бол null. */
+export function advisedThreshold(p: Preview): number | null {
+  const x = p.thresholds;
+  if (!x || !verdict(p)?.noisy) return null;
+  const at = x.options.findIndex((o) => o.value === x.current);
+  const calm = x.options
+    .map((o, i) => ({
+      value: o.value,
+      away: Math.abs(i - at),
+      calm: verdict({ ...p, alerts_total: o.alerts })?.noisy === false,
+    }))
+    .filter((o) => o.calm)
+    .sort((a, b) => a.away - b.away);
+  return calm[0]?.value ?? null;
+}
+
+export function thresholdText(r: RuleInput, x: Thresholds, value: number, sensors: readonly RuleSensor[]): string {
+  if (x.kind === 'speed') return `${String(fromKmh(value))} ${speedUnit()}`;
+  if (x.kind === 'duration') return value === 0 ? tr('шууд') : durationText(value);
+  const c = x.condition === null ? undefined : r.conditions[x.condition];
+  return sensorValueText(value, c?.type === 'sensor' ? sensors.find((s) => sameName(s.name, c.name)) : undefined);
+}
+
+export function applyThreshold(r: RuleInput, x: Thresholds, value: number): RuleInput {
+  if (x.kind === 'duration') return { ...r, min_duration_s: value };
+  return {
+    ...r,
+    conditions: r.conditions.map((c, i) => {
+      if (i !== x.condition) return c;
+      if (c.type === 'speed') return { ...c, over_kmh: value };
+      return c.type === 'sensor' ? { ...c, value } : c;
+    }),
+  };
 }

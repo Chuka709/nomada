@@ -27,6 +27,8 @@ import {
   toLogic,
   validate,
   addable,
+  applyThreshold,
+  thresholdText,
   isOffline,
   isUrgent,
   MAX_MOVING_MIN,
@@ -232,14 +234,15 @@ export function RuleEditor({
       setBusy(null);
     });
   };
-  const test = () => {
+  const test = (input: RuleInput) => {
     if (busy || !check(true)) return;
+    const tried = toLogic(input);
     setBusy('test');
     setError(null);
-    previewRule(logic)
+    previewRule(tried)
       .then(
         (result) => {
-          setTested({ logic: logicKey, result });
+          setTested({ logic: JSON.stringify(tried), result });
         },
         (err: unknown) => {
           setError(onError(err));
@@ -473,7 +476,15 @@ export function RuleEditor({
           stale={tested !== null && tested.logic !== logicKey}
           busy={busy === 'test'}
           disabled={busy !== null}
-          onRun={test}
+          label={(x, value) => thresholdText(form, x, value, lists?.sensors ?? [])}
+          onRun={() => {
+            test(form);
+          }}
+          onThreshold={(x, value) => {
+            const next = applyThreshold(form, x, value);
+            setForm(next);
+            test(next);
+          }}
         />
       </div>
     </section>

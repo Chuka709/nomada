@@ -13,6 +13,9 @@ import {
   toLogic,
   validate,
   verdict,
+  advisedThreshold,
+  applyThreshold,
+  thresholdText,
   withConditions,
 } from '@/alerts/rule-form';
 import {
@@ -116,6 +119,7 @@ describe('verdict', () => {
     units_without_ignition: 0,
     units_without_sensor: 0,
     alerts_total,
+    thresholds: null,
     units: [],
     examples: [],
   });
@@ -199,5 +203,48 @@ describe('API', () => {
   it('409: серверийн тайлбарыг харуулна', async () => {
     const { fetchFn } = server({ detail: 'Дүрмийг өөр хүн өөрчилсөн байна' }, 409);
     await expect(updateRule({ id: 'r1', version: 1 }, {}, fetchFn)).rejects.toThrow('өөр хүн');
+  });
+});
+
+describe('босго зөвлөгч', () => {
+  const preview = (alerts: number[], at: number): Preview => ({
+    from: '2026-12-01T00:00:00Z',
+    to: '2026-12-08T00:00:00Z',
+    units_total: 1,
+    units_checked: 1,
+    units_without_ignition: 0,
+    units_without_sensor: 0,
+    alerts_total: alerts[at] ?? 0,
+    thresholds: {
+      kind: 'speed',
+      condition: 0,
+      current: 60 + at * 10,
+      options: alerts.map((n, i) => ({ value: 60 + i * 10, alerts: n })),
+    },
+    units: [],
+    examples: [],
+  });
+  it('хэт олон үед л, олон биш хамгийн ойрын хязгаарыг санал болгоно', () => {
+    expect(advisedThreshold(preview([90, 60, 40, 21, 2], 2))).toBe(90);
+    expect(advisedThreshold(preview([90, 60, 20, 5, 2], 2))).toBeNull();
+    expect(advisedThreshold(preview([90, 60, 50, 40, 30], 2))).toBeNull();
+    expect(advisedThreshold({ ...preview([90], 0), thresholds: null })).toBeNull();
+  });
+
+  it('зөвхөн өөрийн нөхцөл, эсвэл үргэлжлэх хугацааг солино', () => {
+    const rule: RuleInput = {
+      ...speed,
+      conditions: [{ type: 'stopped' }, { type: 'sensor', name: 'Хөргүүр', op: 'above', value: -18 }],
+    };
+    const x = { kind: 'sensor', condition: 1, current: -18, options: [] } as const;
+    expect(applyThreshold(rule, { ...x, options: [] }, -16).conditions).toEqual([
+      { type: 'stopped' },
+      { type: 'sensor', name: 'Хөргүүр', op: 'above', value: -16 },
+    ]);
+    const sensors = [{ name: 'хөргүүр', kind: 'temperature' as const, units_of_measure: ['°C'], unit_count: 1 }];
+    expect(thresholdText(rule, { ...x, options: [] }, -16, sensors)).toBe('−16 °C');
+    const d = { kind: 'duration' as const, condition: null, current: 0, options: [] };
+    expect(applyThreshold(rule, d, 300)).toEqual({ ...rule, min_duration_s: 300 });
+    expect([0, 300].map((v) => thresholdText(rule, d, v, []))).toEqual(['шууд', '5 мин']);
   });
 });
