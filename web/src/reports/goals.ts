@@ -23,6 +23,11 @@ export const GOALS: readonly Goal[] = [
   { label: t('Зогсолт#олон'), hint: t('Хаана, хэдэн цагт, хэр удаан зогссон'), tables: ['stops', 'short_stops'] },
   { label: t('Мото цаг'), hint: t('Хөдөлгүүр хэр ажилласан, хэр нь сул зогсолт'), tables: ['engine_hours'] },
   { label: t('Геозонд очсон'), hint: t('Орсон, гарсан цаг, дотор байсан хугацаа'), tables: ['geofence_visits'] },
+  {
+    label: t('Жолоодлогын үнэлгээ'),
+    hint: t('Хэн аюулгүй, хэн хурдтай, огцом явдаг'),
+    tables: ['driver_score'],
+  },
   { label: t('Жолоочийн оноолт'), hint: t('Аль машинд хэн, хэзээ явсан, хэр хол'), tables: ['driver_assignments'] },
   {
     label: t('Маршрутын биелэлт'),
@@ -61,6 +66,14 @@ export interface Start {
   preset: Preset;
   dates: { from: string; to: string };
 }
+/** Өөр хуудаснаас (`/reports?goal=…`) бэлэн зорилготой нээх. */
+export const goalStart = (tables: readonly TableKey[], preset: Exclude<Preset, 'custom'>, now: Date): Start => ({
+  name: '',
+  tables,
+  order: { scope: { all: true, unit_ids: [], group_ids: [] }, speed_limit_kmh: 80, geofence_ids: [] },
+  preset,
+  dates: presetDates(preset, now),
+});
 /** «Өнгөрсөн сар»-аар гаргасан байсан бол дахин гаргахад өнөөдрийн өнгөрсөн сар; үгүй бол ижил өдрүүд. */
 export function startFrom(r: ReportRun, now: Date): Start {
   const at = new Date(r.created_at);

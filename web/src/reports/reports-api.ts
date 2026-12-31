@@ -50,6 +50,11 @@ export const TABLE_GROUPS = [
     title: tr('Жолооч'),
     tables: [
       {
+        key: 'driver_score',
+        label: tr('Жолоодлогын үнэлгээ'),
+        hint: tr('Жолооч бүрийн оноо: хурд хэтрүүлсэн хугацаа, огцом үйлдлээр'),
+      },
+      {
         key: 'driver_assignments',
         label: tr('Жолоочийн оноолт'),
         hint: tr('Аль машинд хэн, хэзээ явсан, хэр хол. Жолоочгүй явсан нь ч'),
@@ -74,6 +79,7 @@ const TABLE_PERMISSION: Partial<Record<TableKey, string>> = {
   sensors: 'positions.view',
   routes: 'orders.manage',
   route_stops: 'orders.manage',
+  driver_score: 'drivers.view',
   driver_assignments: 'drivers.view',
   chat: 'chat.use',
 };

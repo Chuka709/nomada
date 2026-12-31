@@ -1,10 +1,12 @@
 'use client';
 // Жолооч нар (M04): хайх, шүүх; баруун талд дэлгэрэнгүй эсвэл маягт.
 import { t as tr } from '@/i18n/t';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LeaveDialog } from '@/geofences/fields';
 import { useSettingsErrors } from '@/notifications/use-settings-errors';
 import { phoneNumbers } from '@/places/places-api';
+import { useModules } from '@/shell/modules-store';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { Avatar } from './Avatar';
 import DriverDetail from './DriverDetail';
@@ -26,6 +28,7 @@ type Panel = { kind: 'detail'; id: string } | { kind: 'form'; driver: Driver | n
 
 export default function DriversView({ initialDriver }: { initialDriver: string | null }) {
   const { block, handle } = useSettingsErrors();
+  const modules = useModules();
   const [access, setAccess] = useState<DriverAccess | null>(null);
   const [tab, setTab] = useState<Tab>('active');
   const [q, setQ] = useState('');
@@ -126,7 +129,14 @@ export default function DriversView({ initialDriver }: { initialDriver: string |
       <div className="units-page">
         <div className="nm-pagehead">
           <h1>{tr('Жолооч')}</h1>
-          <div className="units-page__actions">{add}</div>
+          <div className="units-page__actions">
+            {access?.reports && modules?.includes('reports') && (
+              <Link href="/reports?goal=driver_score" className="nm-btn nm-btn--secondary">
+                {tr('Жолоодлогын үнэлгээ')}
+              </Link>
+            )}
+            {add}
+          </div>
         </div>
         <div className="nm-toolbar">
           <div className="nm-search">

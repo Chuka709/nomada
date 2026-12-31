@@ -5,7 +5,7 @@ import { t as tr } from '@/i18n/t';
 import { useEffect, useRef, useState } from 'react';
 import { ReportCharts } from './ReportCharts';
 import ReportMap, { type Focus } from './ReportMap';
-import { inMiles } from '@/ui/units';
+import { inMiles, speedText } from '@/ui/units';
 import { zoneLabel } from '@/ui/zone';
 import { runName } from './goals';
 import {
@@ -254,6 +254,15 @@ function Remarks({ run }: { run: ReportRun }) {
                 sensorValue(price),
               )
             : tr('Сул зогсолтын түлшийг цагт {0} л гэж ойролцоо тооцсон', sensorValue(lph)),
+        ]
+      : []),
+    ...(run.tables.includes('driver_score')
+      ? [
+          tr(
+            'Оноо: 100-гаас {0}-ээс хэтэрсэн хугацааны 1% бүрд 1 ({1}-ээс дээш бол 3), 100 км дахь огцом үйлдэл бүрд 5 хассан',
+            speedText(run.order.speed_limit_kmh),
+            speedText(run.order.speed_limit_kmh + 20),
+          ),
         ]
       : []),
     ...(r.units_hidden > 0 ? [tr('{0} машины эрх хасагдсан тул ороогүй', number(r.units_hidden, 0))] : []),

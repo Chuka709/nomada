@@ -9,10 +9,10 @@ import { GeofencesError } from '@/geofences/geofence-api';
 import { toLogin } from '@/shell/to-login';
 import { TenantBlockedError } from '@/units/load-states';
 import { NewReport } from './NewReport';
-import { runName, type Start, startFrom } from './goals';
+import { goalStart, runName, type Start, startFrom } from './goals';
 import { dateTime, isOpen, period, statusText, scopeText } from './report-format';
 import { ReportResult } from './ReportResult';
-import { cancelRun, createRun, getRun, listRuns, type ReportRun } from './reports-api';
+import { cancelRun, createRun, getRun, listRuns, type ReportRun, type TableKey } from './reports-api';
 
 const POLL_MS = 1_500;
 /** Зэрэг асуух нээлттэй тайлангийн тоо. */
@@ -28,11 +28,11 @@ function messageOf(err: unknown): string {
     : t('Алдаа гарлаа. Дахин оролдоно уу');
 }
 
-export default function ReportsView({ selected }: { selected: string | null }) {
+export default function ReportsView({ selected, goal }: { selected: string | null; goal: TableKey | null }) {
   const [runs, setRuns] = useState<ReportRun[] | null>(null);
   const [id, setId] = useState(selected);
   const [error, setError] = useState<string | null>(null);
-  const [start, setStart] = useState<Start | null>(null);
+  const [start, setStart] = useState<Start | null>(() => (goal ? goalStart([goal], 'month', new Date()) : null));
   const [listOpen, setListOpen] = useState(false);
 
   const select = useCallback((next: string | null) => {

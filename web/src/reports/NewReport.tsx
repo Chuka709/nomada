@@ -67,6 +67,7 @@ export function NewReport({
   // Эрх, модуль нь хасагдсан хүснэгтийг өмнөх сонголтоос авчрахгүй.
   const allowed = (k: TableKey): boolean => tableBlocked(k, permissions, modules) === null;
   const tables = picked.filter(allowed);
+  const limited = tables.includes('speeding') || tables.includes('driver_score');
   const goals = GOALS.map((g) => ({ ...g, tables: g.tables.filter(allowed) })).filter((g) => g.tables.length > 0);
   const goal = goals.find((g) => sameTables(g.tables, tables));
   // Загварт байгаа машин, бүлэг, геозон хожим устсан эсвэл энэ хүнд харагдахгүй байж болно: жагсаалт ирмэгц хасна.
@@ -169,7 +170,7 @@ export function NewReport({
         return { field: 'scope', text: tr('Дор хаяж нэг машин эсвэл бүлэг сонгоно уу') };
       }
       if (tables.length === 0) return { field: 'tables', text: tr('Дор хаяж нэг хүснэгт сонгоно уу') };
-      const badLimit = tables.includes('speeding') ? limitError(limit) : null;
+      const badLimit = limited ? limitError(limit) : null;
       if (badLimit) return { field: 'limit', text: badLimit };
       if ('error' in fuel) return { field: 'fuel', text: fuel.error };
       if (pickingZones && zoneIds.length === 0) return { field: 'zones', text: tr('Дор хаяж нэг геозон сонгоно уу') };
@@ -272,7 +273,7 @@ export function NewReport({
             </button>
           ))}
         </div>
-        {tables.includes('speeding') && (
+        {limited && (
           <div className="rep-new__option">
             <label className="rep-new__limit">
               {tr('Хязгаар')}

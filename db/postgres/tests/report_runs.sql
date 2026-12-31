@@ -193,7 +193,7 @@ CREATE FUNCTION pg_temp.events(n integer) RETURNS text LANGUAGE sql AS $$
 CREATE FUNCTION pg_temp.sensors(n integer, attempt integer, t uuid DEFAULT 'ea000000-0000-7000-8000-000000000001') RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(name, ',') FROM app.report_sensors(t, 'ea000000-0000-7000-8000-000000000908', attempt, ('ea000000-0000-7000-8000-00000000010' || n)::uuid) $$;
 CREATE FUNCTION pg_temp.assignments(n integer, attempt integer, till timestamptz DEFAULT '2026-12-02Z') RETURNS text LANGUAGE sql AS $$
-  SELECT string_agg(driver || '/' || source, ',') FROM app.report_assignments('ea000000-0000-7000-8000-000000000001',
+  SELECT string_agg(driver || right(driver_id::text, 1) || '/' || source, ',') FROM app.report_shifts('ea000000-0000-7000-8000-000000000001',
     'ea000000-0000-7000-8000-000000000908', attempt, ('ea000000-0000-7000-8000-00000000010' || n)::uuid, '2026-12-01Z', till) $$;
 CREATE FUNCTION pg_temp.chat(n integer, attempt integer) RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(driver || '/' || body || '/' || seen, ',') FROM app.report_chat('ea000000-0000-7000-8000-000000000001',
@@ -219,8 +219,8 @@ SELECT pg_temp.expect_eq(pg_temp.events(2), NULL, 'тайланд ороогүй
 SELECT pg_temp.expect_eq(pg_temp.sensors(1, 1), 'Нэг,Хоёр', 'машины мэдрэгч дарааллаараа');
 SELECT pg_temp.expect_eq(concat(pg_temp.sensors(2, 1), pg_temp.sensors(1, 2), pg_temp.sensors(1, 1, 'eb000000-0000-7000-8000-000000000001')), '',
   'тайланд ороогүй машин, өөр оролдлого, өөр байгууллагынх биш');
-SELECT pg_temp.expect_eq(pg_temp.assignments(1, 1), 'Бат/manual,Дорж/app', 'машины оноолт цагаараа');
-SELECT pg_temp.expect_eq(pg_temp.assignments(1, 1, '2026-12-01 06:00Z'), 'Бат/manual', 'хугацаанаас хойш эхэлсэн оноолт орохгүй');
+SELECT pg_temp.expect_eq(pg_temp.assignments(1, 1), 'Бат1/manual,Дорж2/app', 'машины оноолт цагаараа');
+SELECT pg_temp.expect_eq(pg_temp.assignments(1, 1, '2026-12-01 06:00Z'), 'Бат1/manual', 'хугацаанаас хойш эхэлсэн оноолт орохгүй');
 SELECT pg_temp.expect_eq(pg_temp.chat(1, 1), 'Бат/б1/true,Бат/б2/false,Дорж/д1/true', 'энэ машинд явж байхдаа бичсэн мессеж');
 SELECT pg_temp.expect_eq(concat(pg_temp.assignments(2, 1), pg_temp.assignments(1, 2), pg_temp.chat(2, 1), pg_temp.chat(1, 2)), '',
   'оноолт, чат: тайланд ороогүй машин, өөр оролдлогынх биш');

@@ -1,7 +1,9 @@
 // Тайлан (M03, ADR-0020): API-аар захиалах → `reports` процесс → ClickHouse → S3 → хуудас, CSV, XLSX. Эрх, хязгаар, цуцлалт.
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { ClickHouseClient } from '../../src/clickhouse/clickhouse-client';
 import { createPool } from '../../src/db/pool';
+import { readHarsh } from '../../src/reports/harsh-reader';
 import { type Reporter, startReporter } from '../../src/reports/reporter';
 import { loadReportsEnv } from '../../src/reports/reports-env';
 import type { RunView } from '../../src/reports/reports.controller';
@@ -399,16 +401,20 @@ describe('тайлан гаргах', () => {
     await owner.query(`INSERT INTO chat_messages (tenant_id, driver_id, seq, id, sender, body, written_at) VALUES ($1, $2, 1, $3, 'driver', '=1+1 замд', $4)`,
       [t.tenant.id, id('0d02'), id('0e01'), at(700)]);
     try {
-      const run = await create(boss, { tables: ['summary', 'driver_assignments', 'chat'], scope: { unit_ids: [seen.id] } });
+      const run = await create(boss, { tables: ['summary', 'driver_score', 'driver_assignments', 'chat'], speed_limit_kmh: 60, scope: { unit_ids: [seen.id] } });
       await start();
       await until(boss, run.id, 'done');
       const rows = async (table: string) => ((await api.get(`${RUNS}/${run.id}/tables/${table}`, boss)).json() as { data: unknown[][] }).data.map((r) => r.slice(2));
       const shifts = await rows('driver_assignments');
       expect(shifts.map((r) => [r[0], r[1], r[2], r[8]])).toEqual([['Ээлж А', BASE, BASE + 660_000, 'Гараар'], ['Ээлж Б', BASE + 660_000, null, 'Аппаас']]);
       expect(shifts.reduce((a, r) => a + Number(r[4]), 0)).toBeCloseTo(Number((await rows('summary'))[0]?.[0]), 1);
+      const scores = ((await api.get(`${RUNS}/${run.id}/tables/driver_score`, boss)).json() as { data: unknown[][] }).data;
+      expect(scores.map((r) => r[0]).sort()).toEqual(['Ээлж А', 'Ээлж Б']);
+      expect(scores.reduce((a, r) => a + Number(r[3]), 0)).toBeCloseTo(Number((await rows('summary'))[0]?.[0]), 1);
+      expect(run.order.speed_limit_kmh).toBe(60);
       expect((await rows('chat')).map((r) => r.slice(0, 6))).toEqual([['Ээлж Б', BASE + 700_000, 'Жолооч', '=1+1 замд', null, 'Үгүй']]);
       for (const f of ['pdf', 'xlsx']) expect((await api.get(`${RUNS}/${run.id}/file?format=${f}`, boss)).statusCode).toBe(200);
-      for (const k of ['driver_assignments', 'chat']) expect((await api.post(RUNS, limited, order({ tables: ['summary', k] }))).statusCode).toBe(403);
+      for (const k of ['driver_score', 'driver_assignments', 'chat']) expect((await api.post(RUNS, limited, order({ tables: ['summary', k] }))).statusCode).toBe(403);
       await owner.query('UPDATE report_runs SET created_by = $2 WHERE id = $1', [run.id, limited.id]);
       expect((await api.get(`${RUNS}/${run.id}/tables/chat`, limited)).statusCode).toBe(403);
     } finally {
@@ -537,4 +543,20 @@ describe('эрх, хязгаар', () => {
     expect(((await api.post(`${RUNS}/${run.id}/cancel`, boss)).json() as RunView).status).toBe('cancelled');
     expect((await api.post(`${RUNS}/${run.id}/cancel`, boss)).statusCode).toBe(409);
   });
+});
+
+/** Төхөөрөмжийн мэдэгдсэн огцом үйлдэл: бусад дохиотой хамт, давхардсан мөр, өөр машины. */
+it('огцом үйлдлийг ClickHouse-оос', async () => {
+  const [one, two] = ['019c0000-0000-7000-8000-0000000000b1', '019c0000-0000-7000-8000-0000000000b2'];
+  const row = (u: string, s: number, alarm: string): string => {
+    const at = new Date(BASE + s * 1000).toISOString().replace('T', ' ').replace('Z', '');
+    return `('${t.tenant.id}', '${u}', '${at}', '${at}', 'ok', 'teltonika', '${u}', 0, ${String(s)}, false, false, '', {'alarm':'${alarm}'})`;
+  };
+  await ch(`INSERT INTO positions (tenant_id, unit_id, device_time, server_time, device_time_status, protocol, packet_id, record_index,
+    dedupe_hash, has_position, valid, quality, params_str) VALUES ${[
+      row(one, 10, 'hardBraking'), row(one, 10, 'hardBraking'), row(one, 5, 'sos,hardAcceleration,hardCornering'), row(one, 20, 'sos'), row(one, 90, 'hardBraking'), row(two, 6, 'hardBraking'),
+    ].join(',')}`);
+  const c = new ClickHouseClient({ url: inject('clickhouseUrl'), database: 'gps', user: 'gps_reports', password: 'gps_reports_ch_local', timeoutMs: 10_000 });
+  const got = await readHarsh(c)(t.tenant.id, one, BASE, BASE + 60_000, AbortSignal.timeout(10_000));
+  expect([[...got.t], [...got.kind]]).toEqual([[BASE + 5000, BASE + 10_000], [5, 2]]);
 });
