@@ -11,9 +11,8 @@ import { IfModule } from '@/shell/ModuleGate';
 import { TenantBlockedNotice } from '@/shell/TenantBlockedNotice';
 import { toLogin } from '@/shell/to-login';
 import { type Pick, togglePick } from '@/track/compare';
-import { ComparePanel, TrackPanel } from '@/track/lazy-panels';
+import { ComparePanel, TrackPanel, UnitPanel } from '@/track/lazy-panels';
 import { focusUnit, followUnit, mapOffset } from './follow';
-import UnitPanel from './UnitPanel';
 import UnitSidebar from './UnitSidebar';
 import { lastFixMs } from './unit-state';
 import { Sheet } from '@/ui/Sheet';
@@ -284,6 +283,9 @@ export default function UnitsMap({
               </Link>
               <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/moment">
                 {t('Цаг ухраах')}
+              </Link>
+              <Link className="nm-btn nm-btn--secondary map-tools__link" href="/map/who">
+                {t('Энд хэн байсан бэ')}
               </Link>
             </Sheet>
           </div>

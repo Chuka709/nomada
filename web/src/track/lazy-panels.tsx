@@ -1,6 +1,6 @@
 'use client';
 
-// Замын самбарууд товч дарахад л нээгддэг тул газрын зургийн эхний JS-д орохгүй (docs/15).
+// Замын ба машины самбарууд дарахад л нээгддэг тул газрын зургийн эхний JS-д орохгүй (docs/15).
 import { t } from '@/i18n/t';
 import dynamic from 'next/dynamic';
 
@@ -33,5 +33,9 @@ export const TrackPanel = dynamic(
 );
 export const ComparePanel = dynamic(
   () => import('./ComparePanel').catch((): { default: typeof LoadFailed } => ({ default: LoadFailed })),
+  { ssr: false },
+);
+export const UnitPanel = dynamic(
+  () => import('@/units/UnitPanel').catch((): { default: typeof LoadFailed } => ({ default: LoadFailed })),
   { ssr: false },
 );
